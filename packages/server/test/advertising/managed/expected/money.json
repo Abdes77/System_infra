@@ -1,0 +1,1521 @@
+[
+  {
+    "id": "new-account-after-force",
+    "why": "First deposit of a new account; 50 was put into an older account of the tenant that was closed by force. free 100 - 50 = 50. month 500 - 0 - 0 = 500. in: lowest of 80 - 0, 500, 50 = 50.",
+    "given": {
+      "account": {
+        "rows": [],
+        "spentMinor": 0,
+        "seenMinor": null
+      },
+      "balanceMinor": 0,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [50],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 0,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 80,
+      "minInMinor": null,
+      "untilEndMinor": 300
+    },
+    "expect": {
+      "putIn": 0,
+      "free": 50,
+      "month": 500,
+      "in": {
+        "deltaMinor": 50,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "worked-paused-holds-100",
+    "why": "Worked state of Q41.1240. TikTok got 400, spent 300, is paused: 100 lies there. free 1000 - 500 - 400 = 100, so Google may still cost 100, not 200 (500 + 100 + 400 = 1000). month 1000 - 300 - 100 = 600. Nothing is needed: 0 - 100 is below 1. held 400 - (300 + 0) = 100.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 400,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 300,
+        "seenMinor": 400
+      },
+      "balanceMinor": 100,
+      "receivedMinor": 1000,
+      "costs": [500],
+      "otherPutIns": [],
+      "limitMinor": 1000,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 300,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 0,
+      "minInMinor": null,
+      "untilEndMinor": 0
+    },
+    "expect": {
+      "putIn": 400,
+      "free": 100,
+      "month": 600,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 100
+    }
+  },
+  {
+    "id": "worked-starts-with-200",
+    "why": "Worked state of Q41.1240. The same tenant, TikTok starts with a worst case of 200, of which 100 lie there. free 1000 - 500 - 400 = 100. month 1000 - 300 - 100 = 600. in: lowest of 200 - 100, 600, 100 = 100, then 500 + 500 = 1000. held 400 - (300 + 200) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 400,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 300,
+        "seenMinor": 400
+      },
+      "balanceMinor": 100,
+      "receivedMinor": 1000,
+      "costs": [500],
+      "otherPutIns": [],
+      "limitMinor": 1000,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 300,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 200,
+      "minInMinor": null,
+      "untilEndMinor": 200
+    },
+    "expect": {
+      "putIn": 400,
+      "free": 100,
+      "month": 600,
+      "in": {
+        "deltaMinor": 100,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "worked-tiktok-alone",
+    "why": "Worked state of Q41.1240. TikTok alone: 400 received and put in, 300 spent, 100 there. free 400 - 400 = 0, so nothing goes in; held 400 - (300 + 100) = 0, so the start with a worst case of 100 is allowed. month 1000 - 300 - 100 = 600. in: lowest of 100 - 100, 600, 0 = 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 400,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 300,
+        "seenMinor": 400
+      },
+      "balanceMinor": 100,
+      "receivedMinor": 400,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 1000,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 300,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 100
+    },
+    "expect": {
+      "putIn": 400,
+      "free": 0,
+      "month": 600,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "month-turn-with-a-base",
+    "why": "A new month. At the last reading before it 250 of 300 had left the balance: base 250. Now 270 spent, 20 of it this month, balance 30. spentMonth: higher of 20 and 300 - 30 - 250 = 20. month 200 - 20 - 30 = 150. free 1000 - 300 - 300 = 400. in: lowest of 100 - 30, 150, 400 = 70. held 300 - (270 + 180) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 300,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 270,
+        "seenMinor": 300
+      },
+      "balanceMinor": 30,
+      "receivedMinor": 1000,
+      "costs": [300],
+      "otherPutIns": [],
+      "limitMinor": 200,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 20,
+      "baseMinor": 250,
+      "spentBeforeMonthMinor": 250,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 180
+    },
+    "expect": {
+      "putIn": 300,
+      "free": 400,
+      "month": 150,
+      "in": {
+        "deltaMinor": 70,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "month-turn-without-a-base",
+    "why": "A new month without a reading before it: the known spending before the month, 250, stands for the base. 270 is reported, 20 of it this month, but the balance is 10: 20 more is spent and not reported. spentMonth: higher of 20 and 300 - 10 - 250 = 40, so 40. month 200 - 40 - 10 = 150. free 400 - 300 = 100. in: lowest of 100 - 10, 150, 100 = 90. held 300 - (270 + 180) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 300,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 270,
+        "seenMinor": 280
+      },
+      "balanceMinor": 10,
+      "receivedMinor": 400,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 200,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 20,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 250,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 180
+    },
+    "expect": {
+      "putIn": 300,
+      "free": 100,
+      "month": 150,
+      "in": {
+        "deltaMinor": 90,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "old-gap-of-tax",
+    "why": "Last month 200 was spent and 30 tax left the balance: of 300 put in, 70 lies there and base is 230. Nothing is spent this month: higher of 0 and 300 - 70 - 230 = 0. month 200 - 0 - 70 = 130; without the base the old gap of 30 would count again and leave 100. free 500 - 300 = 200. in: lowest of 200 - 70, 130, 200 = 130. held 300 - (200 + 200) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 300,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 200,
+        "seenMinor": 270
+      },
+      "balanceMinor": 70,
+      "receivedMinor": 500,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 200,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 0,
+      "baseMinor": 230,
+      "spentBeforeMonthMinor": 200,
+      "needMinor": 200,
+      "minInMinor": null,
+      "untilEndMinor": 200
+    },
+    "expect": {
+      "putIn": 300,
+      "free": 200,
+      "month": 130,
+      "in": {
+        "deltaMinor": 130,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "seven-days-into-the-next-month",
+    "why": "The 7 days reach into the next month, so its limit counts too. spentMonth: higher of 280 and 320 - 40 - 0 = 280. month 300 - 280 - 40 + 300 = 280. free 600 - 320 = 280. in: lowest of 120 - 40, 280, 280 = 80. held 320 - (280 + 400) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 320,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 280,
+        "seenMinor": 320
+      },
+      "balanceMinor": 40,
+      "receivedMinor": 600,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 300,
+      "nextLimitMinor": 300,
+      "figuresMonthMinor": 280,
+      "baseMinor": 0,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 120,
+      "minInMinor": null,
+      "untilEndMinor": 400
+    },
+    "expect": {
+      "putIn": 320,
+      "free": 280,
+      "month": 280,
+      "in": {
+        "deltaMinor": 80,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "in-ready",
+    "why": "100 is in, 60 more is ready and not sent: it counts for nothing. putIn 100. free 190 - 100 = 90. spentMonth: higher of 80 and 100 - 20 = 80. month 500 - 80 - 20 = 400. in: lowest of 60 - 20, 400, 90 = 40. held 100 - (80 + 60) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": 60,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "ready",
+            "failedHow": null,
+            "sentAt": null,
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 80,
+        "seenMinor": 100
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 190,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 80,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 60,
+      "minInMinor": null,
+      "untilEndMinor": 60
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 90,
+      "month": 400,
+      "in": {
+        "deltaMinor": 40,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "in-sending",
+    "why": "100 is in, 60 more is being sent and counts from the claim: 160, and what is seen is 100 + 60. free 190 - 160 = 30. spentMonth: higher of 80 and 160 - 20 = 140. month 500 - 140 - 20 = 340. in: lowest of 60 - 20, 340, 30 = 30. held 160 - (80 + 60) = 20.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": 60,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "sending",
+            "failedHow": null,
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 80,
+        "seenMinor": 160
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 190,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 80,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 60,
+      "minInMinor": null,
+      "untilEndMinor": 60
+    },
+    "expect": {
+      "putIn": 160,
+      "free": 30,
+      "month": 340,
+      "in": {
+        "deltaMinor": 30,
+        "small": false
+      },
+      "held": 20
+    }
+  },
+  {
+    "id": "in-unknown",
+    "why": "The same 60, and nobody knows whether they arrived; the balance read since shows 20, so only 100 is seen. Our own rows are higher: 160. free 190 - 160 = 30. month 500 - 140 - 20 = 340. in: lowest of 40, 340, 30 = 30. held 160 - (80 + 60) = 20.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": 60,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "unknown",
+            "failedHow": null,
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 80,
+        "seenMinor": 100
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 190,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 80,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 60,
+      "minInMinor": null,
+      "untilEndMinor": 60
+    },
+    "expect": {
+      "putIn": 160,
+      "free": 30,
+      "month": 340,
+      "in": {
+        "deltaMinor": 30,
+        "small": false
+      },
+      "held": 20
+    }
+  },
+  {
+    "id": "in-failed-by-answer",
+    "why": "TikTok refused the 60 with an answer: they never went. putIn 100. free 190 - 100 = 90. month 500 - 80 - 20 = 400. in: lowest of 60 - 20, 400, 90 = 40. held 100 - (80 + 60) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": 60,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "failed",
+            "failedHow": "answer",
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 80,
+        "seenMinor": 100
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 190,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 80,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 60,
+      "minInMinor": null,
+      "untilEndMinor": 60
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 90,
+      "month": 400,
+      "in": {
+        "deltaMinor": 40,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "in-failed-by-silence",
+    "why": "The 60 were never found. Silence is no proof: they stay counted, 160. free 190 - 160 = 30. spentMonth: higher of 80 and 160 - 20 = 140. month 500 - 140 - 20 = 340. in: lowest of 60 - 20, 340, 30 = 30. held 160 - (80 + 60) = 20.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": 60,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "failed",
+            "failedHow": "silence",
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 80,
+        "seenMinor": 100
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 190,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 80,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 60,
+      "minInMinor": null,
+      "untilEndMinor": 60
+    },
+    "expect": {
+      "putIn": 160,
+      "free": 30,
+      "month": 340,
+      "in": {
+        "deltaMinor": 30,
+        "small": false
+      },
+      "held": 20
+    }
+  },
+  {
+    "id": "in-failed-by-staff",
+    "why": "Staff looked and said that the 60 never arrived: they count for nothing any more. putIn 100. free 190 - 100 = 90. month 500 - 80 - 20 = 400. in: lowest of 60 - 20, 400, 90 = 40. held 100 - (80 + 60) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": 60,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "failed",
+            "failedHow": "staff",
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 80,
+        "seenMinor": 100
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 190,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 80,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 60,
+      "minInMinor": null,
+      "untilEndMinor": 60
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 90,
+      "month": 400,
+      "in": {
+        "deltaMinor": 40,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "back-done",
+    "why": "100 went in, 30 came back: 70. Seen: 50 spent + 20 there = 70. free 100 - 70 = 30. spentMonth: higher of 50 and 70 - 20 = 50. month 500 - 50 - 20 = 430. in: lowest of 40 - 20, 430, 30 = 20. held 70 - (50 + 40) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": -30,
+            "movedMinor": null,
+            "cause": "staff",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 50,
+        "seenMinor": 70
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 50,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 40,
+      "minInMinor": null,
+      "untilEndMinor": 40
+    },
+    "expect": {
+      "putIn": 70,
+      "free": 30,
+      "month": 430,
+      "in": {
+        "deltaMinor": 20,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "back-in-doubt",
+    "why": "100 went in; 30 were asked back and the answer was lost. The balance fell to 20, so they left the account, but nobody knows that we have them: not returned, 100. free 100 - 100 = 0. spentMonth: higher of 50 and 100 - 20 = 80. month 500 - 80 - 20 = 400. in: lowest of 40 - 20, 400, 0 = 0. held 100 - (50 + 40) = 10.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": -30,
+            "movedMinor": null,
+            "cause": "staff",
+            "state": "unknown",
+            "failedHow": null,
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 50,
+        "seenMinor": 70
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 50,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 40,
+      "minInMinor": null,
+      "untilEndMinor": 40
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 0,
+      "month": 400,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 10
+    }
+  },
+  {
+    "id": "moved-less-in-more-back",
+    "why": "In: 100, and 95 by TikTok: the higher, 100. Back: 50, and 60 by TikTok: the smaller, 50. putIn 100 - 50 = 50. free 100 - 50 = 50. spentMonth: higher of 30 and 50 - 20 = 30. month 500 - 30 - 20 = 450. in: lowest of 60 - 20, 450, 50 = 40. held 50 - (30 + 60) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": 95,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": "t1",
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": -50,
+            "movedMinor": -60,
+            "cause": "staff",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": "t2",
+            "transfer": true
+          }
+        ],
+        "spentMinor": 30,
+        "seenMinor": 50
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 30,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 60,
+      "minInMinor": null,
+      "untilEndMinor": 60
+    },
+    "expect": {
+      "putIn": 50,
+      "free": 50,
+      "month": 450,
+      "in": {
+        "deltaMinor": 40,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "moved-more-in-less-back",
+    "why": "In: 100, and 119 with tax: the higher, 119. Back: 50, and 45 by TikTok: the smaller, 45. putIn 119 - 45 = 74. free 100 - 74 = 26. spentMonth: higher of 30 and 74 - 20 = 54. month 500 - 54 - 20 = 426. in: lowest of 60 - 20, 426, 26 = 26. held 74 - (30 + 60) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": 119,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": "t1",
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": -50,
+            "movedMinor": -45,
+            "cause": "staff",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-02T04:00:00.000Z",
+            "transactionId": "t2",
+            "transfer": true
+          }
+        ],
+        "spentMinor": 30,
+        "seenMinor": 50
+      },
+      "balanceMinor": 20,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 30,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 60,
+      "minInMinor": null,
+      "untilEndMinor": 60
+    },
+    "expect": {
+      "putIn": 74,
+      "free": 26,
+      "month": 426,
+      "in": {
+        "deltaMinor": 26,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "loss-stands",
+    "why": "100 went in, 60 is spent, TikTok kept 40 of the suspended account and we wrote them off: 100 - 40 = 60. Seen: 60 + 0. free 100 - 60 = 40. month 500 - 60 - 0 = 440. in: lowest of 50 - 0, 440, 40 = 40. held 60 - (60 + 50) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": -40,
+            "movedMinor": null,
+            "cause": "loss",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": null,
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 60,
+        "seenMinor": 60
+      },
+      "balanceMinor": 0,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 60,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 50,
+      "minInMinor": null,
+      "untilEndMinor": 50
+    },
+    "expect": {
+      "putIn": 60,
+      "free": 40,
+      "month": 440,
+      "in": {
+        "deltaMinor": 40,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "loss-reversed",
+    "why": "The 40 lie there again and the loss is reversed: 100 - 40 + 40 = 100, and seen is 60 + 40. free 100 - 100 = 0. month 500 - 60 - 40 = 400. The account is leaving, nothing is needed: 0 - 40 is below 1. held 100 - (60 + 0) = 40. back: all of the balance, 40.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": -40,
+            "movedMinor": null,
+            "cause": "loss",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": null,
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d3",
+            "deltaMinor": 40,
+            "movedMinor": null,
+            "cause": "loss",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": null,
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 60,
+        "seenMinor": 100
+      },
+      "balanceMinor": 40,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 60,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 0,
+      "minInMinor": null,
+      "untilEndMinor": 0,
+      "back": {
+        "how": "all",
+        "maxBackMinor": null
+      }
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 0,
+      "month": 400,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 40,
+      "back": -40
+    }
+  },
+  {
+    "id": "cost-of-another-account-unknown",
+    "why": "What one of the two other accounts can cost is unknown, so free is 0 and not 1000 - 300 - 100 = 600. putIn 100. month 500 - 60 - 40 = 400. in: lowest of 100 - 40, 400, 0 = 0. held 100 - (60 + 100) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 60,
+        "seenMinor": 100
+      },
+      "balanceMinor": 40,
+      "receivedMinor": 1000,
+      "costs": [300, null],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 60,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 100
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 0,
+      "month": 400,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "own-figures-unknown",
+    "why": "How much the running campaigns can still cost is unknown: nothing is sent. putIn 100. free 1000 - 300 - 100 = 600. month 500 - 60 - 40 = 400. held: 100 less the known spending, 60 = 40.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 60,
+        "seenMinor": 100
+      },
+      "balanceMinor": 40,
+      "receivedMinor": 1000,
+      "costs": [300],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 60,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": null,
+      "minInMinor": null,
+      "untilEndMinor": null
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 600,
+      "month": 400,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 40
+    }
+  },
+  {
+    "id": "balance-below-0",
+    "why": "100 went in and 108 is spent; the balance reads -8 and counts as 0. Known spending is the highest: 108. free 200 - 108 = 92. month 500 - 108 - 0 = 392. in: lowest of 50 - 0, 392, 92 = 50, not 58. held 108 - (108 + 50) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 108,
+        "seenMinor": 108
+      },
+      "balanceMinor": -8,
+      "receivedMinor": 200,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 108,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 50,
+      "minInMinor": null,
+      "untilEndMinor": 50
+    },
+    "expect": {
+      "putIn": 108,
+      "free": 92,
+      "month": 392,
+      "in": {
+        "deltaMinor": 50,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "outside-below-0-not-a-transfer",
+    "why": "Received 100, put in 100. TikTok lists -60 of a kind it does not explain, the balance is 40, no figure shows anything yet. The -60 may be advertising, so it did not come back: 100. free 100 - 100 = 0. spentMonth: higher of 0 and 100 - 40 = 60. month 500 - 60 - 40 = 400. in: lowest of 100 - 40, 400, 0 = 0. held 100 - (0 + 100) = 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": -60,
+            "movedMinor": -60,
+            "cause": "outside",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": null,
+            "transactionId": "t2",
+            "transfer": false
+          }
+        ],
+        "spentMinor": 0,
+        "seenMinor": 40
+      },
+      "balanceMinor": 40,
+      "receivedMinor": 100,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 0,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 100
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 0,
+      "month": 400,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "outside-above-0-not-a-transfer",
+    "why": "Put in 100. TikTok lists +60 of a kind it does not explain; the balance was read before and shows 100. It counts as put in: 160. free 190 - 160 = 30. spentMonth: higher of 0 and 160 - 100 = 60. month 500 - 60 - 100 = 340. in: lowest of 200 - 100, 340, 30 = 30. held 160 - (0 + 200) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          },
+          {
+            "id": "d2",
+            "deltaMinor": 60,
+            "movedMinor": 60,
+            "cause": "outside",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": null,
+            "transactionId": "t2",
+            "transfer": false
+          }
+        ],
+        "spentMinor": 0,
+        "seenMinor": 100
+      },
+      "balanceMinor": 100,
+      "receivedMinor": 190,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 0,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 200,
+      "minInMinor": null,
+      "untilEndMinor": 200
+    },
+    "expect": {
+      "putIn": 160,
+      "free": 30,
+      "month": 340,
+      "in": {
+        "deltaMinor": 30,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "below-the-smallest-with-room",
+    "why": "30 is needed, TikTok takes 50 or more. putIn 100. free 200 - 100 = 100. month 500 - 100 - 0 = 400. Lowest of 30 - 0, 400, 100 = 30, below 50; month and free both allow 50, so 50 goes. held 100 - (100 + 30) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 100,
+        "seenMinor": 100
+      },
+      "balanceMinor": 0,
+      "receivedMinor": 200,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 100,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 30,
+      "minInMinor": 50,
+      "untilEndMinor": 30
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 100,
+      "month": 400,
+      "in": {
+        "deltaMinor": 50,
+        "small": false
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "below-the-smallest-without-room",
+    "why": "30 is needed, TikTok takes 50 or more. putIn 100. free 140 - 100 = 40. month 500 - 100 - 0 = 400. Lowest of 30 - 0, 400, 40 = 30, below 50, and free does not allow 50: nothing goes, and it is said to be too small. held 100 - (100 + 30) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 100,
+        "seenMinor": 100
+      },
+      "balanceMinor": 0,
+      "receivedMinor": 140,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 100,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 30,
+      "minInMinor": 50,
+      "untilEndMinor": 30
+    },
+    "expect": {
+      "putIn": 100,
+      "free": 40,
+      "month": 400,
+      "in": {
+        "deltaMinor": 0,
+        "small": true
+      },
+      "held": 0
+    }
+  },
+  {
+    "id": "seen-and-not-explained",
+    "why": "Our rows say 100, but 50 is spent and 80 lies there: 130 is seen, 30 more than any row explains. putIn 130. free 200 - 130 = 70. spentMonth: higher of 50 and 130 - 80 = 50. month 500 - 50 - 80 = 370. in: lowest of 100 - 80, 370, 70 = 20. held 130 - (50 + 100) is below 0: 0.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 100,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 50,
+        "seenMinor": 130
+      },
+      "balanceMinor": 80,
+      "receivedMinor": 200,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 50,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 100
+    },
+    "expect": {
+      "putIn": 130,
+      "free": 70,
+      "month": 370,
+      "in": {
+        "deltaMinor": 20,
+        "small": false
+      },
+      "held": 0,
+      "unexplained": 30
+    }
+  },
+  {
+    "id": "refund-asks-back",
+    "why": "A refund lowered what was received to 400. putIn 300. free 400 - 150 - 300 = -50. month 500 - 100 - 200 = 200. in: 0, because 100 - 200 is below 1. held 300 - (100 + 100) = 100. back: the lower of 200 and -50 is 50 below 0, and 200 lies there: 50.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 300,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 100,
+        "seenMinor": 300
+      },
+      "balanceMinor": 200,
+      "receivedMinor": 400,
+      "costs": [150],
+      "otherPutIns": [],
+      "limitMinor": 500,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 100,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 100,
+      "minInMinor": null,
+      "untilEndMinor": 100,
+      "back": {
+        "how": "lower",
+        "maxBackMinor": null
+      }
+    },
+    "expect": {
+      "putIn": 300,
+      "free": -50,
+      "month": 200,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 100,
+      "back": -50
+    }
+  },
+  {
+    "id": "lower-limit-asks-back",
+    "why": "The limit was lowered to 220. putIn 300. free 1000 - 300 = 700. month 220 - 100 - 200 = -80. in: 0. held 300 - (100 + 120) = 80. back: the lower of -80 and 700 is 80 below 0; 200 lies there, but TikTok gives back 60 at most: 60.",
+    "given": {
+      "account": {
+        "rows": [
+          {
+            "id": "d1",
+            "deltaMinor": 300,
+            "movedMinor": null,
+            "cause": "top_up",
+            "state": "done",
+            "failedHow": null,
+            "sentAt": "2027-03-01T04:00:00.000Z",
+            "transactionId": null,
+            "transfer": true
+          }
+        ],
+        "spentMinor": 100,
+        "seenMinor": 300
+      },
+      "balanceMinor": 200,
+      "receivedMinor": 1000,
+      "costs": [],
+      "otherPutIns": [],
+      "limitMinor": 220,
+      "nextLimitMinor": null,
+      "figuresMonthMinor": 100,
+      "baseMinor": null,
+      "spentBeforeMonthMinor": 0,
+      "needMinor": 80,
+      "minInMinor": null,
+      "untilEndMinor": 120,
+      "back": {
+        "how": "lower",
+        "maxBackMinor": 60
+      }
+    },
+    "expect": {
+      "putIn": 300,
+      "free": 700,
+      "month": -80,
+      "in": {
+        "deltaMinor": 0,
+        "small": false
+      },
+      "held": 80,
+      "back": -60
+    }
+  }
+]

@@ -1,0 +1,76 @@
+{
+  "id": "money-2",
+  "title": "A refused transfer in and the same one again",
+  "steps": [
+    {
+      "hour": 0,
+      "event": "paid",
+      "minor": 100,
+      "putIn": {
+        "first": 0
+      },
+      "why": "Nothing is put in yet."
+    },
+    {
+      "hour": 1,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 50,
+      "deltaMinor": 50,
+      "sent": {
+        "deposit": "d1",
+        "answer": "refused",
+        "movedAtHour": null
+      },
+      "putIn": {
+        "first": 0
+      },
+      "why": "Refused with an answer: it never went."
+    },
+    {
+      "hour": 2,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 0,
+      "putIn": {
+        "first": 0
+      },
+      "why": "Seen 0 + 0 = 0."
+    },
+    {
+      "hour": 3,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 50,
+      "deltaMinor": 50,
+      "sent": {
+        "deposit": "d2",
+        "answer": "done",
+        "movedAtHour": 3
+      },
+      "putIn": {
+        "first": 50
+      },
+      "why": "free 100 - 0 = 100, 50 is wanted. Our rows: 50; the refused one counts for nothing."
+    },
+    {
+      "hour": 4,
+      "event": "list",
+      "account": "first",
+      "entry": {
+        "id": "t2",
+        "deltaMinor": 50,
+        "atHour": 3
+      },
+      "deposit": "d2",
+      "putIn": {
+        "first": 50
+      },
+      "why": "One entry of +50: it goes to the row that was done. putIn is 50 and not 100."
+    }
+  ],
+  "expect": {
+    "why": "Only the second 50 left.",
+    "outMinor": 50
+  }
+}

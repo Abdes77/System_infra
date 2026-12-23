@@ -3,19 +3,21 @@
   "status": "running",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNewzmXeccFQqNbkc5Yff",
-  "lean": false,
+  "lean": true,
   "current": {
     "id": "TADMS02b",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "32107448b333bd5862f15eedfdc03425f763c4f1",
-    "issued": true,
-    "issued_at": "2026-12-22T23:20:42Z"
+    "issued": false,
+    "issued_at": "2026-12-23T00:02:50Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADMS02b": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TADMS02a": {
       "status": "todo",
@@ -307,5 +309,13 @@
     "TADMS32"
   ],
   "watchdog": "trig_01YbLtV23foeijuegtya1cXu",
-  "runner_started_at": "2026-12-22T23:20:40Z"
+  "runner_started_at": "2026-12-22T23:20:40Z",
+  "last_failure": {
+    "id": "TADMS02b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/TADMS22.md. They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T00:02:49Z"
+  }
 }

@@ -5981,3 +5981,10 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS15: the full `pnpm verify` ran to its end in this step, twice, by the builder: run 1 exit 1 after 1933.2 s (three 5 s timeouts in two files outside the package, both pass alone, findings TADF-15-1 and TADF-15-2), run 2 exit 0 in 1735.4 s; the gate checks the record of run 2 and does not repeat it.
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
+
+## Final build, track TADM
+
+- TADMS02b: a tenant of `choice.json` has, beside `id`, `why`, `given` and `expect`, an optional list `next` of the same tenant later (what changed, and the next answer): the brief asks for "the next answer after the change", and two entries for one tenant would not be twelve tenants.
+- TADMS02b: `choice.json` gives no `id` for a platform that is `not_possible`, and gives `states` no order: neither the spec nor the contract says them, so a test compares by platform and does not compare that id.
+- TADMS02b: `in` of `money.json` is the whole answer of `amountIn` (`deltaMinor`, `small`). `small` is true only when the lowest of need, month and free is above 0 and below the smallest amount and nothing is sent: that is when Q41.1240 raises `deposit_small`.
+- TADMS02b: the timelines have three events beside those the brief lists: `lifted` (a suspension ends), `list` with no entry (a complete read that finds nothing) and an `in` of 0 (the job runs and nothing may go), because timelines 1, 3, 4 and 5 cannot be told without them.

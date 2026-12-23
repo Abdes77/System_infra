@@ -1,0 +1,23 @@
+{
+ "step": "TADMS02b",
+ "at": "2026-12-22T23:34:16.656Z",
+ "exit": 0,
+ "seconds": 1667,
+ "files": 1551,
+ "tests": 59264,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "c8de9517bbab12646db066c5df48ac02b40712e7dbe5be6b5bfbb776fa51552c",
+ "code": {
+  "packages/server/test/advertising/managed/attacks/money-1.json": "42a91cdf234118c3feaa2689b9496a327f2c9b10e9fae1b3f748e1aa8794625d",
+  "packages/server/test/advertising/managed/attacks/money-2.json": "8f95df47c7892acc9ff58475f0106caa4307f0f63551a45ef1b81079d01f7dd2",
+  "packages/server/test/advertising/managed/attacks/money-3.json": "0635dbbc58184ce81211891bd5840b62aeb6dad0e21d56e2570d8bc671c28d70",
+  "packages/server/test/advertising/managed/attacks/money-4.json": "5aa068941aa9bf3a8b1a9867f07895806dc9f24158e673d63ecf07a3472fc1d5",
+  "packages/server/test/advertising/managed/attacks/money-5.json": "cfe620350c84a6a611c3fa36dc10e161c609ecf6f9aaa7893abaab2d0408a354",
+  "packages/server/test/advertising/managed/attacks/money-6.json": "f563d43c21e06ecc65050119481ca98cf9f77203e89aff8be8f42f4e20dfe3e0",
+  "packages/server/test/advertising/managed/expected/choice.json": "8bcfed56f91839433aa9f1d0a5d8e249f5f81cba92b8078c17ad3b560e4c378d",
+  "packages/server/test/advertising/managed/expected/expected.test.ts": "3a619f8eb538e96175486bd616319b80a06bf333fa031f233db11f0c8bae3e60",
+  "packages/server/test/advertising/managed/expected/money.json": "a570ed0d765be7fad66eb52c12f42e92dcc297da7602f2bfba5052886098d0bd",
+  "packages/server/test/advertising/managed/expected/read.ts": "15f3a4bab6b9b4a93604f953d1c16d20bbdd95c9269b41934fa49d3c163c2f3c"
+ }
+}

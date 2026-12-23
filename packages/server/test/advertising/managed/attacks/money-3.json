@@ -1,0 +1,128 @@
+{
+  "id": "money-3",
+  "title": "A transfer without an answer that nobody finds, and that arrives after three days",
+  "steps": [
+    {
+      "hour": 0,
+      "event": "paid",
+      "minor": 50,
+      "putIn": {
+        "first": 0
+      },
+      "why": "Nothing is put in yet."
+    },
+    {
+      "hour": 1,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 50,
+      "deltaMinor": 50,
+      "sent": {
+        "deposit": "d1",
+        "answer": "none",
+        "movedAtHour": 75
+      },
+      "putIn": {
+        "first": 50
+      },
+      "why": "Sent, no answer: in doubt, so it counts. Our rows: 50."
+    },
+    {
+      "hour": 2,
+      "event": "list",
+      "account": "first",
+      "entry": null,
+      "deposit": null,
+      "putIn": {
+        "first": 50
+      },
+      "why": "First complete read, nothing found. Still in doubt: 50."
+    },
+    {
+      "hour": 7,
+      "event": "list",
+      "account": "first",
+      "entry": null,
+      "deposit": null,
+      "putIn": {
+        "first": 50
+      },
+      "why": "Second complete read, nothing found. Still in doubt: 50."
+    },
+    {
+      "hour": 24,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 0,
+      "putIn": {
+        "first": 50
+      },
+      "why": "Seen 0 + 0 = 0, not higher than before the transfer. Our rows: 50."
+    },
+    {
+      "hour": 25,
+      "event": "list",
+      "account": "first",
+      "entry": null,
+      "deposit": null,
+      "silence": "d1",
+      "putIn": {
+        "first": 50
+      },
+      "why": "Third complete read, 24 hours after it was sent, nothing found, and no balance was higher: failed by silence. Silence is no proof, so it still counts: 50."
+    },
+    {
+      "hour": 26,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 50,
+      "deltaMinor": 0,
+      "sent": null,
+      "putIn": {
+        "first": 50
+      },
+      "why": "free 50 - 50 = 0: nothing more goes."
+    },
+    {
+      "hour": 76,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 50,
+      "putIn": {
+        "first": 50
+      },
+      "why": "It arrived in hour 75. Seen 0 + 50 = 50. Our rows: 50."
+    },
+    {
+      "hour": 77,
+      "event": "list",
+      "account": "first",
+      "entry": {
+        "id": "t1",
+        "deltaMinor": 50,
+        "atHour": 75
+      },
+      "deposit": "d1",
+      "putIn": {
+        "first": 50
+      },
+      "why": "Found: no row that is sending, in doubt or done fits, so the one that failed by silence is done now. Our rows: 50."
+    },
+    {
+      "hour": 78,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 50,
+      "deltaMinor": 0,
+      "sent": null,
+      "putIn": {
+        "first": 50
+      },
+      "why": "free 50 - 50 = 0: nothing more goes."
+    }
+  ],
+  "expect": {
+    "why": "The one transfer of 50 left once.",
+    "outMinor": 50
+  }
+}

@@ -1,0 +1,2230 @@
+[
+  {
+    "id": "tenant-silent-seven-days",
+    "why": "First day, no provider. Google, Meta and Microsoft can be opened, no request yet, so none of them has a state; TikTok and LinkedIn cannot. Without a provider: the first of Google and Microsoft that is not impossible, so Google. 1 place, 0 filled: a request for Google is written.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "starting",
+      "only": null,
+      "wanted": null,
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["google"],
+      "places": 1,
+      "filled": 0,
+      "begin": ["google"],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {}
+    },
+    "next": [
+      {
+        "why": "Google waits for details of the tenant for 6 days and 23 hours. A task of the tenant may take 7 days, so it is not passed over and keeps its place.",
+        "given": {
+          "now": "2027-03-10T09:00:00.000Z",
+          "tenant": "starting",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000101",
+                "state": "waiting",
+                "reason": "details",
+                "waitingSince": "2027-03-03T10:00:00.000Z",
+                "waitsFor": "tenant",
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["google"],
+          "places": 1,
+          "filled": 0,
+          "begin": [],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000000101",
+              "platform": "google",
+              "state": "preparing"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {
+            "google": null
+          }
+        }
+      },
+      {
+        "why": "One hour later it is 7 days: Google is passed over from now on and counts as impossible. Meta and Microsoft can be opened and are not passed over, so the rule for \"every platform is passed over\" does not apply. The first of the two is Microsoft; 0 of 1 place is filled, so it begins. The request of Google stays.",
+        "given": {
+          "now": "2027-03-10T10:00:00.000Z",
+          "tenant": "starting",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000101",
+                "state": "waiting",
+                "reason": "details",
+                "waitingSince": "2027-03-03T10:00:00.000Z",
+                "waitsFor": "tenant",
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["microsoft"],
+          "places": 1,
+          "filled": 0,
+          "begin": ["microsoft"],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "platform": "google",
+              "state": "not_possible"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {
+            "google": "2027-03-10T10:00:00.000Z"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "google-full-for-a-month",
+    "why": "Google is full: the request has waited for a slot for exactly 24 hours, so it is passed over now. Microsoft takes its turn and begins.",
+    "given": {
+      "now": "2027-02-08T09:00:00.000Z",
+      "tenant": "on",
+      "only": null,
+      "wanted": null,
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000201",
+            "state": "waiting",
+            "reason": "slot",
+            "waitingSince": "2027-02-07T09:00:00.000Z",
+            "waitsFor": "staff",
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["microsoft"],
+      "places": 1,
+      "filled": 0,
+      "begin": ["microsoft"],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "platform": "google",
+          "state": "not_possible"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {
+        "google": "2027-02-08T09:00:00.000Z"
+      }
+    },
+    "next": [
+      {
+        "why": "A month later Google is still full and Microsoft is open. Passed over stays as it was written. Microsoft fills the 1 place: nothing begins, nothing ends.",
+        "given": {
+          "now": "2027-03-10T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000201",
+                "state": "waiting",
+                "reason": "slot",
+                "waitingSince": "2027-02-07T09:00:00.000Z",
+                "waitsFor": "staff",
+                "passedOverAt": "2027-02-08T09:00:00.000Z",
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000203",
+                "state": "open",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": "01956000-0000-7000-8000-000000000203",
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["microsoft"],
+          "places": 1,
+          "filled": 1,
+          "begin": [],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "platform": "google",
+              "state": "not_possible"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000203",
+              "platform": "microsoft",
+              "state": "ready"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {
+            "google": "2027-02-08T09:00:00.000Z"
+          }
+        }
+      },
+      {
+        "why": "A slot came free: the reason has ended, the request is ready and no longer passed over, so Google is again the first of the two. But Microsoft fills the 1 place, so the request of Google ends before its claim and no second account opens a month late.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000201",
+                "state": "ready",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": "2027-02-08T09:00:00.000Z",
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000203",
+                "state": "open",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": "01956000-0000-7000-8000-000000000203",
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["google"],
+          "places": 1,
+          "filled": 1,
+          "begin": [],
+          "leave": ["google"],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000000201",
+              "platform": "google",
+              "state": "preparing"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000203",
+              "platform": "microsoft",
+              "state": "ready"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {
+            "google": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "google-opened-after-microsoft",
+    "why": "opening.google is off, so Google is impossible; Microsoft was opened instead and fills the 1 place.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "on",
+      "only": null,
+      "wanted": null,
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000303",
+            "state": "open",
+            "reason": null,
+            "waitingSince": null,
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": "01956000-0000-7000-8000-000000000303",
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["microsoft"],
+      "places": 1,
+      "filled": 1,
+      "begin": [],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "platform": "google",
+          "state": "not_possible"
+        },
+        {
+          "platform": "meta",
+          "state": "not_possible"
+        },
+        {
+          "id": "01956000-0000-7000-8000-000000000303",
+          "platform": "microsoft",
+          "state": "ready"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {}
+    },
+    "next": [
+      {
+        "why": "Staff set opening.google. Google can be opened and has no request, so it is not impossible and is now the first of the two. The answer is Google with 1 place, but Microsoft fills it: no request is written, and Microsoft stays open.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000303",
+                "state": "open",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": "01956000-0000-7000-8000-000000000303",
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["google"],
+          "places": 1,
+          "filled": 1,
+          "begin": [],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "platform": "meta",
+              "state": "not_possible"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000303",
+              "platform": "microsoft",
+              "state": "ready"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {}
+        }
+      }
+    ]
+  },
+  {
+    "id": "manager-signs-in-again-while-made",
+    "why": "The account at Microsoft is made, and our manager there must sign in again, so nothing can be opened at Microsoft now. A request that is made is in preparation whatever can be opened: it stays the answer and fills the 1 place. Google is switched off.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "starting",
+      "only": null,
+      "wanted": null,
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": false,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000403",
+            "state": "made",
+            "reason": null,
+            "waitingSince": null,
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["microsoft"],
+      "places": 1,
+      "filled": 1,
+      "begin": [],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "platform": "google",
+          "state": "not_possible"
+        },
+        {
+          "id": "01956000-0000-7000-8000-000000000403",
+          "platform": "microsoft",
+          "state": "preparing"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {}
+    },
+    "next": [
+      {
+        "why": "The manager signed in and the account is open. The answer is the same, and nothing begins or ends.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000403",
+                "state": "open",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": "01956000-0000-7000-8000-000000000403",
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["microsoft"],
+          "places": 1,
+          "filled": 1,
+          "begin": [],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "platform": "google",
+              "state": "not_possible"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000403",
+              "platform": "microsoft",
+              "state": "ready"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {}
+        }
+      }
+    ]
+  },
+  {
+    "id": "connected-account",
+    "why": "The provider wants Google and Meta. At Google the tenant connected an account of its own: ready with the id of that account, and it fills a place. 2 places, 1 filled, so Meta begins and Google does not.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "on",
+      "only": null,
+      "wanted": ["google", "meta"],
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": "01956000-0000-7000-8000-000000000511"
+        },
+        "meta": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["google", "meta"],
+      "places": 2,
+      "filled": 1,
+      "begin": ["meta"],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "id": "01956000-0000-7000-8000-000000000511",
+          "platform": "google",
+          "state": "ready"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {}
+    },
+    "next": [
+      {
+        "why": "The creation at Meta was sent and its answer lost, and opening.meta was set off since. In doubt it is in preparation all the same and fills a place: 2 of 2, nothing more is opened.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": ["google", "meta"],
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": "01956000-0000-7000-8000-000000000511"
+            },
+            "meta": {
+              "canOpen": false,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000502",
+                "state": "unknown",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["google", "meta"],
+          "places": 2,
+          "filled": 2,
+          "begin": [],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000000511",
+              "platform": "google",
+              "state": "ready"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000502",
+              "platform": "meta",
+              "state": "preparing"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {}
+        }
+      }
+    ]
+  },
+  {
+    "id": "ends-instead-of-a-second-account",
+    "why": "The provider wants Google and Meta. Meta is open, Google is ready to be sent: 2 places, 1 filled, so it may be sent and nothing has to be written.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "on",
+      "only": null,
+      "wanted": ["google", "meta"],
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000601",
+            "state": "ready",
+            "reason": null,
+            "waitingSince": null,
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000602",
+            "state": "open",
+            "reason": null,
+            "waitingSince": null,
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": "01956000-0000-7000-8000-000000000602",
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["google", "meta"],
+      "places": 2,
+      "filled": 1,
+      "begin": [],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "id": "01956000-0000-7000-8000-000000000601",
+          "platform": "google",
+          "state": "preparing"
+        },
+        {
+          "id": "01956000-0000-7000-8000-000000000602",
+          "platform": "meta",
+          "state": "ready"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {
+        "google": null
+      }
+    },
+    "next": [
+      {
+        "why": "Before the claim the budget became smaller and the provider wants Meta alone: 1 place, 1 filled. The request of Google, ready and asked for by nobody, ends instead of becoming a second account.",
+        "given": {
+          "now": "2027-03-10T10:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": ["meta"],
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000601",
+                "state": "ready",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000602",
+                "state": "open",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": "01956000-0000-7000-8000-000000000602",
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["meta"],
+          "places": 1,
+          "filled": 1,
+          "begin": [],
+          "leave": ["google"],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000000601",
+              "platform": "google",
+              "state": "preparing"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000602",
+              "platform": "meta",
+              "state": "ready"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {
+            "google": null
+          }
+        }
+      },
+      {
+        "why": "The budget grew again. The request of Google is left and not barred, 1 of 2 places is filled: it begins again. A request that is left gives no state.",
+        "given": {
+          "now": "2027-03-20T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": ["google", "meta"],
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000601",
+                "state": "left",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000602",
+                "state": "open",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": "01956000-0000-7000-8000-000000000602",
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["google", "meta"],
+          "places": 2,
+          "filled": 1,
+          "begin": ["google"],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000000602",
+              "platform": "meta",
+              "state": "ready"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {}
+        }
+      }
+    ]
+  },
+  {
+    "id": "google-and-microsoft-both-passed-over",
+    "why": "No provider. Google has waited for a slot for 4 days and is passed over; Microsoft has waited for the manager for exactly 24 hours and is passed over now. Meta can be opened and has no request, so not every platform is passed over and both count as impossible. When both are passed over the answer is both: 2 places, 0 filled. Both requests stand already.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "on",
+      "only": null,
+      "wanted": null,
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000701",
+            "state": "waiting",
+            "reason": "slot",
+            "waitingSince": "2027-03-06T09:00:00.000Z",
+            "waitsFor": "staff",
+            "passedOverAt": "2027-03-07T09:00:00.000Z",
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000703",
+            "state": "waiting",
+            "reason": "manager",
+            "waitingSince": "2027-03-09T09:00:00.000Z",
+            "waitsFor": "staff",
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["google", "microsoft"],
+      "places": 2,
+      "filled": 0,
+      "begin": [],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "platform": "google",
+          "state": "not_possible"
+        },
+        {
+          "platform": "microsoft",
+          "state": "not_possible"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {
+        "google": "2027-03-07T09:00:00.000Z",
+        "microsoft": "2027-03-10T09:00:00.000Z"
+      }
+    },
+    "next": [
+      {
+        "why": "The manager is back and the account at Microsoft is made. Google is still passed over, so the answer is Microsoft alone, and it fills the 1 place.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000701",
+                "state": "waiting",
+                "reason": "slot",
+                "waitingSince": "2027-03-06T09:00:00.000Z",
+                "waitsFor": "staff",
+                "passedOverAt": "2027-03-07T09:00:00.000Z",
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000703",
+                "state": "made",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["microsoft"],
+          "places": 1,
+          "filled": 1,
+          "begin": [],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "platform": "google",
+              "state": "not_possible"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000703",
+              "platform": "microsoft",
+              "state": "preparing"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {
+            "google": "2027-03-07T09:00:00.000Z"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "provider-without-an-answer",
+    "why": "The provider has answered null for 23 hours, which is not yet 24: nothing is chosen, so 1 place and nothing begins. Staff asked for Meta; its request has waited for money for 10 days, and nobody has a task for that, so it is not passed over. A request is open, so \"nothing to open\" is not said.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "starting",
+      "only": null,
+      "wanted": null,
+      "noAnswerSince": "2027-03-09T10:00:00.000Z",
+      "platforms": {
+        "google": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000802",
+            "state": "waiting",
+            "reason": "funds",
+            "waitingSince": "2027-02-28T09:00:00.000Z",
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "asked",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": [],
+      "places": 1,
+      "filled": 0,
+      "begin": [],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "id": "01956000-0000-7000-8000-000000000802",
+          "platform": "meta",
+          "state": "preparing"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {
+        "meta": null
+      }
+    },
+    "next": [
+      {
+        "why": "24 hours without an answer: from now on as without a provider, so Google. 1 place, 0 filled (a request that waits fills none): Google begins.",
+        "given": {
+          "now": "2027-03-10T10:00:00.000Z",
+          "tenant": "starting",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": "2027-03-09T10:00:00.000Z",
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000802",
+                "state": "waiting",
+                "reason": "funds",
+                "waitingSince": "2027-02-28T09:00:00.000Z",
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "asked",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["google"],
+          "places": 1,
+          "filled": 0,
+          "begin": ["google"],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000000802",
+              "platform": "meta",
+              "state": "preparing"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {
+            "meta": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "only-one-platform-and-one-asked-for",
+    "why": "The budget names LinkedIn as the only platform; the last list of the provider still says Google and Microsoft. \"Only\" wins: LinkedIn, 1 place. Two other requests are ready, neither fills a place, so LinkedIn begins and none ends.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "on",
+      "only": "linkedin",
+      "wanted": ["google", "microsoft"],
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000901",
+            "state": "ready",
+            "reason": null,
+            "waitingSince": null,
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000000902",
+            "state": "ready",
+            "reason": null,
+            "waitingSince": null,
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "asked",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["linkedin"],
+      "places": 1,
+      "filled": 0,
+      "begin": ["linkedin"],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "id": "01956000-0000-7000-8000-000000000901",
+          "platform": "google",
+          "state": "preparing"
+        },
+        {
+          "id": "01956000-0000-7000-8000-000000000902",
+          "platform": "meta",
+          "state": "preparing"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {
+        "google": null,
+        "meta": null
+      }
+    },
+    "next": [
+      {
+        "why": "LinkedIn is being created: 1 of 1 place is filled. Google, chosen and ready, ends. Meta was asked for with wantAccount, where places are not asked: it stays and is sent.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "on",
+          "only": "linkedin",
+          "wanted": ["google", "microsoft"],
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000901",
+                "state": "ready",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000902",
+                "state": "ready",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "asked",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000000905",
+                "state": "sending",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["linkedin"],
+          "places": 1,
+          "filled": 1,
+          "begin": [],
+          "leave": ["google"],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000000901",
+              "platform": "google",
+              "state": "preparing"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000902",
+              "platform": "meta",
+              "state": "preparing"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000000905",
+              "platform": "linkedin",
+              "state": "preparing"
+            }
+          ],
+          "passedOverAt": {
+            "google": null,
+            "meta": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "nothing-can-be-opened",
+    "why": "No platform can be opened and there is no request. Google and Microsoft are impossible, not passed over, so the answer is empty and nothing is open: the need and the staff task, so that the tenant does not pay and wait unseen.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "starting",
+      "only": null,
+      "wanted": null,
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": [],
+      "places": 1,
+      "filled": 0,
+      "begin": [],
+      "leave": [],
+      "nothingToOpen": true,
+      "states": [
+        {
+          "platform": "google",
+          "state": "not_possible"
+        },
+        {
+          "platform": "meta",
+          "state": "not_possible"
+        },
+        {
+          "platform": "microsoft",
+          "state": "not_possible"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {}
+    },
+    "next": [
+      {
+        "why": "Staff set opening.microsoft: it is the first of the two that is not impossible, and begins. The need and the task end.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "starting",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["microsoft"],
+          "places": 1,
+          "filled": 0,
+          "begin": ["microsoft"],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "platform": "google",
+              "state": "not_possible"
+            },
+            {
+              "platform": "meta",
+              "state": "not_possible"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {}
+        }
+      }
+    ]
+  },
+  {
+    "id": "google-given-up-and-asked-for-again",
+    "why": "Staff gave Google up: refused and barred, so it cannot be opened and does not begin again by itself. Microsoft waits for a staff task for 23 hours, which is not yet 24: it is the answer and keeps its place.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "on",
+      "only": null,
+      "wanted": null,
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": false,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000001101",
+            "state": "refused",
+            "reason": null,
+            "waitingSince": null,
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": "2027-03-08T09:00:00.000Z"
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000001103",
+            "state": "waiting",
+            "reason": "billing",
+            "waitingSince": "2027-03-09T10:00:00.000Z",
+            "waitsFor": "staff",
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": ["microsoft"],
+      "places": 1,
+      "filled": 0,
+      "begin": [],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "platform": "google",
+          "state": "not_possible"
+        },
+        {
+          "id": "01956000-0000-7000-8000-000000001103",
+          "platform": "microsoft",
+          "state": "preparing"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {
+        "microsoft": null
+      }
+    },
+    "next": [
+      {
+        "why": "Microsoft is made and staff ask for Google again: barred is cleared and the request is ready. Google is the first of the two, 1 place, filled by Microsoft. A request that was asked for does not end for that: the tenant gets both, because staff wanted it.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": null,
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000001101",
+                "state": "ready",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "asked",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000001103",
+                "state": "made",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["google"],
+          "places": 1,
+          "filled": 1,
+          "begin": [],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000001101",
+              "platform": "google",
+              "state": "preparing"
+            },
+            {
+              "id": "01956000-0000-7000-8000-000000001103",
+              "platform": "microsoft",
+              "state": "preparing"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {
+            "google": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "id": "stopping-and-on-again",
+    "why": "The tenant is stopping. The provider wants Google and Meta, but nothing is opened for a tenant that is neither starting nor on: an empty answer counts as 1 place. Google stays open and fills it.",
+    "given": {
+      "now": "2027-03-10T09:00:00.000Z",
+      "tenant": "stopping",
+      "only": null,
+      "wanted": ["google", "meta"],
+      "noAnswerSince": null,
+      "platforms": {
+        "google": {
+          "canOpen": true,
+          "request": {
+            "accountId": "01956000-0000-7000-8000-000000001201",
+            "state": "open",
+            "reason": null,
+            "waitingSince": null,
+            "waitsFor": null,
+            "passedOverAt": null,
+            "wantedBy": "choice",
+            "barredAt": null
+          },
+          "managedAccountId": "01956000-0000-7000-8000-000000001201",
+          "connectedAccountId": null
+        },
+        "meta": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "microsoft": {
+          "canOpen": true,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "tiktok": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        },
+        "linkedin": {
+          "canOpen": false,
+          "request": null,
+          "managedAccountId": null,
+          "connectedAccountId": null
+        }
+      }
+    },
+    "expect": {
+      "open": [],
+      "places": 1,
+      "filled": 1,
+      "begin": [],
+      "leave": [],
+      "nothingToOpen": false,
+      "states": [
+        {
+          "id": "01956000-0000-7000-8000-000000001201",
+          "platform": "google",
+          "state": "ready"
+        },
+        {
+          "platform": "tiktok",
+          "state": "not_possible"
+        },
+        {
+          "platform": "linkedin",
+          "state": "not_possible"
+        }
+      ],
+      "passedOverAt": {}
+    },
+    "next": [
+      {
+        "why": "The tenant is on again: 2 places, 1 filled by Google, so Meta begins.",
+        "given": {
+          "now": "2027-03-11T09:00:00.000Z",
+          "tenant": "on",
+          "only": null,
+          "wanted": ["google", "meta"],
+          "noAnswerSince": null,
+          "platforms": {
+            "google": {
+              "canOpen": true,
+              "request": {
+                "accountId": "01956000-0000-7000-8000-000000001201",
+                "state": "open",
+                "reason": null,
+                "waitingSince": null,
+                "waitsFor": null,
+                "passedOverAt": null,
+                "wantedBy": "choice",
+                "barredAt": null
+              },
+              "managedAccountId": "01956000-0000-7000-8000-000000001201",
+              "connectedAccountId": null
+            },
+            "meta": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "microsoft": {
+              "canOpen": true,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "tiktok": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            },
+            "linkedin": {
+              "canOpen": false,
+              "request": null,
+              "managedAccountId": null,
+              "connectedAccountId": null
+            }
+          }
+        },
+        "expect": {
+          "open": ["google", "meta"],
+          "places": 2,
+          "filled": 1,
+          "begin": ["meta"],
+          "leave": [],
+          "nothingToOpen": false,
+          "states": [
+            {
+              "id": "01956000-0000-7000-8000-000000001201",
+              "platform": "google",
+              "state": "ready"
+            },
+            {
+              "platform": "tiktok",
+              "state": "not_possible"
+            },
+            {
+              "platform": "linkedin",
+              "state": "not_possible"
+            }
+          ],
+          "passedOverAt": {}
+        }
+      }
+    ]
+  }
+]

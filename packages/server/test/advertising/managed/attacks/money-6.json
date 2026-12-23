@@ -1,0 +1,106 @@
+{
+  "id": "money-6",
+  "title": "Money that cannot be brought back when the tenant is closed and deleted",
+  "steps": [
+    {
+      "hour": 0,
+      "event": "paid",
+      "minor": 100,
+      "putIn": {
+        "first": 0
+      },
+      "why": "Nothing is put in yet."
+    },
+    {
+      "hour": 1,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 100,
+      "deltaMinor": 100,
+      "sent": {
+        "deposit": "d1",
+        "answer": "done",
+        "movedAtHour": 1
+      },
+      "putIn": {
+        "first": 100
+      },
+      "why": "free 100 - 0 = 100. Our rows: 100."
+    },
+    {
+      "hour": 20,
+      "event": "spent",
+      "account": "first",
+      "minor": 60,
+      "putIn": {
+        "first": 100
+      },
+      "why": "60 is spent, not known yet."
+    },
+    {
+      "hour": 30,
+      "event": "reported",
+      "account": "first",
+      "minor": 60,
+      "putIn": {
+        "first": 100
+      },
+      "why": "Known spending 60. Our rows: 100."
+    },
+    {
+      "hour": 31,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 40,
+      "putIn": {
+        "first": 100
+      },
+      "why": "Seen 60 + 40 = 100."
+    },
+    {
+      "hour": 32,
+      "event": "back",
+      "account": "first",
+      "deltaMinor": -40,
+      "sent": {
+        "deposit": "d2",
+        "answer": "refused",
+        "movedAtHour": null
+      },
+      "putIn": {
+        "first": 100
+      },
+      "why": "Refused with an answer: nothing came back. Our rows: 100."
+    },
+    {
+      "hour": 200,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 40,
+      "putIn": {
+        "first": 100
+      },
+      "why": "7 days later the 40 still lies there: it is stuck. Seen 60 + 40 = 100."
+    },
+    {
+      "hour": 201,
+      "event": "closed",
+      "putIn": {
+        "first": 100
+      },
+      "why": "The tenant is closed. Put in 100 less known spending 60 = 40, and the last balance was not 0: left_minor 40 and the task money_left are written. Our rows: 100."
+    },
+    {
+      "hour": 210,
+      "event": "deleted",
+      "putIn": {},
+      "why": "The rows of the tenant are gone, so nothing is counted any more. left_minor and the task belong to the slot and stay, without a tenant."
+    }
+  ],
+  "expect": {
+    "why": "100 left and nothing came back. 100 - 60 = 40 may still lie there.",
+    "outMinor": 100,
+    "leftMinor": 40,
+    "openTask": "money_left"
+  }
+}

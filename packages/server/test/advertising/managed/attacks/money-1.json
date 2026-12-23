@@ -1,0 +1,178 @@
+{
+  "id": "money-1",
+  "title": "A refused transfer back and the same one again: the entry goes to the one that was done",
+  "steps": [
+    {
+      "hour": 0,
+      "event": "paid",
+      "minor": 200,
+      "putIn": {
+        "first": 0
+      },
+      "why": "Nothing is put in yet."
+    },
+    {
+      "hour": 1,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 100,
+      "deltaMinor": 100,
+      "sent": {
+        "deposit": "d1",
+        "answer": "done",
+        "movedAtHour": 1
+      },
+      "putIn": {
+        "first": 100
+      },
+      "why": "free 200 - 0 = 200, 100 is wanted. Our rows: 100."
+    },
+    {
+      "hour": 10,
+      "event": "spent",
+      "account": "first",
+      "minor": 20,
+      "putIn": {
+        "first": 100
+      },
+      "why": "20 is spent, not known yet. Our rows: 100."
+    },
+    {
+      "hour": 12,
+      "event": "reported",
+      "account": "first",
+      "minor": 20,
+      "putIn": {
+        "first": 100
+      },
+      "why": "Known spending 20. Our rows: 100."
+    },
+    {
+      "hour": 13,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 80,
+      "putIn": {
+        "first": 100
+      },
+      "why": "Seen 20 + 80 = 100. Our rows: 100."
+    },
+    {
+      "hour": 14,
+      "event": "back",
+      "account": "first",
+      "deltaMinor": -80,
+      "sent": {
+        "deposit": "d2",
+        "answer": "refused",
+        "movedAtHour": null
+      },
+      "putIn": {
+        "first": 100
+      },
+      "why": "Refused with an answer: nothing came back. Our rows: 100."
+    },
+    {
+      "hour": 15,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 80,
+      "putIn": {
+        "first": 100
+      },
+      "why": "Read again, because a deposit ended. Seen 20 + 80 = 100."
+    },
+    {
+      "hour": 16,
+      "event": "back",
+      "account": "first",
+      "deltaMinor": -80,
+      "sent": {
+        "deposit": "d3",
+        "answer": "done",
+        "movedAtHour": 16
+      },
+      "putIn": {
+        "first": 20
+      },
+      "why": "Our rows: 100 - 80 = 20. Seen: 100 less the 80 that came back since = 20. Known spending 20."
+    },
+    {
+      "hour": 17,
+      "event": "list",
+      "account": "first",
+      "entry": {
+        "id": "t3",
+        "deltaMinor": -80,
+        "atHour": 16
+      },
+      "deposit": "d3",
+      "putIn": {
+        "first": 20
+      },
+      "why": "One entry of -80: it goes to the row that was done, not to the refused one. Our rows: 100 - 80 = 20."
+    },
+    {
+      "hour": 18,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 0,
+      "putIn": {
+        "first": 20
+      },
+      "why": "Seen 20 + 0 = 20."
+    },
+    {
+      "hour": 19,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 200,
+      "deltaMinor": 180,
+      "sent": {
+        "deposit": "d4",
+        "answer": "done",
+        "movedAtHour": 19
+      },
+      "putIn": {
+        "first": 200
+      },
+      "why": "free 200 - 20 = 180, less than the 200 wanted. Our rows: 100 - 80 + 180 = 200."
+    },
+    {
+      "hour": 30,
+      "event": "spent",
+      "account": "first",
+      "minor": 90,
+      "putIn": {
+        "first": 200
+      },
+      "why": "90 is spent, not known yet."
+    },
+    {
+      "hour": 31,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 90,
+      "putIn": {
+        "first": 200
+      },
+      "why": "Seen: known spending 20 + 90 = 110. Our rows are higher: 200."
+    },
+    {
+      "hour": 32,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 50,
+      "deltaMinor": 0,
+      "sent": null,
+      "putIn": {
+        "first": 200
+      },
+      "why": "free 200 - 200 = 0: nothing more goes, although the balance fell and no figure shows why."
+    }
+  ],
+  "expect": {
+    "why": "100 - 80 + 180 = 200, all that was paid.",
+    "outMinor": 200
+  }
+}

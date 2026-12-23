@@ -1,0 +1,156 @@
+{
+  "id": "money-5",
+  "title": "Closed by force while a transfer is in doubt, and the tenant comes back",
+  "steps": [
+    {
+      "hour": 0,
+      "event": "paid",
+      "minor": 100,
+      "putIn": {
+        "first": 0
+      },
+      "why": "Nothing is put in yet."
+    },
+    {
+      "hour": 1,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 50,
+      "deltaMinor": 50,
+      "sent": {
+        "deposit": "d1",
+        "answer": "none",
+        "movedAtHour": 1
+      },
+      "putIn": {
+        "first": 50
+      },
+      "why": "It arrived, but no answer came: in doubt, so it counts. Our rows: 50."
+    },
+    {
+      "hour": 2,
+      "event": "force",
+      "account": "first",
+      "putIn": {
+        "first": 50
+      },
+      "why": "Closed by force. The open deposit stays open and counted: 50."
+    },
+    {
+      "hour": 21,
+      "event": "in",
+      "account": "second",
+      "wantMinor": 100,
+      "deltaMinor": 50,
+      "sent": {
+        "deposit": "d2",
+        "answer": "done",
+        "movedAtHour": 21
+      },
+      "putIn": {
+        "first": 50,
+        "second": 50
+      },
+      "why": "The tenant came back and has a new account. free 100 - 50 - 0 = 50, less than the 100 wanted. Our rows: 50 in each."
+    },
+    {
+      "hour": 22,
+      "event": "reading",
+      "account": "second",
+      "balanceMinor": 50,
+      "putIn": {
+        "first": 50,
+        "second": 50
+      },
+      "why": "Seen 0 + 50 = 50 in the second account."
+    },
+    {
+      "hour": 23,
+      "event": "in",
+      "account": "second",
+      "wantMinor": 50,
+      "deltaMinor": 0,
+      "sent": null,
+      "putIn": {
+        "first": 50,
+        "second": 50
+      },
+      "why": "free 100 - 50 - 50 = 0: nothing more goes while the first 50 is not back."
+    },
+    {
+      "hour": 25,
+      "event": "list",
+      "account": "first",
+      "entry": {
+        "id": "t1",
+        "deltaMinor": 50,
+        "atHour": 1
+      },
+      "deposit": "d1",
+      "putIn": {
+        "first": 50,
+        "second": 50
+      },
+      "why": "The first 50 is found, listed late, and is done. It lies in the closed account: still 50 in each."
+    },
+    {
+      "hour": 26,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 50,
+      "putIn": {
+        "first": 50,
+        "second": 50
+      },
+      "why": "Seen 0 + 50 = 50 in the first account."
+    },
+    {
+      "hour": 27,
+      "event": "back",
+      "account": "first",
+      "deltaMinor": -50,
+      "sent": {
+        "deposit": "d3",
+        "answer": "done",
+        "movedAtHour": 27
+      },
+      "putIn": {
+        "first": 0,
+        "second": 50
+      },
+      "why": "Our rows of the first account: 50 - 50 = 0. Seen: 50 less the 50 that came back since = 0."
+    },
+    {
+      "hour": 28,
+      "event": "reading",
+      "account": "second",
+      "balanceMinor": 50,
+      "putIn": {
+        "first": 0,
+        "second": 50
+      },
+      "why": "Seen 0 + 50 = 50 in the second account."
+    },
+    {
+      "hour": 29,
+      "event": "in",
+      "account": "second",
+      "wantMinor": 50,
+      "deltaMinor": 50,
+      "sent": {
+        "deposit": "d4",
+        "answer": "done",
+        "movedAtHour": 29
+      },
+      "putIn": {
+        "first": 0,
+        "second": 100
+      },
+      "why": "free 100 - 0 - 50 = 50. Our rows of the second account: 50 + 50 = 100."
+    }
+  ],
+  "expect": {
+    "why": "50 + 50 - 50 + 50 = 100, all that was paid.",
+    "outMinor": 100
+  }
+}

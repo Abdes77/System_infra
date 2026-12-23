@@ -1,0 +1,147 @@
+{
+  "id": "money-4",
+  "title": "A suspension, a write-off, and the money appears again",
+  "steps": [
+    {
+      "hour": 0,
+      "event": "paid",
+      "minor": 100,
+      "putIn": {
+        "first": 0
+      },
+      "why": "Nothing is put in yet."
+    },
+    {
+      "hour": 1,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 100,
+      "deltaMinor": 100,
+      "sent": {
+        "deposit": "d1",
+        "answer": "done",
+        "movedAtHour": 1
+      },
+      "putIn": {
+        "first": 100
+      },
+      "why": "free 100 - 0 = 100. Our rows: 100."
+    },
+    {
+      "hour": 20,
+      "event": "spent",
+      "account": "first",
+      "minor": 60,
+      "putIn": {
+        "first": 100
+      },
+      "why": "60 is spent, not known yet."
+    },
+    {
+      "hour": 30,
+      "event": "reported",
+      "account": "first",
+      "minor": 60,
+      "putIn": {
+        "first": 100
+      },
+      "why": "Known spending 60. Our rows: 100."
+    },
+    {
+      "hour": 31,
+      "event": "suspended",
+      "account": "first",
+      "keptMinor": 40,
+      "putIn": {
+        "first": 100
+      },
+      "why": "TikTok keeps the 40 that are left. Our rows: 100."
+    },
+    {
+      "hour": 32,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 0,
+      "putIn": {
+        "first": 100
+      },
+      "why": "Seen 60 + 0 = 60. Our rows: 100: what is missing stays put in until it is written off."
+    },
+    {
+      "hour": 201,
+      "event": "written_off",
+      "account": "first",
+      "minor": 40,
+      "putIn": {
+        "first": 60
+      },
+      "why": "7 days later staff write off all that may be: 100 - 60 - 0 = 40. Our rows: 100 - 40 = 60."
+    },
+    {
+      "hour": 300,
+      "event": "lifted",
+      "account": "first",
+      "minor": 40,
+      "putIn": {
+        "first": 60
+      },
+      "why": "The suspension ends and 40 lies there again. Nobody of ours has seen it: 60."
+    },
+    {
+      "hour": 301,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 40,
+      "reversedMinor": 40,
+      "putIn": {
+        "first": 100
+      },
+      "why": "Seen 60 + 40 = 100. The loss may now be 100 - 60 - 40 = 0 at most, so all 40 are reversed. Our rows: 100 - 40 + 40 = 100."
+    },
+    {
+      "hour": 302,
+      "event": "back",
+      "account": "first",
+      "deltaMinor": -40,
+      "sent": {
+        "deposit": "d2",
+        "answer": "done",
+        "movedAtHour": 302
+      },
+      "putIn": {
+        "first": 60
+      },
+      "why": "Our rows: 100 - 40 + 40 - 40 = 60. Seen: 100 less the 40 that came back since = 60. Known spending 60."
+    },
+    {
+      "hour": 303,
+      "event": "reading",
+      "account": "first",
+      "balanceMinor": 0,
+      "putIn": {
+        "first": 60
+      },
+      "why": "Seen 60 + 0 = 60. No loss stands any more, so nothing is left to reverse."
+    },
+    {
+      "hour": 304,
+      "event": "in",
+      "account": "first",
+      "wantMinor": 80,
+      "deltaMinor": 40,
+      "sent": {
+        "deposit": "d3",
+        "answer": "done",
+        "movedAtHour": 304
+      },
+      "putIn": {
+        "first": 100
+      },
+      "why": "free 100 - 60 = 40, less than the 80 wanted. Our rows: 100 - 40 + 40 - 40 + 40 = 100."
+    }
+  ],
+  "expect": {
+    "why": "100 - 40 + 40 = 100, all that was paid.",
+    "outMinor": 100
+  }
+}
