@@ -1604,7 +1604,7 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
 
 `@erp/inbox-widget-client` is the logic of the website chat in the visitor's browser (`docs/ARCHITECTURE.md`, "Website chat client"). It has no screen.
 
-**1. Make a widget channel.** The tenant needs the features `inbox.core` and `inbox.widget` and a bound inbox (`inbox.settings.bind`); the caller needs the grant `customize`. Call `inbox.channels.create` with `{ kind: 'widget', name, settings: { allowedOrigins: ['https://www.example.com'], greeting } }`: no `externalId`, no `secrets`. `allowedOrigins` holds at most 10 exact `https://` origins (the site the chat stands on; `http://` only under `APP_ENV=test`), `greeting` at most 500 characters. The answer's `externalId` is the public widget key (`wpk_...`). `inbox.channels.update` replaces the whole `settings`. `inbox.widget.rotateKey` gives a new signing secret and ends every visitor session; the public key stays.
+**1. Make a widget channel.** The tenant needs the features `inbox.core` and `inbox.widget` and a bound inbox (`inbox.settings.bind`); the caller needs the grant `customize`. Call `inbox.channels.create` with `{ kind: 'widget', name, settings: { allowedOrigins: ['https://www.example.com'], greeting } }`: no `externalId`, no `secrets`. `allowedOrigins` holds at most 10 exact `https://` origins (the site the chat stands on; `http://` only under `APP_ENV=test`), `greeting` is optional, 1 to 500 characters. The answer's `externalId` is the public widget key (`wpk_...`). `inbox.channels.update` replaces the whole `settings`. `inbox.widget.rotateKey` gives a new signing secret and ends every visitor session; the public key stays.
 
 **2. Build the script.** `pnpm build:widget` writes `packages/inbox-widget-client/dist/widget.js`, which defines `window.VanyreWidget.createClient`. No route serves it yet. The page must stand on **another origin** than the API: a `GET` from the API's own origin carries no `Origin` header and is refused.
 
@@ -1622,20 +1622,20 @@ seen();
 
 A wrong address or key is a programmer's mistake and throws a `TypeError`. In code with a bundler use `createWidgetClient({ baseUrl, key, storage, fetch, clock })`.
 
-**4. Show the start form, then call `start`, and only when the visitor opens the chat.** The server allows 10 new sessions an hour per address and key, so a `start` on every page view would use them up.
+**4. Show the start form, then call `start`, and only when the visitor opens the chat.** The server allows 10 new sessions an hour per address and key. A resumed session does not count, but the visitors of one office or mobile network share an address, so a `start` for everyone who only looks at the page would use them up.
 
 ```js
 const { greeting, resumed, profileTaken } = await chat.start({ name, email, phone });
 ```
 
-All three members are optional. The server stores them only with a **new** session. `profileTaken` is `false` when a session was resumed: details typed after the chat was opened are **not** taken by a resumed session. So show the form before `start`, and do not tell the visitor they were saved when `profileTaken` is `false`.
+All three members are optional; leave an empty field out (`name: value.trim() || undefined`), because an empty text is refused as `invalid_input`. The server stores them only with a **new** session: details typed after the chat was opened are **not** taken by a resumed session. `profileTaken` is then `false`, as it is when no details were given. So show the form before `start`, and do not tell the visitor they were saved when `profileTaken` is `false`.
 
 **5. Messages.**
 
 - `onMessages` calls the listener at once and on each change with the whole ordered list and the status (`idle`, `starting`, `live`, `reconnecting`, `refused`, `stopped`). Each message is `{ id, author, body, at, state }`; `author` is `customer`, `member` or `ai`; `state` is `sent`, `sending` or `failed`. It returns the function that ends it.
 - **Show `body` as text, never as HTML** (`textContent`): it is whatever a person wrote. Show `greeting` the same way.
 - `await chat.send(text)` adds the message at once. A send that is rejected after that leaves it in the list as `failed`, and the error has `localId`. A text rejected as `invalid_input`, or a send rejected as `not_started`, adds nothing to the list: keep the words in the input field.
-- `chat.retry(id)` sends a `failed` message again; `chat.discard(id)` removes it. Nothing is sent again by itself, because a message whose answer was lost may be stored: let the visitor decide.
+- `chat.retry(id)` sends a `failed` message again; `chat.discard(id)` removes it. A message whose answer was lost is never sent again by itself, because it may be stored: let the visitor decide.
 - `chat.setVisible(false)` slows polling to every 30 s; `setVisible(true)`, also when already visible, asks now (for `visibilitychange` and `online`).
 - `chat.stop()` ends polling and rejects waiting sends; the token stays in the storage, and `start` goes on again.
 
