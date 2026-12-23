@@ -96,6 +96,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TINB2: chain a, since 2026-12-22T16:12Z
 - TINB4: chain a, since 2026-12-22T16:13Z
 - TKNW2: chain a, since 2026-12-22T16:13Z
+- TLFC: chain e, since 2026-12-23T02:05Z
 - TLFK: chain e, since 2026-12-23T02:05Z
 - TLFR: chain e, since 2026-12-23T02:05Z
 - TS10A: chain a, since 2026-12-22T16:13Z
