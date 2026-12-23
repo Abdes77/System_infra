@@ -4362,9 +4362,9 @@ saves never share one. `assignNumbers` and the fill use it for a field with a pa
 without one keeps `record_counters`. Tests: `packages/records/test/store/numbers.test.ts`,
 `packages/db/test/formula-tables.test.ts`.
 
-Since track T14N `perFieldId` may also be a `legalEntity` field; then the day of a number without a
-`dateFieldId` value is the entity's local day, not the UTC day; see "Numbering per entity and fiscal
-year (track T14N)".
+Since track T14N `perFieldId` may also be a `legalEntity` field; then, for a record that names an
+entity, the day of a number without a `dateFieldId` value is the entity's local day, not the UTC day;
+see "Numbering per entity and fiscal year (track T14N)".
 
 ### 24.8 The field types and options
 
@@ -7585,7 +7585,7 @@ Track T14N (design `docs/design/part-14.md` 4.6) lets each company number its do
 
 **Known limit: tenant restore.** A restore brings `tenant.legal_entities` back as they were and keeps the higher counters, so a company can get an old fiscal year start beside its `FY` counters, and that month is then `locked`. Remedy: restore to a moment after the month was set, or create a company with the right month and archive the old one.
 
-**Tables and code.** The counters are in two tenant tables that existed before: `tenant.record_counters` (a numbered field without a pattern, one counter) and `tenant.record_counter_scopes` (a pattern, one counter per scope). `packages/server/src/money/numbering.ts` has `listCounters` and `raiseCounter`. `listCounters` answers each counter with a sample of its next number, and lists with next value 1 a current scope that has no row yet. It leaves out types and fields the caller may not see (also a number dated by or counted per a hidden field), a field whose pattern does not parse, rows the present pattern cannot produce and rows of records the caller may not read. It holds at most 200 counters of a field and 1,000 in all, reads at most 2,000 counter rows of a field, and answers `more` as true when one of the first two bounds left out a counter the caller may see. `raiseCounter` moves one counter forward, never back, to a `next` of at most 999,999,999,999.
+**Tables and code.** The counters are in two tenant tables that existed before: `tenant.record_counters` (a numbered field without a pattern, one counter) and `tenant.record_counter_scopes` (a pattern, one counter per scope). `packages/server/src/money/numbering.ts` has `listCounters` and `raiseCounter`. `listCounters` answers each counter with a sample of its next number, and lists with next value 1 a counter that has no row yet: the one of a field without a pattern, the current scope of a pattern without `perFieldId`, and that of each company not archived for a pattern counted per company (none for a `choice` or `reference`). It leaves out types and fields the caller may not see (also a number dated by or counted per a hidden field), a field whose pattern does not parse, rows the present pattern cannot produce and rows of records the caller may not read. It holds at most 200 counters of a field and 1,000 in all, reads at most 2,000 counter rows of a field, and answers `more` as true when one of the first two bounds left out a counter the caller may see. `raiseCounter` moves one counter forward, never back, to a `next` of at most 999,999,999,999.
 
 | Procedure | Feature | Grant | Effect |
 | --- | --- | --- | --- |
