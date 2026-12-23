@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T01:24:33Z",
   "runner": "01LiNex3DME8oTmo8Gae2jZf",
   "lean": true,
-  "current": {
-    "id": "TADF2S01a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "471f3567ee87da403416d52397c60674ff04fb14",
-    "issued": false,
-    "issued_at": "2026-12-23T01:24:37Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADF2S01a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:13:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADF2S01b": {
       "status": "todo",
@@ -169,5 +164,6 @@
     "TADF2S21"
   ],
   "watchdog": "trig_01K5EJu7itfBbwZBsZTEjxb8",
-  "runner_started_at": "2026-12-23T01:24:36Z"
+  "runner_started_at": "2026-12-23T01:24:36Z",
+  "reason": "replan: the cap below one whole unit, decided by the chain session"
 }

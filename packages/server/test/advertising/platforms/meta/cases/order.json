@@ -1342,6 +1342,34 @@
       "code": "dsa_name_too_long"
     },
     {
+      "id": "create_ad_group.connected_name_513",
+      "requirement": "Q41.1547.5",
+      "change": "create_ad_group",
+      "origin": "connected",
+      "given": "No name stands there and the legal name of the customer has 513 characters: the change ends before anything is changed.",
+      "facts": {
+        "campaign": {
+          "targeting": { "places": [{ "country": "DE", "region": "Bavaria", "city": "Munich" }] }
+        },
+        "advertiser": {
+          "legalName": "Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example Example ExampleXX"
+        }
+      },
+      "steps": [
+        {
+          "key": "dsa_read:1",
+          "from": "binding",
+          "operation": "readDsaDefaults",
+          "after": "repeat",
+          "raises": false,
+          "names": [],
+          "answer": { "payor": null, "beneficiary": null }
+        }
+      ],
+      "end": "failed",
+      "code": "dsa_name_too_long"
+    },
+    {
       "id": "create_ad_group.name_512",
       "requirement": "Q41.1547.5",
       "change": "create_ad_group",

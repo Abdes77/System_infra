@@ -15,7 +15,7 @@ const IDS: Readonly<Record<string, string>> = {
     managed_names_swapped managed_names_same dsa_read_old dsa_read_old_twice dsa_read_fresh
     same_names_age written_meanwhile read_back_wrong read_back_missing read_back_spaces
     connected_both connected_both_no_name connected_none connected_one managed_name_missing
-    connected_name_missing our_name_missing name_513 name_512 end_day_from_mirror
+    connected_name_missing our_name_missing name_513 connected_name_513 name_512 end_day_from_mirror
     end_day_from_change end_day_first_ad_set end_day_unknown end_day_unknown_first leads calls
     category bid_click verify_sg verify_br`,
   create_ad: `
@@ -267,6 +267,7 @@ describe('the numbers of the spec', () => {
       (named(`create_ad_group.${id}`).facts.advertiser as { legalName: string }).legalName;
     expect([name('name_512').length, name('name_513').length]).toEqual([512, 513]);
     expect(name('name_513').trim()).toHaveLength(513);
+    expect(name('connected_name_513')).toBe(name('name_513'));
     const bytes = (id: string) =>
       (named(`create_ad.${id}`).facts.media as { picture: { bytes: number } }).picture.bytes;
     expect([bytes('picture_largest'), bytes('picture_too_large')]).toEqual([4_718_000, 4_718_001]);
