@@ -61,12 +61,14 @@ beforeAll(async () => {
 
 describe('the old names at each setting of ai.sends', () => {
   it('give only the public fact unless it is off; the search gives both at every setting', async () => {
-    for (const sends of AI_SENDS_VALUES) {
-      await setSends(a, sends);
+    // First with no row at all, as in a workspace whose administrator never set it.
+    for (const sends of [null, ...AI_SENDS_VALUES]) {
+      if (sends !== null) await setSends(a, sends);
+      const name = sends ?? 'not set';
       const expected = sends === 'off' ? [] : [publicId];
-      expect(ids(await coreFacts(a.tenantId)), sends).toEqual(expected);
-      expect(ids(await retrieveKnowledge(a.tenantId, QUESTION)), sends).toEqual(expected);
-      expect(await searched(), sends).toEqual([publicId, internalId].sort());
+      expect(ids(await coreFacts(a.tenantId)), name).toEqual(expected);
+      expect(ids(await retrieveKnowledge(a.tenantId, QUESTION)), name).toEqual(expected);
+      expect(await searched(), name).toEqual([publicId, internalId].sort());
     }
   });
 
