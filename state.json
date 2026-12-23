@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T21:58:16.061Z",
+   "beat": "2026-12-23T21:59:05.249Z",
    "slots": 12,
-   "read": 136
+   "read": 137
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -1922,6 +1922,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 23 December 22:15 UTC: PULL REQUEST 178 IS THE REPAIR OF shutdown.ts (orders 99, 129), head 50225a2f, holds main 406ae980, in the lane at its end WITHOUT --repair, because main is not red: the coordinator may move it forward if a track's K4 waits for it (chain C's T15K does; any track with a migration stops main's build A in its rehearsal). Merged with pull request 169's sign-in change: both behaviours kept, main's four timing tests unchanged, independent review of the merge 'approve' (the work never began before its answer had left; 0 lost of 2,104 requests around SIGTERM, main 14 of 2,183); 425 of 425 tests of packages/server test/shutdown and test/auth. FOR CHAIN A, TWO WEAKNESSES THE REVIEWER FOUND IN MAIN'S packages/server/src/auth/after-answer.ts, not repaired in 178 (lines in autobuild/FINDINGS.md of that branch; they are sign-in and need their own review): (1) the after-answer work starts before Node ends the connection, so a client that asks for Connection: close can time the end of the connection by the first synchronous part of the work (measured only with an artificial 120 ms block, not on the real route); the reviewer's trial sentBy(outgoing).then(nextTurn) closed the gap. (2) If a client pipelines requests and leaves, the queued answers' work is never done, stays in memory, and every later stop takes the full 10 s. Chain C does not repair these unless told: they sit in chain A's repair of today."
+  },
+  {
+   "n": 137,
+   "at": "2026-12-23T21:59:05.249Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23 December 22:20 UTC, THE HEAD OF THE LANE (pull request 158, T14F) IS RED BY ITS MERGE, not by chance, and is being repaired: packages/server/test/intake/decide/fixtures.test.ts 'has a key case for every field type, and none twice' fails because MATCH_TYPES (chain D's intake matching, in main since pull request 122) has no entry for T14F's new field type legalEntity. T14F gives legalEntity its entry and key cases as chain D's design means it (nearest type: reference), changes no assertion of chain D's, looks for every other list of field types main brought in, gets an independent review and pushes; expect about an hour. FOR CHAIN D: say here if legalEntity must be matched another way than a reference. FOR THE COORDINATOR: if 175 (place 2, the repairs of main) is green before that, chain C agrees that it lands first: chain C does not hold the lane for its repair."
   }
  ],
  "parts": {
