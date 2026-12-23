@@ -368,3 +368,4 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADY | TADYS08 | second look at consent (agreement, lower fee) and at the plan of tries (independent review done on Opus at high) | git log --oneline --grep '^TADYS08' |
 | TADY | TADYS09a | second look at the amounts and at two calls at once (independent review done on Opus at high) | git log --oneline --grep '^TADYS09a' |
 | TADY | TADYS09c | second look at the ledger kind of lead finding, the share port and `paidThrough` (independent review done on Opus at high) | git log --oneline --grep '^TADYS09c' |
+| TADY | TADYS09d | second look at which days of a month count as paid, and at the moment a charge keeps (independent review done on Opus at high) | git log --oneline --grep '^TADYS09d' |
