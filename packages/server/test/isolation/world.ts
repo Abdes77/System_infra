@@ -619,26 +619,20 @@ interface TenantPlan {
   manualRate: { day: string; rate: string };
 }
 
-const emailOf = (who: string, sentinel: string) => `${who}.${sentinel}@example.test`;
-
-/** The tenant of `plan` with its users (the owner first), before anything is built in it. */
-const seedPlanned = ({ sentinel, dualEmail }: TenantPlan) =>
-  seedTenant({
-    subdomain: sentinel,
-    plan: PLAN,
-    users: [...['owner', 'member', 'spare'].map((who) => emailOf(who, sentinel)), dualEmail],
-  });
-
 async function buildTenant(
   app: TestApp,
   shared: World['shared'],
   plan: TenantPlan,
-  seeded: Awaited<ReturnType<typeof seedTenant>>,
   crm: Pin,
 ): Promise<{ tenant: Tenant; draftTypeId: string; dualId: string }> {
   const { sentinel } = plan;
-  const email = (who: string) => emailOf(who, sentinel);
+  const email = (who: string) => `${who}.${sentinel}@example.test`;
   const ownerEmail = email('owner');
+  const seeded = await seedTenant({
+    subdomain: sentinel,
+    plan: PLAN,
+    users: [ownerEmail, email('member'), email('spare'), plan.dualEmail],
+  });
   const db = getTenantDb(seeded.tenantId);
   const user = (address: string) => seeded.users[address] as string;
   // The owner pays: `billing.portal` is theirs. Written before any request reads the tenant.
@@ -1648,19 +1642,14 @@ export async function createWorld(app: TestApp): Promise<World> {
     dualEmail,
     manualRate: { day: '2026-01-06', rate: '99' },
   };
-  // The tenants one after the other: both make the user `dual`. From there on each is built on its
-  // own and the two sign-ins are other people's, so all of it runs at the same time (most of it is
-  // waiting for the database).
-  const [crm, [seededA, seededB]] = await Promise.all([
-    crmPin(),
-    (async () => [await seedPlanned(planA), await seedPlanned(planB)] as const)(),
-  ]);
-  const [a, b, onA, outsider] = await Promise.all([
-    buildTenant(app, shared, planA, seededA, crm),
-    buildTenant(app, shared, planB, seededB, crm),
-    signInAs(dualEmail, seededA.host),
-    signInAs(`outsider.k1${run}@example.test`, seededB.host),
-  ]);
+  // One tenant after the other, never at the same time: with a leak between them (the self-test's
+  // `policy`) two builds at once disturb each other, the world fails, and every case of the file is
+  // skipped instead of naming what leaked.
+  const crm = await crmPin();
+  const a = await buildTenant(app, shared, planA, crm);
+  const b = await buildTenant(app, shared, planB, crm);
+  const onA = await signInAs(dualEmail, a.tenant.ids.host);
+  const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
   return {
     a: a.tenant,
     b: b.tenant,
