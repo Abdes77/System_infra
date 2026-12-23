@@ -30,6 +30,11 @@ describe('the texts of the assistant', () => {
     }
   });
 
+  it('name both ways of an action that goes both ways', () => {
+    // The title stands on the card that asks: `read: false` marks as unread.
+    expect(assistantText('assistant.actions.notifications.markRead')).toMatch(/read or unread$/);
+  });
+
   it('are English for a language without a catalog, and throw for a key English lacks', () => {
     expect(assistantText('assistant.actions.records.create')).toBe('Create a record');
     expect(assistantText('assistant.actions.records.create', 'sv')).toBe('Create a record');

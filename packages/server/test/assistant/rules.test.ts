@@ -293,10 +293,33 @@ describe('the rows whose second call does more than the first', () => {
       'members.invite',
       // counts the version of the settings up
       'schedule.settings.bind',
+      // a call killed after Calendly answered left a subscription there; again makes a second one
+      'schedule.calendly.connect',
     ]) {
       const rule = ruleOf(path);
       expect(rule !== undefined && 'repeat' in rule && rule.repeat, path).toBe('once');
     }
+  });
+
+  // These replace who has access without a version of what was read: a second call would give back
+  // access that a colleague took away after the first one.
+  it('are never repeated where they can give access back', () => {
+    for (const path of [
+      'members.setRoles',
+      'offline.settingsSet',
+      'org.groupMembersSet',
+      'org.membershipSet',
+      'portalUsers.enable',
+    ]) {
+      const rule = ruleOf(path);
+      expect(rule !== undefined && 'repeat' in rule && rule.repeat, path).toBe('once');
+    }
+  });
+
+  // The handler refuses a report's file (`report_not_attachable`).
+  it('say that only a printed file can be attached to a record', () => {
+    const rule = ruleOf('print.outputAttach');
+    expect(rule !== undefined && 'about' in rule && rule.about).toMatch(/not a report/);
   });
 
   it('say that reading the website costs money, also when it is added', () => {

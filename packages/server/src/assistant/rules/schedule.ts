@@ -52,11 +52,12 @@ defineRules('schedule', {
     words: ['calendar', 'opening hours', 'availability'],
     repeat: 'safe',
   },
+  // After a call that was cut off, a second one makes a second subscription at Calendly.
   'calendly.connect': {
     class: 'always',
     about: 'Connects Calendly to the workspace through a Calendly connection made before.',
     words: ['calendar', 'integration'],
-    repeat: 'safe',
+    repeat: 'once',
   },
   'calendly.disconnect': {
     class: 'always',

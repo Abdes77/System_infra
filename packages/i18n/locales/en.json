@@ -3276,7 +3276,7 @@
         "list": "List my notifications",
         "prefsGet": "Show my notification settings",
         "archive": "Archive notifications",
-        "markRead": "Mark notifications as read",
+        "markRead": "Mark notifications as read or unread",
         "prefsSet": "Change my notification settings",
         "defaultsSet": "Change the notification defaults",
         "test": "Send me a test notification"

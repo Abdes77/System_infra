@@ -37,7 +37,8 @@ defineRules('print', {
   },
   outputAttach: {
     class: 'write',
-    about: "Attaches one of the user's own made files to an attachment field of a record.",
+    about:
+      'Attaches a PDF the user made from a print template, not a report, to an attachment field of a record.',
     words: ['save', 'pdf', 'upload', 'document'],
     repeat: 'safe',
   },

@@ -21,11 +21,12 @@ defineRules('portalUsers', {
     words: ['block', 'customer', 'access'],
     repeat: 'safe',
   },
+  // A second call would let in again somebody a colleague disabled after the first.
   enable: {
     class: 'always',
     about: 'Lets a disabled portal user sign in again.',
     words: ['unblock', 'customer', 'access'],
-    repeat: 'safe',
+    repeat: 'once',
   },
   invite: {
     class: 'always',

@@ -21,11 +21,12 @@ defineRules('org', {
     words: ['organisation', 'structure'],
     grounds: 'none',
   },
+  // No version is checked: a second call would undo what a colleague changed after the first.
   groupMembersSet: {
     class: 'always',
     about: 'Replaces who belongs to a group, which can change what they may see.',
     words: ['team', 'add to group', 'access'],
-    repeat: 'safe',
+    repeat: 'once',
   },
   groupSave: {
     class: 'always',
@@ -33,12 +34,13 @@ defineRules('org', {
     words: ['team', 'new group'],
     repeat: 'safe',
   },
+  // No version is checked: a second call would undo what a colleague changed after the first.
   membershipSet: {
     class: 'always',
     about:
       'Replaces the units, and if given the groups, of one member, which can change what they see.',
     words: ['department', 'move', 'access'],
-    repeat: 'safe',
+    repeat: 'once',
   },
   // A second call creates a second unit when the unit has no code.
   unitSave: {

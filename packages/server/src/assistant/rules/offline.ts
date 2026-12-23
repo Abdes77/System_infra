@@ -35,11 +35,12 @@ defineRules('offline', {
     words: ['remove phone', 'lost', 'stolen'],
     repeat: 'safe',
   },
+  // No version is checked: a second call would undo what a colleague changed after the first.
   settingsSet: {
     class: 'always',
     about: 'Allows or stops offline use, its length and roles. Stopping it revokes every device.',
     words: ['no internet', 'app', 'access'],
-    repeat: 'safe',
+    repeat: 'once',
   },
   workingSetRemove: {
     class: 'always',

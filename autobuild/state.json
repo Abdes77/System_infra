@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016VpDmnMckpUXSnEiLugwuw",
   "lean": true,
-  "current": {
-    "id": "TAS8S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d38aefcf3617307e339c53f4d5d5fc421c41066c",
-    "issued": false,
-    "issued_at": "2026-12-23T11:30:22Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS8S01": {
       "status": "done",
@@ -49,8 +40,12 @@
       "review": "applied"
     },
     "TAS8S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:38:46Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAS8S09": {
       "status": "skipped",
@@ -192,5 +187,6 @@
     "summary": "The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
     "log": null,
     "at": "2026-12-23T06:59:56Z"
-  }
+  },
+  "reason": "briefs: reviews without the builder's report in the diff"
 }

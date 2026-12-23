@@ -28,10 +28,11 @@ defineRules('members', {
     words: ['cancel invite', 'access'],
     repeat: 'safe',
   },
+  // No version is checked: a second call would undo what a colleague changed after the first.
   setRoles: {
     class: 'always',
     about: 'Replaces the roles of one member, which changes what they may see and do.',
     words: ['permissions', 'access', 'change role'],
-    repeat: 'safe',
+    repeat: 'once',
   },
 });
