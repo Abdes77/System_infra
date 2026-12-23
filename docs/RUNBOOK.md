@@ -2146,11 +2146,14 @@ process's request buckets.
 the tenant in `observe`, `null` leaves it to `LIMITS_ENFORCE`.
 
 **Switch on.** The portal is a process of its own: `LIMITS_ENFORCE=1` must also be set on the portal's
-hosting project, then redeploy. A tenant then gets:
+hosting project, then redeploy. What then changes:
 
-- a portal visitor over `rate.portal`, or a tenant over `rate.tenant`: `429 RATE_LIMITED` with
-  `Retry-After` and the `RateLimit-*` headers (the portal has no screen for it yet: nothing retries);
-- an admin who invites a portal user at `portal.users`: `402 QUOTA_EXCEEDED` `{ key, used, limit }`.
+- from the portal project's variable: a portal visitor over `rate.portal`, or any request once the
+  tenant is over `rate.tenant` there, gets `429 RATE_LIMITED` with `Retry-After` and the `RateLimit-*`
+  headers (the portal has no screen for it yet: nothing retries); work over `db.concurrent` waits up to
+  2 s, then gets `429 TENANT_BUSY`;
+- from the client API project's variable, not the portal's (invitations are made in the client app): an
+  admin who invites a portal user at `portal.users` gets `402 QUOTA_EXCEEDED` `{ key, used, limit }`.
 
 ## Rollouts: step by step (track T11E)
 
