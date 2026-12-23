@@ -2127,3 +2127,74 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+/**
+ * Shared screens (track TAS5, migration 4640): one row per screen a member shared, as a link or
+ * as a PDF copy by e-mail. `screen` holds references, filters and the sender's own texts, never
+ * record data; `note` and `recipients` are emptied after sending.
+ */
+export const sharedScreens = tenantSchema.table(
+  'shared_screens',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    ownerId: uuid('owner_id').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title'),
+    note: text('note'),
+    screen: jsonb('screen').notNull(),
+    permissionsVersion: integer('permissions_version'),
+    lang: text('lang').notNull(),
+    timeZone: text('time_zone').notNull().default('UTC'),
+    state: text('state').notNull(),
+    code: text('code'),
+    recipients: jsonb('recipients').notNull().default(sql`'[]'`),
+    commandId: uuid('command_id').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    sentAt: at('sent_at'),
+    expiresAt: at('expires_at').notNull(),
+    revokedAt: at('revoked_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('shared_screens_kind_check', sql`${t.kind} in ('link', 'copy')`),
+    check('shared_screens_title_len', sql`char_length(${t.title}) <= 120`),
+    check('shared_screens_note_len', sql`char_length(${t.note}) <= 500`),
+    check('shared_screens_screen_size', sql`octet_length(${t.screen}::text) <= 65536`),
+    check(
+      'shared_screens_permissions_version_copy',
+      sql`${t.kind} <> 'copy' or ${t.permissionsVersion} is not null`,
+    ),
+    check('shared_screens_lang_len', sql`char_length(${t.lang}) <= 35`),
+    check('shared_screens_time_zone_len', sql`char_length(${t.timeZone}) <= 64`),
+    check(
+      'shared_screens_state_check',
+      sql`${t.state} in ('ready', 'queued', 'done', 'rights_changed', 'failed')`,
+    ),
+    check('shared_screens_code_len', sql`char_length(${t.code}) <= 60`),
+    check('shared_screens_recipients_array', sql`jsonb_typeof(${t.recipients}) = 'array'`),
+    check('shared_screens_recipients_size', sql`octet_length(${t.recipients}::text) <= 8192`),
+    uniqueIndex('shared_screens_command_idx').on(t.tenantId, t.commandId),
+    index('shared_screens_owner_idx').on(t.tenantId, t.ownerId, t.createdAt.desc(), t.id),
+    index('shared_screens_expiry_idx').on(t.tenantId, t.expiresAt),
+    index('shared_screens_queued_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.state} = 'queued'`),
+    index('shared_screens_recipients_idx')
+      .on(t.tenantId, t.createdAt)
+      .where(sql`${t.recipients} <> '[]'::jsonb`),
+  ],
+);
+
+/** The first time a person opened a shared screen on a UTC day (migration 4640). */
+export const sharedScreenOpens = tenantSchema.table(
+  'shared_screen_opens',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    shareId: uuid('share_id').notNull(),
+    userId: uuid('user_id').notNull(),
+    openedOn: date('opened_on').notNull(),
+    openedAt: at('opened_at').notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.tenantId, t.shareId, t.userId, t.openedOn] })],
+);

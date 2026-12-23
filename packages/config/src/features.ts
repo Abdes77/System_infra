@@ -307,6 +307,11 @@ export const FEATURES = [
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
+  {
+    key: 'assistant.share',
+    description:
+      'Sharing a screen of blocks as a link that shows what the viewer may see, or as a PDF copy by e-mail; works only with assistant.screens; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

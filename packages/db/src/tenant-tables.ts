@@ -147,6 +147,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAS5: a share that was taken back, or a mail that was sent, must not come back with a restore.
+  shared_screens: { restore: 'keep' },
+  shared_screen_opens: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

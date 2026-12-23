@@ -649,6 +649,32 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // TAS5 (migration 4640): a screen shared as a link, and one person's opening of a share on a day.
+  shared_screens: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      owner_id: newId(),
+      kind: 'link',
+      screen: {
+        format: 1,
+        title: '',
+        root: { id: newId(), type: 'text', v: 1, settings: { text: {} } },
+      },
+      lang: 'en',
+      state: 'ready',
+      command_id: newId(),
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  shared_screen_opens: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      share_id: newId(),
+      user_id: newId(),
+      opened_on: '2026-12-23',
+    },
+  }),
   script_invocations: (tenantId) => ({
     row: {
       tenant_id: tenantId,
