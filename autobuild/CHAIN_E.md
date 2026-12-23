@@ -13,10 +13,14 @@ businesses in the United States mainly use. The owner ordered it in a conversati
 that are mainly used by us smbs and start working on it whith as many sessions as you can";
 `docs/DECISIONS.md`). It runs on the same account as chain B, beside chains A, B, C and D.
 
-Chain E's tracks are the `TAD*` tracks of design section 5. Each runs in a session of its own on
-the branch `claude/final-build-<track id in lower case>`, started from the commit its first
-message names. Their specs are `autobuild/specs/TAD*/SPEC.md`. They are not in
-`autobuild/tracks.json` (that file is chain A's); the list is under "Where chain E is" below.
+Chain E's tracks are the `TAD*` tracks of design section 5, and, by the owner's plan of
+22 December 2026 (order 14 of the board), the tracks of part 39, lead finding redesigned with
+advertising (`TLF*`), and of part 44, automations that improve themselves (`TSI*`). Each runs in
+a session of its own on the branch `claude/final-build-<track id in lower case>`, started from
+the commit its first message names. Their specs are `autobuild/specs/<track>/SPEC.md`. The
+tracks, their needs and their steps are in `autobuild/tracks/part-41.json`, `part-39.json` and
+`part-44.json`; who builds which and where each stands is on the board
+(`node autobuild/coord.mjs board`), not in this file.
 
 A chain E track session follows `autobuild/CHAIN.md`, "A track session, step by step", with
 differences 2 and 4 to 9 of `autobuild/CHAIN_C.md` and the lines below. Where they disagree,
@@ -52,9 +56,10 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
    names the documentation page it was written from and the date read. What could not be
    confirmed is said in the step report and gets a line in `docs/HUMAN_TODO.md` with the command
    of the live check.
-8. **Usage.** The account's 5-hour limit is shared with chain B's tracks. A track runs one
-   builder or reviewer at a time unless its plan's steps are independent, and never more than
-   two.
+8. **Usage.** The account's 5-hour limit is shared with chain B's tracks. Inside a track, agents
+   run side by side where steps do not depend on each other and own different files (order 15
+   of the board); a full `pnpm verify` has the container to itself (difference 12). Models:
+   `autobuild/COORDINATION.md`, section 13.
 9. **The contract file of a wire package.** `src/wire.ts` of every wire package, and the copy
    TADS holds, is `autobuild/specs/part-41/wire.ts.txt` byte for byte (SHA-256
    `c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3`): design 14.1 and 14.2 as
@@ -89,120 +94,131 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
 
 ## The chain session
 
-- **Start.** A track starts when everything it needs is in `main` (design section 5), each in
-  a session of its own: model Opus, the session's default effort (chain C's decision of
-  20 December 2026 holds: cost), tags `["autobuild", "final-build", "chain-e"]`, started from
-  the head of the chain session's branch (`claude/friendly-knuth-ssi1kl`), which holds `main`
-  plus the design and the specs, in the cloud environment `system-infra-advertising`
-  (`env_01WkVHm3n45BV1QaoNCaiyad`: the usual network plus read access to the advertising
-  platforms' documentation sites and Stripe's; it holds no key). No limit on the number of
-  tracks running (the owner: "as many sessions as you can").
+- **Start.** A track starts after its `claim` on the board, each in a session of its own:
+  model Opus, tags `["autobuild", "final-build", "chain-e"]`, in the cloud environment
+  `system-infra-advertising` (`env_01WkVHm3n45BV1QaoNCaiyad`: the usual network plus read access
+  to the advertising platforms' documentation sites and Stripe's; it holds no key). It starts
+  from `main` when everything it needs is there. With `--early` (order 15) it starts before
+  that: it writes its plan, has it reviewed, and builds only the steps that need nothing of
+  what is missing; it never merges or copies from the branch of the track it waits for, and
+  builds the other steps after that track is in `main` (difference 13). The number of places is
+  what `beat --slots` tells the board.
 - **Check-in.** A scheduled task fires into the chain session every hour, at minute 34
-  (`trig_01HxSGMczmViWjpL1Cracf84`). On a check-in:
-  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
-  session). A track with no commit for three hours, or idle with a failed last turn, gets one
-  message asking it to continue; a dead one is replaced by a new session on the same branch
+  (`trig_01HxSGMczmViWjpL1Cracf84`); it is never switched off (order 10). A second one fires a
+  few minutes after the account's weekly reset, Thursday 21:00 UTC
+  (`trig_01MzvUEKrPD8J5mro8GgXpuA`). On a check-in, first the commands of
+  `autobuild/COORDINATION.md`, section 8, and what that section says to do after them:
+
+  ```
+  node autobuild/coord.mjs beat --chain e --slots <n>
+  node autobuild/coord.mjs orders --chain e --ack
+  node autobuild/coord.mjs board
+  node autobuild/coord.mjs next --chain e
+  ```
+
+  Then `git fetch origin`; read each running track (its branch head, `autobuild/state.json`,
+  its session). A track with no commit for three hours, or idle with a failed last turn, gets
+  one message asking it to continue; a dead one is replaced by a new session on the same branch
   with the takeover line of `autobuild/CHAIN.md`. Then "Ready" and "Start".
+- **Orders.** The chain session passes each new order of the board to its running track
+  sessions within the hour. What only the owner can do or answer goes on the board
+  (`order "NEEDS THE OWNER: ..." --chain e --scope owner`), rarely, with the default taken.
 - **Ready.** The checks of `autobuild/CHAIN_C.md`, "Ready". The pull request into `main`,
   titled `Final build, <track id>: <name>`, is the chain session's work, done as the owner told
   it in its conversation on 21 December 2026; a track session opens and merges none.
-- **Merge.** Never red, never while `origin/claude/final-build-b` holds an unexpired
-  `MERGE_LOCK`, never between two pull requests chain C has lined up (`autobuild/CHAIN_C.md`),
-  and by the lane of `autobuild/COORDINATION.md` once that file is in `main` and switched on.
-- **The board.** `autobuild/COORDINATION.md` and `autobuild/coord.mjs` are in `main` since
-  22 December 2026 (pull request 101), in the state "proposed, not switched on": a chain joins
-  when the owner tells its conversation to. Until the owner says so here, chain E works by this
-  file. Two of its rules chain E follows already: a failed GitHub job on a test the pull request
-  does not touch is re-run once and no more, and nothing a track adds may stop a hosted app from
-  starting. When chain E joins: its tracks are added to `autobuild/tracks.json` on `main` by a
-  pull request, then claimed with the tool. The board is never edited by hand.
+- **Merge.** By `autobuild/COORDINATION.md`, section 3, one lane into `main`: `lane join`; at
+  the head the track merges `main`, and the pull request is merged when GitHub's `verify` and
+  `e2e` are green on that head. A failed job on a test the pull request does not touch is
+  re-run once and named in a comment; a second red goes to the keeper and the pull request
+  waits. Never red.
+- **A design of a new part** (parts 39 and 44) is one pull request with no code, written by a
+  design session; the chain session has it reviewed once on Fable by an agent that did not see
+  it being made (`autobuild/COORDINATION.md`, section 13 point 4), keeps the review in
+  `autobuild/specs/part-NN/DESIGN_REVIEW.md`, and opens the pull request when the review says
+  the part can be cut into tracks.
+- **The board** is written only by `autobuild/coord.mjs`, never by hand.
 
 ## Decisions
 
-- 21 December 2026: the part number 41 was taken by hand (39 and 40 are pull requests 50 and
-  98; the board is not switched on).
-- 21 December 2026: tracks run on Opus, never on Fable (`autobuild/CHAIN.md`, "Fable reviews
-  wait for the owner"); the chain session itself runs on the model of the owner's conversation.
+Those that still bind. What each spec asks of the others, and what the chain session decided
+between tracks, is in `autobuild/specs/part-41/NOTES.md`, section 8.
+
 - 21 December 2026: each platform's API client is a "wire" package that builds requests and
-  reads answers without opening a connection, so that it needs nothing unmerged and every
-  outgoing call still passes the gate for outgoing calls when the server sends it (design
-  section 14). This is what lets one session per platform start on the first day.
+  reads answers without opening a connection (design section 14): it needs nothing unmerged,
+  and every outgoing call still passes the gate for outgoing calls when the server sends it.
 - 22 December 2026, TADY, under difference 3: allowed. (1) One import and one line
   `startFundsPort();` in `packages/server/src/app.ts` and in `packages/server-admin/src/app.ts`,
   because jobs are not registered in the process that answers procedures; the call does nothing
   and never throws while `advertising.funds` is off or a variable is missing. (2) One import, one
   call and the `CONFLICT` answer in the tenant-deletion file, with all logic in a function of
-  `advertising/funds/`. Both files are also changed by unmerged work of chain B (TINB2, T20E):
-  the lines stand alone, at the end of what is there, and whoever merges second takes `main` in
-  and keeps both. Other tracks of part 41 that must register something at start-up follow the
-  same pattern and say so in their "ready" message.
-- 22 December 2026: `pnpm verify` was red on `main` (nine tests of
-  `packages/server/test/limits/import-start.test.ts`; a fresh database's test plan lacks
-  `records.csv`), which stops every build step of every track. The fix of chain B's pull request
-  103 (commit `511d6c20`, five test files that grant the feature themselves) was taken into the
-  chain session's branch unchanged, without its line in `docs/DECISIONS.md`; the tracks merge that
-  branch. Pull request 103 was merged into `main` minutes later (`4c7e7e79`), and `main` was
-  merged into the chain session's branch (`777dba10`): the five files are the same.
-- 22 December 2026, 06:40 UTC (TADT, a slow container): TADT had no commit for three hours. Five
-  full `pnpm verify` runs of its step 5 were each red in a different test outside the track, on
-  a machine its builder measured about 1.5 times slower than at step 4 (1,790 s against 1,237 s,
-  also for tests without a database). Repeating the run there has no end, so this is not a
-  "small thing" of the owner's rule of 18 December 2026: the track was told to let the run in
-  flight end, and if it is red again, to push the step's work without closing the step and hand
-  over; the chain session then starts a new session on a new container with `takeover`. No
-  limit, test or rule was loosened.
-  06:38 UTC: the run in flight was red again; the track handed over at `da16b8a3` and the new
-  session was started from that commit.
-- 22 December 2026, 08:20 UTC (the print isolation test, an exception to difference 3): the case
-  "T10A case 8: tenant job print.render" of `packages/server/test/isolation/print.test.ts` ran at
-  4.2 s of its 5 s limit and was red in most full `pnpm verify` runs of the tracks (TADB: 3 of
-  3). Track T21C of another chain repaired it by cause in its step T21CS06b (commit `a6f84d367`:
-  the jobs the setup left due now run in `beforeAll`, with the same watch on the other tenant and
-  four added assertions; 25 lines added, none changed, no limit raised), and its independent
-  review passed with no change (`49b47deed`, four breaks of its own each caught). That track is
-  far from `main`, so the chain session took this one file, exactly as `origin/claude/final-build-t21c`
-  has it, into its branch, as it did with pull request 103's files. Here the file passed alone
-  17 of 17 four times. The tracks merge it; it reaches `main` with chain E's first pull request,
-  and T21C's later merge of `main` finds the same lines. "TSCH attack 10" of
-  `packages/server/test/isolation/schedule.test.ts` (an assertion, red in some full runs, green
-  alone) is not repaired here: it stays a finding.
-- 22 December 2026, 09:25 UTC (two failures outside the tracks, seen on pull request 111, not
-  repaired here): `packages/server/test/signup/signup-code.test.ts`, "refuses an expired code"
-  (the code's row was gone when the test read it; head `c5c33e95`), and the shared isolation
-  world, `seedSchedule` in `packages/server/test/isolation/world.ts` (`schedule.book` answered
-  `schedule_slot_unavailable` for the first slot `schedule.slots` had just offered; head
-  `f2ca18aa`, 09:23:36 UTC). The second reads as a race with the clock and is likely the cause
-  of "TSCH attack 10" too. Both are tenant isolation or sign-in tests of `main`: a finding, and
-  one re-run of the failed job per head, no more.
-- 22 December 2026, 09:40 UTC (the chain session's mistake with the print repair): the tracks
-  were told to merge the repaired `print.test.ts` from the chain session's branch while `main`
-  did not have it. TADB's `scope` check then counted the file as outside the track and its
-  step 6 was blocked, with code complete and a green full verify; five steps that need it were
-  skipped. No other track was blocked. The repair and the notes since pull request 104 went
-  into pull request 112, and difference 13 was added. TADB waits for the merge, then merges
-  `main` and reopens step 6 and the skipped steps.
-- 22 December 2026, 09:48 UTC: TADN is in `main` (pull request 111), the first track of part 41.
+  `advertising/funds/`. Both files are also changed by other chains' unmerged work: the lines
+  stand alone, at the end of what is there, and whoever merges second takes `main` in and keeps
+  both. Other tracks of part 41 that must register something at start-up follow the same pattern
+  and say so in their "ready" message.
+- 22 December 2026, TADK: the tenant's total is summed by calendar month, a raise is refused
+  while the tenant's accounts stand in two months, and the month after counts as 31 days for a
+  campaign without an end day. Each is stricter than the design and changes no contract.
+- 22 December 2026: chain E builds T06D and T20C, tracks whose home is chain B on the same
+  account, because chain B's places were full (`autobuild/COORDINATION.md`, section 2). They
+  report to chain E's chain session, which lands them through the lane.
+- 22 December 2026, the owner's plan (order 14): TADP and TADA are built as designed; TADX
+  needs TAB2 and uses the test engine of part 43, not its own; TADO also shows versions, tests
+  and returns; chain E is the home of parts 39 and 44.
+- 22 December 2026, models (`autobuild/COORDINATION.md`, section 13; it replaces "never on
+  Fable"): a track's review runs on Fable where it judges tenant isolation, sign-in or
+  permissions, or code that moves or limits money, and only while the account's Fable usage is
+  below 70 % of the week.
+- 22 December 2026, part 44: where the Fable review of its design left a choice, the chain
+  session's decisions are in `docs/DECISIONS.md`, "Part 44" (among them: no advertising trial
+  across tenants until it is confirmed in writing and released, question C44.5).
+- 22 December 2026, part 39: the same, "Part 39 (redesign)": while only the AI says that a
+  tenant sells to businesses, lead finding's share is held at a low ceiling staff set; the
+  sending mailbox is on a domain of the tenant; the tenant's admin can read every letter sent
+  in its name; what the redesign leaves out of the owner's request of 16 December is put to him
+  as question C24, with the default built.
 
-## Where chain E is
+## Still open on 22 December 2026
 
-| Track | Name | Needs | State |
-| --- | --- | --- | --- |
-| TADK | Kernel and spending guard (`@erp/ads`) | merged only | running since 21 December 2026, `session_01LiNewynApN6q64Yceo1WrK`, branch `claude/final-build-tadk` |
-| TADN | Signals (`@erp/ads-signals`) | merged only | **merged** on 22 December 2026, 09:48 UTC (pull request 111, merge commit `b72034c5`; `verify` green after its one re-run, `e2e` green) |
-| TADW | Ad text: rules, checker, AI task `ads.text` | merged only | running since 21 December 2026, `session_01LiNewzqJ7G1wHSipk44WoT`, branch `claude/final-build-tadw` |
-| TADH | The door: sign-in dialects, manager credentials, transport, pacing | merged only | running since 21 December 2026, `session_01LiNex3Woxi9Zt6PJfe3G2D`, branch `claude/final-build-tadh` |
-| TADY | The money: ledger, prepaid charges, renewals, refunds | merged only | running since 21 December 2026, `session_01LiNex15go1CQAPNbHyPUEa`, branch `claude/final-build-tady` |
-| TADG | Wire: Google Ads | merged only | running since 21 December 2026, `session_01LiNex2pyKuECfmqtrWKvp9`, branch `claude/final-build-tadg` |
-| TADF | Wire: Meta | merged only | running since 21 December 2026, `session_01LiNewyb5KSy22DdJd25ANu`, branch `claude/final-build-tadf` |
-| TADB | Wire: Microsoft Advertising | merged only | running since 21 December 2026, `session_01LiNex3ttVXDaAgweFziXj5`, branch `claude/final-build-tadb`; 7 of 17 steps closed; step 6 blocked at 09:20 UTC on 22 December by its `scope` check alone (see Decisions), to be reopened when `main` has pull request 112 |
-| TADT | Wire: TikTok | merged only | running, `session_01LiNex1EhHMYJobptab1jmU` since 22 December 2026, 06:38 UTC (takeover at `da16b8a3`, 5 of 17 steps closed; the first session, `session_01LiNex2W1Jh3JbmuBrW9tF6`, handed over and is ended), branch `claude/final-build-tadt` |
-| TADL | Wire: LinkedIn | merged only | running since 21 December 2026, `session_01LiNex3cw3y2ucirpZDiMUS`, branch `claude/final-build-tadl` |
-| TADS | Server core | TADK, TADH | prepared (33 steps); starts when TADK and TADH are in `main` |
-| TADM, TADP, TADA, TADI, TADV | design section 5 | TADS and more | designed |
-| TADG2, TADF2, TADB2, TADT2, TADL2, TADO | design section 5 | TADM and more | designed |
-| TADC, TADX | design section 5 | TADI and more | designed |
-| TADZ | Wire: Amazon Ads | question C14 | designed, held |
-
-TADK and TADH are merged first: TADS needs both, and every later track waits for TADS.
-
-The plan, the design and the specs were pull request 104, merged into `main` on 22 December 2026 at 02:10 UTC (`d696835a`) with `verify` and `e2e` green on its head. The chain session's branch was started again from `main`; what it adds since goes into its next pull request.
+- **The lane.** Pull requests 117 (TADT), 124 (TADG) and 126 (the design of part 44) are in it.
+  Pull request 115 is at its head since 21:36 UTC and nobody lands it: chain B, the keeper, is
+  stopped (next line).
+- **Chain B** (same account). Its chain session and its tracks T12G and T13D wait for the
+  owner's own word; their permission check refuses a resume that reached them from another
+  session. Chain E did nothing for them and claimed none of their tracks: order 18 of the
+  board, "NEEDS THE OWNER", names the three sentences.
+- **Started early** (order 15): TADS (needs TADK and TADH), TADM, TADP, TADA, TADV and TADI (need
+  TADS; TADA also TADW). Each is told when a need is in `main`. TADM's spec takes in what TADI's
+  asks of its Page proof (`signedFrom`, `after`, `giveUpPage`; NOTES section 8).
+- **Part 39.** The redesign (design session on `claude/final-build-tlfr`) closed the four
+  blockers of its Fable review; the second look (`autobuild/specs/part-39/DESIGN_REVIEW.md`)
+  found two new ones, small in text: an automatic rule that could give lead finding the whole
+  budget by a loop (dropped: "all of it" is a share staff set), and the contract of the share
+  port (locks, `view` only reads, `settle` can be repeated, registered in every process), which
+  the TADY track had found from its own code. The reviewer looks at those two once more; then
+  the pull request is opened. `autobuild/specs/part-39/HANDOVER.md` asks changes of TADY, TADS,
+  TADA and TADP (the budget less lead finding's share; the ledger kind `shared`, by TADY's
+  additive migration 4107); TADY and TADS have it and build those steps when it stands. The board knows track TLFR only when pull request 121 is in `main`.
+  For the coordinating conversation: `docs/REQUIREMENTS.md` section 15 says of the request of
+  16 December that "his words were not kept"; they are in the history of pull request 50.
+- **Part 44.** Pull request 126, built on pull request 121; its branch merges `main` when 121
+  is in. Only TSI0 can start then. Not seen by the Fable reviewer, and named for the Fable
+  reviews of TSI0 and TSI3: the rule "3 tenants or 5 %" and the relaxed target of KSI 2. For
+  chain A: design section 8.1 asks nine things (P1 to P9) of part 43's tracks; a branch
+  `claude/final-build-tab1` already exists from an older, merged fix.
+- **Reviews owed on Fable** in chain E's tracks, before their merge: the spending guard (TADK),
+  the money (TADY), sign-in and credentials (TADH), the charging in T06D and T20C, the routes
+  of a lead in TADS, TADMS17 and TADMS22 (which also cover the last, unread corrections of
+  TADM's money rules), TADPS05 (the pace, Q41.1304 and Q41.1306 first).
+- **Tests that fail under load on GitHub's runner**, in files no track of chain E touches, each
+  on a limit of 5 seconds: `packages/server/test/ai-eval/builder.test.ts`,
+  `packages/server/test/inbox/ai/kpi.test.ts` (pull request 124's first head) and
+  `packages/server/test/request-path/request-path.test.ts` (pull request 117; order 19 of the
+  board names its cause), and `tools/autobuild/coord.test.ts`, "two chains on one repository"
+  (pull request 126's first head). For whoever keeps `main`.
+- **For other chains,** from part 41's specs: TINB4 (chain A): the inbox does not know leads
+  that came by a form, so a later message can create a second lead. T09A (chain B): if it
+  merges after TADV, it opens the report's branch for API keys.
+- **TADZ** (Amazon Ads) waits for the owner's answer to question C14.
+- **Live checks.** No platform was ever called. Each wire's `WIRE_NOTES` and
+  `docs/HUMAN_TODO.md` hold the live check of everything that could not be confirmed from the
+  vendors' documentation.

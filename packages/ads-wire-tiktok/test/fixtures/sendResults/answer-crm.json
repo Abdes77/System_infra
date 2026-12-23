@@ -1,0 +1,68 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1771101303285761",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": ""
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "conversionId": "crm:7500000000000000001",
+    "results": [
+      {
+        "key": "evt10000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000001",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      },
+      {
+        "key": "evt20000000000000000000000000000",
+        "kind": "won",
+        "at": "2026-12-21T10:15:30.500Z",
+        "valueMinor": 1250050,
+        "currency": "USD",
+        "clickIds": {},
+        "platformLeadId": "7300000000000000002",
+        "email": " ALICE_abc@gmail.com ",
+        "phone": "(+1)2133734253",
+        "consent": "granted"
+      }
+    ]
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {}
+    }
+  },
+  "value": [
+    {
+      "key": "evt10000000000000000000000000000",
+      "error": null
+    },
+    {
+      "key": "evt20000000000000000000000000000",
+      "error": null
+    }
+  ]
+}
