@@ -153,7 +153,8 @@ export const schedule = {
     ),
     /**
      * Links a `google_calendar` or `microsoft_calendar` connection of the tenant, in place of any
-     * other, and answers the vendor's sign-in URL. The caller also needs the grant
+     * other, and answers the vendor's sign-in URL. The connection that is linked already is only
+     * signed in again: its chosen calendar and busy time stay. The caller also needs the grant
      * `config.edit.workflows` (`FORBIDDEN`), as for `connections.oauth.start`. `NOT_FOUND` for no
      * connection of the tenant. `VALIDATION` codes at `connectionId`:
      * `schedule_calendar_connector`, and those of `connections.oauth.start` (`oauth_off` also when

@@ -7,7 +7,9 @@
 // id, which at Google is often a person's address.
 //
 // Every change to the link and to the chosen calendar emits `schedule.calendars.changed`, on which
-// the job `schedule.calendars.sync` (sync.ts) runs at once.
+// the job `schedule.calendars.sync` (sync.ts) runs at once. Signing in again with the connection
+// that is linked already changes nothing: the chosen calendar and its busy time count on, whether
+// or not the sign-in is finished.
 //
 // Lock order of `chooseCalendar`: the tenant's `tenant.schedule_settings` row (the booking lock of
 // `writeHold`), the calendar's row, then the holds. sync.ts takes the calendar's row before a hold.
@@ -132,14 +134,17 @@ export async function listCalendarLink(
   }
 }
 
-/** One change of the link; the audit row and the event hold the connection and the vendor only. */
+/**
+ * One change of the link; the audit row and the event hold the connection and the vendor only.
+ * `apply` answers whether the job has something to do now (`schedule.calendars.changed`).
+ */
 function changeLink(
   db: TenantDb,
   actor: Actor,
   action: 'connect' | 'choose' | 'disconnect',
   link: { connectionId: string; provider: string },
-  apply: (tx: TenantWriteTx) => Promise<void>,
-): Promise<void> {
+  apply: (tx: TenantWriteTx) => Promise<boolean>,
+): Promise<boolean> {
   const { connectionId, provider } = link;
   const name = `schedule.calendars.${action}`;
   return commitChange(db, {
@@ -150,11 +155,8 @@ function changeLink(
     validate: async () => {},
     apply,
     audit: () => ({ connectionId, provider }),
-    events: () => [
-      {
-        topic: action === 'disconnect' ? name : SCHEDULE_CALENDARS_CHANGED,
-        payload: { connectionId },
-      },
+    events: (sync) => [
+      { topic: sync ? SCHEDULE_CALENDARS_CHANGED : name, payload: { connectionId } },
     ],
   });
 }
@@ -174,10 +176,14 @@ export interface ConnectCalendarInput {
 
 /**
  * Links a `google_calendar` or `microsoft_calendar` connection of the tenant, in place of any
- * other, and answers the vendor's sign-in URL. The caller has checked who may. Refusals:
- * `ConnectionNotFoundError`; `ValidationError` at `connectionId` with `oauth_off` (the workspace
- * has no `connectors.oauth`) or `schedule_calendar_connector`; those of `startOAuthFlow`. Nothing
- * is linked then.
+ * other, and answers the vendor's sign-in URL. The connection that is linked already is only
+ * signed in again: its row stays as it is, because the person may leave the vendor's page and the
+ * busy time must count meanwhile. If another account signs in, the vendor refuses the kept
+ * calendar: the job stores the code and keeps the old busy time until one is chosen.
+ *
+ * The caller has checked who may. Refusals: `ConnectionNotFoundError`; `ValidationError` at
+ * `connectionId` with `oauth_off` (the workspace has no `connectors.oauth`) or
+ * `schedule_calendar_connector`; those of `startOAuthFlow`. Nothing is linked then.
  */
 export async function connectCalendar(
   db: TenantDb,
@@ -196,14 +202,18 @@ export async function connectCalendar(
     if ((await lockConnection(tx, connectionId, 'key share')) === null) {
       throw new ConnectionNotFoundError();
     }
-    await tx.query(
+    const linked = await tx.query(
       `insert into tenant.schedule_calendars (tenant_id, connection_id, provider)
        values ($1::uuid, $2::uuid, $3)
        on conflict (tenant_id) do update
          set connection_id = excluded.connection_id, provider = excluded.provider,
-             calendar_id = null, time_zone = null, ${CLEARED}`,
+             calendar_id = null, time_zone = null, ${CLEARED}
+         where (schedule_calendars.connection_id, schedule_calendars.provider)
+               is distinct from (excluded.connection_id, excluded.provider)
+       returning connection_id`,
       [tx.tenantId, connectionId, provider],
     );
+    return linked.length > 0;
   });
   return { url };
 }
@@ -262,6 +272,7 @@ export async function chooseCalendar(
           and ends_at > $2::timestamptz`,
       [tx.tenantId, input.now.toISOString()],
     );
+    return true;
   });
   return readCalendarLink(db);
 }
@@ -280,6 +291,7 @@ export async function disconnectCalendar(db: TenantDb, actor: Actor): Promise<Ca
           where tenant_id = $1::uuid and connection_id = $2::uuid`,
         [tx.tenantId, row.connectionId],
       );
+      return false;
     });
   }
   return readCalendarLink(db);

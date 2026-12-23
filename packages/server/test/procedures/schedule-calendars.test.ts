@@ -4,7 +4,7 @@
 // list, choose, the job through the queue, slots, a change of the calendar, disconnect. Then who
 // may not, what is refused with nothing written, and that no answer, audit row or event holds a
 // token, a verifier or a state.
-import { AUDIT_LOG_SOURCE, OUTBOX_SOURCE } from '@erp/db';
+import { AUDIT_LOG_SOURCE, commitChange, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
@@ -23,6 +23,7 @@ import {
   storeTokens,
 } from '../../src/connectors/index.ts';
 import { bindSchedule } from '../../src/schedule/binding.ts';
+import { SCHEDULE_CALENDARS_SYNC_JOB, syncCalendars } from '../../src/schedule/calendars/sync.ts';
 import { registerScheduleJobs } from '../../src/schedule/jobs.ts';
 import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
 import { testApp } from '../../src/testing.ts';
@@ -233,6 +234,19 @@ async function state(w: Workspace) {
 }
 
 const runJobs = (w: Workspace = ws) => runJobsUntilIdle({ tenantIds: [w.tenantId] });
+/** The run the queue starts every 300 seconds, now. */
+const scheduledRun = () =>
+  syncCalendars({
+    job: SCHEDULE_CALENDARS_SYNC_JOB,
+    tenantId: ws.tenantId,
+    attempt: 1,
+    lastAttempt: false,
+    signal: new AbortController().signal,
+    db: ws.db,
+    actor,
+    idempotencyKey: 'schedule-calendars-test',
+    commit: (change) => commitChange(ws.db, change),
+  });
 const slots = async (): Promise<Slot[]> => {
   const res = await call<{ slots: Slot[] }>('schedule.slots', {});
   expect(res.status, JSON.stringify(res.data)).toBe(200);
@@ -308,6 +322,8 @@ beforeEach(async () => {
   for (const w of [ws, other]) {
     await rows(w, 'delete from tenant.schedule_calendars');
     await rows(w, 'delete from tenant.schedule_holds');
+    // A tenant may have 20 sign-ins open: each case begins without those of the cases before it.
+    await platform('delete from platform.oauth_states where tenant_id = $1::uuid', [w.tenantId]);
   }
 });
 
@@ -423,6 +439,26 @@ describe('refusals write nothing', () => {
     // Nothing the first tenant did touched the second one's link.
     await call('schedule.calendars.disconnect');
     expect(await state(other)).toEqual(beforeOther);
+  });
+});
+
+describe('a connection removed and made again with the same id', () => {
+  it('of the other vendor takes the place of the link', async () => {
+    const id = newId();
+    for (const v of [google, microsoft]) {
+      const made = await call('connections.create', {
+        id,
+        key: `c_${id.replaceAll('-', '').slice(-12)}`,
+        name: 'Meetings',
+        connector: v.provider,
+        settings: {},
+      });
+      expect(made.status, JSON.stringify(made.data)).toBe(200);
+      expect((await connect(id)).status).toBe(200);
+      expect(await list()).toMatchObject({ connectionId: id, provider: v.provider });
+      const gone = await call('connections.remove', { id });
+      expect(gone.status, JSON.stringify(gone.data)).toBe(200);
+    }
   });
 });
 
@@ -575,6 +611,100 @@ describe.each([google, microsoft])('TSCH2-KS4 schedule.calendars.*: $provider', 
         version: 3,
       }),
     ]);
+  });
+
+  it('signing in again with the linked connection keeps the calendar, its busy time and the holds', async () => {
+    const slot = await slotAhead();
+    v.busy(v.one, slot);
+    const connectionId = await chosen(v, v.one);
+    await runJobs();
+    const booking = await book();
+    await runJobs();
+    const held = await eventOf(booking);
+    expect(held?.event).toEqual(expect.any(String));
+    const link = () => rows(ws, 'select * from tenant.schedule_calendars');
+    const holds = () => rows(ws, 'select * from tenant.schedule_holds order by booking_id');
+    const changes = () =>
+      rows(
+        ws,
+        `select o.id::text from ${OUTBOX_SOURCE} o where o.topic = 'schedule.calendars.changed'
+          order by 1`,
+      );
+    const before = { link: await link(), holds: await holds(), changes: await changes() };
+    expect(before.link).toEqual([
+      expect.objectContaining({
+        calendar_id: v.one,
+        busy_cache: [{ start: slot.startsAt, end: slot.endsAt }],
+        version: 2,
+      }),
+    ]);
+
+    // The person opens the vendor's page and leaves it: no token is stored.
+    const again = await connect(connectionId);
+    expect(again.status, JSON.stringify(again.data)).toBe(200);
+    expect(again.data.url.startsWith(v.authorize)).toBe(true);
+    expect({ link: await link(), holds: await holds(), changes: await changes() }).toEqual(before);
+    expect((await runJobs()).map((r) => r.job)).not.toContain('schedule.calendars.sync');
+    expect((await slots()).map((s) => s.id)).not.toContain(slot.id);
+
+    // The same account signs in: the next run reads the same calendar.
+    const at = fake[v === google ? 'google' : 'microsoft'];
+    const signIn = async (accessToken: string) => {
+      secret('token of a later sign-in', accessToken);
+      at.tokens.clear();
+      at.tokens.add(accessToken);
+      await storeTokens(ws.db, actor, {
+        connectionId,
+        flow: 'code',
+        kind: 'connect',
+        tokens: {
+          accessToken,
+          refreshToken: v.refreshToken,
+          expiresAt: new Date(Date.now() + 3_600_000),
+          scopes: ['calendar'],
+        },
+      });
+    };
+    await signIn('second-sign-in-planted/1a2b+44c0=');
+    const later = (await slots()).find((s) => s.startsAt > slot.endsAt);
+    if (!later) throw new Error('no later slot');
+    v.busy(v.one, later);
+    await scheduledRun();
+    const synced = await link();
+    expect(synced).toEqual([
+      expect.objectContaining({
+        connection_id: connectionId,
+        calendar_id: v.one,
+        busy_cache: [slot, later].map(({ startsAt, endsAt }) => ({ start: startsAt, end: endsAt })),
+        error_code: null,
+        version: 2,
+      }),
+    ]);
+    expect((await slots()).map((s) => s.id)).not.toContain(later.id);
+    expect(await holds()).toEqual(before.holds);
+
+    // Another account signs in: it has no such calendar. The code is shown, the busy time stays.
+    expect((await connect(connectionId)).status).toBe(200);
+    at.calendars.delete(v.one);
+    await signIn('other-account-planted/9f8e+10d3=');
+    await scheduledRun();
+    const [refused] = await link();
+    expect(refused).toEqual({
+      ...(synced[0] as object),
+      error_code: 'http_404',
+      updated_at: expect.anything(),
+    });
+    expect(await list()).toMatchObject({ calendarId: v.one, errorCode: 'http_404' });
+    const offered = (await slots()).map((s) => s.id);
+    expect(offered).not.toContain(slot.id);
+    expect(offered).not.toContain(later.id);
+
+    // Until a calendar of that account is chosen.
+    expect((await choose(v.two)).data).toMatchObject({ calendarId: v.two, errorCode: null });
+    await runJobs();
+    expect(await list()).toMatchObject({ calendarId: v.two, errorCode: null });
+    expect((await slots()).map((s) => s.id)).toEqual(expect.arrayContaining([slot.id, later.id]));
+    expect(v.events(v.two)).toEqual([(await eventOf(booking))?.event]);
   });
 
   it('the vendor failing: list answers calendars null with the code, choose refuses', async () => {
