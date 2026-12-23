@@ -64,6 +64,9 @@ a deletion nor a switched-off feature loses it.
   `packages/server/test/isolation-jobs/advertising-tadc.ts`.
 - **Verify again once merged**: names and columns of the origins; whether `onEvent` gets the event with the ids of the record.
 
+- **From the review of TADCS06.** `resultReader` trusts the binding it is given: call `bindingFits` and `roleFits` on the same published
+  configuration before a reader is built, and pass the store of the bound role from `principalOf`.
+
 ## Done when
 
 - `people.test.ts`: 3,000 origins over several slices with a kill between them; an address added later; a changed phone; a lead
