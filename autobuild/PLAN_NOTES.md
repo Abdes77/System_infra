@@ -19,6 +19,12 @@ For the orchestrator, the reviewers and TSI0S09. Design: `docs/design/part-44.md
 - `autobuild/steps/tsi0-checks.mjs` holds the checks of the gates; it is protected in every step.
 - `src/contract.ts` and the cases are the only things later tracks may take as fixed; the split of the other files is this track's own.
 
+## For Review F of S06, found while building (read with the "For the reviewer" section of its brief)
+
+- `fc.assert` of fast-check 5.0.1 answers a promise. The tests of S03 (`define.test.ts`, `content.test.ts`, `limits.test.ts`) do not await it, so a property that fails does not fail its own test. The reviewer awaits them (these files are not protected in a review) and says what the properties then find.
+- Case choose-044 (`autobuild/reports/TSI0S02.review.md`, "For Review F"): stage 4, the tenant takes part no more, the unit was drawn for the old version. Judge it.
+- `autobuild/reports/TSI0S03.review.md` lists ordinary texts the rule table refuses; `TSI0S04.md` and `TSI0S05.md` list their deviations. Judge those that touch a guard.
+
 ## Decisions of the plan
 
 Each is a gap or a contradiction of the spec against the design, settled by the stricter or safer reading. TSI0S09 copies them to `docs/DECISIONS.md`.

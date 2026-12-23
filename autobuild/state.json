@@ -39,8 +39,12 @@
       "review": "none"
     },
     "TSI0S05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:43:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TSI0S06": {
       "status": "todo",
