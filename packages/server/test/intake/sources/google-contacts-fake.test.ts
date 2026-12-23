@@ -628,6 +628,18 @@ describe('world', () => {
     const left = (await ok(world, groups())).contactGroups ?? [];
     expect(left.map((g) => g.resourceName)).not.toContain(KUNDER);
     expect((await whole(world)).rows.flatMap(groupsOf)).not.toContain(KUNDER);
+    // Google leaves an empty list out: person 14 was in this one group only.
+    world.deleteRow('contact_groups', MY_CONTACTS);
+    expect((await whole(world)).rows[12]).not.toHaveProperty('memberships');
+    // A group added after a deletion has a place of its own, so pages of one lose none.
+    world.addGroup();
+    const read = await readAll(world, (extra) => groups(1, extra));
+    expect(read.groups.map((g) => g.name)).toEqual([
+      'starred',
+      'VIP|Guld',
+      'Leverantörer',
+      'Nya 2026',
+    ]);
   });
 
   it('addField does nothing, and both objects say why', async () => {

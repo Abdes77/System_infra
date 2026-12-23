@@ -667,9 +667,11 @@ export function googleContactsWorld(): GoogleContactsWorld {
         held.groups.splice(at, 1);
         for (const person of held.people) {
           if (person.fields.memberships === undefined) continue;
-          person.fields.memberships = (person.fields.memberships as JsonObject[]).filter(
+          const left = (person.fields.memberships as JsonObject[]).filter(
             (entry) => (entry.contactGroupMembership as JsonObject).contactGroupResourceName !== id,
           );
+          if (left.length > 0) person.fields.memberships = left;
+          else delete person.fields.memberships;
         }
         return;
       }
@@ -719,7 +721,8 @@ export function googleContactsWorld(): GoogleContactsWorld {
     addGroup() {
       const resourceName = 'contactGroups/3a1f09c2b7d4e004';
       held.groups.push({
-        seq: held.groups.length + 1,
+        // Not the number of groups: after a deletion that place can be another group's.
+        seq: Math.max(0, ...held.groups.map((group) => group.seq)) + 1,
         resourceName,
         name: 'Nya 2026',
         type: 'USER_CONTACT_GROUP',
