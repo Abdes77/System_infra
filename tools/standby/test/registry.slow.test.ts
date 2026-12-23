@@ -5,7 +5,7 @@
 // read. The side that is lost is a server that is really stopped, or one that accepts a connection
 // and never answers; every load is timed, because no command may hang on a lost region.
 import { randomBytes } from 'node:crypto';
-import { type AddressInfo, createServer, type Socket } from 'node:net';
+import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { credentialAad, loadSecretKeys, sealSecret } from '../../../packages/db/src/seal.ts';
 import { saveStandby, setStandbyCredential } from '../../../packages/db/src/standby-registry.ts';
@@ -367,5 +367,50 @@ describe('which side of the platform database is read', () => {
         expect(message).toContain('reading the registry did not finish within 5 s');
       }),
     );
+  });
+
+  it('a side that goes silent at the start or the end of the reading is no hang', {
+    timeout: CASE_MS,
+  }, async () => {
+    // Passes everything on to A until the client says `word`; from then on nothing gets through.
+    const goesSilentAt = async (word: string, run: (url: string) => Promise<void>) => {
+      const sockets: Socket[] = [];
+      let silent = false;
+      const proxy = createServer((client) => {
+        const server = connect(pair().a.port, '127.0.0.1');
+        sockets.push(client, server);
+        for (const socket of [client, server]) socket.on('error', () => {});
+        client.on('data', (data) => {
+          silent ||= data.toString('latin1').toLowerCase().includes(word);
+          if (!silent) server.write(data);
+        });
+        server.on('data', (data) => {
+          if (!silent) client.write(data);
+        });
+      });
+      await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+      try {
+        const url = new URL(platform('a'));
+        url.port = String((proxy.address() as AddressInfo).port);
+        await run(url.toString());
+        expect(silent).toBe(true);
+      } finally {
+        for (const socket of sockets) socket.destroy();
+        await new Promise((resolve) => proxy.close(resolve));
+      }
+    };
+    const through = (url: string) => ({
+      ...env,
+      MIGRATOR_PLATFORM_DATABASE_URL: url,
+      MIGRATOR_TENANT_DATABASE_URL: url,
+    });
+    await goesSilentAt('begin isolation level', async (url) => {
+      const { message } = await refused({ disaster: true }, through(url));
+      expect(message).toContain('reading the registry did not finish within 5 s');
+    });
+    // Everything was read by then: the end of a transaction that only read changes nothing.
+    await goesSilentAt('commit', async (url) => {
+      expect(await readFrom({}, through(url))).toMatchObject({ side: 'primary', rows: 'a' });
+    });
   });
 });

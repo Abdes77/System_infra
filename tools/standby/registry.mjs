@@ -374,13 +374,27 @@ export async function loadRegistryConfig(
       }
     };
     // One snapshot: a swap changes both tables of credentials in one transaction, and half of it
-    // here would show a standby on its own primary.
-    const config = await sql.begin('isolation level repeatable read read only', async (tx) => {
+    // here would show a standby on its own primary. Its begin has the limit of a read, and its end,
+    // which changes nothing, is not waited for beyond `closeDb`: neither may hang on a lost region.
+    let begun = () => {};
+    let done = (_config) => {};
+    const started = new Promise((resolve) => {
+      begun = () => resolve(undefined);
+    });
+    /** @type {Promise<Awaited<ReturnType<typeof registryConfigOf>>>} */
+    const loaded = new Promise((resolve) => {
+      done = resolve;
+    });
+    const transaction = sql.begin('isolation level repeatable read read only', async (tx) => {
+      begun();
       const rows = await read(() => readRows(tx));
       const open = (id, table) =>
         read(() => openCredentials(tx, id, () => loadSecretKeys(env), table, PAIR_ROLES));
-      return await registryConfigOf(env, { ...rows, open }, { region, disaster, purpose });
+      done(await registryConfigOf(env, { ...rows, open }, { region, disaster, purpose }));
     });
+    // `transaction` settles first only when it failed: `loaded` is resolved before its end.
+    await read(() => Promise.race([started, transaction]));
+    const config = await Promise.race([loaded, transaction.then(() => loaded)]);
     return { ...config, platform };
   } catch (e) {
     throw cleanError(late ?? e, clean);
