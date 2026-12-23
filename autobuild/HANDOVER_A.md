@@ -8,7 +8,7 @@ reset. Every track session resumes by its hourly check-in once there is usage ag
 
 ## Main and the lane
 
-- Main is 7e4746361 (T14K, chain C); its own run is 51380086185. b97228fce (bundle of twelve) is live.
+- Main is 7e4746361 (T14K, chain C); its own run is 51380086185. b97228fce (bundle of twelve) is NOT deployed (order 71).
 - **156** (repair of main, tests only) is at the head, head 5dd9cbf30, checks since 16:47 UTC, reviewed. Chain A
   lands it when green, if the account still runs. If it does not: nobody lands it for chain A
   (order 36); the lane's rule holds (skip after 3 h), and its commits may be cherry-picked.
