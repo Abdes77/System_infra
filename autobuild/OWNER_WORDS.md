@@ -226,3 +226,7 @@ Told him: the build report is the better base (24 modules, 217 numbered requirem
 4.Don't worry about this now as long as we can create packs, we should be able from our app to create a signup link for a particular template with already everything configured"
 
 My reading (mine): (1) the marketplace and auctions between companies are wanted, only for companies that agree; each company turns it on or off in its settings; off means nothing of it is seen by anyone else. (2) No native apps; the installable web app only, for now. (3) Languages stay as decided: English at launch, more added from the staff console. (4) No list of first industries; what matters is that packs can be created, and that staff can create, from the admin app, a signup link for one template with everything already configured (my reading: the link carries the template, its industry pack and its offer, so a company that signs up through it starts with that app ready). He did not object to the three points settled by his existing rules.
+
+## Message 27 (verbatim)
+"Now give me the forecast of how much usage all of this is going to take."
+(Answered from `node autobuild/coord.mjs progress` of 23 December 2026: 1,966 steps left in what is on the board, about 6.0 weeks of one account; plus the first estimate for parts 48 to 57 and for the postponed screens, both marked as estimates.)
