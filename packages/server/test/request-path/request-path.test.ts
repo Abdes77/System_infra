@@ -323,20 +323,43 @@ describe('session and membership (item 5)', () => {
 });
 
 describe('tenant state and features (items 6 and 7)', () => {
-  it('a locked tenant answers 402 on every procedure except those marked lockExempt', async () => {
+  // One case per slice of the contract: it grows with every track, and one case over all of it
+  // came near the runner's time limit. Together the slices are the whole list (checked first).
+  const onTenant = allProcedures.filter((p) => p.meta.scope !== 'app');
+  const SLICE = 64;
+  const slices = Array.from({ length: Math.ceil(onTenant.length / SLICE) }, (_, n) => ({
+    part: `${n + 1}`,
+    procedures: onTenant.slice(n * SLICE, (n + 1) * SLICE),
+  }));
+
+  it('the slices of the 402 cases are every procedure a tenant serves, each once', () => {
+    expect(onTenant.length).toBeGreaterThan(10);
+    expect(onTenant.some((p) => p.name === 'records.list')).toBe(true);
+    expect(slices.flatMap((s) => s.procedures.map((p) => p.name))).toEqual(
+      onTenant.map((p) => p.name),
+    );
+  });
+
+  it.each(slices)(
+    'a locked tenant answers 402 on every procedure except those marked lockExempt (part $part)',
+    async ({ procedures }) => {
+      const { host, tenant, owner } = await oneTenant();
+      const session = await signInAs(owner, host);
+      await lockTenant(tenant.tenantId);
+      const app = testApp();
+      for (const p of procedures) {
+        const res = await app.as(session, host).call(p.name);
+        if (p.meta.lockExempt) expect(res.status, p.name).not.toBe(402);
+        else expect(res.status, p.name).toBe(402);
+      }
+    },
+  );
+
+  it('a locked tenant’s workspace still learns that it is locked', async () => {
     const { host, tenant, owner } = await oneTenant();
     const session = await signInAs(owner, host);
     await lockTenant(tenant.tenantId);
     const app = testApp();
-    const onTenant = allProcedures.filter((p) => p.meta.scope !== 'app');
-    expect(onTenant.length).toBeGreaterThan(10);
-    expect(onTenant.some((p) => p.name === 'records.list')).toBe(true);
-    for (const p of onTenant) {
-      const res = await app.as(session, host).call(p.name);
-      if (p.meta.lockExempt) expect(res.status, p.name).not.toBe(402);
-      else expect(res.status, p.name).toBe(402);
-    }
-    // The workspace still learns that it is locked.
     const me = await app.as(session, host).call('me.get');
     expect(me.status).toBe(200);
     expect((me.data as { locked: boolean }).locked).toBe(true);
