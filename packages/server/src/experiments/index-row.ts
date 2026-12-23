@@ -57,10 +57,16 @@ export async function putIndexRow(
  * `sent` is how many the platform took or already had; `next` is the `after` of the next page, null
  * on the last. A row that is refused because the index holds the test under another tenant is
  * reported and left out; any other failure is thrown, because every further row would meet it too.
+ * When `signal` ends no further row is sent; the caller, who knows its signal, sees a cut page.
  */
 export async function resendIndexRows(
   db: TenantDb,
-  { since, limit, after }: { since: Date; limit: number; after?: string },
+  {
+    since,
+    limit,
+    after,
+    signal,
+  }: { since: Date; limit: number; after?: string; signal?: AbortSignal },
 ): Promise<{ sent: number; next: string | null }> {
   if (!Number.isSafeInteger(limit) || limit < 1) {
     throw new RangeError('resendIndexRows: the limit must be a whole number from 1');
@@ -79,6 +85,7 @@ export async function resendIndexRows(
   const page = rows.slice(0, limit);
   let sent = 0;
   for (const test of page) {
+    if (signal?.aborted) break;
     try {
       await put(db, test);
       sent += 1;

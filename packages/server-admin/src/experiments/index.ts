@@ -1,4 +1,5 @@
 // The tests about things of the platform (design part 43, 7.4).
+export { closeTenantTests } from './close.ts';
 export {
   createPlatformTest,
   readPlatformTest,
@@ -7,3 +8,4 @@ export {
   startPlatformTest,
   stopPlatformTest,
 } from './store.ts';
+export { experimentsPart, PLATFORM_TICK_STEPS, type PlatformTickStep } from './tick.ts';

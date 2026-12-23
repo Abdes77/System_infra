@@ -38,6 +38,7 @@ export {
   type TestRow,
   testRowOf,
 } from './row.ts';
+export { purgeTenantUnits } from './steps/purge-units.ts';
 export {
   createTenantTest,
   readTenantTest,
@@ -46,4 +47,11 @@ export {
   startTenantTest,
   stopTenantTest,
 } from './tenant-store.ts';
+export {
+  EXPERIMENTS_TENANT_TICK_JOB,
+  registerExperimentsTenantTickJob,
+  TENANT_TICK_STEPS,
+  type TenantTickStep,
+} from './tenant-tick.ts';
 export { noteTenantUnits } from './tenant-units.ts';
+export { oldUnitsBefore, removeUnits, TESTS_SLICE, type TenantWork, tenantWork } from './work.ts';
