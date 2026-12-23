@@ -190,8 +190,13 @@ function assertNoValue(text: string, what: string) {
 describe('targets.json', () => {
   it('lists client and admin on the driver vercel, as design 2.8', () => {
     const targets = readTargets();
-    expect(targets.map((t: { name: string }) => t.name)).toEqual(['client', 'admin']);
-    for (const t of targets) {
+    expect(targets.map((t: { name: string }) => t.name)).toEqual([
+      'client',
+      'admin',
+      'worker',
+      'worker-staff',
+    ]);
+    for (const t of targets.slice(0, 2)) {
       expect(t.driver).toBe('vercel');
       expect(t.variables).toEqual([
         'PLATFORM_DATABASE_URL',
@@ -552,7 +557,7 @@ describe('the refusal before stage 1', () => {
     it(`refuses ${label}, also when only the plan is asked`, async () => {
       for (const extra of [[], ['--confirm', NAMES.join(',')]]) {
         const cwd = folder();
-        const r = await run(['--planned', ...argv, ...extra], {
+        const r = await run(['--planned', '--no-workers', ...argv, ...extra], {
           cwd,
           env: env({
             ...over,
@@ -604,7 +609,7 @@ describe('the refusal before stage 1', () => {
 });
 
 describe('the function region of a planned switch (TS7AS11a)', () => {
-  const planned = ['--planned', '--confirm', NAMES.join(',')];
+  const planned = ['--planned', '--no-workers', '--confirm', NAMES.join(',')];
   const regionEnv = (region: string) =>
     env({
       STANDBY_HOSTING_REGION: region,
@@ -649,13 +654,13 @@ describe('the function region of a planned switch (TS7AS11a)', () => {
     const r = await go(api, 'lhr1');
     expect([r.code, r.called]).toEqual([1, []]);
     expect(r.text).toMatch(/the target "admin" already runs in lhr1/);
-    const dry = await go(api, 'lhr1', ['--planned', '--dry-run']);
+    const dry = await go(api, 'lhr1', ['--planned', '--no-workers', '--dry-run']);
     expect(dry.code).toBe(1);
     expect(dry.text).toMatch(/--dry-run hosting: the target "admin" already runs in lhr1/);
     expect(dry.lines.at(-1)).toMatch(
       /the switch would be refused \(hosting\); nothing was changed$/,
     );
-    expect((await go(api, 'arn1', ['--planned', '--dry-run'])).code).toBe(0);
+    expect((await go(api, 'arn1', ['--planned', '--no-workers', '--dry-run'])).code).toBe(0);
     expect(changes(api)).toEqual([]);
   });
 
@@ -677,7 +682,7 @@ describe('the function region of a planned switch (TS7AS11a)', () => {
 
   it('a disaster switch, a resume, a plan and another driver never ask', async () => {
     const api = await fake({ regions: () => ['lhr1'] });
-    const plan = await go(api, 'lhr1', ['--planned']);
+    const plan = await go(api, 'lhr1', ['--planned', '--no-workers']);
     expect(plan.lines.at(-1)).toMatch(/nothing was changed; run again with --confirm/);
     await go(api, 'lhr1', [...planned, '--driver', 'manual']);
     expect(api.calls).toEqual([]);
@@ -736,7 +741,7 @@ describe('the drivers manual and local', () => {
       got.push([target.name, variables, o.region]);
     };
     const r = await run(
-      ['--planned', '--resume', '--confirm', NAMES.join(','), '--driver', 'local'],
+      ['--planned', '--no-workers', '--resume', '--confirm', NAMES.join(','), '--driver', 'local'],
       {
         cwd,
         env: env({

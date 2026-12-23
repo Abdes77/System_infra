@@ -1,5 +1,6 @@
 // The switch-over to the standby (docs/design/part-31.md 2.7): `pnpm standby:switch --disaster|--planned
-// [--names a,b] [--confirm a,b] [--state <file>] [--resume] [--dry-run] [--driver <name>] [--log]`
+// [--names a,b] [--confirm a,b] [--state <file>] [--resume] [--dry-run] [--driver <name>]
+// [--no-workers] [--log]`
 // points the platform's data at the standbys of the named pairs (default: every pair). Stages, by
 // their id in the state file:
 //   preflight   erp_migrator and erp_replicator reach each standby (one database, assertSameDatabase);
@@ -47,7 +48,10 @@
 //   health      each target's healthUrl answers 200 within 10 minutes.
 // With no target (the default of `runSwitch`) the three are recorded `skipped`. Every value a target
 // needs (its SWITCH_ variables, APP_DOMAIN, the Vercel secrets and region) is checked before stage 1,
-// and the run is refused naming every missing variable, never a value. A planned switch with the
+// and the run is refused naming every missing variable, never a value. A group of optional variables
+// without any value and an optional target (a job worker) without any value are left out, one line
+// each, in the plan, the stage `hosting` of the state file and the report; a planned switch refuses a
+// left-out worker unless `--no-workers` says that none runs (also with `--resume`). A planned switch with the
 // driver `vercel` is also refused, before stage 1, when a project's production deployment runs in
 // STANDBY_HOSTING_REGION already (`assertRegionMoves`): the variable still names the last switch's.
 //
@@ -80,6 +84,7 @@ import {
   hostingStage,
   localDriver,
   manualDriver,
+  NO_HEALTH_LINE,
   prepareHosting,
   readTargets,
   vercelDriver,
@@ -156,7 +161,7 @@ const PAUSE_STAGES = new Set(['fence', 'final-beat', 'detach', 'sequences', 'ope
 
 export const SWITCH_USAGE =
   'pnpm standby:switch --disaster|--planned [--names a,b] [--confirm a,b] [--state <file>] ' +
-  '[--resume] [--dry-run] [--driver <name>] [--log]';
+  '[--resume] [--dry-run] [--driver <name>] [--no-workers] [--log]';
 
 const iso = (d) => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.toISOString() : null);
 const seconds = (ms) => Math.round(ms / 100) / 10;
@@ -175,12 +180,13 @@ const splitNames = (value) =>
 // ---------- the options ----------
 
 /**
- * The options of `standby:switch`: `{ mode, names, confirm, state, resume, dryRun, log, driver }`,
+ * The options of `standby:switch`: `{ mode, names, confirm, state, resume, dryRun, log, driver,
+ * noWorkers }`,
  * or undefined after printing the usage (an unknown option, a missing value, no mode or both).
  */
 export function parseSwitchArgs(argv, log = console.error) {
   const parsed = parseStandbyArgs(argv, {
-    flags: ['--disaster', '--planned', '--resume', '--dry-run', '--log'],
+    flags: ['--disaster', '--planned', '--resume', '--dry-run', '--log', '--no-workers'],
     values: ['--confirm', '--state', '--driver'],
     usage: SWITCH_USAGE,
     log,
@@ -203,6 +209,7 @@ export function parseSwitchArgs(argv, log = console.error) {
     dryRun: parsed.flags.has('--dry-run'),
     log: parsed.flags.has('--log'),
     driver: parsed.values['--driver'],
+    noWorkers: parsed.flags.has('--no-workers'),
   };
 }
 
@@ -937,6 +944,7 @@ export const STAGE_FNS = Object.freeze({
 export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, driver, hosting }) {
   const targets = hosting?.targets ?? [];
   const none = 'no hosting target: recorded as skipped';
+  const unasked = targets.filter((t) => t.healthUrl === undefined).map((t) => t.name);
   const each = {
     preflight:
       mode === 'planned'
@@ -963,7 +971,7 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
         : none,
     health:
       targets.length > 0
-        ? `each target's health check answers 200 within ${DEFAULT_HOSTING_WAITS.healthMs / 1000} s`
+        ? `each target's health check answers 200 within ${DEFAULT_HOSTING_WAITS.healthMs / 1000} s${unasked.length > 0 ? `; ${unasked.join(', ')} without one: ${NO_HEALTH_LINE}` : ''}`
         : none,
     report: 'the data each pair holds, the fence and the time of each stage',
   };
@@ -973,6 +981,7 @@ export function planLines({ mode, names, statePath, sequenceMargin, resumeAt, dr
     const done = resumeAt !== undefined && i < resumeAt ? ' (done)' : '';
     lines.push(`  ${i + 1}. ${id}${done}: ${each[id]}`);
   });
+  for (const { line } of hosting?.leftOut ?? []) lines.push(`  ${line}`);
   if (driver && targets.length === 0) {
     lines.push('  hosting driver: none used (no hosting target)');
   }
@@ -1053,6 +1062,7 @@ export function reportOf(state) {
   for (const [target, r] of Object.entries(hosting?.result ?? {})) {
     lines.push(`  hosting ${target}: ${describe('hosting', r)}`);
   }
+  for (const { line } of hosting?.leftOut ?? []) lines.push(`  ${line}`);
   const opened = state.stages.find((s) => s.id === 'open');
   for (const name of state.names) {
     const cleaned = opened?.result?.[name]?.oldPrimary;
@@ -1114,7 +1124,9 @@ function describe(id, r) {
       return `waiting for the operator (${(r.variables ?? []).join(', ')})`;
     return `${r.result} (${(r.variables ?? []).join(', ')})`;
   }
-  if (id === 'health') return `answered 200 after ${r.afterSeconds} s`;
+  if (id === 'health') {
+    return r.result === 'none' ? r.line : `answered 200 after ${r.afterSeconds} s`;
+  }
   if (id === 'after') return r.result === 'ran' ? `ran in ${r.seconds} s` : `skipped (${r.reason})`;
   if (id === 'open' && r.recheck) return `${r.result ?? 'done'}; old primary ${r.recheck}`;
   if (id === 'open' && r.oldPrimary) {
@@ -1201,7 +1213,12 @@ export async function runSwitch(options = {}) {
     const hosting =
       Array.isArray(targets) && targets.length === 0
         ? undefined
-        : prepareHosting(targets, env, { driver: args.driver, local: hostingOptions.local });
+        : prepareHosting(targets, env, {
+            driver: args.driver,
+            local: hostingOptions.local,
+            mode,
+            noWorkers: args.noWorkers,
+          });
     // The after-commands are read now too: a malformed STANDBY_AFTER_SWITCH is refused before
     // stage 1, not found after the hosting already points at the standby.
     if (hosting) parseAfterSwitch(env.STANDBY_AFTER_SWITCH);
@@ -1440,6 +1457,9 @@ async function execute({
       finishedAt: finishedAt.toISOString(),
       ms: finishedAt.getTime() - startedAt.getTime(),
       ...(status ? { status } : {}),
+      ...(id === 'hosting' && ctx.hosting?.leftOut.length > 0
+        ? { leftOut: ctx.hosting.leftOut }
+        : {}),
       result,
     });
     if (id === 'report') state.finishedAt = finishedAt.toISOString();

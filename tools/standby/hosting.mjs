@@ -3,11 +3,19 @@
 // settings and are redeployed in the hosting region next to the standby, with no DNS change; then
 // each answers its health check.
 //
-// A target is `{ name, driver, project?, region?, healthUrl, variables }`. Its new values come from
+// A target is `{ name, driver, project?, region?, healthUrl?, variables, optionalVariables?,
+// optional? }`. Its new values come from
 // `SWITCH_<TARGET>_<VARIABLE>` (both upper case, `-` written `_`); `TENANT_DATABASE_URL_*` (any
 // `<NAME>_*`) stands for `<NAME>_<ID>` of every tenant database id of the environment besides `main`
 // (`loadDbEnv`). `<domain>` in `healthUrl` is `APP_DOMAIN`. `prepareHosting` refuses, before stage 1,
 // every target whose values are not all there, naming the missing variables (never a value).
+//
+// Two things may be missing, so that no value that is not there stops a disaster switch (Q31.34): a
+// group of `optionalVariables` with none of its values (the variables keep what the host has; some of
+// a group is refused), and a target marked `optional: true` with none of its values (the job
+// workers). A planned switch refuses a missing optional target unless `--no-workers` says none runs:
+// a forgotten worker would keep running against the closed side. `healthUrl` may be missing for the
+// driver `manual` only.
 //
 // Drivers, each `{ apply(target, variables, { region, log }) }`:
 //   vercel  Vercel's REST API with VERCEL_TOKEN and VERCEL_ORG_ID (the deploy secrets of part 1; the
@@ -63,13 +71,16 @@ const COMMIT = /^[0-9a-f]{7,40}$/;
 
 /** A connection of a role that a hosting project never gets: those the fence lets in. */
 const PRIVILEGED_URL = new RegExp(`://(${FENCE_ALLOWED.join('|')})[:@]`, 'i');
+const DISPATCH_URL = /:\/\/(erp_dispatch)[:@]/i;
 
 /**
- * The role of FENCE_ALLOWED that `value` connects as, or undefined: the name as the URL writes it, as
- * the driver reads it (percent-decoded), or a `user` of the query, which the driver sends instead.
+ * The role `value` connects as that the variable `name` may not get, or undefined: one of
+ * FENCE_ALLOWED, or erp_dispatch outside `DISPATCH_*`. The role is read as the URL writes it, as the
+ * driver reads it (percent-decoded), or as a `user` of the query, which the driver sends instead.
  */
-function privilegedRole(value) {
-  const names = [PRIVILEGED_URL.exec(value)?.[1]];
+function refusedRole(value, name) {
+  const roles = DISPATCH_VARIABLE.test(name) ? FENCE_ALLOWED : [...FENCE_ALLOWED, DISPATCH_ROLE];
+  const names = [PRIVILEGED_URL.exec(value)?.[1], DISPATCH_URL.exec(value)?.[1]];
   try {
     const parsed = new URL(value);
     names.push(parsed.searchParams.get('user'), decodeURIComponent(parsed.username));
@@ -77,9 +88,16 @@ function privilegedRole(value) {
     // Not a URL, or a name that does not decode: the text as it is written was looked at.
   }
   return names
-    .map((name) => (typeof name === 'string' ? name.toLowerCase() : ''))
-    .find((name) => FENCE_ALLOWED.includes(name));
+    .map((role) => (typeof role === 'string' ? role.toLowerCase() : ''))
+    .find((role) => roles.includes(role));
 }
+
+/** The role the job workers' queue connection uses, in `DISPATCH_*` variables only. */
+const DISPATCH_ROLE = 'erp_dispatch';
+const DISPATCH_VARIABLE = /^DISPATCH_/;
+/** What the health stage records for a target without a health address. */
+export const NO_HEALTH_LINE =
+  'look at Operations in the staff app: each worker seen less than 30 seconds ago';
 
 const text = (value) => (typeof value === 'string' ? value.trim() : '');
 const upper = (name) => name.toUpperCase().replaceAll('-', '_');
@@ -122,7 +140,31 @@ export function checkTargets(targets) {
         throw refuse(`the target "${name}" lists a variable that is not an upper-case name`);
       }
     }
-    if (typeof t.healthUrl !== 'string' || !/^https?:\/\/\S+$/.test(t.healthUrl)) {
+    if (t.optional !== undefined && typeof t.optional !== 'boolean') {
+      throw refuse(`the target "${name}" has an "optional" that is not true or false`);
+    }
+    if (t.optionalVariables !== undefined) {
+      const groups = t.optionalVariables;
+      if (
+        !Array.isArray(groups) ||
+        !groups.every(
+          (g) =>
+            Array.isArray(g) &&
+            g.length > 0 &&
+            g.every((v) => typeof v === 'string' && VARIABLE.test(v)),
+        )
+      ) {
+        throw refuse(
+          `the target "${name}" has optionalVariables that are not lists of upper-case names`,
+        );
+      }
+      const all = [...t.variables, ...groups.flat()];
+      if (new Set(all).size !== all.length) {
+        throw refuse(`the target "${name}" lists a variable twice`);
+      }
+    }
+    const noAddress = t.healthUrl === undefined && t.driver === 'manual';
+    if (!noAddress && (typeof t.healthUrl !== 'string' || !/^https?:\/\/\S+$/.test(t.healthUrl))) {
       throw refuse(`the target "${name}" has no http(s) healthUrl`);
     }
     if (t.project !== undefined && (typeof t.project !== 'string' || !VARIABLE.test(t.project))) {
@@ -147,30 +189,42 @@ function tenantIds(env) {
     .sort();
 }
 
+/** `a`, `a and b`, `a, b and c`. */
+const listed = (names) =>
+  names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : names[0];
+
 /**
- * The targets of a run, ready for the stages: `{ targets, region }`, each target `{ name, driver,
- * project, projectId, healthUrl, variables }` with `variables` the new values by variable name.
- * `driver` (`--driver`) replaces every target's driver; `local` is the caller's function of the
- * driver `local`. Refuses (StandbyError, names only) a bad driver, a `local` driver without a caller,
- * a value that connects as erp_replicator, erp_migrator or erp_backup,
- * and every value a target needs but `env` lacks: the SWITCH_ values, APP_DOMAIN for `<domain>`, and
- * for the driver `vercel` VERCEL_TOKEN, VERCEL_ORG_ID, the project's variable and
- * STANDBY_HOSTING_REGION (three letters and a digit).
+ * The targets of a run, ready for the stages: `{ targets, region, leftOut }`, each target `{ name,
+ * driver, project, projectId, healthUrl, variables }` with `variables` the new values by variable
+ * name. `driver` (`--driver`) replaces every target's driver; `local` is the caller's function of the
+ * driver `local`. `leftOut` (`[{ target, line }]`) names what keeps its settings: a group of
+ * `optionalVariables` without any value, and an `optional` target without any value. With `mode`
+ * `planned` such a target is refused unless `noWorkers`. With `region` (the serving region, the
+ * targets' field) only its targets are prepared; none is an empty list. Refuses (StandbyError, names
+ * only) a bad driver, a `local` driver without a caller, a value that connects as erp_replicator,
+ * erp_migrator or erp_backup (or as erp_dispatch outside `DISPATCH_*`), and every value a target
+ * needs but `env` lacks: the SWITCH_ values, APP_DOMAIN for `<domain>`, and for the driver `vercel`
+ * VERCEL_TOKEN, VERCEL_ORG_ID, the project's variable and STANDBY_HOSTING_REGION (three letters and
+ * a digit).
  */
-export function prepareHosting(targets, env, { driver, local } = {}) {
+export function prepareHosting(
+  targets,
+  env,
+  { driver, local, mode, noWorkers = false, region: serving } = {},
+) {
   checkTargets(targets);
   if (driver !== undefined && !DRIVERS.includes(driver)) {
     const shown = /^[a-z]{1,10}$/.test(driver) ? `"${driver}" ` : '';
     throw refuse(`--driver ${shown}is not one of ${DRIVERS.join(', ')}`);
   }
-  const drivers = targets.map((t) => driver ?? t.driver);
-  if (drivers.includes('local') && typeof local !== 'function') {
+  const served = serving === undefined ? targets : targets.filter((t) => t.region === serving);
+  if (served.some((t) => (driver ?? t.driver) === 'local') && typeof local !== 'function') {
     throw refuse(
       'the driver local needs a caller: it calls a function given by the code that runs the switch ' +
         '(the tests and the rehearsal); from the command line use --driver vercel or --driver manual',
     );
   }
-  const ids = targets.some((t) => t.variables.some((v) => WILDCARD.test(v))) ? tenantIds(env) : [];
+  const ids = served.some((t) => t.variables.some((v) => WILDCARD.test(v))) ? tenantIds(env) : [];
   const missing = [];
   const need = (name) => {
     const value = text(env[name]);
@@ -178,16 +232,41 @@ export function prepareHosting(targets, env, { driver, local } = {}) {
     return value;
   };
   const region = text(env.STANDBY_HOSTING_REGION);
-  const prepared = targets.map((t, i) => {
-    const names = t.variables.flatMap((v) => {
+  const leftOut = [];
+  const forgotten = [];
+  const prepared = [];
+  for (const t of served) {
+    const targetDriver = driver ?? t.driver;
+    const required = t.variables.flatMap((v) => {
       const wild = WILDCARD.exec(v);
       return wild ? ids.map((id) => `${wild[1]}_${id}`) : [v];
     });
+    const groups = t.optionalVariables ?? [];
+    const given = (name) => text(env[switchVariable(t.name, name)]) !== '';
+    if (t.optional && ![...required, ...groups.flat()].some(given)) {
+      leftOut.push({
+        target: t.name,
+        line: `${t.name}: nothing is switched for it; when it runs, stop it and start it with the new settings by hand`,
+      });
+      forgotten.push(t.name);
+      continue;
+    }
+    const names = [...required];
+    for (const group of groups) {
+      if (group.some(given)) {
+        names.push(...group);
+      } else {
+        leftOut.push({
+          target: t.name,
+          line: `${t.name}: ${listed(group)} keep their values: no ${switchVariable(t.name, group[0])} is set`,
+        });
+      }
+    }
     const variables = {};
     for (const name of [...new Set(names)]) {
       const from = switchVariable(t.name, name);
       variables[name] = need(from);
-      const role = privilegedRole(variables[name]);
+      const role = refusedRole(variables[name], name);
       if (role) {
         throw refuse(
           `${from} connects as ${role}; a hosting project gets the application roles only, nothing was changed`,
@@ -195,31 +274,42 @@ export function prepareHosting(targets, env, { driver, local } = {}) {
       }
     }
     let healthUrl = t.healthUrl;
-    if (healthUrl.includes('<domain>')) {
+    if (healthUrl?.includes('<domain>')) {
       const domain = need('APP_DOMAIN');
       if (domain !== '' && !DOMAIN.test(domain)) throw refuse('APP_DOMAIN is not a plain hostname');
       healthUrl = healthUrl.replaceAll('<domain>', domain);
     }
-    const out = { name: t.name, driver: drivers[i], healthUrl, variables };
+    const out = { name: t.name, driver: targetDriver, healthUrl, variables };
     if (t.project) out.project = t.project;
-    if (drivers[i] === 'vercel') {
+    if (targetDriver === 'vercel') {
       need('VERCEL_TOKEN');
       need('VERCEL_ORG_ID');
       if (!t.project) throw refuse(`the target "${t.name}" of the driver vercel names no project`);
+      if (healthUrl === undefined) {
+        throw refuse(`the target "${t.name}" of the driver vercel has no http(s) healthUrl`);
+      }
       out.projectId = need(t.project);
       need('STANDBY_HOSTING_REGION');
     }
-    return out;
-  });
+    prepared.push(out);
+  }
   if (missing.length > 0) {
     throw refuse(`these variables are not set: ${missing.join(', ')}; nothing was changed`);
+  }
+  if (mode === 'planned' && !noWorkers && forgotten.length > 0) {
+    const named = forgotten.map((name) => `"${name}" (${switchVariable(name, '<NAME>')})`);
+    throw refuse(
+      `no value is set for ${listed(named)}: a planned switch moves every job worker that runs, or ` +
+        'it keeps running against the closed side; set its values, or give --no-workers when none ' +
+        'runs; nothing was changed',
+    );
   }
   if (region !== '' && !REGION.test(region)) {
     throw refuse(
       'STANDBY_HOSTING_REGION is not a hosting region (three lowercase letters and a digit, such as lhr1)',
     );
   }
-  return { targets: prepared, region: region || undefined };
+  return { targets: prepared, region: region || undefined, leftOut };
 }
 
 // ---------- running a command ----------
@@ -582,11 +672,13 @@ export async function hostingStage(prepared, { region, log, drivers }) {
 
 /**
  * Stage `health`: every target's `healthUrl` answers 200 within `waits.healthMs` (default 10
- * minutes), asked every `waits.healthIntervalMs`. Returns the time each took, by target name.
+ * minutes), asked every `waits.healthIntervalMs`. Returns the time each took, by target name. A
+ * target without a `healthUrl` (a job worker) is not asked: `{ result: 'none', line }`.
  */
 export async function healthStage(prepared, { fetch = globalThis.fetch, waits = {} } = {}) {
   const w = { ...DEFAULT_HOSTING_WAITS, ...waits };
   const one = async (target) => {
+    if (target.healthUrl === undefined) return { result: 'none', line: NO_HEALTH_LINE };
     const started = Date.now();
     const deadline = started + w.healthMs;
     let last = 'no answer';

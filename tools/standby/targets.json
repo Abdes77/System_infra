@@ -6,7 +6,8 @@
       "project": "VERCEL_CLIENT_PROJECT_ID",
       "region": "eu",
       "healthUrl": "https://app.<domain>/api/health",
-      "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"]
+      "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"],
+      "optionalVariables": [["FILES_S3_BUCKET", "FILES_S3_REGION"]]
     },
     {
       "name": "admin",
@@ -14,7 +15,36 @@
       "project": "VERCEL_ADMIN_PROJECT_ID",
       "region": "eu",
       "healthUrl": "https://admin.<domain>/api/health",
-      "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"]
+      "variables": ["PLATFORM_DATABASE_URL", "TENANT_DATABASE_URL", "TENANT_DATABASE_URL_*"],
+      "optionalVariables": [["FILES_S3_BUCKET", "FILES_S3_REGION"]]
+    },
+    {
+      "name": "worker",
+      "driver": "manual",
+      "optional": true,
+      "region": "eu",
+      "variables": [
+        "PLATFORM_DATABASE_URL",
+        "TENANT_DATABASE_URL",
+        "TENANT_DATABASE_URL_*",
+        "DISPATCH_TENANT_DATABASE_URL",
+        "DISPATCH_TENANT_DATABASE_URL_*"
+      ],
+      "optionalVariables": [["FILES_S3_BUCKET", "FILES_S3_REGION"]]
+    },
+    {
+      "name": "worker-staff",
+      "driver": "manual",
+      "optional": true,
+      "region": "eu",
+      "variables": [
+        "PLATFORM_DATABASE_URL",
+        "TENANT_DATABASE_URL",
+        "TENANT_DATABASE_URL_*",
+        "DISPATCH_TENANT_DATABASE_URL",
+        "DISPATCH_TENANT_DATABASE_URL_*"
+      ],
+      "optionalVariables": [["FILES_S3_BUCKET", "FILES_S3_REGION"]]
     }
   ]
 }

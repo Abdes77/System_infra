@@ -695,7 +695,7 @@ describe('no secret in the output or the state file of the hosting stages of sta
     servers.push(api);
     const cwd = folder();
     const source = (db: string) => url('erp_replicator', 1, db);
-    const r = await switchLines(['--planned', '--confirm', names], cwd, {
+    const r = await switchLines(['--planned', '--no-workers', '--confirm', names], cwd, {
       env: hostingEnv({
         STANDBY_SOURCE_URLS: `platform=${source('p')},main=${source('m')},b=${source('b')}`,
       }),

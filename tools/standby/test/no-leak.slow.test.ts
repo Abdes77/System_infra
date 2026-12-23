@@ -111,6 +111,7 @@ describe('no secret in what the commands print and write on a real pair (KSB5)',
           runSwitch({
             argv: [
               '--planned',
+              '--no-workers',
               ...['--confirm', 'main', '--state', state, '--driver', 'local', '--log'],
             ],
             env: e,
