@@ -9,7 +9,8 @@ import {
   submissionKey,
 } from '../../../src/advertising/leads/rules.ts';
 
-// The table of Q41.1601, written down from the requirement: meta, google, linkedin, tiktok.
+// The table of Q41.1601, written down from the requirement: meta, google, linkedin, tiktok. The last
+// row is the click ids of Q41.1605.
 const TABLE = [
   ['scope', 'page', 'account', 'account', 'account'],
   ['readBy', 'form', 'account', 'account', 'form'],
@@ -25,6 +26,7 @@ const TABLE = [
   ['bellIdsEqual', true, false, null, null],
   ['pageToken', true, false, false, false],
   ['formsBy', 'api', 'api_without_message', 'api', 'hand'],
+  ['clickIdName', 'fbclid', 'gclid', 'li_fat_id', 'ttclid'],
 ] as const;
 const PLATFORMS = ['meta', 'google', 'linkedin', 'tiktok'] as const;
 
@@ -68,13 +70,15 @@ describe('LEAD_RULES (Q41.1601)', () => {
 });
 
 const NAME = `['"\`](?:meta|google|linkedin|tiktok|microsoft|amazon)['"\`]`;
-const CONDITION = new RegExp(`(?:[=!]==?|\\bcase)\\s*${NAME}|${NAME}\\s*[=!]==?`);
-const namesAPlatform = (text: string) => CONDITION.test(text);
+const NAMED = new RegExp(`${NAME}|\\b(?:meta|google|linkedin|tiktok|microsoft|amazon)\\s*:`);
+/** A comment may name a platform; code may not, in a condition, a list or a table. */
+const namesAPlatform = (text: string) =>
+  NAMED.test(text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?:^|\s)\/\/.*$/gm, ''));
 
-describe('no other file names a platform in a condition', () => {
+describe('no other file names a platform', () => {
   const root = fileURLToPath(new URL('../../../src/advertising/leads/', import.meta.url));
 
-  it('finds a planted condition', () => {
+  it('finds a planted name', () => {
     for (const planted of [
       "if (platform === 'meta') return;",
       'if (platform !== "google") return;',
@@ -82,10 +86,13 @@ describe('no other file names a platform in a condition', () => {
       "switch (platform) { case 'linkedin': break; }",
       'if (p === `amazon`) return;',
       "if ('microsoft' != p) return;",
+      "const hooked = ['meta', 'google'];",
+      "const names = new Map([['linkedin', 'li_fat_id']]);",
+      "const names = { tiktok: 'ttclid' };",
     ]) {
       expect(namesAPlatform(planted), planted).toBe(true);
     }
-    expect(namesAPlatform("const hooked = ['meta', 'google'];")).toBe(false);
+    expect(namesAPlatform("// 'meta' keeps it\n/* google: a day */ const x = 1;")).toBe(false);
   });
 
   it('finds none below advertising/leads but in rules.ts', () => {

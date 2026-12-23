@@ -91,6 +91,13 @@ describe('sealLead and openLead', () => {
     expect(one('n', 'one\r\ntwo\rthree').fields[0]?.value).toBe('one\ntwo\nthree');
   });
 
+  it('puts a sign in the place of half a character, and leaves whole ones', () => {
+    expect(one('a\ud83d', '\ude00 b \u{1F600} \ud83d')).toEqual({
+      fields: [{ name: 'a\ufffd', value: '\ufffd b \u{1F600} \ufffd' }],
+      cut: false,
+    });
+  });
+
   it('fits the 1 MiB of the column in the worst case', () => {
     for (const c of ['\ud800', '\\', '"', '\u{1F600}', '\n']) {
       const fields = Array.from({ length: 60 }, () => ({

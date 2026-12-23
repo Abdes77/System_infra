@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { type MappedField, mapLead } from '../../../src/advertising/leads/map-fields.ts';
+import { mapLead } from '../../../src/advertising/leads/map-fields.ts';
+import type { LeadField } from '../../../src/advertising/leads/receipts.ts';
 import { leadAttack } from './attacks/cases.ts';
 import { leadFixtures, UNNAMED } from './fixtures/read.ts';
 
-const map = (fields: MappedField[], country: string | null = 'US', platform = 'meta') =>
+const map = (fields: LeadField[], country: string | null = 'US', platform = 'meta') =>
   mapLead(platform, fields, { country, unnamed: UNNAMED });
 const fields = (...pairs: [string, string][]) => pairs.map(([name, value]) => ({ name, value }));
 
@@ -292,7 +293,7 @@ describe('2,000 generated leads', () => {
       const out = map(list, pick(['US', 'SE', null]), pick(['meta', 'linkedin', 'tiktok']));
       const why = `lead ${n}: ${JSON.stringify(list)}`;
       const rest = list.filter((field) => field.value !== '');
-      const take = (matches: (field: MappedField) => boolean) => {
+      const take = (matches: (field: LeadField) => boolean) => {
         const at = rest.findIndex(matches);
         expect(at, why).toBeGreaterThanOrEqual(0);
         return rest.splice(at, 1)[0]?.value;

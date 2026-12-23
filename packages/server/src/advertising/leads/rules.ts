@@ -2,6 +2,7 @@
 // the one place of the folder that names a platform in a condition: every other file asks this
 // table. `rules.test.ts` reads the folder and fails for a comparison or `case` anywhere else.
 // `pollMinutes` of a platform's binding wins over the table's when it is higher.
+import { instant } from './time.ts';
 
 /** One row per difference; every platform answers each of them. */
 export interface LeadRule {
@@ -38,6 +39,11 @@ export interface LeadRule {
   readonly pageToken: boolean;
   /** How forms are made: by API, by API but without the question `message`, or by hand. */
   readonly formsBy: 'api' | 'api_without_message' | 'hand';
+  /**
+   * The name of the click id in a landing address. The wire hands over the one of a lead without a
+   * name, and an origin keeps both alike.
+   */
+  readonly clickIdName: string;
 }
 
 export type LeadRulePlatform = 'meta' | 'google' | 'linkedin' | 'tiktok';
@@ -58,6 +64,7 @@ export const LEAD_RULES: Readonly<Record<LeadRulePlatform, LeadRule>> = Object.f
     bellIdsEqual: true,
     pageToken: true,
     formsBy: 'api',
+    clickIdName: 'fbclid',
   }),
   google: Object.freeze<LeadRule>({
     scope: 'account',
@@ -74,6 +81,7 @@ export const LEAD_RULES: Readonly<Record<LeadRulePlatform, LeadRule>> = Object.f
     bellIdsEqual: false,
     pageToken: false,
     formsBy: 'api_without_message',
+    clickIdName: 'gclid',
   }),
   linkedin: Object.freeze<LeadRule>({
     scope: 'account',
@@ -90,6 +98,7 @@ export const LEAD_RULES: Readonly<Record<LeadRulePlatform, LeadRule>> = Object.f
     bellIdsEqual: null,
     pageToken: false,
     formsBy: 'api',
+    clickIdName: 'li_fat_id',
   }),
   tiktok: Object.freeze<LeadRule>({
     scope: 'account',
@@ -106,6 +115,7 @@ export const LEAD_RULES: Readonly<Record<LeadRulePlatform, LeadRule>> = Object.f
     bellIdsEqual: null,
     pageToken: false,
     formsBy: 'hand',
+    clickIdName: 'ttclid',
   }),
 });
 
@@ -123,8 +133,6 @@ export function leadRule(platform: string): LeadRule | null {
  */
 export function submissionKey(platform: string, at: string): string {
   if (!leadRule(platform)?.keyWithAt) return '';
-  const milliseconds = Date.parse(at);
-  // Two submissions must never share a key, so a time that cannot be read is no key.
-  if (Number.isNaN(milliseconds)) throw new Error('lead_time_unreadable');
-  return String(milliseconds);
+  // Two submissions must never share a key, so a time that cannot be read is an error and no key.
+  return String(instant(at));
 }

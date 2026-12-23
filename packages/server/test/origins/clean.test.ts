@@ -96,6 +96,7 @@ const open = {
   person_keys: personKeys,
   click_id: 'click-1',
   wait_reason: 'billing',
+  error_code: 'shut',
 };
 
 describe('eraseOrigins, by the state of a receipt', () => {
@@ -107,7 +108,8 @@ describe('eraseOrigins, by the state of a receipt', () => {
     const row = await receiptOf(db, id);
     expect(row).toMatchObject({ ...forgotten, state: 'done', click_id: null, wait_reason: null });
     expect(row).toMatchObject({ done_at: new Date(NOW), matched: false, type_id: LEAD });
-    expect((row?.updated_at as Date) > (row?.created_at as Date)).toBe(true);
+    // The code it waited with goes with the reason, and the time is the one that was given.
+    expect(row).toMatchObject({ error_code: null, updated_at: new Date(NOW) });
   });
 
   it.each(['new', 'waiting', 'writing'])(
@@ -128,7 +130,8 @@ describe('eraseOrigins, by the state of a receipt', () => {
       expect(row).toMatchObject({ wait_reason: 'billing' });
       // The keys keep a second lead of this person waiting only while this one is being written.
       expect(row?.person_keys).toEqual(state === 'writing' ? personKeys : null);
-      expect((row?.updated_at as Date) > (row?.created_at as Date)).toBe(true);
+      // Another receipt of the person waits by this time, so it is the one that was given.
+      expect(row).toMatchObject({ error_code: 'shut', updated_at: new Date(NOW) });
     },
   );
 

@@ -2,9 +2,8 @@
 // no database. Every time is ISO text in UTC and is compared as an instant, never as text.
 import { createHash } from 'node:crypto';
 import type { LeadRule } from './rules.ts';
+import { DAY_MS, instant, iso, MINUTE_MS } from './time.ts';
 
-const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
 /** "While a campaign is active or was in the last 7 days"; also how long a missed bell counts. */
 const RECENT_MS = 7 * DAY_MS;
 const WITH_BELLS_MINUTES = 60;
@@ -39,12 +38,6 @@ export interface NextRead {
   /** Spreads reads that would fall together: any stable name of the read. */
   key: string;
   now: string;
-}
-
-function instant(text: string): number {
-  const at = Date.parse(text);
-  if (Number.isNaN(at)) throw new Error('lead_time_unreadable');
-  return at;
 }
 
 /** A number from 0 up to but not 1 that is always the same for one key. */
@@ -90,7 +83,7 @@ export function nextReadAt(input: NextRead): string {
       }
     }
   }
-  return new Date(next).toISOString();
+  return iso(next);
 }
 
 /**

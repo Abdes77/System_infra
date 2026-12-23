@@ -438,6 +438,22 @@ describe('the row of a read', () => {
     expect(again).toMatchObject({ cursor: 'c2', askedAt: at(0), failures: 1, lastError: 'lost' });
     expect(await fail(again, false)).toEqual({ stale: false, failures: 1 });
   });
+
+  it.each([
+    ['notFound', 'not_found'],
+    ['sign_in_again', 'sign_in_again'],
+    ['Row (anna@example.com)', 'other'],
+  ])('the code %s of an answer is noted as %s', async (code, lastError) => {
+    const [failed, dropped] = [metaForm(), metaForm()];
+    const read = await taken(t1, failed, at(0));
+    const note = { code, counted: true, waitUntil: null };
+    expect(await inChange(t1.db, (tx) => noteFailure(tx, read, note))).toMatchObject({
+      stale: false,
+    });
+    const other = await taken(t1, dropped, at(0));
+    await inChange(t1.db, (tx) => dropAnswer(tx, other, { waitUntil: null, code }));
+    for (const key of [failed, dropped]) expect(await row(t1, key)).toMatchObject({ lastError });
+  });
 });
 
 describe('storePage', () => {

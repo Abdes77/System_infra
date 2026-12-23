@@ -16,8 +16,10 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
-import { type LeadField, type LeadReceiptState, sealLead } from './receipts.ts';
+import type { Skipped } from './narrow.ts';
+import { type LeadField, type LeadReceiptState, sealLead, storableCode } from './receipts.ts';
 import { leadRule, submissionKey } from './rules.ts';
+import { instant, iso, isoColumn } from './time.ts';
 
 /** One row of `ads_lead_reads`. */
 export interface LeadReadKey {
@@ -26,13 +28,6 @@ export interface LeadReadKey {
   scopeId: string;
   /** The platform's id of the form; '' where one read covers the scope. */
   formId: string;
-}
-
-/** A range that could not be read (Q41.1624). */
-export interface SkippedRange {
-  from: string;
-  to: string;
-  tries: number;
 }
 
 /** The row as it is; times are ISO text in UTC. A read is under way while `askedAt` is not null. */
@@ -53,7 +48,8 @@ export interface LeadReadRow extends LeadReadKey {
   lastFullAt: string | null;
   deepAt: string | null;
   heldBackAt: string | null;
-  skipped: SkippedRange[];
+  /** The places that could not be read (`narrow.ts`). */
+  skipped: Skipped[];
   /** The state of going round a bad lead; null: none. */
   narrow: JsonObject | null;
   failures: number;
@@ -77,14 +73,12 @@ export type Kept = { stale: false; read: LeadRead };
 
 const LEASE = `interval '60 seconds'`;
 const KEY = 'tenant_id = $1::uuid and platform = $2 and scope_id = $3 and form_id = $4';
-const iso = (column: string, digits: 'MS' | 'US' = 'MS'): string =>
-  `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.${digits}"Z"')`;
-const COLUMNS = `platform, scope_id as "scopeId", form_id as "formId", ${iso('from_at')} as "from",
-  ${iso('to_at')} as "to", ${iso('asked_at')} as "askedAt", cursor,
-  ${iso('hold_since')} as "holdSince", ${iso('lease_until', 'US')} as "lease",
-  ${iso('wait_until')} as "waitUntil", ${iso('last_complete_at')} as "lastCompleteAt",
-  ${iso('last_full_at')} as "lastFullAt", ${iso('deep_at')} as "deepAt",
-  ${iso('held_back_at')} as "heldBackAt", skipped, narrow, failures, last_error as "lastError"`;
+const COLUMNS = `platform, scope_id as "scopeId", form_id as "formId", ${isoColumn('from_at')} as "from",
+  ${isoColumn('to_at')} as "to", ${isoColumn('asked_at')} as "askedAt", cursor,
+  ${isoColumn('hold_since')} as "holdSince", ${isoColumn('lease_until', 'US')} as "lease",
+  ${isoColumn('wait_until')} as "waitUntil", ${isoColumn('last_complete_at')} as "lastCompleteAt",
+  ${isoColumn('last_full_at')} as "lastFullAt", ${isoColumn('deep_at')} as "deepAt",
+  ${isoColumn('held_back_at')} as "heldBackAt", skipped, narrow, failures, last_error as "lastError"`;
 
 type Fields<T> = T & Record<string, unknown>;
 const keyParams = (tenantId: string, k: LeadReadKey) => [tenantId, k.platform, k.scopeId, k.formId];
@@ -158,6 +152,9 @@ async function moveRow(
   );
   return row ?? null;
 }
+
+/** The code of an answer for `last_error`: one the column cannot hold must not cost the note. */
+const codeOf = (code: string): string => storableCode(code) ?? 'other';
 
 const kept = (row: LeadReadRow | null, deep: boolean): Kept | Stale =>
   row ? { stale: false, read: { ...row, deep } as LeadRead } : { stale: true };
@@ -293,7 +290,7 @@ export async function endRead(tx: TenantWriteTx, read: LeadRead): Promise<{ stal
 export async function saveNarrow(
   tx: TenantWriteTx,
   read: LeadRead,
-  { narrow, skipped = null }: { narrow: JsonObject | null; skipped?: SkippedRange[] | null },
+  { narrow, skipped = null }: { narrow: JsonObject | null; skipped?: Skipped[] | null },
 ): Promise<Kept | Stale> {
   const set =
     'narrow = $9::jsonb, skipped = coalesce($10::jsonb, skipped), cursor = null, ' +
@@ -330,7 +327,7 @@ export async function dropAnswer(
     read,
     `cursor = null, asked_at = null, lease_until = null, wait_until = $9::timestamptz,
      last_error = coalesce($10, last_error)`,
-    [waitUntil, code],
+    [waitUntil, code === null ? null : codeOf(code)],
   );
   return { stale: row === null };
 }
@@ -350,7 +347,7 @@ export async function noteFailure(
     read,
     `failures = failures + $9::int, last_error = $10, wait_until = $11::timestamptz,
      lease_until = null`,
-    [counted ? 1 : 0, code, waitUntil],
+    [counted ? 1 : 0, codeOf(code), waitUntil],
   );
   return row ? { stale: false, failures: row.failures } : { stale: true };
 }
@@ -433,8 +430,6 @@ function receiptRow(tenantId: string, input: StorePageInput, lead: ReceivedLead,
   const id = newId();
   const leadId = storable(lead.id, 200);
   if (!leadId) throw new Error('lead_id_unreadable');
-  const at = Date.parse(lead.at);
-  if (Number.isNaN(at)) throw new Error('lead_time_unreadable');
   const state: LeadReceiptState = code ? 'refused' : lead.test ? 'test' : 'new';
   return {
     id,
@@ -444,7 +439,7 @@ function receiptRow(tenantId: string, input: StorePageInput, lead: ReceivedLead,
     form_id: storable(lead.formId, 500) ?? '',
     external_lead_id: leadId,
     submission_key: submissionKey(platform, lead.at),
-    platform_at: new Date(at).toISOString(),
+    platform_at: iso(instant(lead.at)),
     seen_at: input.now,
     external_ids: {
       campaignId: storable(lead.campaignId, 500),
@@ -461,7 +456,7 @@ function receiptRow(tenantId: string, input: StorePageInput, lead: ReceivedLead,
 const INSERTED = `id, platform, scope_id, account_id, form_id, external_lead_id, submission_key,
   platform_at, seen_at, external_ids, click_id, state, fields_box, error_code`;
 const INSERT_RECEIPTS = `insert into tenant.ads_lead_receipts (tenant_id, ${INSERTED}, updated_at)
-  select $1::uuid, ${INSERTED}, now()
+  select $1::uuid, ${INSERTED}, seen_at
     from jsonb_to_recordset($2::jsonb) as r(id uuid, platform text, scope_id text, account_id uuid,
       form_id text, external_lead_id text, submission_key text, platform_at timestamptz,
       seen_at timestamptz, external_ids jsonb, click_id text, state text, fields_box jsonb,

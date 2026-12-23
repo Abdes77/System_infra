@@ -55,9 +55,10 @@ export async function eraseOrigins(
         matched = case when ${LOOKS_AGAIN} then null else matched end,
         command_id = case when ${LOOKS_AGAIN} then null else command_id end,
         wait_reason = case when ${ENDS} then null else wait_reason end,
+        error_code = case when ${ENDS} then null else error_code end,
         done_at = case when ${ENDS} then $4::timestamptz else done_at end,
         state = case when ${ENDS} then 'done' else state end,
-        updated_at = now()
+        updated_at = $4::timestamptz
       where tenant_id = $1::uuid and type_id = $2::uuid and record_id = $3::uuid
       returning 1`,
     [...ids, now],

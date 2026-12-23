@@ -225,6 +225,16 @@ describe('a new record', () => {
     expect(await holding(LEAD_EMAIL, email)).toHaveLength(2);
   });
 
+  it('is written also when an answer holds half a character', async () => {
+    const { record, left } = await written([
+      field('full_name', 'Anna \ud83d'),
+      field('message', 'Call \ude00 me'),
+      field('Colour?', 'red\ud83d'),
+    ]);
+    expect(record.values).toEqual({ [LEAD_NAME]: 'Anna \ufffd', [LEAD_MESSAGE]: 'Call \ufffd me' });
+    expect(left).toEqual([field('Colour?', 'red\ufffd')]);
+  });
+
   it('counts on the UTC day when the zone cannot be read', async () => {
     const at = { platform_at: '2026-01-15T23:30:00.000Z' };
     await written([field('email', address())], { timeZone: 'Mars/North' }, at);

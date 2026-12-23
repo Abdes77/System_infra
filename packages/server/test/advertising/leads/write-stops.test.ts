@@ -218,7 +218,12 @@ const lostConnection = () =>
     await tx.query('select 1');
   });
 /** The run is stopped at this place. */
-async function stoppedAt(id: string, place: Place, act = stop, options: RunOptions = {}) {
+async function stoppedAt(
+  id: string,
+  place: Place,
+  act: () => Promise<void> = stop,
+  options: RunOptions = {},
+) {
   await expect(run(id, { ...options, seams: atPlace(place, act) })).rejects.toThrow(
     'the lead could not be written',
   );

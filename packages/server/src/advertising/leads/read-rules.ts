@@ -1,19 +1,11 @@
 // From which instant a read asks, and what each answer to it does to the read
 // (autobuild/SPEC.md Q41.1621 and Q41.1625). Pure: no clock, no database.
 import type { LeadRule } from './rules.ts';
+import { DAY_MS, instant, iso, MINUTE_MS } from './time.ts';
 
-const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
 /** Once a day a read reaches this far back instead of the overlap. */
 const DEEP_MINUTES = 7 * 24 * 60;
 const BACKOFF_MINUTES = [1, 5, 15, 60] as const;
-
-function instant(text: string): number {
-  const at = Date.parse(text);
-  if (Number.isNaN(at)) throw new Error('lead_time_unreadable');
-  return at;
-}
-const iso = (at: number): string => new Date(at).toISOString();
 
 export interface ReadStart {
   /** Since when this tenant holds the Page or the account; nothing older is asked for. */

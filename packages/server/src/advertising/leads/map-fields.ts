@@ -9,11 +9,7 @@ import {
 } from 'libphonenumber-js';
 import { normalizeEmailKey } from '../../inbox/leads-resolve.ts';
 import FIELD_NAMES from './field-names.json' with { type: 'json' };
-
-export interface MappedField {
-  name: string;
-  value: string;
-}
+import type { LeadField } from './receipts.ts';
 
 export interface MappedLead {
   name: string;
@@ -22,7 +18,7 @@ export interface MappedLead {
   postalCode: string | null;
   city: string | null;
   message: string | null;
-  left: MappedField[];
+  left: LeadField[];
 }
 
 export interface MapLeadOptions {
@@ -112,7 +108,7 @@ const readText = (value: string): string | null => (value.trim() === '' ? null :
  */
 export function mapLead(
   _platform: string,
-  fields: readonly MappedField[],
+  fields: readonly LeadField[],
   { country, unnamed }: MapLeadOptions,
 ): MappedLead {
   // An answer without a character is none: it fills nothing and is not listed.

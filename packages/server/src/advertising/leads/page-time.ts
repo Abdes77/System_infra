@@ -2,6 +2,7 @@
 // it was sold outside and came back, so a lead is judged by its own time against the proofs of control,
 // and a chain of sign-in proofs says which times count. Pure: no clock, no database; the caller gives
 // every time as ISO text in UTC, and times are compared as instants, never as text.
+import { DAY_MS, MINUTE_MS } from './time.ts';
 
 /** The proof of control over a Page that one account of the tenant holds. */
 export interface PageProof {
@@ -54,7 +55,6 @@ export type NextChain = ChainState & {
   lost: boolean;
 };
 
-const MINUTE_MS = 60_000;
 /** A lead this far ahead of `now`, and no further, is a difference of clocks. */
 const CLOCK_SLACK_MS = 10 * MINUTE_MS;
 /** A break between two proofs of more than this is a gap. */
@@ -62,7 +62,7 @@ const GAP_MS = 48 * 60 * MINUTE_MS;
 /** How long after the first round without the Page a second one gives it up. */
 const LOST_AFTER_MS = 60 * MINUTE_MS;
 /** How long, from the lead's own time, an own form waits for its ad to become known. */
-const AD_WAIT_MS = 7 * 24 * 60 * MINUTE_MS;
+const AD_WAIT_MS = 7 * DAY_MS;
 
 const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?Z$/;
 

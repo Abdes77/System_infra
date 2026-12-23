@@ -9,9 +9,8 @@
 //   what lies before it cannot be had;
 // - one file of a form (`filter`): the form waits.
 import type { LeadRule } from './rules.ts';
+import { DAY_MS, instant, iso, MINUTE_MS } from './time.ts';
 
-const MINUTE_MS = 60_000;
-const DAY_MS = 24 * 60 * MINUTE_MS;
 export const MAX_SKIPPED = 100;
 
 /**
@@ -21,13 +20,6 @@ export const MAX_SKIPPED = 100;
 const UNIT_MS = { submission: MINUTE_MS, day: 60 * MINUTE_MS, instant: 1000 } as const;
 
 type FromIs = LeadRule['fromIs'];
-
-function instant(text: string): number {
-  const at = Date.parse(text);
-  if (Number.isNaN(at)) throw new Error('lead_time_unreadable');
-  return at;
-}
-const iso = (at: number): string => new Date(at).toISOString();
 
 export interface NarrowState {
   fromIs: 'submission' | 'day' | 'instant';

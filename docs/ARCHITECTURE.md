@@ -7791,3 +7791,82 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## Leads in, and where a record came from (track TADI)
+
+What is built without the advertising server core: the tables, the rules, and the way from a stored lead to one record. The code
+is `packages/server/src/origins` (for every source of a record, without any advertising) and
+`packages/server/src/advertising/leads`. Only the two jobs of the origins run; nothing asks a platform yet ("Not connected yet",
+below).
+
+**Tables** (tenant migrations 4150 and 4151; each is protected and stays as it is in a tenant restore, kind `keep`: a rewind
+would read a lead twice or bring a deleted person back). No foreign keys: an id of an account, a type or a record is looked up in
+the tenant's own rows.
+
+| Table | One row per | Written by |
+| --- | --- | --- |
+| `ads_lead_receipts` | lead ever received | `storePage` makes it; `writeReceipt` and `parkReceipt` move it; `eraseOrigins` takes the person out; `keepSlice` expires and deletes it |
+| `ads_lead_reads` | form or account that is read | the functions of `reads.ts` |
+| `ads_lead_forms` | lead form | `storePage` counts `not_taken`; `keepSlice` deletes; nobody makes a row yet |
+| `ads_lead_scopes` | Page or account | nobody yet |
+| `record_origins` | arrival of a person at a record | `writeOrigin`, `setOriginConsent`; `eraseOrigins` and `keepSlice` delete, `keepSlice` also empties |
+| `ads_lead_days` | day and advertisement | `writeOrigin` counts, `moveCount` moves (nobody calls it yet), `keepSlice` deletes |
+
+**The receipt comes before the record.** What a platform answers is first stored as receipts and only then written as records.
+`storePage` does one page in one transaction: a receipt for each new lead, one job `advertising.lead { receiptId }` for each that
+is to be written, the counts, the earliest lead held back, and the cursor. It writes only while the row of `ads_lead_reads` has the
+lease and the cursor the page was asked with; otherwise nothing, and it answers `stale`. A page that comes twice changes
+nothing: the key of a receipt is platform, Page or account, lead id and `submission_key` (the time of the lead where a platform
+gives one lead id twice, `keyWithAt`). The receipt outlives the record, so a deleted person does not come in again. The answers
+stand only in `fields_box`, sealed for this tenant and this receipt; control characters (but line feeds and tabs) are taken
+out and half characters replaced first, because the database refuses them. No log line, error, event, audit row or job payload holds a value of a lead.
+
+`reads.ts` says where a read is, `read-rules.ts` from when it asks and what each answer does, `narrow.ts` how it goes round a lead
+that cannot be read, `due.ts` when the next one is due. The last three are pure functions. What differs between platforms stands
+in one table, `rules.ts`; no other file of the folder names a platform, and a test reads them for it. A new read begins at
+`last_complete_at` less an overlap: the instant the last complete read **began**, or the earliest lead it held back, never the
+time of the newest lead.
+
+**The five steps of a receipt** (`writeReceipt` in `write.ts`), each on its own, so that a stop between any two is made
+good by the repeat:
+
+1. *Claim.* Lock the receipt, take a lock per person (a hash of the address and of the number); another receipt of the same person
+   that is being written makes this one wait, for at most 10 minutes. State `writing`.
+2. *Find.* One record of the bound type with the same address, or, for a lead without one, the same number. None or more than one:
+   a new record. Two people are never joined by a guess.
+3. *Fix.* The ids of type, record and command go into the receipt before anything is made; every repeat uses the ids that stand. Ids
+   under which nothing was written are given up after a pause, when the receipt is parked, or when the binding has another type.
+4. *Write.* A new record is made with the fixed id and command, or the **empty** fields of the found one are filled. A record that
+   was made and then deleted by somebody stays deleted; a found one that went away is looked for again.
+5. *Finish.* The origin, its count, what is not in the record (`left_box`, sealed) and the state `done`, in one transaction, with
+   the event `advertising.lead.received`. That event comes after the origin; `record.created` comes before it.
+
+It writes as the lead role and not as a person, limited to the bound record type. `binding.ts` finds type, fields and role by rule;
+both are judged against the published configuration in every run. When they do not fit, `parkReceipt` lets the receipt wait
+(`unbound`, `role`, `billing`, `required`) with its answers. `updated_at` of an open receipt is the `now` its writer was given: it
+decides who waits for whom, so no writer sets it from the clock of the database. Whoever locks both takes the receipt before the
+record's lock (`lockRecord`).
+
+**What a proof of time means** (`page-time.ts`). That a tenant holds a Page here does not say whose it was when a person sent a
+form: it can have been sold outside and come back. So each lead of a Page is judged by its **own time** against the proofs that this
+tenant controlled the Page. A proof has `from` (its first), `signedFrom` (since when sign-ins prove it without a gap; null: only
+staff said so) and `until` (its last). Between `signedFrom` and `until` a lead of a form that is read is taken. Later than every
+signed `until` it is held back, not dropped: the next read begins there again. At a time nobody signed, only an answer to the
+tenant's own form and own ad is taken. Before `from` nothing is taken. `nextChain` keeps the signed time: a break of more than 48
+hours, or a complete round of lists without the Page, ends the chain; only a `chainFrom` that is not null says that there is one.
+Two such rounds 60 minutes or more apart answer `lost`.
+
+**Origins, for every source.** `writeOrigin` takes finished columns, writes one row per record, source and source key, marks one
+row of a record as the first, and counts a lead when the row is the record's first of a known platform. `originOf` asks the
+caller's own record store before it reads anything and never answers a click id, a lead id or an account number.
+`originsForResults` answers whole rows for server code only. Sources are data (`sources.json`). The job `origins.clean` (on
+`record.deleted`) deletes the origins of a record and takes its person out of the receipts. The job `origins.keep` (daily) empties
+click ids, landing and referrer after 120 days, ends a receipt without a record after 60 days, and deletes after 25 months. Both
+have the feature `core`, because a person's traces go away also for a tenant without advertising. Counts stay when a record is
+deleted: the advertisement did bring the person.
+
+**Not connected yet.** No code asks a platform for leads or forms, holds the route or the proof of a Page, or calls the functions
+above but for the two jobs of the origins. The job `advertising.lead` has no handler. The binding is worked out and not stored.
+An origin of a lead form has the platform's ids (`external_ids`: `campaignId`, `adGroupId`, `adId`) and not ours, so its count
+stands under empty keys and `originOf` answers no names. There is no feature key, no procedure, no open route and no alarm.
+`packages/server/test/advertising/leads/free-half.test.ts` runs the parts one after the other.

@@ -56,7 +56,9 @@ import {
   openLead,
   readReceipt,
   sealLead,
+  storableCode,
 } from './receipts.ts';
+import { leadRule } from './rules.ts';
 
 /** Who writes and how a lead is read; the caller loads it at every run. */
 export interface LeadContext {
@@ -107,14 +109,6 @@ const HANGS_AFTER = `interval '10 minutes'`;
 const CONFLICT_TRIES = 3;
 /** How often one run begins again at "find" before it leaves the rest to its repeat. */
 const TURNS = 5;
-/** The name of a click id in an origin, as the platforms add it to a landing address. */
-const CLICK_ID_NAMES: ReadonlyMap<string, string> = new Map([
-  ['google', 'gclid'],
-  ['meta', 'fbclid'],
-  ['microsoft', 'msclkid'],
-  ['tiktok', 'ttclid'],
-  ['linkedin', 'li_fat_id'],
-]);
 
 // ---------- what the person answered ----------
 
@@ -268,7 +262,6 @@ async function surelyNotWritten(tx: TenantWriteTx, target: Target): Promise<bool
 }
 
 const CLEARED = ', record_id = null, command_id = null, matched = null';
-const CODE = /^[a-z][a-z0-9_]{0,59}$/;
 
 /**
  * Lets an open receipt wait. Its answers stay, and the record it names when that was written for it.
@@ -283,7 +276,7 @@ export function parkReceipt(
   input: { receiptId: string; reason: WaitReason; code: string | null; now: string },
 ): Promise<boolean> {
   const { receiptId, reason, now } = input;
-  const code = input.code !== null && CODE.test(input.code) ? input.code : null;
+  const code = input.code === null ? null : storableCode(input.code);
   return change(
     db,
     actor,
@@ -709,7 +702,8 @@ async function finish(
         adId: null,
         externalIds: Object.fromEntries(known),
         platformLeadId: externalLeadId,
-        clickIds: clickId === null ? {} : { [CLICK_ID_NAMES.get(platform) ?? 'click_id']: clickId },
+        clickIds:
+          clickId === null ? {} : { [leadRule(platform)?.clickIdName ?? 'click_id']: clickId },
         utm: {},
         landing: null,
         referrerHost: null,

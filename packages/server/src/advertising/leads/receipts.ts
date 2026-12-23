@@ -8,6 +8,8 @@ import {
   SecretsUnavailableError,
   sealSecrets,
 } from '../../connectors/secret-box.ts';
+import { isUuid } from '../../origins/store.ts';
+import { isoColumn } from './time.ts';
 
 export const MAX_FIELDS = 50;
 export const MAX_NAME = 200;
@@ -31,10 +33,12 @@ const ownerOf = (receiptId: string): string => `ads_lead:${receiptId}`;
 
 /** Every control character but line feed and tab: without them the words of two lines would join. */
 const CONTROL = /(?![\n\t])\p{Cc}/gu;
+/** Half a character, such as a cut emoji: the database refuses it, so the lead was never written. */
+const HALF = /\p{Surrogate}/gu;
 
-/** `text` without control characters, at most `max` characters (code points, as the database counts). */
+/** `text` without control and half characters, at most `max` characters (code points, as the database counts). */
 function clean(text: string, max: number): { text: string; cut: boolean } {
-  const kept = text.replace(/\r\n?/g, '\n').replace(CONTROL, '');
+  const kept = text.replace(/\r\n?/g, '\n').replace(CONTROL, '').replace(HALF, '\ufffd');
   if (kept.length <= max) return { text: kept, cut: false };
   // A character has at most two units, so what lies behind twice the limit is never kept.
   const characters = Array.from(kept.slice(0, 2 * max + 2));
@@ -87,7 +91,19 @@ export interface LeadExternalIds {
   adId: string | null;
 }
 
-/** A row of `tenant.ads_lead_receipts`; times are ISO text in UTC. */
+/**
+ * `code` as the columns for codes take it (`error_code`, `last_error`); null when it is none. The
+ * wires write some of their classes in camel case (`notFound`).
+ */
+export function storableCode(code: string): string | null {
+  const text = code.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+  return /^[a-z][a-z0-9_]{0,59}$/.test(text) ? text : null;
+}
+
+/**
+ * A row of `tenant.ads_lead_receipts`; times are ISO text in UTC. Its `updated_at` decides who waits
+ * for whom and for how long, so whoever leaves a receipt open sets it to the `now` it was given.
+ */
 export interface LeadReceipt {
   id: string;
   platform: string;
@@ -117,20 +133,15 @@ export interface LeadReceipt {
   doneAt: string | null;
 }
 
-const isoOf = (column: string): string =>
-  `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
-
 const SELECT_RECEIPT = `select id, platform, scope_id as "scopeId", account_id as "accountId",
     form_id as "formId", external_lead_id as "externalLeadId", submission_key as "submissionKey",
-    ${isoOf('platform_at')} as "platformAt", ${isoOf('seen_at')} as "seenAt",
+    ${isoColumn('platform_at')} as "platformAt", ${isoColumn('seen_at')} as "seenAt",
     external_ids as "externalIds", click_id as "clickId", state, wait_reason as "waitReason",
     fields_box as "fieldsBox", left_box as "leftBox", person_keys as "personKeys",
     type_id as "typeId", record_id as "recordId", command_id as "commandId", matched, attempts,
-    error_code as "errorCode", ${isoOf('done_at')} as "doneAt"
+    error_code as "errorCode", ${isoColumn('done_at')} as "doneAt"
   from tenant.ads_lead_receipts
   where tenant_id = $1::uuid and id = $2::uuid`;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function oneReceipt(
   tx: TenantReadTx | TenantWriteTx,
@@ -138,7 +149,7 @@ async function oneReceipt(
   lock: '' | ' for update',
 ): Promise<LeadReceipt | null> {
   // The id can come from a job's payload: what is no id is not found, like another tenant's.
-  if (typeof id !== 'string' || !UUID.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await tx.query<LeadReceipt & Record<string, unknown>>(SELECT_RECEIPT + lock, [
     tx.tenantId,
     id,
