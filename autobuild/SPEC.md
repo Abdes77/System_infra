@@ -3,7 +3,7 @@
 Part 15 of `docs/plan/BUILD_ORDER.md`, work group L2 of `docs/plan/ROADMAP.md`: the guarantee
 "a posted document never changes". The design is `docs/design/part-15.md` (D2 to D10, sections
 3.2, 3.5, 4.4, 5, 6, 8, 9, 10 "Typed and document tables"); it holds the exact names and this
-spec points at them. Step ids are `T15DS01` to `T15DS12` (renumbered at planning). Migrations: tenant
+spec points at them. Step ids are `T15DS01` to `T15DS14` (renumbered at planning). Migrations: tenant
 `1510_documents_guards.sql`, `1511_period_locks.sql`, `1512_invoicing_tables.sql`,
 `1513_document_renders.sql`. No online step. Branch `claude/final-build-t15d`. Needs: T14N
 (numbering per entity and fiscal year), which brings T07D, T14F, T14E and T03.
@@ -109,21 +109,23 @@ reopen one with a reason. Everything else of this track is used by invoices (T15
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/records.md` | §1.2 (half a sentence), §1.5, §3.2 | T15DS05 |
+| `docs/contracts/records.md` | §1.2 (half a sentence), §1.5, §3.2 | T15DS04 |
+| `docs/contracts/configuration.md` | §4.2 (one rule on entries: only a template brings such a type) | T15DS04 |
 | `docs/contracts/records.md` | §6.8, §6.9, §6.10 | T15DS06 |
-| `docs/contracts/records.md` §3.1, §3.2, §6.8; `docs/contracts/configuration.md` §2.3 | `autoNumber.at` | T15DS08 |
+| `docs/contracts/records.md` | §6.15 (one sentence) | T15DS07 |
+| `docs/contracts/records.md` §3.1, §3.2, §6.8; `docs/contracts/configuration.md` §2.3 | `autoNumber.at` | T15DS09 |
 | `docs/contracts/tenancy.md` | §1.4 | T15DS01 (`period_locks`), T15DS02 (the other four tables) |
-| `packages/config/test/contract/format.test.ts`, `packages/server-admin/test/contract/templates.test.ts` | the table name of one `storage_changed` case each | T15DS05 |
+| `packages/config/test/contract/format.test.ts`, `packages/server-admin/test/contract/templates.test.ts` | the table name of one `storage_changed` case each | T15DS04 |
 
 Each with a `- CONTRACT` line and the review report of its step naming the file. If
 `packages/records/test/contract/storage-layout.test.ts` has a case naming another table than
-`rt_sample` and expecting no issue, T15DS05 changes that case under the owner's standing consent
+`rt_sample` and expecting no issue, T15DS04 changes that case under the owner's standing consent
 with its own record line and independent review, and says so in its report. (Checked at planning: it has
 none; the two files of the last row have one each.)
 
 ## Corrections at planning (23 December 2026)
 
-Compared with the code of this branch and of `origin/claude/final-build-t14n` (a3d1a4647). Requirements are unchanged; where a name differs, the merged one is used.
+Compared with the code of this branch and of `origin/claude/final-build-t14n` (9e3ecdf78). Requirements are unchanged; where a name differs, the merged one is used.
 
 1. **No callable `tenant_fn.period_open`.** The app roles may not execute anything in `tenant_fn` (tenancy.md §1.5), so an invoker trigger cannot call it, and `security definer` would hide the app role in `current_user`. The rule stands inline in `document_guard` and `period_guard`; the application's side is `assertPeriodOpen`; one table of cases tests both. Parts 16 to 18 name `period_open`: told to the chain session.
 2. **Form of the functions:** `set search_path = pg_catalog, pg_temp` with every type and table qualified (docs/HOWTO.md), not `pg_catalog, tenant`.
@@ -133,12 +135,22 @@ Compared with the code of this branch and of `origin/claude/final-build-t14n` (a
 6. **`storeFile` cannot store a document:** it takes small images only and commits on its own. `storeDocumentFile` writes the object, its `tenant.file_objects` row (kind `document`) and the render row in one `commitChange`. Object keys are `t/<tenant>/<file>`: there is no prefix `documents/`, so the owner's retention line asks for a bucket of its own.
 7. **`renderDownloadAllowed`** checks reading the document and every used field. The action `export` does not exist yet (track T12D); T15S adds it.
 8. **`nextPatternNumber`** is in `packages/records/src/store/numbering.ts` and takes `perType` in its row (T14NS01): `takePostingNumber` must set it. `writeComputed` is exported from the root of `@erp/records`, not from `@erp/records/system`.
-9. **`writeSystemColumns`** also takes user fields in the one call that posts a draft: the design's D16 fills empty buyer fields and the due date there. **`replaceSystemRows`** gets a last argument `keyOf(row)`: no column holds the key.
-10. **Background writes** (delete rules, stored formulas, the number fill) meet the guards too. They leave a posted document and its lines as they are and end.
+9. **`writeSystemColumns`** has an option `fillEmpty` (correction 17). **`replaceSystemRows`** gets a last argument `keyOf(row)`: no column holds the key.
+10. **Background writes** (delete rules, stored formulas, the number fill) meet the guards too. They leave a posted document and its lines as they are, in the query already, and end (T15DS07, T15DS09).
 11. **New tables need a restore kind** (`TENANT_TABLES`, docs/design/part-38.md): `guard` for the three invoice tables and `document_renders`, `keep` for `period_locks`. `RETAINED_ON_DELETION` (T11F) is not in the code: told to the chain session.
 12. **Two frozen tests** use a table name that is no typed table (last row of the table "Frozen clauses changed").
 13. A system field with a formula (`computed`, `defaultValue`) is refused as `invalid_column`, beyond D3, because the store would drop its value.
-14. **Reviews** are Opus at `high`, not Fable, with a row in `autobuild/FABLE_OWED.md` (coordination rule 13). The gate runs no full `pnpm verify`; the builder does (`autobuild/CHAIN_C.md` difference 8). A repair of an applied migration is a new file `1514_documents_repair.sql`.
+14. **Reviews are on Opus at `high`, and a Fable look is owed.** `autobuild/COORDINATION.md` section 13 asks for Fable on a change to isolation or permissions; the start order of this session puts every review on Opus (`autobuild/CHAIN_C.md` difference 4). So T15DS11 writes **one** row for the track in `autobuild/FABLE_OWED.md` with the steps and commits a Fable review must still read. The gate runs no full `pnpm verify`; the builder does (`autobuild/CHAIN_C.md` difference 8). A repair of an applied migration is a new file `1514_documents_repair.sql`.
+15. **Only a template brings a type on a table with `mapAll`.** `schemaIssues` sees no layers, so a tenant without the invoice template could add its own sound type on `rt_invoice`. The rule stands in `entryIssues` (`invalid_storage`). The parent field of a line type must be a `reference` to the document's type with `onDelete: 'cascade'` (`invalid_column`); else deleting a draft would empty a field the guard keeps.
+16. **One lock order everywhere: the document, then its lines, then the company, then the counter.** The store's create, update and remove on a line, the background writes and the system writes all take the document first. The store of today locks the line first; beside a posting that is a deadlock.
+17. **`fillEmpty`, the narrow exception to design 4.4.** A posting fills empty `buyer_*`, `due_date` and `currency` on the header and an empty `tax_code` on a line (design 4.6 step 3, D16). With `fillEmpty: true`, `writeSystemColumns` takes user fields of a draft, or of a line whose document still is one, in the same statement and history row. It refuses to overwrite a field that has a value, and never takes the document's date, its company or a line's parent. Without the option every user field is refused.
+18. **Formulas on document and line tables.** `stored: true` is refused (`invalid_setting`): its job would write after posting. A formula that reads an operational field of its own record is computed when read. Every other formula of the record itself is stored by the system writes at posting and nothing it reads changes later. A formula added or changed later reaches drafts only.
+19. **`at: 'post'` both ways.** It is refused outside the system field `number` of a document table, and `autoNumber` without it is refused on a system field. A number that already exists is `number_taken` (the unique index `<table>_number_key`).
+20. **`optional` columns.** A column added to a registered table after its first release is `optional` in the registry: a tenant pinned to an older template version must still publish.
+21. **`storeDocumentFile` refuses a draft** (`not_posted`, one answer with an unknown document), through `documentStatus` of `@erp/records` (T15DS04). `renderDownloadAllowed` takes the caller's effective `TypePolicy`: a record answered by the store does not tell a hidden field from an empty one.
+22. **`id_taken` comes from the primary key only.** `tenant.records_v2` is partitioned, so PostgreSQL names the index of the part (`records_v2_p07_pkey`).
+23. **`assertPeriodOpen` takes the company row itself** (`for key share`, before it reads the locks). It works when no row of `period_locks` exists, and postings of one company do not wait for each other there.
+24. **`tenant_fn.restore_swap`** (migration 3810) inserts as `erp_migrator` with triggers on. The guards let the owner role pass on insert, update and delete; T15DS01 and T15DS02 prove it with posted documents, their lines, a render and a locked month.
 
 ## Out of scope
 
@@ -169,19 +181,21 @@ Step ids were renumbered when the screens were taken out and again at planning; 
 
 ## Step outline
 
-The plan is `autobuild/plan.json`; the briefs are `autobuild/steps/T15DS01.md` to `T15DS12.md`. Every review is on Opus at `high` by an agent that did not see the work. "Needs" is the open need of another track; the track session merges it (`autobuild/PLAN_REVIEW.md`).
+The plan is `autobuild/plan.json`; the briefs are `autobuild/steps/T15DS01.md` to `T15DS14.md`. Every review is on Opus at `high` by an agent that did not see the work (T15DS13 has none: commands judge it). "Needs" is the open need of another track; the track session merges it (`autobuild/PLAN_REVIEW.md`).
 
 | Step | Title | Kind | Build | Needs | After | Covers | Old steps |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | T15DS01 | Database guards and the period-lock table (1510, 1511) | build | opus, high | nothing open | | Q15.40, Q15.41 | 01, part of 02 |
 | T15DS02 | Invoice tables and `document_renders`, guarded; KD1 (1512, 1513) | build | opus, high | nothing open | 01 | Q15.40, Q15.41, Q15.48 | 02, part of 08 |
 | T15DS03 | Period locks: `periods.ts`, `finance.periods.*` | build | opus, high | nothing open | 02 | Q15.47 | 07 |
-| T15DS04 | Stored files: `renders.ts` | build | opus, high | nothing open | 02 | Q15.48 | 08 |
-| T15DS05 | Registry, schema rule, check of existing configuration | build | opus, high | nothing open | 02 | Q15.42, Q15.43, Q15.50 | 03, 11 |
-| T15DS06 | Store writes | build | opus, high | T14F/T14NS01 merged | 05 | Q15.44 | 04 |
-| T15DS07 | System writes: `documents.ts` | build | opus, high | T14F/T14NS01 merged | 06 | Q15.45 | 05 |
-| T15DS08 | Numbers at posting; KD2 | build | opus, high | T14F/T14NS01 merged | 07 | Q15.46 | 06 |
-| T15DS09 | K1 cases 4 to 7, K2 cases 1 to 3 | test | opus, high | T14F/T14NS01 merged | 03, 04, 08 | Q15.51 | 09, 10 |
-| T15DS10 | Whole flow, `gap_free`, repairs, threat model | harden | opus, high | T14NS02 merged | 09 | Q15.40 to Q15.48, Q15.50 to Q15.52 | 12, 13, 15, part of 06 |
-| T15DS11 | Acceptance: KD1, KD2, K1 to K7, KA | accept | sonnet, medium | T14NS02 merged | all | Q15.40 to Q15.51 | 14, 16 |
-| T15DS12 | Documents | docs | sonnet, medium | T14NS02 merged | 11 | Q15.52 | 17 |
+| T15DS04 | Registry, schema and layer rules, check of existing configuration | build | opus, high | nothing open | 02 | Q15.42, Q15.43, Q15.50 | 03, 11 |
+| T15DS05 | Stored files: `renders.ts` | build | sonnet, medium | nothing open | 04 | Q15.48 | 08 |
+| T15DS06 | Store writes | build | opus, high | T14F/T14NS01 merged | 04 | Q15.44 | part of 04 |
+| T15DS07 | Background writes: delete rules, stored formulas | build | opus, high | T14F/T14NS01 merged | 06 | Q15.44 | part of 04 |
+| T15DS08 | System writes: `documents.ts` | build | opus, high | T14F/T14NS01 merged | 07 | Q15.45 | 05 |
+| T15DS09 | Numbers at posting; KD2 | build | opus, high | T14F/T14NS01 merged | 08 | Q15.46 | part of 06 |
+| T15DS10 | K1 cases 4 to 7, K2 cases 1 to 3 | test | opus, high | T14F/T14NS01 merged | 03, 05, 09 | Q15.51 | 09, 10 |
+| T15DS11 | Whole flow, repairs, threat model | harden | opus, high | T14F/T14NS01 merged | 10 | Q15.40 to Q15.48, Q15.50 to Q15.52 | 12, 13, 15 |
+| T15DS12 | The `gap_free` rule in `raiseCounter` | build | opus, high | T14NS02 merged | 11 | Q15.46 | part of 06 |
+| T15DS13 | Acceptance: KD1, KD2, K1 to K7, KA | accept | sonnet, medium | T14NS02 merged | all | Q15.40 to Q15.51 | 14, 16 |
+| T15DS14 | Documents | docs | sonnet, medium | T14NS02 merged | 13 | Q15.52 | 17 |

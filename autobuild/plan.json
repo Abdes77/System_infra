@@ -15,15 +15,15 @@
     "Q15.40": "Guards: 1510_documents_guards.sql with document_guard, document_line_guard and period_guard (the period rule inline), every rule and code of design 3.2, the setting erp.document_write; deletes refused for erp_client and erp_admin, allowed for the owner of the purge function",
     "Q15.41": "1511_period_locks.sql and 1512_invoicing_tables.sql exactly as design 3.2: columns, checks, money pairs, indexes, the unique number key, no delete, triggers with their arguments; Drizzle, factories, extras lines, restore kinds",
     "Q15.42": "The registry typed-tables.ts with sample.ts and invoicing.ts; rt_sample as it is; three invoice tables with mapAll, their system and operational columns equal to the trigger arguments (one test compares them)",
-    "Q15.43": "schemaIssues refuses with the existing codes what design D3 and 4.4 list; records.md 1.5 and 3.2 with record lines; the frozen storage-layout test passes",
-    "Q15.44": "Store writes: dropSystem, ForbiddenError on system-row types, document_posted, database refusals as ValidationError, the same under the system policy; records.md 6.8 to 6.10; both storage settings of the rest unchanged",
-    "Q15.45": "documents.ts from @erp/records/system: lockDocument, readChildren, writeSystemColumns, insertSystemRows, replaceSystemRows, takePostingNumber; history, index entries, search, the setting on and off around their statements",
+    "Q15.43": "schemaIssues refuses with the existing codes what design D3 and 4.4 list, a tenant layer that brings a type on a mapped table, a parent field that does not cascade, and a stored formula on a document or line; records.md 1.2, 1.5 and 3.2 and configuration.md 4.2 with record lines; the frozen storage-layout test passes",
+    "Q15.44": "Store writes: dropSystem, ForbiddenError on system-row types, document_posted, database refusals as ValidationError, the same under the system policy; the document locked before its line in create, update and remove; delete rules and stored formulas leave posted rows alone; records.md 6.8 to 6.10 and 6.15; both storage settings of the rest unchanged",
+    "Q15.45": "documents.ts from @erp/records/system: lockDocument, readChildren, writeSystemColumns, insertSystemRows, replaceSystemRows, takePostingNumber; history, index entries, search, stored formulas, the setting on and off around their statements; fillEmpty fills empty user fields of a draft header and of its lines at posting and overwrites none",
     "Q15.46": "autoNumber.at in the body, FieldDef, configuration.md 2.3 and records.md 3.1; invalid_setting outside a system field of a document table; create and records.number.fill skip it; takePostingNumber; the gap_free rule in raiseCounter",
     "Q15.47": "finance/periods.ts (fiscalPeriodOf, periodLocks, assertPeriodOpen, lockPeriod, reopenPeriod) and finance.periods.list, lock, reopen; key finance.periods, in no plan",
-    "Q15.48": "1513_document_renders.sql; finance/renders.ts (storeDocumentFile, documentRenders, renderDownloadAllowed) as design D10 and 4.4",
+    "Q15.48": "1513_document_renders.sql; finance/renders.ts (storeDocumentFile, documentRenders, renderDownloadAllowed) as design D10 and 4.4; a draft takes no stored file",
     "Q15.49": "The Periods page is deferred to autobuild/UI_DEFERRED.md (owner, 9 December 2026); acceptance checks that the row is there",
     "Q15.50": "tools/documents/typed-check.mjs lists every tenant whose published configuration has a table type the registry refuses; on the local seed none",
-    "Q15.51": "K1 cases 4 to 7 and K2 cases 1 to 3 of design section 5; tenancy.md 1.4 with a record line; reviewer items 2 to 5 examined by an agent that did not see the work",
+    "Q15.51": "K1 cases 4 to 7 and K2 cases 1 to 3 of design section 5; tenancy.md 1.4 with a record line; reviewer items 2 to 5 examined by an agent that did not see the work, with one row in autobuild/FABLE_OWED.md for the second look",
     "Q15.52": "docs/ARCHITECTURE.md, docs/HOWTO.md \"Add a document table\", docs/THREAT_MODEL.md, docs/RUNBOOK.md, docs/HUMAN_TODO.md, docs/contracts as changed, docs/BUILD_REPORT.md"
   },
   "kpis": [
@@ -39,63 +39,63 @@
       "name": "Gap-free numbers",
       "target": "200 parallel postings in one scope, 20 failing: 180 consecutive numbers, no gap, no duplicate",
       "how": "pnpm test packages/records/test/documents/numbers.test.ts",
-      "step": "T15DS08"
+      "step": "T15DS09"
     },
     {
       "id": "K1",
       "name": "Tenant isolation leaks",
       "target": "0 leaks; five tables and three procedures more covered; within the 240 s cap, else the cap is reported as missed",
-      "how": "pnpm kpi:k1 --gate; node autobuild/steps/t15d-checks.mjs k1 T15DS11",
-      "step": "T15DS10"
+      "how": "pnpm kpi:k1 --gate; node autobuild/steps/t15d-checks.mjs k1 T15DS13",
+      "step": "T15DS11"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %, part 15 cases 1 to 3 included",
       "how": "pnpm kpi:k2 --gate",
-      "step": "T15DS10"
+      "step": "T15DS11"
     },
     {
       "id": "K3",
       "name": "List page and grouped total at volume",
       "target": "at target and not worse than the row T15D-start of docs/KPI_LOG.md",
-      "how": "node autobuild/steps/t15d-checks.mjs measure T15DS11 K3 (runs pnpm kpi:k3 --gate, a second time when the first is over the start by more than the room)",
-      "step": "T15DS11"
+      "how": "node autobuild/steps/t15d-checks.mjs measure T15DS13 K3 (runs pnpm kpi:k3 --gate, a second time when the first is over the start by more than the room)",
+      "step": "T15DS13"
     },
     {
       "id": "K4",
       "name": "Upgrade under load",
       "target": "0 failed requests of at least 5,000",
-      "how": "K4_STEP=T15DS11 pnpm accept:run --only kpi:k4 --strict",
-      "step": "T15DS11"
+      "how": "K4_STEP=T15DS13 pnpm accept:run --only kpi:k4 --strict",
+      "step": "T15DS13"
     },
     {
       "id": "K5",
       "name": "Signup to usable workspace",
       "target": "at target",
-      "how": "K5_STEP=T15DS11 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
-      "step": "T15DS11"
+      "how": "K5_STEP=T15DS13 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
+      "step": "T15DS13"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target and not worse than the row T15D-start of docs/KPI_LOG.md",
-      "how": "K6_STEP=T15DS11 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict; node autobuild/steps/t15d-checks.mjs measure T15DS11 K6",
-      "step": "T15DS11"
+      "how": "K6_STEP=T15DS13 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict; node autobuild/steps/t15d-checks.mjs measure T15DS13 K6",
+      "step": "T15DS13"
     },
     {
       "id": "K7",
       "name": "Saved configurations open",
       "target": "100 %",
       "how": "pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
-      "step": "T15DS11"
+      "step": "T15DS13"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, none skipped (existing files; no new screen)",
       "how": "pnpm accept:run --only test:e2e --strict, --only test:a11y --strict and node tools/accept/run.mjs --floor",
-      "step": "T15DS11"
+      "step": "T15DS13"
     }
   ],
   "milestones": [
@@ -124,7 +124,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Trigger functions, row security, locks between transactions and a frozen clause on the database; a wrong rule here lets a posted document change. Opus at high builds and an agent that did not see the work reviews on opus at high.",
+      "why": "Trigger functions, row security, locks between transactions and a frozen clause on the database; a wrong rule here lets a posted document change.",
       "depends_on": [],
       "covers": [
         "Q15.40",
@@ -133,7 +133,6 @@
       "checks": [
         "node autobuild/steps/t15d-checks.mjs lines T15DS01 'Rule 14:' 'Frozen files:' 'Settled details:'",
         "node autobuild/steps/t15d-checks.mjs record docs/contracts/tenancy.md T15DS01",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS01",
         "node autobuild/steps/t15d-checks.mjs surface",
         "node autobuild/steps/t15d-checks.mjs verified T15DS01",
         "pnpm db:migrate",
@@ -142,15 +141,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/functions.test.ts 'document guard=16' 'line guard=9' 'period guard=4' 'guard owner=2' 'guard race=2' 'guard setting=1'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/period-locks.test.ts 'period locks=5'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/db packages/server-admin/test/restore packages/server/test/isolation/tables.test.ts",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/functions.test.ts 'document guard=16' 'line guard=9' 'period guard=4' 'guard owner=4' 'guard race=2' 'guard setting=1' packages/db/test/documents/period-locks.test.ts 'period locks=5' --with packages/db packages/server-admin/test/restore packages/server/test/isolation/tables.test.ts",
           "timeout_s": 1500
         }
       ],
@@ -204,7 +195,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Four tenant tables, their grants and every list that names tenant tables, proven by attacks as the client role on the database.",
+      "why": "Four tenant tables, their grants and every list that names tenant tables, proven by attacks as the client role and by a restore with posted documents.",
       "depends_on": [
         "T15DS01"
       ],
@@ -216,7 +207,6 @@
       "checks": [
         "node autobuild/steps/t15d-checks.mjs lines T15DS02 'Rule 14:' 'KD1:' 'Frozen files:' 'Settled details:' 'For the chain session:'",
         "node autobuild/steps/t15d-checks.mjs record docs/contracts/tenancy.md T15DS02",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS02",
         "node autobuild/steps/t15d-checks.mjs surface",
         "node autobuild/steps/t15d-checks.mjs verified T15DS02",
         "pnpm db:migrate",
@@ -225,15 +215,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/guards.test.ts 'KD1 header=2' 'KD1 lines=4' 'KD1 transitions=1' 'KD1 deletes=2' 'KD1 period=3' 'KD1 setting=2' 'KD1 numbers=1'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/tables.test.ts 'invoice tables=5' 'document renders=2' 'invoice restore=2'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/db packages/server-admin/test/restore packages/server/test/isolation/tables.test.ts",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/db/test/documents/guards.test.ts 'KD1 header=2' 'KD1 lines=4' 'KD1 transitions=1' 'KD1 deletes=2' 'KD1 period=3' 'KD1 setting=2' 'KD1 numbers=1' packages/db/test/documents/tables.test.ts 'invoice tables=5' 'document renders=2' 'invoice restore=3' --with packages/db packages/server-admin/test/restore packages/server/test/isolation/tables.test.ts",
           "timeout_s": 1500
         }
       ],
@@ -298,7 +280,6 @@
       ],
       "checks": [
         "node autobuild/steps/t15d-checks.mjs lines T15DS03 'Rule 14:' 'Settled details:'",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS03",
         "node autobuild/steps/t15d-checks.mjs surface",
         "node autobuild/steps/t15d-checks.mjs verified T15DS03",
         {
@@ -306,11 +287,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/periods.test.ts 'periods fiscal=3' 'periods list=2' 'periods lock=6' 'periods reopen=5' 'periods access=3' 'periods open=4' 'periods race=3'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/api-contract packages/server/test/billing packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts packages/config/test",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/periods.test.ts 'periods fiscal=3' 'periods list=2' 'periods lock=6' 'periods reopen=5' 'periods access=3' 'periods open=4' 'periods race=6' --with packages/api-contract packages/server/test/billing packages/server/test/billing-stage packages/server/test/isolation/procedures.test.ts packages/config/test",
           "timeout_s": 1500
         }
       ],
@@ -363,33 +340,103 @@
     },
     {
       "id": "T15DS04",
-      "title": "Stored files of posted documents: finance/renders.ts",
-      "milestone": "M2",
+      "title": "Registry of typed tables, the schema and layer rules, the check of existing configuration",
+      "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Bytes outside the database, two rows in one change and the rule that decides who may read a copy of record data.",
+      "why": "The rules that keep a tenant from pointing a type at an invoice table or storing a formula that goes stale, across records, config and tools, with four frozen files.",
       "depends_on": [
         "T15DS02"
       ],
       "covers": [
-        "Q15.48"
+        "Q15.42",
+        "Q15.43",
+        "Q15.50"
       ],
       "checks": [
-        "node autobuild/steps/t15d-checks.mjs lines T15DS04 'Rule 14:' 'Settled details:' 'For the chain session:'",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS04",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS04 'Rule 14:' 'Typed check:' 'Frozen files:' 'Settled details:' 'For the chain session:'",
+        "node autobuild/steps/t15d-checks.mjs record docs/contracts/records.md T15DS04",
+        "node autobuild/steps/t15d-checks.mjs record docs/contracts/configuration.md T15DS04",
+        "node autobuild/steps/t15d-checks.mjs record packages/config/test/contract/format.test.ts T15DS04",
+        "node autobuild/steps/t15d-checks.mjs record packages/server-admin/test/contract/templates.test.ts T15DS04",
         "node autobuild/steps/t15d-checks.mjs surface",
         "node autobuild/steps/t15d-checks.mjs verified T15DS04",
+        "pnpm exec tsx tools/documents/typed-check.mjs --target dev --least 1",
         {
           "cmd": "node autobuild/steps/t15d-checks.mjs quick",
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/renders.test.ts 'renders store=1' 'renders once=2' 'renders failure=3' 'renders input=2' 'renders isolation=2' 'renders access=5' 'renders fixed=1'",
-          "timeout_s": 900
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/registry.test.ts 'registry rule=13' 'registry helpers=4' 'registry status=3' packages/records/test/documents/formulas.test.ts 'registry formulas=4' packages/records/test/documents/triggers.test.ts 'registry triggers=3' packages/config/test/typed-tables.test.ts 'typed stack=7' tools/documents/test/typed-check.test.ts 'typed check=4' --with packages/records/test/documents packages/records/test/formula packages/records/test/rollup packages/records/test/via packages/records/test/model packages/records/test/contract packages/config packages/server-admin/test/contract tools/perf/test tools/documents",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "e2e",
+        "apps",
+        "templates",
+        "packages/money",
+        "packages/tax",
+        "packages/einvoice",
+        "packages/ui",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/perf",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts/permissions.md",
+        "packages/records/src/testing.ts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts/tenancy.md",
+        "packages/db"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T15DS05",
+      "title": "Stored files of posted documents: finance/renders.ts",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, two new files, every signature and code written in the brief. The access rule and the race are judged by an opus review.",
+      "depends_on": [
+        "T15DS04"
+      ],
+      "covers": [
+        "Q15.48"
+      ],
+      "checks": [
+        "node autobuild/steps/t15d-checks.mjs lines T15DS05 'Rule 14:' 'Settled details:' 'For the chain session:'",
+        "node autobuild/steps/t15d-checks.mjs surface",
+        "node autobuild/steps/t15d-checks.mjs verified T15DS05",
+        {
+          "cmd": "node autobuild/steps/t15d-checks.mjs quick",
+          "timeout_s": 1200
         },
         {
-          "cmd": "pnpm test packages/server/test/files packages/server/test/print packages/server/test/finance",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/renders.test.ts 'renders store=1' 'renders once=2' 'renders failure=3' 'renders input=2' 'renders state=4' 'renders isolation=2' 'renders access=6' 'renders fixed=1' --with packages/server/test/files packages/server/test/print packages/server/test/finance",
           "timeout_s": 1500
         }
       ],
@@ -445,120 +492,23 @@
       "skip_verify": true
     },
     {
-      "id": "T15DS05",
-      "title": "Registry of typed tables, the schema rule, the check of existing configuration",
-      "milestone": "M3",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The rule that keeps a tenant from pointing a type at an invoice table, across records, config and tools, with frozen files.",
-      "depends_on": [
-        "T15DS02"
-      ],
-      "covers": [
-        "Q15.42",
-        "Q15.43",
-        "Q15.50"
-      ],
-      "checks": [
-        "node autobuild/steps/t15d-checks.mjs lines T15DS05 'Rule 14:' 'Typed check:' 'Frozen files:' 'Settled details:'",
-        "node autobuild/steps/t15d-checks.mjs record docs/contracts/records.md T15DS05",
-        "node autobuild/steps/t15d-checks.mjs record packages/config/test/contract/format.test.ts T15DS05",
-        "node autobuild/steps/t15d-checks.mjs record packages/server-admin/test/contract/templates.test.ts T15DS05",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS05",
-        "node autobuild/steps/t15d-checks.mjs surface",
-        "node autobuild/steps/t15d-checks.mjs verified T15DS05",
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs quick",
-          "timeout_s": 1200
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/registry.test.ts 'registry rule=9' 'registry helpers=4'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/triggers.test.ts 'registry triggers=3'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/config/test/typed-tables.test.ts 'typed stack=4'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases tools/documents/test/typed-check.test.ts 'typed check=3'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/records/test/documents packages/records/test/rollup packages/records/test/via packages/records/test/model packages/config tools/perf/test tools/documents",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test:contract packages/records/test/contract packages/config/test/contract packages/server-admin/test/contract",
-          "timeout_s": 1500
-        },
-        "pnpm exec tsx tools/documents/typed-check.mjs --target dev"
-      ],
-      "protect": [
-        "e2e",
-        "apps",
-        "templates",
-        "packages/money",
-        "packages/tax",
-        "packages/einvoice",
-        "packages/ui",
-        "tools/accept",
-        "tools/kpi",
-        "tools/checks",
-        "tools/perf",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "vitest.config.ts",
-        "playwright.config.ts",
-        "package.json",
-        "pnpm-lock.yaml",
-        "pnpm-workspace.yaml",
-        "biome.json",
-        "CLAUDE.md",
-        "docs/design",
-        "docs/plan",
-        "docs/REQUIREMENTS.md",
-        "docs/SPEC.md",
-        "docs/contracts/permissions.md",
-        "packages/records/src/testing.ts",
-        "packages/records/test/contract",
-        "packages/permissions/test/contract",
-        "packages/blocks/test/contract",
-        "packages/server/test/contract",
-        "packages/db/test/contract",
-        "docs/contracts/configuration.md",
-        "docs/contracts/tenancy.md",
-        "packages/db"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
       "id": "T15DS06",
       "title": "Store writes on typed document tables",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The write path every record goes through; a mistake reaches every tenant, and background jobs must not loop on a posted row.",
+      "why": "The write path every record goes through: refusals, the lock order document before line and the codes of the database.",
       "depends_on": [
-        "T15DS05"
+        "T15DS04"
       ],
       "covers": [
         "Q15.44"
       ],
       "checks": [
-        "node autobuild/steps/t15d-checks.mjs waits T14FS01 T14FS04 T14NS01",
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review",
         "node autobuild/steps/t15d-checks.mjs lines T15DS06 'Rule 14:' 'Frozen files:' 'Settled details:'",
         "node autobuild/steps/t15d-checks.mjs record docs/contracts/records.md T15DS06",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS06",
         "node autobuild/steps/t15d-checks.mjs surface",
         "node autobuild/steps/t15d-checks.mjs verified T15DS06",
         {
@@ -566,19 +516,7 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/store-writes.test.ts 'system drop=5' 'system rows=4' 'document posted=5' 'document lines=5' 'document refusal=4' 'document drafts=4' 'other types=2'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/background-writes.test.ts 'background posted=5'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/records packages/server/test/record-jobs packages/server/test/csv",
-          "timeout_s": 1500
-        },
-        {
-          "cmd": "pnpm test:contract packages/records/test/contract",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/store-writes.test.ts 'system drop=5' 'system rows=4' 'document posted=5' 'document lines=5' 'document refusal=6' 'id taken=3' 'document locks=4' 'document drafts=4' 'other types=2' --with packages/records packages/server/test/record-jobs packages/server/test/csv",
           "timeout_s": 1500
         },
         {
@@ -638,22 +576,22 @@
     },
     {
       "id": "T15DS07",
-      "title": "System writes: store/documents.ts",
+      "title": "Background writes on documents: delete rules and stored formulas",
       "milestone": "M3",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The only code that may write system columns: history, indexes, the database setting and the lock order inside one transaction.",
+      "why": "Jobs that write rows of every tenant: a posted row must neither change nor make a job loop, and their locks must not cross those of a posting.",
       "depends_on": [
         "T15DS06"
       ],
       "covers": [
-        "Q15.45"
+        "Q15.44"
       ],
       "checks": [
-        "node autobuild/steps/t15d-checks.mjs waits T14FS01 T14FS04 T14NS01",
-        "node autobuild/steps/t15d-checks.mjs lines T15DS07 'Rule 14:' 'Settled details:'",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS07",
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS07 'Rule 14:' 'Frozen files:' 'Settled details:'",
+        "node autobuild/steps/t15d-checks.mjs record docs/contracts/records.md T15DS07",
         "node autobuild/steps/t15d-checks.mjs surface",
         "node autobuild/steps/t15d-checks.mjs verified T15DS07",
         {
@@ -661,11 +599,89 @@
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/system-writes.test.ts 'system lock=4' 'system children=3' 'system write=8' 'system insert=3' 'system replace=5' 'system trail=3' 'system setting=3'",
-          "timeout_s": 900
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/background-writes.test.ts 'background posted=5' 'background page=2' 'background race=2' 'background locks=2' 'background others=2' --with packages/records packages/server/test/record-jobs packages/server/test/background",
+          "timeout_s": 1500
         },
         {
-          "cmd": "pnpm test packages/records packages/permissions/test",
+          "cmd": "pnpm test:contract:indexed packages/records/test/contract",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:legacy",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "e2e",
+        "apps",
+        "templates",
+        "packages/money",
+        "packages/tax",
+        "packages/einvoice",
+        "packages/ui",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/perf",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts/permissions.md",
+        "packages/records/src/testing.ts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/records/test/store",
+        "packages/records/test/numbering",
+        "packages/db"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T15DS08",
+      "title": "System writes: store/documents.ts",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The only code that may write system columns: history, indexes, stored formulas, the database setting and the lock order inside one transaction.",
+      "depends_on": [
+        "T15DS07"
+      ],
+      "covers": [
+        "Q15.45"
+      ],
+      "checks": [
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS08 'Rule 14:' 'Settled details:' 'For the chain session:'",
+        "node autobuild/steps/t15d-checks.mjs surface",
+        "node autobuild/steps/t15d-checks.mjs verified T15DS08",
+        {
+          "cmd": "node autobuild/steps/t15d-checks.mjs quick",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/system-writes.test.ts 'system lock=4' 'system children=3' 'system write=12' 'system formulas=4' 'system insert=3' 'system replace=5' 'system trail=3' 'system setting=3' --with packages/records packages/permissions/test",
           "timeout_s": 1500
         }
       ],
@@ -718,7 +734,7 @@
       "skip_verify": true
     },
     {
-      "id": "T15DS08",
+      "id": "T15DS09",
       "title": "Numbers taken at posting (KD2)",
       "milestone": "M3",
       "kind": "build",
@@ -726,33 +742,24 @@
       "effort": "high",
       "why": "Gap-free numbers under 200 parallel transactions with failures, and two frozen contracts.",
       "depends_on": [
-        "T15DS07"
+        "T15DS08"
       ],
       "covers": [
         "Q15.46"
       ],
       "checks": [
-        "node autobuild/steps/t15d-checks.mjs waits T14FS01 T14FS04 T14NS01",
-        "node autobuild/steps/t15d-checks.mjs lines T15DS08 'Rule 14:' 'KD2:' 'Frozen files:' 'Settled details:'",
-        "node autobuild/steps/t15d-checks.mjs record docs/contracts/records.md T15DS08",
-        "node autobuild/steps/t15d-checks.mjs record docs/contracts/configuration.md T15DS08",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS08",
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS09 'Rule 14:' 'KD2:' 'Frozen files:' 'Settled details:'",
+        "node autobuild/steps/t15d-checks.mjs record docs/contracts/records.md T15DS09",
+        "node autobuild/steps/t15d-checks.mjs record docs/contracts/configuration.md T15DS09",
         "node autobuild/steps/t15d-checks.mjs surface",
-        "node autobuild/steps/t15d-checks.mjs verified T15DS08",
+        "node autobuild/steps/t15d-checks.mjs verified T15DS09",
         {
           "cmd": "node autobuild/steps/t15d-checks.mjs quick",
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/numbers.test.ts 'KD2 parallel=2'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/posting-numbers.test.ts 'posting setting=4' 'posting create=3' 'posting fill=3' 'posting number=6' 'posting rollback=1'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/records packages/config packages/api-contract packages/server/test/record-jobs",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/records/test/documents/numbers.test.ts 'KD2 parallel=2' packages/records/test/documents/posting-numbers.test.ts 'posting setting=6' 'posting create=3' 'posting fill=5' 'posting number=6' 'posting rollback=1' 'posting taken=1' --with packages/records packages/config packages/api-contract packages/server/test/record-jobs",
           "timeout_s": 1500
         },
         {
@@ -806,7 +813,7 @@
       "skip_verify": true
     },
     {
-      "id": "T15DS09",
+      "id": "T15DS10",
       "title": "Isolation cases 4 to 7 (K1) and permission cases 1 to 3 (K2) of part 15",
       "milestone": "M4",
       "kind": "test",
@@ -815,29 +822,24 @@
       "why": "Attack cases across packages on the database; the gates of every release read them.",
       "depends_on": [
         "T15DS03",
-        "T15DS04",
-        "T15DS08"
+        "T15DS05",
+        "T15DS09"
       ],
       "covers": [
         "Q15.51"
       ],
       "checks": [
-        "node autobuild/steps/t15d-checks.mjs waits T14FS01 T14FS04 T14NS01",
-        "node autobuild/steps/t15d-checks.mjs lines T15DS09 'Rule 14:' 'K1:' 'K2:' 'Repairs:'",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS09",
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS10 'Rule 14:' 'K1:' 'K2:' 'Repairs:'",
         "node autobuild/steps/t15d-checks.mjs surface",
-        "node autobuild/steps/t15d-checks.mjs verified T15DS09",
+        "node autobuild/steps/t15d-checks.mjs verified T15DS10",
         {
           "cmd": "node autobuild/steps/t15d-checks.mjs quick",
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/isolation/part-15.test.ts 'part 15 case 4:=1' 'part 15 case 5:=4' 'part 15 case 6:=2' 'part 15 case 7:=2'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/permissions/test/matrix/part-15.test.ts 'part 15 K2 case 1:=3' 'part 15 K2 case 2:=6' 'part 15 K2 case 3:=3'",
-          "timeout_s": 900
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/isolation/part-15.test.ts 'part 15 case 4:=1' 'part 15 case 5:=4' 'part 15 case 6:=2' 'part 15 case 7:=2' packages/permissions/test/matrix/part-15.test.ts 'part 15 K2 case 1:=3' 'part 15 K2 case 2:=6' 'part 15 K2 case 3:=5'",
+          "timeout_s": 1500
         },
         {
           "cmd": "pnpm kpi:k2 --gate",
@@ -896,15 +898,15 @@
       "skip_verify": true
     },
     {
-      "id": "T15DS10",
-      "title": "The whole flow, the gap_free rule, repairs and the threat model",
+      "id": "T15DS11",
+      "title": "The whole flow, repairs and the threat model",
       "milestone": "M4",
       "kind": "harden",
       "model": "opus",
       "effort": "high",
-      "why": "Joins every piece on real transactions, repairs what the reviews left open and changes the counters of T14N under concurrency.",
+      "why": "Joins every piece on real transactions, repairs what the reviews left open and states what is protected and what is not.",
       "depends_on": [
-        "T15DS09"
+        "T15DS10"
       ],
       "covers": [
         "Q15.40",
@@ -921,25 +923,18 @@
         "Q15.52"
       ],
       "checks": [
-        "node autobuild/steps/t15d-checks.mjs waits T14FS04+review T14NS01+review T14NS02",
-        "node autobuild/steps/t15d-checks.mjs lines T15DS10 'Rule 14:' 'Repairs:' 'K1:' 'K2:' 'Settled details:'",
-        "node autobuild/steps/t15d-checks.mjs owed T15DS10",
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS11 'Rule 14:' 'Repairs:' 'K1:' 'K2:' 'Settled details:'",
+        "node autobuild/steps/t15d-checks.mjs owed T15DS11",
         "node autobuild/steps/t15d-checks.mjs surface",
-        "node autobuild/steps/t15d-checks.mjs verified T15DS10",
+        "node autobuild/steps/t15d-checks.mjs verified T15DS11",
+        "node tools/checks/frozen.mjs --reviewed",
         {
           "cmd": "node autobuild/steps/t15d-checks.mjs quick",
           "timeout_s": 1200
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/documents-flow.test.ts 'flow posting=2' 'flow repeat=1' 'flow period=2' 'flow fixed=4' 'flow file=2' 'flow reverse=1' 'flow delete=1' 'flow race=1'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/gap-free.test.ts 'gap free=7'",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pnpm test packages/server/test/finance packages/server/test/money packages/records/test/documents packages/db/test/documents",
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/documents-flow.test.ts 'flow posting=2' 'flow repeat=1' 'flow period=2' 'flow fixed=4' 'flow file=2' 'flow reverse=1' 'flow delete=2' 'flow race=1' --with packages/server/test/finance packages/server/test/money packages/records/test/documents packages/db/test/documents",
           "timeout_s": 1500
         },
         {
@@ -953,8 +948,7 @@
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900
-        },
-        "node tools/checks/frozen.mjs --reviewed"
+        }
       ],
       "protect": [
         "e2e",
@@ -1008,7 +1002,84 @@
       "skip_verify": true
     },
     {
-      "id": "T15DS11",
+      "id": "T15DS12",
+      "title": "The gap_free rule in the counters of number series",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes T14N's counter write under concurrency and judges \"already issued\" by the documents; the only build step that needs T14NS02.",
+      "depends_on": [
+        "T15DS11"
+      ],
+      "covers": [
+        "Q15.46"
+      ],
+      "checks": [
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review T14NS02",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS12 'Rule 14:' 'Settled details:'",
+        "node autobuild/steps/t15d-checks.mjs surface",
+        "node autobuild/steps/t15d-checks.mjs verified T15DS12",
+        "node tools/checks/frozen.mjs --reviewed",
+        {
+          "cmd": "node autobuild/steps/t15d-checks.mjs quick",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/t15d-checks.mjs cases packages/server/test/finance/gap-free.test.ts 'gap free=7' --with packages/server/test/finance packages/server/test/money packages/records/test/numbering packages/records/test/store packages/records/test/documents",
+          "timeout_s": 1500
+        }
+      ],
+      "protect": [
+        "e2e",
+        "apps",
+        "templates",
+        "packages/money",
+        "packages/tax",
+        "packages/einvoice",
+        "packages/ui",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "tools/perf",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "biome.json",
+        "CLAUDE.md",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/SPEC.md",
+        "docs/contracts/permissions.md",
+        "packages/records/src/testing.ts",
+        "packages/records/test/contract",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "packages/db/test/contract",
+        "docs/contracts/records.md",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md",
+        "packages/config/test/contract",
+        "packages/server-admin/test/contract",
+        "tools/contract-frozen.json",
+        "packages/records/test/store",
+        "packages/records/test/numbering",
+        "packages/db"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T15DS13",
       "title": "Acceptance run of track T15D (KD1, KD2, K1 to K7, KA; full verify by the builder)",
       "milestone": "M4",
       "kind": "accept",
@@ -1025,7 +1096,9 @@
         "T15DS07",
         "T15DS08",
         "T15DS09",
-        "T15DS10"
+        "T15DS10",
+        "T15DS11",
+        "T15DS12"
       ],
       "covers": [
         "Q15.40",
@@ -1042,36 +1115,36 @@
         "Q15.51"
       ],
       "checks": [
-        "node autobuild/steps/t15d-checks.mjs waits T14FS04+review T14NS01+review T14NS02",
-        "node autobuild/steps/t15d-checks.mjs lines T15DS11 'Before (start):' 'Accept check:' 'KD1:' 'KD2:' 'Cases:' 'K1:' 'Typed check:' 'Frozen files:' 'Deploy:' 'UI deferred:' 'Acceptance verify:' 'Settled details:' 'For the chain session:'",
+        "node autobuild/steps/t15d-checks.mjs waits T14FS05+review T14NS01+review T14NS02",
+        "node autobuild/steps/t15d-checks.mjs lines T15DS13 'Before (start):' 'Accept check:' 'KD1:' 'KD2:' 'Cases:' 'K1:' 'Typed check:' 'Frozen files:' 'Deploy:' 'UI deferred:' 'Acceptance verify:' 'Settled details:' 'For the chain session:'",
         "node autobuild/steps/t15d-checks.mjs surface",
-        "node autobuild/steps/t15d-checks.mjs verified T15DS11",
+        "node autobuild/steps/t15d-checks.mjs verified T15DS13",
         {
           "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
           "timeout_s": 300
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs k1 T15DS11",
-          "timeout_s": 1200
+          "cmd": "node autobuild/steps/t15d-checks.mjs k1 T15DS13",
+          "timeout_s": 1800
         },
         {
           "cmd": "pnpm accept:run --only kpi:k2 --strict",
           "timeout_s": 300
         },
         {
-          "cmd": "K5_STEP=T15DS11 K6_STEP=T15DS11 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
+          "cmd": "K5_STEP=T15DS13 K6_STEP=T15DS13 pnpm accept:run --only kpi:k5,kpi:k6,kpi:k7 --strict",
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs measure T15DS11 K6",
+          "cmd": "node autobuild/steps/t15d-checks.mjs measure T15DS13 K6",
           "timeout_s": 900
         },
         {
-          "cmd": "K4_STEP=T15DS11 pnpm accept:run --only kpi:k4 --strict",
+          "cmd": "K4_STEP=T15DS13 pnpm accept:run --only kpi:k4 --strict",
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/t15d-checks.mjs measure T15DS11 K3",
+          "cmd": "node autobuild/steps/t15d-checks.mjs measure T15DS13 K3",
           "timeout_s": 5400
         },
         {
@@ -1116,7 +1189,7 @@
       "skip_verify": true
     },
     {
-      "id": "T15DS12",
+      "id": "T15DS14",
       "title": "Documents: architecture, how-to, runbook, owner list, build report, decisions",
       "milestone": "M4",
       "kind": "docs",
@@ -1124,7 +1197,7 @@
       "effort": "medium",
       "why": "Writes down what the reports and the code already say; a check holds the required content and an opus review compares each sentence and number with its source and rules on a reading over the start.",
       "depends_on": [
-        "T15DS11"
+        "T15DS13"
       ],
       "covers": [
         "Q15.52"
@@ -1136,7 +1209,7 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "node autobuild/steps/t15d-checks.mjs lines T15DS12 'Deploy:' 'For the chain session:'"
+        "node autobuild/steps/t15d-checks.mjs lines T15DS14 'Deploy:' 'For the chain session:'"
       ],
       "protect": [
         "apps",

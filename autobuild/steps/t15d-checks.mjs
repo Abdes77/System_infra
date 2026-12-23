@@ -1,23 +1,24 @@
 // Checks of track T15D, written with the plan (from those of T14N). Each prints what is wrong and exits 1, or one ok line.
 //
-//   node autobuild/steps/t15d-checks.mjs verify <step id>      runs the full pnpm verify into .tmp/<step id>-verify.log
+//   node autobuild/steps/t15d-checks.mjs verify <step id>      waits for other test runs, prunes closed test tenants, runs the full pnpm verify into .tmp/<step id>-verify.log
 //   node autobuild/steps/t15d-checks.mjs verified <step id>    that run exited 0 on the source tree as it is now
 //   node autobuild/steps/t15d-checks.mjs quick                 typecheck, lint and check of tools/verify.mjs side by side, all three to their end
 //   node autobuild/steps/t15d-checks.mjs lines <step id> <line>...   the report holds each line start
 //   node autobuild/steps/t15d-checks.mjs record <file> [<step id>]   docs/DECISIONS.md has the step's record line of a frozen file
-//   node autobuild/steps/t15d-checks.mjs cases <test file> <prefix>=<least>...   passing cases by title, none failed or skipped
+//   node autobuild/steps/t15d-checks.mjs cases <test file> <prefix>=<least>... [<test file> <prefix>=<least>...]... [--with <path>...]
+//                                                              one vitest run: passing cases per file by title, none failed or skipped there; the --with paths pass too
 //   node autobuild/steps/t15d-checks.mjs surface               this track's own commits touch nothing they must not
-//   node autobuild/steps/t15d-checks.mjs owed <step id>        autobuild/FABLE_OWED.md names the review done on opus
+//   node autobuild/steps/t15d-checks.mjs owed <step id>        the track's one row of autobuild/FABLE_OWED.md names each step and commit a Fable review must read
 //   node autobuild/steps/t15d-checks.mjs waits <T14F or T14N step>[+review]...   those steps are merged into this branch
 //   node autobuild/steps/t15d-checks.mjs titles <step id> <test file>   the step lost no case title and no expect of that file
 //   node autobuild/steps/t15d-checks.mjs k1 <step id>            K1 through accept:run; over its cap only, a complete run
 //   node autobuild/steps/t15d-checks.mjs measure <step id> <K3|K6>   the reading against the start, a second one when it is over
 //   node autobuild/steps/t15d-checks.mjs acceptance            the fresh readings of the acceptance gate
-//   node autobuild/steps/t15d-checks.mjs docs                  the documents of T15DS12
+//   node autobuild/steps/t15d-checks.mjs docs                  the documents of T15DS14
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { appendFileSync, createWriteStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -26,8 +27,11 @@ const STEP = /^T15DS\d\d[a-z]?$/;
 /** The merge of main the track started from. T14F and T14N are not in it; they arrive by a merge (`waits`). */
 const START = '73dab2b50f24d368fc45febce0c18db92bf6ea53';
 /** The acceptance step, the build step before it and the documents step. */
-const ACCEPT = 'T15DS11';
-const LAST_BUILD = 'T15DS10';
+const ACCEPT = 'T15DS13';
+const LAST_BUILD = 'T15DS12';
+const STEPS = 14;
+/** The steps whose reviews COORDINATION section 13 gives to Fable: guards, tables, registry, store writes, system writes, isolation and permission cases. */
+const OWED = ['01', '02', '04', '06', '07', '08', '10'].map((n) => `T15DS${n}`);
 /** A reading of the acceptance gate is at most this old. */
 const FRESH_MS = 8 * 3600 * 1000;
 
@@ -107,6 +111,30 @@ function treeHash() {
   return h.digest('hex').slice(0, 16);
 }
 
+/** How long `verify` and `k1` wait for another test run of this machine to end. */
+const WAIT_MS = 30 * 60 * 1000;
+/** The other vitest processes of this machine, by `pgrep -f vitest`. */
+const otherTests = () => (spawnSync('pgrep', ['-f', 'vitest'], { encoding: 'utf8' }).stdout ?? '').split('\n').filter((p) => p !== '' && Number(p) !== process.pid);
+/**
+ * Makes the shared test databases ready for a long run: no other vitest is running (false when one still is after
+ * WAIT_MS), and the closed test tenants are deleted, a known cause of a lost run. The prune tool deletes only tenants closed
+ * for more than 5 minutes in the local test databases (its guard refuses every other target); its exit code is no
+ * condition: it is 1 when a tenant is kept.
+ */
+async function settle(say) {
+  const until = Date.now() + WAIT_MS;
+  for (let pids = otherTests(); pids.length > 0; pids = otherTests()) {
+    if (Date.now() > until) {
+      say(`another vitest still runs (process ${pids.join(', ')}): nothing was started`);
+      return false;
+    }
+    await new Promise((done) => setTimeout(done, 5000));
+  }
+  const r = spawnSync('pnpm', ['exec', 'tsx', 'tools/db/prune-test-tenants.mjs', '--all'], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  say(`prune: exit ${r.status}: ${`${r.stdout}${r.stderr}`.trim().split('\n').pop()}`);
+  return true;
+}
+
 const END = /^exit (\d+) in (\d+) s, tree ([0-9a-f]{16})( changed during the run)?$/;
 
 async function verify() {
@@ -114,9 +142,17 @@ async function verify() {
   const log = join(root, `.tmp/${id}-verify.log`);
   mkdirSync(dirname(log), { recursive: true });
   rmSync(log, { force: true });
+  const end = (line) => {
+    appendFileSync(log, `\n${line}\n`);
+    console.log(line);
+  };
+  if (!(await settle((line) => appendFileSync(log, `${line}\n`)))) {
+    end(`exit 1 in 0 s, tree ${treeHash()}`);
+    process.exit(1);
+  }
   const started = Date.now();
   const before = treeHash();
-  const out = createWriteStream(log);
+  const out = createWriteStream(log, { flags: 'a' });
   const child = spawn('pnpm', ['verify'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.pipe(out, { end: false });
   child.stderr.pipe(out, { end: false });
@@ -126,9 +162,7 @@ async function verify() {
   });
   await new Promise((done) => out.end(done));
   const after = treeHash();
-  const line = `exit ${code} in ${Math.round((Date.now() - started) / 1000)} s, tree ${after}${after === before ? '' : ' changed during the run'}`;
-  appendFileSync(log, `\n${line}\n`);
-  console.log(line);
+  end(`exit ${code} in ${Math.round((Date.now() - started) / 1000)} s, tree ${after}${after === before ? '' : ' changed during the run'}`);
   process.exit(code);
 }
 
@@ -215,30 +249,55 @@ function record() {
   finish(`record line of ${file}`);
 }
 
+/** `cases` arguments: each test file with its `<prefix>=<least>` wishes, and the paths after `--with`. */
+function caseArgs() {
+  const files = [];
+  const at = args.indexOf('--with');
+  const beside = at < 0 ? [] : args.slice(at + 1);
+  for (const a of at < 0 ? args : args.slice(0, at)) {
+    const eq = a.lastIndexOf('=');
+    if (/\.test\.tsx?$/.test(a)) files.push({ file: a, wanted: [] });
+    else if (eq > 0 && /^[1-9]\d*$/.test(a.slice(eq + 1)) && files.length > 0) files[files.length - 1].wanted.push([a.slice(0, eq), Number(a.slice(eq + 1))]);
+    else stop(`usage: cases <test file> <prefix>=<least>... [<test file> ...]... [--with <path>...]; not understood: "${a}"`);
+  }
+  if (files.length === 0 || files.some((f) => f.wanted.length === 0) || (at >= 0 && beside.length === 0)) stop('usage: cases <test file> <prefix>=<least>... [<test file> ...]... [--with <path>...]');
+  for (const p of [...files.map((f) => f.file), ...beside]) if (!existsSync(join(root, p))) stop(`${p} does not exist`);
+  return { files, beside };
+}
+/** One vitest run over every path (ERP_CONTRACT=1, as `pnpm test:contract`), then the counts per named file from its report. */
 function cases() {
-  const [file, ...wanted] = args;
+  const { files, beside } = caseArgs();
   mkdirSync(join(root, '.tmp'), { recursive: true });
   const out = `.tmp/t15d-cases-${process.pid}.json`;
-  const r = spawnSync('pnpm', ['exec', 'vitest', 'run', file, '--reporter=json', `--outputFile=${out}`], {
+  const paths = [...new Set([...files.map((f) => f.file), ...beside])];
+  const r = spawnSync('pnpm', ['exec', 'vitest', 'run', ...paths, '--reporter=json', `--outputFile=${out}`], {
     cwd: root,
     encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
+    maxBuffer: 256 * 1024 * 1024,
     env: { ...process.env, ERP_CONTRACT: '1' },
   });
   if (!existsSync(join(root, out))) stop(`no report from vitest:\n${(r.stdout + r.stderr).slice(-2000)}`);
   const report = JSON.parse(read(out));
   rmSync(join(root, out), { force: true });
-  const all = (report.testResults ?? []).flatMap((f) => f.assertionResults ?? []);
-  for (const a of all) if (a.status !== 'passed') fail(`${a.status}: ${a.title}`);
-  if (all.length === 0 || r.status !== 0) fail(`vitest exited ${r.status} with ${all.length} case(s)`);
-  for (const w of wanted) {
-    const at = w.lastIndexOf('=');
-    const prefix = w.slice(0, at);
-    const least = Number(w.slice(at + 1));
-    const n = all.filter((a) => a.status === 'passed' && a.title.startsWith(prefix)).length;
-    if (n < least) fail(`${n} passing case(s) start with "${prefix}", want at least ${least}`);
+  const ran = (report.testResults ?? []).map((f) => ({ ...f, file: relative(root, f.name), all: f.assertionResults ?? [] }));
+  for (const f of ran) {
+    const named = files.some((x) => x.file === f.file);
+    // A named file has no skipped case either; the others are judged as `pnpm test` judges them.
+    for (const a of f.all) if (a.status === 'failed' || (named && a.status !== 'passed')) fail(`${a.status}: ${f.file}: ${a.fullName ?? a.title}${a.failureMessages?.[0] ? `\n    ${a.failureMessages[0].split('\n').slice(0, 4).join('\n    ')}` : ''}`);
+    if (f.status === 'failed' && !f.all.some((a) => a.status === 'failed')) fail(`${f.file} failed: ${(f.message ?? '').slice(0, 600)}`);
   }
-  finish(`${all.length} cases of ${file} passed; ${wanted.join(', ')}`);
+  for (const p of beside) if (!ran.some((f) => f.file === p || f.file.startsWith(`${p.replace(/\/$/, '')}/`))) fail(`no test file ran under ${p}`);
+  if (r.status !== 0) fail(`vitest exited ${r.status}:\n${tail(r.stderr, 20)}`);
+  for (const { file, wanted } of files) {
+    const all = ran.find((f) => f.file === file)?.all ?? [];
+    if (all.length === 0) fail(`${file}: no case ran`);
+    for (const [prefix, least] of wanted) {
+      const n = all.filter((a) => a.status === 'passed' && a.title.startsWith(prefix)).length;
+      if (n < least) fail(`${file}: ${n} passing case(s) start with "${prefix}", want at least ${least}`);
+    }
+  }
+  const count = (list) => list.reduce((n, f) => n + f.all.filter((a) => a.status === 'passed').length, 0);
+  finish(`${count(ran)} cases of ${ran.length} files passed; counted: ${files.map((f) => `${f.file} (${f.wanted.map(([p, n]) => `${p}=${n}`).join(', ')})`).join('; ')}`);
 }
 
 /** The four migrations of the track; another file of these folders is refused, except a repair of an applied one. */
@@ -262,7 +321,8 @@ function surface() {
     if (MIGRATIONS.includes(path) || /^packages\/db\/migrations\/tenant\/151[4-9]_documents_repair\w*\.sql$/.test(path)) continue;
     for (const [re, why] of never) if (re.test(path)) fail(`${path}: ${why}`);
   }
-  const code = ownLines('packages/*/src/*', 'apps', 'tools');
+  // A test that starts a tool may hand its own environment on: that is no new variable.
+  const code = ownLines('packages/*/src/*', 'apps', 'tools', ':(exclude,glob)**/*.test.ts');
   for (const l of code.added) if (l.includes('process.env')) fail(`a new environment read: ${l.trim()}`);
   finish(`${paths.length} path(s) changed by this track since ${START.slice(0, 9)}: none it must not touch, nothing deleted outside autobuild/, no new environment read`);
 }
@@ -271,7 +331,15 @@ function owed() {
   const id = stepArg(args[0]);
   const line = read('autobuild/FABLE_OWED.md').split('\n').find((l) => l.startsWith(`| T15D | ${id} |`));
   if (!line) stop(`autobuild/FABLE_OWED.md has no row "| T15D | ${id} | ... |"`);
-  finish(`row of ${id}`);
+  const ids = line.match(/\b[0-9a-f]{7,40}\b/g) ?? [];
+  const commits = must(git(...OWN, '--format=%H %s', `${START}..HEAD`)).split('\n').filter(Boolean);
+  for (const step of OWED) {
+    if (!line.includes(step)) fail(`the row does not name ${step}`);
+    const own = commits.filter((c) => new RegExp(`^[0-9a-f]{40} ${step}[a-z]?: `).test(c));
+    if (own.length === 0) fail(`no commit of ${step} since ${START.slice(0, 9)}`);
+    for (const c of own) if (!ids.some((x) => c.startsWith(x))) fail(`the row does not name the commit ${c.slice(0, 9)} (${c.slice(41, 100)})`);
+  }
+  finish(`the row of ${id} names ${OWED.length} steps and their commits`);
 }
 
 /**
@@ -355,10 +423,11 @@ const k1Line = (r) => `K1 over its cap: ${r.seconds} s of ${k1Cap()} s, 0 failed
  * K1 through `accept:run`, whose cap stays. Stopped by the cap and by nothing else, one complete run with 0 failed counts
  * for the gate, and the report says on a fixed line that the cap was missed. No other suite has this rule.
  */
-function k1() {
+async function k1() {
   const id = stepArg(args[0]);
   let r = recordOf(`${id}-k1`);
   if (!r) {
+    if (!(await settle((line) => console.log(line)))) stop('another test run is still on: K1 was not started');
     const capped = run('pnpm accept:run --only kpi:k1 --strict');
     const entry = JSON.parse(read('docs/acceptance/suites.json')).find((x) => x.id === 'kpi:k1');
     if (capped.exit === 0) r = { overCap: false, seconds: Math.round(entry.seconds) };
@@ -417,10 +486,10 @@ function measure() {
     const line = read(`autobuild/reports/${id}.md`).split('\n').find((l) => l.startsWith(`${kpi} over the start: `)) ?? '';
     const numbers = taken.flatMap((t) => c.names.map((n, i) => (over(last).includes(n) ? String(t[i]) : null))).filter(Boolean);
     if (line.length < 80 || numbers.some((n) => !line.includes(n))) {
-      fail(`${kpi} is over the start in two readings (${taken.map(text).join(' | ')}; ${from}). Find the cause (node tools/kpi/k3-compare.mjs for K3) and write it in the report on one line starting "${kpi} over the start: " that holds ${numbers.join(' and ')}; the review of T15DS12 rules on it`);
+      fail(`${kpi} is over the start in two readings (${taken.map(text).join(' | ')}; ${from}). Find the cause (node tools/kpi/k3-compare.mjs for K3) and write it in the report on one line starting "${kpi} over the start: " that holds ${numbers.join(' and ')}; the review of T15DS14 rules on it`);
     }
   }
-  finish(`${kpi}: ${taken.map(text).join(' | second reading: ')} (${from})${over(last).length > 0 ? '; over, explained in the report, for the review of T15DS12 to rule on' : ''}`);
+  finish(`${kpi}: ${taken.map(text).join(' | second reading: ')} (${from})${over(last).length > 0 ? '; over, explained in the report, for the review of T15DS14 to rule on' : ''}`);
 }
 
 async function acceptance() {
@@ -484,12 +553,12 @@ function docs() {
   holds('docs/ARCHITECTURE.md "## Posted documents (track T15D)"', section(read('docs/ARCHITECTURE.md'), '## Posted documents (track T15D)'), [
     'document_guard', 'document_line_guard', 'period_guard', 'erp.document_write', 'TYPED_TABLES', 'typed-tables.ts', 'mapAll', 'rt_invoice', 'rt_invoice_line',
     'rt_invoice_tax', 'dropSystem', 'document_posted', 'documents.ts', 'lockDocument', 'readChildren', 'writeSystemColumns', 'insertSystemRows', 'replaceSystemRows',
-    'takePostingNumber', "at: 'post'", 'gap_free', 'period_locks', 'assertPeriodOpen', 'finance.periods.list', 'finance.periods.lock', 'finance.periods.reopen',
-    'document_renders', 'storeDocumentFile', 'renderDownloadAllowed', 'already_rendered', 'for key share', 'guard', 'typed-check.mjs', 'UI_DEFERRED.md',
+    'takePostingNumber', 'fillEmpty', 'number_taken', "at: 'post'", 'gap_free', 'period_locks', 'assertPeriodOpen', 'finance.periods.list', 'finance.periods.lock', 'finance.periods.reopen',
+    'document_renders', 'storeDocumentFile', 'renderDownloadAllowed', 'already_rendered', 'not_posted', 'optional', 'for key share', 'guard', 'typed-check.mjs', 'UI_DEFERRED.md',
   ]);
   holds('docs/HOWTO.md "## Add a document table"', section(read('docs/HOWTO.md'), '## Add a document table'), [
     'tenant_fn.protect', 'revoke delete', 'document_guard', 'document_line_guard', 'period_guard', 'typed-tables/', 'tenant-rows.ts', 'client-role.extras.json',
-    'TENANT_TABLES', 'mapAll', '@erp/records/system', 'lockDocument', 'assertPeriodOpen', 'lockEntityCurrency', 'takePostingNumber', 'completeCommand',
+    'TENANT_TABLES', 'mapAll', 'optional', '_number_key', 'cascade', '@erp/records/system', 'lockDocument', 'assertPeriodOpen', 'lockEntityCurrency', 'takePostingNumber', 'completeCommand',
   ]);
   holds('docs/RUNBOOK.md "## Reopen a locked period (track T15D)"', section(read('docs/RUNBOOK.md'), '## Reopen a locked period (track T15D)'), ['finance.periods.reopen', 'reason', 'not_earlier', 'finance.period.reopen']);
   holds('docs/THREAT_MODEL.md "## Posted documents (track T15D)"', section(read('docs/THREAT_MODEL.md'), '## Posted documents (track T15D)'), ['erp.document_write', 'mistake']);
@@ -499,7 +568,7 @@ function docs() {
   const readings = [...[...rows('K3').matchAll(/([\d.]+ ms)/g)].slice(0, 2), ...[...rows('K6').matchAll(/([\d.]+ (?:ms|kB))/g)].slice(0, 2)].map((m) => m[1]);
   const report = section(read('docs/BUILD_REPORT.md'), HEAD);
   holds(`docs/BUILD_REPORT.md "${HEAD}"`, report, [
-    'KD1', 'KD2', 'K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'KA', ...Array.from({ length: 12 }, (_, i) => `T15DS${String(i + 1).padStart(2, '0')}`),
+    'KD1', 'KD2', 'K1', 'K2', 'K3', 'K4', 'K5', 'K6', 'K7', 'KA', ...Array.from({ length: STEPS }, (_, i) => `T15DS${String(i + 1).padStart(2, '0')}`),
     'Not verified:', 'UI_DEFERRED.md', 'signin:takeover', 'FABLE_OWED.md', ...readings,
   ]);
   const accepted = read(`autobuild/reports/${ACCEPT}.md`).split('\n');
@@ -509,7 +578,7 @@ function docs() {
   for (const l of quoted) if (report !== null && !report.split('\n').includes(l)) fail(`the T15D section of docs/BUILD_REPORT.md lacks the line of the ${ACCEPT} report: "${l}"`);
   const dec = section(read('docs/DECISIONS.md'), HEAD);
   if (dec === null) fail(`docs/DECISIONS.md "${HEAD}" is missing`);
-  else if (dec.split('\n').filter((l) => l.startsWith('- T15DS')).length < 10) fail('the T15D section of docs/DECISIONS.md has fewer than 10 "- T15DS" lines');
+  else if (dec.split('\n').filter((l) => l.startsWith('- T15DS')).length < 12) fail('the T15D section of docs/DECISIONS.md has fewer than 12 "- T15DS" lines');
   finish('documents of T15D');
 }
 
