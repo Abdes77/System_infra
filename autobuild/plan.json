@@ -1,0 +1,2312 @@
+{
+  "version": 1,
+  "project": "erp-final-T20B",
+  "branch": "claude/final-build-t20b",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmotXuZ8AKyBJKFhkb",
+  "requirements": {
+    "Q20.19": "A role body has an audience (members or portal), permanent once published, a portal role without grants; portal_role_grant and audience_changed at builder.draftApply and publish",
+    "Q20.20": "Members never hold portal roles: resolveConfig, every member policy, every raw comparison of role ids, members.setRoles and members.invite (portal_role), workflows",
+    "Q20.21": "resolveConfig with audience portal: held portal roles only; pages, navigation items and views denied by default; the default audience unchanged",
+    "Q20.22": "The role variable user.portalRecord, a scalar that is null for members, and the delegation rule that a member never hands it out on their own equal rule",
+    "Q20.23": "loadPortalAccess and withPortalAccess: published stack only, the member's policy path, no preview, grants false, the audience in the cache keys",
+    "Q20.24": "portal.config, portal.records.* (computed included), portal.files.*, and portal.me filled",
+    "Q20.25": "portalUsers.invite and update take roleIds: portal roles only, limit portal.rolesPerUser, covered by the caller; a new address or record judges the roles kept",
+    "Q20.26": "Blocks declare audiences; the nine standard blocks also for the portal; PORTAL_BLOCK_FEATURES compared",
+    "Q20.29": "The portal permission matrix with its own reference model, at least 300 cases",
+    "Q20.30": "The isolation cases of design 5.2 for T20B; every new portal procedure has its case",
+    "Q20.31": "A report-only reading of a portal list over one link rule on the K3 data set",
+    "Q20.32": "Each frozen clause changed has its record line and its review report",
+    "Q20.34": "The documents of the track, added lines only"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0; the eleven new portal procedures and the T20B cases of design 5.2 covered; inside the suite's 240 s, a time-out is red",
+      "how": "t20b-checks.mjs within kpi:k1 in T20BS03a, T20BS05c and T20BS09, and pnpm accept:run --only kpi:k1 --strict",
+      "step": "T20BS10"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, the portal suite included; inside the suite's 100 s, a time-out is red",
+      "how": "pnpm kpi:k2 through pnpm accept:run --strict",
+      "step": "T20BS10"
+    },
+    {
+      "id": "KP3",
+      "name": "Portal matrix",
+      "target": "100 % of at least 300 cases",
+      "how": "packages/permissions/test/matrix/portal.test.ts in pnpm kpi:k2 --gate and the suite portal:matrix",
+      "step": "T20BS07"
+    },
+    {
+      "id": "KP7",
+      "name": "Portal list over one via step",
+      "target": "p95 at most 300 ms on the K3 data set (report only)",
+      "how": "t20b-checks.mjs kp7 --run (node tools/perf/portal-list.mjs), row KP7 of docs/KPI_LOG.md",
+      "step": "T20BS08"
+    },
+    {
+      "id": "KP5",
+      "name": "Portal shell size",
+      "target": "at most 250 kB gzip, no builder file, no staff marker",
+      "how": "not measurable in this track: apps/portal has no screen and no bundle until the owner's mockups (UI_DEFERRED); measured with bundle:report -- --app portal when they are built",
+      "live_only": true
+    },
+    {
+      "id": "K3",
+      "name": "List speed at 2,000,000 records",
+      "target": "not worse than at the start; the absolute target (list p95 300 ms, grouped total 1,000 ms) is always read and recorded, and a missed grouped total passes only when the start misses it too in the same run on the same machine, recorded as missed",
+      "how": "t20b-checks.mjs k3 (pnpm kpi:k3, then tools/kpi/k3-compare.mjs against the parent of the plan commit)",
+      "step": "T20BS10"
+    },
+    {
+      "id": "K5",
+      "name": "Signup to workspace",
+      "target": "at target and not worse than at the start (x1.5 + 1 s of timing noise)",
+      "how": "t20b-checks.mjs k5",
+      "step": "T20BS10"
+    },
+    {
+      "id": "K6",
+      "name": "Navigation and shell size",
+      "target": "at target; the client shell at most 0.5 kB larger than at the start",
+      "how": "t20b-checks.mjs k6",
+      "step": "T20BS10"
+    },
+    {
+      "id": "K7",
+      "name": "Configuration fixtures",
+      "target": "100 %, not worse than at the start",
+      "how": "t20b-checks.mjs k7",
+      "step": "T20BS10"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100 % pass, none skipped; no browser test added",
+      "how": "t20b-checks.mjs browser (pnpm accept:run --only test:e2e --strict), then tools/accept/run.mjs --floor",
+      "step": "T20BS10"
+    },
+    {
+      "id": "KB",
+      "name": "Accessibility",
+      "target": "0 serious or critical findings on the existing screens",
+      "how": "the cases of e2e/a11y in the run of the suite test:e2e, read from Playwright's JSON report (t20b-checks.mjs browser)",
+      "step": "T20BS10"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The rules: audience, variable, members, and a faster isolation suite"
+    },
+    {
+      "id": "M2",
+      "title": "The portal's access, data, roles, matrix and blocks"
+    },
+    {
+      "id": "M3",
+      "title": "Hardened, reviewed, accepted, documented"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T20BS01",
+      "title": "Audience on roles, and what each audience resolves to",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Crosses the body, the stack rules, the resolution and the API schema, and one wrong default lets a member hold a portal role, so opus at high; a fresh opus at high reviews the change of permissions. The Fable review of the whole track follows T20BS09.",
+      "depends_on": [],
+      "covers": [
+        "Q20.19",
+        "Q20.20",
+        "Q20.21",
+        "Q20.32"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS01 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs golden",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS01 docs/contracts/configuration.md portal_role_grant audience_changed 'The portal audience' 'options.audience'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test packages/api-contract/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/config/test/contract packages/server/test/contract/preview-rights.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k2",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS01",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/permissions",
+        "packages/server",
+        "packages/blocks",
+        "packages/config/src/server",
+        "packages/api-contract/src/contract",
+        "packages/api-contract/src/portal",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS02",
+      "title": "The role variable user.portalRecord and who may hand it out",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The variable is one more entry of a list, but the delegation rule that keeps a member from handing out what is null for themselves is judgment at the core of permissions, so opus at high for both; a fresh opus at high reviews it. The Fable review of the whole track follows T20BS09.",
+      "depends_on": [],
+      "covers": [
+        "Q20.22",
+        "Q20.32"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS02",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS02",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS02 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS02 docs/contracts/permissions.md 'user.portalRecord' \"audience: 'portal'\" linked",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/permissions/test packages/config/test/access-rules.test.ts packages/api-contract/test/access-rules.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/permissions/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k2",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS02",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/tenancy.md",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/config/src",
+        "packages/server",
+        "packages/blocks",
+        "packages/api-contract/src",
+        "packages/permissions/src/org.ts",
+        "packages/permissions/src/server",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS03a",
+      "title": "The isolation world is built faster",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "One file, but two tenants built at once share a user, a template and process state, and a race would make 31 test files fail now and then, so opus at high; the suite is the proof of tenant isolation, so a fresh opus at high reviews it.",
+      "depends_on": [],
+      "covers": [
+        "Q20.30"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS03a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS03a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS03a 'Rule 14:' 'K1 seconds:' 'World seconds:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k1",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs k1cases",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1:selftest",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS03a",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/config",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/api-contract",
+        "packages/server/src",
+        "packages/server/test/isolation-inputs",
+        "packages/server/test/portal",
+        "packages/server/test/procedures",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS03",
+      "title": "Members never hold portal roles; the builder keeps an audience whole",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Role writes under the role-assignment lock, the draft's feature rule in both directions, workflows and a raw comparison of role ids, across four packages, so opus at high; a fresh opus at high reviews the change of permissions. The Fable review of the whole track follows T20BS09.",
+      "depends_on": [
+        "T20BS01",
+        "T20BS02"
+      ],
+      "covers": [
+        "Q20.19",
+        "Q20.20",
+        "Q20.22"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS03 'Rule 14:' 'K1 seconds:' 'Raw role ids:' 'UI deferred:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a portal role in user_roles\" \"T20B attack: a portal role opens a workflow button\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/procedures packages/server/test/permissions packages/server/test/workflows packages/config/test packages/builder/test/roles-editor apps/client/test",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS03",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps/portal",
+        "apps/admin",
+        "apps/client/src/main.tsx",
+        "packages/builder/src/Builder.tsx",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/config/src/resolve.ts",
+        "packages/config/src/server",
+        "packages/config/src/format",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src/portal",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS04",
+      "title": "The access of a portal user",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the configuration loader, its caches, the preview and the portal's request path, where a shared entry or a value from the request would open one person's records to another, so opus at high; a fresh opus at high reviews isolation and permissions. The Fable review of the whole track follows T20BS09.",
+      "depends_on": [
+        "T20BS01",
+        "T20BS02",
+        "T20BS03"
+      ],
+      "covers": [
+        "Q20.23",
+        "Q20.32"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS04",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS04 'Rule 14:' 'Statements:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS04 docs/contracts/configuration.md 'portal roles'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs contract T20BS04 docs/contracts/tenancy.md \"are the portal user's role ids\"",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test packages/server/test/permissions packages/server/test/portal packages/server/test/request-path packages/server/test/isolation/portal.test.ts packages/server/test/isolation/resolved-cache.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/config/test/contract packages/server/test/contract/preview-rights.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS04",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/permissions.md",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/api-contract",
+        "packages/config/src/format",
+        "packages/server/src/middleware",
+        "packages/server/src/procedures",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS05a",
+      "title": "Store errors and held files as shared modules",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A move of two pieces inside one package, with the functions, their names and the untouched tests that prove it given, so sonnet at medium; a fresh opus at high compares the moved text.",
+      "depends_on": [],
+      "covers": [
+        "Q20.24"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS05a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS05a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS05a 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/files packages/server/test/procedures/records.test.ts packages/server/test/isolation/procedures.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "! grep -nE \"from '[./]*/(auth|billing|procedures)/\" packages/server/src/store-errors.ts packages/server/src/files/held.ts",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS05a",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/config",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/api-contract",
+        "packages/server/src/portal",
+        "packages/server/src/middleware",
+        "packages/server/test/isolation",
+        "packages/server/test/procedures",
+        "packages/server/test/files/procedures.test.ts",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS05b",
+      "title": "What a portal user reads",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The procedures through which outsiders read a company's records, the contract they share with the member API and the isolation world they are attacked in, across packages, so opus at high; a fresh opus at high reviews isolation and permissions. The Fable review of the whole track follows T20BS09.",
+      "depends_on": [
+        "T20BS03",
+        "T20BS03a",
+        "T20BS04",
+        "T20BS05a"
+      ],
+      "covers": [
+        "Q20.24",
+        "Q20.30"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS05b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS05b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS05b 'Rule 14:' 'UI deferred:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: records of another linked record\" \"T20B attack: user.portalRecord cannot be set\" \"T20B attack: preview headers\" \"T20B attack: labels\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/portal packages/server/test/isolation/portal.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/isolation/tables.test.ts packages/api-contract/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm check:contract",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS05b",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/config/src/server",
+        "packages/config/src/format",
+        "packages/config/src/resolve.ts",
+        "packages/api-contract/src/quota.ts",
+        "packages/server/src/procedures",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS05c",
+      "title": "What a portal user writes, and their files",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Outsiders write into a company's records, a quota answers them without telling anything, and existing isolation cases are adapted, across packages, so opus at high; a fresh opus at high reviews isolation and permissions. The Fable review of the whole track follows T20BS09.",
+      "depends_on": [
+        "T20BS05b"
+      ],
+      "covers": [
+        "Q20.24",
+        "Q20.30"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS05c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS05c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS05c 'Rule 14:' 'K1 seconds:' 'For HUMAN_TODO:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: files\" \"T20B attack: a stored portal role with a grant\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/portal packages/server/test/isolation/portal.test.ts packages/server/test/isolation/procedures.test.ts packages/server/test/files packages/api-contract/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm check:contract",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm check:deploy-build",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k1",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS05c",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/config",
+        "packages/api-contract/src/quota.ts",
+        "packages/server/src/procedures",
+        "packages/server/src/files",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS06",
+      "title": "Giving portal roles to portal users",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The delegation rule under a lock shared with role writes, publishing and T20C's ceiling, in three packages, so opus at high; it decides who may let outsiders see what, so a fresh opus at high reviews it. The Fable review of the whole track follows T20BS09.",
+      "depends_on": [
+        "T20BS03",
+        "T20BS05c"
+      ],
+      "covers": [
+        "Q20.25",
+        "Q20.30"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS06 'Rule 14:' 'K1 seconds:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/procedures/portal-users.test.ts packages/server/test/procedures/portal-users-roles.test.ts packages/server/test/procedures/members-delegation.test.ts packages/server/test/isolation/portal.test.ts packages/server/test/isolation/procedures.test.ts packages/config/test packages/api-contract/test",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS06",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/permissions",
+        "packages/blocks",
+        "packages/server/src/portal",
+        "packages/config/src/fair-use.ts",
+        "packages/config/src/server",
+        "packages/config/src/resolve.ts",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS07",
+      "title": "The portal's permission matrix",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "An independent reference model over the database on both storage settings: one that shares the product's mistake proves nothing, so opus at high; it changes no rule, and a fresh opus at high reviews it.",
+      "depends_on": [
+        "T20BS02"
+      ],
+      "covers": [
+        "Q20.29"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS07 'Rule 14:' 'Planted faults:' 'Cases:' 'Timed:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/permissions/test/matrix/portal.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k2",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS07",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/config",
+        "packages/permissions/src",
+        "packages/server",
+        "packages/blocks",
+        "packages/api-contract",
+        "tools/perf"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS08",
+      "title": "Which blocks a portal may draw, and the timing of a portal list",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One optional member with nine one-line declarations, and a timing script with a close model beside it, each with its test named, so sonnet at medium; a fresh opus at high reviews it.",
+      "depends_on": [
+        "T20BS01",
+        "T20BS02"
+      ],
+      "covers": [
+        "Q20.26",
+        "Q20.31"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS08 'Rule 14:' 'KP7:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/blocks/test tools/perf/test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:contract packages/blocks/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs k3seed",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs kp7 T20BS08 --run",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS08",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages/config",
+        "packages/permissions",
+        "packages/server",
+        "packages/api-contract"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS09",
+      "title": "Harden portal roles and data; the suite portal:matrix",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Finding a way past the rules is judgment by an agent that built none of them, and its repairs touch permissions and isolation, so opus at high with a fresh opus at high; the Fable review of the whole track comes right after.",
+      "depends_on": [
+        "T20BS05c",
+        "T20BS06",
+        "T20BS07",
+        "T20BS08"
+      ],
+      "covers": [
+        "Q20.20",
+        "Q20.21",
+        "Q20.22",
+        "Q20.23",
+        "Q20.24",
+        "Q20.25",
+        "Q20.30"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS09",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS09 'Attacks:' 'Points:' 'Limits:' 'K1 seconds:' 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a portal role in user_roles\" \"T20B attack: a portal role opens a workflow button\" \"T20B attack: records of another linked record\" \"T20B attack: user.portalRecord cannot be set\" \"T20B attack: preview headers\" \"T20B attack: labels\" \"T20B attack: files\" \"T20B attack: a stored portal role with a grant\" \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "grep -q '^## Portal roles and data (track T20B)$' docs/THREAT_MODEL.md",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm test tools/accept/test",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs suites",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test packages/permissions/test packages/blocks/test packages/builder/test/roles-editor packages/server/test/portal packages/server/test/isolation/portal.test.ts packages/server/test/procedures packages/server/test/workflows",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k1",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k2",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS09",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps/portal",
+        "apps/admin",
+        "apps/client/src/main.tsx",
+        "packages/builder/src/Builder.tsx",
+        "contracts",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS09b",
+      "title": "Repairs of the Fable review",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Repairs of permissions and isolation from a review on the strongest model, each reproduced by a test first, so opus at high; a fresh opus at high reviews them and the Fable reviewer checks them again by hand.",
+      "depends_on": [
+        "T20BS09"
+      ],
+      "covers": [
+        "Q20.20",
+        "Q20.21",
+        "Q20.22",
+        "Q20.23",
+        "Q20.24",
+        "Q20.25",
+        "Q20.30"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS09b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS09b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS09b 'Rule 14:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs fable",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs attacks packages/server/test/isolation/portal-data.test.ts \"T20B attack: a portal role in user_roles\" \"T20B attack: a portal role opens a workflow button\" \"T20B attack: records of another linked record\" \"T20B attack: user.portalRecord cannot be set\" \"T20B attack: preview headers\" \"T20B attack: labels\" \"T20B attack: files\" \"T20B attack: a stored portal role with a grant\" \"T20B attack: a role id of B\" \"T20B attack: a member role id\" \"T20B attack: a member's own null rule\"",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/config/test packages/permissions/test packages/server/test/portal packages/server/test/procedures packages/server/test/isolation/portal.test.ts packages/server/test/workflows",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k1 --if-code",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs within kpi:k2 --if-code",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS09b",
+          "timeout_s": 5400
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps/portal",
+        "apps/admin",
+        "apps/client/src/main.tsx",
+        "packages/builder/src/Builder.tsx",
+        "contracts",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS10",
+      "title": "Acceptance: run and record",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Writes a few lines whose content is given; the gate's commands judge themselves and nothing is designed or repaired, so sonnet at medium and no review.",
+      "depends_on": [
+        "T20BS09b"
+      ],
+      "covers": [
+        "Q20.19",
+        "Q20.20",
+        "Q20.21",
+        "Q20.22",
+        "Q20.23",
+        "Q20.24",
+        "Q20.25",
+        "Q20.26",
+        "Q20.29",
+        "Q20.30",
+        "Q20.31",
+        "Q20.32"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS10 'KP5:' 'KP7:' 'K1 seconds:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs fable --repairs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs untouched",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs kp7 T20BS10",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "[ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; pnpm accept:run --only frozen:reviewed,e2e-gate:reviewed --strict",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k1 --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only kpi:k2 --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/kpi/validate.mjs --pass K1 --pass K2",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs verified T20BS10 --always",
+          "timeout_s": 5400
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs browser",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "node tools/accept/run.mjs --floor",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only check:selftest,portal:signin,portal:containment,portal:matrix --strict",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs k7",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs k5",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs k6",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs k3seed",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/t20b-checks.mjs k3 T20BS10",
+          "timeout_s": 5400
+        }
+      ],
+      "review": null,
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "autobuild/UI_DEFERRED.md",
+        "autobuild/FABLE_OWED.md",
+        "autobuild/FINDINGS.md",
+        "packages",
+        "tools",
+        "docs/ARCHITECTURE.md",
+        "docs/BLOCKS.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/BUILD_REPORT.md",
+        "docs/HUMAN_TODO.md",
+        "docs/THREAT_MODEL.md"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "T20BS11",
+      "title": "Documents: portal roles and data",
+      "milestone": "M3",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Describes what exists from named sources, and a command checks sections, words and removed lines; whether the sentences are true no command sees, so a fresh opus at high reads them against the code.",
+      "depends_on": [
+        "T20BS10"
+      ],
+      "covers": [
+        "Q20.34"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs files T20BS11",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs decisions T20BS11",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs report T20BS11 'KP3:' 'KP5:' 'KP7:' 'K1:' 'K2:' 'K3:' 'K5:' 'K6:' 'K7:' 'Browser:' 'UI_DEFERRED:' 'Deploy: nothing' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/t20b-checks.mjs docs",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/runbook.mjs && node tools/checks/findings.mjs --schema",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path/request-path.test.ts packages/server/test/domains/hosting.test.ts packages/jobs/test/builds.test.ts packages/api-contract/test/contract.test.ts tools/checks/test/findings/findings.test.ts tools/uptime/monitors.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "e2e",
+        "templates",
+        ".github",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts/records.md",
+        "packages/db",
+        "packages/records",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/ui",
+        "packages/jobs",
+        "packages/workflow",
+        "packages/server-admin",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/limits",
+        "packages/config/test/contract",
+        "packages/config/fixtures",
+        "packages/permissions/test/contract",
+        "packages/blocks/test/contract",
+        "packages/server/test/contract",
+        "tools/checks",
+        "tools/contract",
+        "tools/contract-baseline.json",
+        "tools/contract-pending.json",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        ".dependency-cruiser.cjs",
+        "biome.json",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "autobuild/archive",
+        "autobuild/kit",
+        "autobuild/specs",
+        "autobuild/CHAIN.md",
+        "autobuild/COORDINATION.md",
+        "autobuild/tracks.json",
+        "autobuild/tracks",
+        "autobuild/SPEC.md",
+        "autobuild/PLAN_REVIEW.md",
+        "autobuild/steps/t20b-checks.mjs",
+        "autobuild/steps/T20B-gate.md",
+        "autobuild/steps/T20B-fable.md",
+        "apps",
+        "packages/builder",
+        "contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/tenancy.md",
+        "tools/contract-frozen.json",
+        "tools/accept/suites.json",
+        "packages",
+        "tools",
+        "docs/acceptance"
+      ],
+      "skip_verify": true
+    }
+  ]
+}
