@@ -121,11 +121,11 @@ const sums = (rows: string) =>
   (['media', 'fee', 'tax'] as const)
     .map((part) => `coalesce(sum(${rows}.${part}_minor), 0) as "${part}"`)
     .join(', ');
-// The money of a charge came by the invoice its row holds; `paid:<invoice>` is the key it has.
+// The key of received money is `paid:<invoice>`. When a second invoice made by hand paid the charge
+// too, the first one booked counts, for that never changes: a refund is looked for where it was made.
 const RESTS = `select f.charge_id as "chargeId",
-    substr(coalesce(
-      min(f.source_key) filter (where f.source_key = 'paid:' || c.stripe_invoice_id),
-      min(f.source_key) filter (where f.kind = 'received')), 6) as "invoiceId",
+    substr((array_agg(f.source_key order by f.created_at, f.id)
+      filter (where f.kind = 'received'))[1], 6) as "invoiceId",
     coalesce(c.paid_at, c.created_at) as "paidAt", ${sums('f')}
   from tenant.ads_funds f
   join tenant.ads_charges c on c.tenant_id = f.tenant_id and c.id = f.charge_id

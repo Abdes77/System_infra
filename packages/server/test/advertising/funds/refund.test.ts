@@ -445,6 +445,62 @@ describe('refund: of a void charge that was paid', () => {
   });
 });
 
+describe('refund: of a charge that two invoices paid', () => {
+  /** A second invoice for the charge, made by hand with the same lines, and paid. */
+  async function payByAnother(tenantId: string, customer: string, chargeId: string) {
+    const { stripe } = rig;
+    const { id } = await stripe.invoices.create({
+      customer,
+      currency: 'eur',
+      automatic_tax: { enabled: true },
+      metadata: { kind: 'advertising_funds', tenantId, chargeId },
+    });
+    for (const [part, amount] of [
+      ['advertising', MEDIA],
+      ['fee', FEE],
+    ] as const) {
+      await stripe.invoiceItems.create({
+        invoice: id,
+        customer,
+        amount,
+        currency: 'eur',
+        tax_behavior: 'exclusive',
+        metadata: { part },
+      });
+    }
+    await stripe.invoices.finalizeInvoice(id);
+    await rig.control(`/mock/invoices/${id}/pay`);
+    return id;
+  }
+
+  it.each([
+    ['at once', 0],
+    ['after Stripe forgot the key', 25 * HOUR],
+  ])(
+    'the other one is paid while an answer is lost, %s: looked for where it was made',
+    async (_, later) => {
+      const tenant = await rig.tenant();
+      const { db, tenantId, customer } = tenant;
+      await fund(db, { renew: true, agreedBudgetMinor: MEDIA });
+      const charge = await claimedCharge(tenant, rig.now());
+      const { id: held } = (await ensureInvoice(db, charge, rig.deps())) as Stripe.Invoice;
+      const other = await payByAnother(tenantId, customer, charge.id);
+      expect(await syncInvoice(other, rig.deps())).toMatchObject({ booked: 1, state: 'paid' });
+      await stop(rig, db);
+      await expect(refund(db, rig.deps(crashAt('credit_note')))).rejects.toThrow(Crash);
+
+      // The invoice the charge holds was still open, and is paid now.
+      await rig.control(`/mock/invoices/${held}/pay`);
+      await rig.advance(later);
+      expect(await syncInvoice(held, rig.deps())).toMatchObject({ booked: 1 });
+      expect(await refundRows(db)).toMatchObject([{ state: 'done', refundMinor: TOTAL }]);
+      expect(moneyBackAt(rig, customer).notes).toMatchObject([{ invoice: other }]);
+      expect(await leftOf(db)).toBe(MEDIA);
+      expect(alarms).toEqual([]);
+    },
+  );
+});
+
 // ---- Lead finding ----
 
 const FINDER_USED = (n: number, mediaMinor: number) => ({

@@ -5711,6 +5711,7 @@ Choices of the steps:
 - TADYS11a: credit notes and refunds are read at Stripe only for a charge that has a refund row; every other paid charge is read once a day and needs no two calls more.
 - TADYS11a: the card gets back first what it paid, less what went back and what a failed refund still owes it; the credit balance gets the rest.
 - TADYS11a: `splitLoss` rounds the fee up too, after the media, so that what remains for the tax is never above its rest.
+- TADYS11a review: when two invoices paid one charge (the second made by hand at Stripe), its refunds always go by the invoice that was booked first, also when the row holds the other one. That never changes, so a refund whose answer was lost is looked for where it was made; before, it could be made a second time on the other invoice. A credit note over more than the lines of that invoice is refused at the preview (nothing is booked, one alarm), and staff pay the money back by hand.
 
 ## Preview repair for main
 
