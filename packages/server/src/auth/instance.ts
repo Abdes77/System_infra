@@ -17,7 +17,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { passkey } from '@better-auth/passkey';
 import { authDb, getTenantDb, normaliseHost, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { setUserRoles } from '@erp/permissions/server';
+import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
 import { type BetterAuthPlugin, betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { emailOTP, genericOAuth, organization, twoFactor } from 'better-auth/plugins';
@@ -27,12 +27,14 @@ import { scrubSecrets } from '../adapters/scrub.ts';
 import { tenantLimits } from '../billing/index.ts';
 import { billingPlugin } from '../billing/plugin.ts';
 import { receiveWebhook, STRIPE_WEBHOOK_PATH, WebhookError } from '../billing/webhook.ts';
+import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { appDomain as domainOf, platformAppHost, resolveWorkspace } from '../domain.ts';
 import { passwordCodeMessage, securityNoticeMessage, signInCodeMessage } from '../emails/index.ts';
 import { functionAdapter, sweepExpiredVerifications } from './adapter-functions.ts';
 import { afterAnswer } from './after-answer.ts';
 import { AUTH_BASE_PATH } from './allow-list.ts';
-import { type RequestActor, recordChange } from './changes.ts';
+import { cancelInvitation, type RequestActor, recordChange } from './changes.ts';
+import { clearLeftRoles, NoMember } from './left-roles.ts';
 import {
   clearPasswordTries,
   limitCodeRequests,
@@ -70,6 +72,7 @@ import { deployedMethods } from './signin-methods.ts';
 import { oauthProviders } from './signin-providers.ts';
 import { widenTwoFactorAfter } from './two-factor.ts';
 import type { AuthDeps, AuthEndpoint, AuthWorkspace, ClientAuth } from './types.ts';
+import { noting, notingAuthDb, surfacingUnavailable } from './unavailable.ts';
 
 const DAY = 24 * 60 * 60;
 /**
@@ -324,17 +327,29 @@ function secondFactorPlugin(
 }
 
 function build(deps: AuthDeps, alias: AuthWorkspace | null) {
-  const tenantOf = tenantResolver(alias);
+  // The hooks read the tenant of the host on a connection of their own (./unavailable.ts).
+  const resolveTenant = tenantResolver(alias);
+  const tenantOf = (host: string) => noting(() => resolveTenant(host));
   const self: {
     instance?: {
       api: { getSession: (input: never) => Promise<unknown> };
       $context: Promise<{
         internalAdapter: SessionAdapter;
         adapter: {
+          count(input: {
+            model: string;
+            where: { field: string; value: string }[];
+          }): Promise<number>;
           update(input: {
             model: string;
             where: { field: string; value: string }[];
             update: Record<string, unknown>;
+          }): Promise<unknown>;
+          incrementOne(input: {
+            model: string;
+            where: { field: string; value: string }[];
+            increment: Record<string, number>;
+            set: Record<string, unknown>;
           }): Promise<unknown>;
         };
       }>;
@@ -358,6 +373,32 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
       staffId: found?.session?.supportStaffId ?? null,
       requestId: headers?.get('x-request-id') || newId(),
     };
+  }
+
+  /** Whether the sign-in store holds a member row with these values now. */
+  async function hasMember(where: Record<string, string>): Promise<boolean> {
+    if (!self.instance) throw new Error('the sign-in instance is not built yet');
+    const { adapter } = await self.instance.$context;
+    const n = await adapter.count({
+      model: 'member',
+      where: Object.entries(where).map(([field, value]) => ({ field, value })),
+    });
+    return n > 0;
+  }
+
+  /**
+   * Whether whoever made the invitation is a member still and, holding the roles `held`, covers
+   * every role it names as `delegation` has them.
+   */
+  async function inviterCovers(
+    delegation: Delegation,
+    invitation: { organizationId: string; inviterId: string; role?: string | null },
+    held: readonly string[],
+  ): Promise<boolean> {
+    const { organizationId, inviterId } = invitation;
+    const after = roleIdsOf(invitation.role);
+    if (delegation.uncovered(held, { before: [], after }).length > 0) return false;
+    return hasMember({ organizationId, userId: inviterId });
   }
 
   /**
@@ -422,7 +463,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
 
   // The counts of the rate limits live in auth.verification, shared by every instance (F-03),
   // reached through `auth_counter_hit`.
-  const limitsDb = authDb();
+  const limitsDb = notingAuthDb(authDb(), 'counters');
 
   // The methods switched on when the instance is built: only they get their providers.
   const deployed = deployedMethods(process.env, deps.builtMethods);
@@ -454,7 +495,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
     // ./adapter-functions.ts). The library never extends a session (`disableSessionRefresh`
     // below); `auth_session_update` caps a raise of `expires_at` all the same, and never moves a
     // support session's later.
-    database: functionAdapter(),
+    database: functionAdapter(notingAuthDb(authDb())),
     // The library's clean-up asks for expired rows by expiry alone, which no key serves; the code
     // routes delete them through `auth_verification_delete_expired` instead (hook below).
     verification: { disableCleanup: true },
@@ -595,11 +636,13 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         await limitPasswordTries(ctx, limitsDb, 'auth');
         if (CODE_ROUTES.includes(ctx.path)) await sweepExpiredVerifications(limitsDb);
         if (ctx.path === ACCEPT_INVITATION_PATH) {
-          await refuseForeignInvitation(
-            ctx as unknown as HookContext & InvitationLookup,
-            sessionOriginOf,
-            tenantOf,
-            alias,
+          await noting(() =>
+            refuseForeignInvitation(
+              ctx as unknown as HookContext & InvitationLookup,
+              sessionOriginOf,
+              tenantOf,
+              alias,
+            ),
           );
           return;
         }
@@ -673,7 +716,7 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
         allowUserToCreateOrganization: false,
         disableOrganizationDeletion: true,
         invitationExpiresIn: INVITATION_SECONDS,
-        membershipLimit: async (_user, org) => seatLimit(org.id),
+        membershipLimit: async (_user, org) => noting(() => seatLimit(org.id)),
         // The library's own roles gate nothing: only allow-listed endpoints are reachable, and
         // the product's access comes from tenant.user_roles. Every member may therefore call the
         // server-side member and invitation functions; `members.*` checks `manageMembers`.
@@ -770,6 +813,42 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               { email: invitation.email },
             );
           },
+          // A new member starts with the roles of the invitation and no others: what an earlier
+          // membership left (a removal cut short, a role given while it ran) goes first.
+          async beforeAcceptInvitation({ invitation, user }) {
+            const { organizationId } = invitation;
+            const db = getTenantDb(organizationId);
+            const actor = await currentActor(user.id);
+            // Whoever made the invitation must still cover its roles as they are now (design part
+            // 12, 2.13). If not, it is cancelled and answered like any invitation that is not
+            // open any more: nobody becomes a member without the roles they were promised.
+            const roleIds = roleIdsOf(invitation.role);
+            if (roleIds.length > 0) {
+              const held = await getUserRoleIds(db, invitation.inviterId);
+              const delegation = await delegationOf(organizationId);
+              if (!(await inviterCovers(delegation, invitation, held))) {
+                await cancelInvitation(organizationId, actor, invitation, async (from, to) => {
+                  const { adapter } = (await self.instance?.$context) ?? {};
+                  const where = [
+                    { field: 'id', value: invitation.id },
+                    { field: 'status', value: from },
+                  ];
+                  const set = { status: to };
+                  return Boolean(
+                    await adapter?.incrementOne({ model: 'invitation', where, increment: {}, set }),
+                  );
+                });
+                throw new APIError('BAD_REQUEST', {
+                  code: 'INVITATION_NOT_FOUND',
+                  message: 'Invitation not found',
+                });
+              }
+            }
+            const isMemberNow = () => hasMember({ organizationId, userId: user.id });
+            await clearLeftRoles(db, actor, user.id, isMemberNow);
+            // So do the units and groups such a removal left: role rules read them.
+            if (!(await isMemberNow())) await removeOrgMember(db, actor, user.id);
+          },
           async afterAcceptInvitation({ invitation, member, user }) {
             const actor = await currentActor(user.id);
             await recordChange(
@@ -783,10 +862,29 @@ function build(deps: AuthDeps, alias: AuthWorkspace | null) {
               userId: member.userId,
             });
             // The invitation named tenant roles: the new member gets them, and the library's
-            // own role of the member goes back to a name it knows.
+            // own role of the member goes back to a name it knows. Only while this membership
+            // lasts, looked at under the lock (./left-roles.ts): removed meanwhile, they get
+            // nothing, also when another invitation made them a member again. Roles somebody gave
+            // them since they became a member stay. Whether the inviter covers the roles is asked
+            // again there: when they lost that since the look before, the member gets none of them.
             const roleIds = roleIdsOf(invitation.role);
             if (roleIds.length > 0) {
-              await setUserRoles(getTenantDb(member.organizationId), actor, user.id, roleIds);
+              const db = getTenantDb(member.organizationId);
+              await withDelegation(member.organizationId, (delegation, stillPublished) =>
+                setUserRoles(db, actor, user.id, roleIds, {
+                  decide: async (change) => {
+                    await stillPublished(change);
+                    if (change.before.length > 0 || !(await hasMember({ id: member.id }))) {
+                      throw new NoMember();
+                    }
+                    const held = await change.roleIdsOf(invitation.inviterId);
+                    if (!(await inviterCovers(delegation, invitation, held))) throw new NoMember();
+                    return { keepHeld: [], issues: [] };
+                  },
+                }),
+              ).catch((error: unknown) => {
+                if (!(error instanceof NoMember)) throw error;
+              });
               await (await self.instance?.$context)?.adapter.update({
                 model: 'member',
                 where: [{ field: 'id', value: member.id }],
@@ -836,7 +934,7 @@ const aliases = new WeakMap<ClientAuth, AuthWorkspace | null>();
  */
 export function createClientAuth(deps: AuthDeps = {}): ClientAuth {
   const alias = aliasOf(deps.workspace);
-  const instance = build(deps, alias);
+  const instance = surfacingUnavailable(build(deps, alias));
   const api: Record<string, AuthEndpoint> = {};
   for (const [name, endpoint] of Object.entries(instance.api as Record<string, AuthEndpoint>)) {
     const wrapped = ((input?: { headers?: HeadersInit }) =>

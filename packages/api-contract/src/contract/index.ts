@@ -1,9 +1,11 @@
 // The tenant API (docs/ARCHITECTURE.md section 10), all under `/api/rpc`. Handlers implement it
 // (packages/server), clients call it (runtime, builder, apps/client). Procedures are only added;
 // `pnpm check:contract` guards removals and renames against the exported contracts.
+import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
+import { audit } from './audit.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
@@ -11,6 +13,7 @@ import { changes } from './changes.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
+import { dataSources } from './data-sources.ts';
 import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
@@ -18,6 +21,7 @@ import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions 
 import { files } from './files.ts';
 import { finance } from './finance.ts';
 import { formulas } from './formulas.ts';
+import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
@@ -55,6 +59,7 @@ export const contract = {
   members,
   money,
   org,
+  access,
   builder,
   ai,
   aiBuilder,
@@ -69,7 +74,10 @@ export const contract = {
   emailLog,
   emailSuppressions,
   staffAccess,
+  audit,
   connections,
+  dataSources,
+  importSchedules,
   workflows,
   formulas,
   workflowHooks,

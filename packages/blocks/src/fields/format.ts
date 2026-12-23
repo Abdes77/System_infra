@@ -113,6 +113,18 @@ export function filesText(template: string, count: number, lang: string): string
   return template.replace('{{count}}', formatNumber(count, lang));
 }
 
+/**
+ * The text of a `legalEntity` value on paper: the company's name by `lookup`; `unknown()` when a
+ * lookup is given and does not know the id; the id itself when the caller gave no lookup.
+ */
+export function entityText(
+  id: string,
+  lookup: ((id: string) => string | undefined) | undefined,
+  unknown: () => string,
+): string {
+  return lookup ? lookup(id) || unknown() : id;
+}
+
 export function sameValue(a: StoredValue | null | undefined, b: StoredValue | null | undefined) {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 }

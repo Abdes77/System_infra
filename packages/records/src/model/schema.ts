@@ -2,7 +2,7 @@
 import type { ValidationIssue } from '@erp/db';
 import type { FieldDef, RecordTypeDef, SchemaView } from '../contract.ts';
 import { formulaIssues } from '../formula/issues.ts';
-import { parsePattern } from './pattern.ts';
+import { parsePattern, patternNeedsEntity } from './pattern.ts';
 import {
   columnDefOf,
   columnKindOf,
@@ -61,7 +61,8 @@ function settingsSound(field: FieldDef): boolean {
 /**
  * Whether the pattern members of `field.autoNumber` fit (docs/design/part-07.md 4.6): a pattern
  * `parsePattern` takes, never together with `prefix` or `digits`; `dateFieldId` a `date` field of
- * `type`; `perFieldId` a `choice` or `reference` field of `type`.
+ * `type`; `perFieldId` a `choice`, `reference` or `legalEntity` field of `type`, and for a pattern
+ * with `{ENTITY}`, `{FY}` or `{FYY}` a `required` `legalEntity` field (docs/design/part-14.md 4.6).
  */
 function patternSound(type: RecordTypeDef, field: FieldDef): boolean {
   const { autoNumber } = field;
@@ -69,13 +70,18 @@ function patternSound(type: RecordTypeDef, field: FieldDef): boolean {
   const { pattern, dateFieldId, perFieldId, prefix, digits } = autoNumber;
   const typeOf = (id: unknown) => type.fields.find((f) => f.id === id)?.type;
   if (pattern !== undefined) {
-    if (parsePattern(pattern) === null) return false;
+    const parsed = parsePattern(pattern);
+    if (parsed === null) return false;
+    if (patternNeedsEntity(parsed)) {
+      const per = type.fields.find((f) => f.id === perFieldId);
+      if (per?.type !== 'legalEntity' || per.required !== true) return false;
+    }
     if (prefix !== undefined || digits !== undefined) return false;
   }
   if (dateFieldId !== undefined && typeOf(dateFieldId) !== 'date') return false;
   if (perFieldId !== undefined) {
     const kind = typeOf(perFieldId);
-    if (kind !== 'choice' && kind !== 'reference') return false;
+    if (kind !== 'choice' && kind !== 'reference' && kind !== 'legalEntity') return false;
   }
   return true;
 }
