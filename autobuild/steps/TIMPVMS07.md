@@ -32,6 +32,7 @@ found is repaired, each with a test. The step's review is made by an agent that 
 
 ## Read
 
+- autobuild/reports/TIMPVMS06.review.md, "Found and changed" and "Not changed": the runner's count of empty pages (run.ts) is reported to the chain session and is not yours to change; do not write a test that needs it changed
 - docs/design/part-40-sources-review.md section 1 (V1 to V11); docs/design/part-40-sources.md sections 4, 5, 10; docs/THREAT_MODEL.md
   section "Data from a connected platform (track TIMPV1)" and its lines on connectors, their secrets and OAuth
 - whole: packages/server/src/connectors/types/microsoft.ts, packages/server/src/intake/sources/microsoft-contacts-parts.ts and microsoft_contacts.ts
