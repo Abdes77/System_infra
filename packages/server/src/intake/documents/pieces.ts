@@ -6,7 +6,8 @@ import { type DocLine, LIMITS, type Limits, type LinePiece, type PiecePlan } fro
 /** A piece ends before a heading once it holds this many lines: a section starts its own piece. */
 const LINES_BEFORE_HEADING = 10;
 
-const hasText = (line: DocLine): boolean => /\S/.test(line.text);
+/** False for a line of white space only. */
+export const hasText = (line: DocLine): boolean => /\S/.test(line.text);
 
 /**
  * The lines of the pages asked for, in three parts: those the model may be shown, those past the
@@ -30,7 +31,8 @@ function split(lines: readonly DocLine[], pages: readonly number[], limits: Limi
   return { chosen, pastText, pastPages };
 }
 
-const pieceOf = (lines: readonly DocLine[]): LinePiece => {
+/** The piece from the first of these lines to the last; they stand on one page. */
+export const pieceOf = (lines: readonly DocLine[]): LinePiece => {
   const first = lines[0] as DocLine;
   const last = lines[lines.length - 1] as DocLine;
   return {

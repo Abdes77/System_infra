@@ -97,16 +97,27 @@ const comparable = (text: string): string =>
 
 const fitsContext = (line: DocLine): boolean => line.text.length <= LIMITS.contextLineChars;
 
-/** The last line of `before` that names at least 2, and at least half, of the table's columns. */
-function headerLine(table: ExtractTable, before: readonly DocLine[]): DocLine | undefined {
+/** The names a header line is known by, and how many of them it must hold; null when too few. */
+interface HeaderNames {
+  names: string[];
+  wanted: number;
+}
+
+function headerNames(table: ExtractTable): HeaderNames | null {
   const names = [...new Set(table.columns.map(comparable))].filter((name) => name !== '');
   const wanted = Math.max(2, Math.ceil(names.length / 2));
-  if (names.length < wanted) return undefined;
-  return before.findLast((line) => {
-    if (!fitsContext(line)) return false;
-    const text = comparable(line.text);
-    return names.filter((name) => text.includes(name)).length >= wanted;
-  });
+  return names.length < wanted ? null : { names, wanted };
+}
+
+/** `text`: a line that fits the context, as `comparable` gives it. */
+const isHeader = (text: string, { names, wanted }: HeaderNames): boolean =>
+  names.filter((name) => text.includes(name)).length >= wanted;
+
+/** The last line of `before` that names at least 2, and at least half, of the table's columns. */
+function headerLine(table: ExtractTable, before: readonly DocLine[]): DocLine | undefined {
+  const header = headerNames(table);
+  if (header === null) return undefined;
+  return before.findLast((line) => fitsContext(line) && isHeader(comparable(line.text), header));
 }
 
 /** The lines shown beside a piece so that a row that crosses its border is whole. */
@@ -153,5 +164,62 @@ export function buildExtractRequest(input: {
     system: PIECE_SYSTEM,
     user: `${tablesBlock(known)}\nYour lines are ${first.line} to ${last.line}.\n${documentBlock(shown)}`,
     shown,
+  };
+}
+
+/** The last of `positions` (ascending) before `start`. */
+const lastBefore = (positions: readonly number[], start: number): number[] => {
+  const found = positions.findLast((at) => at < start);
+  return found === undefined ? [] : [found];
+};
+
+/**
+ * For many pieces of one document: gives for a piece the few lines of `lines` its request can show
+ * (`undefined`: the piece has none), so that `buildExtractRequest` makes from them the request it
+ * would make from all. It remembers which lines it has searched for a table's header line; without
+ * that every request goes through all earlier lines (280 ms at 200,000 lines).
+ */
+export function windowFinder(
+  lines: readonly DocLine[],
+): (piece: LinePiece, tables: readonly ExtractTable[]) => DocLine[] | undefined {
+  const position = new Map(lines.map((line, at) => [line.line, at]));
+  const headings = lines.flatMap((line, at) => (line.role === 'heading' ? [at] : []));
+  const texts: string[] = [];
+  /** By table: the columns searched for, the header lines found and where the search stopped. */
+  const searched = new Map<string, { columns: string; found: number[]; to: number }>();
+
+  function headersBefore(table: ExtractTable, start: number): number[] {
+    const header = headerNames(table);
+    if (header === null) return [];
+    const columns = JSON.stringify(table.columns);
+    let search = searched.get(table.id);
+    if (search?.columns !== columns) {
+      search = { columns, found: [], to: 0 };
+      searched.set(table.id, search);
+    }
+    for (; search.to < start; search.to++) {
+      const line = lines[search.to] as DocLine;
+      if (!fitsContext(line)) continue;
+      texts[search.to] ??= comparable(line.text);
+      if (isHeader(texts[search.to] as string, header)) search.found.push(search.to);
+    }
+    return lastBefore(search.found, start);
+  }
+
+  return (piece, tables) => {
+    const start = position.get(piece.from);
+    const last = position.get(piece.to);
+    if (start === undefined || last === undefined || last < start) return undefined;
+    if (lines[start]?.page !== piece.page || lines[last]?.page !== piece.page) return undefined;
+    const from = Math.max(0, start - LIMITS.contextBefore);
+    const to = last + 1 + LIMITS.contextAfter;
+    const far = [
+      ...lastBefore(headings, start),
+      ...tables.slice(0, HEADER_TABLES).flatMap((table) => headersBefore(table, start)),
+    ].filter((at) => at < from);
+    return [
+      ...[...new Set(far)].sort((a, b) => a - b).map((at) => lines[at] as DocLine),
+      ...lines.slice(from, to),
+    ];
   };
 }
