@@ -116,6 +116,7 @@ const GraphDateTime = z.object({
 const EventPage = z.object({
   value: z.array(
     z.object({
+      id: z.string().optional(),
       showAs: z.string().optional(),
       isAllDay: z.boolean().optional(),
       isCancelled: z.boolean().optional(),
@@ -206,7 +207,9 @@ export const microsoftCalendar = defineConnector({
         field('timeMax', undefined),
         field('pageToken', MAX_PAGE_TOKEN, { required: false }),
       ],
-      // A list of `{ event, own }`, and the next page's token.
+      // A list of `{ event, id, own }`, and the next page's token. `own`: the event carries the
+      // platform's mark, which a copy carries too, so it does not decide what blocks time.
+      // Graph answers the id of an event whatever `$select` names.
       output: [output('nextPageToken')],
       build(_conn, input) {
         const url = calendarUrl(input);
@@ -241,7 +244,7 @@ export const microsoftCalendar = defineConnector({
           const own = (item.singleValueExtendedProperties ?? []).some(
             (p) => p.id.toLowerCase() === MICROSOFT_BOOKING_PROPERTY.toLowerCase(),
           );
-          events.push({ event: { ...event }, own });
+          events.push({ event: { ...event }, id: item.id ?? null, own });
         }
         const link = page['@odata.nextLink'];
         return { events, nextPageToken: link === undefined ? null : pageTokenOf(link) };

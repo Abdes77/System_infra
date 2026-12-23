@@ -25,6 +25,7 @@ import {
   ScheduleSlotTakenError,
   upcomingBookings,
 } from '../schedule/book.ts';
+import { readCalendarBusy } from '../schedule/calendars/busy.ts';
 import {
   type CalendlyRow,
   connectCalendly,
@@ -181,11 +182,13 @@ export const schedule = {
     return guarded(errors, async () => {
       const bindings = await boundSchedule(t);
       const settings = await readScheduleSettings(t.db);
+      const now = new Date();
       const slots = await scheduleSlots({
         store: t.store,
         bindings,
         settings,
-        now: new Date(),
+        now,
+        calendarBusy: await readCalendarBusy(t.db, t.features, now),
         ...(input.from !== undefined ? { from: new Date(input.from) } : {}),
         ...(input.days !== undefined ? { days: input.days } : {}),
       });
@@ -201,13 +204,15 @@ export const schedule = {
       const customer: BookingCustomer = { name: input.customer.name };
       if (input.customer.email !== undefined) customer.email = input.customer.email;
       if (input.customer.phone !== undefined) customer.phone = input.customer.phone;
+      const now = new Date();
       return bookSlot({
         db: t.db,
         store: t.store,
         bindings,
         settings,
         actor: t.actor,
-        now: new Date(),
+        now,
+        calendarBusy: await readCalendarBusy(t.db, t.features, now),
         slotId: input.slotId,
         customer,
         title: input.title,

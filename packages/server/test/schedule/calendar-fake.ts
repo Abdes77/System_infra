@@ -115,6 +115,8 @@ export interface CalendarFake {
   };
   /** A status answered instead of the normal answer, per operation. */
   fail: Partial<Record<CalendarFakeOp, number>>;
+  /** Called, and waited for, before a request is answered. */
+  onRequest: ((op: CalendarFakeOp) => unknown) | null;
   /** Forgets requests, calendars, failures, and sets the first token and page size again. */
   reset(): void;
   /** Closes the server and takes the gate back. */
@@ -372,6 +374,7 @@ export async function startCalendarFake(): Promise<CalendarFake> {
       unreadableCreate: false,
     },
     fail: {},
+    onRequest: null,
     reset() {
       fake.requests.length = 0;
       fake.google.tokens = new Set([GOOGLE_TOKEN]);
@@ -385,6 +388,7 @@ export async function startCalendarFake(): Promise<CalendarFake> {
       fake.microsoft.repeatCancelled = false;
       fake.microsoft.unreadableCreate = false;
       fake.fail = {};
+      fake.onRequest = null;
     },
     async close() {
       setEgressForTests(null);
@@ -392,10 +396,11 @@ export async function startCalendarFake(): Promise<CalendarFake> {
     },
   };
   const hosts = [GOOGLE_CALENDAR_HOST, MICROSOFT_GRAPH_HOST];
-  fake.harness = await startHarness(hosts, (req) => {
+  fake.harness = await startHarness(hosts, async (req) => {
     const graph = req.headers.host === MICROSOFT_GRAPH_HOST;
     const at = graph ? graphOp(req) : googleOp(req);
     fake.requests.push({ op: at.op, req });
+    await fake.onRequest?.(at.op);
     const failed = fake.fail[at.op];
     if (failed !== undefined) return failure(failed, `Failed for ${at.calendarId}`);
     return graph ? graphAnswer(fake, req, at) : googleAnswer(fake, req, at);

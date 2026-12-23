@@ -160,7 +160,8 @@ export const googleCalendar = defineConnector({
         field('timeMax', undefined),
         field('pageToken', MAX_PAGE_TOKEN, { required: false }),
       ],
-      // A list of `{ event, own }`, and the next page's token.
+      // A list of `{ event, id, own }`, and the next page's token. `own`: the event carries the
+      // platform's mark, which a copy carries too, so it does not decide what blocks time.
       output: [
         { name: 'nextPageToken', type: 'text', labelKey: L('operations.fields.nextPageToken') },
       ],
@@ -191,7 +192,11 @@ export const googleCalendar = defineConnector({
         for (const item of page.items) {
           const event = normalizeGoogleEvent(item);
           if (event === null) continue;
-          events.push({ event: { ...event }, own: isGoogleBookingEvent(item.id ?? '') });
+          events.push({
+            event: { ...event },
+            id: item.id ?? null,
+            own: isGoogleBookingEvent(item.id ?? ''),
+          });
         }
         return { events, nextPageToken: page.nextPageToken ?? null };
       },

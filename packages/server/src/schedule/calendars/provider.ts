@@ -1,16 +1,16 @@
 // Ported from https://github.com/Abdes77/customer-support, branch claude/autobuild,
 // commit 5e75fe36b576617e6b0c1c77781239d5c18196c1, packages/scheduling/src/calendars/types.ts.
 // Changes: a provider gets a bound `callConnector` instead of an access token; no account read, no
-// move, no attendees and no event link; `busyEvents` leaves out the platform's own events; the
-// calendar's zone is part of its info.
+// move, no attendees and no event link; `busyEvents` leaves out the events of the tenant's own
+// bookings; the calendar's zone is part of its info.
 //
 // The provider layer of the outside calendars (autobuild/SPEC.md Q37.50): one interface over the
 // connectors `google_calendar` and `microsoft_calendar`, so the sync job and the procedures treat
 // the vendors alike. Every call goes through `callConnector` and the gate with source `schedule`.
 import type { Json, JsonObject } from '@erp/config';
 import type { Actor, TenantDb } from '@erp/db';
-import type { CalendarEvent } from '@erp/scheduling';
-import { callConnector } from '../../connectors/index.ts';
+import type { CalendarEvent, Interval } from '@erp/scheduling';
+import { callConnector, dayExists, instantMs } from '../../connectors/index.ts';
 import { googleCalendarProvider } from './google.ts';
 import { microsoftCalendarProvider } from './microsoft.ts';
 
@@ -55,6 +55,19 @@ export interface CalendarEventDraft {
   readonly timeZone: string;
 }
 
+/** The events to read. `from` and `to` are instants, `to` after `from`. */
+export interface BusyEventsInput {
+  readonly calendarId: string;
+  readonly from: Date;
+  readonly to: Date;
+  /**
+   * The time of each of the tenant's own bookings, by the id of its event. An event is left out
+   * only when its id is here and it lies inside that time, which the booking blocks already.
+   * Without it every event is answered.
+   */
+  readonly bookings?: ReadonlyMap<string, Interval>;
+}
+
 /**
  * One calendar vendor. Every write is safe to repeat: `createEvent` with the same booking id
  * answers the event made the first time, `deleteEvent` of an event already gone is done.
@@ -63,14 +76,11 @@ export interface CalendarProvider {
   readonly key: CalendarProviderKey;
   listCalendars(call: CalendarCall): Promise<CalendarInfo[]>;
   /**
-   * The events between two instants, only their times and whether they block time, without the
-   * platform's own: the booking's hold already blocks that time, and an event left behind by a
-   * restore or a change of calendar must not block it twice.
+   * The events between two instants, only their times and whether they block time, without those
+   * of `bookings`. No mark on an event counts: a copy, a guest's copy, another tenant's booking
+   * and an event someone moved block their time.
    */
-  busyEvents(
-    call: CalendarCall,
-    input: { readonly calendarId: string; readonly from: Date; readonly to: Date },
-  ): Promise<CalendarEvent[]>;
+  busyEvents(call: CalendarCall, input: BusyEventsInput): Promise<CalendarEvent[]>;
   /** `schedule_calendar_event_deleted` (not transient) when someone deleted the booking's event. */
   createEvent(
     call: CalendarCall,
@@ -110,16 +120,30 @@ export const MAX_CALENDAR_PAGES = 20;
 /** An event a `free_busy` operation answers. */
 interface ReadEvent {
   event: CalendarEvent;
-  own: boolean;
+  id: string | null;
 }
 
 /**
- * Every page of the `free_busy` operation, without the platform's own events. More than
+ * The time of an event, null for an all-day one. A time or a day that does not exist (which
+ * `Date.parse` would read as another day) refuses the whole answer.
+ */
+function timeOfEvent(event: CalendarEvent): Interval | null {
+  if (event.allDay) {
+    if (dayExists(event.startDate) && dayExists(event.endDate)) return null;
+  } else {
+    const time = { start: instantMs(event.start), end: instantMs(event.end) };
+    if (!Number.isNaN(time.start) && !Number.isNaN(time.end)) return time;
+  }
+  throw new CalendarCallError('invalid_answer', false);
+}
+
+/**
+ * Every page of the `free_busy` operation, without the events of `input.bookings`. More than
  * `MAX_CALENDAR_PAGES` pages is an error, never a shorter list: a time left out would be offered.
  */
 export async function readBusyEvents(
   call: CalendarCall,
-  input: { readonly calendarId: string; readonly from: Date; readonly to: Date },
+  input: BusyEventsInput,
 ): Promise<CalendarEvent[]> {
   const out: CalendarEvent[] = [];
   let pageToken: Json = null;
@@ -130,7 +154,14 @@ export async function readBusyEvents(
       timeMax: input.to.toISOString(),
       ...(pageToken === null ? {} : { pageToken }),
     });
-    for (const { event, own } of answer.events as unknown as ReadEvent[]) {
+    for (const { event, id } of answer.events as unknown as ReadEvent[]) {
+      const time = timeOfEvent(event);
+      const booked = id === null ? undefined : input.bookings?.get(id);
+      const own =
+        time !== null &&
+        booked !== undefined &&
+        time.start >= booked.start &&
+        time.end <= booked.end;
       if (!own) out.push(event);
     }
     pageToken = answer.nextPageToken ?? null;

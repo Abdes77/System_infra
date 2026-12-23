@@ -127,8 +127,12 @@ const draft = {
   timeZone: 'America/Chicago',
 };
 const target = { calendarId: CALENDAR, from: FROM, to: TO };
-const busy = () => microsoft.busyEvents(call, target);
 const times = { start: '2026-11-13T15:00:00.000Z', end: '2026-11-13T16:00:00.000Z' };
+/** The time of the booking whose event is `id`, as the job reads it from the tenant's holds. */
+const bookedAt = (id: string) =>
+  new Map([[id, { start: Date.parse(times.start), end: Date.parse(times.end) }]]);
+const busy = (bookings: ReturnType<typeof bookedAt> = new Map()) =>
+  microsoft.busyEvents(call, { ...target, bookings });
 const ops = () => fake.requests.map((r) => r.op);
 const sent = (n = 0) => {
   const got = fake.requests[n]?.req;
@@ -196,9 +200,10 @@ describe('microsoft_calendar: calendars and busy times', () => {
   });
 
   it("reads two pages by the skip token on the fixed host, without the platform's own", async () => {
+    const mine = timed(own());
     addCalendar(CALENDAR, [
       timed(),
-      timed(own()),
+      mine,
       timed({ showAs: 'tentative' }),
       timed({
         isAllDay: true,
@@ -208,7 +213,7 @@ describe('microsoft_calendar: calendars and busy times', () => {
       timed({ isCancelled: true }),
     ]);
     fake.microsoft.pageSize = 2;
-    expect(await busy()).toEqual<CalendarEvent[]>([
+    expect(await busy(bookedAt(mine.id))).toEqual<CalendarEvent[]>([
       { allDay: false, ...times, status: 'busy' },
       { allDay: false, ...times, status: 'tentative' },
       { allDay: true, startDate: '2026-11-16', endDate: '2026-11-17', status: 'busy' },
@@ -338,7 +343,7 @@ describe('microsoft_calendar: events of bookings', () => {
       allowNewTimeProposals: false,
     });
     // Read back, it blocks nothing: the booking's hold does.
-    expect(await busy()).toEqual([]);
+    expect(await busy(bookedAt(first.id))).toEqual([]);
   });
 
   it('a repeat answered with a cancelled event is refused for good', async () => {

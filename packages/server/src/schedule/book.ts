@@ -18,7 +18,7 @@ import {
   type RecordStore,
   type ValuesPatch,
 } from '@erp/records';
-import { findSlot, parseSlotId } from '@erp/scheduling';
+import { findSlot, type Interval, parseSlotId } from '@erp/scheduling';
 import type { ScheduleBindings } from './binding.ts';
 import { HOLD_COLUMNS, type HoldInput, type HoldRow, setHoldState, writeHold } from './holds.ts';
 import { ScheduleTypeNotBoundError } from './records.ts';
@@ -49,6 +49,8 @@ export interface BookSlotInput {
   settings: Pick<ScheduleSettings, 'rules'>;
   actor: Actor;
   now: Date;
+  /** The busy spans of the outside calendar (`readCalendarBusy`): never booked. */
+  calendarBusy: readonly Interval[];
   slotId: string;
   customer: BookingCustomer;
   title: string;

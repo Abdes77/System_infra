@@ -121,6 +121,9 @@ const draft = {
   end: new Date('2026-11-13T16:00:00Z'),
   timeZone: 'America/Chicago',
 };
+/** The time of the booking whose event is `id`, as the job reads it from the tenant's holds. */
+const bookedAt = (id: string, start: string, end: string) =>
+  new Map([[id, { start: Date.parse(start), end: Date.parse(end) }]]);
 const ops = () => fake.requests.map((r) => r.op);
 const sent = (n = 0) => {
   const got = fake.requests[n]?.req;
@@ -217,15 +220,22 @@ describe('google_calendar: calendars and busy times', () => {
   });
 
   it("reads two pages without the platform's own events, asking only for the needed fields", async () => {
+    const id = googleEventId(newId());
     addCalendar(CALENDAR, [
       timed(),
-      timed({ id: googleEventId(newId()) }),
+      timed({ id }),
       timed({ status: 'tentative' }),
       timed({ start: { date: '2026-11-16' }, end: { date: '2026-11-17' } }),
       timed({ status: 'cancelled' }),
     ]);
     fake.google.pageSize = 2;
-    const events = await google.busyEvents(call, { calendarId: CALENDAR, from: FROM, to: TO });
+    const bookings = bookedAt(id, '2026-11-13T20:00:00Z', '2026-11-13T21:00:00Z');
+    const events = await google.busyEvents(call, {
+      calendarId: CALENDAR,
+      from: FROM,
+      to: TO,
+      bookings,
+    });
     const at = { start: '2026-11-13T15:00:00-05:00', end: '2026-11-13T16:00:00-05:00' };
     expect(events).toEqual<CalendarEvent[]>([
       { allDay: false, ...at, status: 'busy' },
@@ -307,7 +317,10 @@ describe('google_calendar: events of bookings', () => {
       reminders: { useDefault: true },
     });
     // Read back, it blocks nothing: the booking's hold does.
-    expect(await google.busyEvents(call, { calendarId: CALENDAR, from: FROM, to: TO })).toEqual([]);
+    const bookings = bookedAt(first.id, '2026-11-13T15:00:00Z', '2026-11-13T16:00:00Z');
+    expect(
+      await google.busyEvents(call, { calendarId: CALENDAR, from: FROM, to: TO, bookings }),
+    ).toEqual([]);
   });
 
   it('a create whose event someone deleted is refused for good', async () => {

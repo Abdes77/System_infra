@@ -45,6 +45,7 @@ export {
   searchWindow,
   slotIdOf,
 } from './slots.ts';
+export { inertLine, plainLine } from './text.ts';
 export {
   addDays,
   clock,
