@@ -355,10 +355,19 @@ export function largestBudget(
     const move = { kind: 'set_end_day', objectId, fromDay: null, toDay: endDay } as const;
     return fitsMoney(after, changeOf(account, move));
   };
+  // The end day it has, sent again, brings an amount rounded up to a whole one, and that counts twice in the cost
+  // (`previousMaxMinor`, Q41.112): of two budgets next to each other the higher one can cost a unit less. Among
+  // the even ones alone, and among the odd ones, a higher budget never does, so each are looked for by themselves.
+  const isSameEnd = endDay !== undefined && endDay === listed?.endDay;
+  const step = isSameEnd && endDayStartsAnew(account.platform) ? 2 : 1;
   let last = high;
   for (const start of partsOf(ledger, accountId, objectId, high)) {
-    const found = largest(start, last, fits);
-    if (found !== null) return found;
+    let found = -1;
+    for (let first = start; first < start + step; first += 1) {
+      const n = largest(0, Math.floor((last - first) / step), (k) => fits(first + step * k));
+      if (n !== null) found = Math.max(found, first + step * n);
+    }
+    if (found >= 0) return found;
     last = start - 1;
   }
   return 0;

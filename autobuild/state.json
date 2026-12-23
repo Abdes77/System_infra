@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01Mqro967D3xQYnPr4p7B3BF",
   "lean": true,
-  "current": {
-    "id": "TADKS15B",
-    "phase": "review",
-    "attempt": 2,
-    "base": "fba4db45d406b425abae434e6fcc87cfc3285f05",
-    "issued": false,
-    "issued_at": "2026-12-23T19:05:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -201,9 +192,13 @@
       "review": "applied"
     },
     "TADKS15B": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-23T19:34:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -238,12 +233,5 @@
   "watchdog": "trig_01UixXaknxwn2khy4S7T5KU1",
   "runner_started_at": "2026-12-22T00:43:19Z",
   "taken_over_at": "2026-12-23T16:20:37Z",
-  "last_failure": {
-    "id": "TADKS15B",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tadk-checks.mjs report TADKS15B 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:' 'Never lower:' 'Cut while paused:'\" exited with code 1 (twice in a row). Last output:\ntadk report: autobuild/reports/TADKS15B.md lacks a line \"Settled details: ...\"",
-    "log": "autobuild/logs/TADKS15B.build.1.log",
-    "at": "2026-12-23T19:05:56Z"
-  }
+  "reason": "check numbers and Q41.113 before TADKS16"
 }

@@ -237,6 +237,33 @@ describe('largestBudget by hand', () => {
     expect(largestBudget(e3(48_000), 'a', 'c', '2027-02-30')).toBe(0);
   });
 
+  it('with the end day it has: a budget between two that do not fit, because of the rounding', () => {
+    // 9 a day since 1 January, nothing spent, today the 3rd, 29 days left: 18 for the 2nd, and after a cut to b
+    // `previousMaxMinor` is 9 + ceil((31 x 9 - 29 x b) / 2) (Q41.112), so 18 + 2 x that + 29 x b (5c):
+    // 6: 18 + 2 x 62 + 174 = 316; 7: 18 + 2 x 47 + 203 = 315; 8: 18 + 2 x 33 + 232 = 316
+    const days = rowsOf('2027-01-01', '2027-01-03', 9);
+    const now = '2027-01-03T12:00:00Z';
+    const state = (limitMinor: number) => ({
+      ...inAccount(e3(limitMinor, { dailyMinor: 9, days }), {
+        figuresReadAt: now,
+        from: fromOf('google', '2027-01-03'),
+        spend: [],
+      }),
+      now,
+    });
+    expect(everyBudget(state(315), 'a', '2027-02-05').slice(5, 10)).toStrictEqual([
+      true,
+      false,
+      true,
+      false,
+      false,
+    ]);
+    expect(largestBudget(state(315), 'a', 'c', '2027-02-05')).toBe(7);
+    // and on others, close together where the rounding decides
+    for (let limit = 20; limit <= 330; limit += 5) isLargest(state(limit), '2027-02-05');
+    for (let limit = 310; limit <= 320; limit += 1) isLargest(state(limit), '2027-02-05');
+  });
+
   it('is 0 for what is not there', () => {
     expect(largestBudget(e3(40_000), 'a', 'x')).toBe(0);
     expect(largestBudget(e3(40_000), 'x', 'c')).toBe(0);
