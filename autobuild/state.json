@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:13:16Z",
   "runner": "016VpDmmotXuZ8AKyBJKFhkb",
   "lean": true,
-  "current": {
-    "id": "T20BS02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f187e18fe50ca8341429adfe75f816fc8e97e4e1",
-    "issued": false,
-    "issued_at": "2026-12-23T04:58:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T20BS01": {
       "status": "done",
@@ -24,8 +15,15 @@
       "review": "applied"
     },
     "T20BS02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/permissions/test packages/config/test/access-rules.test.ts packages/api-contract/test/access-rules.test.ts"
+      ],
+      "done_at": "2026-12-23T05:48:47Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T20BS03a": {
       "status": "todo",
