@@ -519,7 +519,7 @@ export class ButtonStartError extends Error {
   }
 }
 
-type ButtonBody = WorkflowBody & {
+export type ButtonBody = WorkflowBody & {
   trigger: Extract<WorkflowBody['trigger'], { kind: 'button' }>;
 };
 
@@ -530,8 +530,9 @@ type ButtonBody = WorkflowBody & {
  * read-only whatever `x-config-preview` says, configuration.md §8.3) and the person holds one of
  * the trigger's roles (else `forbidden`). The roles are the person's own in the published
  * configuration, never a preview's; they are read when a workflow first asks for them, once.
+ * `features: false` leaves the features out (`namedButtons`: what may be named, not started).
  */
-function buttonConditions(t: TenantContext) {
+function buttonConditions(t: TenantContext, { features = true } = {}) {
   const on = new Set(t.features);
   const noChange = readOnlyPreview(t);
   let held: Promise<Set<string>> | undefined;
@@ -545,7 +546,9 @@ function buttonConditions(t: TenantContext) {
     if (found?.kind !== 'workflow') return { refusal: 'not_found' };
     const body = found.body;
     if (!isStartable(body, 'button')) return { refusal: 'not_found' };
-    if (!workflowFeatureUnits(body).every((key) => on.has(key))) return { refusal: 'not_found' };
+    if (features && !workflowFeatureUnits(body).every((key) => on.has(key))) {
+      return { refusal: 'not_found' };
+    }
     if (noChange) return { refusal: 'forbidden' };
     const { roles } = body.trigger;
     if (roles !== undefined && roles.length > 0) {
@@ -730,6 +733,29 @@ export async function startableButtons(
     .filter((button) => typeId === undefined || button.typeId === typeId)
     .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
     .slice(0, BUTTONS_MAX);
+}
+
+/**
+ * Of the workflows `ids`, those whose name this person may be told, by id with the published body:
+ * the enabled button workflows whose roles the person holds, as `startableButtons` lists them. One
+ * that is gone, off, no button workflow or another role's is not in it, so nothing of it is told.
+ * The tenant's features do not count here: a start that was proposed or made keeps its name when
+ * the tenant loses a feature, which is no secret of another role.
+ */
+export async function namedButtons(
+  t: TenantContext,
+  ids: ReadonlySet<string>,
+): Promise<Map<string, ButtonBody>> {
+  const found = new Map<string, ButtonBody>();
+  if (ids.size === 0) return found;
+  const published = await publishedConfig(t.tenant.id);
+  const check = buttonConditions(t, { features: false });
+  for (const o of published?.effective.objects ?? []) {
+    if (!ids.has(o.id)) continue;
+    const checked = await check(o);
+    if ('body' in checked) found.set(o.id, checked.body);
+  }
+  return found;
 }
 
 export const workflows = {

@@ -2366,6 +2366,36 @@ describe('the start of a workflow', () => {
     expect(bare).not.toHaveProperty('workflowName');
   });
 
+  it('names no workflow of another role, nor one that is switched off', async () => {
+    const sales = await flowContext(ws.members.sales);
+    const p = await proposed(sales, startOf(W.open));
+    const reference = [[{ kind: 'proposal' as const, proposalId: p.id }]];
+    const shownTo = async (c: TenantContext) => (await showParts(c, reference))[0]?.[0];
+    expect(await shownTo(sales)).toMatchObject({ workflowId: W.open, workflowName: 'Remind' });
+    // As if it were another role's, or switched off, since it was proposed: `list_workflows` does
+    // not name it to this person, so the part does not either.
+    for (const [workflowId, name] of [
+      [W.deal, 'Win the deal'],
+      [W.off, 'Switched off'],
+    ] as const) {
+      await setProposal(p.id, `workflow_id = '${workflowId}', workflow_record_id = '${dealId}'`);
+      const shown = await shownTo(sales);
+      expect(shown).toMatchObject({ action: 'workflow', workflowId, state: 'proposed' });
+      expect(shown).not.toHaveProperty('workflowName');
+      expect(shown).not.toHaveProperty('typeId');
+      expect(shown).not.toHaveProperty('recordId');
+      expect(JSON.stringify(shown)).not.toContain(name);
+    }
+    // The person who may start it is still told its name, and the record it is for.
+    const mine = await proposed(me, startOf(W.deal, dealId));
+    const [[own] = []] = await showParts(me, [[{ kind: 'proposal', proposalId: mine.id }]]);
+    expect(own).toMatchObject({ workflowName: 'Win the deal', typeId: DEAL, recordId: dealId });
+    // A feature the tenant lost is no secret of another role: the name stays.
+    const without = await flowContext(ws.members.admin, { features: ACTIONS });
+    const [[still] = []] = await showParts(without, [[{ kind: 'proposal', proposalId: mine.id }]]);
+    expect(still).toMatchObject({ workflowName: 'Win the deal' });
+  });
+
   it('refuses when the runs of the month are used up, before and after the proposal', async () => {
     await confirmProposal(me, (await proposed(me, startOf(W.bare))).id);
     const before = await written();

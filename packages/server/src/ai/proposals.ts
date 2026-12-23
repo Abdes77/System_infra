@@ -5,8 +5,8 @@
 // read, so it has the state of now and only values of fields the person may write now. A confirmed
 // create or update is a copy of the record it wrote, and that record is not in the answer's
 // grounds: its values and record id are shown only while the person's own store returns the record.
-// The part of a workflow start names the workflow as it is published now, and its record only while
-// the person may read the trigger's type.
+// The part of a workflow start names the workflow as it is published now, only while it is a button
+// workflow of the person's roles, and its record only while the person may read the trigger's type.
 //
 // Confirm and dismiss (`confirmProposal`, `dismissProposal` of `./actions.ts`, T13BS03A) decide a
 // proposal in short writes here, each one `commitChange`. `beginProposal` sets `decided_at` before
@@ -29,7 +29,7 @@ import { readable } from '../feed/filter.ts';
 import type { QuotaRefusal } from '../limits/quota.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { localeOf } from '../procedures/approvals.ts';
-import { publishedConfig } from '../workflows/principal.ts';
+import { namedButtons } from '../procedures/workflows.ts';
 import { textIn } from '../workflows/render.ts';
 import { triggerKeyOf } from '../workflows/runs.ts';
 import type { ProposalAction, ProposalDraft, ProposalResult } from './actions.ts';
@@ -558,7 +558,11 @@ async function readableRecords(
 /** What a part says of a workflow; `typeId` only when the person may read the trigger's type. */
 type ShownWorkflow = { name: string; typeId?: string };
 
-/** The workflows of `rows` as they are published now, by id; one that is gone is not in it. */
+/**
+ * The workflows of `rows` as they are published now, by id. Only an enabled button workflow whose
+ * roles the person holds is in it, as `list_workflows` would name it: not one that is gone or off,
+ * nor one that became another role's since it was proposed (T13BS07 review).
+ */
 async function shownWorkflows(
   ctx: TenantContext,
   rows: Iterable<ProposalRow>,
@@ -566,17 +570,11 @@ async function shownWorkflows(
   const shown = new Map<string, ShownWorkflow>();
   const ids = new Set([...rows].map((row) => row.workflowId).filter((id) => id !== null));
   if (ids.size === 0) return shown;
-  const published = await publishedConfig(ctx.tenant.id);
   const lang = await localeOf(ctx);
-  for (const o of published?.effective.objects ?? []) {
-    if (o.kind !== 'workflow' || !ids.has(o.id)) continue;
-    const { name, trigger } = o.body;
-    const type =
-      trigger.kind === 'button'
-        ? ctx.config.recordTypes.find((t) => t.id === trigger.typeId)
-        : undefined;
+  for (const [id, { name, trigger }] of await namedButtons(ctx, ids)) {
+    const type = ctx.config.recordTypes.find((t) => t.id === trigger.typeId);
     const typeId = type && (await readable(readerOf(ctx), type.id)) ? type.id : undefined;
-    shown.set(o.id, { name: textIn(name, lang), ...(typeId === undefined ? {} : { typeId }) });
+    shown.set(id, { name: textIn(name, lang), ...(typeId === undefined ? {} : { typeId }) });
   }
   return shown;
 }
