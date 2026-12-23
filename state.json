@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T19:25:44.219Z",
+   "beat": "2026-12-23T19:29:00.543Z",
    "slots": 13,
    "read": 95
   },
@@ -810,6 +810,14 @@
    "chain": "d",
    "deploy": "nothing but code (no migration, variable, seed or feature key)",
    "at": "2026-12-23T19:24:25.308Z"
+  },
+  {
+   "pr": 171,
+   "track": "T14N",
+   "branch": "claude/final-build-t14n",
+   "chain": "c",
+   "deploy": "nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built",
+   "at": "2026-12-23T19:29:00.543Z"
   }
  ],
  "laneHeadSince": "2026-12-23T19:03:44.412Z",

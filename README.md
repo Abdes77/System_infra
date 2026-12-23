@@ -116,6 +116,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 12. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
 13. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
 14. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
+15. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
 
 ## Who builds what
 
@@ -217,7 +218,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-23T19:10Z, orders read 93 of 95; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 95; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T19:25Z, orders read 95 of 95; 13 places
+- c: last heard from 2026-12-23T19:29Z, orders read 95 of 95; 13 places
 - d: last heard from 2026-12-23T19:25Z, orders read 95 of 95; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 95; marked away until 2026-12-24T21:00Z; 20 places
 
