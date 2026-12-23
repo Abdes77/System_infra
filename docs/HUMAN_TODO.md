@@ -709,6 +709,9 @@ Each needs an account from item 2. The commands run from a computer with the rep
      `META_APP_SECRET` (App settings, Basic) and `META_WEBHOOK_VERIFY_TOKEN` (a long random text you
      choose), and in the app's webhook settings enter `https://<app host>/api/inbox/hooks/meta` with
      that token (`docs/HOWTO.md`, "Connect a Meta channel"). Without them every Meta delivery is refused.
+     Which does what: without the secret every delivery is refused; without the verify token Meta's
+     check of the webhook address is refused; the app's id refuses nothing, it tells the platform's
+     own Messenger sends from a person's reply in Meta's app.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template

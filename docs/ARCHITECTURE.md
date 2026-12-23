@@ -5693,6 +5693,8 @@ TINB2 adds the kinds `whatsapp`, `messenger`, `instagram` and `widget` to the un
 
 Each part is mapped to its own tenant: each WhatsApp change by its `phone_number_id`, account changes by the entry's business account (route kind `whatsapp_account`), Page and Instagram entries by their id. The route is found with `inbox_route_find`; the channel row must be of that kind and account and `active` or `error` (`paused`, `disabled` and `unverified` take nothing), and the tenant active with `inbox.core` and the kind's key. An unknown or refused part is dropped. Messages are staged with `stageInbound`, then `applyStatuses` and `applySignals` (`inbox/signals.ts`) run in that tenant only: delivery and read watermarks, a person's reply from Meta's own app, a revoked connection (`error`, `connection_revoked`) and Meta's policy block and unblock (`meta_policy_blocked`). A part that fails, or a status that arrives before the send stored its id, makes the answer `503` with `retry-after`, and Meta delivers the body again.
 
+The status rule above is for a channel's own parts. An account change needs only a WhatsApp channel behind its `whatsapp_account` route, whatever that channel's status; a revoked access it reports then moves only the `active` and `error` channels of that business account.
+
 The outbox event `inbox.thread.human_replied { conversationId, at }` (ids and time only, never text) is written for a person's reply in Meta's own app. It is the contract for other work that needs to know a person answered (TINB3); a subscriber must accept the same event twice.
 
 ### Connectors and the send job
@@ -5720,6 +5722,8 @@ A `widget` channel has a public key (`wpk_` and 24 characters, its route of kind
 | `GET /api/inbox/widget/messages?after=` | the session's own conversation: stored visitor messages and sent replies, at most 100 per call |
 
 The token is a domain-separated HMAC of the session, channel, tenant and expiry (24 hours, `inbox/widget/token.ts`). Every call re-reads the session row (not revoked, not expired, same origin), checks the channel's allowed origins and that the route of the key still names that tenant and channel. Limits: 10 new sessions an hour per client address and widget key (a request with no client address is not counted), 30 messages a minute per session. Bodies are capped at 2 MB. Preflights are answered for any origin without credentials; a real answer carries CORS headers only after the origin was found allowed. The two `POST` paths, exactly, are exempt from the app's own-host origin guard (F-08, `ORIGIN_CHECKED_ROUTES` of `app.ts`), because the service checks the origin itself and no cookie is read or set. The widget has no window, no realtime push (the page polls) and no file or image replies from members. There is no embed script yet.
+
+An upload start counts as one of the 30 messages. In front of these database counters the open-route limiter (`middleware/route-limiter.ts`) allows 20 session calls a minute per address.
 
 ### Proof of ownership and the refusal floor
 

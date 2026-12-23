@@ -1426,6 +1426,8 @@ A channel goes to `error` with `lastErrorCode` `connection_revoked`, and the wor
 
 The administrator: makes a new token in Meta, saves it on the connection (`connections.update`, the secret `accessToken` or `pageAccessToken`), runs `inbox.channels.test` (it proves the account again), then `inbox.channels.update` with `status: 'active'`, and retries failed messages (`inbox.messages.retry`; a WhatsApp reply older than 24 hours needs a template). `lastErrorCode` may still show the old code after the reactivation. Webhooks of a channel in `error` are still stored.
 
+When the app was removed from the account, a new token alone brings no webhooks back: subscribe the account to the app again too (`docs/HOWTO.md`, "Connect a Meta channel", step 3).
+
 If the account now belongs to another workspace of the platform, remove the old channel (`inbox.channels.remove`): until then its route stays, its messages keep arriving there and the new owner is refused `inbox_route_taken` (finding F-TINB2-4).
 
 ## Inbox: Meta retries and the 503 answer (track TINB2)
@@ -1443,8 +1445,11 @@ If the account now belongs to another workspace of the platform, remove the old 
 - `suppressed`: the address is on the workspace's suppression list. Check `emailSuppressions.check`, lift it with `emailSuppressions.remove`, then verify again.
 - `send_failed`: the platform could not send; check `EMAIL_FROM` and the email provider, then verify again.
 - `inbox_route_taken`: another workspace holds the address; it must remove its channel first.
+  The answer's `state` is then `taken`.
 - `rate_limited`: at most 5 messages a day per channel, 5 per address and 20 per workspace.
 - `pending`: the message has not been found yet. It must reach the folder the channel reads (check spam rules and the IMAP settings). A token is good for 24 hours.
+
+`send_failed` and `rate_limited` come as the code of a refused call (`VALIDATION`), not as a `state`.
 
 Replies queued meanwhile are held and fail after 24 hours with `channel_unverified`.
 
