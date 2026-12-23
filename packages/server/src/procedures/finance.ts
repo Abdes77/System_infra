@@ -1,8 +1,9 @@
-// `finance` (docs/design/part-15.md R1 and 4.5): the tax codes, tax settings and tax registrations
-// of a legal entity, and VAT number checks. The request path has already checked the feature
-// `finance.tax` (else NOT_FOUND) and, for the admin procedures, the grant `customize` (else
-// FORBIDDEN). The handlers only map: the rules live in `../finance/`, and what those refuse becomes
-// the contract's code (`NOT_FOUND`, `CONFLICT` with `reason`, `VALIDATION` with issues).
+// `finance` (docs/design/part-15.md R1, R5 and 4.5): the tax codes, tax settings, tax registrations
+// and tax provider account of a legal entity, and VAT number checks. The request path has already
+// checked the feature (`finance.tax_provider` for the account, else `finance.tax`; without it
+// NOT_FOUND) and, for the admin procedures, the grant `customize` (else FORBIDDEN). The handlers
+// only map: the rules live in `../finance/`, and what those refuse becomes the contract's code
+// (`NOT_FOUND`, `CONFLICT` with `reason`, `VALIDATION` with issues).
 import type { schemas } from '@erp/api-contract';
 import { ValidationError } from '@erp/db';
 import { FinanceConflict, FinanceNotFound } from '../finance/errors.ts';
@@ -15,6 +16,11 @@ import {
   updateRegistration,
 } from '../finance/registrations.ts';
 import { setSettings, settingsOf, type TaxSettings, taxCodeList } from '../finance/tax.ts';
+import {
+  getProviderAccount,
+  type ProviderAccountSetting,
+  setProviderAccount,
+} from '../finance/tax-provider-accounts.ts';
 import { checkVatNumber, type VatCheck, vatHistory } from '../finance/vat.ts';
 import { MoneyEntityNotFound } from '../money/entities.ts';
 import { impl } from './base.ts';
@@ -25,6 +31,7 @@ type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 /** Typed, so `tsc` proves that the answers of `../finance/` fit the contract's schemas. */
 const settingsJson = (settings: TaxSettings): schemas.TaxSettingsJson => settings;
 const registrationJson = (row: TaxRegistration): schemas.TaxRegistrationJson => row;
+const accountJson = (account: ProviderAccountSetting): schemas.TaxProviderAccountJson => account;
 const checkJson = (check: VatCheck): schemas.VatCheckJson => check;
 
 /** Runs a handler and raises the contract error for what the finance functions refused. */
@@ -91,6 +98,18 @@ export const finance = {
         }),
       ),
     },
+  },
+  taxProvider: {
+    get: impl.finance.taxProvider.get.handler(({ input, context, errors }) =>
+      mapped(errors, async () =>
+        accountJson(await getProviderAccount(callContext(context), input)),
+      ),
+    ),
+    set: impl.finance.taxProvider.set.handler(({ input, context, errors }) =>
+      mapped(errors, async () =>
+        accountJson(await setProviderAccount(callContext(context), input)),
+      ),
+    ),
   },
   vat: {
     check: impl.finance.vat.check.handler(({ input, context, errors }) =>

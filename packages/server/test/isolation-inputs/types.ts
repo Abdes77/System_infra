@@ -199,6 +199,11 @@ export interface TenantIds {
    */
   taxRegistrationId: string;
   /**
+   * A second legal entity, in the United States (`entityId` becomes Swedish, and a country is locked
+   * once its pack is applied), its name holding the sentinel; no pack applied, no provider account.
+   */
+  usEntityId: string;
+  /**
    * The day of the tenant's manual USD to SEK `spot` rate (`tenant.exchange_rates`), the key the
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */

@@ -315,6 +315,11 @@ export const FEATURES = [
     key: 'finance.tax',
     description: 'Tax setup from the country pack and VAT number checks; off unless granted',
   },
+  {
+    // The feature of the procedures `finance.taxProvider.*`; a key has no capitals (`FEATURE_PATTERN`).
+    key: 'finance.tax_provider',
+    description: 'Sales tax of US legal entities from the tax provider; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

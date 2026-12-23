@@ -183,7 +183,8 @@ describe('the contract', () => {
   const inputs: Record<string, unknown> = {};
   eachProcedure(contract, (path, p) => {
     const name = path.join('.');
-    if (path[0] !== 'finance') return;
+    // `finance.taxProvider.*` has a feature and a test file of its own (tax-provider.test.ts).
+    if (path[0] !== 'finance' || path[1] === 'taxProvider') return;
     const def = (p as { '~orpc': { meta: ProcedureMeta; inputSchema?: unknown } })['~orpc'];
     found[name] = def.meta;
     inputs[name] = def.inputSchema;

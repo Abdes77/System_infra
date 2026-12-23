@@ -1,14 +1,19 @@
 // `finance`: the tax setup of a legal entity from its country pack and VAT number checks
-// (docs/design/part-15.md R1 and 4.5), all under the feature `finance.tax` (else NOT_FOUND). Every
+// (docs/design/part-15.md R1 and 4.5), under the feature `finance.tax` (else NOT_FOUND). Every
 // member reads the codes and the settings and checks a VAT number, as whoever makes an invoice
 // does; changing the settings, the registrations and the stored checks need the grant `customize`
-// (else FORBIDDEN). An unknown, malformed or other tenant's id is `NOT_FOUND`; an entity without
-// an applied pack is `VALIDATION`.
+// (else FORBIDDEN). `taxProvider` (R5, Q15.136), the account a US company's sales tax is calculated
+// with, has a feature of its own, `finance.tax_provider`, and needs `customize` to read too. An
+// unknown, malformed or other tenant's id is `NOT_FOUND`; an entity without an applied pack is
+// `VALIDATION`.
 
 import { procedure } from '../meta.ts';
 import {
   taxCodesListInputSchema,
   taxCodesListSchema,
+  taxProviderAccountGetInputSchema,
+  taxProviderAccountSchema,
+  taxProviderAccountSetInputSchema,
   taxRegistrationCreateInputSchema,
   taxRegistrationRemovedSchema,
   taxRegistrationRemoveInputSchema,
@@ -27,6 +32,7 @@ import {
 
 const member = { feature: 'finance.tax', scope: 'tenant' } as const;
 const admin = { ...member, grant: 'customize' } as const;
+const provider = { ...admin, feature: 'finance.tax_provider' } as const;
 
 export const finance = {
   tax: {
@@ -61,6 +67,16 @@ export const finance = {
         .input(taxRegistrationRemoveInputSchema)
         .output(taxRegistrationRemovedSchema),
     },
+  },
+  taxProvider: {
+    /** `VALIDATION` (`not_provider_pack`) for an entity whose pack rates its own codes. */
+    get: procedure({ ...provider, effect: 'read' })
+      .input(taxProviderAccountGetInputSchema)
+      .output(taxProviderAccountSchema),
+    /** `CONFLICT` (reason `stale_version`) when `expectedVersion` is not the account's version. */
+    set: procedure({ ...provider, effect: 'change' })
+      .input(taxProviderAccountSetInputSchema)
+      .output(taxProviderAccountSchema),
   },
   vat: {
     /** A change: it may ask VIES, which counts against the day's cap, and stores the answer. */

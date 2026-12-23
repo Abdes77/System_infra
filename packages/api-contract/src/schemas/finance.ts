@@ -1,9 +1,9 @@
-// The Zod forms of `finance.*` (docs/design/part-15.md R1 and 4.5): the tax codes of the country
-// pack, the tax settings and tax registrations of a legal entity, and VAT number checks. Codes,
-// countries, schemes, statuses and days are bounded strings here: this package may not import the
-// tax package nor `@erp/country-packs`, so their lists and rules stay in the server
-// (`packages/server/src/finance/`), which refuses with `VALIDATION`. No input has a member for a
-// rate: rates are the pack's alone (Q15.38).
+// The Zod forms of `finance.*` (docs/design/part-15.md R1, R5 and 4.5): the tax codes of the
+// country pack, the tax settings, tax registrations and tax provider account of a legal entity, and
+// VAT number checks. Codes, countries, schemes, statuses and days are bounded strings here: this
+// package may not import the tax package nor `@erp/country-packs`, so their lists and rules stay in
+// the server (`packages/server/src/finance/`), which refuses with `VALIDATION`. No input has a
+// member for a rate: rates are the pack's alone (Q15.38).
 import { z } from 'zod';
 
 /** An id a caller sends; the server answers a malformed one `NOT_FOUND`. */
@@ -125,6 +125,24 @@ export const taxRegistrationUpdateInputSchema = z.strictObject({
 export const taxRegistrationRemoveInputSchema = z.strictObject({ id: idInput });
 export const taxRegistrationRemovedSchema = z.object({ removed: z.literal(true) });
 
+// ---------- the tax provider's account ----------
+
+export const taxProviderAccountGetInputSchema = z.strictObject({ legalEntityId: idInput });
+export const taxProviderAccountSetInputSchema = z.strictObject({
+  legalEntityId: idInput,
+  /** The public id of the company's Stripe account; no secret. */
+  accountRef: z.string().regex(/^acct_[A-Za-z0-9]{8,64}$/),
+  expectedVersion: version,
+});
+export const taxProviderAccountSchema = z.object({
+  legalEntityId: z.string(),
+  provider: word,
+  /** Null while none is stored. */
+  accountRef: z.string().nullable(),
+  /** 0 while none is stored. */
+  version,
+});
+
 // ---------- VAT number checks ----------
 
 export const vatCheckInputSchema = z.strictObject({
@@ -153,4 +171,5 @@ export const vatHistorySchema = z.object({ checks: z.array(vatCheckSchema) });
 export type TaxCodesList = z.infer<typeof taxCodesListSchema>;
 export type TaxSettingsJson = z.infer<typeof taxSettingsSchema>;
 export type TaxRegistrationJson = z.infer<typeof taxRegistrationSchema>;
+export type TaxProviderAccountJson = z.infer<typeof taxProviderAccountSchema>;
 export type VatCheckJson = z.infer<typeof vatCheckSchema>;

@@ -146,7 +146,7 @@ describe('the classification of the contract', () => {
       signin.devices money.context money.entities.list money.currencies.list
       money.rates.list money.rates.table money.packs.list money.packs.status
       money.packs.defaults finance.tax.codes.list finance.tax.settings.get
-      finance.tax.registrations.list finance.vat.history`.split(/\s+/);
+      finance.tax.registrations.list finance.vat.history finance.taxProvider.get`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [

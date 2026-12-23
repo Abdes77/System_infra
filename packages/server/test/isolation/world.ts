@@ -60,6 +60,7 @@ import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
+import { createEntity } from '../../src/money/entities.ts';
 import { setRate } from '../../src/money/manual-rates.ts';
 import { commitNotify } from '../../src/notifications/notify.ts';
 import { subscribePush } from '../../src/notifications/push-subscriptions.ts';
@@ -954,6 +955,12 @@ async function buildTenant(
     [seeded.tenantId, taxRegistrationId, entity.id, sentinel],
   );
 
+  // A second entity, in the United States: its pack leaves the tax to a provider (part 15, R5).
+  const usEntity = await createEntity(
+    { db, actor, tenant: { id: seeded.tenantId, name: sentinel }, limits: {} },
+    { code: 'K1US', name: `${sentinel} us entity`, baseCurrency: 'USD', country: 'US' },
+  );
+
   // A notification of the owner about the tenant's own record, whose label carries the sentinel.
   const notified = await commitNotify(db, actor, {
     kind: 'system.test',
@@ -1245,6 +1252,7 @@ async function buildTenant(
     entityId: entity.id,
     entityVersion: entity.version,
     taxRegistrationId,
+    usEntityId: usEntity.id,
     manualRateDay: plan.manualRate.day,
     notificationId,
     pushEndpoint,
@@ -1319,6 +1327,7 @@ async function buildTenant(
       ids.groupId,
       ids.entityId,
       ids.taxRegistrationId,
+      ids.usEntityId,
       ids.notificationId,
       ids.pushEndpoint,
       ids.pushSubscriptionId,

@@ -5,7 +5,9 @@
 // version 1, which is what the one valid `settings.set` expects. The registration of the world
 // (`taxRegistrationId`) is a Swedish `vat` one: `create` makes another of Germany, and `remove`,
 // last of the registrations, makes one of its own and puts its id in place of A's. The VAT number
-// is one the fixture adapter calls valid; it never says that of a Swedish number.
+// is one the fixture adapter calls valid; it never says that of a Swedish number. The provider
+// account belongs to the US entity of the world (`usEntityId`), which has a pack only once applied;
+// the one valid `taxProvider.set` is its first, so it expects version 0.
 import type { PrepareCall, ProcedureInputs, TenantIds } from './types.ts';
 
 const VAT_NUMBER = 'DE123456788';
@@ -26,6 +28,10 @@ async function withPack(call: PrepareCall, t: TenantIds): Promise<void> {
     patch: { country: 'SE' },
   });
   await answered(call, 'money.packs.apply', { legalEntityId: t.entityId });
+}
+
+async function withUsPack(call: PrepareCall, t: TenantIds): Promise<void> {
+  await answered(call, 'money.packs.apply', { legalEntityId: t.usEntityId });
 }
 
 export const procedures: ProcedureInputs = {
@@ -82,6 +88,20 @@ export const procedures: ProcedureInputs = {
       });
       t.taxRegistrationId = (made as { id: string }).id;
     },
+  },
+  'finance.taxProvider.get': {
+    input: (t) => ({ legalEntityId: t.usEntityId }),
+    swap: { usEntityId: 'usEntityId' },
+    prepare: withUsPack,
+  },
+  'finance.taxProvider.set': {
+    input: (t) => ({
+      legalEntityId: t.usEntityId,
+      accountRef: 'acct_1K1isolation0001',
+      expectedVersion: 0,
+    }),
+    swap: { usEntityId: 'usEntityId' },
+    prepare: withUsPack,
   },
   'finance.vat.check': {
     input: (t) => ({ vatNumber: VAT_NUMBER, legalEntityId: t.entityId }),
