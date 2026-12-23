@@ -9,7 +9,7 @@
     "phase": "build",
     "attempt": 1,
     "base": "ac176797a9f433e12f3a3b55bd2d4ae6d6180a18",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T08:20:30Z"
   },
   "steps": {
@@ -135,7 +135,7 @@
     "TSCH2S09",
     "TSCH2S10"
   ],
-  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:24:00Z",
-  "taken_over_at": "2026-12-23T07:11:40Z"
+  "taken_over_at": "2026-12-23T08:20:38Z"
 }
