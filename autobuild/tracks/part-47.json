@@ -1,12 +1,14 @@
 {
- "about": "The tracks of part 47, each user's own app (docs/REQUIREMENTS.md section 21; the owner's plan of 22 December 2026, docs/plan/OWNER_PLAN_2026-12-22.md). Home: chain B. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-47.md) corrects them in the pull request of its design. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 47, each user's own app (docs/REQUIREMENTS.md section 21; design docs/design/part-47.md of 23 December 2026, reviewed in docs/design/part-47-review.md). Home: chain D (the owner's order 27; the first cut named chain B). Same fields as autobuild/tracks.json. The ids TUP1 to TUP3 of the first cut keep their meaning; TUP4 to TUP6 were cut out of them or were missing. TUP1 (steps S01 to S04), TUP2 (S01 to S03) and TUP3 (S01) may start before their needs are merged (claim --early). Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TUP1",
    "part": 47,
    "name": "Personal layer over the role's app: order and hiding of page content and of navigation, for that user only, never widening access",
-   "needs": [],
-   "steps_estimate": 10,
+   "needs": [
+    "TUP5"
+   ],
+   "steps_estimate": 9,
    "branch": "claude/final-build-tup1",
    "priority": 3
   },
@@ -15,9 +17,9 @@
    "part": 47,
    "name": "Personal fields on records, seen by their owner only, through the record store",
    "needs": [
-    "TUP1"
+    "TUP5"
    ],
-   "steps_estimate": 12,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tup2",
    "priority": 3
   },
@@ -26,10 +28,43 @@
    "part": 47,
    "name": "Personal pages",
    "needs": [
-    "TUP1"
+    "TUP5",
+    "TAS10"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tup3",
+   "priority": 3
+  },
+  {
+   "id": "TUP4",
+   "part": 47,
+   "name": "Showing an own page to colleagues and teams, with the reader's rights, and taking it back",
+   "needs": [
+    "TUP3"
    ],
    "steps_estimate": 6,
-   "branch": "claude/final-build-tup3",
+   "branch": "claude/final-build-tup4",
+   "priority": 3
+  },
+  {
+   "id": "TUP5",
+   "part": 47,
+   "name": "The ground of the personal layer: whose rows, the answer beside the app, switches for tenant and staff, the daily sweep",
+   "needs": [],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tup5",
+   "priority": 3
+  },
+  {
+   "id": "TUP6",
+   "part": 47,
+   "name": "Own fields in one's own lists and records",
+   "needs": [
+    "TUP1",
+    "TUP2"
+   ],
+   "steps_estimate": 4,
+   "branch": "claude/final-build-tup6",
    "priority": 3
   }
  ]

@@ -183,7 +183,7 @@ One loader, `loadPersonal(ctx)` in `packages/server/src/personal/load.ts`: with 
 | `personal.pages.list`, `.get`, `.update`, `.remove` | read, read, change, change | `get` → `{ title, screen, removed, version }` cut to the user's rights **now**; `update` with `expectedVersion` | TUP3 |
 | `personal.pages.share`, `.unshare`, `.shares` | `personal.share`, change, change, read | `{ id, title, to: { kind, id }[] }` | TUP4 |
 | `personal.shared.list`, `.get`, `.keep` | read, read, change | pages shown to me; `keep` makes a page of my own of what I may see | TUP4 |
-| `personal.switchGet`, `.switchSet` (admin API) | staff | the stop for all, with a reason | TUP5 |
+| `personalSwitch.get`, `.set` (admin API) | staff | the stop for all, with a reason | TUP5 |
 
 None is marked `publicApi`, so none exists for an API key. Each writes with `commitChange`: action `personal.changed` (`personal.reset` for the admin, `personal.shared` and `personal.unshared` with grantee and page id), object `{ kind: 'personal', id: <user id> }`, detail `{}`; event topic `personal.changed`, payload `{ userId }`, `feed: { subject: 'personal', userId }`. The user's other browsers get the subject and read `config` anew; nobody else's do. `permissionsVersion`, `configVersion` and `accessDigest` do not change.
 

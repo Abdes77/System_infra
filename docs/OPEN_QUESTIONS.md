@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Twenty-six owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C15 to C18, C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-6 (part 45), all added 22 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Thirty owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C15 to C18, C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-6 (part 45), all added 22 December 2026, and C47-1 to C47-4 (part 47), added 23 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -76,3 +76,12 @@ Nothing waits for these; the default is built.
 - **C45-4. Does the owner's company take a share of what its customers sell on their websites?** Default: no. The money goes straight to the customer's own Stripe account, and the customer is the seller.
 - **C45-5. Which search provider may the platform use to find what is public about a company?** (A paid service.) Default: none; the platform follows the links of the company's own website and the addresses the company gives.
 - **C45-6. What happens to the website of a company that does not pay?** Default: it stays online while access is restricted and goes offline when access is shut (30 days after the failed payment).
+
+### Part 47: each user's own app (design of 23 December 2026)
+
+Nothing waits for these; the default is built.
+
+- **C47-1. May a user show a field of their own to a colleague or a team?** Default: no. The owner said "only them will see them"; a field others should see is a field of the company's app, which the admin adds. Pages of one's own can be shown.
+- **C47-2. May the assistant read what a user wrote in their own fields?** Default: no. It can make a field and write what the user dictates; reading would send the notes to the AI provider.
+- **C47-3. Should a user be able to sort, filter or export by their own fields?** Default: no, they are shown only. It can be added later; it costs a separate, slower way to ask for a list.
+- **C47-4. Do own fields stay in the company's full export?** Default: yes (`docs/REQUIREMENTS.md` section 21), so a company can answer a person who asks what is stored about them. The person who runs the export can then read colleagues' own notes. The screen where a user makes a field says so.

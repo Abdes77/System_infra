@@ -1288,6 +1288,13 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
 
+## Part 47: each user's own app
+
+From `docs/design/part-47.md`, section 16. No account, key or paid service is needed.
+
+12.TUP2-1 (Claude prepares, **owner** reads, with the lawyer who reads the other privacy texts, before `personal.fields` is switched on for customers) **Name users' own fields in the privacy notice and the data-processing agreement**: a member can keep notes on the company's customers that colleagues and the company's admins do not see in the app; the company's full export and recorded staff access contain them; they are deleted 30 days after the member leaves. A company must know this to answer a person who asks what is stored about them.
+   - Confirm: both texts say it, in Swedish and English.
+
 ## Stored AI conversations (track T13D)
 
 From `docs/design/part-13.md`, section 8.
