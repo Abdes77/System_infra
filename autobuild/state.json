@@ -1,23 +1,21 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:40:20Z",
   "runner": "016VpDmmETNeYNEyQYLY3Z2r",
   "lean": true,
-  "current": {
-    "id": "T13BS01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "1c58a8543c575b701dac84908cb20d4ea4e0aa62",
-    "issued": false,
-    "issued_at": "2026-12-23T07:40:25Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T13BS01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "flaky_checks": [
+        "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k4 --gate"
+      ],
+      "done_at": "2026-12-23T08:43:46Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T13BS02A": {
       "status": "todo",
@@ -89,5 +87,6 @@
     "T13BS10"
   ],
   "watchdog": "trig_01FEQnPWp1zfFfwJsAAE4stM",
-  "runner_started_at": "2026-12-23T07:40:23Z"
+  "runner_started_at": "2026-12-23T07:40:23Z",
+  "reason": "group independent checks"
 }
