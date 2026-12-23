@@ -8,7 +8,8 @@
 // and tree (T08CS04) by `./workflow-check`, the one file that loads the formula parser. What of a
 // body needs `access.rules` (T12CS06) is in `./access-rules`. The kind `view` (part 9, T09BS01) is
 // checked by `viewObjectBodySchema`; `viewFieldRefs` lists the fields a view names. The delegation
-// rule on publish and rollback (T12DS06) is `roleDelegationIssues` in `./delegation-check`.
+// rule on publish and rollback (T12DS06) is `roleDelegationIssues` in `./delegation-check`. Who may
+// hold a role, a member or somebody of the customer portal (T20BS01), is in `./portal`.
 
 export { type AccessRuleUnits, accessRuleUnits } from './access-rules.ts';
 export * from './contract.ts';
@@ -51,6 +52,12 @@ export {
   rebasePatch,
 } from './merge.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
+export {
+  isMemberRole,
+  isPortalRole,
+  PORTAL_BLOCK_FEATURES,
+  type RoleAudience,
+} from './portal.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export { resolveConfig } from './resolve.ts';
 export { type RoleAppUnits, roleAppUnits } from './role-apps.ts';

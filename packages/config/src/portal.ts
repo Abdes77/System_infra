@@ -1,0 +1,21 @@
+// The audience of a role (configuration.md §2.8, §5.12; design part 20, 2.9, 2.10, 2.15): a portal
+// role is held only by people of a tenant's customer portal, every other role only by its members.
+// Every place that turns role ids into rights asks `rolesOf` with an audience; these are the two
+// questions it asks of a body. Pure and browser-safe.
+import type { FeatureKey } from './features.ts';
+
+/** Who may hold a role. */
+export type RoleAudience = 'members' | 'portal';
+
+/** Whether a role body is a portal role's. */
+export const isPortalRole = (body: { audience?: unknown }): boolean => body.audience === 'portal';
+
+/**
+ * Whether a member may hold a role: it names no audience, or `members`. Fail closed: a role with any
+ * other value is held by no member (and, unless it is `portal`, by nobody of the portal either).
+ */
+export const isMemberRole = (role: { audience?: unknown }): boolean =>
+  role.audience === undefined || role.audience === 'members';
+
+/** The features of the blocks a portal draws (design part 20, 2.15). */
+export const PORTAL_BLOCK_FEATURES: readonly FeatureKey[] = ['core'];

@@ -1,0 +1,18 @@
+[
+  {
+    "run": 1,
+    "step": "T20BS01",
+    "by": "agent",
+    "at": "2026-12-23T04:26:10.999Z",
+    "pid": 11825,
+    "seconds": 1287,
+    "exit": 0,
+    "testFiles": 1558,
+    "passed": 63856,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "38be2960871a10b6aa35202f587f9f049e98a9b20f1fdb183f9ca080165311c6",
+    "log": "41163ef6136485a80d66198db50b3ee756f89ff9990dbdbadbda469b5fa63aaf",
+    "json": "f54240ff66851b4eedcebea262d97d0d0ae49404e63e9d633433880b2588e9d4"
+  }
+]

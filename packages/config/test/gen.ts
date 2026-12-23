@@ -158,6 +158,8 @@ function text(rng: Rng): Obj {
   for (const lang of LANGS) if (rng.chance(0.3)) t[lang] = word(rng);
   return t;
 }
+/** The audiences a role may name (§2.8). */
+const AUDIENCES = ['members', 'portal'] as const;
 const roleList = (rng: Rng): string[] => Array.from({ length: 1 + rng.int(3) }, () => rng.id());
 const expr = (rng: Rng): Obj => ({
   v: 1,
@@ -574,6 +576,7 @@ export function genBody(kind: ObjectKind, rng: Rng): Obj {
         rules,
         ...(rng.chance(0.5) ? { homePageId: rng.id() } : {}),
         ...(rng.chance(0.5) ? { order: rng.int(50) } : {}),
+        ...(rng.chance(0.5) ? { audience: rng.pick(AUDIENCES) } : {}),
       };
     }
     case 'theme': {
@@ -728,8 +731,9 @@ function editField(rng: Rng, b: Obj, focus: Focus): void {
 function editRole(rng: Rng, b: Obj, focus: Focus): void {
   const rules = b.rules as Obj;
   const typeId = prefer(rng, Object.keys(rules), focus.rules);
-  const r = rng.int(9);
+  const r = rng.int(10);
   if (r === 0) editText(rng, b.name as Obj);
+  else if (r === 9) toggle(rng, b, 'audience', () => rng.pick(AUDIENCES));
   else if (r === 1) toggle(rng, b.grants as Obj, rng.pick(GRANT_KEYS), () => rng.chance(0.6));
   else if (r === 2) rules[rng.id()] = rule(rng);
   else if (r === 3 && typeId) delete rules[typeId];
@@ -1006,6 +1010,7 @@ function unitPath(kind: ObjectKind, rng: Rng, base: Obj): string {
         `/rules/${typeId}/fields/${rng.id()}`,
         '/homePageId',
         '/order',
+        '/audience',
       ]);
     }
     case 'theme':
@@ -1370,6 +1375,7 @@ export const TABLE_ROWS: Record<ObjectKind, string[]> = {
     '/rules/T/fields/F',
     '/homePageId',
     '/order',
+    '/audience',
   ],
   theme: ['/appName', '/shortName', '/colors/primary', '/colors/accent', '/logoFileId', '/icons'],
   // Part 8, 4.3: every top-level member is one unit, a step is one by its id; steps that stand

@@ -3,9 +3,79 @@
   "status": "running",
   "started_at": "2026-12-23T04:13:16Z",
   "runner": "016VpDmmotXuZ8AKyBJKFhkb",
-  "lean": false,
-  "current": null,
-  "steps": {},
+  "lean": true,
+  "current": {
+    "id": "T20BS01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "420136104985d4963540af3a6036a7f6307149c3",
+    "issued": false,
+    "issued_at": "2026-12-23T04:13:20Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "T20BS01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T20BS02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS05c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T20BS11": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "T20BS01",
     "T20BS02",

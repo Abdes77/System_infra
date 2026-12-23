@@ -123,6 +123,11 @@ function runKind(kind: ObjectKind): { merged: number; dropped: number } {
       ...planUpgrade({ layers: [from], doc: EMPTY }, target).issues.map(pair),
       ...stackIssues(current).map(pair),
     ]);
+    // Two units of a role are judged together (T20BS01): when one side turned the role into a portal
+    // role, which is refused as `audience_changed` already, a grant of the other side meets it.
+    if (allowed.has(`objects.${OBJECT} audience_changed`)) {
+      allowed.add(`objects.${OBJECT} portal_role_grant`);
+    }
     const extra = plan.issues.filter((x) => !allowed.has(pair(x)));
     check(extra.length === 0, `issues ${JSON.stringify(extra)} ${where}`, detail);
   }

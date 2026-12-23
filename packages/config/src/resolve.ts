@@ -47,6 +47,7 @@ import type {
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
+import { isPortalRole, type RoleAudience } from './portal.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
 
@@ -63,6 +64,18 @@ const byOrderThenId = (
 /** §5.9: the order in which held roles count for the home page: `order` (absent 0), key, id. */
 const byRoleOrder = (a: Of<'role'>, b: Of<'role'>): number =>
   (a.body.order ?? 0) - (b.body.order ?? 0) || byKeyThenId(a, b);
+
+/**
+ * Whether a page, a navigation item or a view shows to a person who holds the roles `held`: one of
+ * its `roles` is held. One without `roles` shows to every member (§5.6, §5.7, §5.11) and to nobody
+ * of the portal, where nothing shows unless it says so (§5.12). A block node without `roles` shows
+ * to whoever sees the page, in the portal too (`trimBlocks`).
+ */
+const showsTo = (
+  roles: readonly string[] | undefined,
+  held: ReadonlySet<string>,
+  audience: RoleAudience,
+): boolean => (roles === undefined ? audience === 'members' : roles.some((role) => held.has(role)));
 
 /**
  * §5.8: the policy's rule for one action as the browser sees it. A conditional rule is opaque when
@@ -234,10 +247,11 @@ function resolveNavigation(
   items: readonly Of<'nav_item'>[],
   pageIds: ReadonlySet<string>,
   held: ReadonlySet<string>,
+  audience: RoleAudience,
 ): ResolvedNavItem[] {
   const candidates = items.filter(
     (i) =>
-      (i.body.roles === undefined || i.body.roles.some((r) => held.has(r))) &&
+      showsTo(i.body.roles, held, audience) &&
       (i.body.pageId === undefined || pageIds.has(i.body.pageId)),
   );
   // Grow from the top level down: an item whose chain of parents is a cycle, or leads to a
@@ -309,18 +323,20 @@ const VIEWS_FEATURE = 'views.core';
  * every field `viewFieldRefs` lists for it (sort, columns, grouping, measures, the filter's
  * operands) is a system field or one of that type's `fields`: live, of that type and not hidden
  * from the user. A view that names a hidden field is not given at all, so its condition never
- * tells what such a field holds. A kept view is its body as stored, without `roles`.
+ * tells what such a field holds. A kept view is its body as stored, without `roles`. For the portal a
+ * view without `roles` is not given (§5.12): its name, type and filter values were written for members.
  */
 function resolveViews(
   views: readonly Of<'view'>[],
   recordTypes: readonly ResolvedRecordType[],
   held: ReadonlySet<string>,
+  audience: RoleAudience,
 ): ResolvedView[] {
   const shownOf = new Map(recordTypes.map((t) => [t.id, new Set(t.fields.map((f) => f.id))]));
   const kept: ResolvedView[] = [];
   for (const view of [...views].sort(byKeyThenId)) {
     const { name, typeId, filter, sort, columns, groupBy, thenBy, measures, roles } = view.body;
-    if (roles !== undefined && !roles.some((r) => held.has(r))) continue;
+    if (!showsTo(roles, held, audience)) continue;
     const shown = shownOf.get(typeId);
     if (shown === undefined) continue;
     const named = viewFieldRefs(view.body);
@@ -447,13 +463,18 @@ function withDraftFields(
   });
 }
 
-/** configuration.md §5: what one user sees. */
+/**
+ * configuration.md §5: what one user sees. `options.audience` says who the user is: a member (the
+ * default), who holds no portal role, or a person of the customer portal (§5.12), who holds only
+ * the portal roles among `roles` and is shown only what names one of them.
+ */
 export function resolveConfig(
   input: ConfigInput,
   roles: readonly string[],
   user: PolicyUser,
+  options?: { audience?: RoleAudience },
 ): ResolvedConfig {
-  return resolve(input, roles, user).config;
+  return resolve(input, roles, user, options?.audience ?? 'members').config;
 }
 
 /** What `resolvePreview` gives. */
@@ -481,13 +502,14 @@ export function resolvePreview(
   user: PolicyUser,
   live: LiveSide,
 ): ResolvedPreview {
-  return resolve(input, roles, user, live);
+  return resolve(input, roles, user, 'members', live);
 }
 
 function resolve(
   input: ConfigInput,
   roles: readonly string[],
   user: PolicyUser,
+  audience: RoleAudience,
   live?: LiveSide,
 ): ResolvedPreview {
   // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
@@ -503,8 +525,8 @@ function resolve(
     return schemaView;
   };
 
-  // §5.5
-  const heldRoles = user.id === null ? [] : rolesOf(effective, roles, schemaOf);
+  // §5.5, §5.12: only roles of the audience are held
+  const heldRoles = user.id === null ? [] : rolesOf(effective, roles, schemaOf, audience);
   const heldRoleIds = heldRoles.map((r) => r.id);
   const held = new Set(heldRoleIds);
   // The data side: this stack and the held roles or, for a preview, the published ones (§8.3).
@@ -512,7 +534,8 @@ function resolve(
   // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
   // user's attributes; a rule that uses them is opaque (§5.8).
   let policy = buildAccessPolicy(data.held, { id: user.id });
-  let grants = grantsOf(data.held);
+  // §5.12: nobody of the portal has a grant, whatever a role says.
+  let grants = grantsOf(audience === 'portal' ? [] : data.held);
   if (data.viewed !== undefined) {
     policy = intersectPolicies(policy, buildAccessPolicy(data.viewed, { id: user.id }));
     const theirs = grantsOf(data.viewed);
@@ -525,7 +548,7 @@ function resolve(
   const pages: { page: Of<'page'>; root: BlockNode }[] = [];
   for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
     if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
-    if (p.body.roles !== undefined && !p.body.roles.some((r) => held.has(r))) continue;
+    if (!showsTo(p.body.roles, held, audience)) continue;
     // §5.6: a page whose root is hidden by its `roles` is dropped like a page of another role
     const root = trimBlocks(p.body.root, held);
     if (root !== null) pages.push({ page: p, root });
@@ -540,7 +563,7 @@ function resolve(
     .find((id): id is string => id !== undefined && keptPageIds.has(id));
 
   // §5.7
-  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
+  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held, audience);
 
   // §5.8
   const recordTypes = resolveTypes(
@@ -559,14 +582,22 @@ function resolve(
     vars: p.body.vars,
     root,
   }));
+  // Every role for a member, a portal role marked; for the portal only the held ones (§5.12): the
+  // names of the tenant's other roles are not for its customers.
   const resolvedRoles: ResolvedRole[] = ofKind(data.effective.objects, 'role')
+    .filter((r) => audience === 'members' || held.has(r.id))
     .sort(byKeyThenId)
-    .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
+    .map((r) => ({
+      id: r.id,
+      key: r.key,
+      name: r.body.name,
+      ...(isPortalRole(r.body) ? { audience: 'portal' as const } : {}),
+    }));
 
   // §5.11
   const withTypes = (types: ResolvedRecordType[]): ResolvedConfig => {
     const views = features.has(VIEWS_FEATURE)
-      ? resolveViews(ofKind(objects, 'view'), types, held)
+      ? resolveViews(ofKind(objects, 'view'), types, held, audience)
       : [];
     return {
       recordTypes: types,
