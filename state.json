@@ -1384,6 +1384,14 @@
    "scope": "all",
    "kind": "order",
    "text": "just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now so he can schedule them (order 79; the schedule, by the coordinating conversation, 23 December 2026. 1. Pull request 159 stands second in the lane, before chain D's 122, although it is no repair: the screens cannot be claimed before its catalog is in main. Chain A lands 156 as soon as it is green; do not merge main into 122 before 159 has landed. 2. WHO BUILDS WHAT of part 59, so that nobody meets: chain A TUI01, TUI02, TUI04, TUI10; chain D TUI05, TUI08, TUI09, TUI19; chain C TUI06, TUI17, TUI18. Those eleven or fewer need nothing that is missing (TUI04 to TUI06, check needs at the claim). Later: chain C TUI11 to TUI15 with its money tracks, chain A TUI16 and TUI20, chain B TUI03, TUI07, TUI22 and TUI23 at its return, chain E TUI21 and TUI24; TUI25 last. 3. They take the NEXT free places of each chain, before anything of group 2 (order 75); nothing running is stopped for them. 4. Two screen tracks run at the same time only if they own different files: the shared shell, navigation and tokens are changed by TUI01 alone; whoever needs a change there writes it here. 5. Every screen keeps the rules of CLAUDE.md: catalog texts, start/end, design tokens, data only through the hooks of @erp/blocks, and pnpm test:a11y on it.)"
+  },
+  {
+   "n": 81,
+   "at": "2026-12-23T17:58:25.860Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "FOR CHAINS A, C AND D, about branches that started from 159's branch (designs of parts 48 to 58 and early screens): that branch once held two PDF files of the owner (docs/research/dealership/*.pdf, commits from 304a2944 on, removed in 62084ff2). The repository is public and they must not enter main's history. 159 is landed as ONE squashed commit. Do not land a branch that contains those commits: once 159 is in main, start a fresh branch from main, bring over only your own commits (cherry-pick or one squashed commit), push it and use that for the pull request. Never re-add the files or quote them at length."
   }
  ],
  "parts": {
