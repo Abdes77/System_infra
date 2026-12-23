@@ -4627,7 +4627,7 @@ patterns behave as before.
 skipped, 0 failed). `node tools/accept/run.mjs --check` exits 1 on four suites of other tracks, as it did at the start; this
 track adds no name. The start is commit 5e8f64f4d. The end readings are the T14NS04 rows of `docs/KPI_LOG.md`,
 `autobuild/kpi.json`, `docs/acceptance/suites.json` and the T14NS04 report. K3 and K6 are compared with the `T14N-start` rows
-and the room of `autobuild/steps/t14n-checks.mjs` (K3 20 ms and 100 ms, K6 40 ms and 1 kB).
+and the room of `autobuild/archive/T14N/steps/t14n-checks.mjs` (K3 20 ms and 100 ms, K6 40 ms and 1 kB).
 
 | KPI | Start | End (T14NS04) | Verdict |
 | --- | --- | --- | --- |
@@ -4641,7 +4641,7 @@ and the room of `autobuild/steps/t14n-checks.mjs` (K3 20 ms and 100 ms, K6 40 ms
 | KA browser suites | no reading at the start | `test:e2e` 190 passed, 0 failed, 0 skipped (2053.9 s); `test:a11y` 29 passed, 0 failed, 0 skipped (368.3 s) | all passed; no start reading to compare with |
 
 **Frozen clauses changed** (record line in `docs/DECISIONS.md`): `docs/contracts/records.md` §3.1, §3.2 and the §6.8 bullet
-"Automatic numbers" (review `autobuild/reports/T14NS01.review.md`). `tools/contract-frozen.json` is recorded again with it. No
+"Automatic numbers" (review `autobuild/archive/T14N/reports/T14NS01.review.md`). `tools/contract-frozen.json` is recorded again with it. No
 frozen test changed.
 
 **Reviews on Opus instead of Fable** (`autobuild/FABLE_OWED.md`): the critic of the plan and the independent review of T14NS02,
