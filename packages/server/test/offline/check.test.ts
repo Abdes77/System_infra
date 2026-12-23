@@ -10,7 +10,7 @@ import { BILLING_STAGES, type BillingStageName, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
@@ -28,6 +28,7 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import {
   asMigrator,
   grantOffline,
@@ -37,6 +38,8 @@ import {
   seedDevice,
   tenantRows,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 // Every record store the request path builds is the real one, with its `getMany` counted: the
 // type and the ids of each call. With `fail` set, `getMany` throws an error that names its ids.
