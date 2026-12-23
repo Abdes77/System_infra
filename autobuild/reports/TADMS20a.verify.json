@@ -1,0 +1,19 @@
+{
+ "step": "TADMS20a",
+ "at": "2026-12-23T18:49:35.157Z",
+ "exit": 0,
+ "seconds": 1581,
+ "files": 1557,
+ "tests": 59565,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "dd4e30b822caa76ecb8dd78b4ca617653dcd6e32b0eee05f01c565c4f225d6c2",
+ "code": {
+  "packages/server/src/advertising/managed/account-doubt.ts": "9462fd5fa19549115e0949c091da505e1f415e863e23188266679e233d524ba5",
+  "packages/server/src/advertising/managed/deposit-match.ts": "d96b5f95983f7adb0d2316b430071a7d8e49366c2daf4d3d0e4a2171c1bcbadc",
+  "packages/server/src/advertising/managed/look-times.ts": "9df828a1d00a599d2f35b233e3ac26665a79a7036133cc4555243e4ed2164cf9",
+  "packages/server/test/advertising/managed/account-doubt.test.ts": "631d495f704ca38d9b19eeae2ba6a2e0fd13e91d9f6a099300fd07ea8ea4ed4d",
+  "packages/server/test/advertising/managed/deposit-match.test.ts": "879afb7a7ef02cca25770a56c1037df36986af10fd3b8ccae41ddcaa397d382c",
+  "packages/server/test/advertising/managed/look-times.test.ts": "499867b96b88f66db6aac4c77600190b6175a9eac323f1add6fbf7184b7aaba7"
+ }
+}
