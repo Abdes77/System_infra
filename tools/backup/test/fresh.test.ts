@@ -63,4 +63,32 @@ describe('staleCopies', () => {
     await copy(monthlyKey('main', new Date(TAKEN)), TAKEN);
     expect(await staleCopies({ store, names: ['main'], now: after(1, 0) })).toEqual([]);
   });
+
+  it('takes the monthly copy when a second run of that day made it after the daily one', async () => {
+    const first = '2026-12-01T02:00:00.000Z';
+    const second = '2026-12-01T10:00:00.000Z';
+    await copy(daily(first), first);
+    await copy(monthlyKey('main', new Date(second)), second);
+    const at = (time: string) => () => new Date(time);
+    const names = ['main'];
+    expect(await staleCopies({ store, names, now: at('2026-12-02T05:00:00.000Z') })).toEqual([]);
+    expect(await staleCopies({ store, names, now: at('2026-12-02T12:01:00.000Z') })).toEqual([
+      { name: 'main', takenAt: second },
+    ]);
+  });
+
+  it('a sidecar without a readable time is not recent', async () => {
+    for (const [name, body] of [
+      ['none', '{}'],
+      ['nothing', 'null'],
+      ['odd', '{"takenAt":"yesterday"}'],
+    ] as const) {
+      const key = dailyKey(name, new Date(TAKEN));
+      await store.put(key, { body: 'dump' });
+      await store.put(sidecarKey(key), { body });
+      expect(await staleCopies({ store, names: [name], now: after(1, 0) })).toEqual([
+        { name, takenAt: null },
+      ]);
+    }
+  });
 });

@@ -67,6 +67,7 @@ describe('the sources of the copy tools', () => {
       `a=${URL_A},a=${URL_A}`,
       // A password with an unencoded comma and `=`.
       'main=postgres://u:Zq81-left,zq82right=zq83@h.example/a',
+      'main=postgres://u:Zq81-left,zq82right=zq83://@h.example/a',
     ];
     for (const list of lists) {
       expect(() => backupSecrets({ BACKUP_DATABASES: list })).not.toThrow();

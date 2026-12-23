@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:52:07Z",
   "runner": "016VpDmjoQDKJWxhD1cWgXez",
   "lean": true,
-  "current": {
-    "id": "TS6CS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "66cd22d6cce68eb129f9441246f7b920bb4eb51c",
-    "issued": false,
-    "issued_at": "2026-12-23T00:12:16Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6CS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TS6CS04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:42:20Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TS6CS05": {
       "status": "todo",
@@ -111,5 +106,6 @@
     "TS6CS15"
   ],
   "watchdog": "trig_01CFe8HFNUtnHDUBGNzLMcfW",
-  "runner_started_at": "2026-12-22T21:52:09Z"
+  "runner_started_at": "2026-12-22T21:52:09Z",
+  "reason": "TS6A is not in main"
 }

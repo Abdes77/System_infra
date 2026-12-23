@@ -72,10 +72,8 @@ export function parseDatabases(text) {
       );
     }
     if (!/^postgres(ql)?:\/\//.test(url)) {
-      // A "name" before something that is no address may be a piece of a password that holds an
-      // unencoded comma, so the entry is then given by its number.
-      const which = url.includes('://') ? `"${name}"` : i + 1;
-      throw new BackupError(`BACKUP_DATABASES entry ${which} has no postgres:// URL`);
+      // By number: the "name" may be a piece of a password that holds an unencoded comma.
+      throw new BackupError(`BACKUP_DATABASES entry ${i + 1} has no postgres:// URL`);
     }
     if (seen.has(name)) throw new BackupError(`BACKUP_DATABASES names "${name}" twice`);
     seen.add(name);
