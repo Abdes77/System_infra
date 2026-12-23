@@ -25,11 +25,8 @@ const folders = [
   'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
-<<<<<<< HEAD
-  'packages/intake',
-=======
   'packages/inbox-widget-client',
->>>>>>> origin/main
+  'packages/intake',
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
