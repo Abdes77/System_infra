@@ -1262,6 +1262,8 @@ Server code that books without a member at the keyboard (a job, the AI tools of 
 2. Make the ids first: a slot id from `scheduleSlots(...)` (or `slotIdOf`), and a `commandId` made once per booking action (a repeated call with it answers the first booking and books nothing).
 3. Call `bookSlot({ db, store, bindings, settings, actor, now, slotId, customer, title, commandId, source })` with `source: 'manual'` for a member or `'ai'` for the AI. To cancel: `cancelBooking({ db, store, bindings, actor, bookingId, commandId? })`; a booking cancelled before changes nothing.
 
+When the system books for someone, pass `caller: { kind, key }` (`HoldCaller` of `schedule/holds.ts`: `inbox_lead` with the lead's record id, or `website_visitor` with the hash of the visitor's token): it is kept on the hold, a caller has at most one live future booking, and `callerBookings({ db, store, bindings, caller, now })` lists it; with a user as `actor` it is a `TypeError`.
+
 Refusals (a `ValidationError` unless noted):
 
 | Code | Meaning |
@@ -1269,6 +1271,7 @@ Refusals (a `ValidationError` unless noted):
 | `schedule_slot_unavailable` (path `slotId`) | the id is not a slot that is free now under the rules and the busy spans |
 | `schedule_day_full` (path `slotId`) | the local day already holds `maxPerDay` bookings |
 | `invalid_format` (path `commandId`) | the `commandId` is not an id |
+| `schedule_caller_booked` (path `slotId`) | the `caller` already has a live booking that ends in the future; cancel it first |
 | `ScheduleSlotTakenError`, reason `schedule_slot_taken` | another booking took the time between the check and the hold; offer other slots |
 | `ScheduleBindingError`, `schedule_not_bound` or `schedule_binding_stale` | the tenant never bound the booking type, or it changed; `schedule.settings.bind` repairs it |
 | `ForbiddenError`, `NotFoundError` | the store's rights: no create or update right on bookings; a booking the store cannot read |

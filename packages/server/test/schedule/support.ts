@@ -135,10 +135,10 @@ export interface Member {
 }
 
 /**
- * A member's own store on the booking type: read and update allowed, create only with `create`
- * (default true), delete never. Not the system store.
+ * A member's own store on the booking type: update allowed, read only with `read` and create only
+ * with `create` (both default true), delete never. Not the system store.
  */
-export function memberOf(t: ScheduleTenant, { create = true } = {}): Member {
+export function memberOf(t: ScheduleTenant, { create = true, read = true } = {}): Member {
   const member = { userId: newId(), staffId: null, requestId: 'schedule-member' };
   const rule = (allow: boolean) => ({ allow });
   const store = createRecordStore({
@@ -147,7 +147,7 @@ export function memberOf(t: ScheduleTenant, { create = true } = {}): Member {
     policy: {
       types: {
         [BOOKING]: {
-          read: rule(true),
+          read: rule(read),
           create: rule(create),
           update: rule(true),
           delete: rule(false),
@@ -169,13 +169,16 @@ export interface HoldRowOfTest {
   source: string;
   command_id: string | null;
   created_by: string | null;
+  caller_kind: string | null;
+  caller_key: string | null;
 }
 
 /** The tenant's holds, by start, as the migrator reads them. */
 export function holdsOf(tenantId: string): Promise<HoldRowOfTest[]> {
   return asMigrator<HoldRowOfTest>(
     tenantId,
-    `select booking_id, starts_at, ends_at, state, source, command_id, created_by
+    `select booking_id, starts_at, ends_at, state, source, command_id, created_by,
+            caller_kind, caller_key
        from tenant.schedule_holds where tenant_id = $1::uuid order by starts_at, booking_id`,
     [tenantId],
   );

@@ -13,6 +13,7 @@ import { type Actor, commitChange, ForbiddenError, type TenantDb, ValidationErro
 import { newId } from '@erp/db/id';
 import {
   type ExprNode,
+  GET_MANY_IDS_MAX,
   NotFoundError,
   type RecordRow,
   type RecordStore,
@@ -20,7 +21,15 @@ import {
 } from '@erp/records';
 import { findSlot, type Interval, parseSlotId } from '@erp/scheduling';
 import type { ScheduleBindings } from './binding.ts';
-import { HOLD_COLUMNS, type HoldInput, type HoldRow, setHoldState, writeHold } from './holds.ts';
+import {
+  HOLD_COLUMNS,
+  type HoldCaller,
+  type HoldInput,
+  type HoldRefusal,
+  type HoldRow,
+  setHoldState,
+  writeHold,
+} from './holds.ts';
 import { ScheduleTypeNotBoundError } from './records.ts';
 import type { ScheduleSettings } from './settings.ts';
 import { BUSY_STATUSES, scheduleSearch } from './slots.ts';
@@ -59,11 +68,22 @@ export interface BookSlotInput {
   /** Made by the client per booking action; the same id again answers the first booking. */
   commandId: string;
   source: 'manual' | 'ai';
+  /**
+   * For whom the system books: at most one live future booking per caller. Only when the system
+   * books (`actor.userId` null); with a user it is a `TypeError`.
+   */
+  caller?: HoldCaller;
 }
 
 const unavailable = () =>
   new ValidationError([{ path: 'slotId', code: 'schedule_slot_unavailable' }]);
-const dayFull = () => new ValidationError([{ path: 'slotId', code: 'schedule_day_full' }]);
+/** The error of a hold that `writeHold` refused. */
+const refusalError = (code: HoldRefusal): Error =>
+  code === 'schedule_slot_taken'
+    ? new ScheduleSlotTakenError()
+    : new ValidationError([{ path: 'slotId', code }]);
+const isCallerBooked = (error: unknown): boolean =>
+  error instanceof ValidationError && error.issues[0]?.code === 'schedule_caller_booked';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** The store refused the record write: the hold is released and the refusal thrown unchanged. */
@@ -177,6 +197,7 @@ async function hold(
     source: input.source,
     commandId: input.commandId,
     createdBy: input.actor.userId,
+    caller: input.caller ?? null,
   };
   await commitChange(input.db, {
     actor: input.actor,
@@ -189,10 +210,9 @@ async function hold(
         rules: input.settings.rules,
         refuseOverlap: true,
         dayLimit: true,
+        callerLimit: { now: input.now },
       });
-      if ('refused' in result) {
-        throw result.refused === 'schedule_day_full' ? dayFull() : new ScheduleSlotTakenError();
-      }
+      if ('refused' in result) throw refusalError(result.refused);
       return row;
     },
     audit: () => ({
@@ -200,6 +220,8 @@ async function hold(
       startsAt: startsAt.toISOString(),
       endsAt: endsAt.toISOString(),
       source: input.source,
+      // The kind only: a key names a lead or a visitor.
+      ...(input.caller ? { callerKind: input.caller.kind } : {}),
     }),
     events: () => [{ topic: 'schedule.book', payload: { bookingId, typeId } }],
   });
@@ -231,15 +253,19 @@ async function replay(input: BookSlotInput, first: HoldRow): Promise<RecordRow> 
  * Books the slot `slotId` for the caller: the slot must still be offered, the hold is written
  * under the tenant's lock (`writeHold`, overlap and day limit checked), then the booking record
  * is created through `store` (status `confirmed`) with the booking id made first, then the hold
- * is confirmed. Answers the booking record. Refusals: `ValidationError` `schedule_slot_unavailable`
- * or `schedule_day_full` (path `slotId`), `ScheduleSlotTakenError` (`CONFLICT`
- * `schedule_slot_taken`), or the store's own refusal (the hold released).
+ * is confirmed. Answers the booking record. Refusals: `ValidationError` `schedule_slot_unavailable`,
+ * `schedule_day_full` or, with a `caller` that has a live future booking, `schedule_caller_booked`
+ * (path `slotId`), `ScheduleSlotTakenError` (`CONFLICT` `schedule_slot_taken`), or the store's own
+ * refusal (the hold released).
  */
 export async function bookSlot(input: BookSlotInput): Promise<RecordRow> {
   if (typeof input.commandId !== 'string' || !UUID.test(input.commandId)) {
     throw new ValidationError([{ path: 'commandId', code: 'invalid_format' }]);
   }
   const createdBy = input.actor.userId;
+  if (input.caller && createdBy !== null) {
+    throw new TypeError('bookSlot: only the system books for a caller');
+  }
   // The command first: a booked slot is no longer offered, and the repeat answers the first.
   const first = await holdOfCommand(input.db, createdBy, input.commandId);
   if (first) return replay(input, first);
@@ -254,8 +280,13 @@ export async function bookSlot(input: BookSlotInput): Promise<RecordRow> {
   try {
     held = await hold(input, bookingId, new Date(slot.start), new Date(slot.end));
   } catch (error) {
-    // The same command running at the same time: its hold was written first.
-    if (error instanceof ScheduleSlotTakenError || isUniqueViolation(error)) {
+    // The same command running at the same time: its hold was written first (with a caller, that
+    // hold is the caller's live booking).
+    if (
+      error instanceof ScheduleSlotTakenError ||
+      isCallerBooked(error) ||
+      isUniqueViolation(error)
+    ) {
       const again = await holdOfCommand(input.db, createdBy, input.commandId);
       if (again) return replay(input, again);
     }
@@ -331,4 +362,35 @@ export async function upcomingBookings(input: {
     limit,
   });
   return page.rows;
+}
+
+/**
+ * The bookings the system made for `caller` that are live and end after `now`, by start time. The
+ * holds give the ids (this tenant's, kind and key matched together); the records come from
+ * `store`, which re-checks the ids. A record it cannot read, or a cancelled one, is left out.
+ */
+export async function callerBookings(input: {
+  db: TenantDb;
+  store: RecordStore;
+  bindings: ScheduleBindings;
+  caller: HoldCaller;
+  now: Date;
+}): Promise<RecordRow[]> {
+  const { typeId, fields } = input.bindings.schedule_booking;
+  const holds = await input.db.read((tx) =>
+    tx.query<{ bookingId: string }>(
+      `select booking_id as "bookingId" from tenant.schedule_holds
+        where tenant_id = $1::uuid and state <> 'cancelled'
+          and caller_kind = $2 and caller_key = $3 and ends_at > $4::timestamptz
+        order by starts_at, booking_id
+        limit $5`,
+      [tx.tenantId, input.caller.kind, input.caller.key, input.now.toISOString(), GET_MANY_IDS_MAX],
+    ),
+  );
+  if (holds.length === 0) return [];
+  const records = await input.store.getMany(
+    typeId,
+    holds.map((h) => h.bookingId),
+  );
+  return records.filter((record) => record.values[fields.status] !== 'cancelled');
 }

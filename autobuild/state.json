@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TSCH2S05a",
-    "phase": "build",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "bdfd3d625aa10042408fbf9200cdced9503a6e07",
     "issued": false,
-    "issued_at": "2026-12-23T03:25:27Z"
+    "issued_at": "2026-12-23T03:57:30Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TSCH2S01": {
@@ -49,7 +51,7 @@
     },
     "TSCH2S05a": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "TSCH2S05b": {
       "status": "todo",
@@ -119,7 +121,15 @@
     "TSCH2S09",
     "TSCH2S10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
   "runner_started_at": "2026-12-18T19:24:00Z",
-  "taken_over_at": "2026-12-23T03:25:54Z"
+  "taken_over_at": "2026-12-23T03:25:54Z",
+  "last_failure": {
+    "id": "TSCH2S05a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -q 'concurrent' packages/server/test/schedule/caller-holds.test.ts\" exited with code 1 (twice in a row). Last output:\n",
+    "log": "autobuild/logs/TSCH2S05a.build.1.log",
+    "at": "2026-12-23T03:57:30Z"
+  }
 }

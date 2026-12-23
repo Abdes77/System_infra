@@ -23,6 +23,16 @@ import type { ScheduleRules } from './settings.ts';
 export type HoldState = 'held' | 'confirmed' | 'cancelled';
 export type HoldSource = 'manual' | 'ai' | 'calendly';
 
+/**
+ * For whom the system books (TSCH2S05a). `key` is the lead's record id for `inbox_lead`, the
+ * lower-case hex SHA-256 of the visitor's token for `website_visitor`; a key means nothing
+ * without its kind, so the two are always matched together.
+ */
+export interface HoldCaller {
+  kind: 'inbox_lead' | 'website_visitor';
+  key: string;
+}
+
 /** A hold to insert, or, when a hold of `bookingId` exists, its new times and state (a move). */
 export interface HoldInput {
   bookingId: string;
@@ -37,6 +47,8 @@ export interface HoldInput {
   commandId?: string | null;
   /** The user who books; null for the system (Calendly, the AI). */
   createdBy?: string | null;
+  /** For whom the system books; written on insert only, a move keeps the hold's own. */
+  caller?: HoldCaller | null;
 }
 
 /** The rules a hold is checked by: the tenant's meeting rules and which checks run. */
@@ -49,15 +61,24 @@ export interface HoldOptions {
   refuseOverlap: boolean;
   /** Refuse a hold on a local day that has `maxPerDay` live holds (`schedule_day_full`). */
   dayLimit: boolean;
+  /**
+   * Refuse a hold with a `caller` that has another live hold ending after `now`
+   * (`schedule_caller_booked`).
+   */
+  callerLimit?: { now: Date };
 }
 
-export type HoldRefusal = 'schedule_slot_taken' | 'schedule_day_full';
+export type HoldRefusal = 'schedule_slot_taken' | 'schedule_day_full' | 'schedule_caller_booked';
 export type HoldResult = { written: true } | { refused: HoldRefusal };
 
 const LOCK = `select bindings from tenant.schedule_settings
   where tenant_id = $1::uuid for update`;
 const OWN = `select state from tenant.schedule_holds
   where tenant_id = $1::uuid and booking_id = $2::uuid for update`;
+const CALLER_BOOKED = `select 1 from tenant.schedule_holds
+  where tenant_id = $1::uuid and state <> 'cancelled' and booking_id <> $2::uuid
+    and caller_kind = $3 and caller_key = $4 and ends_at > $5::timestamptz
+  limit 1`;
 // The existing hold's buffered span against the new hold's buffered span ($3, $4), buffers on
 // both sides. The hold being moved is not another hold.
 const OVERLAP = `select 1 from tenant.schedule_holds
@@ -70,9 +91,9 @@ const DAY_COUNT = `select count(*)::int as n from tenant.schedule_holds
     and starts_at >= $3::timestamptz and starts_at < $4::timestamptz`;
 const INSERT = `insert into tenant.schedule_holds
   (tenant_id, booking_id, type_id, starts_at, ends_at, state, source, external_id, command_id,
-   created_by)
+   created_by, caller_kind, caller_key)
   values ($1::uuid, $2::uuid, $3::uuid, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9::uuid,
-   $10::uuid)`;
+   $10::uuid, $11, $12)`;
 const MOVE = `update tenant.schedule_holds
   set starts_at = $3::timestamptz, ends_at = $4::timestamptz, state = $5, updated_at = now()
   where tenant_id = $1::uuid and booking_id = $2::uuid`;
@@ -86,11 +107,13 @@ const validDate = (value: unknown): value is Date =>
  * 1. locks the tenant's `tenant.schedule_settings` row `for update` (its version is never
  *    bumped); no row, or a row without a binding, throws `ScheduleBindingError`
  *    `schedule_not_bound`;
- * 2. with `refuseOverlap`, refuses (`schedule_slot_taken`) when any other live hold, of any
+ * 2. with `callerLimit` and a `hold.caller`, refuses (`schedule_caller_booked`) when another live
+ *    hold of the same caller (kind and key) ends after `callerLimit.now`;
+ * 3. with `refuseOverlap`, refuses (`schedule_slot_taken`) when any other live hold, of any
  *    source, has a buffered span overlapping the new buffered span;
- * 3. with `dayLimit` and a `maxPerDay`, refuses (`schedule_day_full`) when the local day of the
+ * 4. with `dayLimit` and a `maxPerDay`, refuses (`schedule_day_full`) when the local day of the
  *    start, in the rules' `timeZone`, already has `maxPerDay` other live holds;
- * 4. inserts the hold, or, when a hold of `bookingId` exists, sets its times and state.
+ * 5. inserts the hold, or, when a hold of `bookingId` exists, sets its times and state.
  * A refusal is answered, never thrown, and nothing is written then.
  */
 export async function writeHold(
@@ -116,6 +139,17 @@ export async function writeHold(
     throw new ScheduleBindingError('schedule_not_bound');
   }
   const [own] = await tx.query<{ state: string }>(OWN, [tx.tenantId, hold.bookingId]);
+
+  if (options.callerLimit && hold.caller) {
+    const booked = await tx.query(CALLER_BOOKED, [
+      tx.tenantId,
+      hold.bookingId,
+      hold.caller.kind,
+      hold.caller.key,
+      options.callerLimit.now.toISOString(),
+    ]);
+    if (booked.length > 0) return { refused: 'schedule_caller_booked' };
+  }
 
   if (options.refuseOverlap) {
     const span = bufferedSpan(rules, hold.startsAt, hold.endsAt);
@@ -161,6 +195,8 @@ export async function writeHold(
       hold.externalId ?? null,
       hold.commandId ?? null,
       hold.createdBy ?? null,
+      hold.caller?.kind ?? null,
+      hold.caller?.key ?? null,
     ]);
   }
   return { written: true };
