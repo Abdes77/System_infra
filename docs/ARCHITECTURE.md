@@ -602,8 +602,8 @@ Placement (platform `3002_database_placement.sql`): the trigger `platform.tenant
 region or else that of the named database: (1) the named database when it is `shared`, `active`,
 accepting and in `r`; (2) when it is `dedicated`, `active`, in `r` and holds no tenant row; (3)
 else the `shared`, `active`, accepting database of `r` with the fewest active tenants, ties by
-id; (4) else `NO_DATABASE`. Because of rule 1, another shared database gets tenants only while
-the named one (`main` for signup) is not accepting. The trigger
+id; (4) else `NO_DATABASE`. Signup names `main` and `main`'s region, so another shared database
+gets signups only when it is in that region and `main` is not accepting. The trigger
 `platform.databases_state_guard` refuses `disabled` and `retired` while a tenant row points at
 the database (`DATABASE_IN_USE`); `platform.tenants_route_guard` refuses repointing a tenant at
 a database that is not `active` (`DATABASE_NOT_ACTIVE`) or at an occupied dedicated one
@@ -3424,10 +3424,10 @@ staff worker runs fleet ticks unless it is `off`, read once at start; `.env.e2e`
 
 Track T15V (section "VIES and Peppol adapters (track T15V)"): `VIES_SOURCE`, `VIES_URL`, `EINVOICE_SOURCE`, `STORECOVE_URL` and the secret `STORECOVE_API_KEY` (client and the worker; `APP_ENV` decides the defaults: fixture in development and test, otherwise VIES live and the access point off), and for the live checks only `VIES_LIVE_REQUESTER` and `EINVOICE_LIVE_PARTICIPANT`.
 
-Track TS6A (sections 3 and 4): `DATABASE_SECRET_KEYS` (secret; client API and staff API
-projects and the operator's machine for `pnpm db:databases`; `<key id>:<base64 of 32 bytes>`,
+Track TS6A (sections 3 and 4): `DATABASE_SECRET_KEYS` (secret; the client, staff and portal API
+projects, both job workers and the operator's machine for `pnpm db:databases`; `<key id>:<base64 of 32 bytes>`,
 comma-separated, the first seals and all open; empty means no sealed credential can be written
-or opened) and `TENANT_POOL_MAX` (client API and staff API projects; tenant database pools per
+or opened) and `TENANT_POOL_MAX` (the same projects and the workers; tenant database pools per
 process, default 50).
 
 ## Outgoing calls and connectors (track T08A)

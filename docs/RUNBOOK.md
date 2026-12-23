@@ -2248,7 +2248,9 @@ Platform migrations `3000` and `3002` and tenant migration `3001` must be applie
 code serves: run `pnpm db:migrate` first (the release order of "Release a new build and require
 clients to refresh"), with the URL of every tenant database set, because every tenant
 transaction of the app roles calls `hosting.enter`. No new variable is needed to start;
-`DATABASE_SECRET_KEYS` and `TENANT_POOL_MAX` are optional.
+`DATABASE_SECRET_KEYS` and `TENANT_POOL_MAX` are optional. The CI job `migrate` knows one tenant
+database, `main`; a further one is migrated at a release only once its URL is added to that job
+(`docs/HOWTO.md`, "Register a database and its credentials", step 3).
 
 ## Rotate DATABASE_SECRET_KEYS
 
@@ -2256,13 +2258,15 @@ The stored database credentials are sealed under the first key of the list. With
 sealed them they cannot be opened.
 
 1. Make a new key: `openssl rand -base64 32`.
-2. In both Vercel projects and in GitHub set `DATABASE_SECRET_KEYS=<new id>:<new key>,<old
-   id>:<old key>`: the new key first, the old one second. Deploy both projects. Do this before
-   step 3: a process that lacks the new key cannot open what the next step seals.
+2. Everywhere the variable is set, put `DATABASE_SECRET_KEYS=<new id>:<new key>,<old id>:<old
+   key>`: the new key first, the old one second. That is the client and the staff project, the
+   portal project, both job workers (`pnpm worker`, `pnpm worker:staff`) and GitHub. Deploy the
+   projects and restart the workers. Do this before step 3: a process that lacks the new key
+   cannot open what the next step seals.
 3. From the operator's machine, with the same list, run `pnpm db:databases reseal`. It seals
    every row under the first key in one transaction, or changes nothing, and prints counts per
    old key id.
-4. Remove the old key from the list everywhere and deploy again.
+4. Remove the old key from the list in all those places, deploy and restart the workers again.
 
 A lost key: write each credential again with `pnpm db:databases set-credential` (`docs/HOWTO.md`,
 "Register a database and its credentials"). A leaked key together with a copy of the platform

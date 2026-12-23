@@ -508,7 +508,7 @@ Added by TS6AS11, the harden pass of track TS6A (design `docs/design/part-30.md`
 5.1). What is new: the connection URLs of tenant databases stored sealed in the platform database
 (`platform.database_credentials`, AES-256-GCM under DATABASE_SECRET_KEYS, bound to database and
 role), read by each app role through `platform_api.database_endpoint`, and a check in every tenant
-database (`hosting.enter`, the first statement of every app-role transaction) that refuses a
+database (`hosting.enter`, in the first statement of a read and the second of a write) that refuses a
 tenant it does not serve or a route that names another database. Actors: someone holding a copy
 of the platform database, SQL run as `erp_client` or `erp_admin`, an operator's mistake in the
 registry, and a stale cache of a running process. The attack cases are in the isolation suite

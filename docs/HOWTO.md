@@ -1602,9 +1602,13 @@ prints a URL, password or key.
 3. Migrate it with its environment URL: `export MIGRATOR_TENANT_DATABASE_URL_<ID>=<direct
    address>`, then `pnpm db:migrate`. This applies the tenant migrations and writes the
    database's own id (`--all` comes with TS6B). `pnpm db:migrate` does not read sealed
-   credentials, so keep this variable set for every later release.
+   credentials, so every later release needs this variable too: the CI job `migrate`
+   (`.github/workflows`) passes only the platform URL and `main`'s, so store the address as a
+   GitHub Actions secret and add it to the `env` of that job before the database takes tenants.
 4. Store one credential per role, from standard input only, for `client` and `admin` (the pooled
-   URL) and `migrator` (the direct URL). The user of the URL must be `erp_<role>`:
+   URL) and `migrator` (the direct URL). The user of the URL must be `erp_<role>`. Every process
+   that opens tenant databases needs the same `DATABASE_SECRET_KEYS`: the client, staff and
+   portal projects and both job workers.
 
    ```
    read -rs DB_URL
@@ -1617,11 +1621,14 @@ prints a URL, password or key.
    pending tenant migration.
 6. `pnpm db:databases list` shows every row with the roles that have a credential.
    `pnpm isolation:probe --role client` checks the databases the role reaches; run it for each
-   new database (the start-up role check covers only environment URLs).
+   new database (the start-up role check covers only environment URLs). It connects as the role
+   it checks, so it also needs `CLIENT_PLATFORM_DATABASE_URL` and `CLIENT_TENANT_DATABASE_URL`.
 
 Placement: a new tenant stays on the database it names (`main` at signup) while that one is
 active and accepting, so a new shared database receives tenants only after `pnpm db:databases
-set --id main --accepts-new false`. To stop placing tenants on a shared database use `set --id
+set --id main --accepts-new false`, and only tenants of its own region. Do that only while
+another shared database of `main`'s region is active and accepting: with none, every signup
+fails with `NO_DATABASE`. To stop placing tenants on a shared database use `set --id
 <id> --accepts-new false`. A dedicated database takes only a tenant whose row names it: one
 tenant, once it is `active`, whatever `accepts_new` says. `--state disabled` and `retired` are refused while a tenant points
 at the database. Until TS6C the worker reaches only databases named by
