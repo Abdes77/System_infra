@@ -24,7 +24,15 @@ import { tenantAdmins } from '../../src/tenant-admins.ts';
 import { testApp } from '../../src/testing.ts';
 import { callAs } from '../isolation/api.ts';
 import { unique } from '../request-path/support.ts';
-import { COMPANY, crmWorkspace, DEAL, type Member, ROLE_IDS, type Workspace } from './support.ts';
+import {
+  COMPANY,
+  crmWorkspace,
+  DEAL,
+  type Member,
+  objectOf,
+  ROLE_IDS,
+  type Workspace,
+} from './support.ts';
 
 /** Runs once, at the next read of the members list: after the first look, before the lock. */
 const hook = vi.hoisted(() => ({ beforeLock: null as (() => Promise<void>) | null }));
@@ -229,6 +237,38 @@ describe('a member who has a portal role through a raw row', () => {
     expect(res.status, JSON.stringify(res.data)).toBe(422);
     expect(await held(owner)).toEqual([ADMIN]);
     await setUserRoles(ws.db, seedActor, ws.members.sales.userId, [SALES]);
+  });
+});
+
+describe('`uncovered` for a person of the portal', () => {
+  // permissions.md §2.14, `linked`: a link rule follows the read rules of its reader, so the same
+  // link rule may show a portal user more than it shows the actor.
+  it('a link rule of a portal role is held only by an unconditional rule', async () => {
+    const [LINKER, SAME, LINKED] = [newId(), newId(), newId()];
+    const via = [{ field: objectOf('field', 'company', DEAL).id }];
+    const rules = { [DEAL]: { read: { allow: true, via } } };
+    const publishOps = async (ops: unknown[]) => {
+      const { baseVersion, rev } = await draftOps(ops);
+      await publish(ws.db, seedActor, { baseVersion, expectedRev: rev });
+    };
+    await publishOps([
+      addRole(LINKER, 'x_linker', { rules }),
+      addRole(SAME, 'x_same', { rules }),
+      addRole(LINKED, 'x_linked', { audience: 'portal', rules }),
+    ]);
+    const { uncovered } = await delegationOf(ws.tenantId);
+    const issue = { path: `roleIds.${LINKED}`, code: 'exceeds_own_rights' };
+    const [given, taken] = [
+      { before: [], after: [LINKED] },
+      { before: [LINKED], after: [] },
+    ];
+    // The very same rule covers a member role, and not a portal role.
+    expect(uncovered([LINKER], { before: [], after: [SAME] })).toEqual([]);
+    expect(uncovered([LINKER], given, 'portal')).toEqual([issue]);
+    expect(uncovered([LINKER], taken, 'portal')).toEqual([issue]);
+    // `x_lesser` reads every deal.
+    expect(uncovered([LESSER], given, 'portal')).toEqual([]);
+    await publishOps([LINKER, SAME, LINKED].map((id) => ({ op: 'remove', id })));
   });
 });
 
