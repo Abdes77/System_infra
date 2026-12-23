@@ -1,7 +1,7 @@
 // The copy engine of a tenant move (docs/design/part-30.md 2.18 to 2.21, 4.4), exported as
-// `@erp/db/copy`. It works on connections of the migrator that its caller opened (`replayGenerated`
-// opens its own by the migrator's URLs), so only `tools/` and tests import it (rule
-// `db-copy-only-tools` of `.dependency-cruiser.cjs`); no app holds such a connection.
+// `@erp/db/copy`. It works on connections of the migrator, which `openCopySide` opens
+// (`replayGenerated` opens its own by the migrator's URLs), so only `tools/` and tests import it
+// (rule `db-copy-only-tools` of `.dependency-cruiser.cjs`); no app holds such a connection.
 export {
   type CopyProgress,
   type CopyTenantOptions,
@@ -20,6 +20,15 @@ export {
   type ReplayGeneratedCopyOptions,
   replayGenerated,
 } from './generated.ts';
+export {
+  type HostingRow,
+  type HostingState,
+  readHosting,
+  type SetHostingOptions,
+  setHosting,
+  WindowLockError,
+} from './hosting.ts';
+export { type OpenCopySide, openCopySide } from './open.ts';
 export {
   type EstimateWindowOptions,
   estimateWindow,
@@ -40,6 +49,16 @@ export {
   WHOLE_MAX_ROWS,
 } from './policies.ts';
 export { databaseRefusals, type Refusal, type RefusalCode } from './preflight.ts';
+export { type ReportingCopySight, reportingCopySees } from './reporting-copy.ts';
+export {
+  loadMove,
+  type MoveFields,
+  type MoveRow,
+  MoveStateError,
+  saveCursor,
+  saveStats,
+  setState,
+} from './rows.ts';
 export { type CopySide, readTenant, writeTenant } from './session.ts';
 export {
   type TableBuckets,

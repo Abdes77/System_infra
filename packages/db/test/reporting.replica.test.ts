@@ -6,6 +6,8 @@
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Change, Row, TestTenant } from '../src/contract.ts';
+import { setHosting } from '../src/copy/hosting.ts';
+import { reportingCopySees } from '../src/copy/reporting-copy.ts';
 import { commitChange, getTenantDb, reportingState } from '../src/index.ts';
 import {
   createTestTenant,
@@ -299,6 +301,34 @@ describe('TS9AS04: the reporting copy on a real hot standby', () => {
       }
       await caughtUp();
       expect(await read()).toBe('reporting');
+    },
+    WAITS_MS * 2,
+  );
+
+  // TS6DS06b: what a move asks before its window opens (`copy/reporting-copy.ts`).
+  it(
+    'reportingCopySees: "behind" until the standby has replayed the hosting row of a move, then "yes"',
+    async () => {
+      const hosting = (state: 'incoming' | 'active') =>
+        withConn('migrator', 'tenant', (lane) => setHosting(lane, tenant.tenantId, state));
+      const sees = () => reportingCopySees(tenant.tenantId, 'main', process.env);
+      await caughtUp();
+      await onStandby('select pg_wal_replay_pause()');
+      try {
+        await vi.waitFor(async () => {
+          const [row] = await onStandby('select pg_get_wal_replay_pause_state() as state');
+          expect(row?.state).toBe('paused');
+        }, 5_000);
+        await hosting('incoming');
+        expect(await sees()).toBe('behind');
+        await onStandby('select pg_wal_replay_resume()');
+        await vi.waitFor(async () => expect(await sees()).toBe('yes'), CATCH_UP_MS);
+      } finally {
+        await onStandby('select pg_wal_replay_resume()');
+        await hosting('active');
+      }
+      await caughtUp();
+      expect(await sees()).toBe('behind');
     },
     WAITS_MS * 2,
   );

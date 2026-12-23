@@ -402,17 +402,23 @@ export function reportingPool(databaseId: string, env?: Env): Sql {
   return reportingPoolOfUrl(url, databaseId, env);
 }
 
+/** Whether this process has a pool of `url` open. Internal (copy/reporting-copy.ts). */
+export const hasOpenPool = (url: string): boolean => pools.has(url);
+
+/**
+ * Ends the pool of one reporting URL, if there is one; a statement that still runs gets `seconds`.
+ * A later read opens a new one. Internal.
+ */
+export async function endReportingPool(url: string, seconds = 5): Promise<void> {
+  reportingUrls.delete(url);
+  const pool = pools.get(url);
+  pools.delete(url);
+  await pool?.sql.end({ timeout: seconds });
+}
+
 /** Ends every pool opened for a reporting URL; a later read opens a new one. Internal (tests). */
 export async function endReportingPools(): Promise<void> {
-  const urls = [...reportingUrls];
-  reportingUrls.clear();
-  await Promise.all(
-    urls.map((url) => {
-      const pool = pools.get(url);
-      pools.delete(url);
-      return pool?.sql.end({ timeout: 5 });
-    }),
-  );
+  await Promise.all([...reportingUrls].map((url) => endReportingPool(url)));
 }
 
 /**

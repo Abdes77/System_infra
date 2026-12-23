@@ -1,0 +1,132 @@
+// The row of a tenant move in `platform.tenant_moves` (docs/design/part-30.md 2.17, 3.5), read and
+// written on a platform connection of the migrator. Staff write the same row meanwhile: they
+// reschedule a move and store `abort_requested` in its cursor. So each update writes only its own
+// columns and keys, and a change of state only happens from the state the caller expects.
+import type { MoveState, Row, SqlRunner } from '../contract.ts';
+
+/** The key staff set in `cursor` to stop a move before its switch. */
+const ABORT = 'abort_requested';
+
+export interface MoveRow {
+  id: string;
+  tenantId: string;
+  fromDatabaseId: string;
+  toDatabaseId: string;
+  state: MoveState;
+  windowAt: Date;
+  noticeHours: number;
+  noticeSentAt: Date | null;
+  expectedMinutes: number | null;
+  /** Where the copy is (`copy`, by `saveCursor`), and `abort_requested`. */
+  cursor: Row;
+  stats: Row;
+  readOnlyStartedAt: Date | null;
+  readOnlyEndedAt: Date | null;
+  switchedAt: Date | null;
+  cleanupAfter: Date | null;
+  error: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** What a change of state may write beside the state; a field left out stays, null clears it. */
+export interface MoveFields {
+  readOnlyStartedAt?: Date | null;
+  readOnlyEndedAt?: Date | null;
+  switchedAt?: Date | null;
+  cleanupAfter?: Date | null;
+  error?: string | null;
+}
+
+const FIELDS: Record<keyof MoveFields, { column: string; type: string }> = {
+  readOnlyStartedAt: { column: 'read_only_started_at', type: 'timestamptz' },
+  readOnlyEndedAt: { column: 'read_only_ended_at', type: 'timestamptz' },
+  switchedAt: { column: 'switched_at', type: 'timestamptz' },
+  cleanupAfter: { column: 'cleanup_after', type: 'timestamptz' },
+  error: { column: 'error', type: 'text' },
+};
+
+/** The tenant's people are kept out, or sent elsewhere, from these states on. */
+const NOT_ONCE_ABORTED: readonly MoveState[] = ['read_only', 'switching'];
+
+/** The row was not as the caller expected, and nothing was written. */
+export class MoveStateError extends Error {
+  readonly code: 'move_state_changed' | 'abort_requested';
+  /** The state the row has; null when there is no such move. */
+  readonly found: MoveState | null;
+  constructor(moveId: string, code: MoveStateError['code'], found: MoveState | null) {
+    super(`the move ${moveId} was not changed (${code}); its state is ${found ?? 'unknown'}`);
+    this.name = 'MoveStateError';
+    this.code = code;
+    this.found = found;
+  }
+}
+
+/** The move, or null when there is none with this id. */
+export async function loadMove(platform: SqlRunner, id: string): Promise<MoveRow | null> {
+  const [row] = await platform.query<Row & MoveRow>(
+    `select id::text as id, tenant_id::text as "tenantId", from_database_id as "fromDatabaseId",
+            to_database_id as "toDatabaseId", state, window_at as "windowAt",
+            notice_hours as "noticeHours", notice_sent_at as "noticeSentAt",
+            expected_minutes as "expectedMinutes", cursor, stats,
+            read_only_started_at as "readOnlyStartedAt", read_only_ended_at as "readOnlyEndedAt",
+            switched_at as "switchedAt", cleanup_after as "cleanupAfter", error,
+            created_at as "createdAt", updated_at as "updatedAt"
+       from platform.tenant_moves where id = $1::uuid`,
+    [id],
+  );
+  return row ?? null;
+}
+
+/**
+ * Takes the move from state `from` to `to` and writes `fields` in the same update; `from` and `to`
+ * may be the same. Throws `MoveStateError` when the move is in another state by now, and for
+ * `read_only` and `switching` when staff asked to stop it. After a lost connection the update may
+ * have been written: the caller loads the move again, and never repeats the call unseen.
+ */
+export async function setState(
+  platform: SqlRunner,
+  id: string,
+  from: MoveState,
+  to: MoveState,
+  fields: MoveFields = {},
+): Promise<void> {
+  const params: unknown[] = [id, from, to];
+  const sets = ['state = $3', 'updated_at = now()'];
+  for (const key of Object.keys(FIELDS) as (keyof MoveFields)[]) {
+    if (fields[key] === undefined) continue;
+    params.push(fields[key]);
+    sets.push(`${FIELDS[key].column} = $${params.length}::${FIELDS[key].type}`);
+  }
+  const unlessAborted = NOT_ONCE_ABORTED.includes(to) ? `and not cursor ? '${ABORT}'` : '';
+  const changed = await platform.query(
+    `update platform.tenant_moves set ${sets.join(', ')}
+      where id = $1::uuid and state = $2 ${unlessAborted}
+      returning id`,
+    params,
+  );
+  if (changed.length > 0) return;
+  const now = await loadMove(platform, id);
+  const aborted = unlessAborted !== '' && now?.state === from && ABORT in now.cursor;
+  throw new MoveStateError(
+    id,
+    aborted ? 'abort_requested' : 'move_state_changed',
+    now?.state ?? null,
+  );
+}
+
+async function save(platform: SqlRunner, id: string, set: string, value: object): Promise<void> {
+  const saved = await platform.query(
+    `update platform.tenant_moves set ${set}, updated_at = now() where id = $1::uuid returning id`,
+    [id, JSON.stringify(value)],
+  );
+  if (saved.length === 0) throw new MoveStateError(id, 'move_state_changed', null);
+}
+
+/** Saves where the copy is, as the key `copy` of the cursor; its other keys stay as they are. */
+export const saveCursor = (platform: SqlRunner, id: string, copy: object): Promise<void> =>
+  save(platform, id, `cursor = jsonb_set(cursor, '{copy}', $2::text::jsonb)`, copy);
+
+/** Writes the given keys of the stats; the others stay as they are. */
+export const saveStats = (platform: SqlRunner, id: string, stats: object): Promise<void> =>
+  save(platform, id, 'stats = stats || $2::text::jsonb', stats);

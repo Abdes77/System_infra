@@ -1,22 +1,27 @@
 // Two databases for a test of the copy engine: `copyPair(name)`, called once at the top level of a
 // test file, makes a source and a target from the run's scratch template before the file's tests
-// and drops both after them. The grants the engine needs belong to the whole cluster and come from
+// and drops both after them. For a test of a whole move there is `plantMove`, a tenant with its move
+// row, on target `multi` (`multiEnv()`), or, when the case changes the registry, `hosting.settings`
+// or the connections of a database, on the three databases of `scratchMulti(name)`. The grants the engine needs belong to the whole cluster and come from
 // `pnpm db:setup`: no test changes one.
 import type postgres from 'postgres';
-import { beforeAll, expect } from 'vitest';
-import type { Row, SqlRunner } from '../../src/contract.ts';
+import { beforeAll, expect, onTestFinished } from 'vitest';
+import type { MoveState, Row, SqlRunner } from '../../src/contract.ts';
 import type { Throttle } from '../../src/copy/bulk.ts';
 import { readHorizon } from '../../src/copy/catchup.ts';
 import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
 import { type CopySide, readTenant, writeTenant } from '../../src/copy/session.ts';
+import type { Env } from '../../src/env.ts';
+import { newId } from '../../src/id.ts';
 import { quoteIdent } from '../../src/migrate.ts';
-import { pollUntil } from '../../src/testing.ts';
+import { pollUntil, withConn } from '../../src/testing.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type ScratchDb,
   type ScratchRole,
   scratchDatabases,
 } from '../dated/scratch.ts';
+import { createMultiTenant } from '../multi.ts';
 import { tenantRows } from '../tenant-rows.ts';
 
 const LANES = 4;
@@ -65,6 +70,82 @@ export function copyPair(name: string): CopyPair {
     pair.target = await side('target');
   }, SCRATCH_TIMEOUT_MS);
   return pair;
+}
+
+/** A platform database and the tenant databases `main` and `b`; filled before the first test. */
+export interface ScratchMulti {
+  /** The URLs of the client, the admin and the migrator, named as those of target `multi`. */
+  env: Env;
+  platform: ScratchDb;
+  main: ScratchDb;
+  b: ScratchDb;
+}
+
+/**
+ * Three databases of one test file, laid out like target `multi`: `b` is registered beside `main`,
+ * and each tenant database knows its own id. `name`: lower-case letters and digits.
+ */
+export function scratchMulti(name: string): ScratchMulti {
+  const scratch = scratchDatabases(`erp_ts6d_${name}_`);
+  const multi = {} as ScratchMulti;
+  beforeAll(async () => {
+    const platform = await scratch.createMigrated();
+    const main = await scratch.createMigrated();
+    const b = await scratch.createMigrated();
+    platform.psql(
+      `insert into platform.databases (id, region)
+         select 'b', region from platform.databases where id = 'main' on conflict do nothing`,
+    );
+    for (const [id, db] of Object.entries({ main, b })) {
+      db.psql(
+        `insert into hosting.settings (key, value) values ('database_id', '${id}')
+         on conflict (key) do update set value = excluded.value`,
+      );
+    }
+    const env: Env = {};
+    for (const role of ['CLIENT', 'ADMIN', 'MIGRATOR']) {
+      env[`${role}_PLATFORM_DATABASE_URL`] = platform.env[`${role}_PLATFORM_DATABASE_URL`];
+      env[`${role}_TENANT_DATABASE_URL`] = main.env[`${role}_TENANT_DATABASE_URL`];
+      env[`${role}_TENANT_DATABASE_URL_B`] = b.env[`${role}_TENANT_DATABASE_URL`];
+    }
+    Object.assign(multi, { env, platform, main, b });
+  }, SCRATCH_TIMEOUT_MS);
+  return multi;
+}
+
+/**
+ * A tenant in `main` with a move to `b`, and a worker that `b` saw just now (a move to a database
+ * nobody serves is refused). Called inside a running test, which removes all of it when it ends.
+ */
+export async function plantMove(
+  env: Env,
+  state: MoveState = 'scheduled',
+): Promise<{ moveId: string; tenantId: string }> {
+  const { tenantId } = await createMultiTenant(env, 'main');
+  const moveId = newId();
+  await withConn(
+    'migrator',
+    'platform',
+    (c) =>
+      c.query(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+         values ($1::uuid, $2::uuid, 'main', 'b', $3, now() + interval '3 days', 'a test')`,
+        [moveId, tenantId, state],
+      ),
+    env,
+  );
+  const workerId = newId();
+  const onTarget = (text: string) =>
+    withConn('migrator', 'tenant:b', (c) => c.query(text, [workerId]), env);
+  onTestFinished(async () => {
+    await onTarget('delete from jobs.workers where id = $1::uuid');
+  });
+  await onTarget(
+    `insert into jobs.workers (id, kind, queues, started_at, seen_at)
+     values ($1::uuid, 'worker', '{}', now(), now())`,
+  );
+  return { moveId, tenantId };
 }
 
 /**

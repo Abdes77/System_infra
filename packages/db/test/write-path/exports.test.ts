@@ -331,8 +331,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
     // `./snapshot-fake` is the fake restore source's database work (TRST1S03, part 38 2.3): local
     // copies made as the local superuser, never exported from `.`.
     // `./copy` is the copy engine of a tenant move (track TS6D, part 30 4.4): it writes a tenant's
-    // rows as they are, on connections of the migrator it is given, and opens none itself. Only
-    // `tools/` and tests import it (rule `db-copy-only-tools` of `.dependency-cruiser.cjs`).
+    // rows as they are, on connections of the migrator that `copy/open.ts` opens. Only `tools/`
+    // and tests import it (rule `db-copy-only-tools` of `.dependency-cruiser.cjs`).
     expect(Object.keys(exported).sort()).toEqual([
       '.',
       './copy',
@@ -377,6 +377,8 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // TS6DS01c: one read per side of a tenant's names in the ledger of generated migrations,
         // as the migrator, before the replay below (only `./copy`, not exported from the entry).
         'copy/generated.ts',
+        // TS6DS06b: the lanes of a move, connections of the migrator (only `./copy`, as above).
+        'copy/open.ts',
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
