@@ -40,26 +40,141 @@
       "TAB3S16": "the package"
     },
     "needs_tab1": {
-      "TAB3S02c": "TAB1S03, S04 (tables, experiments_open), S06, S07 (row.ts, open.ts), S11 (repairs of them)",
-      "TAB3S03b": "TAB1S04b (kinds), S07 (open.ts), S08b (import check)",
-      "TAB3S03c": "TAB1S05 (store.ts, platform-home.ts)",
-      "TAB3S04": "TAB1S04b (gates), S05, S06 (the starts), S09 (experiments.start), S10 (KTB 1, KTB 2)",
-      "TAB3S05": "TAB1S05, S06 (moves.ts, tenant-store.ts), S08 (tick steps)",
-      "TAB3S06a": "TAB1S07 (drawUnit, openTests)",
-      "TAB3S06b": "TAB1S01 (drawArm), S07 (openTenantTests, noteTenantUnits)",
-      "TAB3S07": "as TAB3S02c to S06b",
-      "TAB3S08a": "TAB1S05 (store.ts, hasApply), S01 (nextState)",
-      "TAB3S08b": "TAB1S06, S08 (closeTenantTests)",
-      "TAB3S09a": "TAB1S08 (fleet part and its list of steps)",
-      "TAB3S09b": "TAB1S08 (tenant tick, isolation case)",
-      "TAB3S10a": "TAB1S09, S09a (procedures, permissions, noteStaffRead)",
-      "TAB3S10b": "TAB1S03, S08 (rows the rules read)",
-      "TAB3S11": "TAB1S10 (tools/kpi/experiments.mjs)",
-      "TAB3S12": "TAB1S10",
-      "TAB3S13": "TAB1S11 (attack suite), S12 (KTB 3)",
-      "TAB3S14": "all of TAB1",
-      "TAB3S15": "all of TAB1",
-      "TAB3S16": "TAB1S13 (its sections of the documents)"
+      "_": "steps: the parts of TAB1 whose committed code tab3-checks.mjs needs asks for (its table MERGED). TAB1S08c stands for everything up to b8be7dfb.",
+      "TAB3S02c": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "tables 4300 and 4301, experiments_open, row.ts, open.ts, the order of the deletion in delete.ts"
+      },
+      "TAB3S03b": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "kinds.ts, the cache of open.ts, the import check"
+      },
+      "TAB3S03c": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "store.ts, platform-home.ts"
+      },
+      "TAB3S04": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "gates.ts, both starts, by.ts, the stand-in kinds"
+      },
+      "TAB3S05": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "moves.ts, tenant-store.ts, open.ts, both lists of tick steps"
+      },
+      "TAB3S06a": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "drawUnit, experiment_unit_note of 4304, openTests"
+      },
+      "TAB3S06b": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "drawArm, openTenantTests, noteTenantUnits"
+      },
+      "TAB3S07": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "as TAB3S02c to S06b"
+      },
+      "TAB3S08a": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "store.ts (hasApply, stop with rev), nextState"
+      },
+      "TAB3S08b": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "tenant-store.ts, close.ts, steps/upkeep.ts"
+      },
+      "TAB3S09a": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "the fleet part and its list of steps"
+      },
+      "TAB3S09b": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "the hourly job, its isolation case"
+      },
+      "TAB3S10b": {
+        "steps": [
+          "TAB1S08c"
+        ],
+        "uses": "platform.experiments, _events and _index"
+      },
+      "TAB3S10a": {
+        "steps": [
+          "TAB1S08c",
+          "TAB1S09a",
+          "TAB1S09"
+        ],
+        "uses": "the group experiments of the admin contract, its handlers, the three permissions, noteStaffRead"
+      },
+      "TAB3S11": {
+        "steps": [
+          "TAB1S08c",
+          "TAB1S10"
+        ],
+        "uses": "tools/kpi/experiments.mjs with its children, kills and database"
+      },
+      "TAB3S12": {
+        "steps": [
+          "TAB1S08c",
+          "TAB1S10"
+        ],
+        "uses": "the same harness"
+      },
+      "TAB3S13": {
+        "steps": [
+          "TAB1S09",
+          "TAB1S10",
+          "TAB1S11",
+          "TAB1S12"
+        ],
+        "uses": "the attack suite and permissions.test.ts with their required review, KTB 3"
+      },
+      "TAB3S14": {
+        "steps": [
+          "TAB1S09",
+          "TAB1S10",
+          "TAB1S11",
+          "TAB1S12"
+        ],
+        "uses": "all code of TAB1, so that nothing but documents changes after this review"
+      },
+      "TAB3S15": {
+        "steps": [
+          "TAB1S09",
+          "TAB1S10",
+          "TAB1S11",
+          "TAB1S12"
+        ],
+        "uses": "the same; the review reports that the record lines in docs/DECISIONS.md name"
+      },
+      "TAB3S16": {
+        "steps": [
+          "TAB1S12",
+          "TAB1S13"
+        ],
+        "uses": "its sections in ARCHITECTURE, HOWTO, BUILD_REPORT and UI_DEFERRED"
+      }
     },
     "session_file": "autobuild/steps/TAB3-session.md: the pauses, the switch of the two required reviews and what to do when they fail, for every check-in. The check-in prompt names it beside COORDINATION.md and CHAIN.md.",
     "required_reviews": {
@@ -67,14 +182,15 @@
       "whole": "TAB3S14"
     },
     "pauses": [
-      "One wait is left: before TAB3S02c (TAB1). Pause as soon as the reviewer of TAB3S01 is started. TAB7 is merged into this branch (198232f0c), so TAB3S02a, S03a and S01 run one after the other. A gate that fails while paused: resume, run the attempt, pause again."
+      "The first wait is before TAB3S10a (TAB1S09): pause while the reviewer of TAB3S10b works, unless TAB1S09 is merged by then. Later ones: TAB3-session.md, point 1. A gate that fails while paused: resume, run the attempt, pause again."
     ],
     "after_merge": [
       "Resolve by CHAIN.md, \"Rules that keep parallel tracks from colliding\"; both sides of every shared list stay. Counts are not lists: in packages/db/test/tenant-tables.test.ts the number of `keep` tables is what the merged side has plus one (TAB1 has 41 and 39, so 42 and 40; TAB2 adds its own).",
-      "packages/db/test/experiments-functions.test.ts of TAB1, case \"erp_client has no right on any platform.experiment* table\", lists every table that begins with `experiment` and expects exactly its five. Unless TAB1 changed it already (asked through its chain session), the merge adds the four of TAB3S02a to the expected names (experiment_applies, experiment_kinds, experiment_limit_history, experiment_touches), `any: false` for each; nothing in it becomes less strict.",
+      "packages/db/test/experiments-functions.test.ts of TAB1 holds `EXPERIMENT_TABLE_RIGHTS`, one line per table `platform.experiment*` with the rights of erp_client expected on it: the merge adds experiment_applies, experiment_kinds, experiment_limit_history and experiment_touches, `[]` each; nothing in it becomes less strict.",
       "`pnpm install`; `pnpm contract:record` and the merge line for packages/db/test/contract/platform-api.test.ts; `pnpm db:migrate` for dev, test and split (4300 to 4309 are applied after 4320 to 4322, which the migrator allows).",
       "Before `resume`: typecheck, lint, check; `pnpm test packages/db packages/server/test/isolation packages/server/test/experiments packages/server-admin/test/experiments packages/server-admin/test/restore packages/server-admin/test/export-delete`. A failure the merge caused is repaired there by one opus agent at high, not by the next step.",
-      "After TAB1: the same agent compares every path, name, signature and column in the briefs TAB3S02c to S16 and in tab3-checks.mjs (MERGED, checkReading) with the merged code and corrects the briefs without changing what is required, then `node autobuild/ab.mjs validate`. They were written when TAB1 had 5 of 16 steps."
+      "After the first part of TAB1 the briefs TAB3S02c to S16 and tab3-checks.mjs were compared with the code (23 December 2026). After each further part: autobuild/steps/TAB3-after-tab1.md, \"Each further part of TAB1\"; then `node autobuild/ab.mjs validate`.",
+      "A later migration of TAB1 (4306 to 4309) that touches `experiments_open` or the columns of `experiments` meets 4323: TAB3-after-tab1.md, point 3 of the second part."
     ],
     "outline": [
       "Steps S11 of the outline is S11, S12 and S14 here, its S12 is S12 and S13, its S13 is S15 and S16. TAB3S07 and TAB3S14 carry the two required reviews (design section 9 names them TAB3S07 and TAB3S11).",
@@ -83,7 +199,8 @@
       "S05 and S06 of the outline changed places: the check before an act calls the report of a touch. The check, applying and the watch are cut by home (a, b), as TAB1 did: the platform first, the tenant after its example.",
       "S10 is cut into procedures and alerts: two unrelated things with checks of their own.",
       "The attack step and all measurements come before the review of the whole, so that nothing but documents changes after the second required review.",
-      "Early work is small on purpose: 1 of 23 steps. TAB3S03a and S01 can follow at once since TAB7 is merged. Everything else reads kinds, moves or units of TAB1. A pure policy module or adapters written now would need stand-ins for their types and be redone after the merge."
+      "Early work is small on purpose: 1 of 23 steps. TAB3S03a and S01 can follow at once since TAB7 is merged. Everything else reads kinds, moves or units of TAB1. A pure policy module or adapters written now would need stand-ins for their types and be redone after the merge.",
+      "S10b stands before S10a, and the check of KTB 1 and KTB 2 moved from S04 to S11, so that 13 steps are built before TAB1S09 and S10 come. No step builds on a later one, and both required reviews keep their place."
     ],
     "models": {
       "rule": "plan.models has no fable, so no retry, third review or rescue can reach it (ladder() and reviewer() of ab.mjs climb to the strongest model of this list). The reviews of TAB3S07 and TAB3S14 stand as opus until they are due; `needs`, the first check of every later step, refuses while fable is switched on or a required review was not made.",
@@ -96,7 +213,7 @@
       ],
       "fable_usage": {}
     },
-    "lock_order": "One list for every transaction, in TAB3-common.md; the briefs of S02c, S03c, S04, S05, S08a, S08b, S09a and S10a point to it.",
+    "lock_order": "One list for every transaction, in TAB3-common.md; the briefs of S02c, S03c, S04, S05, S08a, S08b, S09a and S10a point to it. TAB1's start takes the row before the subject; TAB3S04 turns it round before anything else takes both.",
     "gates": "No step runs plan.verify in its gate: a full run takes longer than 1,000 s, and the limit is never raised. **Every step runs one full `pnpm verify` to its end before it reports, those that add only tests, tools or documents too** (CLAUDE.md: \"Run `pnpm verify` before you report a step\"; asked for in the plan review, C10, and not cut). tab3-verify.sh compacts a bloated erp_test first, and `tab3-checks.mjs verified <step>` compares exit code, seconds, number of test files and the code that run saw. The two required reviews run it again when they changed code. The full run is also part of TAB3S15 and of closing.",
     "kpi_readings": "The gates of TAB3S11 to S15 measure again themselves. The last readings in autobuild/kpi.json are those of the gate of TAB3S15, and TAB3S16 copies from there.",
     "protect": "A path that does not exist makes ab.mjs protect nothing at all (git add fails for the whole list), so a step protects only paths that are there when it starts; files of other tracks that may be missing are watched by `tab3-checks.mjs untouched`.",
@@ -192,12 +309,35 @@
       {
         "what": "TAB1 keeps copies of LimitSpec, Facts and FactValue in kinds.ts until this track.",
         "briefs": "S03b replaces them by the package's."
+      },
+      {
+        "what": "TAB1's byOfActor makes every actor without a staff id a `kind`: no tenant's test can be one of the AI, and closing is recorded as a kind.",
+        "briefs": "S04: `by` in the options of the tenant's functions, for the system actor only; S08b: closing acts as `watch`, else a blocked undo would be hidden from staff."
+      },
+      {
+        "what": "`experiment_unit_note`: a visitor and the person he becomes, noted at the very same moment, can both count.",
+        "briefs": "S06a awaits every note and waits for one that runs in the same process; between processes it stays, harmless and told; S07 looks at it, S11 does not call it a broken rule."
+      },
+      {
+        "what": "Steps of TAB1's ticks know tenants only; a step over platform tests meets the tests of every file in the one test database.",
+        "briefs": "S05: the seam `kinds` of the tick."
+      },
+      {
+        "what": "Row checks of 4320 and 4322 let an apply of the AI without a test and a version `a` of a test in (independent review of S02a).",
+        "briefs": "S08a, S08b: a migration each from 4325 on, with two indexes that S10a and S10b read by."
       }
     ],
     "acceptance_list": "KTB 7 to KTB 9 stay out of tools/accept/suites.json, as KTB 1 to KTB 4: with extras it stands at 16,200 of 16,200 s.",
     "kpi_times": "KTB 7 aims at about a minute (limit three), KTB 8 and 9 together at about 100 s, of which 60 are the outage the target names; they run side by side in processes of their own.",
     "validate_warning": "\"The last step should be kind accept\": acceptance comes before the documents on purpose; TAB3S16 changes no code and its gate proves it.",
-    "tab2": "Neither track waits. Whichever merges second connects verdictOfTest and tenantVerdictOfTest (one marked line per home) and runs KTB 7 and KTB 8 with --figures stored."
+    "tab2": "Neither track waits. Whichever merges second connects verdictOfTest and tenantVerdictOfTest (one marked line per home) and runs KTB 7 and KTB 8 with --figures stored. `reportOf` is asked inside the transaction of an apply: it takes the connection as an argument.",
+    "tab1_parts": {
+      "here": "b8be7dfb (TAB1S01 to S08c). Buildable with it, in the order of plan.steps: S02c, S03b, S03c, S04, S05, S06a, S06b, S07, S08a, S08b, S09a, S09b, S10b.",
+      "waits": "S10a for TAB1S09a (finished, not merged yet) and S09; S11 and S12 for TAB1S10; S13 to S15 for TAB1S11 and S12; S16 for TAB1S13.",
+      "reviews": "TAB3S07 needs none of the waiting parts and keeps its place. What a later merge of TAB1 changes in the files it reviewed is read by the required review of TAB3S14, whose brief says how; so all code of TAB1 is merged before that step begins.",
+      "run_files": "autobuild/steps/TAB1*, tab1-* and autobuild/reports/TAB1* stay on this branch until TAB1's closing commit moves them (TAB3-session.md, point 8)."
+    },
+    "connections": "TAB3-common.md, \"Connections, and `rev`\": authDb and platformApi of one role share a pool of 4 without a time limit, so a platform transaction that asks a kind over a second connection hangs for ever when three others wait for its lock. TAB3S03c makes platformApiIn(tx), and every helper takes its connection."
   },
   "requirements": {
     "Q43.301": "Tables of modes, limits with history, applies and touches, return_wanted on both experiments tables; the client role reads only through experiment_policy and reports through experiment_touch",
@@ -275,11 +415,11 @@
     },
     {
       "id": "M3",
-      "title": "The guard and its required review (needs TAB1)"
+      "title": "The guard and its required review (needs TAB1S01 to S08c, merged as b8be7dfb)"
     },
     {
       "id": "M4",
-      "title": "Applying, the watch, staff, measurements and the second required review"
+      "title": "Applying, the watch, alerts; then, as TAB1S09 to S12 come, staff procedures, measurements and the second required review"
     },
     {
       "id": "M5",
@@ -592,6 +732,14 @@
           "timeout_s": 900
         },
         {
+          "cmd": "node autobuild/steps/tab3-checks.mjs names docs/contracts/tenancy.md '`experiment_policy(' '`experiment_touch_counts(' '`experiment_touch(' 'return_wanted'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/export-delete",
+          "timeout_s": 900
+        },
+        {
           "cmd": "grep -qE 'experiment_touch([^_a-z]|$)' packages/db/test/contract/platform-api.test.ts || { echo 'the frozen list lacks experiment_touch'; exit 1; }",
           "timeout_s": 60
         },
@@ -634,8 +782,15 @@
         "autobuild/steps/tab3-verify.sh",
         "packages/records/test/contract",
         "packages/server/test/contract",
-        "docs/contracts",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
         "tools/contract-baseline.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -721,6 +876,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -772,6 +932,14 @@
           "timeout_s": 900
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:imports",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
           "timeout_s": 60
         },
@@ -806,6 +974,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -826,7 +999,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The gate decides inside the transaction of a start, against a list saved at the same moment, and staff confirm real prices through it, so opus at high against frozen stories; reviewed by TAB3S07 (required review).",
+      "why": "The gate decides inside the transaction of a start, against a list saved at the same moment, and staff confirm real prices through it, so opus at high against frozen stories; reviewed by TAB3S07 (required review). KTB 1 and KTB 2 through the real gate are measured by TAB3S11, because their harness is TAB1S10.",
       "depends_on": [
         "TAB3S03c"
       ],
@@ -858,10 +1031,6 @@
         {
           "cmd": "! git grep -n passGatesForTests -- packages apps tools",
           "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S04 node tools/kpi/experiments.mjs --only KTB1,KTB2 --gate",
-          "timeout_s": 1200
         },
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
@@ -898,6 +1067,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -948,6 +1122,10 @@
           "timeout_s": 900
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/fleet",
+          "timeout_s": 900
+        },
+        {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
           "timeout_s": 60
         },
@@ -982,6 +1160,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1070,6 +1253,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1166,6 +1354,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1293,6 +1486,11 @@
         "packages/server/test/contract",
         "docs/contracts",
         "tools/contract-baseline.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1330,6 +1528,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs told platform list,start,arm,touch,apply packages/server-admin/test/experiments/platform-guard.test.ts",
           "timeout_s": 900
         },
@@ -1340,6 +1542,14 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/experiments packages/server-admin/test/experiments",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:migrations",
+          "timeout_s": 300
         },
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
@@ -1376,6 +1586,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1409,6 +1624,10 @@
           "timeout_s": 60
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs told tenant start,arm,touch,apply packages/server-admin/test/experiments/tenant-guard.test.ts",
           "timeout_s": 900
         },
@@ -1431,6 +1650,14 @@
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/isolation/tables.test.ts",
           "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm check:migrations",
+          "timeout_s": 300
         },
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
@@ -1467,6 +1694,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1550,6 +1782,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1642,6 +1879,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1651,6 +1893,94 @@
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
         "packages/server-admin/test/experiments/stories.test.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAB3S10b",
+      "title": "Seven alert rules",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Seven rules after a how-to and five examples, each one statement with its tests named, so sonnet at medium; opus reviews at high whether an alert can miss its case. Built before the procedures, because it needs nothing of TAB1S09.",
+      "depends_on": [
+        "TAB3S09b"
+      ],
+      "covers": [
+        "Q43.311"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs needs TAB3S10b",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/fleet",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs passed 21 packages/server-admin/test/fleet/experiment-alerts.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs names packages/server-admin/src/fleet/locales/en.json experiment_waits experiment_applied experiment_returned experiment_worse experiment_undo_blocked experiment_none_allowed experiment_watch_silent",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs verified TAB3S10b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S10b 'Rule 14:' 'Settled details:' 'For later steps:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab3-checks.mjs",
+        "autobuild/steps/tab3-verify.sh",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
+        "packages/db/migrations/platform/4320_experiment_policy.sql",
+        "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
+        "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
+        "packages/db/migrations/platform/4323_experiment_touch.sql",
+        "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
+        "packages/server-admin/test/experiments/guard",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/experiment-rules",
+        "packages/server"
       ],
       "skip_verify": true
     },
@@ -1725,6 +2055,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -1736,89 +2071,6 @@
         "packages/server-admin/test/experiments/stories.test.ts",
         "packages/experiment-rules",
         "packages/server/src/experiments"
-      ],
-      "skip_verify": true
-    },
-    {
-      "id": "TAB3S10b",
-      "title": "Seven alert rules",
-      "milestone": "M4",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Seven rules after a how-to and five examples, each one statement with its tests named, so sonnet at medium; opus reviews at high whether an alert can miss its case.",
-      "depends_on": [
-        "TAB3S09b"
-      ],
-      "covers": [
-        "Q43.311"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tab3-checks.mjs needs TAB3S10b",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/fleet",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/tab3-checks.mjs passed 21 packages/server-admin/test/fleet/experiment-alerts.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/tab3-checks.mjs names packages/server-admin/src/fleet/locales/en.json experiment_waits experiment_applied experiment_returned experiment_worse experiment_undo_blocked experiment_none_allowed experiment_watch_silent",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node autobuild/steps/tab3-checks.mjs untouched 'packages/server/src/experiments/figures.ts' 'packages/server/src/experiments/measure.ts' 'packages/server/src/experiments/totals.ts' 'packages/server/src/experiments/report.ts' 'packages/server/src/experiments/baseline.ts' 'packages/server/src/experiments/goals/**' 'packages/server-admin/src/experiments/figures.ts' 'packages/server-admin/src/experiments/measure.ts' 'packages/server-admin/src/experiments/totals.ts' 'packages/server-admin/src/experiments/report.ts' 'packages/server-admin/src/experiments/baseline.ts' 'packages/server-admin/src/experiments/goals/**' 'packages/server/src/billing/revenue.ts' 'packages/server/src/billing/events.ts' 'packages/db/migrations/*/431*'",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/tab3-checks.mjs verified TAB3S10b",
-          "timeout_s": 300
-        },
-        {
-          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S10b 'Rule 14:' 'Settled details:' 'For later steps:'",
-          "timeout_s": 120
-        }
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "protect": [
-        "autobuild/steps/tab3-checks.mjs",
-        "autobuild/steps/tab3-verify.sh",
-        "packages/db/test/contract",
-        "packages/records/test/contract",
-        "packages/server/test/contract",
-        "docs/contracts",
-        "tools/contract-baseline.json",
-        "tools/contract-frozen.json",
-        "packages/db/migrations/platform/4320_experiment_policy.sql",
-        "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
-        "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
-        "packages/db/migrations/platform/4323_experiment_touch.sql",
-        "packages/db/migrations/tenant/4324_tenant_experiment_return.sql",
-        "packages/server-admin/test/experiments/guard",
-        "packages/server-admin/test/experiments/stories",
-        "packages/server-admin/test/experiments/memory-home.ts",
-        "packages/server-admin/test/experiments/stories.test.ts",
-        "packages/experiment-rules",
-        "packages/server"
       ],
       "skip_verify": true
     },
@@ -1842,6 +2094,10 @@
         {
           "cmd": "node autobuild/steps/tab3-checks.mjs needs TAB3S11",
           "timeout_s": 60
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S11 node tools/kpi/experiments.mjs --only KTB1,KTB2 --gate",
+          "timeout_s": 1200
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; KTB_STEP=TAB3S11 node tools/kpi/experiments.mjs --only KTB7 --gate",
@@ -1900,7 +2156,7 @@
           "timeout_s": 300
         },
         {
-          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S11 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB7:' 'Faults:' 'Repaired:' 'Found:'",
+          "cmd": "node autobuild/steps/tab3-checks.mjs report TAB3S11 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB1:' 'KTB2:' 'KTB7:' 'Faults:' 'Repaired:' 'Found:'",
           "timeout_s": 120
         }
       ],
@@ -1914,6 +2170,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -2034,6 +2295,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -2146,6 +2412,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",
@@ -2274,6 +2545,11 @@
         "docs/contracts",
         "tools/contract-baseline.json",
         "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/db/migrations/platform/4304_experiments_repairs.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql",
         "packages/db/migrations/platform/4320_experiment_policy.sql",
         "packages/db/migrations/tenant/4322_tenant_experiment_applies.sql",
         "packages/db/migrations/platform/4321_experiment_policy_functions.sql",

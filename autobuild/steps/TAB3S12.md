@@ -7,7 +7,7 @@
 ## Read
 
 - autobuild/steps/TAB3-common.md
-- tools/kpi/experiments.mjs, tools/kpi/experiments-guard-child.ts, tools/kpi/test/experiments-guard.test.ts
+- tools/kpi/experiments.mjs (TAB1S10, TAB3S11), tools/kpi/experiments-guard-child.ts, tools/kpi/test/experiments-guard.test.ts
 - packages/server/src/experiments/{arm,tenant-arm,policy,open}.ts; packages/server-admin/src/experiments/{watch,tick}.ts; `pageArm` or what TAB3S06b's report names in its place
 - packages/db/test/ping.test.ts and packages/server/test/adapters/mail-socket.test.ts where they start a local server (for a connection that is cut)
 

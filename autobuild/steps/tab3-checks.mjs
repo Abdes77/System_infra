@@ -1,7 +1,8 @@
 // The gate commands of track TAB3 that no package script covers (after tab1-checks.mjs of track TAB1).
 //   node autobuild/steps/tab3-checks.mjs needs <step>
-//     fails unless what the step needs from the tracks TAB1 and TAB7 (plan.json, notes.needs_…) is committed on
-//     this branch, every required review before the step was made (`reviewed`), and Fable is switched off.
+//     fails unless what the step needs from the tracks TAB1 and TAB7 (plan.json, notes.needs_…; TAB1 step by step)
+//     is committed on this branch, every required review before the step was made (`reviewed`), and Fable is
+//     switched off.
 //     The track session asks it before it resumes a paused run; every gate asks it first.
 //   … reviewed guard|whole
 //     fails unless that required review was applied (state.json), its report names its model, and an Opus one
@@ -25,6 +26,8 @@
 //     equal to autobuild/kpi.json and to the report line. A miss with its figures passes, a false verdict does not.
 //   … review-f <step>                     in the review phase of a required review: the report names the model it ran on
 //   … added-only <base step> <file> …     since the first commit of <base step> only lines were added to the files
+// Every step and run named here is one of TAB3: the run files of TAB1 lie in the same folders until TAB1 closes and
+// are read by `needs` alone.
 // Which steps carry the required reviews stands in plan.json, notes.required_reviews: a step that replaces one
 // takes its place there.
 // For the track session only (TAB3-session.md): `opus <step>`, `fable on <step> <usage %>`,
@@ -52,16 +55,20 @@ const GROUPS = {
 const NOT_IN = { memory: [], platform: ['GS43'], tenant: ['GS13', 'GS14'] };
 /** From this usage of the week on, the review runs on Opus (COORDINATION.md section 13: "only … under 70 %"). */
 const FABLE_CEILING = 70;
-/** What is there once a track is merged: committed files, some with a text in them. */
+/** What is there once a track, or a step of TAB1, is merged: committed files, some with a text in them. */
 const MERGED = {
   TAB7: [
     ['packages/experiment-rules/src/index.ts', 'chooseVersion'],
     ['packages/experiment-rules/src/index.ts', 'nextMove'],
     ['tools/kpi/experiment-rules.mjs'],
   ],
-  TAB1: [
+  // Everything up to b8be7dfb.
+  TAB1S08c: [
     ['packages/experiments/src/index.ts', 'drawArm'],
     ['packages/db/migrations/platform/4303_experiments_functions.sql', 'experiments_open'],
+    ['packages/db/migrations/platform/4304_experiments_repairs.sql', 'v_visitor.user_id = p_user'],
+    ['packages/db/migrations/tenant/4305_tenant_experiments_repairs.sql'],
+    ['packages/server/src/experiments/moves.ts', 'mustHaveSeen'],
     ['packages/server/src/experiments/gates.ts', 'startGate'],
     ['packages/server/src/experiments/units.ts', 'drawUnit'],
     ['packages/server/src/experiments/open.ts', 'openTests'],
@@ -69,16 +76,54 @@ const MERGED = {
     ['packages/server/src/experiments/tenant-tick.ts', 'TENANT_TICK_STEPS'],
     ['packages/server-admin/src/experiments/store.ts', 'startPlatformTest'],
     ['packages/server-admin/src/experiments/tick.ts', 'PLATFORM_TICK_STEPS'],
-    ['packages/server-admin/src/procedures/experiments.ts'],
-    ['packages/api-contract-admin/src/roles.ts', 'experiments.limits'],
-    ['tools/kpi/experiments.mjs', 'KTB2'],
     ['tools/checks/experiments-imports.mjs'],
   ],
+  TAB1S09a: [['packages/server-admin/src/experiments/staff-read.ts', 'noteStaffRead']],
+  TAB1S09: [
+    ['packages/server-admin/src/procedures/experiments.ts', 'noteStaffRead'],
+    ['packages/api-contract-admin/src/roles.ts', 'experiments.limits'],
+  ],
+  TAB1S10: [['tools/kpi/experiments.mjs', 'KTB2']],
+  TAB1S11: [
+    ['packages/server/test/isolation/experiments.test.ts', 'TAB1 attack'],
+    ['packages/server-admin/test/experiments/permissions.test.ts', 'TAB1 attack'],
+  ],
+  TAB1S12: [['tools/kpi/experiments.mjs', 'KTB3'], ['docs/acceptance/experiments.json', 'KTB3']],
+  TAB1S13: [
+    ['docs/ARCHITECTURE.md', '## Tests of everything (track TAB1)'],
+    ['docs/HOWTO.md', '## Make a thing testable'],
+  ],
 };
+/** Where the reports of TAB1 lie: beside ours until its closing commit moves them. */
+const TAB1_REPORTS = ['autobuild/reports', 'autobuild/archive/TAB1/reports'];
+/** The step of TAB1 whose review the merge of that track needs (TAB1S11.md, "For the reviewer"). */
+const TAB1_REVIEWED = 'TAB1S11';
 
 function fail(message) {
   console.error(`tab3-checks: ${message}`);
   process.exit(1);
+}
+
+/** The text of `file` as it is committed on this branch, or null. */
+function committed(file) {
+  const r = spawnSync('git', ['show', `HEAD:${file}`], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  return r.status === 0 ? r.stdout : null;
+}
+
+/** Why the part `part` of another track is not here, or null: its files, and for a step of TAB1 its report. */
+function missingPart(part) {
+  if (!Object.hasOwn(MERGED, part)) return `the plan names ${part}, which MERGED does not know`;
+  for (const [file, has] of MERGED[part]) {
+    const content = committed(file);
+    if (content === null || (has && !content.includes(has))) return `HEAD has no ${file}${has ? ` with ${has}` : ''}`;
+  }
+  if (!part.startsWith('TAB1')) return null;
+  const read = (name) => TAB1_REPORTS.map((dir) => committed(`${dir}/${name}`)).find((t) => t !== null);
+  if (!read(`${part}.md`)?.startsWith('STATUS: DONE')) return `no committed report of ${part} says STATUS: DONE`;
+  if (part === TAB1_REVIEWED && !/^Model: (fable|opus)\b/m.test(read(`${part}.review.md`) ?? '')) {
+    return `the required review of ${part} is not committed`;
+  }
+  return null;
 }
 
 function runTests(files) {
@@ -233,6 +278,13 @@ function editPlan(allowed, change, idle = false) {
 }
 
 const [command, ...args] = process.argv.slice(2);
+// TAB1's plan, reports and records may lie in the same folders: nothing of them is ever taken for ours.
+if (
+  ['needs', 'report', 'verify-run', 'verified', 'reading', 'review-f', 'added-only', 'opus', 'found'].includes(command) &&
+  !/^TAB3S[0-9]{2}[a-z]?(\.review)?$/.test(args[0] ?? '')
+) {
+  fail(`${command} is asked for a step of TAB3, not for "${args[0] ?? ''}"`);
+}
 if (command === 'needs') {
   const [step] = args;
   const { notes, steps } = planOf();
@@ -248,16 +300,12 @@ if (command === 'needs') {
   if (planOf().models.includes('fable') && !isDue) fail('Fable is still switched on: tab3-checks.mjs fable off <step>');
   const wants = [
     ...(Object.hasOwn(notes.needs_tab7, step) ? ['TAB7'] : []),
-    ...(Object.hasOwn(notes.needs_tab1, step) ? ['TAB1'] : []),
+    ...(Object.hasOwn(notes.needs_tab1, step) ? notes.needs_tab1[step].steps : []),
   ];
   if (wants.length === 0 && !Object.hasOwn(notes.early_steps, step)) fail(`the plan does not say what ${step} needs`);
-  for (const track of wants) {
-    for (const [file, has] of MERGED[track]) {
-      const r = spawnSync('git', ['show', `HEAD:${file}`], { encoding: 'utf8', maxBuffer: 1 << 26 });
-      if (r.status !== 0 || (has && !r.stdout.includes(has))) {
-        fail(`${step} needs ${track}, which is not merged: HEAD has no ${file}${has ? ` with ${has}` : ''}`);
-      }
-    }
+  for (const part of wants) {
+    const fault = missingPart(part);
+    if (fault) fail(`${step} needs ${part}, which is not merged: ${fault}`);
   }
   console.log(`tab3-checks: ${step} has what it needs (${wants.join(', ') || 'nothing'})`);
 } else if (command === 'told') {
@@ -360,8 +408,9 @@ if (command === 'needs') {
   if (!inReviewOf(step)) console.log(`tab3-checks: not in the review of ${step}`);
   else {
     const report = text(`autobuild/reports/${step}.review.md`);
-    const frozen = 'packages/db/test/contract/platform-api.test.ts';
-    if (step === required().guard && !report.includes(frozen)) fail(`the review report does not name ${frozen}`);
+    for (const frozen of ['packages/db/test/contract/platform-api.test.ts', 'docs/contracts/tenancy.md']) {
+      if (step === required().guard && !report.includes(frozen)) fail(`the review report does not name ${frozen}`);
+    }
     if (!/^Own fault: .{20,}/m.test(report)) fail('the review report lacks "Own fault: <what was planted, what saw it>"');
     const model = /^Model: (fable|opus)\b/m.exec(report)?.[1];
     if (!model) fail('the review report lacks the line "Model: fable" or "Model: opus"');

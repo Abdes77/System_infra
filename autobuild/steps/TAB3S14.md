@@ -9,7 +9,7 @@ You did not see steps TAB3S08a to S13 being built.
 ## Read
 
 - autobuild/steps/TAB3-common.md; docs/design/part-43.md sections 5.6, 5.7 and 7.6 only
-- the code to attack: packages/server-admin/src/experiments/{apply,verdict,policy,watch,close,alerts,store}.ts and `steps/`; packages/server/src/experiments/{apply-fns,tenant-apply,tenant-verdict,watch-input,tenant-watch,moves,policy,touch,arm,tenant-arm,guard-run}.ts and `steps/`; every procedure of TAB3S10a in packages/server-admin/src/procedures/experiments.ts, `limits.save` and `kinds.setMode` first (who may write a hard limit), with their entries in packages/api-contract-admin/src/contract.ts; packages/db/migrations 4320 to 4329
+- the code to attack: packages/server-admin/src/experiments/{apply,verdict,policy,watch,close,alerts,store}.ts and `steps/`; packages/server/src/experiments/{apply-fns,tenant-apply,tenant-verdict,watch-input,tenant-watch,moves,locks,by,policy,touch,arm,tenant-arm,guard-run}.ts and `steps/`; every procedure of TAB3S10a in packages/server-admin/src/procedures/experiments.ts, `limits.save` and `kinds.setMode` first (who may write a hard limit), with their entries in packages/api-contract-admin/src/contract.ts; packages/db/migrations 4320 to 4329
 - tools/kpi/experiments/guard-judge.mjs and guard-faults.mjs, tools/kpi/experiments-guard-child.ts, experiments-times-child.ts
 - the lines `Settled details:`, `Deviations:`, `Findings:`, `Repaired:`, `Found:` of autobuild/reports/TAB3S0{8a,8b,9a,9b}.md, TAB3S1{0a,0b,1,2,3}.md
 
@@ -38,14 +38,14 @@ Walk the way once by hand with a real process each for app, staff and job, and w
 
 ## For the reviewer (the required review; read this whole section)
 
-This is the independent review of the automatic return by point 3 of the list in `autobuild/COORDINATION.md` section 13, and of the track as a whole. It covers this step **and** TAB3S08a, S08b, S09a, S09b, S10a, S10b, S11 and S12 with the repairs they made, and the repairs of S13, also those in files that TAB3S07 reviewed before. `git log --oneline -E --grep='^TAB3S(08|09|1[0-4])[ab]?: '` gives the commits.
+This is the independent review of the automatic return by point 3 of the list in `autobuild/COORDINATION.md` section 13, and of the track as a whole. It covers this step **and** TAB3S08a, S08b, S09a, S09b, S10a, S10b, S11 and S12 with the repairs they made, and the repairs of S13, also those in files that TAB3S07 reviewed before. It covers too what the merges of TAB1's steps S09 to S13 changed in the files under "the code to attack" of TAB3S07 and of this brief: `git log --merges --oneline` names the merges, `git diff <commit of TAB3S07's review> HEAD -- <files>` shows it. `git log --oneline -E --grep='^TAB3S(08|09|1[0-4])[ab]?: '` gives the commits.
 
 **Two passes, to keep your context small.** First design 5.6, 5.7 and 7.6 and the product code under "the code to attack", as it is now. Then the judge of KTB 7, what each step had to do in `autobuild/SPEC.md` Q43.308 to Q43.312 (for you this replaces the ban in TAB3-common.md), and a test only to answer a question you have. Leave out locales, the lockfile, fixtures and generated files.
 
 - Is every way out of `watching` one of: applied with `finish`, returned with an undo that stands, stopped with a reason staff hear? Is there a state in which nobody moves the test and a challenger is still given?
 - What is in use, what the row says and what `armFor` gives: can two of the three differ for longer than one transaction (platform) or one tick (a tenant's index row)?
 - Rule 4 at every call of `applyVersion` and `applyTenantVersion`; the origin `watch` and `kind`; a mode read outside the transaction in a tenant.
-- The one lock order of TAB3-common.md: is there a transaction that takes a lock out of turn, in SQL functions and in `commitChange` too?
+- The one lock order of TAB3-common.md: is there a transaction that takes a lock out of turn, in SQL functions and in `commitChange` too? One that holds a platform connection and asks for a second, one that opens a change inside a change? Who decides on what he read without passing its `rev`?
 - Undo: what `before` holds, whose change is overwritten, a blocked undo that nobody sees.
 - The confirmation `watched_until`: can it be written for a test that was not looked at?
 - The judge: which broken engine passes KTB 7? Do the times of KTB 8 and 9 measure what callers get? Are the figures `given` told as such?

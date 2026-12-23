@@ -1,17 +1,28 @@
-# For the agent that compares the briefs after TAB1's merge (TAB3-session.md, point 2)
+# TAB1 in TAB3: what the comparison found, and what each further part asks
 
-From TAB1 (9dc03220), for the brief comparison after its merge:
-- packages/db/test/experiments-functions.test.ts has EXPERIMENT_TABLE_RIGHTS: one line per new platform.experiment* table (S02a's four), with the rights of erp_client.
-- arm.ts (S06a, S06b): note the visitor (drawUnit with the visitor's unit) before a version is shown; do not note that visitor again after the takeover by before + userId. Details: autobuild/reports/TAB1S07.review.md on that branch.
-From S02a's report: four cases of the frozen sql-isolation.test.ts pass their 5 s limit under pnpm test:split only with a longer one; not measured without the new table. -> autobuild/FINDINGS.md
-From TAB3S03a.review.md: applyRefusal does not know versions dropped by a touch; whoever applies (S08a, S08b) must refuse them; notes there for S04 and S07.
-From TAB3S01.review.md ("For later steps"), tests of their own are needed, because no story tells them:
-- `decide` on a running test (the design allows it; the memory home refuses it and is no pattern): S10a.
-- a tick over a test that runs or waits: S09a, S09b.
-- a wanted return in a tick when something else is in use by now (the memory home leaves the test `watching`; design 7.6 and Q43.309 decide): S09a, S09b.
-- a limits list saved between showing the amounts and the confirmation (`rev` is the draft's): S04.
-From autobuild/reports/TAB3S02a.independent.md (nothing at MUST; 4320 to 4322 are never edited). The comparing agent puts each into the brief of the step named, after checking it:
-- findings 1, 4, 5, 6: S02c (4323: a touch never counts on another owner's row; `for key share` on the tenant, touches deleted after the tenant; the rows of tenancy.md §3 and THREAT_MODEL CF-8).
-- findings 2, 3: S08a and S08b (additive migrations from 4325: the two checks on wrong apply rows, the two indexes S10a and S10b read by), with experiment-policy-tables.test.ts following as strictly.
-- finding 7: S03c (its tests and the planted rows of experiment-policy-functions.test.ts in the one lock order).
-TAB1 at 715c57ccf: S01 to S08 built, but S03, S04, S06 are reviewed only by TAB1S11, so nothing was merged before that review.
+## The first part: b8be7dfb and TAB1S09a (compared on 23 December 2026)
+
+Every point that stood here was checked and is in the brief named:
+
+| From | Point | Brief |
+| --- | --- | --- |
+| TAB1S07 | `EXPERIMENT_TABLE_RIGHTS`: a line for each of the four platform tables of TAB3S02a, `[]` each | the merge |
+| TAB1S07 review, S08c | the visitor's note is awaited; two notes at the very same moment can both count | S06a (await, nothing else, no migration), S07, S11 (no broken rule) |
+| TAB1S08c | `rev` for new shares and stop | TAB3-common.md, S05, S08a, S08b, S09a, S09b, S10a |
+| TAB1S05, S06 | the start locks the row before the subject; a tenant's actor is never `ai` or `watch`; `waived_by` and `waived_rev` are not written | S04, S08b |
+| TAB1S08 | steps meet the tests of other files; `resend-index` takes 8 of 20 seconds | S05, S09a, S09b |
+| TAB3S02a, independent review | 1, 4, 5, 6 / 2, 3 / 7 | S02c / S08a, S08b / S03c |
+| TAB3S03a review | staff and a kind can apply a dropped version; `touchEffect` without `state` or `watchedBy` | S08a, S08b / S05 |
+| TAB3S01 review | cases that no story tells | S04, S09a, S09b, S10a |
+| this comparison | a platform transaction that takes a second connection of the pool of 4 hangs for ever | TAB3-common.md, S03c (`platformApiIn`) |
+
+Four cases of the frozen `sql-isolation.test.ts` pass their 5 s limit under `pnpm test:split` only with a longer one; not measured without the new table: `autobuild/FINDINGS.md`.
+
+## Each further part of TAB1 (for the agent of TAB3-session.md, point 2)
+
+1. Compare the briefs that waited for it with the code: S10a after TAB1S09; S11 and S12 after S10; S13 to S15 after S11 and S12; S16 after S13. Follow the code, never change what is required, then `node autobuild/ab.mjs validate`.
+2. **`passGatesForTests` is gone here since TAB3S04.** Tests and harnesses that TAB1S09 to S12 bring may import it, or start tests with stand-in kinds whose version `a` is not what is in use. Repair them in the merge as TAB3S04 did for store.test.ts; the seam does not come back.
+3. **A migration 4306 to 4309 runs before 4323 in a new database and after it in an old one.** 4323 drops `experiments_open` and makes it anew from 4303. When TAB1 repaired that function, the repair is lost in a new database, and in an old one it fails, because a column is missing. Then: a migration of this track with the next free number from 4325 on, which holds the repaired text **with** `return_wanted`; the file of TAB1 stays as it is, and when it cannot run on an old local database, that database is made anew. The same look for `experiments_guard` and every `platform.experiments` row type.
+4. TAB1's changes in store.ts, tenant-store.ts, close.ts, tick.ts and moves.ts meet those of S04 to S09b: the lock order, `rev`, `by` and "no second connection" of TAB3-common.md hold for what comes in too. `closing` stays `by: 'watch'`.
+5. New callers of `setShares`, `stop` and `start` (procedures, harness) pass a `rev` where they decide on what was read.
+6. Both sides of the pinned lists stay (exports, tick steps, permissions, procedures).

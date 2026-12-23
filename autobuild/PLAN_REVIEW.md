@@ -85,3 +85,24 @@ In a throw-away repository with this plan and `ab.mjs`: `fable on` refused at 71
 ## Warning of the plan check
 
 "The last step should be kind accept": the documents come after acceptance on purpose; S16 changes no code, and its gate proves it.
+
+## After the first part of TAB1 (23 December 2026)
+
+The briefs TAB3S02c to S16 were compared with TAB1 at b8be7dfb (merged) and with its finished step S09a. Where each point went: autobuild/steps/TAB3-after-tab1.md. What changed beyond names:
+
+| Found in the code | Result | Where |
+| --- | --- | --- |
+| `startPlatformTest` locks the test's row, then the subject; the lock order of this track is the other way round, so a start and a stop could wait for each other | the start is turned round, in both homes | S04, TAB3-common.md |
+| `policyIn` made a missing row before it locked the family's: with `setMode` of a family that is a circle | each row at its turn, in the order of the keys; the family's row is made too | S03c |
+| `authDb` and `platformApi` share a pool of 4 without a time limit; `current`, `facts` and the verdict were to be read inside a transaction over a second connection: four at once hang for ever, and the database sees no deadlock | `platformApiIn(tx)`, a connection argument everywhere, cases with six at once | TAB3-common.md, S03c, S04, S08a, S11 |
+| gates.ts lies in `packages/server` and cannot import `policyIn` of the staff side; its `run` has neither tenant nor reader | the home hands both over | S04 |
+| a tenant's system actor is always a `kind`: no test of the AI there, and a blocked undo at closing would have been marked as done | `by` for the system actor; closing acts as `watch` | S04, S08b |
+| new shares and stop take a `rev` | every move decided on what was read passes it | S05, S08a to S10a |
+| the tenant job sends index rows first, for up to 8 of 20 seconds, and fails without the platform | returns, recheck and watch stand before it | S05, S09b |
+| a platform step meets the tests of every test file | seam `kinds` | S05 |
+| open.ts has the cache the policy needs | taken out and shared, no second one | S03b |
+| two notes at the very same moment can both count | nothing is done: no limit, drop or version depends on it; awaited in one process | S06a, S11 |
+
+**Order.** S10b stands before S10a; KTB 1 and KTB 2 through the real gate moved from S04 to S11, because their harness is TAB1S10. So 13 steps, TAB3S07 with its required review among them, need nothing that is still to come. `tab3-checks.mjs needs` asks for TAB1 step by step and refuses steps and runs that are not TAB3's. TAB3S14 waits for all code of TAB1 and reads what its merges changed in the files TAB3S07 reviewed.
+
+**Protection opened in one place:** S02c may change `docs/contracts/tenancy.md` (its §3 has no rows for this track's three functions; recorded and reviewed by TAB3S07); no check was dropped. Added: `docs/contracts/tenancy.md` in S02c, `packages/db` in S03c, S08a and S08b, the fleet tests in S05, KTB 1 and KTB 2 in S11, TAB1's five migrations in every protect list.

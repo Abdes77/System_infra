@@ -9,11 +9,11 @@ Every process can ask for the mode and the hard limits of a kind and whether it 
 - autobuild/steps/TAB3-common.md
 - packages/experiment-rules/src/{policy,limits,contract}.ts; packages/server/src/experiments/{kinds,open,errors,index}.ts; packages/server/test/experiments/{stand-in-kinds,kinds.test,open.test}.ts
 - packages/db/migrations/platform/4321_experiment_policy_functions.sql; the wrappers `experiment_policy` and `experiment_off`
-- packages/server-admin/src/staff-roles.ts (a small cache with a shared read)
+- packages/server/src/freeze-deep.ts; `codeOf` in packages/server/src/experiments/index-row.ts (what a report may say of an error)
 
 ## Owns
 
-- packages/server/src/experiments/policy.ts (new) with its index lines; in kinds.ts the optional members, the new refusals, and `LimitSpec`, `Facts` and `FactValue` imported from `@erp/experiment-rules` in place of the copies; the package in packages/server/package.json, one entry in the list of `packages/server` in .dependency-cruiser.cjs, pnpm-lock.yaml
+- packages/server/src/experiments/policy.ts (new) with its index lines, and `kept.ts` (new): the cache of open.ts, which both use; in kinds.ts the optional members, the new refusals, and `LimitSpec`, `Facts` and `FactValue` imported from `@erp/experiment-rules` in place of the copies (index.ts goes on exporting the three types); the package in packages/server/package.json, one entry in the list of `packages/server` in .dependency-cruiser.cjs, pnpm-lock.yaml
 - packages/server/test/experiments/policy.test.ts (new), added cases in kinds.test.ts
 
 ## Interfaces
@@ -32,10 +32,11 @@ subjects?(read: Reader): Promise<readonly string[]>;     // whose version in use
 currencies?(read: Reader): Promise<readonly string[]>;   // in use now, for `per: 'currency'`
 ```
 
-- One call of `experiment_policy` per kind and process in 10 seconds, shared by callers at once, with `experiment_off` beside it; `readAt` is when the oldest of the reads **began**. A failed read answers the old value with its old `readAt`; with `fresh`, or without an old value, it throws. `limits.rev` is 0 without a row.
+- **open.ts has this cache already** (`Slot`, `begin`, `isYoung`, `listOf`: one read shared by callers at once, `readAt` from the begin of the read, an older read never over a newer one, a failed read answers the old value, `fresh` throws, a clock as a seam, a report by code). Take it out into `kept.ts` as it is and use it for the policy too; a second one is a fault. `open.test.ts` passes unchanged, and the seams of both files are reset together. The number of kept kinds and pairs has a bound, as `MAX_TENANTS` there.
+- One call of `experiment_policy` per kind and process in 10 seconds, shared by callers at once, with `experiment_off(kind, null)` beside it; `tenantOff` asks `experiment_off(kind, tenantId)`. `readAt` is when the oldest of the reads **began**. A failed read answers the old value with its old `readAt`; with `fresh`, or without an old value, it throws. `limits.rev` is 0 without a row.
 - `complete` = `limitsComplete` over `limitsOf(kind)`, the raw values (never `withEngineValues`), the currencies and `confirmed`. So a kind the engine watches is complete only when staff wrote values for the engine's two limits too; one that watches itself needs only its own.
 - The mode comes from `modeInForce`: own row, the row of the family; for a kind that `follows` another the own row and family of **that** key (a key that begins `automation:` is of the family `automation`, registered or not), but the completeness of its own list. `follows` in a circle ends at `staff_first`. An unregistered kind is `staff_first` and incomplete.
-- **`defineTestKind` also refuses**: a key that begins `family:` (it would share the row that holds the family's mode); a limit code over 76 characters (a currency adds four, and `outcome_code` holds 80: a longer one would make the return impossible) one with a `:` (that is a currency's) or that begins `engine.` (TAB3S09b keeps those); `per: 'currency'` for the scope `tenant` (nobody knows one tenant's currencies when the list is read for all, so the list could never be complete).
+- **`defineTestKind` also refuses** (in `faultsOf`, each as `{ path, code }` like the refusals there): a key that begins `family:` (`KIND_KEY` allows it, and it would share the row that holds the family's mode); a limit code over 76 characters (a currency adds four, and `outcome_code` holds 80: a longer one would make the return impossible), one with a `:` (that is a currency's) or that begins `engine.` (TAB3S09b keeps those); `per: 'currency'` for the scope `tenant` (nobody knows one tenant's currencies when the list is read for all, so the list could never be complete).
 
 ## Done when
 

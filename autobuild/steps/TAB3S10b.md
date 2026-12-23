@@ -8,13 +8,15 @@ Staff are told when a winner waits, was put into use, went back, turned worse or
 
 - autobuild/steps/TAB3-common.md
 - docs/HOWTO.md "Add an alert rule"; packages/server-admin/src/fleet/alert-rules.ts lines 1 to 140 and from `FLEET_RULES`; src/fleet/alerts.ts lines 1 to 130; src/fleet/locales/en.json; test/fleet/alert-rules.test.ts lines 1 to 120
-- packages/db/migrations/platform/{4300,4320,4323}_*.sql (columns); the events the watch writes: packages/server-admin/src/experiments/watch.ts and steps/
+- packages/db/migrations/platform/{4300,4320,4323}_*.sql and the migration of TAB3S08a (columns, and the index on `undo_refused_at`); the events the watch writes: packages/server-admin/src/experiments/watch.ts and steps/
 
 ## Owns
 
 - packages/server-admin/src/experiments/alerts.ts (new), one line per rule in `FLEET_RULES`, texts in src/fleet/locales/en.json; packages/server-admin/test/fleet/experiment-alerts.test.ts (new); added codes in tests that list the rules
 
 ## Interfaces
+
+This step needs nothing of TAB1S09 and is built before TAB3S10a.
 
 | Code | Severity | True while |
 | --- | --- | --- |
@@ -26,6 +28,7 @@ Staff are told when a winner waits, was put into use, went back, turned worse or
 | `experiment_none_allowed` | critical | a touch of version `a` in the last hour, any kind, with or without a test: nothing was given |
 | `experiment_watch_silent` | critical | an open platform test watched by the engine has `watched_until` in the past, or null and was started more than 5 minutes ago |
 
+- A rule reads everything of the platform, in a test also the rows of the files beside it: `ctx.tenantIds`, when given, restricts the rows of tenants, and the tests look only at their own keys.
 - One rule file, one helper for "the platform's row or the index row". Every rule is one statement over platform tables, `subjectKind` `platform`, `everySeconds` 60 for the two critical ones and 300 for the others, at most 200 conditions, ordered by id.
 - The key is `<code>:<test id>`; without a test `<code>:<id in test_id>`. Params: `testId` (uuid), `tenantId` (uuid, only for a tenant's test), times and counts. **Never a kind, subject, name or limit code**: `raiseAlert` allows only numbers, times, ids and closed lists; the text says where to look.
 - A tenant's silent watch has no rule: `watched_until` lies in the tenant and rules read platform tables only. It is safe by itself (after 3 hours `a` is given), and a job that fails raises `jobs_failing`. Write this into the file's comment and into the report.
