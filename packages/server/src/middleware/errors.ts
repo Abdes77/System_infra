@@ -20,6 +20,15 @@ export function fail(c: Context<AppEnv>, code: ErrorCode, data?: unknown): Respo
 }
 
 /**
+ * Whether an error thrown inside a procedure is one to report: anything that is not one of the
+ * contract's errors (the oRPC handler answers it as a 500), and a contract error of status 500
+ * or more. `NOT_FOUND`, `VALIDATION` and the like are answers, not failures.
+ */
+export function reportable(error: unknown): boolean {
+  return !(error instanceof ORPCError) || error.status >= 500;
+}
+
+/**
  * `429 TENANT_BUSY` (design part 6, 2.9): every place of the tenant's cap on database work stayed
  * taken for the whole wait. The body names the wait only, and `Retry-After` repeats it.
  */

@@ -326,7 +326,12 @@ export async function withAccess(
  * `meta.grant`. Reads `ctx.grants` and nothing else (never `ctx.config`, which a preview fills
  * from the draft).
  */
-export async function holdsGrant(ctx: RequestContext, grant: string): Promise<boolean> {
+export function grantHeld(ctx: RequestContext, grant: string): boolean {
   if (!(GRANT_KEYS as readonly string[]).includes(grant)) return false;
   return ctx.grants[grant as GrantKey] === true;
+}
+
+/** `grantHeld` as the request path asks it (`GateDeps.holdsGrant` may be a check that waits). */
+export async function holdsGrant(ctx: RequestContext, grant: string): Promise<boolean> {
+  return grantHeld(ctx, grant);
 }

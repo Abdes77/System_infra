@@ -2,12 +2,13 @@
 // on a tenant host the tenant state is read first, a session whose sign-in methods were switched
 // off answers `UNAUTHENTICATED` before any limit acts on it (T05S14a F1), and the tenant's request
 // bucket is charged (`rate.tenant`, design part 6, 2.8); then scope, session and membership, the
-// user's bucket (`rate.user`), tenant state (closed, the non-payment stage), feature key, the
-// access of the member (configuration, policy, record store) and grant, the quota of a procedure
-// that grows one (`meta.quota`, `402 QUOTA_EXCEEDED`), then the oRPC router with the base
-// context. A procedure with `meta.access: 'lazy'` (only `changes.since`) gets the way to build
-// the access instead of the access (`ctx.buildAccess`); it is charged, capped and refused by the
-// limits as any other.
+// user's bucket (`rate.user`) and whether the tenant is active; then the gate; then the oRPC
+// router with the context. The checks of the non-payment stage, the feature key, the grant and
+// the quota (`meta.quota`, `402 QUOTA_EXCEEDED`) are not here: they stand in `gate.ts`
+// (`gateProcedure`), which has the access of the member (configuration, policy, record store)
+// built between feature and grant by the callback given here. A procedure with
+// `meta.access: 'lazy'` (only `changes.since`) gets the way to build the access instead of the
+// access (`ctx.buildAccess`); it is charged, capped and refused by the limits as any other.
 // Every procedure of the contract passes through here whether or not a handler exists yet, so a
 // handler written later cannot skip a step. Every answer on a tenant host carries the
 // `RateLimit-*` headers of the bucket with the least left. Once the tenant state is known the
@@ -18,21 +19,26 @@
 import { contract, contractToJson, type ProcedureMeta } from '@erp/api-contract';
 import { getTenantDb, setTenantWorkLimit, TenantBusyError, tenantWorkSettingsOf } from '@erp/db';
 import type { AttributeCache, RoleCache } from '@erp/permissions/server';
-import { ORPCError, type Router } from '@orpc/server';
+import type { Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
 import { type AuthSession, type ClientAuth, signinSwitchedOff } from '../auth/index.ts';
-import { holdsGrant, withAccess } from '../context.ts';
+import { withAccess } from '../context.ts';
 import { over } from '../limits/mode.ts';
-import { quotaRefusal } from '../limits/quota.ts';
 import { chargeRate, rateLimitedResponse, rateStoreOf, setRateHeaders } from '../limits/rate.ts';
 import { overOfTenantWork } from '../limits/tenant-work.ts';
 import { usageOf } from '../usage.ts';
 import { type AppEnv, noGrants, type RequestContext, type TenantState } from './context.ts';
-import { fail, retryAfterOfBusy, tenantBusyError, tenantBusyResponse } from './errors.ts';
+import {
+  fail,
+  reportable,
+  retryAfterOfBusy,
+  tenantBusyError,
+  tenantBusyResponse,
+} from './errors.ts';
+import { gateProcedure } from './gate.ts';
 import type { ErrorReporter } from './report.ts';
 import { authenticate, type SessionOutcome } from './session.ts';
-import { stageRefusal } from './stage.ts';
 import type { RuntimeReader } from './tenant-state.ts';
 
 /**
@@ -53,8 +59,9 @@ async function switchedOff(
 
 export const RPC_PREFIX = '/api/rpc';
 
-// `stageRefusal` lives in stage.ts (it loads no sign-in code); callers keep importing it here.
-export { stageRefusal };
+// Callers keep importing these here; the gate (gate.ts) is what applies them.
+export { holdsAnyGrant } from './gate.ts';
+export { stageRefusal } from './stage.ts';
 
 /** The meta of every procedure of the contract by its path (`records/list`). */
 const METAS: ReadonlyMap<string, ProcedureMeta> = new Map(
@@ -109,15 +116,6 @@ export interface RpcDeps {
   report?: ErrorReporter | undefined;
 }
 
-/**
- * Whether an error thrown inside a procedure is one to report: anything that is not one of the
- * contract's errors (the oRPC handler answers it as a 500), and a contract error of status 500
- * or more. `NOT_FOUND`, `VALIDATION` and the like are answers, not failures.
- */
-function reportable(error: unknown): boolean {
-  return !(error instanceof ORPCError) || error.status >= 500;
-}
-
 /** The procedure path of a request: `/api/rpc/records/list` is `records/list`. */
 export function procedurePath(request: Request): string {
   const { pathname } = new URL(request.url);
@@ -131,21 +129,6 @@ export function procedurePath(request: Request): string {
 function noStore(response: Response): Response {
   if (!response.headers.has('cache-control')) response.headers.set('cache-control', 'no-store');
   return response;
-}
-
-/**
- * The grant check of `meta.grant`: the one key, or any key of a list (the first held key
- * passes); an empty list refuses everyone. `ask` is asked once per key.
- */
-export async function holdsAnyGrant(
-  ctx: RequestContext,
-  grant: string | readonly string[],
-  ask: (ctx: RequestContext, grant: string) => Promise<boolean>,
-): Promise<boolean> {
-  for (const key of typeof grant === 'string' ? [grant] : grant) {
-    if (await ask(ctx, key)) return true;
-  }
-  return false;
 }
 
 export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
@@ -294,10 +277,6 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
     if (host.tenant) {
       // A switched-off session of an active tenant was refused above, before the limits.
       if (runtime?.status !== 'active') return fail(c, 'NOT_FOUND');
-      // The non-payment stage, never `runtime.locked` (the frozen column of `tenant_runtime`).
-      const refused = stageRefusal(meta, runtime.billing.stage);
-      if (refused) return fail(c, refused);
-      if (!runtime.features.includes(meta.feature)) return fail(c, 'NOT_FOUND');
       ctx = {
         ...ctx,
         runtime,
@@ -307,35 +286,26 @@ export function rpcStage(deps: RpcDeps): MiddlewareHandler<AppEnv> {
       };
     }
 
-    // Item 8: configuration, schema, policy and record store of the member. A lazy procedure
-    // (`changes.since`, checked at startup to have no grant) gets the way to build them instead,
-    // the same `withAccess` with the same request and caches, run only when its handler asks.
-    const access = (base: RequestContext): Promise<RequestContext> =>
+    // The gate: stage, feature, access, grant, quota (gate.ts). The access is item 8:
+    // configuration, schema, policy and record store of the member, for the grant check and the
+    // handler alike. A lazy procedure (`changes.since`, checked at startup to have no grant) gets
+    // the way to build them instead, the same `withAccess` with the same request and caches, run
+    // only when its handler asks.
+    const build = (base: RequestContext): Promise<RequestContext> =>
       withAccess(base, c.req.raw, { roles: deps.roles, attributes: deps.attributes });
-    if (meta.access === 'lazy') {
-      const base = ctx;
-      let built: Promise<RequestContext> | undefined;
-      ctx = { ...ctx, buildAccess: () => (built ??= access(base)) };
-    } else {
-      ctx = await access(ctx);
-    }
-
-    if (
-      meta.grant !== undefined &&
-      !(await holdsAnyGrant(ctx, meta.grant, deps.holdsGrant ?? holdsGrant))
-    ) {
-      return fail(c, 'FORBIDDEN');
-    }
-
-    // A procedure that grows a quota (design part 6, 2.12) is refused while the tenant's measured
-    // amount is at or above its limit; in observe mode only `over.<key>` is counted.
-    if (meta.quota !== undefined && host.tenant) {
-      const refused = await quotaRefusal(
-        { tenantId: host.tenant.id, limits: ctx.limits, usage: ctx.usage },
-        meta.quota,
-      );
-      if (refused) return fail(c, 'QUOTA_EXCEEDED', refused);
-    }
+    const refused = await gateProcedure(ctx, meta, {
+      holdsGrant: deps.holdsGrant,
+      access: async (base) => {
+        if (meta.access === 'lazy') {
+          let built: Promise<RequestContext> | undefined;
+          ctx = { ...base, buildAccess: () => (built ??= build(base)) };
+        } else {
+          ctx = await build(base);
+        }
+        return ctx;
+      },
+    });
+    if (refused) return fail(c, refused.code, refused.data);
 
     const { matched, response } = await handler.handle(c.req.raw, {
       prefix: RPC_PREFIX,
