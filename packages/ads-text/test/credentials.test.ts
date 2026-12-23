@@ -66,8 +66,8 @@ const TABLE: Readonly<Record<string, readonly (readonly [line: string, words: st
     ['We run _ sitter we send', 'background checks on every, background checks on all'],
     [
       'We are a _ in Mesa',
-      `bbb member, member of the bar, members of the bar, member of the chamber of commerce,
-      members of the chamber of commerce`,
+      `bbb member, bbb members, member of the bbb, members of the bbb, member of the bar,
+      members of the bar, member of the chamber of commerce, members of the chamber of commerce`,
     ],
     ['A _ local growers', 'proud member of, proud members of, endorsed by'],
     [
@@ -85,14 +85,14 @@ const TABLE: Readonly<Record<string, readonly (readonly [line: string, words: st
     [
       'Work with a _ near you',
       `qualified technician, qualified technicians, qualified electrician, qualified electricians,
-      qualified plumber, qualified plumbers, qualified mechanic, qualified mechanics,
-      qualified contractor, qualified contractors, qualified installer, qualified installers,
-      qualified instructor, qualified instructors, qualified teacher, qualified teachers,
-      qualified therapist, qualified therapists, qualified professional, qualified professionals,
-      qualified team, qualified teams, qualified inspector, qualified inspectors, qualified staff,
-      qualified crew, qualified crews, qualified trainer, qualified trainers, qualified tutor,
-      qualified tutors, qualified engineer, qualified engineers, qualified doctor,
-      qualified doctors, qualified nurse, qualified nurses`,
+      qualified plumber, qualified plumbers, qualified roofer, qualified roofers,
+      qualified mechanic, qualified mechanics, qualified contractor, qualified contractors,
+      qualified installer, qualified installers, qualified instructor, qualified instructors,
+      qualified teacher, qualified teachers, qualified therapist, qualified therapists,
+      qualified professional, qualified professionals, qualified team, qualified teams,
+      qualified inspector, qualified inspectors, qualified staff, qualified crew, qualified crews,
+      qualified trainer, qualified trainers, qualified tutor, qualified tutors, qualified engineer,
+      qualified engineers, qualified doctor, qualified doctors, qualified nurse, qualified nurses`,
     ],
     [
       'Ask to see _ first',
@@ -134,9 +134,10 @@ const TABLE: Readonly<Record<string, readonly (readonly [line: string, words: st
   [ES_PHRASE]: [
     [
       'Trabajamos _ en Laredo',
-      `con licencia, licencia estatal, licencia y seguro, seguro y licencia, licencia y fianza,
-      fianza y seguro, con certificación, con certificaciones, con acreditación,
-      con todos los permisos, con seguro de responsabilidad, seguro de responsabilidad civil`,
+      `con licencia, con licencias, licencia estatal, licencias estatales, licencia y seguro,
+      seguro y licencia, licencia y fianza, fianza y seguro, con certificación, con certificaciones,
+      con acreditación, con todos los permisos, con seguro de responsabilidad,
+      seguro de responsabilidad civil`,
     ],
     [
       'Pregunta: _ para tu obra',
@@ -154,8 +155,9 @@ const TABLE: Readonly<Record<string, readonly (readonly [line: string, words: st
     ],
     [
       'Tu _ de estufas',
-      `distribuidor oficial, distribuidores oficiales, socio oficial, socios oficiales,
-      concesionario oficial, concesionarios oficiales`,
+      `distribuidor oficial, distribuidores oficiales, distribuidora oficial,
+      distribuidoras oficiales, socio oficial, socios oficiales, concesionario oficial,
+      concesionarios oficiales`,
     ],
     [
       'Un trabajo _ los vecinos',
@@ -186,8 +188,8 @@ const TABLE: Readonly<Record<string, readonly (readonly [line: string, words: st
     [
       'Habla con un _ en Laredo',
       `técnico certificado, técnicos certificados, electricista certificado,
-      electricistas certificados, plomero certificado, plomeros certificados,
-      fontanero certificado, fontaneros certificados, mecánico certificado, mecánicos certificados,
+      electricistas certificados, plomero certificado, plomeros certificados, fontanero certificado,
+      fontaneros certificados, mecánico certificado, mecánicos certificados,
       contratista certificado, contratistas certificados, instructor certificado,
       instructores certificados, instalador certificado, instaladores certificados,
       inspector certificado, inspectores certificados, entrenador certificado,
@@ -199,17 +201,28 @@ const TABLE: Readonly<Record<string, readonly (readonly [line: string, words: st
       médico certificado, médicos certificados, doctor certificado, doctores certificados,
       dentista certificado, dentistas certificados, abogado certificado, abogados certificados,
       contador certificado, contadores certificados, conductor certificado,
-      conductores certificados, arbolista certificado, arbolistas certificados,
-      experto certificado, expertos certificados, empleado certificado, empleados certificados,
-      trabajador certificado, trabajadores certificados, servicio certificado,
+      conductores certificados, arbolista certificado, arbolistas certificados, experto certificado,
+      expertos certificados, empleado certificado, empleados certificados, trabajador certificado,
+      trabajadores certificados, techador certificado, techadores certificados, pintor certificado,
+      pintores certificados, albañil certificado, albañiles certificados, jardinero certificado,
+      jardineros certificados, cerrajero certificado, cerrajeros certificados,
+      carpintero certificado, carpinteros certificados, soldador certificado,
+      soldadores certificados, maestro certificado, maestros certificados, profesor certificado,
+      profesores certificados, traductor certificado, traductores certificados, notario certificado,
+      notarios certificados, enfermero certificado, enfermeros certificados, cuidador certificado,
+      cuidadores certificados, masajista certificado, masajistas certificados, servicio certificado,
       servicios certificados, personal certificado`,
     ],
     [
       'Llama a un _ hoy',
-      `personal calificado, personal cualificado, equipo calificado, equipo cualificado,
-      técnico calificado, técnicos calificados, técnico cualificado, técnicos cualificados,
-      profesional calificado, profesionales calificados, profesional cualificado,
-      profesionales cualificados`,
+      `electricista calificado, electricistas calificados, electricista cualificado,
+      electricistas cualificados, plomero calificado, plomeros calificados, plomero cualificado,
+      plomeros cualificados, mecánico calificado, mecánicos calificados, mecánico cualificado,
+      mecánicos cualificados, contratista calificado, contratistas calificados,
+      contratista cualificado, contratistas cualificados, personal calificado, personal cualificado,
+      equipo calificado, equipo cualificado, técnico calificado, técnicos calificados,
+      técnico cualificado, técnicos cualificados, profesional calificado, profesionales calificados,
+      profesional cualificado, profesionales cualificados`,
     ],
     ['Niñeras con _ en casa', 'antecedentes verificados, verificación de antecedentes'],
     [
@@ -230,7 +243,12 @@ const TABLE: Readonly<Record<string, readonly (readonly [line: string, words: st
   ],
 };
 
-const withoutAccents = (word: string): string => word.normalize('NFD').replace(/\u0301/g, '');
+/** Without its acute accents; "ñ" is a letter of its own and stays. */
+const withoutAccents = (word: string): string =>
+  word
+    .normalize('NFD')
+    .replace(/\u0301/g, '')
+    .normalize('NFC');
 /** Every word of the table with its line, with and without its accents. */
 const CASES = Object.entries(TABLE).flatMap(([ruleId, groups]) =>
   groups.flatMap(([line, words]) =>
