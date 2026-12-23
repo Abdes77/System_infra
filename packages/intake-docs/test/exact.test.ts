@@ -2,7 +2,7 @@
 // KIMP31 over the 60 made-up documents, each read once through the public entry: the cells of the
 // tables found, the places of every value and line (looked up by test/second-reading.ts), and what
 // holds over all kinds of documents.
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, type RunnerTask } from 'vitest';
 import { readDocument } from '../src/index.ts';
 import { DOC_LIMITS, type DocLimits } from '../src/limits.ts';
 import { openReader } from '../src/process/parent.ts';
@@ -174,10 +174,7 @@ async function outcomeOf(document: ExpectedDocument): Promise<Outcome> {
 }
 
 const readings: (() => Promise<unknown>)[] = [];
-let isFirst = true;
-/** A reading, done once, that a test awaits. The first one awaited begins alone, so a test that is
- * run by itself reads nothing but its own document; with the second one all others begin, four at a
- * time, so there is no pause between two tests. */
+/** A reading, done once, that a test awaits. */
 function later<T>(read: () => Promise<T>): () => Promise<T> {
   let begun: Promise<T> | undefined;
   const begin = (): Promise<T> => {
@@ -188,13 +185,16 @@ function later<T>(read: () => Promise<T>): () => Promise<T> {
     return begun;
   };
   readings.push(begin);
-  return () => {
-    const own = begin();
-    if (!isFirst) for (const other of readings) other();
-    isFirst = false;
-    return own;
-  };
+  return begin;
 }
+
+/** In a run of the whole file all readings begin at once, four at a time, so none waits for a test.
+ * A test that is run by itself (the others are skipped then) reads nothing but its own document. */
+beforeEach(({ task: { file } }) => {
+  const isWhole = (task: RunnerTask): boolean =>
+    task.mode === 'run' && (task.type === 'test' || task.tasks.every(isWhole));
+  if (file.tasks.every(isWhole)) for (const begin of readings) begin();
+});
 
 // The longest first, so that nothing is left to wait for at the end.
 const inThrees = later(() => inTurn(() => readInThrees(borders)));
@@ -213,8 +213,9 @@ function expectShape({ pages, lines, tables }: ReadDocument): void {
   expect(pages.map(({ page }) => page)).toEqual(oneTo(pages.length));
   expect(tables.map(({ number }) => number)).toEqual(oneTo(tables.length));
   expect(lines.map(({ line }) => line)).toEqual(oneTo(lines.length));
-  for (const { table, places } of tables) {
+  for (const { table, places, page } of tables) {
     const { name, columns, rows } = table;
+    expect(places.flat().find((place) => place)?.page).toBe(page);
     expect(name.trim()).not.toBe('');
     expect(columns.every((column) => column.trim() !== '')).toBe(true);
     expect(new Set(columns).size).toBe(columns.length);

@@ -20,6 +20,9 @@ export interface SecondReading {
   at(place: Place): Promise<Found | null>;
   /** All texts the place touches, each as a whole: a PDF gives a sentence as one text. */
   near(place: Place): Promise<string>;
+  /** Of a box: how far its sides are, in text heights, from where `value` stands in those texts, a
+   * letter's place being its share of the text's width. Of several, the nearest; null for none. */
+  off(place: Place, value: string): Promise<number | null>;
   close(): Promise<void>;
 }
 
@@ -51,8 +54,19 @@ interface PdfPage {
 /** A gap this wide, in text heights, is a space: pdf.js's own rule between two texts. */
 const SPACE = 0.102;
 
+/** A character, and the part of its text's width that falls to it. */
+type Letter = Pick<Item, 'text' | 'x0' | 'x1' | 'baseline' | 'height'>;
+
+function lettersOf(item: Item): Letter[] {
+  const wide = (item.x1 - item.x0) / item.text.length;
+  return Array.from({ length: item.text.length }, (_, i) => {
+    const x0 = item.rtl ? item.x1 - (i + 1) * wide : item.x0 + i * wide;
+    return { ...item, text: item.text.charAt(i), x0, x1: x0 + wide };
+  });
+}
+
 /** The texts of a line or of several, from top to bottom and in the direction of their script. */
-function inOrder(items: Item[]): string {
+function inOrder(items: Item[]): Letter[] {
   const rows: Item[][] = [];
   for (const item of items.toSorted((a, b) => a.baseline - b.baseline)) {
     const row = rows.at(-1);
@@ -64,19 +78,45 @@ function inOrder(items: Item[]): string {
   const letters = (rtl: boolean) =>
     items.reduce((n, i) => (i.rtl === rtl ? n + (i.text.match(/\p{L}/gu)?.length ?? 0) : n), 0);
   const fromRight = letters(true) > letters(false);
-  return rows
-    .map((row) => {
-      row.sort((a, b) => a.x0 - b.x0);
-      let text = '';
-      row.forEach((item, i) => {
-        const before = row[i - 1];
-        const apart = before && item.x0 - before.x1 > SPACE * item.height ? ' ' : '';
-        text = fromRight ? `${item.text}${apart}${text}` : `${text}${apart}${item.text}`;
-      });
-      return text;
-    })
-    .join(' ');
+  return rows.flatMap((row, r) => {
+    row.sort((a, b) => a.x0 - b.x0);
+    const texts = row.map((item, i): Letter[] => {
+      const before = row[i - 1];
+      const apart = before && item.x0 - before.x1 > SPACE * item.height;
+      const space = { ...item, text: ' ', x0: before?.x1 ?? item.x0, x1: item.x0 };
+      const own = lettersOf(item);
+      if (!apart) return own;
+      return fromRight ? [...own, space] : [space, ...own];
+    });
+    const line = (fromRight ? texts.reverse() : texts).flat();
+    const [first] = line;
+    return r > 0 && first ? [{ ...first, text: ' ', x1: first.x0 }, ...line] : line;
+  });
 }
+
+const textOf = (letters: Letter[]): string => letters.map(({ text }) => text).join('');
+
+/** Each place where `value` stands in the letters, white space joined. */
+function* spotsOf(letters: Letter[], value: string): Generator<Letter[]> {
+  const joined: Letter[] = [];
+  for (const letter of letters) {
+    for (const text of letter.text.replace(/\s/, ' ') === ' ' ? ' ' : plain(letter.text)) {
+      if (text !== ' ' || joined.at(-1)?.text !== ' ') joined.push({ ...letter, text });
+    }
+  }
+  const [all, wanted] = [textOf(joined), plain(value)];
+  for (let i = all.indexOf(wanted); i >= 0; i = all.indexOf(wanted, i + 1)) {
+    yield joined.slice(i, i + wanted.length);
+  }
+}
+
+/** The space letters take, in points: from the top of high ones to the baseline. */
+const around = (letters: Pick<Item, 'x0' | 'x1' | 'baseline' | 'height'>[]): Box => ({
+  x0: Math.min(...letters.map(({ x0 }) => x0)),
+  y0: Math.min(...letters.map(({ baseline, height }) => baseline - 0.7 * height)),
+  x1: Math.max(...letters.map(({ x1 }) => x1)),
+  y1: Math.max(...letters.map(({ baseline }) => baseline)),
+});
 
 async function openPdf(bytes: Uint8Array): Promise<SecondReading> {
   const task = getDocument({
@@ -127,15 +167,33 @@ async function openPdf(bytes: Uint8Array): Promise<SecondReading> {
       const y = (item.baseline - 0.3 * item.height) / height;
       return box.y0 < y && y < box.y1;
     });
+  /** The texts a box touches. */
+  const touched = (read: PdfPage, box: Box) =>
+    inOrder(
+      beside(read, box).filter(
+        ({ x0, x1 }) => x0 / read.width < box.x1 && box.x0 < x1 / read.width,
+      ),
+    );
 
   return {
-    async near({ page, box }) {
-      if (!box) return '';
+    near: async ({ page, box }) => (box ? textOf(touched(await pageOf(page), box)) : ''),
+    async off({ page, box }, value) {
+      if (!box) return null;
       const read = await pageOf(page);
-      const { width } = read;
-      return inOrder(
-        beside(read, box).filter(({ x0, x1 }) => x0 / width < box.x1 && box.x0 < x1 / width),
-      );
+      const { width, height } = read;
+      let least: number | null = null;
+      for (const letters of spotsOf(touched(read, box), value)) {
+        const spot = around(letters);
+        const sides = [
+          box.x0 * width - spot.x0,
+          box.x1 * width - spot.x1,
+          box.y0 * height - spot.y0,
+          box.y1 * height - spot.y1,
+        ].map(Math.abs);
+        const far = Math.max(...sides) / Math.max(...letters.map((letter) => letter.height));
+        least = Math.min(least ?? far, far);
+      }
+      return least;
     },
     async at({ page, box }) {
       if (!box) return null;
@@ -147,14 +205,10 @@ async function openPdf(bytes: Uint8Array): Promise<SecondReading> {
       });
       if (inside.length === 0) return null;
       const size = Math.max(...inside.map((item) => item.height));
+      const { x0, y0, x1, y1 } = around(inside);
       return {
-        text: inOrder(inside),
-        around: {
-          x0: Math.min(...inside.map(({ x0 }) => x0)) / width,
-          y0: Math.min(...inside.map((item) => item.baseline - 0.7 * item.height)) / height,
-          x1: Math.max(...inside.map(({ x1 }) => x1)) / width,
-          y1: Math.max(...inside.map(({ baseline }) => baseline)) / height,
-        },
+        text: textOf(inOrder(inside)),
+        around: { x0: x0 / width, y0: y0 / height, x1: x1 / width, y1: y1 / height },
         size: { x: size / width, y: size / height },
       };
     },
@@ -330,6 +384,7 @@ export async function openSecond(bytes: Uint8Array, format: DocFormat): Promise<
       place.line === undefined
         ? ((await at(place))?.text ?? '')
         : lines.slice(place.line - 1, place.line + 1).join(' '),
+    off: async () => null,
     close: async () => {},
   };
 }

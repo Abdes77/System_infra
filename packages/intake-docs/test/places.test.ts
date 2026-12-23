@@ -4,13 +4,17 @@
 import { strToU8, zipSync } from 'fflate';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { documentBytes, madeUpDocuments } from '../src/testing/index.ts';
-import type { Box, DocFormat, DocResult, Place, ReadDocument } from '../src/types.ts';
+import type { Box, DocFormat, DocLine, DocResult, Place, ReadDocument } from '../src/types.ts';
 import { PdfWriter, write } from './pdf-write.ts';
 import { readMany } from './read-many.ts';
 import { checkPlaces, faultAt, openSecond, plain } from './second-reading.ts';
 
 /** Room for the start of a process while the whole suite runs (docs/DECISIONS.md). */
 const SPAWN_TIMEOUT = 70_000;
+
+/** How far, in text heights, a box may be from the estimated place of its value in a sentence:
+ * letters are not all as wide as each other. At most 1.1 in these documents. */
+const IN_A_SENTENCE = 1.5;
 
 // ---------- the fixtures ----------
 
@@ -279,6 +283,25 @@ describe('the places of small documents', () => {
       ]);
     });
 
+    it('finds a box beside its value inside of a sentence', async () => {
+      const { bytes, format } = FIXTURES[PDF] as Fixture;
+      const { page, box, text } = readOf(PDF).lines[1] as DocLine;
+      expect(text).toBe('Prices hold until June');
+      const all = box as Box;
+      const second = await openSecond(bytes, format);
+      // "Prices " is as wide as a third of the line, "June" begins at 0.79 of it.
+      const part = (from: number, to: number) => {
+        const [x0, width] = [all.x0, all.x1 - all.x0];
+        return { page, box: { ...all, x0: x0 + from * width, x1: x0 + to * width } };
+      };
+      expect(await second.off(part(0.79, 1), 'June')).toBeLessThan(IN_A_SENTENCE);
+      expect(await second.off(part(0, 0.3), 'Prices')).toBeLessThan(IN_A_SENTENCE);
+      expect(await second.off(part(0, 0.3), 'June')).toBeGreaterThan(IN_A_SENTENCE);
+      expect(await second.off(part(0, 1), 'June')).toBeGreaterThan(IN_A_SENTENCE);
+      expect(await second.off(part(0, 1), 'July')).toBeNull();
+      await second.close();
+    });
+
     it('finds a line with the number of another', async () => {
       for (const index of [TEXT, HTML_PAGE]) {
         const other = (read: ReadDocument) => Object.assign(read.lines[0] as object, { line: 2 });
@@ -314,9 +337,10 @@ describe('the expected places of the made-up documents', () => {
           const place = places[r]?.[c];
           if (value === null || !place) continue;
           if (format === 'pdf' && group === 'text') {
-            // pdf.js gives a sentence as one text, so a box in it can only be compared with that.
-            const near = plain(await second.near(place));
-            if (!near.includes(plain(value))) faults.push(`${value}: near "${near}"`);
+            // pdf.js gives a sentence as one text: where a value stands in it is estimated.
+            if ((await faultAt(second, place, value)) === null) continue;
+            const off = await second.off(place, value);
+            if (off === null || off > IN_A_SENTENCE) faults.push(`${value}: ${off} off`);
             continue;
           }
           const fault = await faultAt(second, place, value);
