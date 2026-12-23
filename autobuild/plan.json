@@ -1,0 +1,1756 @@
+{
+  "version": 1,
+  "project": "erp-final-TUI17",
+  "branch": "claude/final-build-tui17",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro99HeRzV6vraUPcnS3H",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The procedure and the ground"
+    },
+    {
+      "id": "M2",
+      "title": "The screens"
+    },
+    {
+      "id": "M3",
+      "title": "Review, acceptance, documents"
+    }
+  ],
+  "requirements": {
+    "QU17.1": "Procedure inbox.conversations.replyOptions: maySend, window, AI state, approved templates of the conversation's channel; NOT_FOUND for what the caller may not read; isolation and matrix cases",
+    "QU17.2": "BlockRuntime members inbox and meetings, present only with their feature; blocks see no client and fetch nothing",
+    "QU17.3": "Reads: only the newest pages are polled, with and without the feed; none in a hidden tab",
+    "QU17.4": "Every refusal has its text and next step; the server's English is never shown",
+    "QU17.4b": "What is typed and chosen is kept in memory, never in the browser's storage, until the member signs out",
+    "QU17.5": "List rows: name, preview, time, channels, unread, person",
+    "QU17.6": "Filters of the list, kept on coming back",
+    "QU17.7": "Open a lead; loading, empty, not set up, no right and error states",
+    "QU17.8": "One timeline over all channels, plain text, log for a screen reader",
+    "QU17.9": "Answer on: the channel is chosen once and never moves by itself",
+    "QU17.10": "The messaging window: closed, closing soon",
+    "QU17.11": "One press, one message; an attempt without an answer; retry",
+    "QU17.12": "State and people, conflicts and refusals",
+    "QU17.13": "Attachments shown, never sent",
+    "QU17.14": "WhatsApp template picker",
+    "QU17.15": "AI state, take over, give back, drafts",
+    "QU17.16": "Marked read when seen by a member who may send",
+    "QU17.17": "The slot subject, the event conversation and the sentence above the box for TPO6",
+    "QU17.18": "Book a meeting: day, time, fields; refused times keep what was typed",
+    "QU17.19": "Book from a lead, prefilled",
+    "QU17.20": "Coming meetings and cancel, honest about Calendly",
+    "QU17.21": "The template's page Meetings with the existing calendar",
+    "QU17.22": "Meeting hours and rules at /settings/scheduling",
+    "QU17.23": "Set up meetings (bind)",
+    "QU17.24": "Calendly connection",
+    "QU17.25": "Template pages Inbox, Conversation, Meetings and the menu; an upgrade keeps changes",
+    "QU17.26": "The route and its chunk; the link Meeting hours",
+    "QU17.27": "States, 390 px, right-to-left, keyboard, screen reader, catalog, tokens on every screen",
+    "QU17.28": "Browser tests, scans in both languages, pictures"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, replyOptions covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TUI17S20"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %, replyOptions in it",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TUI17S20"
+    },
+    {
+      "id": "K6",
+      "name": "First load and navigation",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, the shell grows by at most 4 kB gzip",
+      "how": "pnpm kpi:k6; pnpm bundle:report against autobuild/reports/TUI17S02.md",
+      "step": "TUI17S20"
+    },
+    {
+      "id": "KU17.1",
+      "name": "Reads of an open screen in a quiet minute",
+      "target": "list 2 without the feed and 1 with it, conversation 2 and 1, meetings 2 and 1, nothing else, 0 in a hidden tab, the same with 500 messages",
+      "how": "pnpm test packages/runtime/test/inbox/polling.test.tsx packages/runtime/test/meetings/polling.test.tsx",
+      "step": "TUI17S03"
+    },
+    {
+      "id": "KU17.2",
+      "name": "One press, one message",
+      "target": "0 doubled in 200 sends with a lost answer",
+      "how": "pnpm test packages/runtime/test/inbox/send-once.test.tsx packages/server/test/inbox/outbound.test.ts",
+      "step": "TUI17S03"
+    },
+    {
+      "id": "KU17.3",
+      "name": "A long conversation",
+      "target": "500 messages loaded: typing re-renders no message",
+      "how": "pnpm test packages/runtime/test/inbox/conversation-renders.test.tsx",
+      "step": "TUI17S08"
+    },
+    {
+      "id": "KU17.4",
+      "name": "replyOptions",
+      "target": "p95 at most 150 ms with 200 templates and 1,000 tenants of data, no sequential scan",
+      "how": "INBOX_KPI=1 pnpm test packages/server/test/inbox/reply-options-kpi.test.ts",
+      "step": "TUI17S01"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser suite",
+      "target": "at most 7 new tests and 120 s together, of which at most 60 s of scans; floors raised by what is added",
+      "how": "pnpm test:e2e; pnpm test:a11y; node tools/accept/run.mjs --floor",
+      "step": "TUI17S20"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUI17S01",
+      "title": "The procedure inbox.conversations.replyOptions",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Contract, code, rights and isolation of one new read across four server modules, where an answer too many would tell a member what they may not read; opus at high, with an independent opus review at high (Fable look owed, COORDINATION 13).",
+      "depends_on": [],
+      "covers": [
+        "QU17.1"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/api-contract/test/contract.test.ts packages/server/test/procedures/inbox-reply-options.test.ts packages/server/test/isolation/inbox.test.ts packages/permissions/test/matrix/part-36-reply-options.test.ts packages/server/test/billing-stage/matrix.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox.test.ts",
+          "timeout_s": 900
+        },
+        "grep -q 'TUI17 attack' packages/server/test/isolation/inbox.test.ts",
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/reply-options-kpi.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S01.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/db/migrations",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S02",
+      "title": "The ground: three registered blocks, two runtime members, two namespaces",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Wiring across blocks, runtime, i18n and the generated catalogue that both halves build on, made once so that they do not meet in a file again; a wrong seam costs every later step, hence opus at high.",
+      "depends_on": [
+        "TUI17S01"
+      ],
+      "covers": [
+        "QU17.2"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks/test packages/i18n packages/runtime/test tools/ai/test/block-catalogue.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:contract packages/blocks/test/contract",
+          "timeout_s": 600
+        },
+        "cp packages/server/src/ai/block-catalogue.json /tmp/tui17-catalogue.json && pnpm ai:catalogue && cmp packages/server/src/ai/block-catalogue.json /tmp/tui17-catalogue.json",
+        "cp packages/i18n/locales/ar-XB.json /tmp/tui17-ar.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json /tmp/tui17-ar.json",
+        "grep -qE '^Shell before: [0-9.]+ kB' autobuild/reports/TUI17S02.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/config/src",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S03",
+      "title": "The inbox data layer: reads, polling, sending once, what is kept",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency on the client: polling with and without the feed, one id per press, lost answers and a store that survives refreshes, proven with fake time and 200 lost answers; the types are the contract of seven later steps.",
+      "depends_on": [
+        "TUI17S02"
+      ],
+      "covers": [
+        "QU17.2",
+        "QU17.3",
+        "QU17.4",
+        "QU17.4b"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/device/persist.test.ts packages/server/test/inbox/outbound.test.ts",
+          "timeout_s": 900
+        },
+        "for f in polling send-once kept merge refusals drafts-and-holds; do test -s packages/runtime/test/inbox/$f.test.tsx || { echo \"missing $f.test.tsx\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S04",
+      "title": "The meetings data layer: coming meetings, free times, booking once",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The same concurrency on the client for bookings, where a known id books the first time whatever the new input says; opus at high, side by side with the inbox data layer.",
+      "depends_on": [
+        "TUI17S02"
+      ],
+      "covers": [
+        "QU17.2",
+        "QU17.3",
+        "QU17.4b",
+        "QU17.18"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/meetings",
+          "timeout_s": 900
+        },
+        "for f in polling book-once free-times kept cancel; do test -s packages/runtime/test/meetings/$f.test.tsx || { echo \"missing $f.test.tsx\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S05",
+      "title": "The texts of both namespaces and the small shared parts",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Catalog texts against a list of codes and small pure helpers with their tests named; sonnet at medium, reviewed by opus for plain wording and missing codes.",
+      "depends_on": [
+        "TUI17S02"
+      ],
+      "covers": [
+        "QU17.4",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks/test/inbox packages/blocks/test/meetings packages/i18n",
+          "timeout_s": 900
+        },
+        "cp packages/i18n/locales/ar-XB.json /tmp/tui17-ar.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json /tmp/tui17-ar.json",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "packages/blocks/src/inbox/keyed-type.ts",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S06",
+      "title": "The block inboxLeads: the list of leads",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One block folder against a finished hook with sizes, states and tests named in the brief; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI17S03",
+        "TUI17S05"
+      ],
+      "covers": [
+        "QU17.5",
+        "QU17.6",
+        "QU17.7",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox/leads-block.test.tsx packages/blocks/test/inboxLeads packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/inbox.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S07",
+      "title": "Conversation 1: the frame and the timeline",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A read-only view over a finished hook with its states and tests named; sonnet at medium, reviewed by opus for scrolling, the live region and customers' text.",
+      "depends_on": [
+        "TUI17S03",
+        "TUI17S05"
+      ],
+      "covers": [
+        "QU17.8",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox/conversation-timeline.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        "! grep -rn dangerouslySetInnerHTML packages/blocks/src/blocks/inboxConversation",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/inbox.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S08",
+      "title": "Conversation 2: the reply box, attempts, retry, read",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The place where a message could go out twice, to the wrong person or be lost, with the choice of channel, lost answers and the shared unread count; opus at high.",
+      "depends_on": [
+        "TUI17S07"
+      ],
+      "covers": [
+        "QU17.9",
+        "QU17.10",
+        "QU17.11",
+        "QU17.16",
+        "QU17.17",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        "test -s packages/runtime/test/inbox/conversation-reply.test.tsx && test -s packages/runtime/test/inbox/conversation-renders.test.tsx",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/inbox.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S09",
+      "title": "Conversation 3: header, state and people",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Controls over finished writes with the refusal rules spelled out in the brief and tests named; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI17S08"
+      ],
+      "covers": [
+        "QU17.12",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox/conversation-header.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/inbox.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S10",
+      "title": "Conversation 4: attachments",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One small part of the message view with every file state and refusal listed; sonnet at medium, reviewed by opus because signed links must not leak or linger.",
+      "depends_on": [
+        "TUI17S07"
+      ],
+      "covers": [
+        "QU17.13",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox/conversation-files.test.tsx packages/runtime/test/inbox/conversation-timeline.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/inbox.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S11",
+      "title": "Conversation 5: WhatsApp templates",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A picker and a form over the answer of replyOptions, its order rules and tests named; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI17S08"
+      ],
+      "covers": [
+        "QU17.14",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox/conversation-templates.test.tsx packages/runtime/test/inbox/conversation-reply.test.tsx packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/inbox.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S12",
+      "title": "Conversation 6: the AI and its drafts",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Buttons over finished writes, each race with a colleague or the AI listed with its sentence and test; sonnet at medium, reviewed by opus at high.",
+      "depends_on": [
+        "TUI17S09",
+        "TUI17S11"
+      ],
+      "covers": [
+        "QU17.15",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox packages/blocks/test/inboxConversation packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        "test -s packages/runtime/test/inbox/conversation-ai.test.tsx",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/inbox.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S13",
+      "title": "Meetings 1: the booking drawer",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A form over a finished hook with sizes, refusals and tests named; sonnet at medium, reviewed by opus for zones and the booking that must be made once.",
+      "depends_on": [
+        "TUI17S04",
+        "TUI17S05"
+      ],
+      "covers": [
+        "QU17.18",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/meetings/booking-drawer.test.tsx packages/blocks/test/meetings packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/meetings.ts",
+        "packages/runtime/src/data/meetings.ts",
+        "packages/runtime/src/data/meetings"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S14",
+      "title": "Meetings 2: coming meetings and cancelling",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A list and a dialog over a finished hook with states and tests named; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI17S13"
+      ],
+      "covers": [
+        "QU17.20",
+        "QU17.26",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/meetings packages/blocks/test/meetings packages/blocks/test/standard.test.ts",
+          "timeout_s": 900
+        },
+        "test -s packages/runtime/test/meetings/upcoming.test.tsx",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "templates",
+        "packages/blocks/src/meetings.ts",
+        "packages/runtime/src/data/meetings.ts",
+        "packages/runtime/src/data/meetings"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S15",
+      "title": "The page Settings, Scheduling",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One settings page after an exemplar, checked by an existing schema, with every conflict and refusal listed; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI17S05"
+      ],
+      "covers": [
+        "QU17.22",
+        "QU17.23",
+        "QU17.24",
+        "QU17.26",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/scheduling.test.tsx apps/client/test/scheduling-model.test.ts apps/client/test/page-data-settings.test.tsx apps/client/test/page-data-chunks.test.tsx packages/api-contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src/data/RuntimeDataProvider.tsx",
+        "packages/api-contract/src",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S16",
+      "title": "Book from the lead, and the template's pages Inbox, Conversation and Meetings",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Template objects that every CRM workspace receives by an upgrade, proven over config, server, staff server and builder tests, plus the button at the lead; opus at high because a wrong id or merge reaches customers.",
+      "depends_on": [
+        "TUI17S06",
+        "TUI17S10",
+        "TUI17S12",
+        "TUI17S14"
+      ],
+      "covers": [
+        "QU17.19",
+        "QU17.21",
+        "QU17.25",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/runtime/test/meetings/book-from-lead.test.tsx packages/config/test/templates packages/server-admin/test/crm-upgrade.test.ts packages/server/test/crm-template.test.ts packages/server/test/crm-template-reach.test.ts tools/seed/crm-seed.test.ts packages/builder/test/puck",
+          "timeout_s": 1200
+        },
+        "test -s packages/config/test/templates/crm-inbox-pages-upgrade.test.ts",
+        "pnpm check:no-crm-code",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S16.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages/blocks/src/hooks.ts",
+        "packages/config/src",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/runtime/src",
+        "templates/crm/objects/roles.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S17",
+      "title": "A seeded workspace, browser tests, accessibility scans, pictures",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Seed, six browser tests in a tight time budget and scans that lead to repairs in any screen of the track; opus at high, reviewed because it repairs product code.",
+      "depends_on": [
+        "TUI17S15",
+        "TUI17S16"
+      ],
+      "covers": [
+        "QU17.27",
+        "QU17.28"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/seed packages/blocks/test/standard.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/inbox.spec.ts e2e/meetings.spec.ts e2e/a11y/inbox.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/home.spec.ts e2e/crm.spec.ts e2e/rtl.spec.ts e2e/skeleton.spec.ts e2e/navigation.spec.ts",
+          "timeout_s": 1200
+        },
+        "test $(cat e2e/inbox.spec.ts e2e/meetings.spec.ts e2e/a11y/inbox.spec.ts | grep -cE '^ *test\\(') -le 7",
+        "for s in inbox conversation meetings booking scheduling; do for w in 1280 390; do for l in en ar-XB; do test -s autobuild/reports/pictures/tui17-$s-$w-$l.png || { echo \"missing picture $s $w $l\"; exit 1; }; done; done; done",
+        "grep -qE '^KE2E: [0-9]+ tests' autobuild/reports/TUI17S17.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e/a11y/scan.ts",
+        "tools/accept",
+        "packages/server/src",
+        "packages/permissions"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S18",
+      "title": "Integrate: the whole path, the seams, the size",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two halves built apart meet here with every combination of keys and rights; opus at high because the defects lie between the slices.",
+      "depends_on": [
+        "TUI17S17"
+      ],
+      "covers": [
+        "QU17.2",
+        "QU17.3",
+        "QU17.4b",
+        "QU17.7",
+        "QU17.16",
+        "QU17.17",
+        "QU17.26",
+        "QU17.27"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks packages/runtime apps/client packages/server/test/procedures/inbox-reply-options.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/inbox.spec.ts e2e/meetings.spec.ts e2e/a11y/inbox.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 900
+        },
+        "awk '/^Shell after: [0-9.]+ kB, growth -?[0-9.]+ kB/ {f=1; if ($6+0 > 4) exit 1} END {if (!f) exit 1}' autobuild/reports/TUI17S18.md || { echo 'line \"Shell after: <kB> kB, growth <kB> kB\" missing or growth above 4'; exit 1; }",
+        "grep -q '^Plan changes needed:' autobuild/reports/TUI17S18.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S18.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S19",
+      "title": "Independent review of the whole track",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "A fresh pair of eyes over rights, doubled messages, lost text and customers' text across the whole track, with repairs; opus at high, and its repairs reviewed once more.",
+      "depends_on": [
+        "TUI17S18"
+      ],
+      "covers": [
+        "QU17.1",
+        "QU17.3",
+        "QU17.4",
+        "QU17.4b",
+        "QU17.8",
+        "QU17.9",
+        "QU17.11",
+        "QU17.13",
+        "QU17.15",
+        "QU17.18",
+        "QU17.25"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/blocks packages/runtime apps/client packages/config/test/templates packages/server/test/isolation/inbox.test.ts packages/server/test/procedures/inbox-reply-options.test.ts packages/permissions/test/matrix/part-36-reply-options.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/inbox.spec.ts e2e/meetings.spec.ts e2e/a11y/inbox.spec.ts",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Defects: [0-9]+ found, [0-9]+ repaired, [0-9]+ open' autobuild/reports/TUI17S19.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI17S19.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "tools/accept",
+        "templates/crm/objects/roles.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI17S20",
+      "title": "Acceptance: every KPI, the floors, the full verify",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Running, reading and recording every KPI and diagnosing a red suite; opus at high, reviewed because small repairs of tests and screens are allowed; server and rights are protected, so a defect there stops the step.",
+      "depends_on": [
+        "TUI17S19"
+      ],
+      "covers": [
+        "QU17.1",
+        "QU17.2",
+        "QU17.3",
+        "QU17.4",
+        "QU17.4b",
+        "QU17.5",
+        "QU17.6",
+        "QU17.7",
+        "QU17.8",
+        "QU17.9",
+        "QU17.10",
+        "QU17.11",
+        "QU17.12",
+        "QU17.13",
+        "QU17.14",
+        "QU17.15",
+        "QU17.16",
+        "QU17.17",
+        "QU17.18",
+        "QU17.19",
+        "QU17.20",
+        "QU17.21",
+        "QU17.22",
+        "QU17.23",
+        "QU17.24",
+        "QU17.25",
+        "QU17.26",
+        "QU17.27",
+        "QU17.28"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "K6_STEP=TUI17S20 pnpm accept:run --only kpi:k6 --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test packages/runtime/test/inbox packages/runtime/test/meetings",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "INBOX_KPI=1 pnpm test packages/server/test/inbox/reply-options-kpi.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/accept/run.mjs --floor",
+        "node -e \"const s=require('./tools/accept/suites.json').suites;const m=i=>s.find(x=>x.id===i).minPassed;process.exit(m('test:e2e')>190&&m('test:a11y')>29?0:1)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "grep -q '| TUI17 | TUI17S01 |' autobuild/FABLE_OWED.md",
+        "for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19; do test -s autobuild/reports/TUI17S$i.review.md || { echo \"missing review of TUI17S$i\"; exit 1; }; done",
+        "grep -q 'TUI17S20' docs/KPI_LOG.md"
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "tools/kpi",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "packages/server/src",
+        "packages/permissions",
+        "packages/server/test/isolation",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI17S21",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists and greps check; sonnet at medium, with an opus review at medium that compares them with the code; all code is protected. Kind accept because the run ends on it.",
+      "depends_on": [
+        "TUI17S20"
+      ],
+      "covers": [
+        "QU17.1",
+        "QU17.21",
+        "QU17.25"
+      ],
+      "checks": [
+        "grep -q '^## Inbox, conversation and meetings screens (track TUI17)' docs/ARCHITECTURE.md && grep -q '^## Final build, track TUI17' docs/BUILD_REPORT.md && grep -q 'inboxConversation' docs/BLOCKS.md",
+        "test $(grep -c 'by TUI17' autobuild/UI_DEFERRED.md) -eq 10",
+        "for f in docs/DECISIONS.md docs/OPEN_QUESTIONS.md autobuild/FINDINGS.md; do grep -q TUI17 $f || { echo \"no TUI17 in $f\"; exit 1; }; done",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "pnpm check:licences",
+        {
+          "cmd": "pnpm test packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 600
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "packages/ui",
+        "apps/client/src/views/shell.tsx",
+        "packages/runtime/src/nav",
+        "e2e",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "medium"
+      },
+      "skip_verify": true
+    }
+  ]
+}
