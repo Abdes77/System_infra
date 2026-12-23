@@ -195,6 +195,14 @@ describe('balanceProblem', () => {
     );
   });
 
+  it('throws without the amount for one that is no integer', () => {
+    const document = good();
+    document.totals.net = 1.5;
+    expect(() => balanceProblem(document, 'invoice')).toThrow(
+      new RangeError('tax amounts: an amount is not a safe integer'),
+    );
+  });
+
   it('answers line_rows for a line without a row and for a second row of an untaxed line', () => {
     const none = good();
     none.rows = none.rows.filter((r) => r.lineId !== 'b');

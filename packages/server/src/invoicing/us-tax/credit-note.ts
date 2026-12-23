@@ -4,6 +4,7 @@
 import { convertAmount } from '@erp/money';
 import {
   amountOf,
+  documentRate,
   documentTotals,
   type ProviderDocument,
   type ProviderRow,
@@ -11,7 +12,7 @@ import {
 } from './amounts.ts';
 import type { UsTaxCategory, UsTaxCode } from './answer.ts';
 import { creditLine } from './credit.ts';
-import { keyOnLine } from './keys.ts';
+import { keyOnLine, twinsInKeyOrder } from './keys.ts';
 
 export interface PostedLine {
   lineId: string;
@@ -87,6 +88,7 @@ export function creditProviderInvoice({
   to,
   exchangeRate,
 }: CreditNoteInput): CreditNoteResult {
+  const rate = documentRate(from, to, exchangeRate);
   const posted = new Map(invoice.lines.map((l) => [l.lineId, l]));
   if (posted.size !== invoice.lines.length) {
     throw new RangeError('tax credit: a line of the invoice is given twice');
@@ -131,11 +133,13 @@ export function creditProviderInvoice({
   function baseOf(now: number, figure: number, done: number, base: number, baseDone: number) {
     const left = sumOf([base, 0 - baseDone]);
     if (now === sumOf([figure, 0 - done])) return left;
-    const converted = convertAmount(now, from, to, exchangeRate);
+    const converted = convertAmount(now, from, to, rate);
     const size = Math.min(Math.abs(converted), Math.abs(left));
     return amountOf(now < 0 ? 0 - size : size);
   }
 
+  // The credit note's rows are written in this order, and their keys are read back from it.
+  const invoiceRows = twinsInKeyOrder(invoice.rows);
   const lines: CreditNoteLine[] = [];
   const rows: ProviderRow[] = [];
   const issues: CreditNoteIssue[] = [];
@@ -153,7 +157,7 @@ export function creditProviderInvoice({
       issues.push(refused);
       continue;
     }
-    const own = invoice.rows.filter((r) => r.lineId === line.lineId);
+    const own = invoiceRows.filter((r) => r.lineId === line.lineId);
     const result = creditLine({
       net: line.net,
       tax: line.tax,

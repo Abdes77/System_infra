@@ -7,6 +7,7 @@ import {
   jurisdictionKeys,
   keyOnLine,
   type StoredTaxRow,
+  twinsInKeyOrder,
 } from '../../../../src/invoicing/us-tax/keys.ts';
 import { line, okPlan } from './support.ts';
 
@@ -104,6 +105,20 @@ describe('jurisdictionKeys', () => {
     const rows = Object.freeze([Object.freeze(row('2', { code: 'C1' })), Object.freeze(row('1'))]);
     expect(jurisdictionKeys(rows).get('2')).toBe('l1:district:CA:C1');
     expect(rows.map((r) => r.id)).toEqual(['2', '1']);
+  });
+});
+
+describe('twinsInKeyOrder', () => {
+  it('orders only the rows of one jurisdiction, ten of them too, and changes no input', () => {
+    const ids = Array.from({ length: 11 }, (_, i) => String(i).padStart(2, '0'));
+    const rows = [...ids.map((id) => row(id)), row('99', { level: 'state', name: 'California' })];
+    const keys = jurisdictionKeys(rows);
+    const keyed = rows.map((r) => Object.freeze({ ...r, key: keys.get(r.id) ?? '' }));
+    const given = Object.freeze([...keyed].reverse());
+    const ordered = twinsInKeyOrder(given);
+    expect(ordered.map((r) => r.id)).toEqual(['99', ...ids]);
+    expect(given[0]?.id).toBe('99');
+    expect(given[1]?.id).toBe('10');
   });
 });
 

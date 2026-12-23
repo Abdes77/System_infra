@@ -29,8 +29,9 @@ export function amountOf(value: number): number {
   return value === 0 ? 0 : value;
 }
 
+// `amountOf` first: the error of `BigInt` for a fraction would hold the amount.
 const exactSum = (values: readonly number[]): bigint =>
-  values.reduce((sum, value) => sum + BigInt(value), 0n);
+  values.reduce((sum, value) => sum + BigInt(amountOf(value)), 0n);
 
 /** The sum of safe integers; a result outside the safe range throws `RangeError`. */
 export function sumOf(values: readonly number[]): number {
@@ -56,6 +57,15 @@ export function documentTotals(
   };
 }
 
+/** The document's rate, normalized; one currency on both sides takes only the rate 1. */
+export function documentRate(from: string, to: string, exchangeRate: string): string {
+  const rate = normalizeRate(exchangeRate);
+  if (from === to && rate !== '1') {
+    throw new RangeError('tax amounts: one currency on both sides needs the rate 1');
+  }
+  return rate;
+}
+
 export function providerAmounts<L extends { lineId: string; net: number; tax: number }>({
   lines,
   rows,
@@ -69,10 +79,7 @@ export function providerAmounts<L extends { lineId: string; net: number; tax: nu
   to: string;
   exchangeRate: string;
 }): ProviderDocument<L & { netBase: number }> {
-  const rate = normalizeRate(exchangeRate);
-  if (from === to && rate !== '1') {
-    throw new RangeError('tax amounts: one currency on both sides needs the rate 1');
-  }
+  const rate = documentRate(from, to, exchangeRate);
   const ids = new Set(lines.map((l) => l.lineId));
   if (ids.size !== lines.length) throw new RangeError('tax amounts: a line is given twice');
   const withRows = new Set(rows.map((r) => r.lineId));
@@ -125,7 +132,8 @@ export function balanceProblem(
   { lines, rows, totals }: ProviderDocument<BalanceLine>,
   kind: BalanceKind,
 ): BalanceProblem | null {
-  const differs = (values: readonly number[], total: number) => exactSum(values) !== BigInt(total);
+  const differs = (values: readonly number[], total: number) =>
+    exactSum(values) !== exactSum([total]);
 
   if (
     differs(

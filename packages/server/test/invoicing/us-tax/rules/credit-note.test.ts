@@ -14,6 +14,7 @@ import {
   type CreditPart,
   creditProviderInvoice,
 } from '../../../../src/invoicing/us-tax/credit-note.ts';
+import { jurisdictionKeys, keyOnLine } from '../../../../src/invoicing/us-tax/keys.ts';
 
 interface Spec {
   id: string;
@@ -331,6 +332,64 @@ describe('rules', () => {
     expect(balanceProblem(last, 'credit_note')).toBeNull();
   });
 
+  it('keeps two districts of one name apart, in whatever order the rows are read', () => {
+    const district = (id: string, tax: number) => ({
+      id,
+      lineId: 'a',
+      taxCode: 'US_ST' as const,
+      category: 'S' as const,
+      rate: '1',
+      taxable: 1_000,
+      tax,
+      level: 'district' as const,
+      region: 'CA',
+      name: 'Transit',
+      code: null,
+      reason: null,
+    });
+    const line = { lineId: 'a', net: 1_000, tax: 105, taxCode: 'US_ST' as const };
+    for (const read of [
+      [district('1', 100), district('2', 5)],
+      [district('2', 5), district('1', 100)],
+    ]) {
+      const keys = jurisdictionKeys(read);
+      const of = { from: 'EUR', to: 'USD', exchangeRate: '1.082512345678' };
+      const invoice = providerAmounts({
+        lines: [{ ...line, category: 'S' as const, rate: '2' }],
+        rows: read.map(({ id, ...r }) => ({ ...r, key: keys.get(id) ?? '' })),
+        ...of,
+      });
+      const credited: { lines: CreditedLine[]; rows: CreditedRow[] } = { lines: [], rows: [] };
+      const taxes = [500, 250, 250].map((net, n) => {
+        const parts = [{ lineId: `c${n}`, creditsLineId: 'a', net }];
+        const note = ok(creditProviderInvoice({ invoice, credited, parts, ...of }));
+        credited.lines.push(...note.lines.map((l) => ({ ...l, lineId: l.creditsLineId })));
+        // Stored in the order given, so with ascending ids, and read back without their keys.
+        const stored = note.rows.map((r, i) => ({ ...r, id: `${n}${i}` }));
+        const own = jurisdictionKeys(stored);
+        for (const r of stored) {
+          credited.rows.push({ ...r, key: keyOnLine(own.get(r.id) ?? '', r.lineId, 'a') });
+        }
+        return figures(note.rows);
+      });
+      // 105 halved is 53: 50 and 3; then 25 and 1 twice. Base 108 and 5.
+      expect(taxes).toEqual([
+        [
+          [50, 54],
+          [3, 3],
+        ],
+        [
+          [25, 27],
+          [1, 1],
+        ],
+        [
+          [25, 27],
+          [1, 1],
+        ],
+      ]);
+    }
+  });
+
   it('allows a total of 0 only for an invoice of total 0', () => {
     const zero = () =>
       crediting(
@@ -364,6 +423,13 @@ describe('rules', () => {
     for (const input of [
       { ...base, parts: [part, part] },
       { ...base, parts: [{ ...part, net: 1.5 }] },
+      { ...base, parts: [part], to: 'EUR' },
+      { ...base, parts: [part], exchangeRate: '0' },
+      {
+        ...base,
+        parts: [part],
+        credited: { lines: [{ lineId: 'a', net: 1.5, netBase: 1, tax: 0 }], rows: [] },
+      },
       {
         ...base,
         parts: [part],
@@ -385,7 +451,10 @@ describe('rules', () => {
         expect(error).toBeInstanceOf(RangeError);
         message = (error as Error).message;
       }
-      expect(message).toMatch(/^tax (credit|amounts): [^0-9]+$/);
+      // The rate 1 that one currency needs is no amount.
+      expect(message).toMatch(
+        /^(tax (credit|amounts): [^0-9]+|tax amounts: one currency .* the rate 1|not a rate)$/,
+      );
     }
   });
 
