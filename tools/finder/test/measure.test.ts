@@ -7,8 +7,10 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { repoRoot } from '../../checks/lib.mjs';
 import { MAX_SAMPLE, ruleRows, sampleRows, writeSample } from '../fixtures/sample.mjs';
 import {
+  defaultOut,
   fewWebsites,
   LABEL,
+  MEASURED_DIR,
   measure,
   OPEN_COUNTRIES,
   readDatasets,
@@ -221,6 +223,16 @@ it('a country is reported when fewer than a fifth of its places have a website',
     FI: { places: 11, withWebsite: 2 },
   };
   expect(fewWebsites({ countries })).toEqual(['FI']);
+});
+
+it('only a full reading of a release replaces the committed figures', () => {
+  const countries = Object.fromEntries(OPEN_COUNTRIES.map((c) => [c, {}]));
+  const full = { source: 'release', filesMissing: [], countries };
+  expect(defaultOut(full)).toBe(MEASURED_DIR);
+  expect(defaultOut({ ...full, source: 'sample' })).toBeNull();
+  expect(defaultOut({ ...full, filesMissing: [{ file: 'a.parquet', why: 'x' }] })).toBeNull();
+  expect(defaultOut({ ...full, countries: { SE: {} } })).toBeNull();
+  expect(defaultOut({ ...full, countries: { ...countries, DE: {} } })).toBeNull();
 });
 
 describe('the committed results', () => {

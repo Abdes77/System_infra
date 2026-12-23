@@ -7,10 +7,10 @@
 //   node tools/finder/measure.mjs --release <yyyy-mm-dd.n> [--countries SE,FI,...] [--out <folder>] [--max-minutes 90]
 //   node tools/finder/measure.mjs --source <folder of parquet files> [--countries ...] [--out <folder>]
 //
-// `--release` reads the public bucket over https, anonymously, one file after another. A run over
-// all open countries writes tools/finder/measured/{places,taxonomy}.json; a run over other
-// countries, or over a folder, only prints unless --out names a folder. Figures from a folder are
-// always labelled "sample, not a measurement of the release".
+// `--release` reads the public bucket over https, anonymously, one file after another. A run that
+// read every file, over exactly the open countries, writes tools/finder/measured/{places,taxonomy}.json;
+// a run over other countries, over a folder, or with a file missing only prints unless --out names a
+// folder. Figures from a folder are always labelled "sample, not a measurement of the release".
 import {
   existsSync,
   mkdirSync,
@@ -378,6 +378,16 @@ export const fewWebsites = (places) =>
     .filter(([, c]) => c.withWebsite * 5 < c.places)
     .map(([country]) => country);
 
+/** Where the result files go without --out: only a full reading replaces the committed figures. */
+export function defaultOut({ source, filesMissing, countries }) {
+  const counted = Object.keys(countries).sort().join();
+  const full =
+    source === 'release' &&
+    filesMissing.length === 0 &&
+    counted === [...OPEN_COUNTRIES].sort().join();
+  return full ? MEASURED_DIR : null;
+}
+
 const number = (n) => n.toLocaleString('en-US');
 const share = (part, whole) => (whole === 0 ? '-' : `${((100 * part) / whole).toFixed(1)}%`);
 const megabytes = (bytes) => (bytes / 1e6).toFixed(1);
@@ -492,14 +502,15 @@ async function main(argv) {
   for (const country of fewWebsites(places))
     console.log(`Fewer than a fifth have a website: ${country}`);
 
-  const whole = source === 'release' && OPEN_COUNTRIES.every((c) => countries.includes(c));
-  const out = values.out ? resolve(values.out) : whole ? MEASURED_DIR : null;
+  const out = values.out ? resolve(values.out) : defaultOut(places);
   if (out) {
     mkdirSync(out, { recursive: true });
     for (const [name, data] of Object.entries({ places, taxonomy })) {
       writeFileSync(join(out, `${name}.json`), `${JSON.stringify(data, null, 2)}\n`);
     }
     console.log(`written: ${out}/places.json, taxonomy.json`);
+  } else {
+    console.log('nothing written: not a full reading of a release; --out <folder> writes it');
   }
   return 0;
 }
