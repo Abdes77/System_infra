@@ -126,11 +126,12 @@ is kept: no review, no post, no question, no person's name, no coordinates. Time
 2. **Copies in the planner.** In `tenant.ads_briefs` the same job empties in `brief` and `work` every value
    whose source is `business_profile` and every fact with an id `gbp:…`, 28 days after the **profile** was read,
    not after the run (`profileReadAt`, Q41.1543).
-3. **A closed tenant** has no jobs any more. So `tenants.close` first deletes the row and empties the briefs, in
-   one transaction of the tenant's database, and then sets the status. It cannot be one transaction with the
-   status, which is in the platform's schema. A failure in between has deleted a copy that can be read again.
-   The reading job writes by `update` with `version`, never by `insert`: one that still runs brings nothing
-   back.
+3. **A closed tenant** has no jobs any more. So `tenants.close` first deletes the row and empties the
+   briefs, in one transaction of the tenant's database, and then sets the status; the deletion runs once
+   more after that, because a `refresh` in between can write a new row. It cannot be one transaction with
+   the status, which is in the platform's schema. A failure in between has deleted a copy that can be read
+   again. The reading job writes by `update` with `version`, never by `insert`: one that still runs brings
+   nothing back.
 4. Test: on day 29 no text of the profile stands in `ads_business_profiles`, `ads_briefs`, call records, audit
    rows, events or job payloads; also in state `choose`, with the key off, and for a closed tenant.
 
@@ -176,7 +177,8 @@ export type BriefSource = (db: TenantDb) => Promise<{
 ```
 
 1. A second registration throws. `AdBrief` gets `profileReadAt?: string`, its `sources` the value
-   `business_profile`. Null when the key is off, the state is not `ready`, or the facts are older than 28 days.
+   `business_profile`. Null when the key is off, the state is not `ready`, the row's connection is missing
+   or disabled, or the facts are older than 28 days.
 2. **Order of belief:** staff, then what the tenant told TADM, then knowledge base and organization, then the
    profile, then a guess. The profile only fills what is empty.
 3. Services, areas and hours go in as `BusinessFact` with `byPerson` false and the id `gbp:<kind>:<first 16 hex
@@ -185,9 +187,10 @@ export type BriefSource = (db: TenantDb) => Promise<{
 4. `website` counts only when its host is one of the tenant's domains that TADS's `savePlan` accepts.
 5. The planner may ask for a fresh read when `readAt` is older than 7 days, and never waits for it. A change of
    the profile starts no planning by itself.
-6. **Either order.** No `advertising/planner/brief.ts` in `main`: the test prints `planner: waits for TADA` and
-   passes, the line goes into the closing message, and the track that merges later adds the port and points 1 to
-   5. With it, a brief with a gap that the profile fills is a test.
+6. **Either order.** No `advertising/planner/brief.ts` in `main`: the test prints `planner: waits for
+   TADA` and passes, the line goes into the closing message, and the track that merges later adds the
+   port, points 1 to 5, **and Q41.2304 points 2 and 3 for `ads_briefs` with the test of day 29**. With it,
+   a brief with a gap that the profile fills is a test.
 
 **Q41.2307 Untrusted.** The facts are the tenant's own statements, and Google's users can suggest changes to
 them. They reach the model only through TADA's Q41.1416 (between markers, made harmless), are never an
@@ -313,12 +316,12 @@ packages/server/test/connectors`.
 
 | Step | Title | Kind | Produces, proven by | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TADQS01 | [free] Cases first | test | Answers of the three operations as fixtures; 12 profiles with the facts expected of them; attack cases (workflow, foreign connection, foreign location, hostile texts); the states and their transitions. Proven by a reader that checks their shape | Opus high | Opus high | Q41.2301, 2303, 2305, 2307 |
+| TADQS01 | [free] Cases first | test | Answers of the three operations as fixtures; 12 profiles with the facts expected of them; attack cases (workflow, foreign connection, foreign location, hostile texts); the states and their transitions. The owner's early line TADQ-1 into `docs/HUMAN_TODO.md`. Proven by a reader that checks their shape | Opus high | Opus high | Q41.2301, 2303, 2305, 2307 |
 | TADQS02 | [free] Operations closed to workflows | build | `internal` in the three files. `C`, `pnpm test packages/server/test/workflows` | Opus high | Opus high | Q41.2301 |
 | TADQS03 | [free] The connector and its sign-in | build | `google-business.ts`, texts, feature key, the skipped renewal, no revocation; against `test/connectors/oauth-fake.ts`. `C` | Opus high | Opus high | Q41.1541, 2302 |
 | TADQS04 | [free] The table | build | `4195`, lists, row factory. `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | Opus high | Opus high | Q41.1542 |
 | TADQS05 | [free] Reading | build | `facts.ts`, `read-job.ts`, schedule, loss, waits. `T` | Opus high | Opus high | Q41.1542, 2303, 2305 |
-| TADQS06 | [free] Nothing older than 28 days | build | The job `clean`, the call in `tenants.close`, the test of day 29. `T`, `pnpm test packages/server-admin` | Opus high | Opus high | Q41.2304 |
+| TADQS06 | [free] Nothing older than 28 days | build | The job `clean`, the call in `tenants.close`, the test of day 29 (briefs: S09). `T`, `pnpm test packages/server-admin` | Opus high | Opus high | Q41.2304 |
 | TADQS07 | Check what was merged | docs | TADS's module, router, permission, clock; TADA there or not; `docs/DECISIONS.md`. `node tools/verify.mjs --only check` | Sonnet medium | Opus high | Where the track starts |
 | TADQS08 | Procedures | build | Matrix rows and isolation inputs first, then the five. `T`, `pnpm kpi:k2 --gate` | Opus high | Opus high | Q41.2306 |
 | TADQS09 | The planner's source | build | The port, order of belief, emptying of briefs; or `planner: waits for TADA`. `T` | Opus high | Opus high | Q41.1543, 2304 point 2, 2307 |
@@ -326,7 +329,7 @@ packages/server/test/connectors`.
 | TADQS11 | Break it | harden | By an agent that did not see the work: another tenant's connection, location and row; a workflow; a hostile profile; an answer cut short. `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | Opus high | Opus high | Q41.2301 to 2307 |
 | TADQS12 | **Fable review: sign-in, isolation, permissions** | review | The connector, no revocation, the skipped renewal, `internal` in its three files, `4195`, `refresh` and `choose`, the five procedures with their matrix rows, the deletion at closing | Fable high | – | Q41.1541, 1542, 2301, 2302, 2304, 2306 |
 | TADQS13 | Repairs of the Fable review | build | Each finding fixed at its cause, with a test that failed before. `T`, `C` | Opus high | Opus high | what the review found |
-| TADQS14 | Documents | docs | `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Close an operation to workflows"), `docs/RUNBOOK.md` ("Switch the Business Profile off"), `docs/THREAT_MODEL.md`, `docs/BUILD_REPORT.md`, `docs/HUMAN_TODO.md` TADQ-1. `node tools/verify.mjs --only check` | Sonnet medium | Opus high | all |
+| TADQS14 | Documents | docs | `docs/ARCHITECTURE.md`, `docs/HOWTO.md` ("Close an operation to workflows"), `docs/RUNBOOK.md` ("Switch the Business Profile off"), `docs/THREAT_MODEL.md`, `docs/BUILD_REPORT.md`. `node tools/verify.mjs --only check` | Sonnet medium | Opus high | all |
 | TADQS15 | Licences and acceptance | accept | `pnpm check:licences`, full `pnpm verify`, every KPI with `--gate` | Opus high | Opus high | all |
 
 **Order and needs.** S01 first; then S02 and S04 side by side; S03 after S02; S05 after S03 and S04; S06 after

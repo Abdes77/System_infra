@@ -138,12 +138,13 @@ TADS]. Without a binding a platform's changes wait and its accounts answer `not_
 **Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/` and
 `packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its own wire
 package; `src/wire.ts` never changes. Of the shared ground only TADR writes; each binding adds its one
-line in `platforms/index.ts`.
+line in `platforms/index.ts` and its row in `capacity/defaults.ts`.
 
 | Existing file | Added by each binding |
 | --- | --- |
 | `.dependency-cruiser.cjs` (line `packages/server`), `packages/server/package.json`, `pnpm-lock.yaml` | its wire: `T('ads-wire-<platform>')`, `"@erp/ads-wire-<platform>": "workspace:*"` |
 | `packages/server/src/advertising/platforms/index.ts` | its line in the list |
+| `packages/server/src/advertising/capacity/defaults.ts` | its row, by the closing step, with KAD30's number |
 | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`, `docs/KPI_LOG.md`, `autobuild/kpi.json` | added lines |
 
 **Never edited by a binding, unless part B names the file and the reason:** `packages/ads`,
@@ -411,18 +412,19 @@ attack case in the run.
 part B names one with its cost. KAD30 counts the requests of one account in seven simulated days (three
 campaigns with two ad groups of three ads each, or one ad group where the kernel allows no more, 20
 keywords where the platform has them, one change a day), and from it the largest number of tenants that
-the platform's pace carries when half of the pace is kept for changes, leads and results. It prints the
-number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute (`dueLimit`), the
-earliest `due_at` first, and a stop for all pauses the largest exposure first: the run uses these numbers
-and not 200. Requests a day that one account may use at 5,000 accounts: 69 at Google and TikTok, 172 at
-Meta, 43 at Microsoft and LinkedIn. **When the measured number does not fit, that is said and not
-hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md` says which
-higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers its requests
-(more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by TADR): a
-staff setting per platform holds the most accounts, managed and connected together. Its default is the
-estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured. Above it
-a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at 80 % of
-our own pace.
+the platform's pace carries when half of what requests without `safety` may use is kept for changes, leads
+and results (TADH holds a fifth of the pace back for `safety`, TADHS16c; so reading has two fifths of the
+pace). It prints the number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute
+(`dueLimit`), the earliest `due_at` first, and a stop for all pauses the largest exposure first: the run
+uses these numbers and not 200. Requests a day that one account may use at 5,000 accounts: 55 at Google
+and TikTok, 138 at Meta, 34 at Microsoft and LinkedIn. **When the measured number does not fit, that is
+said and not hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md`
+says which higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers
+its requests (more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by
+TADR): a staff setting per platform holds the most accounts, managed and connected together. Its default
+is the estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured.
+Above it a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at
+80 % of what requests without `safety` may use, which is 64 % of our own pace.
 
 **Q41.1515 Killed or run twice.** Every state is in the journal's `steps` before the next request is
 built, so a binding keeps nothing in memory between two steps. KAD29 kills the process with `SIGKILL`
@@ -543,18 +545,21 @@ export interface ApplyFacts {
    (`namesAlways`) an empty list is passed too. `core/owned.ts` knows a report id by the account's row in
    `ads_reads`. The door compares whole texts and splits nothing, so a composed id would be refused as
    `other_object`. Therefore:
-   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of this
-     tenant and account that is **equal** to it, or an id this same change recorded (the answer of a create, or
-     a read of the same object in this run). A match by `sameId` alone is no source: `12~9~S` does not pass
-     because `12~3~S` is stored.
+   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of
+     this tenant and account that is **equal** to it, or an id this same change recorded: the answer of a
+     create, or of a read that named this account or one of its objects. For the kinds of point 8 only
+     reads of this run count. A match by `sameId` alone is no source: `12~9~S` does not pass because
+     `12~3~S` is stored.
    - The door gets `namedAs` of the **source's** text, never of the text the binding passed, and its `owned`
      answers true for exactly that set.
    - The core checks that each text of `namedAs` stands in that id as a whole, with no digit directly before or
      after it (`7` in `g7`, `22` in `22~44`, never `2` in `22~44`); else `wrong_account`.
    - A step with effect `change` names at most one composed id.
-   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the account.
-   Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a swapped budget with
-   and without this run's read; two composed ids in one change. Each but the read one: nothing is sent.
+   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the
+     account. Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a
+     swapped budget with and without this run's read; two composed ids in one change. Each but the read
+     one: nothing is sent. And `paced` between a read and the change that uses its id, for a create and a
+     cap: the next run goes on.
 2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a
    second, so a create of 9 to 19 requests passes the claim several times. That must not use up the five
    tries. TADS's briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim,
@@ -989,13 +994,14 @@ stand in the lists; some appear only in the account's own spending, and GMV Max 
 Q41.1240 to Q41.1244)
 1. `platforms/tiktok/start.ts` exports `startTiktok(): void`, the `start` of the list entry (Q41.1501). It
    calls `registerManagedExtras` of `managed/extras.ts` with the wire's `managedExtras` and does nothing else.
-2. **A second lock on transfers.** `start.ts` has the constant `transfersPassed`, false in this track. While it
-   is false, `startTiktok` leaves `targetOf` out outside a local environment; TADM's door then refuses
-   `moveBalance` and `closeAccount` with `not_available`, whatever staff set in `deposits.on`. A commit after
-   the live transfer sets it to true; only a commit whose `live.json` has `transfer_in` and `transfer_back`
-   both `confirmed` may do that; a test refuses true while one of them is `open`. It is never set back, also
-   when a later check says `differs`, because money must always be able to come back; `bindingReadiness` then
-   shows `differs`. The rule of Q41.1502 for `money` does not touch transfers.
+2. **A second lock on transfers.** `start.ts` has the constant `transfersPassed`, false in this track.
+   While it is false, `startTiktok` leaves `targetOf` out outside a local environment; TADM's door then
+   refuses `moveBalance` and `closeAccount` with `not_available`, whatever staff set in `deposits.on`. A
+   commit after the live transfer sets it to true; only a commit whose `live.json` has `transfer_in` and
+   `transfer_back` both `confirmed` may do that; a test refuses true while one of them is `open`. It is
+   never set back, also when a later check says `differs`, because money must always be able to come back;
+   `bindingReadiness` then shows `differs`. While a `money` point is not confirmed no money goes in (TADR,
+   Q41.2208, 7); money back always can.
 3. With the speaker, through TADM's `askManager` and its deposit job, never past them:
    - in: `/bc/transfer/` `RECHARGE`; back: `REFUND`; balance, room and list show both sides of each;
    - `accountOf` answers the BC, `targetOf` the customer's account; equal to the row, or nothing leaves;
@@ -1092,7 +1098,7 @@ Q41.1240 to Q41.1244)
    ads) is `quota` and follows TADS's rule for it.
 4. `manager` is true when `managerOf('tiktok')` has an id; `hardLimit` when, besides, `transfersPassed` is
    true.
-5. The most accounts at TikTok (Q41.1514) start at 4,200, the estimate of B4; TADT2S23 puts the measured number
+5. The most accounts at TikTok (Q41.1514) start at 3,370, the estimate of B4; TADT2S23 puts the measured number
    in its place.
 
 ### B3. Every point of NOTES section 8, answered
@@ -1150,19 +1156,19 @@ read as success; the missing strategy read as `UNSET`; one lead region left out.
 | Managed only: balance, room, list, identities | 8 |
 | **Together, connected / managed** | **59 / 67** |
 
-- Half of the pace is 345,600 requests a day: about **5,900 connected or 5,200 managed** accounts when all are
-  calm.
+- The pace is 691,200 requests a day; TADH holds a fifth back for `safety`, and half of the rest is
+  276,480: about **4,700 connected or 4,100 managed** accounts when all are calm.
 - An account near its limit is watched every 60 minutes (99 a day) or 15 minutes (243). **An unknown budget or
   unlisted spending puts every account of that tenant at 15 minutes, at all its platforms.** With 10 % at 60
   minutes and 7 % at 15 (2 % near a limit, 5 % for unknown money: assumed), the mean of the managed accounts is
-  82, and the number falls to about **4,200**: below 5,000. All at 15 minutes: about 1,400. So the track
+  82, and the number falls to about **3,370**: below 5,000. All at 15 minutes: about 1,100. So the track
   expects the line in `docs/HUMAN_TODO.md` (TADT2-4).
 - A launch costs about 75 once.
-- **Leads eat the other half.** One form every 10 minutes is 1,296 requests a day: about **266 forms** for all
-  tenants together, 400 at every 15 minutes, 1,000 at about every 38 minutes, 5,000 at about every 3 hours.
-  TADI's job stretches the interval and raises its alarm. This half is also the changes' and results', so the
-  real number is lower. For more than some 250 tenants with a TikTok form, the notification or a higher pace is
-  needed.
+- **Leads eat the other half.** One form every 10 minutes is 1,296 requests a day: about **210 forms** for
+  all tenants together, 320 at every 15 minutes, 1,000 at about every 47 minutes, 5,000 at about every 4
+  hours. TADI's job stretches the interval and raises its alarm. This half is also the changes' and
+  results', so the real number is lower. For more than some 200 tenants with a TikTok form, the
+  notification or a higher pace is needed.
 
 ## What changes for people using the app
 
@@ -1250,14 +1256,14 @@ reviewed like one (Q41.1579). The members of Q41.1519 are TADS's.
 
 | Step | Title | Kind | Produces, proven by | Build | Review | Needs |
 | --- | --- | --- | --- | --- | --- | --- |
-| TADT2S01 | [free] Cases first | test | `order/*.json` for each row of Q41.1574; attack cases of Q41.1509, 1578, 1579, 1582; error cases of Q41.1510, 1575, 1577, 1580; their reader. Proven by `T` | Opus high | Opus high | wire |
+| TADT2S01 | [free] Cases first | test | `order/*.json` for each row of Q41.1574; attack cases of Q41.1509, 1578, 1579, 1582; error cases of Q41.1510, 1575, 1577, 1580; their reader; the owner's early line TADT2-5 into `docs/HUMAN_TODO.md`. Proven by `T` | Opus high | Opus high | wire |
 | TADT2S02 | The button and the budget in the wire | build | `W/call-to-action.ts`, the shared body in `W/create-ad.ts`, the upper bound in `W/objects.ts` (Q41.1572; Q41.1576, 4), fixtures first, notes; the speaker's part for the three operations. Proven by `pnpm test packages/ads-wire-tiktok`, `T` | Opus high | Opus high | 03; TADM, because it edits `W/{transactions,index,notes}.ts` first |
 | TADT2S03 | [free] The speaker: accounts, objects, media, figures | build | The two dependency lines of A1 (first step that imports the wire in `packages/server`); `speaker.ts` with its local check against the fixtures (Q41.1504). Proven by `T` | Opus high | Opus high | 01 |
 | TADT2S04 | [free] The speaker: leads, results | build | `speaker-leads.ts`: CSV files, regions, results. Proven by `T` | Opus high | Opus high | 03 |
-| TADT2S05 | Check what was merged | docs | Names and behaviours of A1, B1 and Q41.1519 against `main`, one line each in `docs/DECISIONS.md`; which entries of Q41.1579 and which answers of TADS the code holds; the local speaker check replaced by TADR's. Proven by `T`, `--only check` | Opus high | Opus high | 04; TADM, TADR |
+| TADT2S05 | Check what was merged | docs | Names and behaviours of A1, B1, Q41.1503 and Q41.1519 against `main`, one line each in `docs/DECISIONS.md`; which entries of Q41.1579 and which answers of TADS the code holds; the local speaker check replaced by TADR's. Proven by `T`, `--only check` | Opus high | Opus high | 04; TADM, TADR |
 | TADT2S06 | The door | build | Q41.1579 points 1 to 3 in `transport/{accounts,reach}.ts`, one attack test for each entry; nothing is built that TADHS16d holds. Proven by `T`, `pnpm test packages/server/test/advertising` | Opus high | Opus high | 05 |
 | TADT2S07 | The kept portfolio | build | `4198`, the line in `core/assets.ts` (Q41.1573). Proven by `T`, `pnpm db:migrate`, `pnpm test packages/db`, `pnpm kpi:k1 --gate` | Opus high | Opus high | 02, 05 |
-| TADT2S08 | Registration, live.json, raising, readiness | build | `index.ts`, `start.ts`, `live.json`, `raising.ts` (Q41.1501, 1502, 1508, 1512, 1576, 1582 points 1 and 2). Proven by `T`, `pnpm check` | Sonnet medium | Opus high | 05 |
+| TADT2S08 | Registration, live.json, raising, readiness | build | `index.ts`, `start.ts`, `live.json`, `raising.ts` (Q41.1501, 1502, 1508, 1512, 1576, 1582 points 1 and 2). Proven by `T`, `pnpm check` | Opus high | Opus high | 05 |
 | TADT2S09 | The order of requests | build | `steps.ts`: `nextStep`, `checksBeforeStart`, names, waits, 15 minutes (Q41.1574 to 1576). Proven by `T` | Opus high | Opus high | 02, 06 to 08 |
 | TADT2S10 | Approval, failed checks | build | `onError`, the retry when `smart_plus` ends, the pause after a failed check (Q41.1576, 3; Q41.1580); the cases that prove TADSS14 and TADSS17 with the real wire (Q41.1574, 5; Q41.1577, 5). Proven by `T`, `node tools/kpi/ads-server.mjs` with `--only KAD2 --gate` and `--only KAD3 --gate` | Opus high | Opus high | 09 |
 | TADT2S11 | Budgets and spending nobody can read | build | The need, the waiting, no false `limit.near` (Q41.1576, 4; Q41.1581). Proven by `T`, `node tools/kpi/ads-server.mjs` with `--only KAD2 --gate` and `--only KAD3 --gate` | Opus high | Opus high | 02, 05 |
@@ -1271,7 +1277,7 @@ reviewed like one (Q41.1579). The members of Q41.1519 are TADS's.
 | TADT2S19 | Break it | harden | An agent that did not see the work: Q41.1508, 1509, own cases, leaks. Proven by `T`, `B --only KAD27 --gate`, `pnpm kpi:k1 --gate` | Opus high | Opus high | 10 to 18 |
 | TADT2S20 | **Fable review 1: isolation** | review | `steps.ts`, `accountOf` of the three operations, `transport/{accounts,reach}.ts` with every path of Q41.1579 point 3, `core/assets.ts`, `leads/read.ts`, `identityRefusal` and `namedAs`, the target of a transfer; then repairs. Proven by `T`, `pnpm kpi:k1 --gate` | – | **Fable high** | 19 |
 | TADT2S21 | **Fable review 2: money** | review | `raising.ts`, `steps.ts`, the reading of budgets, `W/objects.ts`, `limits/guard-input.ts`, `watch/job.ts`, `sync/figures.ts`, `changes/{claim,record}.ts`, `start.ts`, step 13 and the transfer command with its file; then repairs. Proven by `T`, KAD2, KAD22, KAD28 with `--gate` | – | **Fable high** | 20 |
-| TADT2S22 | Documents | docs | Q41.1518, `UI_DEFERRED.md`, the lines below. Proven by `--only check` | Sonnet medium | Opus high | 21 |
+| TADT2S22 | Documents | docs | Q41.1518, `UI_DEFERRED.md`, the lines below (TADT2-5 stands since 01). Proven by `--only check` | Sonnet medium | Opus high | 21 |
 | TADT2S23 | Licences and acceptance | accept | `pnpm check:licences`; `pnpm accept:run --only verify,check:selftest --strict`; one full `pnpm verify`; K1, K2, K4, K6 against the start; KAD2, KAD3, KAD17 in full, because files of TADS and TADM were edited | Opus high | Opus high | 22 |
 
 **Order.** 01, 03, 04; then, with TADM and TADR in `main`, 02 and 05 to 13 in order of number, and so the rest.

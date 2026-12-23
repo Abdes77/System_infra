@@ -141,12 +141,13 @@ TADS]. Without a binding a platform's changes wait and its accounts answer `not_
 **Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/` and
 `packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its own wire
 package; `src/wire.ts` never changes. Of the shared ground only TADR writes; each binding adds its one
-line in `platforms/index.ts`.
+line in `platforms/index.ts` and its row in `capacity/defaults.ts`.
 
 | Existing file | Added by each binding |
 | --- | --- |
 | `.dependency-cruiser.cjs` (line `packages/server`), `packages/server/package.json`, `pnpm-lock.yaml` | its wire: `T('ads-wire-<platform>')`, `"@erp/ads-wire-<platform>": "workspace:*"` |
 | `packages/server/src/advertising/platforms/index.ts` | its line in the list |
+| `packages/server/src/advertising/capacity/defaults.ts` | its row, by the closing step, with KAD30's number |
 | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`, `docs/KPI_LOG.md`, `autobuild/kpi.json` | added lines |
 
 **Never edited by a binding, unless part B names the file and the reason:** `packages/ads`,
@@ -414,18 +415,19 @@ attack case in the run.
 part B names one with its cost. KAD30 counts the requests of one account in seven simulated days (three
 campaigns with two ad groups of three ads each, or one ad group where the kernel allows no more, 20
 keywords where the platform has them, one change a day), and from it the largest number of tenants that
-the platform's pace carries when half of the pace is kept for changes, leads and results. It prints the
-number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute (`dueLimit`), the
-earliest `due_at` first, and a stop for all pauses the largest exposure first: the run uses these numbers
-and not 200. Requests a day that one account may use at 5,000 accounts: 69 at Google and TikTok, 172 at
-Meta, 43 at Microsoft and LinkedIn. **When the measured number does not fit, that is said and not
-hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md` says which
-higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers its requests
-(more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by TADR): a
-staff setting per platform holds the most accounts, managed and connected together. Its default is the
-estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured. Above it
-a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at 80 % of
-our own pace.
+the platform's pace carries when half of what requests without `safety` may use is kept for changes, leads
+and results (TADH holds a fifth of the pace back for `safety`, TADHS16c; so reading has two fifths of the
+pace). It prints the number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute
+(`dueLimit`), the earliest `due_at` first, and a stop for all pauses the largest exposure first: the run
+uses these numbers and not 200. Requests a day that one account may use at 5,000 accounts: 55 at Google
+and TikTok, 138 at Meta, 34 at Microsoft and LinkedIn. **When the measured number does not fit, that is
+said and not hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md`
+says which higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers
+its requests (more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by
+TADR): a staff setting per platform holds the most accounts, managed and connected together. Its default
+is the estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured.
+Above it a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at
+80 % of what requests without `safety` may use, which is 64 % of our own pace.
 
 **Q41.1515 Killed or run twice.** Every state is in the journal's `steps` before the next request is
 built, so a binding keeps nothing in memory between two steps. KAD29 kills the process with `SIGKILL`
@@ -546,18 +548,21 @@ export interface ApplyFacts {
    (`namesAlways`) an empty list is passed too. `core/owned.ts` knows a report id by the account's row in
    `ads_reads`. The door compares whole texts and splits nothing, so a composed id would be refused as
    `other_object`. Therefore:
-   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of this
-     tenant and account that is **equal** to it, or an id this same change recorded (the answer of a create, or
-     a read of the same object in this run). A match by `sameId` alone is no source: `12~9~S` does not pass
-     because `12~3~S` is stored.
+   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of
+     this tenant and account that is **equal** to it, or an id this same change recorded: the answer of a
+     create, or of a read that named this account or one of its objects. For the kinds of point 8 only
+     reads of this run count. A match by `sameId` alone is no source: `12~9~S` does not pass because
+     `12~3~S` is stored.
    - The door gets `namedAs` of the **source's** text, never of the text the binding passed, and its `owned`
      answers true for exactly that set.
    - The core checks that each text of `namedAs` stands in that id as a whole, with no digit directly before or
      after it (`7` in `g7`, `22` in `22~44`, never `2` in `22~44`); else `wrong_account`.
    - A step with effect `change` names at most one composed id.
-   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the account.
-   Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a swapped budget with
-   and without this run's read; two composed ids in one change. Each but the read one: nothing is sent.
+   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the
+     account. Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a
+     swapped budget with and without this run's read; two composed ids in one change. Each but the read
+     one: nothing is sent. And `paced` between a read and the change that uses its id, for a create and a
+     cap: the next run goes on.
 2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a
    second, so a create of 9 to 19 requests passes the claim several times. That must not use up the five
    tries. TADS's briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim,
@@ -1006,13 +1011,14 @@ None beyond A3. Numbers for KAD30, **an estimate by the writer from TADS's inter
 | Leads, only with a form: every 60 minutes while Google's bell works (TADI Q41.1620) | 24 |
 | Leads every 5 minutes, while the bell is missed | 288 |
 
-- Half of the pace is 345,600 requests a day. Without forms it carries about 7,500 tenants, or 5,500 with the
-  hourly watchdog. The other half carries the leads of 5,000 accounts while bells work (120,000 a day), but only
-  1,200 accounts whose bells are all missed: that goes to `docs/RUNBOOK.md`.
+- The pace is 691,200 requests a day; TADH holds a fifth back for `safety`, and half of the rest is
+  276,480. Without forms it carries about 6,000 tenants, or 4,450 with the hourly watchdog. The other half
+  carries the leads of 5,000 accounts while bells work (120,000 a day), but only 960 accounts whose bells
+  are all missed: that goes to `docs/RUNBOOK.md`.
 - With **Basic access**, 15,000 operations a day, the same numbers are about 325 tenants without forms, 210 with
   forms and bells, 45 without bells. The tool prints both limits. Standard access is needed **before 200
   tenants**, not 500 as line 41-2 of `docs/HUMAN_TODO.md` says; this track corrects that line. **The estimate
-  for the capacity rule of Q41.1514 is 200 accounts** while access is Basic; with Standard access 5,500, until
+  for the capacity rule of Q41.1514 is 200 accounts** while access is Basic; with Standard access 4,450, until
   the acceptance step puts in the number KAD30 measured.
 
 ## What changes for people using the app

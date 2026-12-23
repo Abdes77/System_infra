@@ -3,7 +3,7 @@
 Part 41, advertising (the owner, 21 December 2026, `docs/REQUIREMENTS.md` section 16). The session reads of
 `docs/design/part-41.md` only sections 3.1, 4.8, 10.1 and, of section 11, the points 12, 15, 17 and 21 with the
 two tables under "Notes for tracks". Where the design and this spec differ, this spec wins. Steps `TADF2S01` to
-`TADF2S21`. No migration; 4196 stays free. Branch `claude/final-build-tadf2`.
+`TADF2S21`. No migration. Branch `claude/final-build-tadf2`.
 
 **Needs.** `packages/ads-wire-meta` is in `main` (TADF). TADR ("Bindings: shared ground") must be in `main` for
 every step that is not marked [free], and with it TADS, TADM, TADH and TADK. TADI and TADC are needed for one
@@ -143,12 +143,13 @@ TADS]. Without a binding a platform's changes wait and its accounts answer `not_
 **Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/` and
 `packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its own wire
 package; `src/wire.ts` never changes. Of the shared ground only TADR writes; each binding adds its one
-line in `platforms/index.ts`.
+line in `platforms/index.ts` and its row in `capacity/defaults.ts`.
 
 | Existing file | Added by each binding |
 | --- | --- |
 | `.dependency-cruiser.cjs` (line `packages/server`), `packages/server/package.json`, `pnpm-lock.yaml` | its wire: `T('ads-wire-<platform>')`, `"@erp/ads-wire-<platform>": "workspace:*"` |
 | `packages/server/src/advertising/platforms/index.ts` | its line in the list |
+| `packages/server/src/advertising/capacity/defaults.ts` | its row, by the closing step, with KAD30's number |
 | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`, `docs/KPI_LOG.md`, `autobuild/kpi.json` | added lines |
 
 **Never edited by a binding, unless part B names the file and the reason:** `packages/ads`,
@@ -416,18 +417,19 @@ attack case in the run.
 part B names one with its cost. KAD30 counts the requests of one account in seven simulated days (three
 campaigns with two ad groups of three ads each, or one ad group where the kernel allows no more, 20
 keywords where the platform has them, one change a day), and from it the largest number of tenants that
-the platform's pace carries when half of the pace is kept for changes, leads and results. It prints the
-number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute (`dueLimit`), the
-earliest `due_at` first, and a stop for all pauses the largest exposure first: the run uses these numbers
-and not 200. Requests a day that one account may use at 5,000 accounts: 69 at Google and TikTok, 172 at
-Meta, 43 at Microsoft and LinkedIn. **When the measured number does not fit, that is said and not
-hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md` says which
-higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers its requests
-(more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by TADR): a
-staff setting per platform holds the most accounts, managed and connected together. Its default is the
-estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured. Above it
-a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at 80 % of
-our own pace.
+the platform's pace carries when half of what requests without `safety` may use is kept for changes, leads
+and results (TADH holds a fifth of the pace back for `safety`, TADHS16c; so reading has two fifths of the
+pace). It prints the number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute
+(`dueLimit`), the earliest `due_at` first, and a stop for all pauses the largest exposure first: the run
+uses these numbers and not 200. Requests a day that one account may use at 5,000 accounts: 55 at Google
+and TikTok, 138 at Meta, 34 at Microsoft and LinkedIn. **When the measured number does not fit, that is
+said and not hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md`
+says which higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers
+its requests (more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by
+TADR): a staff setting per platform holds the most accounts, managed and connected together. Its default
+is the estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured.
+Above it a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at
+80 % of what requests without `safety` may use, which is 64 % of our own pace.
 
 **Q41.1515 Killed or run twice.** Every state is in the journal's `steps` before the next request is
 built, so a binding keeps nothing in memory between two steps. KAD29 kills the process with `SIGKILL`
@@ -548,18 +550,21 @@ export interface ApplyFacts {
    (`namesAlways`) an empty list is passed too. `core/owned.ts` knows a report id by the account's row in
    `ads_reads`. The door compares whole texts and splits nothing, so a composed id would be refused as
    `other_object`. Therefore:
-   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of this
-     tenant and account that is **equal** to it, or an id this same change recorded (the answer of a create, or
-     a read of the same object in this run). A match by `sameId` alone is no source: `12~9~S` does not pass
-     because `12~3~S` is stored.
+   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of
+     this tenant and account that is **equal** to it, or an id this same change recorded: the answer of a
+     create, or of a read that named this account or one of its objects. For the kinds of point 8 only
+     reads of this run count. A match by `sameId` alone is no source: `12~9~S` does not pass because
+     `12~3~S` is stored.
    - The door gets `namedAs` of the **source's** text, never of the text the binding passed, and its `owned`
      answers true for exactly that set.
    - The core checks that each text of `namedAs` stands in that id as a whole, with no digit directly before or
      after it (`7` in `g7`, `22` in `22~44`, never `2` in `22~44`); else `wrong_account`.
    - A step with effect `change` names at most one composed id.
-   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the account.
-   Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a swapped budget with
-   and without this run's read; two composed ids in one change. Each but the read one: nothing is sent.
+   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the
+     account. Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a
+     swapped budget with and without this run's read; two composed ids in one change. Each but the read
+     one: nothing is sent. And `paced` between a read and the change that uses its id, for a create and a
+     cap: the next run goes on.
 2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a
    second, so a create of 9 to 19 requests passes the claim several times. That must not use up the five
    tries. TADS's briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim,
@@ -748,7 +753,7 @@ Q41.1103 is Q41.1519's.
 
 - `setEndDay` and `setBudget` count as raising also when they lower: `raising.ts` judges the operation. The
   kernel's guard judges the amount.
-- A refusal of our own is `refuse(code)` (Q41.1503); its error passes `onError` like Meta's own.
+- A refusal of our own is `refuse(code)` (Q41.1519, 4); its error passes `onError` like Meta's own.
 - Each step with an extra carries its `name`, as in `raising.ts`, and a changing one `raises`: `dsa_set`
   `raises: false`. The steps of `set_account_cap` say `raises: false` too (Q41.1519, 4).
 - `P/raising.ts` for the extras: `readDsaDefaults` `read`; `setDsaDefaults` `setup` (two names, no money);
@@ -1091,13 +1096,13 @@ own with a spec, after TADM. Until then route A with 5 accounts, and accounts ma
 | Structure, 4 times: account, campaigns, ad sets, ads | 16 |
 | One change with its fresh reads | 4 |
 | The cap with its reads, end days, the checks before a start | 6 |
-| **Sum** | **47 to 79**, below the 172 allowed at 5,000 accounts |
+| **Sum** | **47 to 79**, below the 138 allowed at 5,000 accounts |
 | Beside it, in the half kept for leads: one form by the Page's token (each call costs 2) | 576 when polled every 5 minutes, 56 when bells ring |
 
-20 requests a second, half of them kept, are 864,000 a day. The accounts alone: 11,000 to 19,000 tenants. **Lead
-forms without bells: about 1,500 tenants with a running form.** So bells matter for size as well as for speed:
-the number goes to `docs/RUNBOOK.md`, and TADF2-3 says why. KAD30 measures both states; its gate is the shared
-one.
+20 requests a second are 1,728,000 a day; without TADH's fifth for `safety`, and half of the rest kept,
+691,200. The accounts alone: 8,700 to 14,700 tenants. **Lead forms without bells: about 1,200 tenants with
+a running form.** So bells matter for size as well as for speed: the number goes to `docs/RUNBOOK.md`, and
+TADF2-3 says why. KAD30 measures both states; its gate is the shared one.
 
 ## What changes for people using the app
 

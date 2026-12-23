@@ -142,12 +142,13 @@ TADS]. Without a binding a platform's changes wait and its accounts answer `not_
 **Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/` and
 `packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its own wire
 package; `src/wire.ts` never changes. Of the shared ground only TADR writes; each binding adds its one
-line in `platforms/index.ts`.
+line in `platforms/index.ts` and its row in `capacity/defaults.ts`.
 
 | Existing file | Added by each binding |
 | --- | --- |
 | `.dependency-cruiser.cjs` (line `packages/server`), `packages/server/package.json`, `pnpm-lock.yaml` | its wire: `T('ads-wire-<platform>')`, `"@erp/ads-wire-<platform>": "workspace:*"` |
 | `packages/server/src/advertising/platforms/index.ts` | its line in the list |
+| `packages/server/src/advertising/capacity/defaults.ts` | its row, by the closing step, with KAD30's number |
 | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`, `docs/KPI_LOG.md`, `autobuild/kpi.json` | added lines |
 
 **Never edited by a binding, unless part B names the file and the reason:** `packages/ads`,
@@ -415,18 +416,19 @@ attack case in the run.
 part B names one with its cost. KAD30 counts the requests of one account in seven simulated days (three
 campaigns with two ad groups of three ads each, or one ad group where the kernel allows no more, 20
 keywords where the platform has them, one change a day), and from it the largest number of tenants that
-the platform's pace carries when half of the pace is kept for changes, leads and results. It prints the
-number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute (`dueLimit`), the
-earliest `due_at` first, and a stop for all pauses the largest exposure first: the run uses these numbers
-and not 200. Requests a day that one account may use at 5,000 accounts: 69 at Google and TikTok, 172 at
-Meta, 43 at Microsoft and LinkedIn. **When the measured number does not fit, that is said and not
-hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md` says which
-higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers its requests
-(more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by TADR): a
-staff setting per platform holds the most accounts, managed and connected together. Its default is the
-estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured. Above it
-a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at 80 % of
-our own pace.
+the platform's pace carries when half of what requests without `safety` may use is kept for changes, leads
+and results (TADH holds a fifth of the pace back for `safety`, TADHS16c; so reading has two fifths of the
+pace). It prints the number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute
+(`dueLimit`), the earliest `due_at` first, and a stop for all pauses the largest exposure first: the run
+uses these numbers and not 200. Requests a day that one account may use at 5,000 accounts: 55 at Google
+and TikTok, 138 at Meta, 34 at Microsoft and LinkedIn. **When the measured number does not fit, that is
+said and not hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md`
+says which higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers
+its requests (more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by
+TADR): a staff setting per platform holds the most accounts, managed and connected together. Its default
+is the estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured.
+Above it a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at
+80 % of what requests without `safety` may use, which is 64 % of our own pace.
 
 **Q41.1515 Killed or run twice.** Every state is in the journal's `steps` before the next request is
 built, so a binding keeps nothing in memory between two steps. KAD29 kills the process with `SIGKILL`
@@ -547,18 +549,21 @@ export interface ApplyFacts {
    (`namesAlways`) an empty list is passed too. `core/owned.ts` knows a report id by the account's row in
    `ads_reads`. The door compares whole texts and splits nothing, so a composed id would be refused as
    `other_object`. Therefore:
-   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of this
-     tenant and account that is **equal** to it, or an id this same change recorded (the answer of a create, or
-     a read of the same object in this run). A match by `sameId` alone is no source: `12~9~S` does not pass
-     because `12~3~S` is stored.
+   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of
+     this tenant and account that is **equal** to it, or an id this same change recorded: the answer of a
+     create, or of a read that named this account or one of its objects. For the kinds of point 8 only
+     reads of this run count. A match by `sameId` alone is no source: `12~9~S` does not pass because
+     `12~3~S` is stored.
    - The door gets `namedAs` of the **source's** text, never of the text the binding passed, and its `owned`
      answers true for exactly that set.
    - The core checks that each text of `namedAs` stands in that id as a whole, with no digit directly before or
      after it (`7` in `g7`, `22` in `22~44`, never `2` in `22~44`); else `wrong_account`.
    - A step with effect `change` names at most one composed id.
-   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the account.
-   Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a swapped budget with
-   and without this run's read; two composed ids in one change. Each but the read one: nothing is sent.
+   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the
+     account. Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a
+     swapped budget with and without this run's read; two composed ids in one change. Each but the read
+     one: nothing is sent. And `paced` between a read and the change that uses its id, for a create and a
+     cap: the next run goes on.
 2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a
    second, so a create of 9 to 19 requests passes the claim several times. That must not use up the five
    tries. TADS's briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim,
@@ -735,12 +740,12 @@ fixture no operation claims, an operation without a `build` and an `answer` fixt
 text, a name on `unheard.json` that does stand in the request. Ten broken sample speakers, one per rule, are
 each found.
 
-**Q41.2205 The KPI tool.** `tools/kpi/ads-bindings.mjs` with the arguments of Q41.1503, run by the `tsx` of the
-repository like its neighbours. One scratch database per child, removed at the end, also after an error. It
-prints the seed, and shrinks and keeps a failing history in `platforms/<platform>/histories/`. `--platform all`
-takes the entries of the list; with an empty list and `--gate` it **fails** ("no binding"). `--platform sample`
-runs the sample. A KPI registers by a file in `tools/kpi/ads-bindings/`, so that TADB2 and TADT2 add theirs
-without editing the others.
+**Q41.2205 The KPI tool.** `tools/kpi/ads-bindings.mjs` with the arguments of Q41.1503, run by the `tsx`
+of the repository like its neighbours. One scratch database per child, removed at the end, also after an
+error. It prints the seed, and shrinks and keeps a failing history in `platforms/<platform>/histories/`.
+`--platform all` takes the entries of the list; with an empty list and `--gate` it **fails** ("no
+binding"). `--platform sample` runs the sample. `--only KAD48` needs no `--platform`. A KPI registers by a
+file in `tools/kpi/ads-bindings/`, so that TADB2 and TADT2 add theirs without editing the others.
 - *First half:* KAD26, KAD27, KAD28, and the shared planted faults of A3.
 - *Second half:* KAD29, KAD30 (it prints requests per account and day, by kind, the tenants carried with and
   without lead forms, and a daily limit of the platform apart), KAD31, KAD43.
@@ -771,7 +776,13 @@ the file's `apiVersion` is the wire's. No binding: false.
    facts do not hold. 5,000 waiting changes give one alert.
 5. There is no switch for it. The way out is a live check and a commit.
 6. TADS's KAD2 and KAD3 run in full with the line in place and the facts true, then 100 histories in which they
-   go away in the middle: no raise begins afterwards, and every pause leaves.
+   go away in the middle: no raise begins afterwards, and every pause leaves. Tests set the facts with
+   `setMoneyFactsForTests(platform, boolean | null)`, refused unless `APP_ENV` is `test`, like `setFakeWire`;
+   without it a local environment would always answer true.
+7. **Deposits.** `managed/deposit-job.ts` (TADM) asks `moneyFactsHold('tiktok')` before it claims money in;
+   false: the deposit waits and is asked again an hour later. Money back is never held. A deposit is no claim of
+   a change, so point 1 does not see it. Tests: facts gone before the claim, nothing leaves; facts gone after a
+   lost answer, the deposit is still looked up and never sent twice; money back passes.
 
 **Q41.2209 The capacity setting.** (Q41.1514) `advertising/capacity/settings.ts`; key `capacity` of
 `platform.ads_managed_settings`, its schema added to TADM's `settingSchemas`. Per platform `{ on, accounts,
@@ -781,23 +792,24 @@ perAccountDaily`, rounded down.
 
 | Default | google | meta | microsoft | tiktok | linkedin |
 | --- | --- | --- | --- | --- | --- |
-| `accounts` | 5,500 | 1,500 | 1,520 | 4,200 | 1,150 |
+| `accounts` | 4,450 | 1,200 | 1,215 | 3,370 | 1,150 |
 | `dailyRequests`, `perAccountDaily` | 15,000, 75 | – | – | – | – |
-| **Limit** | **200** | **1,500** | **1,520** | **4,200** | **1,150** |
-| `forms` | – | – | – | 260 | – |
-| From | TADG2 B4: 5,500 with Standard access, 200 with Basic access | TADF2 B4: lead forms polled every 5 minutes | TADB2 B4, with the daily look at places | TADT2 B4 | TADL2 B4: leads polled every 10 minutes |
+| **Limit** | **200** | **1,200** | **1,215** | **3,370** | **1,150** |
+| `forms` | – | – | – | 210 | – |
+| From | TADG2 B4: 4,450 with Standard access, 200 with Basic access | TADF2 B4: lead forms polled every 5 minutes | TADB2 B4, with the daily look at places | TADT2 B4 | TADL2 B4: leads polled every 10 minutes |
 
-All are **estimates by the writers of the five specs**. The defaults are constants in one file,
-`capacity/defaults.ts`; the last step of each binding replaces its row by what KAD30 measured. When Google
-raises our access, staff change `dailyRequests`.
+All are **estimates by the writers of the five specs**, each with TADH's fifth for `safety` taken off. The
+defaults are constants in one file, `capacity/defaults.ts`; the last step of each binding replaces its row
+by what KAD30 measured. When Google raises our access, staff change `dailyRequests`.
 
 **Q41.2210 One place for each account.** `platform/4196_ads_capacity.sql`: `platform.ads_capacity_places`
 (`platform, tenant_id, subject`), `state` (`waiting`, `taken`), `asked_at`, `seen_at`, `until`. `subject` is the
 external id for a connection and our account id for a managed request. No right for `erp_client`; two functions:
 - `ads_capacity_take(p_platform, p_tenant_id, p_subject, p_limit, p_passes, p_hold_minutes, p_now)` → `{ answer:
   'taken' | 'wait', waiting }`. Under one advisory lock per platform:
-  1. This tenant already has a live route `account` whose external id or account id is `subject`: `taken`, no
-     row.
+  1. This tenant already has a live route `account` whose external id or account id is `subject`: `taken`,
+     no row. The tenant already holds a `taken` row for `subject` with `until` in the future: `taken`,
+     `until` prolonged, whatever the limit, so a request in the middle never loses its place.
   2. Used = live routes of kind `account` at the platform + `taken` rows with `until` in the future that no live
      route stands for yet + waiting rows older than this one and seen in the last 36 hours.
   3. Used below `p_limit`, or `p_passes`: `taken`, `until` = now plus the minutes. Else a waiting row;
@@ -828,9 +840,9 @@ changed with `managedSettings.set` and its audit row. A tenant or platform whose
 
 **Q41.2213 Alerts.** `packages/server-admin/src/fleet/ads-capacity-rules.ts`, by the platform, no tenant in a
 param:
-- `ads_pace_near` (warning): in the last 50 full minutes the bucket `app` used at least 80 % of `ADS_APP_RATE` ×
-  3,000 seconds. It is **our own** pace. TADO's `ads_quota_near` is another number: the platform's limit for a
-  day.
+- `ads_pace_near` (warning): in the last 50 full minutes the bucket `app` used at least 64 % of
+  `ADS_APP_RATE` × 3,000 seconds: 80 % of what requests without `safety` may use, which is four fifths. It
+  is **our own** pace. TADO's `ads_quota_near` is another number: the platform's limit for a day.
 - `ads_capacity_near` (warning): live accounts at 80 % of the limit, or live routes of kind `form` at 80 % of
   `forms`. Forms are never blocked: TADI stretches its reading; the alert says that leads come later.
 - `ads_money_unconfirmed` (Q41.2208).
@@ -846,7 +858,7 @@ it.
 | Of | What |
 | --- | --- |
 | TADS | All of Q41.1519, `refuse` included. S04 checks it and stops when a part is missing |
-| TADM | It claims the route `page` with the text of `namedAs`, at TikTok and LinkedIn too (Q41.1519, 10). `ourLegalName` (TADMS06a). Before a deposit to TikTok it asks `moneyFactsHold('tiktok')`: a deposit is no claim, so Q41.2208 does not hold it |
+| TADM | It claims the route `page` with the text of `namedAs`, at TikTok and LinkedIn too (Q41.1519, 10). `ourLegalName` (TADMS06a). The check before a deposit is TADR's own line (Q41.2208, 7) |
 | TADI | The clean-up of routes covers the identities of TikTok and LinkedIn (Q41.1519, 10) |
 | TADO | `daily_limit` of `ads_platform_facts` and our `dailyRequests` are one number: the later of the two tracks reads the other's |
 | The five bindings | Their needs and texts; their row in `capacity/defaults.ts` |
@@ -868,7 +880,7 @@ it.
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KAD48 capacity | 50 callers at the last place, connections and managed requests mixed, 200 rounds: exactly one gets it, 0 rounds above the limit; with 5,000 live accounts one call at most 20 ms (p95); 200 killed runs: 0 places lost for longer than the hold, 0 taken twice; limit set below the number that runs: 0 requests of running accounts held, every pause leaves; `on: false` and `passes` act with the next call | `node tools/kpi/ads-bindings.mjs --only KAD48 --gate` |
+| KAD48 capacity | 50 callers at the last place, connections and managed requests mixed, 200 rounds: exactly one gets it, 0 rounds above the limit; with 5,000 live accounts one call at most 20 ms (p95); a place renewed at a full or lowered limit: always `taken`; 200 killed runs: 0 places lost for longer than the hold, 0 taken twice; limit set below the number that runs: 0 requests of running accounts held, every pause leaves; `on: false` and `passes` act with the next call | `node tools/kpi/ads-bindings.mjs --only KAD48 --gate` |
 | Money facts | 100 histories with the facts taken away: 0 raising requests afterwards, 0 pauses held; planted `facts_ignored` and `facts_hold_pause` found | `… --platform sample --only KAD28 --plant all --gate` |
 
 KAD26 to KAD31 and KAD43 are run with the sample only. They prove the tool, and are not written to
@@ -892,6 +904,7 @@ record is written with `pnpm contract:record`, the reason goes to `docs/DECISION
 | `packages/server/src/{app,jobs/index}.ts`, `packages/server-admin/src/app.ts` | one call each | Q41.2201 |
 | `advertising/transport/{fake,page}.ts` and tests (TADH) | the third argument | Q41.2203; Fable review 1 |
 | `advertising/changes/claim.ts` (TADS) | one line | Q41.2208; Fable review 2; KAD2 and KAD3 in full |
+| `advertising/managed/deposit-job.ts` (TADM) | one question before money in | Q41.2208, 7; Fable review 2 |
 | `advertising/accounts/connect.ts` (TADS) | the place, `platform_full` | Q41.2211 |
 | `advertising/managed/{settings,reasons,facts,create,tasks,choose-rules}.ts` (TADM) | key `capacity`, reason `capacity`, the call, task `capacity_full`, passed over | Q41.2209, Q41.2211; KAD17 in full |
 | `packages/db/src/{contract,platform-api}.ts`, `src/schema/platform.ts`, `test/client-role.extras.json`, the isolation inputs, `procedures/delete.ts`, `restore/outside.ts` | the table and two functions | `docs/HOWTO.md`, "How to add a definer function" |
@@ -910,7 +923,7 @@ record is written with `pnpm contract:record`, the reason goes to `docs/DECISION
 2. A place is taken before the route and ends by itself; so no clean-up job is needed.
 3. The oldest waits first; a caller who does not come back loses its turn after 36 hours, as in TADM.
 4. The limit is given to the function by our server, so that a new default needs no migration.
-5. Google's default is 200 and not 5,500, until Google raises our access: its daily limit is the narrower one.
+5. Google's default is 200 and not 4,450, until Google raises our access: its daily limit is the narrower one.
 6. Forms give an alert and block nothing: a form belongs to an account that runs.
 7. A cap waits for the money facts like a raise.
 8. One alert for a platform instead of one alarm a day for each tenant: thousands of equal alarms hide others.
@@ -926,7 +939,7 @@ record is written with `pnpm contract:record`, the reason goes to `docs/DECISION
   `e9f327121`, TADM `8cb9d9352`). At `e9f327121` the briefs hold **no** part of Q41.1519 yet.
 - The defaults of Q41.2209 are estimates. Whether Google counts a request that changes many objects as one
   operation: it does not, so 200 may still be too high (TADO Q41.1930 says the same of its count).
-- 80 % over 50 minutes is our own choice; nobody has measured a real day.
+- 80 % (of four fifths) over 50 minutes is our own choice; nobody has measured a real day.
 - No vendor page was needed.
 
 ## Screens for later
@@ -951,14 +964,14 @@ record is written with `pnpm contract:record`, the reason goes to `docs/DECISION
 | TADRS06 | The test frame | build | `connect.ts`, `run.ts`, the sample, the fake's third argument (Q41.2203). `T`, `pnpm test packages/server/test/advertising/transport` | Opus high | Opus high | S05 |
 | TADRS07 | The KPI tool, first half | build | KAD26, KAD27, KAD28 with planted faults. `B --platform sample --only KAD26 --gate` and so on | Opus high | Opus high | S06 |
 | TADRS08 | The KPI tool, second half | build | KAD29, KAD30, KAD31, KAD43 with the sample | Opus high | Opus high | S07 |
-| TADRS09 | Money facts in the claim | build | Q41.2208, its alert; `node tools/kpi/ads-server.mjs --only KAD2 --gate`, `--only KAD3 --gate` in full; `B --platform sample --only KAD28 --plant all --gate` | Opus high | Opus high | S07 |
+| TADRS09 | Money facts in the claim and before a deposit | build | Q41.2208, its alert; `pnpm test packages/server/test/advertising/managed`; `node tools/kpi/ads-server.mjs --only KAD2 --gate`, `--only KAD3 --gate` in full; `B --platform sample --only KAD28 --plant all --gate` | Opus high | Opus high | S07 |
 | TADRS10 | Capacity: table and functions | build | `4196`, typed methods, isolation inputs, deletion (Q41.2210); 50 callers. `pnpm test packages/db`, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | Opus high | Opus high | S04 |
 | TADRS11 | Capacity: setting, callers, switches | build | Q41.2209, Q41.2211, Q41.2212; `T`, `pnpm test packages/server/test/advertising/managed`, KAD17 in full | Opus high | Opus high | S10 |
 | TADRS12 | Capacity: alerts and KAD48 | build | Q41.2213, Q41.2214; `B --only KAD48 --gate`, `pnpm test packages/server-admin/test/fleet` | Opus high | Opus high | S08, S11 |
 | TADRS13 | The live frame with the sign-in, HOWTO | build | Q41.2206, Q41.2207; the whole tool against the sample | Opus high | Opus high | S06 |
 | TADRS14 | Break it | harden | An agent that did not see the work: a speaker that is too kind, a case that is left out, a raise past the facts, a place too many | Opus high | Opus high | S09, S12, S13 |
 | TADRS15 | Fable review 1: the door's edit | review | Isolation: `transport/{fake,page}.ts` and their tests, `connect.ts`. Can the third argument change what leaves, or show a token | Fable high | – | S14 |
-| TADRS16 | Fable review 2: the claim's line | review | Money: `claim.ts`, `moneyFactsHold`, `live-file.ts`. Can a raise pass on an old fact, can a pause be held | Fable high | – | S14 |
+| TADRS16 | Fable review 2: the claim's line | review | Money: `claim.ts`, `deposit-job.ts`, `moneyFactsHold`, `live-file.ts`. Can a raise pass on an old fact, can a pause be held | Fable high | – | S14 |
 | TADRS17 | Repairs | build | Each finding with a test that failed before; the commands of the step it belongs to | Opus high | Opus high | S15, S16 |
 | TADRS18 | Documents | docs | Q41.1518 as far as it is shared; runbook: a platform is full, the pace is near its end, a money fact is gone | Sonnet medium | Opus high | S17 |
 | TADRS19 | Licences and acceptance | docs | Full `pnpm verify`; KAD48, KAD2, KAD3, KAD17, K1, K2, K4, K6; the "ready" message | Opus high | Opus high | S18 |

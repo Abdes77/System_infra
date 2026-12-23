@@ -143,12 +143,13 @@ TADS]. Without a binding a platform's changes wait and its accounts answer `not_
 **Files of the five tracks.** Own folder: `packages/server/src/advertising/platforms/<platform>/` and
 `packages/server/test/advertising/platforms/<platform>/`. A binding may also add files to its own wire
 package; `src/wire.ts` never changes. Of the shared ground only TADR writes; each binding adds its one
-line in `platforms/index.ts`.
+line in `platforms/index.ts` and its row in `capacity/defaults.ts`.
 
 | Existing file | Added by each binding |
 | --- | --- |
 | `.dependency-cruiser.cjs` (line `packages/server`), `packages/server/package.json`, `pnpm-lock.yaml` | its wire: `T('ads-wire-<platform>')`, `"@erp/ads-wire-<platform>": "workspace:*"` |
 | `packages/server/src/advertising/platforms/index.ts` | its line in the list |
+| `packages/server/src/advertising/capacity/defaults.ts` | its row, by the closing step, with KAD30's number |
 | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/DECISIONS.md`, `docs/BUILD_REPORT.md`, `docs/KPI_LOG.md`, `autobuild/kpi.json` | added lines |
 
 **Never edited by a binding, unless part B names the file and the reason:** `packages/ads`,
@@ -416,18 +417,19 @@ attack case in the run.
 part B names one with its cost. KAD30 counts the requests of one account in seven simulated days (three
 campaigns with two ad groups of three ads each, or one ad group where the kernel allows no more, 20
 keywords where the platform has them, one change a day), and from it the largest number of tenants that
-the platform's pace carries when half of the pace is kept for changes, leads and results. It prints the
-number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute (`dueLimit`), the
-earliest `due_at` first, and a stop for all pauses the largest exposure first: the run uses these numbers
-and not 200. Requests a day that one account may use at 5,000 accounts: 69 at Google and TikTok, 172 at
-Meta, 43 at Microsoft and LinkedIn. **When the measured number does not fit, that is said and not
-hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md` says which
-higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers its requests
-(more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by TADR): a
-staff setting per platform holds the most accounts, managed and connected together. Its default is the
-estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured. Above it
-a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at 80 % of
-our own pace.
+the platform's pace carries when half of what requests without `safety` may use is kept for changes, leads
+and results (TADH holds a fifth of the pace back for `safety`, TADHS16c; so reading has two fifths of the
+pace). It prints the number for lead forms apart. TADS and TADI hand out up to 1,000 due tenants a minute
+(`dueLimit`), the earliest `due_at` first, and a stop for all pauses the largest exposure first: the run
+uses these numbers and not 200. Requests a day that one account may use at 5,000 accounts: 55 at Google
+and TikTok, 138 at Meta, 34 at Microsoft and LinkedIn. **When the measured number does not fit, that is
+said and not hidden:** the largest number goes to `docs/RUNBOOK.md`, and a line of `docs/HUMAN_TODO.md`
+says which higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the track lowers
+its requests (more rows in a page, fewer levels in a read) before it closes. **The number acts** (built by
+TADR): a staff setting per platform holds the most accounts, managed and connected together. Its default
+is the estimate of part B, and the closing step of the binding replaces it by the number KAD30 measured.
+Above it a new account or connection waits, with a staff task; accounts that run go on. An alarm comes at
+80 % of what requests without `safety` may use, which is 64 % of our own pace.
 
 **Q41.1515 Killed or run twice.** Every state is in the journal's `steps` before the next request is
 built, so a binding keeps nothing in memory between two steps. KAD29 kills the process with `SIGKILL`
@@ -548,18 +550,21 @@ export interface ApplyFacts {
    (`namesAlways`) an empty list is passed too. `core/owned.ts` knows a report id by the account's row in
    `ads_reads`. The door compares whole texts and splits nothing, so a composed id would be refused as
    `other_object`. Therefore:
-   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of this
-     tenant and account that is **equal** to it, or an id this same change recorded (the answer of a create, or
-     a read of the same object in this run). A match by `sameId` alone is no source: `12~9~S` does not pass
-     because `12~3~S` is stored.
+   - **One source for each id.** For each id of `objectIds` the core finds one source: a stored text of
+     this tenant and account that is **equal** to it, or an id this same change recorded: the answer of a
+     create, or of a read that named this account or one of its objects. For the kinds of point 8 only
+     reads of this run count. A match by `sameId` alone is no source: `12~9~S` does not pass because
+     `12~3~S` is stored.
    - The door gets `namedAs` of the **source's** text, never of the text the binding passed, and its `owned`
      answers true for exactly that set.
    - The core checks that each text of `namedAs` stands in that id as a whole, with no digit directly before or
      after it (`7` in `g7`, `22` in `22~44`, never `2` in `22~44`); else `wrong_account`.
    - A step with effect `change` names at most one composed id.
-   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the account.
-   Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a swapped budget with
-   and without this run's read; two composed ids in one change. Each but the read one: nothing is sent.
+   - An id no table can know (TikTok's `task_id`) is not in `objectIds`; the request must name the
+     account. Cases: with `22~44` and `33~77` stored, `22~77`; campaign 12 with campaign 15's budget; a
+     swapped budget with and without this run's read; two composed ids in one change. Each but the read
+     one: nothing is sent. And `paced` between a read and the change that uses its id, for a create and a
+     cap: the next run goes on.
 2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a
    second, so a create of 9 to 19 requests passes the claim several times. That must not use up the five
    tries. TADS's briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim,
@@ -1129,7 +1134,7 @@ LinkedIn campaign each, nine ads:
 | Structure, 4 times: account, groups, LinkedIn campaigns, ads | 16 |
 | Daily figures of 4 days: campaign 1, ad group 1, ad 4 (one day a request) | 6 |
 | Weekly correction of 28 days: 4 + 4 + 28, by 7 | 5 |
-| **Reading** | **51**, over the 43 that 5,000 accounts allow |
+| **Reading** | **51**, over the 34 that 5,000 accounts allow |
 | Leads every 10 minutes, one page | 144 |
 | One change a day with its reads, end days | 6 |
 
@@ -1236,7 +1241,7 @@ for higher day limits for the app and for our member, naming the number of KAD30
 ## Step outline
 | Step | Title | Kind | Produces, proven by | Build | Review | Needs |
 | --- | --- | --- | --- | --- | --- | --- |
-| TADL2S01 | [free] Cases first | test | Expected order of requests per action of Q41.1587, the two tables of Q41.1589, bid rows, attack and error cases as JSON with their reader. `pnpm test packages/server/test/advertising/platforms/linkedin` | Opus high | Opus high | – |
+| TADL2S01 | [free] Cases first | test | Expected order of requests per action of Q41.1587, the two tables of Q41.1589, bid rows, attack and error cases as JSON with their reader; the owner's early line `TADL2-4` into `docs/HUMAN_TODO.md`. `pnpm test packages/server/test/advertising/platforms/linkedin` | Opus high | Opus high | – |
 | TADL2S02 | [free] The wire: state, schedule, total (money) | build | `readState`, `setRun`, `setGroupTotal`; fixtures first. `pnpm test packages/ads-wire-linkedin` | Opus high | Opus high | – |
 | TADL2S03 | [free] The wire: drafts, picture, tie, names, member | build | `deleteDraft` with `DELETE` in `request.ts`, `imageState`, `tieConversion`, `pageNames`, `identityState`; fixtures first. The same command | Sonnet medium | Opus high | S02 |
 | TADL2S04 | [free] The speaker | build | `speaker.ts` with a local check against all fixtures, Q41.1504; the two dependency lines of A1; four planted faults. The command of S01 | Opus high | Opus high | S03 |
@@ -1255,7 +1260,7 @@ for higher day limits for the app and for our member, naming the number of KAD30
 | TADL2S17 | Break it | harden | An agent that did not see the work; own attack cases; KAD27 | Opus high | Opus high | S14, S15, S16 |
 | TADL2S18 | Fable review 1: isolation | review | What A4 names; the Page and member of Q41.1598; `deleteDraft`; pictures; ties; `transport/reach.ts` and `request.ts` with the entries of S09 | – | Fable high | S17 |
 | TADL2S19 | Fable review 2: money | review | **First the exception of Q41.1588**; the tables of Q41.1589; `setRun` and `startAgain`; `partial` and the pause after it; the empty group; `--start-ahead`; the reviewer plants a fault. KAD28 | – | Fable high | S18 |
-| TADL2S20 | Documents | docs | Q41.1518, `TADL2-1` to `-4`; KAD30's number as the default of the setting. `--only check` | Sonnet medium | Opus high | S19 |
+| TADL2S20 | Documents | docs | Q41.1518, `TADL2-1` to `-3` (`-4` stands since S01); KAD30's number as the default of the setting. `--only check` | Sonnet medium | Opus high | S19 |
 | TADL2S21 | Licences and acceptance | accept | `pnpm check:licences`; all KPIs; full `pnpm verify` | Opus high | Opus high | S20 |
 
 **Order.** S01 may run beside S02. S07 and S08, in turn, may run beside S06 and S09; S12 beside S10 and S11;
