@@ -1,11 +1,16 @@
 // Verifies the CI workflow: docs/ci/ci.yml when that file exists (the version waiting to be
-// moved), else .github/workflows/ci.yml. Job `verify` runs the install, database setup, migrate
-// and verify commands, starts no browser and checks that frozen-contract changes and browser-test
-// exceptions are reviewed; job `e2e` runs the browser suite on its own; job `deploy` needs verify,
-// e2e and migrate, shares a concurrency group with `migrate` and reads the output of `migrate`;
-// job `migrate` runs `pnpm standby:migrate`, never `pnpm db:migrate`, with the secrets
-// STANDBY_URLS, STANDBY_REPLICATOR_URLS and STANDBY_SOURCE_URLS in its env (docs/design/part-31.md
-// 2.4).
+// moved), else .github/workflows/ci.yml. `pnpm verify` is split over jobs: `static` runs every
+// phase of tools/verify-run.mjs but the tests and checks that frozen-contract changes and
+// browser-test exceptions are reviewed; `tests` runs the test phase in a matrix of shards 1 to n of
+// n, never less; both install, set up and migrate a PostgreSQL of their own, start no browser, use
+// no secret and cannot be conditional or continue after an error. `verify` needs both and has
+// exactly one step, which fails unless the result of each is `success`, under `if: always()`
+// (GitHub takes a skipped job for a passed one, so a red part must make this job red, not
+// skipped). Job `e2e` runs the browser suite on its own; job `deploy` needs verify, e2e and
+// migrate, shares a concurrency group with `migrate` and reads the output of `migrate`; job
+// `migrate` needs verify and runs `pnpm standby:migrate`, never `pnpm db:migrate`, with the
+// secrets STANDBY_URLS, STANDBY_REPLICATOR_URLS and STANDBY_SOURCE_URLS in its env
+// (docs/design/part-31.md 2.4).
 // The workflow starts on pull requests into any branch and on pushes to main only: `push` has
 // exactly `branches: [main]` under it and `pull_request` has no branch filter. When
 // .github/workflows/generated-migrations.yml exists it is checked too (TS10AS07): triggers exactly
@@ -16,17 +21,22 @@
 // and runs on main only. Fixtures pass a folder holding the workflow as the first argument.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { PHASE_NAMES } from '../verify-run.mjs';
 import { finish, repoRoot } from './lib.mjs';
 
 const root = process.argv.slice(2).find((a) => !a.startsWith('--')) ?? repoRoot;
 
 const candidates = ['docs/ci/ci.yml', '.github/workflows/ci.yml'];
-const verifyCommands = [
-  'pnpm install --frozen-lockfile',
-  'pnpm db:setup',
-  'pnpm db:migrate',
-  'pnpm verify',
-];
+// `pnpm verify` runs `ensure` in front of every phase; the tests are the matrix of job `tests`.
+const staticPhases = PHASE_NAMES.filter((name) => name !== 'ensure' && name !== 'test');
+const prepareCommands = ['pnpm install --frozen-lockfile', 'pnpm db:setup', 'pnpm db:migrate'];
+const partJobs = {
+  static: [
+    ...prepareCommands,
+    ...staticPhases.map((name) => `node tools/verify.mjs --only ${name}`),
+  ],
+  tests: prepareCommands,
+};
 const e2eCommands = [
   'pnpm install --frozen-lockfile',
   'pnpm db:setup',
@@ -112,6 +122,22 @@ function splitJobs(lines) {
   return { header, jobs };
 }
 
+// The jobs a job needs. `needs:` is either inline (`needs: [a, b]` or `needs: a`) or a list of
+// `- a` lines below it; only those count, so a later line that mentions a job name is not taken
+// for a need.
+function needsOf(job) {
+  const at = job.findIndex((l) => /^ {4}needs:/.test(l));
+  if (at < 0) return [];
+  let text = job[at].replace(/^ {4}needs:/, '').replace(/\s#.*$/, '');
+  if (text.trim() === '') {
+    for (const l of job.slice(at + 1)) {
+      if (!/^ {6,}- /.test(l)) break;
+      text += ` ${l.replace(/\s#.*$/, '').replace(/^\s*- /, '')}`;
+    }
+  }
+  return text.match(/[\w-]+/g) ?? [];
+}
+
 if (!found) {
   errors.push(`no workflow at ${candidates.join(' or ')}`);
 } else {
@@ -149,33 +175,127 @@ if (!found) {
     errors.push(`${found}: the pull_request trigger must have no branch filter`);
   }
 
-  const verify = jobs.verify;
-  if (!verify) {
-    errors.push(`${found} has no job "verify"`);
-  } else {
-    for (const command of verifyCommands) {
-      if (!runs(verify, command)) errors.push(`${found} does not run "${command}"`);
+  // The jobs that are the parts of `pnpm verify`.
+  for (const [name, commands] of Object.entries(partJobs)) {
+    const job = jobs[name];
+    if (!job) {
+      errors.push(`${found} has no job "${name}"`);
+      continue;
     }
-    if (!verify.some((l) => /fetch-depth:\s*0\s*$/.test(l))) {
-      errors.push(`${found}: job verify needs "fetch-depth: 0" on its checkout`);
+    for (const command of commands) {
+      if (!job.some((l) => l.trim() === `run: ${command}`)) {
+        errors.push(`${found}: job ${name} does not run "${command}"`);
+      }
     }
+    if (!job.some((l) => /fetch-depth:\s*0\s*$/.test(l))) {
+      errors.push(`${found}: job ${name} needs "fetch-depth: 0" on its checkout`);
+    }
+    if (!job.some((l) => /image:\s*postgres:16\s*$/.test(l))) {
+      errors.push(`${found}: job ${name} needs "image: postgres:16"`);
+    }
+    if (job.some((l) => l.includes('playwright') || l.includes('test:e2e'))) {
+      errors.push(`${found}: job ${name} must not run the browser suite (job e2e does)`);
+    }
+    if (job.some((l) => /\bsecrets\b/.test(l))) {
+      errors.push(`${found}: job ${name} must use no secret`);
+    }
+    // With it a failed part would count as passed.
+    if (job.some((l) => l.includes('continue-on-error'))) {
+      errors.push(`${found}: job ${name} must not use continue-on-error`);
+    }
+    // Only the two reviewed steps have a condition.
+    const allowed = name === 'static' ? reviewedCommands.map((c) => `run: ${c}`) : [];
+    for (const [i, l] of job.entries()) {
+      if (!/^\s*(- )?if:/.test(l)) continue;
+      const step = job.slice(i + 1).find((x) => /^\s*run:/.test(x)) ?? '';
+      if (/^ {4}if:/.test(l) || !allowed.includes(step.trim())) {
+        errors.push(`${found}: job ${name} must not have the line "${l.trim()}"`);
+      }
+    }
+  }
+
+  const statics = jobs.static;
+  if (statics) {
     for (const reviewedCommand of reviewedCommands) {
-      const at = verify.findIndex((l) => l.includes(reviewedCommand) && /run:/.test(l));
+      const at = statics.findIndex((l) => l.includes(reviewedCommand) && /run:/.test(l));
       if (at < 0) {
-        errors.push(`${found}: job verify has no step that runs "${reviewedCommand}"`);
+        errors.push(`${found}: job static has no step that runs "${reviewedCommand}"`);
       } else {
         let start = at;
-        while (start > 0 && !/^\s*- /.test(verify[start])) start--;
-        const cond = verify.slice(start, at).find((l) => /^\s*(- )?if:/.test(l));
+        while (start > 0 && !/^\s*- /.test(statics[start])) start--;
+        const cond = statics.slice(start, at).find((l) => /^\s*(- )?if:/.test(l));
         if (!cond || !cond.includes('pull_request') || !cond.includes('main')) {
           errors.push(
-            `${found}: the reviewed step of job verify must run under an "if:" that names pull_request and main`,
+            `${found}: the reviewed step of job static must run under an "if:" that names pull_request and main`,
           );
         }
       }
     }
-    if (verify.some((l) => l.includes('playwright') || l.includes('test:e2e'))) {
-      errors.push(`${found}: job verify must not run the browser suite (job e2e does)`);
+  }
+
+  // The tests: shards 1 to n, and the command that runs shard k of the same n. The matrix holds
+  // nothing else (an `exclude` would drop a shard).
+  const tests = jobs.tests;
+  if (tests) {
+    const at = tests.findIndex((l) => /^ {6}matrix:\s*$/.test(l));
+    const matrix = [];
+    for (const l of at < 0 ? [] : tests.slice(at + 1)) {
+      if (l.trim() === '') continue;
+      if (indent(l) <= 6) break;
+      matrix.push(l);
+    }
+    const list = matrix.length === 1 ? /^ {8}shard:\s*\[([\d,\s]+)\]\s*$/.exec(matrix[0]) : null;
+    const shards = list ? list[1].split(',').map((x) => Number(x.trim())) : [];
+    const command = (n) => `node tools/verify.mjs --only test --shard \${{ matrix.shard }}/${n}`;
+    if (shards.length < 2 || shards.some((x, i) => x !== i + 1)) {
+      errors.push(
+        `${found}: the matrix of job tests must be exactly "shard: [1, 2, ..., n]", without a gap`,
+      );
+    } else if (!tests.some((l) => l.trim() === `run: ${command(shards.length)}`)) {
+      errors.push(
+        `${found}: job tests has ${shards.length} shards, so it must run "${command(shards.length)}"`,
+      );
+    }
+    if (tests.filter((l) => l.includes('verify.mjs')).length > 1) {
+      errors.push(`${found}: job tests must run one shard, in one step`);
+    }
+  }
+
+  // The gate: needs every part, always runs, and passes only on `success` of each.
+  const parts = Object.keys(partJobs);
+  const verify = jobs.verify;
+  if (!verify) {
+    errors.push(`${found} has no job "verify"`);
+  } else {
+    const needs = needsOf(verify);
+    for (const part of parts) {
+      if (!needs.includes(part)) errors.push(`${found}: job verify must need "${part}"`);
+    }
+    // Its name is the check's name on GitHub, which pull requests wait for.
+    if (verify.some((l) => /^ {4}(name|strategy):/.test(l))) {
+      errors.push(`${found}: job verify must keep its own name (no "name:", no "strategy:")`);
+    }
+    if (!verify.some((l) => /^ {4}if: always\(\)\s*$/.test(l))) {
+      errors.push(
+        `${found}: job verify needs "if: always()" (a skipped job counts as passed for a pull request)`,
+      );
+    }
+    const command = parts.map((part) => `test "$${part.toUpperCase()}" = success`).join(' && ');
+    const stepsAt = verify.findIndex((l) => /^ {4}steps:\s*$/.test(l));
+    const steps = (stepsAt < 0 ? [] : verify.slice(stepsAt + 1)).filter((l) => l.trim() !== '');
+    const want = [
+      '- name: Every part passed',
+      'env:',
+      ...parts.map((part) => `${part.toUpperCase()}: \${{ needs.${part}.result }}`),
+      `run: ${command}`,
+    ];
+    if (steps.map((l) => l.trim()).join('\n') !== want.join('\n')) {
+      errors.push(
+        `${found}: job verify must have exactly one step, which checks the result of every part: ${command}`,
+      );
+    }
+    if (verify.some((l) => l.includes('continue-on-error'))) {
+      errors.push(`${found}: job verify must not use continue-on-error`);
     }
   }
 
@@ -218,6 +338,9 @@ if (!found) {
   if (!migrate) {
     errors.push(`${found} has no job "migrate"`);
   } else {
+    if (!needsOf(migrate).includes('verify')) {
+      errors.push(`${found}: job migrate must need "verify"`);
+    }
     if (!runs(migrate, 'pnpm standby:migrate')) {
       errors.push(`${found}: job migrate does not run "pnpm standby:migrate"`);
     }
@@ -257,21 +380,9 @@ if (!found) {
   if (!deploy) {
     errors.push(`${found} has no job "deploy"`);
   } else {
-    // `needs:` is either inline (`needs: [a, b]` or `needs: a`) or a list of `- a` lines below it;
-    // only those count, so a later line that mentions a job name is not taken for a need.
-    const needsAt = deploy.findIndex((l) => /^ {4}needs:/.test(l));
-    let needsText = '';
-    if (needsAt >= 0) {
-      needsText = deploy[needsAt].replace(/^ {4}needs:/, '').replace(/\s#.*$/, '');
-      if (needsText.trim() === '') {
-        for (const l of deploy.slice(needsAt + 1)) {
-          if (!/^ {6,}- /.test(l)) break;
-          needsText += ` ${l.replace(/\s#.*$/, '')}`;
-        }
-      }
-    }
+    const needs = needsOf(deploy);
     for (const need of ['verify', 'e2e', 'migrate']) {
-      if (!new RegExp(`\\b${need}\\b`).test(needsText)) {
+      if (!needs.includes(need)) {
         errors.push(`${found}: job deploy must need "${need}"`);
       }
     }
@@ -425,5 +536,5 @@ if (existsSync(join(root, generatedFile))) {
 finish(
   'ci-workflow',
   errors,
-  `${found ?? 'no workflow'} runs jobs verify, e2e, migrate and deploy`,
+  `${found ?? 'no workflow'} runs jobs static, tests, verify, e2e, migrate and deploy`,
 );

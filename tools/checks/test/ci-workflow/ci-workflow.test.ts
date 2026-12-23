@@ -161,6 +161,60 @@ describe('ci-workflow: the triggers', () => {
   );
 });
 
+// `pnpm verify` is split over machines: job `static`, the shards of job `tests`, and `verify`, which
+// is green only when every part succeeded.
+describe('ci-workflow: the parts of verify', () => {
+  it.each([
+    'missing-gate-reviewed-step',
+    'missing-reviewed-step',
+    'missing-tests-job',
+    'missing-verify',
+    'reviewed-step-unconditional',
+    'shard-conditional',
+    'shard-continue-on-error',
+    'shard-excluded',
+    'shard-gap',
+    'shard-missing',
+    'shard-one-machine',
+    'static-without-lint',
+    'verify-needs-no-tests',
+    'verify-no-always',
+    'verify-not-cancelled',
+    'verify-one-result-unchecked',
+    'verify-only-refuses-failure',
+    'verify-renamed',
+    'verify-runs-browser',
+    'verify-shallow-checkout',
+    'verify-unchecked-results',
+    'verify-wrong-result',
+    'migrate-without-verify',
+  ])('fails on the fixture %s with exactly its one expected error', (name) => {
+    const r = run(join(fixtures, name));
+    expect(r.status).toBe(1);
+    const expected = readFileSync(join(fixtures, name, 'expect.txt'), 'utf8').trim();
+    expect(r.stderr.split('\n').filter((l) => l.startsWith('  '))).toEqual([
+      expect.stringContaining(expected),
+    ]);
+  });
+
+  // The command of the gate, run as GitHub runs it (`bash -e`), for every result a job can have.
+  it('the step of job verify passes only when every part is a success', () => {
+    const text = readFileSync(join(repo, workflowRel), 'utf8');
+    const command = /^ {8}run: (test "\$STATIC".*)$/m.exec(text)?.[1] as string;
+    const results = ['success', 'failure', 'cancelled', 'skipped', ''];
+    for (const STATIC of results) {
+      for (const TESTS of results) {
+        const { status } = spawnSync('bash', ['-e', '-c', command], {
+          env: { PATH: process.env.PATH, STATIC, TESTS },
+        });
+        expect(status === 0, `static ${STATIC}, tests ${TESTS}`).toBe(
+          STATIC === 'success' && TESTS === 'success',
+        );
+      }
+    }
+  });
+});
+
 // TS7AS04 (docs/design/part-31.md 2.4): job migrate runs `pnpm standby:migrate`, which migrates the
 // standbys before their primaries, never `pnpm db:migrate`, and its env names every secret of
 // the standbys.

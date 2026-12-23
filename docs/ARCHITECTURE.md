@@ -3525,13 +3525,19 @@ The browser suite runs in the Chromium that `tools/e2e/browser.mjs` chooses for
 `playwright.config.ts`: with `E2E_BROWSER` unset (or `preinstalled`) the pre-installed
 `/opt/pw-browsers/chromium` of the build machine, where nothing is installed; with
 `E2E_BROWSER=bundled` the Chromium that `pnpm exec playwright install --with-deps chromium`
-installed. The workflow `.github/workflows/ci.yml` has three jobs: `verify` (whole history,
-`pnpm db:setup`, `pnpm db:migrate`, `pnpm verify`, and on pull requests into `main`
-`node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`),
+installed. The workflow `.github/workflows/ci.yml` splits `pnpm verify` over machines, each with
+the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migrate`: `static`
+(`node tools/verify.mjs --only typecheck`, `lint` and `check`, and on pull requests into `main`
+`node tools/checks/frozen.mjs --reviewed` and `node tools/checks/e2e-gate.mjs --reviewed`) and
+`tests`, a matrix of three shards (`node tools/verify.mjs --only test --shard <n>/3`; Vitest's own
+`--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
+that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
+`deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
 `migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
 `E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
-starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` refuses
+starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds the
+shape of these jobs (every phase, every shard, no condition, `verify` checks each result) and refuses
 a `push` trigger that is not limited to `main` alone (`docs/DECISIONS.md`, "Final build, track
 TCI").
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
@@ -3541,7 +3547,7 @@ exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, 
 empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
 (suite `e2e-gate:reviewed`) and on pull requests into `main`.
 
-Since track T01A (T01AS14, design part 1 section 2.11) the workflow has a fourth job, `deploy`
+Since track T01A (T01AS14, design part 1 section 2.11) the workflow has the job `deploy`
 (pushes to `main` only): it needs `verify`, `e2e` and `migrate`, shares the concurrency group
 `release-<ref>` with `migrate` (no cancelling, so two pushes never interleave a migration and a
 deployment), refuses to run when `migrate` did not run (its output `ran`), and deploys the tested

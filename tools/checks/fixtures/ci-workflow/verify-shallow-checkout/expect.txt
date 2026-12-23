@@ -1,1 +1,1 @@
-fetch-depth: 0
+job static needs "fetch-depth: 0"

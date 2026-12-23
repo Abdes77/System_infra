@@ -1,0 +1,1 @@
+job static does not run "node tools/verify.mjs --only lint"

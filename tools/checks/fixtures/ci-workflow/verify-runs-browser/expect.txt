@@ -1,1 +1,1 @@
-job verify must not run the browser suite
+job static must not run the browser suite
