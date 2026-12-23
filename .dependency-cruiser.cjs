@@ -198,6 +198,7 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('experiment-rules'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
