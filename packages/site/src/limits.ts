@@ -61,3 +61,11 @@ export function isCleanText(value: string): boolean {
   }
   return true;
 }
+
+// Anything but white space, what Unicode says is not shown, and four that show nothing all the same
+// (interlinear marks, the empty Braille pattern, the musical null note).
+const VISIBLE =
+  /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\u{fff9}-\u{fffb}\u{2800}\u{1d159}]/u;
+
+/** Whether a reader would see nothing of a text. */
+export const isBlank = (text: string): boolean => !VISIBLE.test(text);

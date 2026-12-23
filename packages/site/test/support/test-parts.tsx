@@ -20,6 +20,15 @@ import {
   textField,
   timeField,
 } from '../../src/index.ts';
+import {
+  Action,
+  Link,
+  Markdown,
+  Picture,
+  SectionTitle,
+  shownText,
+  T,
+} from '../../src/render/kit.tsx';
 
 export type EveryContent = {
   title: Text;
@@ -66,18 +75,43 @@ const every = definePart<EveryContent>({
   }),
   data: [],
   script: null,
-  render: ({ content, language, heading }) => {
-    const Heading = heading === 1 ? 'h1' : 'h2';
+  render: (input) => {
+    const { content } = input;
     return (
-      <section>
-        <Heading>{content.title[language]}</Heading>
-        <p>{content.who}</p>
+      <>
+        <SectionTitle input={input} text={content.title} />
+        <Markdown input={input} text={content.body} />
+        <p>
+          <Link input={input} to={content.link}>
+            {content.who}
+          </Link>
+        </p>
+        <p>
+          <time dateTime={content.opens}>{content.opens}</time>
+          <Link input={input} to={`mailto:${content.email}`}>
+            {content.email}
+          </Link>
+          <Link input={input} to={`tel:${content.phone}`}>
+            {content.phone}
+          </Link>
+        </p>
+        {content.picture && <Picture input={input} picture={content.picture} sizes="full" first />}
+        <Action input={input} action={content.action} />
         <ul>
-          {content.items.map((item) => (
-            <li key={item.to}>{item.label[language]}</li>
+          {content.items.map((item, at) => (
+            <li key={at}>
+              <Link input={input} to={item.to}>
+                <T input={input} text={item.label} />
+              </Link>
+            </li>
           ))}
         </ul>
-      </section>
+        {content.extra?.kind === 'note' && (
+          <p title={shownText(input, content.extra.note)?.text}>
+            <T input={input} text={content.extra.note} />
+          </p>
+        )}
+      </>
     );
   },
 });
@@ -90,10 +124,9 @@ const titleOnly = {
   schema: z.strictObject({ title: textField(80) }),
   data: [],
   script: null,
-  render: ({ content, language, heading }: PartRenderInput<TitleContent>) => {
-    const Heading = heading === 1 ? 'h1' : 'h2';
-    return <Heading>{content.title[language]}</Heading>;
-  },
+  render: (input: PartRenderInput<TitleContent>) => (
+    <SectionTitle input={input} text={input.content.title} />
+  ),
 };
 
 /** Behind a feature. */
@@ -113,7 +146,46 @@ const short = definePart<TitleContent>({
   texts: (content) => [{ path: 'title', text: content.title, max: 10 }],
 });
 
+/** The one part that may write the `h1`, and a coloured band. */
+const hero = definePart<TitleContent & { action: SiteAction | null }>({
+  key: 'hero',
+  feature: null,
+  entitlement: null,
+  variants: ['plain'],
+  schema: z.strictObject({ title: textField(80), action: actionField().nullable() }),
+  data: [],
+  script: null,
+  render: (input) => (
+    <div className="on-main">
+      <SectionTitle input={input} text={input.content.title} />
+      <Action input={input} action={input.content.action} look="band" />
+    </div>
+  ),
+});
+/** Several pictures, and a module of the script. */
+const pictures = definePart<{ pictures: SiteImage[] }>({
+  key: 'pictures',
+  feature: null,
+  entitlement: null,
+  variants: ['plain'],
+  schema: z.strictObject({ pictures: z.array(imageField()).max(20) }),
+  data: ['test.note'],
+  script: 'pictures',
+  css: '.part-pictures{gap:var(--space)}',
+  render: (input) => (
+    <div>
+      {input.content.pictures.map((picture, at) => (
+        <Picture key={at} input={input} picture={picture} sizes="third" first={at === 0} />
+      ))}
+      {typeof input.data['test.note'] === 'string' && <p>{input.data['test.note']}</p>}
+    </div>
+  ),
+});
+
 export const TEST_PARTS: readonly PartDef<unknown>[] = [every, gated, legal, paid, quotes, short];
+
+/** For the renderer: two more, which the tests of the check do not know. */
+export const PAGE_PARTS: readonly PartDef<unknown>[] = [...TEST_PARTS, hero, pictures];
 
 export const TEST_OPTIONS = {
   features: ['sites.test'],

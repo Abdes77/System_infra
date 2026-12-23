@@ -4,6 +4,7 @@ import { readAddress } from '../address.ts';
 import { weakPairs } from '../colors.ts';
 import type { SiteDoc, SitePage, SiteSection, Text } from '../doc.ts';
 import { fieldsOf } from '../fields.ts';
+import { isBlank } from '../limits.ts';
 import type { PartDef } from '../part.ts';
 import type { Found, NoteCode, Path, ProblemCode } from './problems.ts';
 import { contentProblems } from './shape.ts';
@@ -14,11 +15,6 @@ export interface SiteCheckOptions {
   imageIds: ReadonlySet<string>;
 }
 
-// Anything but white space, what Unicode says is not shown, and four that show nothing all the same
-// (interlinear marks, the empty Braille pattern, the musical null note).
-const VISIBLE =
-  /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\u{fff9}-\u{fffb}\u{2800}\u{1d159}]/u;
-const isBlank = (text: string): boolean => !VISIBLE.test(text);
 const lacks = (text: Text, language: string): boolean =>
   !Object.hasOwn(text, language) || isBlank(text[language] ?? '');
 
