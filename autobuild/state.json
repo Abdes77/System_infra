@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNewzmXeccFQqNbkc5Yff",
   "lean": true,
-  "current": {
-    "id": "TADMS18a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "9fb602586d028d868e5b7d2d1c908d911f68115d",
-    "issued": false,
-    "issued_at": "2026-12-23T03:49:55Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TADMS18a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:17:57Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TADMS04": {
       "status": "todo",
@@ -321,5 +316,6 @@
     "TADMS32"
   ],
   "watchdog": "trig_01YbLtV23foeijuegtya1cXu",
-  "runner_started_at": "2026-12-22T23:20:40Z"
+  "runner_started_at": "2026-12-22T23:20:40Z",
+  "reason": "plan change: accounts of closed tenants"
 }

@@ -102,6 +102,9 @@ describe('single rules', () => {
     const claimed = { rows: [paid, ...doubts], spentMinor: 50, seenMinor: 280 };
     expect(outAtReading(claimed, 20)).toBe(80);
     expect(outAtReading(account([paid, row(-30, { state: 'unknown' })], 10), 20)).toBe(50);
+    // Failed by silence: no balance since was lower by the amount, so it has not returned.
+    const silentBack = row(-30, { state: 'failed', failedHow: 'silence' });
+    expect(outAtReading(account([paid, silentBack], 10), 20)).toBe(80);
     const unsaid = row(-60, { cause: 'outside', transfer: false });
     expect(outAtReading(account([paid, unsaid]), 40)).toBe(60);
     expect(outAtReading(account([paid], 90), 40)).toBe(90);
@@ -141,6 +144,19 @@ describe('single rules', () => {
     const input = { needMinor: 1, balanceMinor: -5, monthMinor: 9, freeMinor: 9, minInMinor: null };
     expect(amountIn(input)).toEqual({ deltaMinor: 1, small: false });
     expect(amountIn({ ...input, freeMinor: -3 })).toEqual({ deltaMinor: 0, small: false });
+  });
+
+  it('sends the smallest amount only when the month and what is left both allow it', () => {
+    const input = {
+      needMinor: 30,
+      balanceMinor: 0,
+      monthMinor: 50,
+      freeMinor: 50,
+      minInMinor: 50,
+    };
+    expect(amountIn(input)).toEqual({ deltaMinor: 50, small: false });
+    expect(amountIn({ ...input, monthMinor: 49 })).toEqual({ deltaMinor: 0, small: true });
+    expect(amountIn({ ...input, freeMinor: 49 })).toEqual({ deltaMinor: 0, small: true });
   });
 
   it('throws for a fraction and beyond the safe integers', () => {
@@ -264,9 +280,10 @@ describe('properties', () => {
 
   it('a refused row, or money back that is not said to be a transfer, changes nothing', () => {
     fc.assert(
-      fc.property(money, size, fc.boolean(), amount, (a, n, refused, balance) => {
+      fc.property(money, size, fc.constantFrom(1, -1, 0), amount, (a, n, refused, balance) => {
+        // 1: money in that was refused; -1: money back that was refused; 0: not a transfer.
         const extra = refused
-          ? row(n, { state: 'failed', failedHow: 'answer' })
+          ? row(refused * n, { state: 'failed', failedHow: 'answer' })
           : row(-n, { cause: 'outside', transfer: false });
         const after = { ...a, rows: [...a.rows, extra] };
         expect(putIn(after)).toBe(putIn(a));
