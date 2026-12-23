@@ -96,7 +96,8 @@ Flag as MUST a second implementation of something the repository already has (bu
 
 ## K1 and the local test database
 
-K1 is measured on a fresh local test database, as GitHub does. Many runs in one container leave thousands of closed test tenants in `erp_test` (2,641 on 23 December 2026) and slow it: 245 to 282 s there, 231 s on a fresh one, same code. Before a K1 run, with no other test running:
+K1 is measured on a fresh local test database, so that what earlier runs left in `erp_test` plays no part. The time still varies with the container: on fresh databases the same
+code took 188 to 263 s on 23 December 2026, and the base without this track 185 to 257 s. The limit of 240 s stays. A run over it is reported with its time, never hidden. Before a K1 run, with no other test running:
 
 ```
 pg_ctlcluster 16 main start >/dev/null 2>&1; su postgres -c 'dropdb --if-exists erp_test' && pnpm db:setup && pnpm db:migrate --target test
