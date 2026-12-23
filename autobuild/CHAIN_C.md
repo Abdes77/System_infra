@@ -700,5 +700,26 @@ check-in it created itself).
   one message to start when a track of chain C has ended; no second session is created. Chain C
   stays at 13 places while a start is refused. The finding is on the board. Lane: pull request
   136 is number 8; main is 869ea4c4.
+- 23 December 2026, 12:25 UTC: the chain session was stopped from about 02:55 to 12:20 UTC:
+  by usage until 07:00, then by the organisation's limit on containers (every start refused,
+  "Too many tasks at once"), then by usage again from about 09:25 to 12:00. Chain D's session
+  freed a container for it (order 34 point 2) and wrote twice. Nine check-ins were missed; the
+  board had marked chain C away. Nothing of chain C was taken by another chain. The 13 track
+  sessions ran in the window 07:00 to 09:25 and run again since 12:00 without a message.
+  Orders 30 to 40 read. Passed to all 12 running track sessions: order 35 (commit and push at
+  the end of each step), order 34 (use every window to its end), order 36 (no technical
+  question to the owner), order 31 (`vacuumdb --full --analyze -d erp_test` before a slow
+  verify), and that tracks of chain C may write to each other directly about interfaces.
+  **The lane:** nothing had landed in main since 02:45 UTC; pull request 132 of chain E stood at
+  the head while chain E is away until 24 December 21:00 UTC (order 34). Decision (order 36
+  point 1; orders 22 and 23 say "skipped at once", `lane skip` refuses before 3 hours):
+  `lane leave 132 --chain c --order 23` takes it out at once; chain E joins again at its
+  return. Written on the board as order 40, with the same for 135, 128, 138, 139 and 124 at
+  their turn. Pull request 134 (chain A) is at the head, 135 (chain E) second, **136 third**;
+  the lane is read every 15 minutes (`trig_01UAzwbGC6eMvQhpi27JhLg1` and its followers). The
+  repair session of T15P got its one message to start. Places stay at 13: the containers are
+  the ceiling. Tracks at 12:25: T14F all 7 steps done, closing; T15K 7 of 10; T14N 2 of 5;
+  T16C 3 of 24; T18L 3 of 27; T18A 3 of 19; T15I 2 of 26; T15U 2 of 16; T15D, T17O, T18R and
+  T15N 1 step each.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
