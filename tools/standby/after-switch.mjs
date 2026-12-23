@@ -96,10 +96,19 @@ function regionEnv(target, base) {
   return out;
 }
 
-/** The same run by hand, for the operator's shell; it names variables, never a value. */
-const byHand = (target) =>
-  `env -u TENANT_DATABASE_URL -u CLIENT_TENANT_DATABASE_URL APP_REGION=${target.region} ` +
-  `CLIENT_PLATFORM_DATABASE_URL="$${switchVariable(target.name, 'PLATFORM_DATABASE_URL')}" pnpm ${REBUILD}`;
+/**
+ * The same run by hand, for the operator's shell `env`, without any tenant database URL it holds (the
+ * `_<ID>` forms too); it names variables, never a value.
+ */
+function byHand(target, env) {
+  const held = Object.keys(env).filter((name) => TENANT_URL.test(name));
+  const names = new Set(['TENANT_DATABASE_URL', 'CLIENT_TENANT_DATABASE_URL', ...held.sort()]);
+  const unset = [...names].map((name) => `-u ${name}`).join(' ');
+  return (
+    `env ${unset} APP_REGION=${target.region} ` +
+    `CLIENT_PLATFORM_DATABASE_URL="$${switchVariable(target.name, 'PLATFORM_DATABASE_URL')}" pnpm ${REBUILD}`
+  );
+}
 
 /** The scripts of `root`/package.json. */
 function scriptsOf(root) {
@@ -165,7 +174,7 @@ export async function afterStage(
               code === TIMED_OUT
                 ? `not finished within ${regionRebuildMs / 1000} s`
                 : `exit code ${code}`,
-            byHand: byHand(target),
+            byHand: byHand(target, env),
           };
   }
   return result;

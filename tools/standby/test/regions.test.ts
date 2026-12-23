@@ -85,6 +85,8 @@ type Case = {
   vercel?: Parameters<typeof startFakeVercel>[0];
   /** The exit code of a recorded command (default 0). */
   code?: (r: Ran) => number;
+  /** A line every recorded command prints. */
+  prints?: string;
   /** The answer of a health check (default 200). */
   status?: (url: string) => number;
   stopAfter?: string;
@@ -124,13 +126,18 @@ async function go(o: Case) {
     },
     hosting: {
       vercelBaseUrl: api.url,
-      run: async (command: string, args: string[], opts: { env?: Vars; timeoutMs?: number }) => {
+      run: async (
+        command: string,
+        args: string[],
+        opts: { env?: Vars; timeoutMs?: number; log?: (line: string) => void },
+      ) => {
         const r = {
           shown: [command, ...args].join(' '),
           env: opts.env ?? {},
           timeoutMs: opts.timeoutMs,
         };
         ran.push(r);
+        if (o.prints !== undefined) opts.log?.(o.prints);
         return o.code?.(r) ?? 0;
       },
       healthFetch: async (u: string | URL) => {
@@ -384,6 +391,39 @@ describe('the after-commands of a switch, per region', () => {
     const eu = await go({ env: envNa(), code: (c) => (c.env.APP_REGION === 'eu' ? 3 : 0) });
     expect(eu.code).toBe(1);
     expect(eu.text).toContain('stopped at after: pnpm jobs:rebuild exited with 3');
+  });
+
+  it('the command to run by hand drops every tenant database the shell names', async () => {
+    const r = await go({ env: envNa(shell), code: (c) => (c.env.APP_REGION === 'na' ? 3 : 0) });
+    expect(r.code, r.text).toBe(0);
+    expect(r.report.join('\n')).toContain(
+      'run: env -u TENANT_DATABASE_URL -u CLIENT_TENANT_DATABASE_URL ' +
+        '-u CLIENT_TENANT_DATABASE_URL_B APP_REGION=na ',
+    );
+  });
+
+  it('DATABASE_SECRET_KEYS reaches the after-commands only: no build gets it, no line shows it', async () => {
+    const first = Buffer.alloc(32, 'a').toString('base64');
+    const second = Buffer.alloc(32, 'b').toString('base64');
+    const ring = `k1:${first}, k2:${second}`;
+    const r = await go({
+      env: envNa({ DATABASE_SECRET_KEYS: ring }),
+      // The API places every deployment elsewhere, so the command line fallback builds.
+      vercel: { placeIn: () => ['ams1'] },
+      prints: `the ring ${ring} and a key ${second}`,
+    });
+    expect(r.code, r.text).toBe(0);
+    const isAfter = (c: Ran) => /^pnpm (jobs:rebuild|feed:reset)/.test(c.shown);
+    expect(r.ran.filter(isAfter).map((c) => c.env.DATABASE_SECRET_KEYS)).toEqual([
+      ring,
+      ring,
+      ring,
+    ]);
+    const others = r.ran.filter((c) => !isAfter(c));
+    expect(others.some((c) => c.shown.includes(' build --prod'))).toBe(true);
+    for (const c of others) expect(c.env, c.shown).not.toHaveProperty('DATABASE_SECRET_KEYS');
+    expect(r.text).toContain('the ring *** and a key ***');
+    for (const key of [first, second]) expect(r.text).not.toContain(key);
   });
 
   it('a command past its limit ends at once', async () => {
