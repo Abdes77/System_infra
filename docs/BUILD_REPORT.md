@@ -4501,7 +4501,7 @@ rerun, the CSV export reading the copy, `pnpm db:reporting status`, a local hot 
 Without a configured copy nothing changes. Design: `docs/ARCHITECTURE.md`, "Reporting copy (track
 TS9A)"; operating: `docs/RUNBOOK.md`; using it: `docs/HOWTO.md`.
 
-Requirements of `autobuild/SPEC.md`:
+Requirements of `autobuild/archive/TS9A/SPEC.md`:
 
 | Requirement | Verdict | Proof |
 | --- | --- | --- |
@@ -4510,12 +4510,12 @@ Requirements of `autobuild/SPEC.md`:
 | Q32.3 lag and fallback | met | `packages/db/test/reporting-fallback.test.ts`, `reporting.replica.test.ts` (lag limit) |
 | Q32.4 read only by construction | met | `packages/db/test/reporting.test.ts`, `reporting-cap.test.ts`; K1 case 2 |
 | Q32.5 isolation | met | `packages/server/test/isolation/reporting-copy.test.ts`; `pnpm kpi:k1 --gate` |
-| Q32.6 the CSV export reads the copy | met | `packages/server/test/csv-reporting.test.ts`, `csv-reporting-store.test.ts`; `e2e/extras/csv.spec.ts` through the stand-in (TS9AS07, median 88.0 s without, 89.3 s with) |
+| Q32.6 the CSV export reads the copy | met | `packages/server/test/csv/csv-reporting.test.ts`, `csv-reporting-store.test.ts`; `e2e/extras/csv.spec.ts` through the stand-in (TS9AS07, median 88.0 s without, 89.3 s with) |
 | Q32.7 operator command | met | `tools/db/reporting.test.ts`; `pnpm db:reporting status` prints `no reporting copy is configured` in a plain shell |
 | Q32.8 a real standby | met | `pnpm test:replica` passed on the local hot standby; nothing was refused |
 | Q32.9 measured and written down | met | `pnpm perf:csv` (KR2), `docs/HUMAN_TODO.md` (2.TS9A-1, 5.TS9A-1, 9.TS9A-1, 9.TS9A-2), these documents |
 
-Readings of TS9AS08a (`autobuild/reports/TS9AS08a.md`; rows in `docs/KPI_LOG.md`, labelled TS9AS08):
+Readings of TS9AS08a (`autobuild/archive/TS9A/reports/TS9AS08a.md`; rows in `docs/KPI_LOG.md`, labelled TS9AS08):
 
 | Measure | Reading | Target | Verdict |
 | --- | --- | --- | --- |
@@ -4537,13 +4537,13 @@ not raised. `kpi:k1` was not run as a suite; `pnpm kpi:k1 --gate` took 146 s. Ev
 `accept:run` was inside its limit.
 
 Frozen files changed, both with a record line in `docs/DECISIONS.md` and an independent review
-(`autobuild/reports/TS9AMERGE.review.md`): `docs/contracts/tenancy.md` (§4.1, the sentence of design
+(`autobuild/archive/TS9A/reports/TS9AMERGE.review.md`): `docs/contracts/tenancy.md` (§4.1, the sentence of design
 part 32, section 6, row TS9A; §9, the test helpers) and
 `packages/server/test/contract/preview-rights.test.ts` (the helper `reads` only: an export's `asOf`
 is checked to be an instant and left out of the comparison).
 
-The merge: main 4a3dfb7e was merged once (merge `53c6ad42`, `autobuild/reports/TS9A-MERGE.md`). Its
-review on Fable (`autobuild/reports/TS9AMERGE.review.md`) found and corrected: a promoted standby was
+The merge: main 4a3dfb7e was merged once (merge `53c6ad42`, `autobuild/archive/TS9A/reports/TS9A-MERGE.md`). Its
+review on Fable (`autobuild/archive/TS9A/reports/TS9AMERGE.review.md`) found and corrected: a promoted standby was
 used as a caught-up copy (high); a copy was accepted when only one side could read the cluster
 identifier; tests added for the lag limit and for each part of the proof of a copy, which no test had
 proven; a copy reached at the database's own address shared what is kept per database.
@@ -4551,12 +4551,11 @@ proven; a copy reached at the database's own address shared what is kept per dat
 Reviews: TS9AS01, S02, S03 (built as TS9AS03a), S05 and the whole-track review S07 were done on Opus
 at high by agents that did not see the work, and then on Fable at high after the merge
 (`autobuild/FABLE_OWED.md`, the `TS9A` rows). The plan review is final on Opus.
-That the review after the merge ran on Fable is taken from the brief of TS9AS09; neither its report nor
-its commit (`d2bd47b12`) proves the model.
+That the review after the merge ran on Fable was confirmed at closing from the reviewer's own session
+record; the trailer of its commit (`d2bd47b12`) names the session that committed, not the reviewer.
 
 Deferred UI (owner rule 16, `autobuild/UI_DEFERRED.md`): TS9AS03, the CSV export dialog may show
 "Data as of <asOf>" from the `asOf` of `records.exportCsv`.
-That file has no TS9A row yet; the line to add is in `autobuild/reports/TS9AS03a.md`.
 
 Reuse instead of port (`docs/DECISIONS.md`): TS9AS01 reused `inTenantTransaction`, `poolOfUrl`,
 `urlsNamed`, `poolProbe` and the role-safety check; TS9AS02 the command shape of
@@ -4567,6 +4566,6 @@ opt-in exclusion of `vitest.config.ts` and `tools/db/lib.mjs`; TS9AS06 the harne
 Not verified: no hosted read replica exists (`docs/HUMAN_TODO.md`, the TS9A items); whether `erp_client`
 can run `pg_control_system()` there is for the first hosted run.
 After the merge `pnpm test:split` and `pnpm test:legacy` were not run as a whole, only their reporting,
-export and store tests (`autobuild/reports/TS9A-MERGE.md`). Before it `pnpm test:split` failed 3 tests
+export and store tests (`autobuild/archive/TS9A/reports/TS9A-MERGE.md`). Before it `pnpm test:split` failed 3 tests
 of `packages/server/test/health/ready-route.test.ts`, a file from main that this track did not change;
 that file still fails the same number under split (review of TS9AS09).
