@@ -297,6 +297,7 @@ async function plantDraft(
   storage: 1 | 2,
   base: ConfigObject[],
   objects: ConfigObject[],
+  pins: Pin[] = [pin],
 ): Promise<void> {
   await plant(db, async (tx) => {
     const doc =
@@ -308,7 +309,7 @@ async function plantDraft(
           set draft = $2::jsonb, draft_pins = $3::jsonb, draft_base_version = 1,
               draft_rev = draft_rev + 1, draft_updated_at = now()
         where tenant_id = $1::uuid`,
-      [tx.tenantId, JSON.stringify(doc), JSON.stringify([pin])],
+      [tx.tenantId, JSON.stringify(doc), JSON.stringify(pins)],
     );
     if (storage !== 2) return;
     for (const object of objects) {
@@ -648,15 +649,27 @@ describe('data sources', () => {
     resetLoaderCaches();
     expect(await usesOf(db, conn.id)).toEqual(sources(3));
     // The loader refuses the next version for an entry that has nothing to do with it; the tenant
-    // removed the first object there and gave the second another connection.
-    const [first, second] = fromTemplate;
-    if (!first || !second) throw new Error('no objects');
+    // removed the first object there, gave the second another connection and patched the third,
+    // which leaves its connection as it is.
+    const [first, second, third] = fromTemplate;
+    if (!first || !second || !third) throw new Error('no objects');
     await plantVersion(
       db,
       storage,
       [
         { id: first.id, entry: { ...first, body: undefined, removed: true } },
         { id: second.id, entry: source(sourceBodyOf('another_key'), second.id) },
+        {
+          id: third.id,
+          entry: {
+            id: third.id,
+            kind: third.kind,
+            key: third.key,
+            rev: 2,
+            base: { layer: templatePin.templateId, rev: 1 },
+            patch: { set: { '/cacheSeconds': 60 } },
+          },
+        },
         entryOf(broken(newId())),
       ],
       3,
@@ -665,6 +678,24 @@ describe('data sources', () => {
     resetLoaderCaches();
     await expect(loadConfigInput(db.tenantId)).rejects.toBeInstanceOf(ConfigFormatError);
     expect(await usesOf(db, conn.id)).toEqual(sources(1));
+  });
+});
+
+describe('a template that only the draft lies on, or that is gone', () => {
+  it.each([1, 2] as const)('U-27 counts one of a refused draft, storage %i', async (storage) => {
+    const db = await workspace([], storage);
+    const conn = await connection(db);
+    const templatePin = await publishTemplate([source(sourceBodyOf(conn.key))]);
+    await plantDraft(db, storage, [], [broken(newId())], [templatePin]);
+    expect(await usesOf(db, conn.id)).toEqual(sources(1));
+  });
+
+  it('U-28 throws when the template version is missing, and never answers it as no use', async () => {
+    const db = await workspace();
+    const conn = await connection(db);
+    await plantVersion(db, 1, [], 2, [{ templateId: newId(), version: 1 }]);
+    resetLoaderCaches();
+    await expect(usesOf(db, conn.id)).rejects.toThrow('is missing');
   });
 });
 

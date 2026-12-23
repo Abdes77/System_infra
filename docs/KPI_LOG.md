@@ -1747,12 +1747,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TIMPDWS04 | K3 | list p95 71.5 ms; total 911.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | TIMPDW | K3 vs base | branch median total 686.2 ms, base 726.4 ms (ratio 0.945); list p95 median 67.8 ms | not worse than aa4710f4; 3 rounds each; absolute 1000 ms met |
 | 2026-12-22 | TIMPDWS04 | K3 | list p95 67.4 ms; total 678.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
-| 2026-12-22 | TADNS09 | KAD6 | signals part: 0 of 10000 cases differ in 5 ways of repeating and 4 runs of the golden file (seed 4106); 1415 of 1415 fixed cases; 0 disagreements with the reference; 0 of 10000 splits break a promise | target met |
-| 2026-12-22 | TADNS09 | K6 | navigation p95 82.2 ms; shell 317.61 kB gzip | target met; visited p95 82.2 ms, hovered p95 46.7 ms; browser test e2e/perf/navigation.spec.ts |
-| 2026-12-22 | TADN | K6 | navigation p95 86 ms; shell 319.67 kB gzip | target met; visited p95 86 ms, hovered p95 62.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TIMPDWS05 | K3 | list p95 55.8 ms; total 753.9 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
-| 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
-| 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-22 | TIMPDW | K3 | list p95 50.5 ms; total 600 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-22 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2537 ms, p95 5703 ms; queue empty after 5 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4927 ms, p95 8248 ms; queue empty after 9 s | target met; pnpm rehearse:upgrade |

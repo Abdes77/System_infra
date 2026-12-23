@@ -502,7 +502,8 @@ registered at the end of that file.
    `workflowNames` does, or by its members wherever they stand, as `dataSourceNames` does for a
    connection named by its key, or such a use is left out without an error.
 3. A `count` counts only this workspace (`ctx.db`, with `tenant_id` in the query) and answers a
-   number: no name, id or text of what uses the connection. The same kind twice stops the start.
+   number: no name, id or text of what uses the connection. `connectionUses` judges no person: a
+   procedure that answers it asks for `config.edit.workflows` first. The same kind twice stops the start.
 
 The catalog test in `packages/server/test/connectors/uses.test.ts` reads the tenant databases and
 fails for a table with a `connection_id` that is neither registered nor an exception, until this is

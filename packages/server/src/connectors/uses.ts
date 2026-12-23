@@ -90,6 +90,9 @@ export function unregisteredConnectionTables(tables: readonly string[]): string[
  * What uses the connection in this workspace, by kind: only counts above 0, sorted by kind.
  * A text that is no UUID names no connection. A count that fails throws: what cannot be read is
  * never answered as "no use".
+ *
+ * It judges no person: a procedure that answers this asks for the grant `config.edit.workflows`
+ * first (D17).
  */
 export async function connectionUses(
   ctx: ConnectionUseContext,
@@ -220,7 +223,8 @@ async function entriesOfStored(
  * draft (its base version with the draft's entries over it; none without a draft). The tenant's
  * own entries, each with its body, or its patch; an entry whose kind cannot be read may be of this
  * kind, so it is judged whole. And the objects of the pinned template, which names a connection by
- * its key, but for those an own entry removes or replaces with a body of its own.
+ * its key, but for those an own entry removes or replaces with a body of its own. Under a patch
+ * both are judged, so a patch to another connection counts for the old one too: the safe side.
  */
 async function storedObjects(db: TenantDb, side: Side, kind: ObjectKind): Promise<Judged[]> {
   const { entries, pins } = await db.read(async (tx): Promise<StoredConfig> => {
