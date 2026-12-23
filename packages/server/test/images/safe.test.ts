@@ -2,7 +2,7 @@
 // widths, turned the right way, with clean edges and with nothing of the old file in them.
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { type SafePicture, safePicture } from '../../src/images/safe.ts';
+import { createPictureMaker, type SafePicture, safePicture } from '../../src/images/safe.ts';
 import {
   exif,
   gradient,
@@ -10,6 +10,7 @@ import {
   jpegSegment,
   meanDifference,
   pixel,
+  pngBomb,
   pngChunk,
   pngOf,
   pngOfRaster,
@@ -254,5 +255,27 @@ describe('the options', () => {
   });
   it.each([-1, 60_001, 1.5, Number.NaN])('waitMs %d is a TypeError', async (waitMs) => {
     await expect(safePicture(file, { widths: [16], waitMs })).rejects.toThrow(TypeError);
+  });
+});
+
+// Each of these was repaired because a file of hostile.test.ts found it (TWS18S03b).
+describe('found by hostile pictures', () => {
+  it('a JPEG that ends before its first pixel is broken, and is not made grey', async () => {
+    const file = await jpegOf(quarters(64, 48), { baseline: true, progressive: false });
+    const scan = file.indexOf(Buffer.from([0xff, 0xda]));
+    const pixels = scan + 2 + file.readUInt16BE(scan + 2);
+    for (const end of [scan + 2, scan + 5, pixels - 3, pixels]) {
+      const answer = await safePicture(file.subarray(0, end), { widths: [64] });
+      expect([end, answer]).toEqual([end, { error: 'picture_broken' }]);
+    }
+    // What is left of a picture that has begun is shown.
+    expect(await made(file.subarray(0, -40), [64])).toMatchObject({ width: 64, height: 48 });
+  });
+
+  it('the answer that the time is over comes within that time', async () => {
+    const make = createPictureMaker({ workMs: 1250 });
+    const start = performance.now();
+    expect(await make(pngBomb(8000), { widths: [100] })).toEqual({ error: 'picture_time' });
+    expect(performance.now() - start).toBeLessThan(1250);
   });
 });

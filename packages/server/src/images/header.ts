@@ -112,7 +112,8 @@ function jpeg(view: DataView): PictureHeader | undefined {
     if (marker === 0xe1 && orientation === 0) {
       orientation = exifOrientation(view, at + 2, Math.min(at + size, view.byteLength));
     } else if (marker === 0xda) {
-      if (!frame) return undefined;
+      // Without a byte behind this there is no picture, and the decoder would invent a grey one.
+      if (!frame || at + size >= view.byteLength) return undefined;
       // Whatever comes in more than one pass is kept as coefficients until the last one, two
       // bytes each: progressive files, and those that send their colours one after the other.
       const passes = progressive || view.getUint8(at + 2) < frame.parts;

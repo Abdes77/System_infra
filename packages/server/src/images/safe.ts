@@ -19,7 +19,7 @@ export interface SafePicture {
 }
 
 export interface PictureLimits {
-  /** Time for the work on one picture, in ms. */
+  /** Time for the work on one picture, in ms, ending its thread included. */
   workMs: number;
   /** How long a picture waits for its turn when the caller does not say, in ms. */
   waitMs: number;
@@ -38,6 +38,8 @@ export interface PictureOptions {
 
 const LIMITS: PictureLimits = { workMs: 10_000, waitMs: 8_000, waiting: 20, atOnce: 1 };
 const MAX_WAIT_MS = 60_000;
+/** Kept back from the time of a picture: ending a thread and answering must fit in it as well. */
+const ENDING_MS = 500;
 
 const MB = 1_048_576;
 /** What one picture may add to the process, by estimate; measured it stays under 512 MB. */
@@ -170,7 +172,7 @@ async function work(
   widths: readonly number[],
   workMs: number,
 ): Promise<SafePicture | { error: PictureError }> {
-  const until = performance.now() + workMs;
+  const until = performance.now() + workMs - Math.min(ENDING_MS, workMs / 5);
   // The caller keeps its bytes and may have changed them while this picture waited: what is judged
   // now is what is decoded.
   const file = new Uint8Array(bytes);

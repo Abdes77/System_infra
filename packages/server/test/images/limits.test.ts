@@ -17,6 +17,7 @@ import {
   quarters,
   raster,
   readWebp,
+  reframed,
   riff,
   vp8x,
   webpChunk,
@@ -61,17 +62,6 @@ const errorOf = async (bytes: Uint8Array, widths = [100]): Promise<string> => {
   return 'error' in answer ? answer.error : 'made';
 };
 const png = (...chunks: Buffer[]): Buffer => Buffer.concat([PNG_START, ...chunks]);
-/** The JPEG with other sides, or another number of colours, in its frame header. */
-function reframed(jpeg: Buffer, width: number, height: number, parts?: number): Buffer {
-  const out = Buffer.from(jpeg);
-  const at = [0xc0, 0xc1, 0xc2]
-    .map((marker) => out.indexOf(Buffer.from([0xff, marker, 0])))
-    .find((n) => n > 0) as number;
-  out.writeUInt16BE(height, at + 5);
-  out.writeUInt16BE(width, at + 7);
-  if (parts) out[at + 9] = parts;
-  return out;
-}
 
 describe('refused before a thread is started', () => {
   afterEach(() => expect(seen.started).toEqual([]));
@@ -132,7 +122,7 @@ describe('refused before a thread is started', () => {
     const options = { ...BASELINE, auto_subsample: false, chroma_subsample: 1 };
     const jpeg = reframed(await jpegOf(quarters(16, 16), options), 8000, 5000);
     const scan = jpeg.indexOf(Buffer.from([0xff, 0xda]));
-    const one = Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0]);
+    const one = Buffer.from([0xff, 0xda, 0, 8, 1, 1, 0, 0, 63, 0, 0]);
     expect(await errorOf(Buffer.concat([jpeg.subarray(0, scan), one]))).toBe('picture_memory');
   });
 

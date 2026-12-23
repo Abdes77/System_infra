@@ -176,6 +176,17 @@ export function jpegSegment(marker: number, data: Uint8Array): Buffer {
   out.set(data, 4);
   return out;
 }
+/** The JPEG with other sides, or another number of colours, in its frame header. */
+export function reframed(jpeg: Buffer, width: number, height: number, parts?: number): Buffer {
+  const out = Buffer.from(jpeg);
+  const at = [0xc0, 0xc1, 0xc2]
+    .map((marker) => out.indexOf(Buffer.from([0xff, marker, 0])))
+    .find((n) => n >= 0) as number;
+  out.writeUInt16BE(height, at + 5);
+  out.writeUInt16BE(width, at + 7);
+  if (parts) out[at + 9] = parts;
+  return out;
+}
 /** The JPEG with segments right behind its start. */
 export const withSegments = (jpeg: Buffer, ...segments: Buffer[]): Buffer =>
   Buffer.concat([jpeg.subarray(0, 2), ...segments, jpeg.subarray(2)]);
@@ -244,41 +255,89 @@ export function webpChunks(file: Uint8Array): string[] {
 
 // ---------- in a process of its own ----------
 
+/** What became of one picture in the child process. */
+export interface ChildAnswer {
+  /** Its place in the list that was handed in. */
+  at: number;
+  ms: number;
+  error?: string;
+  /** What `safePicture` threw: it never should. */
+  thrown?: string;
+  width?: number;
+  height?: number;
+  files?: { width: number; bytes: Uint8Array }[];
+}
+export interface ChildRun {
+  /** The exit code; null when a signal ended the process. */
+  code: number | null;
+  /** In the order they came; one that is missing died with the process. */
+  answers: ChildAnswer[];
+  /** What all of them together added to the memory of the process at its peak, in MB. */
+  added?: number;
+  /** The peak of the whole process, in MB. */
+  absolute?: number;
+  /** Whether an ordinary picture was made after them. */
+  ordinary?: boolean;
+}
+
+const FOLDER = fileURLToPath(new URL('../../../../.tmp/images/', import.meta.url));
+
+/** Makes the pictures safe in a new process (child.ts), `atOnce` at a time, and tells what that took. */
+export function runAll(
+  name: string,
+  pictures: readonly Uint8Array[],
+  widths: readonly number[],
+  atOnce = 1,
+): Promise<ChildRun> {
+  mkdirSync(FOLDER, { recursive: true });
+  const path = `${FOLDER}${process.pid}-${name}`;
+  const all = [...pictures, pngOfRaster(quarters(40, 40))];
+  const sizes = `${all.map((p) => p.length).join(',')}\n`;
+  writeFileSync(path, Buffer.concat([Buffer.from(sizes), ...all]));
+  const script = fileURLToPath(new URL('./child.ts', import.meta.url));
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      process.execPath,
+      ['--disable-warning=ExperimentalWarning', script, path, widths.join(','), String(atOnce)],
+      { env: {}, stdio: ['ignore', 'pipe', 'inherit'] },
+    );
+    const out: Buffer[] = [];
+    child.stdout.on('data', (part: Buffer) => out.push(part));
+    child.on('error', reject);
+    child.on('close', (code) => {
+      rmSync(path, { force: true });
+      const done: ChildRun = { code, answers: [] };
+      // The last piece is empty, or half a line of a process that died.
+      for (const line of Buffer.concat(out).toString().split('\n').slice(0, -1)) {
+        const said = JSON.parse(line);
+        if (!('at' in said)) Object.assign(done, said);
+        else {
+          for (const file of said.files ?? []) file.bytes = Buffer.from(file.bytes, 'base64');
+          done.answers.push(said);
+        }
+      }
+      resolve(done);
+    });
+  });
+}
+
 export interface ChildResult {
   error?: string;
   width?: number;
   height?: number;
   widths?: number[];
-  /** What the picture added to the memory of the process at its peak, in MB. */
   added: number;
-  /** The peak of the whole process, in MB. */
   absolute: number;
   ms: number;
 }
 
-const FOLDER = fileURLToPath(new URL('../../../../.tmp/images/', import.meta.url));
-
-/** Makes the picture safe in a new process (child.ts) and answers what that took. */
-export function run(name: string, file: Uint8Array, widths: number[]): Promise<ChildResult> {
-  mkdirSync(FOLDER, { recursive: true });
-  const path = `${FOLDER}${process.pid}-${name}`;
-  writeFileSync(path, file);
-  const script = fileURLToPath(new URL('./child.ts', import.meta.url));
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      ['--disable-warning=ExperimentalWarning', script, path, widths.join(',')],
-      { env: {}, stdio: ['ignore', 'pipe', 'inherit'] },
-    );
-    let out = '';
-    child.stdout.on('data', (part) => {
-      out += part;
-    });
-    child.on('error', reject);
-    child.on('close', (code) => {
-      rmSync(path, { force: true });
-      if (code === 0) resolve(JSON.parse(out) as ChildResult);
-      else reject(new Error(`child.ts ended with ${code}`));
-    });
-  });
+/** One picture in a process of its own; rejects when the process dies. */
+export async function run(name: string, file: Uint8Array, widths: number[]): Promise<ChildResult> {
+  const { code, answers, added, absolute } = await runAll(name, [file], widths);
+  const [answer] = answers;
+  if (code !== 0 || !answer || answer.thrown || added === undefined || absolute === undefined) {
+    throw new Error(`child.ts ended with ${code}: ${answer?.thrown ?? 'no answer'}`);
+  }
+  const { error, width, height, files, ms } = answer;
+  return { error, width, height, widths: files?.map((f) => f.width), added, absolute, ms };
 }
