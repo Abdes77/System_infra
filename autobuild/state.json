@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-19T01:27:47Z",
   "runner": "016VpDmkeC6GEREkKNcWi6KF",
   "lean": true,
@@ -110,9 +110,13 @@
       "review": "applied"
     },
     "T13DS10a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T06:29:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
@@ -140,6 +144,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T13DS10.md) says:\nReason: the step's gate runs the suite `verify` through `pnpm accept:run`, which stops it at 1,000 s\n(`tools/accept/suites.json`, `verify.timeout`). A full `pnpm verify` takes 1,330 to 1,660 s on this machine\nwith every test passing (docs/DECISIONS.md, the T13DS06 to T13DS09 lines; the last recorded entry in\n`docs/acceptance/suites.json` is `fail`, `timedOut`, 1,001.1 s). So the gate cannot pass as written, the same\ncase as T17PS08 and T18PS11 in docs/DECISIONS.md. The gate needs replanning. No limit was raised and the\n`verify` suite and its limit were not touched (orchestrator's instruction).\n\nParts 0 to 2 of the brief are done in full and left in the working tree; the next step can take them over.\n\n## Done\n\n**0. Reviews.** `autobuild/state.json`: T13DS01, T13DS02, T13DS03a, T13DS03b, T13DS04, T13DS05, T13DS06,\nT13DS07, T13DS08, T13DS09 (and T13DS09a) are all `done` with `review: \"applied\"`. No step is named.\n\n**1. Suites registered** (core, after `kpi:ai`, in `tools/accept/suites.json`):\n\n| id | command | step | timeout | measured (wall) | result |\n|---|---|---|---|---|---|\n| `ai:conversations` | `pnpm test packages/server/test/ai/conversations.test.ts` | T13DS04 | 30 s | 14.7 s ",
     "log": null,
     "at": "2026-12-23T04:36:39Z"
-  },
-  "reason": "T13DS10 replaced by T13DS10a, then main is merged before the acceptance run"
+  }
 }
