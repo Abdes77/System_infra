@@ -9,10 +9,11 @@
     "phase": "review",
     "attempt": 1,
     "base": "ac176797a9f433e12f3a3b55bd2d4ae6d6180a18",
-    "issued": false,
-    "issued_at": "2026-12-23T08:20:41Z",
+    "issued": true,
+    "issued_at": "2026-12-23T09:07:00Z",
     "idle": 0,
-    "review_try": 1
+    "review_try": 1,
+    "built": "32742f97d85a1565e569daf744056e7952fa933e"
   },
   "steps": {
     "TSCH2S01": {

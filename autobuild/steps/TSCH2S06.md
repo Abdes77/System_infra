@@ -121,3 +121,15 @@ event there. Both go into the RUNBOOK lines of your report and a `TSCH2S06:` lin
 Tests, both vendors: choose calendar 2 after a booking in calendar 1 → exactly one event in calendar 2, its id on the hold; choose
 the same calendar again → still one event; a hold with an error code gets its event after `choose`; a past, a cancelled and a Calendly
 hold are untouched; another tenant's holds are untouched. The reviewer checks the lock order.
+
+## Signing in again (decided by the orchestrator after the build; the reviewer applies it, with its tests)
+
+`connect` with the connection that is **already linked** is a renewed sign-in. It must not clear anything: the row keeps `calendar_id`,
+its zone, the busy cache and `version`; the holds are untouched; no `schedule.calendars.changed` is emitted at that moment. Otherwise an
+administrator who opens the vendor's page and leaves it has silently switched the calendar off, and times that are busy there get
+booked. This replaces "`calendar_id` and cache cleared" above for that case only; another connection still replaces the link.
+- If another vendor account signs in under the same connection, the kept calendar id is refused by the vendor: `error_code` is stored and
+  the old cache stays (it blocks more, never less) until someone chooses a calendar. `list` shows the code.
+- Tests, both vendors: connect again, tokens not stored → the busy slot is still not offered; tokens stored → the next run syncs the same
+  calendar; another account → the code and the old cache; another connection → replaced as before.
+- A `TSCH2S06:` line in `docs/DECISIONS.md`. Correct the RUNBOOK line in the builder's report by one in your review report.
