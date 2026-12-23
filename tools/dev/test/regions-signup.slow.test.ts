@@ -17,7 +17,8 @@ import { URL_CREDENTIALS } from '../../../packages/db/src/index.ts';
 import { pollUntil } from '../../../packages/db/src/testing.ts';
 import { readFakeInboxSince } from '../../../packages/server/src/adapters/index.ts';
 import { tablesNaming } from '../../../packages/server/test/regions/support.ts';
-import { localUrl } from '../../db/regions-target.mjs';
+import { LOCAL_DATABASE_SECRET_KEYS, localUrl } from '../../db/regions-target.mjs';
+import { holdRegionsTarget } from '../../db/test/regions-lock.ts';
 import { readTemplate, templatesDir } from '../../seed/templates.mjs';
 import { LOCAL_REGIONS_SECRETS, REGIONS_INBOX_DIR, startRegionsStack } from '../regions-stack.mjs';
 
@@ -33,6 +34,7 @@ const connections: postgres.Sql[] = [];
 const asked: { region: Region; subdomain: string }[] = [];
 let stack: Awaited<ReturnType<typeof startRegionsStack>>;
 let platform: postgres.Sql;
+let giveBack: (() => Promise<void>) | undefined;
 
 /** Four free ports, held together so that they differ. */
 async function freePorts() {
@@ -63,21 +65,27 @@ function open(role: 'admin' | 'migrator', name: string): postgres.Sql {
 }
 
 beforeAll(async () => {
+  giveBack = await holdRegionsTarget();
   stack = await startRegionsStack({ ports: await freePorts(), log: (line) => lines.push(line) });
   platform = open('migrator', DATABASES.platform);
 }, START_MS);
 
 afterAll(async () => {
-  await stack?.stop();
-  // The workspaces of this run: closed, so no later sweep visits them, and their data removed.
-  for (const { region, subdomain } of asked) {
-    const [tenant] = await platform`update platform.tenants set status = 'closed', closed_at = now()
-                                     where subdomain = ${subdomain} returning id::text as id`;
-    if (!tenant) continue;
-    const sql = open('admin', DATABASES[region]);
-    await sql`select tenant_fn.purge_tenant(${tenant.id}::uuid)`;
+  try {
+    await stack?.stop();
+    // The workspaces of this run: closed, so no later sweep visits them, and their data removed.
+    for (const { region, subdomain } of asked) {
+      const [tenant] =
+        await platform`update platform.tenants set status = 'closed', closed_at = now()
+                                       where subdomain = ${subdomain} returning id::text as id`;
+      if (!tenant) continue;
+      const sql = open('admin', DATABASES[region]);
+      await sql`select tenant_fn.purge_tenant(${tenant.id}::uuid)`;
+    }
+  } finally {
+    await Promise.all(connections.map((sql) => sql.end({ timeout: 5 })));
+    await giveBack?.();
   }
-  await Promise.all(connections.map((sql) => sql.end({ timeout: 5 })));
 }, START_MS);
 
 afterEach(({ task }) => {
@@ -325,9 +333,12 @@ describe('two regions behind one address', () => {
 
       // The scheduled call of each deployment, asked of the process itself. A workspace of the
       // other region would be counted, and fail: neither process reaches the other's database.
+      // The two counts differ, so a process that walked the other region's workspaces is seen.
+      if ((await dueIn('eu')) === (await dueIn('na'))) await signUp('na');
       const due = { eu: await dueIn('eu'), na: await dueIn('na') };
       expect(due.eu).toBeGreaterThan(0);
       expect(due.na).toBeGreaterThan(0);
+      expect(due.na).not.toBe(due.eu);
       for (const region of ['eu', 'na'] as const) {
         const cron = await ask(processesOf(region).right, 'app.localhost', '/api/internal/cron', {
           bearer: LOCAL_REGIONS_SECRETS.CRON_SECRET,
@@ -341,10 +352,16 @@ describe('two regions behind one address', () => {
         });
       }
 
-      // Nothing the processes wrote holds a URL with a password, or one of the shared secrets.
+      // Nothing the processes wrote holds a URL with a password, or one of the local secrets.
       const written = lines.join('\n');
       expect(written.match(URL_CREDENTIALS)).toBeNull();
-      for (const secret of Object.values(LOCAL_REGIONS_SECRETS))
+      const keyRings = [LOCAL_REGIONS_SECRETS.TENANT_SECRETS_KEYS, LOCAL_DATABASE_SECRET_KEYS];
+      for (const secret of [
+        LOCAL_REGIONS_SECRETS.AUTH_SECRET,
+        LOCAL_REGIONS_SECRETS.CRON_SECRET,
+        // The key alone, without the id before it.
+        ...keyRings.map((ring) => ring.slice(ring.indexOf(':') + 1)),
+      ])
         expect(written).not.toContain(secret);
 
       // Not `console.log`: `pnpm test` leaves out what a passing test logs.

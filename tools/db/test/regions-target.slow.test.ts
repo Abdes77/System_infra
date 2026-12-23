@@ -3,7 +3,8 @@
 // Slow: it migrates three databases from nothing.
 //
 // It drops and creates the three databases of the target (`erp_reg_*`), as `pnpm rehearse:upgrade`
-// does with its own: a stack started with `--regions` must not run beside it. They are left ready.
+// does with its own: a stack started with `--regions` must not run beside it (the test of that stack
+// waits its turn, regions-lock.ts). They are left ready.
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -20,6 +21,7 @@ import {
   localUrl,
   regionsTargetEnv,
 } from '../regions-target.mjs';
+import { holdRegionsTarget } from './regions-lock.ts';
 
 const DATABASES = ['erp_reg_platform', 'erp_reg_eu', 'erp_reg_na'];
 const RUN_MS = 240_000;
@@ -97,9 +99,14 @@ const recreate = (): void => {
   }
 };
 
-beforeAll(recreate, RUN_MS);
+let giveBack: (() => Promise<void>) | undefined;
+beforeAll(async () => {
+  giveBack = await holdRegionsTarget();
+  recreate();
+}, RUN_MS);
 afterAll(async () => {
   await endTenantPools();
+  await giveBack?.();
 });
 
 describe('the local target regions', () => {
