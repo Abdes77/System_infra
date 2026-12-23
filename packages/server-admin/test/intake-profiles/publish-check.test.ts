@@ -110,7 +110,7 @@ describe('the steps of the check', () => {
     ]);
   });
 
-  it('a type or a field that was removed is none, and its label is no familiar word', () => {
+  it('a type or a field that was removed is none, and its key is no familiar word', () => {
     const removed = (id: string): ConfigDoc => ({
       schemaVersion: 2,
       objects: templateDoc().objects.map((object) =>
@@ -125,6 +125,10 @@ describe('the steps of the check', () => {
     expect(issuesOf(toCheck(goodBody(), removed('type-contact')))).toEqual([
       { path: 'body.tables.1.typeKey', code: 'unknown_type' },
     ]);
+    // The good body names a column "last seen", familiar only through the field `last_seen`.
+    expect(headersToConfirm([], goodBody(), templateDoc())).not.toContain('last seen');
+    const without = removed('field-contact-last_seen');
+    expect(headersToConfirm([], goodBody(), without)).toContain('last seen');
   });
 
   it('the signatures of the row are those of the tables, as a set', () => {
@@ -213,15 +217,20 @@ describe('the steps of the check', () => {
 describe('no wrong body gets into a profile', () => {
   it('KIMP54: 5,000 wrong bodies are refused by the check, each for its format', () => {
     // The rest of what is handed over is right: only the body is wrong.
-    expect(checkPublish(toCheck(goodBody())).ok).toBe(true);
-    const doc = templateDoc();
+    const right = toCheck(goodBody());
+    expect(checkPublish(right).ok).toBe(true);
     const bodies = wrongBodies(SEED, 5000);
     expect(new Set(bodies.map(({ kind }) => kind))).toEqual(new Set(WRONG_KINDS));
     const failures: string[] = [];
     for (const { kind, body } of bodies) {
-      const checked = checkPublish(toCheck(body, doc));
+      const checked = checkPublish({ ...right, offer: { ...right.offer, body } });
       if (checked.ok) failures.push(`${kind} was accepted`);
-      else if (!checked.issues.every(({ path }) => /^body(?:\.|$)/.test(path))) {
+      // Not by a later step: a key the template does not have is an issue in the body, too.
+      else if (
+        !checked.issues.every(
+          ({ path, code }) => /^body(?:\.|$)/.test(path) && !code.startsWith('unknown_'),
+        )
+      ) {
         failures.push(`${kind} was refused for something else`);
       } else if (JSON.stringify(checked.issues).includes(MARK)) {
         failures.push(`${kind}: an issue repeats the text`);
