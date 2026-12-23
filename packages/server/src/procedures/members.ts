@@ -26,7 +26,19 @@ import {
 } from '../auth/index.ts';
 import { type Delegation, delegationOf, withDelegation } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'members',
+  place: 'settings',
+  labelKey: 'shell:members.menu',
+  icon: 'users',
+  opens: { route: '/settings/members' },
+  feature: 'core',
+  right: 'manageMembers',
+  order: 20,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

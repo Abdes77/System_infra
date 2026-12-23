@@ -6,7 +6,19 @@ import { PlatformApiError } from '@erp/db';
 import { HostingConflictError, HostingUnavailableError } from '../adapters/hosting.ts';
 import { listDomains, removeCustomDomain, requestDomain, verifyDomain } from '../custom-domains.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries({
+  key: 'domain',
+  place: 'settings',
+  labelKey: 'shell:domain.menu',
+  icon: 'globe',
+  opens: { route: '/settings/domain' },
+  feature: 'domains.custom',
+  right: 'customize',
+  order: 70,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

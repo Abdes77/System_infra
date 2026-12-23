@@ -35,7 +35,7 @@ import {
   rollback,
 } from '@erp/config/server';
 import { type TenantDb, ValidationError, type ValidationIssue } from '@erp/db';
-import { grantsOf, type RoleDef } from '@erp/permissions';
+import { CONFIG_GRANT_KEYS, grantsOf, type RoleDef } from '@erp/permissions';
 import { lockRoleAssignments, membersHolding } from '@erp/permissions/server';
 import { typesWrittenByOthers } from '@erp/records';
 import { imageDimensionsFromData } from 'image-dimensions';
@@ -43,6 +43,7 @@ import { MAX_FILE_BYTES, storeFile } from '../adapters/files.ts';
 import { listTenantMembers } from '../auth/index.ts';
 import { featureIssue, forbiddenOp } from '../config-edit-rules.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import {
   publishedHolder,
   workflowPublishIssues,
@@ -64,6 +65,16 @@ export {
   VIEWS_FEATURE,
   WORKFLOWS_FEATURE,
 } from '../config-edit-rules.ts';
+
+registerShellEntries({
+  key: 'builder',
+  place: 'user',
+  labelKey: 'shell:builder',
+  opens: { route: '/builder' },
+  feature: 'builder',
+  right: CONFIG_GRANT_KEYS,
+  order: 10,
+});
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

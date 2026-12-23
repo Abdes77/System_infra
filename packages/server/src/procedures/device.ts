@@ -17,8 +17,20 @@ import {
 } from '../device/key.ts';
 import { type DeviceMode, deviceMode, readDeviceSetting } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
 import { buildMe } from './me.ts';
+
+registerShellEntries({
+  key: 'device',
+  place: 'settings',
+  labelKey: 'device:menu',
+  icon: 'smartphone',
+  opens: { route: '/settings/device' },
+  feature: 'device.copy',
+  right: 'customize',
+  order: 100,
+});
 
 /** The stored version of an id that the index lists more than once with different versions. */
 const AMBIGUOUS = -1;

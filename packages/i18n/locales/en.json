@@ -38,6 +38,9 @@
     "useAnotherEmail": "Use another email"
   },
   "shell": {
+    "settings": {
+      "menu": "Settings"
+    },
     "navigation": {
       "label": "Navigation",
       "menu": "Navigation",

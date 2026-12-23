@@ -54,6 +54,7 @@ export {
   materialize,
   rebasePatch,
 } from './merge.ts';
+export { NAV_ICON_NAMES, type NavIconName } from './nav-icons.ts';
 export { applyOps, rebaseDraft } from './ops.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';
 export { dataSourceKept, previewsDraftSources, resolveConfig } from './resolve.ts';

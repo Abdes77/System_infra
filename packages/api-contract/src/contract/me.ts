@@ -7,6 +7,46 @@ import { billingStageSchema, billingStateNameSchema } from './billing.ts';
 /** The navigation a device class shows: the side menu, the bottom bar, or both. */
 export const navigationModeSchema = z.enum(['side', 'bottom', 'both']);
 
+/** An entry of the shell the member has; the client draws it and computes no right. */
+const shellEntrySchema = z.object({
+  key: z.string(),
+  /** A key of the catalog with its namespace: `connectors:menu`. */
+  labelKey: z.string(),
+  /** The address it opens; of a locked entry `/module/<key>`. */
+  to: z.string(),
+  /** A name of `NAV_ICON_NAMES` (`@erp/config`); a client that does not know it draws none. */
+  icon: z.string().optional(),
+  /** In the menu; absent: `main`. */
+  group: z.enum(['main', 'admin']).optional(),
+  /** The module is not open: it is not in the plan, or not in the free trial. */
+  locked: z.enum(['plan', 'trial']).optional(),
+  /** Of a locked entry: the page of the company's app the module opens. */
+  pageId: z.string().optional(),
+});
+
+/** What the shell shows the member besides the company's own menu (`config.navigation`). */
+export const shellSchema = z.object({
+  /** The entries of the user menu, of Settings and of the menu, each list in order. */
+  user: z.array(shellEntrySchema),
+  settings: z.array(shellEntrySchema),
+  menu: z.array(shellEntrySchema),
+  /**
+   * The small numbers: at the entry `key`, or at the company's menu items of page `pageId`. No
+   * number is 0; 100 stands for 100 or more. `textKey` takes `count`, for screen readers.
+   */
+  numbers: z.array(
+    z.object({
+      key: z.string(),
+      pageId: z.string().optional(),
+      count: z.number().int().min(1).max(100),
+      textKey: z.string(),
+    }),
+  ),
+  /** The Ask button is there. */
+  ask: z.boolean(),
+});
+export type MeShell = z.infer<typeof shellSchema>;
+
 export const meSchema = z.object({
   user: z.object({ id: z.string(), email: z.string(), name: z.string() }),
   tenant: z.object({ id: z.string(), name: z.string(), subdomain: z.string() }),
@@ -67,6 +107,12 @@ export const meSchema = z.object({
    * (the settings `shell.navigation.*`; a choice stored for the member comes first).
    */
   navigation: z.object({ desktop: navigationModeSchema, mobile: navigationModeSchema }).optional(),
+  /**
+   * The entries of the menu, the user menu and Settings this member may open. Absent while the
+   * workspace is shut for non-payment, and in a `me` a device kept from before: then it means "not
+   * known yet", never "no right".
+   */
+  shell: shellSchema.optional(),
 });
 
 export const me = {

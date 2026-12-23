@@ -38,6 +38,7 @@ export {
   importScheduleDefinitionSchema,
 } from './contract/import-schedules.ts';
 export { contract, type TenantContract } from './contract/index.ts';
+export { type MeShell, shellSchema } from './contract/me.ts';
 export {
   PORTAL_USER_NAME_MAX,
   PORTAL_USER_STATUSES,

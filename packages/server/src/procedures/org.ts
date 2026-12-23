@@ -26,7 +26,31 @@ import {
 import { findMember, listMembers, MemberError } from '../auth/index.ts';
 import { holdsGrant } from '../context.ts';
 import { tenantContext } from '../middleware/context.ts';
+import { registerShellEntries } from '../shell/registry.ts';
 import { impl } from './base.ts';
+
+registerShellEntries(
+  {
+    key: 'organisation',
+    place: 'settings',
+    labelKey: 'shell:organisation.menu',
+    icon: 'network',
+    opens: { route: '/settings/organisation' },
+    feature: 'org.units',
+    right: 'manageMembers',
+    order: 30,
+  },
+  {
+    key: 'groups',
+    place: 'settings',
+    labelKey: 'shell:userGroups.menu',
+    icon: 'users-round',
+    opens: { route: '/settings/groups' },
+    feature: 'org.units',
+    right: 'manageMembers',
+    order: 40,
+  },
+);
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 

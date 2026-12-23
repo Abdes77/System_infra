@@ -6,6 +6,7 @@ import { daysLeft } from '../billing/index.ts';
 import { permissionsVersion } from '../context.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import { moduleSettingsFor } from '../settings-module/index.ts';
+import { shellOf } from '../shell/answer.ts';
 import { navigationOrDefault } from '../shell/navigation.ts';
 import { openApprovalCount } from '../workflows/approvals.ts';
 import { impl } from './base.ts';
@@ -49,7 +50,8 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
  * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, the
  * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, and the
- * shell's navigation settings for a tenant with `settings.module`).
+ * shell's navigation settings for a tenant with `settings.module`). `shell` reads nothing more
+ * but what the numbers of its entries count, and takes the two counts from here.
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;
@@ -64,6 +66,15 @@ export async function buildMe(ctx: TenantContext) {
       daysLeft: stage === 'restricted' || stage === 'shut' ? 0 : daysLeft(restrictedAt),
     };
   }
+  // Only with the feature: tenants without it answer as before (2.9).
+  const inbox = features.includes('notifications.inbox') ? await inboxOf(db, user.id) : null;
+  const approvals = features.includes('workflows.approvals')
+    ? { open: await openApprovalCount(db, user.id) }
+    : null;
+  const shell = await shellOf(ctx, {
+    ...(inbox ? { inboxUnread: inbox.unread } : {}),
+    ...(approvals ? { approvalsOpen: approvals.open } : {}),
+  });
   return {
     user: { id: user.id, email: user.email, name: user.name },
     tenant: { id: tenant.id, name: tenant.name, subdomain: tenant.subdomain },
@@ -85,16 +96,15 @@ export async function buildMe(ctx: TenantContext) {
       ? { staffId: session.supportStaffId, expiresAt: iso(session.expiresAt) }
       : null,
     signIn: signInOf(ctx),
-    // Only with the feature: tenants without it answer as before (2.9).
-    ...(features.includes('notifications.inbox') ? { inbox: await inboxOf(db, user.id) } : {}),
-    ...(features.includes('workflows.approvals')
-      ? { approvals: { open: await openApprovalCount(db, user.id) } }
-      : {}),
+    ...(inbox ? { inbox } : {}),
+    ...(approvals ? { approvals } : {}),
     // The navigation in force for the member, for a tenant with the module settings. A failed
     // read answers the side menu: the shell's look never keeps `me.get` from answering.
     ...(features.includes('settings.module')
       ? { navigation: await navigationOrDefault(moduleSettingsFor(ctx), user.id, tenant.id) }
       : {}),
+    // Which entries the member has; absent while the workspace is shut for non-payment.
+    ...(shell ? { shell } : {}),
   };
 }
 
