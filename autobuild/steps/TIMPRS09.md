@@ -42,7 +42,7 @@ The track's acceptance commands have run, their readings are in the report, and 
 ## The documents
 
 - `docs/ARCHITECTURE.md`: a row of `packages/intake-files` in the components table (server); a rule line beginning ``- `packages/intake-files` `` in section 2, and its line in the import list above it; a section with the next free letter,
-  `## 6<letter>. File readers of intake (track TIMPR)`: what `readSource` answers, one line per limit with its member name and default (`maxBytes` 52,428,800 and so on), where each limit is enforced, the packages used and why, the near-limit readings of TIMPRS07.
+  `## 6<letter>. File readers of intake (track TIMPR)`: what `readSource` answers, one line per limit with its member name and default (`maxBytes` 52,428,800 and so on), where each limit is enforced, the packages used and why, the fixed limits G8, G9 and G11 to G13 of `TIMPR-DETAILS.md`, the near-limit readings of TIMPRS07 and TIMPRS08.
 - `docs/HOWTO.md`: `## Read a file of a new format in intake`: choose a package (rule 14), the kind, the reader on the budget, fixed and hostile cases, the damage group, the notice and error codes (a new code changes design 14.2), the checks to run.
 - `docs/BUILD_REPORT.md`: `## Final build, track TIMPR` in the form of the last track's section.
 - `docs/KPI_LOG.md`: one row `| <date> | TIMPRS09 | KIMP10 | ... | ... |`. The rows of K6 are written by its command; write none by hand.
@@ -55,8 +55,12 @@ The track's acceptance commands have run, their readings are in the report, and 
 - `Deploy: nothing` with its reason (no migration, no procedure, no online step, no app imports the package).
 - `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` prints nothing (`git fetch origin main` first).
 - Each named line stands at the start of its line with its value on it (a list may follow). `Settled details:` lists every line of `TIMPR-DETAILS.md` that was built differently, or `none`; `Accepted deviations:` its last section, one line each.
-- `Near-limit reads:` and `For the chain session:` say in plain words that a full valid workbook at the default limits takes more than 512 MB and 5 s (the readings of TIMPRS04 and TIMPRS07; `autobuild/SPEC.md` assumes it does not), so that TIMPS lowers its limits or reads in a child process;
-  that TIMPK and TIMPS should know the accepted deviations; that `vcard4` was not used and why; that `packages/server` may not import the package yet; and that `pnpm test:e2e` runs at the closing.
+- `Near-limit reads:` and `For the chain session:` say in plain words that a full valid workbook at the default limits takes more than 512 MB and 5 s (the readings of TIMPRS04, TIMPRS07 and TIMPRS08; `autobuild/SPEC.md` assumes it does not), so that TIMPS lowers its limits or reads in a child process;
+  that TIMPK and TIMPS should know the accepted deviations; that `vcard4` was not used and why; that `packages/server` may not import the package yet; that NUL characters stay in cells of JSON and workbooks, which PostgreSQL text refuses (TIMPP); what the two reports of TIMPRS08 leave open; and that `pnpm test:e2e` runs at the closing.
+
+## Main
+
+`origin/main` has moved on; do not merge it. The closing merges it when the track is at the head of the lane. Commands that compare with main use the merge base.
 
 ## Out of scope
 
