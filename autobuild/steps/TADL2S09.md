@@ -50,6 +50,11 @@ The door lets out exactly the new requests of the binding, for an account's own 
 From the review of S01: `attacks-158` and `159` need the door to compare the picture in the address of an upload with the id it was passed. At `783d0a829` it only asks
 that some id is passed. Check what the merged door does; build the comparison when it is missing, with its attack test.
 
+From the chain session, 23 December 2026 (TADH's attack step, `autobuild/reports/TADHS16.md`): `reach.ts` is a closed list for managed rows. Hold every path and header
+of the wire, of the seven extras and of the binding against the merged list, by a test over all their `build*` fixtures; a refused one that the binding sends for a
+managed row is added in `reach.ts` in this step. Every request on a managed row has `objects`. The search for audiences (`audienceMatchingSegments`) stays refused:
+audiences are out of scope for this track.
+
 ## Done when
 
 - `casesFor('TADL2S09')` pass: another tenant's picture under the same manager; a `PUT`; a URN of another kind; one more
