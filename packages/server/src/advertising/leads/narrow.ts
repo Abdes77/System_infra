@@ -54,7 +54,7 @@ export interface NarrowState {
 
 export interface Range {
   from: string;
-  /** Null: to now. */
+  /** The end, which the wire takes as its `now`; null: the instant the read began. */
   to: string | null;
 }
 
@@ -126,7 +126,9 @@ export function startNarrow(input: { fromIs: FromIs; from: string; to: string })
 
 /**
  * The next step, given what became of the range that was asked: `ok` when it was read to its last
- * page, `failed` when a page of it failed 3 times with class `unknown`.
+ * page, `failed` when a page of it failed with class `unknown`. Once is enough here: nothing is
+ * given up before the last range was asked once more, and a place is tried again every day. Any
+ * other answer (`rate`, `lost`, not sent) says nothing about a lead: the same range is asked again.
  */
 export function narrow(state: NarrowState, outcome: 'ok' | 'failed'): NarrowStep {
   const hasEnd = state.fromIs === 'submission';

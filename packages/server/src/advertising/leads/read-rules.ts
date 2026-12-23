@@ -150,7 +150,10 @@ function nameOf(came: ReadCame): AnswerName {
 }
 
 export interface ReadEffect {
-  /** `keep` the cursor, `drop` it with the read, or set it to `null` and begin with the same `from`. */
+  /**
+   * `keep` the cursor; `drop` it: the read ends (`waitMs` null), or begins again with the same
+   * `from` after the wait; `null`: the read begins again with the same `from` after an error.
+   */
   cursor: 'keep' | 'drop' | null;
   counted: boolean;
   /** The count of failures after this answer. */

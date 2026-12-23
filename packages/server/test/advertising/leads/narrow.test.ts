@@ -9,6 +9,7 @@ import {
   type Skipped,
   startNarrow,
 } from '../../../src/advertising/leads/narrow.ts';
+import { readFrom } from '../../../src/advertising/leads/read-rules.ts';
 import { LEAD_RULES } from '../../../src/advertising/leads/rules.ts';
 
 const MINUTE = 60_000;
@@ -35,6 +36,9 @@ const SIMS: Sim[] = [
   { kind: 'day', endCounts: true, zone: 0 },
   { kind: 'day', endCounts: true, zone: 14 * 60 },
   { kind: 'day', endCounts: true, zone: -12 * 60 },
+  // Midnight that is no whole hour in UTC.
+  { kind: 'day', endCounts: true, zone: 5 * 60 + 45 },
+  { kind: 'day', endCounts: true, zone: -3 * 60 - 30 },
 ];
 
 /** What the platform would answer to one request. */
@@ -297,5 +301,143 @@ describe('skipped places (Q41.1624)', () => {
       now: iso(T0 + 95 * DAY),
     });
     expect(meta.retry[0]).toMatchObject({ from: iso(T0 + 5 * DAY), to: null });
+  });
+});
+
+/** Days as the zone's own calendar has them, with its days of 23 and 25 hours. */
+function dayIn(zone: string): (ms: number) => string {
+  const day = new Intl.DateTimeFormat('en-CA', {
+    timeZone: zone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  });
+  return (ms) => day.format(ms);
+}
+
+interface Listed extends Lead {
+  /** From when on the platform lists it: some come late. */
+  listedAt: number;
+}
+
+describe('reads one after the other (Q41.1621, Q41.1624)', () => {
+  // The clock changes on 29 March and 25 October 2026 in Stockholm, on 8 March and 1 November in
+  // St. John's.
+  it.each([
+    ['linkedin', 'UTC', '2026-03-10'],
+    ['meta', 'UTC', '2026-03-10'],
+    ['google', 'Europe/Stockholm', '2026-03-20'],
+    ['google', 'Europe/Stockholm', '2026-10-15'],
+    ['google', 'America/St_Johns', '2026-02-28'],
+    ['google', 'America/St_Johns', '2026-10-22'],
+  ] as const)('leave no lead between them: %s, %s from %s', (platform, zone, firstDay) => {
+    const rule = LEAD_RULES[platform];
+    const dayOf = dayIn(zone);
+    const held = Date.parse(`${firstDay}T09:07:03.021Z`);
+    const span = 18 * DAY;
+    for (let seed = 0; seed < 60; seed++) {
+      const next = random(seed);
+      const endCounts = seed % 2 === 0;
+      const leads: Listed[] = [];
+      for (let i = 0; i < 40; i++) {
+        const near = leads[Math.floor(next() * leads.length)];
+        const at =
+          near && next() < 0.3
+            ? near.at + Math.floor(next() * 3) * 1000
+            : held + Math.floor(next() * span);
+        // Later than its own time by less than the overlap.
+        leads.push({
+          at,
+          bad: false,
+          listedAt: at + (i % 3 ? 0 : Math.floor(next() * 50) * MINUTE),
+        });
+      }
+      for (let i = 0; i <= seed % 3; i++) (leads[Math.floor(next() * 40)] as Listed).bad = true;
+
+      const read = new Set<Lead>();
+      let now = held;
+      const request = (from: number, to: number | null): 'ok' | 'failed' => {
+        const got = leads.filter((l) => {
+          if (l.listedAt > now) return false;
+          if (rule.fromIs === 'day') return dayOf(l.at) >= dayOf(from);
+          if (rule.fromIs === 'instant') return l.at >= Math.floor(from / 1000) * 1000;
+          return l.at >= from && (endCounts ? l.at <= (to as number) : l.at < (to as number));
+        });
+        // Now and then a request fails for no lead at all.
+        if (got.some((l) => l.bad) || next() < 0.03) return 'failed';
+        for (const lead of got) read.add(lead);
+        return 'ok';
+      };
+
+      let skipped: Skipped[] = [];
+      let lastCompleteAt: string | null = null;
+      let deepAt: string | null = null;
+      let triedAt: string | null = null;
+      const lost: unknown[] = [];
+      /** One read with its cuts and narrowings; false: it has to wait. */
+      const readOnce = (from: string): boolean => {
+        const cut = cutAtSkipped({ from, to: null }, skipped, rule.fromIs);
+        skipped = cut.skipped;
+        for (const range of cut.ranges) {
+          const to = range.to ?? iso(now);
+          let at = range.from;
+          for (;;) {
+            const end = rule.fromIs === 'submission' ? Date.parse(to) : null;
+            if (request(Date.parse(at), end) === 'ok') break;
+            let step: NarrowStep = startNarrow({ fromIs: rule.fromIs, from: at, to });
+            while (step.kind === 'ask') {
+              const until = step.to === null ? null : Date.parse(step.to);
+              step = narrow(step.state, request(Date.parse(step.from), until));
+            }
+            if (step.kind === 'wait') return false;
+            if (step.skipped) {
+              const added = addSkipped(skipped, step.skipped);
+              skipped = added.skipped;
+              lost.push(...added.maybeLost);
+            }
+            if (step.done) break;
+            at = step.goOnAt;
+          }
+        }
+        return true;
+      };
+
+      const repairedAt = held + span + DAY;
+      while (now < repairedAt + 5 * DAY) {
+        now += 5 * MINUTE + Math.floor(next() * (next() < 0.05 ? 3 * DAY : DAY / 4));
+        if (now > repairedAt) for (const lead of leads) lead.bad = false;
+        const begin = readFrom({
+          heldFrom: iso(held),
+          lastCompleteAt,
+          deepAt,
+          rule,
+          now: iso(now),
+        });
+        if (begin.maybeLost) lost.push(begin.maybeLost);
+        if (readOnce(begin.from)) {
+          lastCompleteAt = iso(now);
+          if (begin.deep) deepAt = iso(now);
+          for (const lead of leads) {
+            if (read.has(lead) || lead.listedAt > now || lead.at === now) continue;
+            expect(
+              skipped.some((p) => lead.at >= Date.parse(p.from) && lead.at <= Date.parse(p.to)),
+              `seed ${seed}: ${iso(lead.at)} is in no read and in no place at ${iso(now)}`,
+            ).toBe(true);
+          }
+        }
+        const again = retrySkipped({ skipped, triedAt, rule, now: iso(now) });
+        ({ skipped, triedAt } = again);
+        lost.push(...again.maybeLost);
+        for (const { from, to, place: tried } of again.retry) {
+          const until = to === null ? null : Date.parse(to);
+          if (request(Date.parse(from), until) === 'ok') {
+            skipped = skipped.filter((p) => p !== tried);
+          }
+        }
+      }
+      // The wire was repaired: every lead came, and nobody was told of a loss.
+      expect(leads.filter((lead) => !read.has(lead)).map((lead) => iso(lead.at))).toEqual([]);
+      expect(lost).toEqual([]);
+    }
   });
 });
