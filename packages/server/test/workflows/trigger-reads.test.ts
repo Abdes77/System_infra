@@ -381,7 +381,7 @@ describe('D1 review (F-28): a placeholder drawing a record reads its label field
 // The finding: a publisher who reads tickets only under a condition learns, through a workflow on
 // "a ticket is saved", who saved a ticket he may not read. That person is the ticket's `updatedBy`.
 describe('TUI04S01: who saved a record is told only to a publisher who reads every record of the type', () => {
-  const R = { writer: id(70), wide: id(71), notes: id(72), some: id(73) };
+  const R = { writer: id(70), wide: id(71), notes: id(72), some: id(73), writerSvc: id(76) };
   const F_NAMED = id(74);
   const everything = { read: all, create: all, update: all };
   const someTickets = { read: { allow: true, when: onlyEmptyPriority } };
@@ -399,6 +399,8 @@ describe('TUI04S01: who saved a record is told only to a publisher who reads eve
     // Service roles the publisher holds all of: notes alone, and the tickets he reads himself.
     role(R.notes, 'svc_notes', {}, { [NOTE]: everything }),
     role(R.some, 'svc_some', {}, { [TICKET]: someTickets }),
+    // The publisher's own rights on tickets as a service role: it updates the tickets it reads.
+    role(R.writerSvc, 'svc_writer', {}, { [TICKET]: { ...someTickets, update: all } }),
   ];
   /** A template field with the key `trigger_user`: it answers before the person. */
   const named = field(F_NAMED, TICKET, 'trigger_user', 'text');
@@ -542,13 +544,67 @@ describe('TUI04S01: who saved a record is told only to a publisher who reads eve
       target: { kind: 'trigger' },
       values: { [F.subject]: { formula: '"seen"' } },
     };
-    expect(publishing(wf(asTrigger, [ownRecord]))).toEqual([]);
+    // The trigger's own record carries the person already: the step is no read of `updatedBy`.
+    const own = wf(asTrigger, [ownRecord]);
+    expect(publishing(own, wide)).toEqual([]);
+    expect(
+      workflowReads(toSchemaView(effectiveConfig(EMPTY)), own.body).filter(
+        (r) => r.fieldId === 'updatedBy',
+      ),
+    ).toEqual([]);
     // A run as a role writes and notifies as nobody, and `CURRENT_USER()` is empty there.
     expect(publishing(wf(asNotes, [notice('{actor}')]))).toEqual([]);
     expect(publishing(wf(asNotes, [newNote()]))).toEqual([]);
     expect(publishing(wf(asNotes, [email('{{ CURRENT_USER() }}')]))).toEqual([]);
     // What a covered role reads itself, `updated_by` included, is judged by its cover alone.
     expect(publishing(wf(asSome, [email('{{ updated_by }}')]))).toEqual([]);
+  });
+
+  // The review's finding: the store finds the record of an update through the read rule
+  // (permissions.md §4.3), so the publisher who may update every ticket but reads only those
+  // without a priority cannot change another ticket himself. A run as the triggering user could:
+  // emptying the priority moved every saved ticket into his view, who saved it included.
+  it('review: an update by a run as the triggering user needs the read of every record too', () => {
+    const update = (target: Obj, values: Obj): Obj => ({
+      id: STEP.a,
+      type: 'updateRecord',
+      target,
+      values,
+    });
+    const blank = { [F.priority]: { formula: 'BLANK' } };
+    const seen = { [F.subject]: { formula: '"seen"' } };
+    const refused = refusedFor({ step: STEP.a, action: 'update' });
+    const cases: [string, Obj][] = [
+      ['the trigger’s record into view', wf(asTrigger, [update({ kind: 'trigger' }, blank)])],
+      ['the trigger’s record, any field', wf(asTrigger, [update({ kind: 'trigger' }, seen)])],
+      [
+        'a button’s record',
+        wf(asTrigger, [update({ kind: 'trigger' }, blank)], { kind: 'button', typeId: TICKET }),
+      ],
+    ];
+    for (const [label, w] of cases) {
+      expect(publishing(w), label).toEqual(refused);
+      expect(publishing(w, wide), label).toEqual([]);
+    }
+    // A ticket found by a formula, from a note (every note is read): the update alone is refused.
+    const found = wf(
+      asTrigger,
+      [update({ kind: 'formula', typeId: TICKET, id: { formula: 'ticket' } }, blank)],
+      triggerOn(NOTE),
+    );
+    expect(publishing(found).map((i) => [i.path, i.code])).toEqual([[path, 'run_as_exceeds']]);
+    expect(JSON.parse(publishing(found)[0]?.message ?? '[]')).toContainEqual({
+      step: STEP.a,
+      action: 'update',
+    });
+    expect(publishing(found, wide)).toEqual([]);
+    // The rule is of the read: who reads every ticket and updates under a condition was refused
+    // before; who reads and updates every note still publishes an update of a note.
+    const note = wf(asTrigger, [update({ kind: 'trigger' }, constant)], triggerOn(NOTE));
+    expect(publishing(note)).toEqual([]);
+    // A run as a role updates what the role reads, which the publisher holds: not judged here.
+    const asWriter = { kind: 'role', roleId: R.writerSvc };
+    expect(publishing(wf(asWriter, [update({ kind: 'trigger' }, blank)]))).toEqual([]);
   });
 
   it('a field `trigger_user` hidden from the service role leaves the name to the person', () => {

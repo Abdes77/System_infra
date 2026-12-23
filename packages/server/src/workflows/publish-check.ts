@@ -7,10 +7,12 @@
 // included) whose names the write's schema change points elsewhere; and no more workflows are
 // enabled than the limit `workflows.active` (`too_many_active`). T08ES18: such a workflow that runs
 // as the triggering user may create, update and write only what that user may without a condition
-// (`triggerWriteIssues`, else `run_as_exceeds`), and no new or changed workflow may name a record
-// type, trigger field or value key hidden from that user (`hiddenNameIssues`, else `missing_ref`,
-// as `workflows.check` answers them). T08E merge-check D1: such a workflow may read, in its
-// formulas, templates, trigger fields and the record a notify or approval step hands on, only what
+// (`triggerWriteIssues`, else `run_as_exceeds`; an update needs the read without a condition
+// too, because the store finds the record of an update through the read rule), and no new or
+// changed workflow may name a record type, trigger field or value key hidden from that user
+// (`hiddenNameIssues`, else `missing_ref`, as `workflows.check` answers them). T08E merge-check
+// D1: such a workflow may read, in its formulas, templates, trigger fields and the record a
+// notify or approval step hands on, only what
 // that user reads on every record (`triggerReadIssues`, else `run_as_exceeds`): it runs as a wider
 // user, and what it reads could leave by an email, a connector call or a record that user reads.
 // TUI04S01: who saved a record is a value of that record (its field `updatedBy`), so on a record
@@ -364,7 +366,12 @@ export function workflowWrites(body: unknown): WorkflowWrite[] {
  * Then, for a known type, `{ step, field }` for each key of `values` (ascending) hidden from the
  * holder (`hiddenFor`) or in their `readonly` for the type. Conservative as `coverIssues` is
  * (permissions.md §2.12): a right limited by a condition does not cover the step's write, which
- * carries none. A body whose shape fails gives nothing (the stack's own issues refuse it).
+ * carries none. The store finds the record of an update through the read rule (permissions.md
+ * §4.3), so a condition on the holder's `read` limits their `update` as well: an `updateRecord`
+ * step is covered only when the holder also reads its type on every record (TUI04S01 review).
+ * Else a wider user's run would change records the holder can neither read nor change, the
+ * trigger's own included, and could move them into the holder's read condition. A body whose
+ * shape fails gives nothing (the stack's own issues refuse it).
  */
 export function triggerWriteIssues(holder: PublishHolder, body: unknown): TriggerWriteIssue[] {
   const { types, all } = holder.policy;
@@ -374,8 +381,9 @@ export function triggerWriteIssues(holder: PublishHolder, body: unknown): Trigge
   for (const write of workflowWrites(body)) {
     if ('action' in write) {
       const entry = write.typeId === undefined ? undefined : entryOf(write.typeId);
-      if (!allowsAll(entry?.[write.action]))
-        issues.push({ step: write.step, action: write.action });
+      const covered =
+        allowsAll(entry?.[write.action]) && (write.action !== 'update' || allowsAll(entry?.read));
+      if (!covered) issues.push({ step: write.step, action: write.action });
     } else {
       const entry = entryOf(write.typeId);
       const readonly = Array.isArray(entry?.readonly) ? entry.readonly : [];
