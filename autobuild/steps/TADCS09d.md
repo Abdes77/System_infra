@@ -71,6 +71,11 @@ it is looked at, and a sale without a lead is looked at again and then counted.
   `counts` right.
 - **Verify again once merged**: `readLeadTarget`, `adsAlarm`, `ads_due_begin` and `ads_due_done`, `dueLimit`.
 
+- **What is stored as `checked_at`** (found by the review of TADCS09b). `updated_at` of a record is the start of the transaction that wrote it. A
+  write still open at the last read before a gap is seen by neither the feed nor the full pass, which passes over what is older than `since`.
+  So store the instant of the read less 15 minutes, and move `checked_at` only when the read had no `more`. A test: a sale won in a
+  transaction that began before the last read and committed after it, then a gap; the full pass finds it.
+
 ## Done when
 
 - `scan.test.ts` with the CRM template: a page killed before the rows, between rows and commit, after the commit; two scans at
