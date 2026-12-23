@@ -1,0 +1,3044 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 48afd7aa4..cbe31f2ce 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -3,7 +3,7 @@
+     "value": 0,
+     "target": "0 leaks over >= 40 cases",
+     "pass": true,
+-    "detail": "2514 cases, 0 failed; tenant tables covered 97 of 97; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
++    "detail": "2528 cases, 0 failed; tenant tables covered 97 of 97; tenant procedures covered 229 of 229; tenant jobs covered 50 of 50"
+   },
+   "K2": {
+     "value": 100,
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index e3b6a62af..20ea3cf04 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2238,7 +2238,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `records` (feature `builder`, grant `customize`) | `uniqueRecheck` (`fieldId`; resets the state row to `building` and queues `records.unique.build` in one `commitChange`, event `records.unique.recheck`; `VALIDATION` path `fieldId` for a field that is not unique) |
+ | `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
+ | `ai` (feature `ai.chat`) | `ask` |
+-| `voice` (feature `assistant.voice`, no grant) | `transcribe`, `speak` (track TAS3, design part 46, 4.4: `transcribe`: at most two minutes of sound as base64 become text; kind and length come from the bytes; counted against the member's day, `voice.user_day_seconds`, and the workspace's month, `voice.seconds_month`, before the provider is asked; neither sound nor text is stored or logged; `FORBIDDEN` in a support session and a preview; `speak`, with the same limits and refusals: at most 1,500 characters become an MP3 as base64; the text is escaped, never markup; 15 characters count as a second in the same day and month) |
++| `voice` (feature `assistant.voice`, no grant) | `transcribe`, `speak`, `recordingList`, `recordingRemove` (track TAS3, design part 46, 4.4: `transcribe`: at most two minutes of sound as base64 become text; kind and length come from the bytes; counted against the member's day, `voice.user_day_seconds`, and the workspace's month, `voice.seconds_month`, before the provider is asked; neither sound nor text is stored or logged, except the sound in a workspace that switched `voice.keep_recordings` on: 30 days, `kept: true`, at most four seconds of storing, never the text; `FORBIDDEN` in a support session and a preview; `speak`, with the same limits and refusals: at most 1,500 characters become an MP3 as base64; the text is escaped, never markup; 15 characters count as a second in the same day and month; `recordingList` and `recordingRemove`: the caller's own kept recordings only, whoever the caller is; a file row of kind `voice_recording` leads to each sound and the daily job `voice.recordings.sweep`, feature `core`, removes what is past its day, half-stored, or left on one side by a tenant restore) |
+ | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
+ | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
+ | `emailDomains` (feature `email.domains`, grant `customize`) | `list`, `add`, `check`, `remove` |
+@@ -4446,7 +4446,8 @@ no store.
+ the metric `storage_bytes` per tenant: the size of the live `file_objects` rows (`deleted_at` null)
+ whose status is neither `uploading` nor `failed`. The staff export (`tenants.export`) holds the bytes
+ of every stored file as `file_objects/<id>` and the count as `objects` in `manifest.json`; a live
+-row whose object is missing gets no entry. Tenant deletion removes every object of the tenant from
++row whose object is missing gets no entry. Kept voice recordings (kind `voice_recording`, TAS3S05) are
++left out, their sound and every row about them: they are the speaker's alone. Tenant deletion removes every object of the tenant from
+ the store before the purge; `deleteTenant` run again succeeds.
+ 
+ ### 24.10 The jobs
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index 0ab3d8b6c..e82f4b234 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -6333,3 +6333,12 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
+ - TAS3S04: the text is sent without its outer spaces and without the characters XML 1.0 forbids, and only what is sent is counted. Marks that turn the writing direction, characters without a width and the control characters XML allows are sent as they are: they are text, never markup.
+ - TAS3S04: `voice_out_characters` and `voice_seconds` are added when the provider answered, `voice_requests` before it is asked; a call that fails or is cancelled keeps the day's seconds, as for listening.
+ - TAS3S04: the count before the provider is asked (month, day, `voice_requests`) is now one function, `countVoice` in `packages/server/src/voice/limits.ts`, and the refusals and the mapping of errors one wrapper in `procedures/voice.ts`; listening and speaking both call them.
++- TAS3S05: **the staff export is not complete, on purpose.** It leaves out the table `voice_recordings`, the sounds and `file_objects` rows of kind `voice_recording`, and also the audit rows (`object_kind = 'voice_recording'`) and events (`voice.recording%`) about recordings: only the speaker may know of one, and those rows say who spoke, when, how long and in which language. The brief's interface names the first three, its "Done when" asks for no line about it at all. Nothing is removed from the audit log itself.
++- TAS3S05: the sweep's read of files without a recording goes back 90 days. A recording lives 30 days, so this assumes that a tenant restore reaches back at most 60; a restore from further back would leave such a file row (its sound is gone already) counting in `storage.bytes`.
++- TAS3S05: `voice.recordingRemove` takes only a recording that is whole (`clean`), the same ones the list shows. One still `uploading` is `NOT_FOUND`: removed while its sound is being written, it would leave a sound without a row. The sweep takes it after an hour.
++- TAS3S05: when the four seconds are over, the write to the store is also cancelled (`WriteInput.signal`, passed to the S3 client). The client tries a failed write again by itself, so a process that stood still for hours could otherwise have written the sound after the sweep had removed its row. The clock is asked before each step too, not only the timer.
++- TAS3S05: the last check of the limit is just before the commit of step (3), as the job runner does it. If that commit alone passes the four seconds, the answer says `kept: false` although the recording is listed; the person sees it there and can remove it.
++- TAS3S05: the events of recordings carry no id and no person (`payload: {}`), and the second change is audited as `voice.recording.stored`. The file row has no SHA-256: it would show that two sounds are the same.
++- TAS3S05: a run of the sweep spends at most 15 s on removing sounds, then records what is gone, so one removal that hangs does not hold back the others. A full slice asks for another run only when at least one sound could be removed; what stays is one log line with a count.
++- TAS3S05: the K1 suite is made faster, because `pnpm kpi:k1 --gate` had come to its limit of 240 s (222 to 285 s; attempt 1 of this step failed on time only). No case, no limit and no check changed; only `packages/server/test/isolation/world.ts` did: `fingerprint` keeps its two statements prepared and reads both databases at once (28 to 8 ms), `refresh` reads the draft's rev itself instead of through `getDraft` and in one statement (38 to 6 ms), A and B are built at the same time and on the held connections (4.9 to 2.8 s a world, 64 sessions to 19). Compared on one world, old and new `fingerprint` and `refresh` answer the same, and a planted change shows in the same entry; `pnpm kpi:k1:selftest` is green without a fault and red for each planted one.
++- TAS3S05: the K1 world books the second free slot of the schedule, not the first: the first may start that very minute, and a world built across the half hour was refused it (`schedule_slot_unavailable`, seen once).
+diff --git a/packages/api-contract/src/contract/voice.ts b/packages/api-contract/src/contract/voice.ts
+index 04fb7bd72..c65f11fa5 100644
+--- a/packages/api-contract/src/contract/voice.ts
++++ b/packages/api-contract/src/contract/voice.ts
+@@ -1,6 +1,7 @@
+ // `voice`: speech for the signed-in member (docs/design/part-46.md 4.4, Q46.72 and Q46.73). The
+ // server sends the sound to the speech provider and answers the text, or the text and answers the
+-// sound; it keeps neither.
++// sound; it keeps neither, except the sound a person speaks in a workspace that switched
++// `voice.keep_recordings` on, for 30 days and for that person alone.
+ import { z } from 'zod';
+ import { procedure } from '../meta.ts';
+ 
+@@ -13,13 +14,16 @@ const voiced = { feature: 'assistant.voice', scope: 'tenant' } as const;
+ const AUDIO_MAX_CHARS = 2_010_000;
+ /** The longest `text` spoken, in characters (code points: an emoji is one). */
+ const TEXT_MAX_CHARS = 1_500;
++/** The most recordings one page holds. */
++const RECORDINGS_MAX = 100;
+ 
+ export const voice = {
+   /**
+    * The text of a sound of at most two minutes. Its kind and length are read from its bytes:
+    * `contentType` is what the caller believes, and a difference is no error. `lang` is the
+    * language spoken, else the member's own, else English; in the answer it is the language heard.
+-   * `seconds` is what was counted. `kept`: whether the sound was stored.
++   * `seconds` is what was counted. `kept`: whether the sound was stored
++   * (`voice.keep_recordings`); storing that fails or takes over four seconds never costs the text.
+    *
+    * `VALIDATION` has one issue: `sound_kind`, `sound_long` or `sound_empty` (path `audio`),
+    * `voice_language` (`lang`) or `voice_day` (`voice`, the member's seconds of the day are used
+@@ -62,4 +66,41 @@ export const voice = {
+       }),
+     )
+     .output(z.object({ audio: z.string(), contentType: z.literal('audio/mpeg') })),
++  /**
++   * The caller's own kept recordings, newest first, not past their day; nobody else's, whatever the
++   * caller's role. 50 a page without `limit`. No procedure plays one. `keeping`: whether the
++   * workspace keeps recordings now, so that a person can know it before speaking. `VALIDATION`
++   * `invalid_cursor` (path `cursor`); `FORBIDDEN` in a support session and in a preview.
++   */
++  recordingList: procedure({ ...voiced, effect: 'read' })
++    .input(
++      z
++        .object({
++          limit: z.number().int().min(1).max(RECORDINGS_MAX).optional(),
++          cursor: z.string().max(500).optional(),
++        })
++        .optional(),
++    )
++    .output(
++      z.object({
++        recordings: z.array(
++          z.object({
++            id: z.string(),
++            seconds: z.number().int(),
++            lang: z.string(),
++            createdAt: z.string(),
++            expiresAt: z.string(),
++          }),
++        ),
++        nextCursor: z.string().nullable(),
++        keeping: z.boolean(),
++      }),
++    ),
++  /**
++   * Removes one of the caller's own recordings, the sound included. Any other id is `NOT_FOUND`: an
++   * unknown one, a colleague's, one removed already. `FORBIDDEN` as for `recordingList`.
++   */
++  recordingRemove: procedure({ ...voiced, effect: 'change' })
++    .input(z.object({ id: z.string().max(100) }))
++    .output(z.object({ ok: z.literal(true) })),
+ };
+diff --git a/packages/server-admin/src/procedures/export.ts b/packages/server-admin/src/procedures/export.ts
+index 6ae43d0ce..0cf6e9eb8 100644
+--- a/packages/server-admin/src/procedures/export.ts
++++ b/packages/server-admin/src/procedures/export.ts
+@@ -12,6 +12,11 @@
+ // `manifest.json` with the row count of each table. It is the one staff procedure that returns
+ // record data, so it is audited.
+ //
++// The archive is not complete in one point, on purpose (TAS3S05): kept voice recordings are for the
++// person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
++// out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
++// rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
++//
+ // The contract's output of `tenants.export` is an opaque object; the archive cannot travel in an
+ // oRPC answer, so `createAdminApp` answers a call of the procedure with `exportResponse` (the same
+ // path, the same gate and audit) and the handler below is only what the router itself says.
+@@ -20,6 +25,7 @@ import { PassThrough, Readable, type Writable } from 'node:stream';
+ import { pipeline } from 'node:stream/promises';
+ import { createGzip } from 'node:zlib';
+ import { authDb, getTenantDb, type Row, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
++import { VOICE_RECORDING_KIND } from '@erp/server';
+ import { objectStore } from '@erp/server/adapters';
+ import { exportAuthRows } from '../auth/tenant-data.ts';
+ import type { AdminContext } from './base.ts';
+@@ -119,11 +125,33 @@ function unusedRecordTable(storage: TenantReadTx['storage']): string {
+   return storage.records === 'split' ? 'records' : 'records_v2';
+ }
+ 
++/** The table of the kept voice recordings: only the person who spoke knows of one. */
++const RECORDINGS_TABLE = 'voice_recordings';
++
++/** The rows about a kept voice recording in the tables that hold other rows too. */
++const ABOUT_RECORDING = {
++  file: `kind = '${VOICE_RECORDING_KIND}'`,
++  audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
++  event: `topic like 'voice.recording%'`,
++};
++const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
++  ['file_objects', ABOUT_RECORDING.file],
++  ['audit_log', ABOUT_RECORDING.audit],
++  ['audit_log_v2', ABOUT_RECORDING.audit],
++  ['outbox', ABOUT_RECORDING.event],
++  ['outbox_v2', ABOUT_RECORDING.event],
++]);
++
+ /** The tenant's own tables, from the catalog: name, primary key columns, columns to write as text. */
+ async function catalogTables(
+   tx: TenantReadTx,
+ ): Promise<{ name: string; order: string; columns: string }[]> {
+-  const left = [...DERIVED_TABLES, ...TRANSIENT_TABLES, unusedRecordTable(tx.storage)];
++  const left = [
++    ...DERIVED_TABLES,
++    ...TRANSIENT_TABLES,
++    RECORDINGS_TABLE,
++    unusedRecordTable(tx.storage),
++  ];
+   const tables = await tx.query<{ name: string; oid: string }>(
+     `select c.relname::text as name, c.oid::text as oid
+        from pg_class c join pg_namespace n on n.oid = c.relnamespace
+@@ -177,8 +205,10 @@ export async function exportTenant(tenantId: string, stream: Writable): Promise<
+   try {
+     await getTenantDb(tenantId, 'admin').read(async (tx) => {
+       for (const table of await catalogTables(tx)) {
++        const keptOut = ROWS_KEPT_OUT.get(table.name);
+         const rows = await tx.query(
+-          `select ${table.columns} from tenant.${quote(table.name)} order by ${table.order}`,
++          `select ${table.columns} from tenant.${quote(table.name)}
++            ${keptOut ? `where not (${keptOut})` : ''} order by ${table.order}`,
+         );
+         counts[`tenant.${table.name}`] = rows.length;
+         await tar.entry(`tenant/${table.name}.jsonl`, jsonLines(rows));
+diff --git a/packages/server-admin/test/export-delete/archive.ts b/packages/server-admin/test/export-delete/archive.ts
+new file mode 100644
+index 000000000..b98917949
+--- /dev/null
++++ b/packages/server-admin/test/export-delete/archive.ts
+@@ -0,0 +1,45 @@
++// Reading the archive of `exportTenant` in the tests: moved unchanged from `export-delete.test.ts`,
++// which `voice-recordings.test.ts` shares it with (TAS3S05).
++import { PassThrough } from 'node:stream';
++import { gunzipSync } from 'node:zlib';
++import { expect } from 'vitest';
++import { exportTenant } from '../../src/procedures/export.ts';
++
++/** The whole archive `exportTenant` writes, collected in memory. */
++export async function exportBytes(tenantId: string): Promise<Buffer> {
++  const sink = new PassThrough();
++  const chunks: Buffer[] = [];
++  sink.on('data', (chunk: Buffer) => chunks.push(chunk));
++  const ended = new Promise((resolve) => sink.on('end', resolve));
++  await exportTenant(tenantId, sink);
++  await ended;
++  return Buffer.concat(chunks);
++}
++
++/** The entries of a gzip-compressed tar archive: name to bytes. */
++export function untar(archive: Buffer): Map<string, Buffer> {
++  const tar = gunzipSync(archive);
++  const entries = new Map<string, Buffer>();
++  let at = 0;
++  while (at + 512 <= tar.length) {
++    const header = tar.subarray(at, at + 512);
++    if (header.every((b) => b === 0)) break;
++    const text = (from: number, to: number) =>
++      header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
++    const name = text(0, 100);
++    const size = Number.parseInt(text(124, 136), 8);
++    let sum = 0;
++    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : (header[i] as number);
++    expect(sum, `checksum of ${name}`).toBe(Number.parseInt(text(148, 154), 8));
++    entries.set(name, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
++    at += 512 + Math.ceil(size / 512) * 512;
++  }
++  return entries;
++}
++
++/** The rows of a table's entry. */
++export const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
++  (entry?.toString('utf8') ?? '')
++    .split('\n')
++    .filter((l) => l !== '')
++    .map((l) => JSON.parse(l) as Record<string, unknown>);
+diff --git a/packages/server-admin/test/export-delete/export-delete.test.ts b/packages/server-admin/test/export-delete/export-delete.test.ts
+index 6579f169f..1ed85550a 100644
+--- a/packages/server-admin/test/export-delete/export-delete.test.ts
++++ b/packages/server-admin/test/export-delete/export-delete.test.ts
+@@ -5,8 +5,6 @@ import { createHash } from 'node:crypto';
+ import { existsSync, mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+-import { PassThrough } from 'node:stream';
+-import { gunzipSync } from 'node:zlib';
+ import type { DbTarget } from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { setRecordStorage } from '@erp/db/storage';
+@@ -17,13 +15,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+ import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import { deleteTenant } from '../../src/procedures/delete.ts';
+-import { exportTenant } from '../../src/procedures/export.ts';
+ import {
+   ADMIN_TEST_HOST,
+   type StaffTestSession,
+   signInStaff,
+   staffApp,
+ } from '../../src/testing.ts';
++import { exportBytes, lines, untar } from './archive.ts';
+ 
+ // Undone after the last case, so the file can share its worker with other files
+ // (UNDOABLE_REASONS of vitest.config.ts).
+@@ -56,6 +54,8 @@ const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'reco
+ const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
+ /** The stage of a tenant restore (part 38): the archive leaves it out too. */
+ const STAGE = ['restore_stage'];
++/** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
++const SPEAKERS_OWN = ['voice_recordings'];
+ 
+ const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+ 
+@@ -263,44 +263,6 @@ async function storeFiles(
+   return { live, deleted };
+ }
+ 
+-/** The whole archive `exportTenant` writes, collected in memory. */
+-async function exportBytes(tenantId: string): Promise<Buffer> {
+-  const sink = new PassThrough();
+-  const chunks: Buffer[] = [];
+-  sink.on('data', (chunk: Buffer) => chunks.push(chunk));
+-  const ended = new Promise((resolve) => sink.on('end', resolve));
+-  await exportTenant(tenantId, sink);
+-  await ended;
+-  return Buffer.concat(chunks);
+-}
+-
+-/** The entries of a gzip-compressed tar archive: name to bytes. */
+-function untar(archive: Buffer): Map<string, Buffer> {
+-  const tar = gunzipSync(archive);
+-  const entries = new Map<string, Buffer>();
+-  let at = 0;
+-  while (at + 512 <= tar.length) {
+-    const header = tar.subarray(at, at + 512);
+-    if (header.every((b) => b === 0)) break;
+-    const text = (from: number, to: number) =>
+-      header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
+-    const name = text(0, 100);
+-    const size = Number.parseInt(text(124, 136), 8);
+-    let sum = 0;
+-    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : (header[i] as number);
+-    expect(sum, `checksum of ${name}`).toBe(Number.parseInt(text(148, 154), 8));
+-    entries.set(name, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
+-    at += 512 + Math.ceil(size / 512) * 512;
+-  }
+-  return entries;
+-}
+-
+-const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
+-  (entry?.toString('utf8') ?? '')
+-    .split('\n')
+-    .filter((l) => l !== '')
+-    .map((l) => JSON.parse(l) as Record<string, unknown>);
+-
+ describe('tenant export and deletion', () => {
+   let owner: StaffTestSession;
+   let support: StaffTestSession;
+@@ -383,7 +345,7 @@ describe('tenant export and deletion', () => {
+     };
+     expect(manifest.tenantId).toBe(tenantId);
+     const all = await tenantCounts(tenantId);
+-    const left = [...DERIVED, ...STAGE, UNUSED[layout]];
++    const left = [...DERIVED, ...STAGE, ...SPEAKERS_OWN, UNUSED[layout]];
+     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
+     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
+     for (const t of left) {
+diff --git a/packages/server-admin/test/export-delete/voice-recordings.test.ts b/packages/server-admin/test/export-delete/voice-recordings.test.ts
+new file mode 100644
+index 000000000..160747146
+--- /dev/null
++++ b/packages/server-admin/test/export-delete/voice-recordings.test.ts
+@@ -0,0 +1,121 @@
++// The staff archive of a workspace that keeps voice recordings (TAS3S05, Q46.77) holds neither the
++// sound of one nor a line about it, in any table, and everything else as before: a member speaks
++// through the app and removes one of two recordings, so every row the product writes about them is
++// there to be left out.
++import { mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { objectStore } from '@erp/server/adapters';
++import { seedTenant, signInAs, testApp } from '@erp/server/testing';
++import { afterAll, beforeAll, expect, it, vi } from 'vitest';
++import { setSpeechForTests } from '../../../server/src/adapters/speech.ts';
++import { asMigrator } from '../../../server/test/settings-module/fixtures.ts';
++import {
++  auditOf,
++  recordingsOf,
++  setKeeping,
++} from '../../../server/test/voice/recordings-support.ts';
++import { base64, wav } from '../../../server/test/voice/support.ts';
++import { exportBytes, lines, untar } from './archive.ts';
++
++const MARKER = `tas3-export-${newId()}`;
++let ws: Awaited<ReturnType<typeof seedTenant>>;
++const speaker = `speaker-${newId()}@example.test`;
++/** A file of another kind, to be there as before. */
++const attachment = { id: newId(), bytes: Buffer.from('an ordinary file') };
++
++beforeAll(async () => {
++  vi.stubEnv('FILES_S3_BUCKET', '');
++  vi.stubEnv('FILES_DIR', mkdtempSync(join(tmpdir(), 'erp-voice-export-')));
++  setSpeechForTests({
++    transcribe: async () => ({ text: 'Hello there.', locale: 'en-US', seconds: 1 }),
++    speak: () => Promise.reject(new Error('not asked here')),
++  });
++  const subdomain = `xv${newId().replaceAll('-', '').slice(-12)}`;
++  ws = await seedTenant({ subdomain, plan: 'standard', users: [speaker] });
++  await withConn('migrator', 'platform', async (c) => {
++    await c.query(
++      `insert into platform.features (key) values ('assistant.voice') on conflict do nothing`,
++    );
++    await c.query(
++      `insert into platform.tenant_overrides (tenant_id, features)
++       values ($1::uuid, '{"assistant.voice": true}'::jsonb)`,
++      [ws.tenantId],
++    );
++  });
++  await objectStore()?.write({
++    tenantId: ws.tenantId,
++    fileId: attachment.id,
++    contentType: 'text/plain',
++    bytes: attachment.bytes,
++  });
++  await asMigrator(
++    ws.tenantId,
++    `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
++     values ($1::uuid, $2::uuid, 'attachment', 'a.txt', 'text/plain', 16, 'clean')`,
++    [ws.tenantId, attachment.id],
++  );
++}, 180_000);
++afterAll(() => {
++  setSpeechForTests(null);
++  vi.unstubAllEnvs();
++});
++
++/** How many rows of each table and how many files the archive holds, as it says itself. */
++const countsOf = (entries: Map<string, Buffer>) =>
++  JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
++    counts: Record<string, number>;
++    objects: number;
++  };
++
++it('holds neither the bytes of a recording nor a line about it, and everything else', async () => {
++  const client = testApp().as(await signInAs(speaker, ws.host), ws.host);
++  await setKeeping(ws.tenantId, true);
++  const before = untar(await exportBytes(ws.tenantId));
++
++  const sound = wav(1);
++  sound.set(new TextEncoder().encode(MARKER), 2000);
++  for (let i = 0; i < 2; i++) {
++    const res = await client.call('voice.transcribe', { audio: base64(sound), contentType: '' });
++    expect(res.data).toMatchObject({ kept: true });
++  }
++  const [removed, kept] = await recordingsOf(ws.tenantId);
++  expect((await client.call('voice.recordingRemove', { id: removed?.id })).status).toBe(200);
++  // Live: the sound, the rows, the audit and the events are there to be exported.
++  const bytes = await objectStore()?.read({ tenantId: ws.tenantId, fileId: kept?.fileId ?? '' });
++  expect(Buffer.from(bytes ?? []).includes(MARKER)).toBe(true);
++  expect(await auditOf(ws.tenantId)).toHaveLength(5);
++  const [events] = await asMigrator<{ n: number }>(
++    ws.tenantId,
++    `select count(*)::int as n
++       from (select topic, tenant_id from tenant.outbox
++             union all select topic, tenant_id from tenant.outbox_v2) o
++      where tenant_id = $1::uuid and topic like 'voice.recording%'`,
++    [ws.tenantId],
++  );
++  expect(events?.n).toBe(5);
++
++  const after = untar(await exportBytes(ws.tenantId));
++  expect(after.has('tenant/voice_recordings.jsonl')).toBe(false);
++  const text = [...after].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
++  for (const r of [removed, kept]) {
++    expect(text).not.toContain(r?.id);
++    expect(text).not.toContain(r?.fileId);
++  }
++  for (const about of [MARKER, 'voice_recording', 'voice.recording']) {
++    expect(text).not.toContain(about);
++  }
++
++  // The same entries as without a recording, and in each table of the workspace the same rows.
++  expect([...after.keys()]).toEqual([...before.keys()]);
++  const ofTenant = (entries: Map<string, Buffer>) =>
++    Object.entries(countsOf(entries).counts).filter(([table]) => table.startsWith('tenant.'));
++  expect(ofTenant(after)).toEqual(ofTenant(before));
++  expect(lines(after.get('tenant/file_objects.jsonl')).map((r) => r.id)).toEqual([attachment.id]);
++  expect(after.get(`file_objects/${attachment.id}`)?.equals(attachment.bytes)).toBe(true);
++  expect(countsOf(after).objects).toBe(1);
++  expect(lines(after.get('tenant/audit_log.jsonl')).length).toBeGreaterThan(0);
++  expect(lines(after.get('tenant/outbox.jsonl')).length).toBeGreaterThan(0);
++}, 60_000);
+diff --git a/packages/server/src/adapters/object-store.ts b/packages/server/src/adapters/object-store.ts
+index 3dafed20d..5ffa608ee 100644
+--- a/packages/server/src/adapters/object-store.ts
++++ b/packages/server/src/adapters/object-store.ts
+@@ -91,6 +91,8 @@ export interface ReadRangeInput extends ObjectRef {
+ export interface WriteInput extends ObjectRef {
+   contentType: string;
+   bytes: Uint8Array;
++  /** Ends a write under way, and the store client's further tries (S3; the stand-in writes at once). */
++  signal?: AbortSignal;
+ }
+ 
+ export interface ObjectStore {
+@@ -267,7 +269,7 @@ export function localObjectStore(): LocalObjectStore | null {
+ 
+ /** The part of an S3 client the store uses (a fake in tests). */
+ export interface S3Like {
+-  send(command: unknown): Promise<unknown>;
++  send(command: unknown, options?: { abortSignal?: AbortSignal }): Promise<unknown>;
+ }
+ export interface S3StoreOptions {
+   bucket: string;
+@@ -300,9 +302,11 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
+   const presign =
+     options.presign ??
+     ((command, presignOptions) => getSignedUrl(client as S3Client, command, presignOptions));
+-  const send = async <T>(action: string, command: unknown): Promise<T> => {
++  const send = async <T>(action: string, command: unknown, signal?: AbortSignal): Promise<T> => {
+     try {
+-      return (await client.send(command)) as T;
++      return (await (signal
++        ? client.send(command, { abortSignal: signal })
++        : client.send(command))) as T;
+     } catch (e) {
+       throw s3Failure(action, e);
+     }
+@@ -398,6 +402,7 @@ export function createS3ObjectStore(options: S3StoreOptions): ObjectStore {
+           ContentLength: bytes.byteLength,
+           ChecksumSHA256: createHash('sha256').update(bytes).digest('base64'),
+         }),
++        input.signal,
+       );
+     },
+     async signDownload(input) {
+diff --git a/packages/server/src/adapters/sound-extensions.ts b/packages/server/src/adapters/sound-extensions.ts
+new file mode 100644
+index 000000000..5be80716d
+--- /dev/null
++++ b/packages/server/src/adapters/sound-extensions.ts
+@@ -0,0 +1,12 @@
++// The file names of sounds: for the provider's upload (`speech.ts`) and for a kept recording
++// (`../voice/recordings.ts`).
++import type { SoundType } from './speech.ts';
++
++/** The file name extension of each kind of sound. */
++export const SOUND_EXTENSIONS: Record<SoundType, string> = {
++  'audio/webm': 'webm',
++  'audio/ogg': 'ogg',
++  'audio/mp4': 'mp4',
++  'audio/mpeg': 'mp3',
++  'audio/wav': 'wav',
++};
+diff --git a/packages/server/src/adapters/speech.ts b/packages/server/src/adapters/speech.ts
+index 49e477617..0f16ef816 100644
+--- a/packages/server/src/adapters/speech.ts
++++ b/packages/server/src/adapters/speech.ts
+@@ -16,6 +16,7 @@
+ import { setTimeout as pause } from 'node:timers/promises';
+ import { spokenText, ssmlOf } from '../voice/ssml.ts';
+ import { voiceOf } from '../voice/voices.ts';
++import { SOUND_EXTENSIONS } from './sound-extensions.ts';
+ import { heardFixture, spokenFixture } from './speech-fixtures.ts';
+ import { type VendorBytesAnswer, VendorHttpError, vendorRequestBytes } from './vendor-http.ts';
+ 
+@@ -94,14 +95,6 @@ const OUTPUT_FORMAT = 'audio-24khz-48kbitrate-mono-mp3';
+ /** The provider requires a User-Agent; a general name, which says nothing about the platform. */
+ const USER_AGENT = 'speech-client';
+ 
+-const EXTENSIONS: Record<SoundType, string> = {
+-  'audio/webm': 'webm',
+-  'audio/ogg': 'ogg',
+-  'audio/mp4': 'mp4',
+-  'audio/mpeg': 'mp3',
+-  'audio/wav': 'wav',
+-};
+-
+ let override: SpeechAdapter | null = null;
+ 
+ /**
+@@ -229,7 +222,7 @@ function azure(key: string, region: string, opts: SpeechAdapterOptions): SpeechA
+     transcribe: async ({ audio, contentType, locales, phrases, signal }) => {
+       const form = new FormData();
+       const file = new Blob([audio as Uint8Array<ArrayBuffer>], { type: contentType });
+-      form.append('audio', file, `audio.${EXTENSIONS[contentType]}`);
++      form.append('audio', file, `audio.${SOUND_EXTENSIONS[contentType]}`);
+       form.append(
+         'definition',
+         JSON.stringify({ locales, ...(phrases?.length ? { phraseList: { phrases } } : {}) }),
+diff --git a/packages/server/src/index.ts b/packages/server/src/index.ts
+index d88891c42..fa9716eb3 100644
+--- a/packages/server/src/index.ts
++++ b/packages/server/src/index.ts
+@@ -105,6 +105,7 @@ export {
+   SettingNotEditableError,
+   SettingNotFoundError,
+ } from './settings-module/index.ts';
++export { VOICE_RECORDING_KIND } from './voice/recordings.ts';
+ export { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from './voice/settings.ts';
+ export {
+   DEFAULT_WORKFLOW_LIMITS,
+diff --git a/packages/server/src/jobs/file-jobs.ts b/packages/server/src/jobs/file-jobs.ts
+index cac434131..93e642668 100644
+--- a/packages/server/src/jobs/file-jobs.ts
++++ b/packages/server/src/jobs/file-jobs.ts
+@@ -118,8 +118,8 @@ interface RemoveFailures {
+  * Never rejects: an object the store failed to remove is answered in `failed`, so one object
+  * that cannot be removed does not keep the others (or the sweep's later rules) from their turn.
+  */
+-async function removeObjects(
+-  store: ObjectStore,
++export async function removeObjects(
++  store: Pick<ObjectStore, 'remove'>,
+   tenantId: string,
+   fileIds: readonly string[],
+ ): Promise<RemoveFailures> {
+diff --git a/packages/server/src/jobs/index.ts b/packages/server/src/jobs/index.ts
+index 5c3992942..5eb7459d2 100644
+--- a/packages/server/src/jobs/index.ts
++++ b/packages/server/src/jobs/index.ts
+@@ -32,6 +32,7 @@ import { registerRecordsImportJob } from './records-import.ts';
+ import { registerRecordsImportSweepJob } from './records-import-sweep.ts';
+ import { registerRecordIndexFillJob } from './records-index-fill.ts';
+ import { registerReportsExportJobs } from './reports-export.ts';
++import { registerVoiceRecordingsSweepJob } from './voice-recordings-sweep.ts';
+ 
+ /** The message every job failure and every drain error keeps in place of the error's text. */
+ export const JOB_MESSAGE_WITHHELD = 'error message withheld';
+@@ -89,5 +90,6 @@ export function registerServerJobs(): void {
+   registerReportsExportJobs();
+   registerConnectionsOAuthRefreshJob();
+   registerLifecycleSweepJob();
++  registerVoiceRecordingsSweepJob();
+   registerOutboxHandlers(outboxHandlers);
+ }
+diff --git a/packages/server/src/jobs/voice-recordings-sweep.ts b/packages/server/src/jobs/voice-recordings-sweep.ts
+new file mode 100644
+index 000000000..e167cdb46
+--- /dev/null
++++ b/packages/server/src/jobs/voice-recordings-sweep.ts
+@@ -0,0 +1,134 @@
++// The job `voice.recordings.sweep` (TAS3S05, Q46.77): a schedule runs it daily per tenant, with
++// feature `core`, so a workspace that lost `assistant.voice` still loses its recordings. One run
++// takes at most 200:
++//
++// - recordings past `expires_at`;
++// - recordings without a live file row, at once: a tenant restore keeps `voice_recordings` and puts
++//   `file_objects` back to the snapshot, so one made after the snapshot lost its file row;
++// - files still `uploading` after an hour, with their recording: the storing stopped half-way
++//   (it has four seconds, `../voice/recordings.ts`);
++// - files older than an hour without a recording: removed after the snapshot, brought back by the
++//   restore. Their sound is gone already, but the row would count in `storage.bytes` for ever.
++//
++// The last two start at `file_objects` and read a range of `file_objects_sweep_idx`: the two
++// statuses such a file can have, and the last 90 days (a recording lives 30; a restore reaches back
++// at most 60).
++//
++// The sound first, then the rows in one change: a sound that cannot be removed keeps its rows for
++// the next run. Every statement names the run's tenant.
++import type { TenantReadTx } from '@erp/db';
++import { defineJob, defineSchedule, type JobContext, type JobResult, jobByName } from '@erp/jobs';
++import { type ObjectRef, objectStore } from '../adapters/object-store.ts';
++import { dropRecordingRows, VOICE_RECORDING_KIND } from '../voice/recordings.ts';
++import { removeObjects } from './file-jobs.ts';
++
++export const VOICE_RECORDINGS_SWEEP_JOB = 'voice.recordings.sweep';
++/** The most recordings and files one run takes. */
++export const RECORDINGS_SWEEP_SLICE = 200;
++/** The time one run spends on removing sounds, so that what is done is recorded before its end. */
++export const RECORDINGS_SWEEP_WORK_MS = 15_000;
++
++type Left = {
++  /** The recording; null for a file without one. */
++  id: string | null;
++  file_id: string;
++};
++
++/** Recordings past their day or without a live file row. */
++const ENDED = `select r.id::text as id, r.file_id::text as file_id
++   from tenant.voice_recordings r
++  where r.tenant_id = $1::uuid
++    and (r.expires_at <= $2::timestamptz
++         or not exists (select 1 from tenant.file_objects f
++                         where f.tenant_id = r.tenant_id and f.id = r.file_id
++                           and f.deleted_at is null))
++  order by r.expires_at, r.id
++  limit $3::int`;
++
++/** Files whose storing stopped half-way, and files without a recording; none that `ENDED` names. */
++export const STRANDED_FILES = `select r.id::text as id, f.id::text as file_id
++   from tenant.file_objects f
++   left join tenant.voice_recordings r on r.tenant_id = f.tenant_id and r.file_id = f.id
++  where f.tenant_id = $1::uuid and f.status in ('uploading', 'clean')
++    and f.created_at > $2::timestamptz - interval '90 days'
++    and f.created_at < $2::timestamptz - interval '1 hour'
++    and f.kind = '${VOICE_RECORDING_KIND}' and f.deleted_at is null
++    and (r.id is null or (f.status = 'uploading' and r.expires_at > $2::timestamptz))
++  order by f.created_at, f.id
++  limit $3::int`;
++
++async function sliceOf(tx: TenantReadTx, now: Date): Promise<Left[]> {
++  const at = now.toISOString();
++  const ended = await tx.query<Left>(ENDED, [tx.tenantId, at, RECORDINGS_SWEEP_SLICE]);
++  const room = RECORDINGS_SWEEP_SLICE - ended.length;
++  if (room === 0) return ended;
++  return [...ended, ...(await tx.query<Left>(STRANDED_FILES, [tx.tenantId, at, room]))];
++}
++
++/** Removes the sounds; answers the entries whose sound is gone. Ends when `until` does. */
++async function removeSounds(tenantId: string, left: Left[], until: AbortSignal): Promise<Left[]> {
++  const store = objectStore();
++  if (!store) return [];
++  const over = new Promise<never>((_resolve, reject) => {
++    const stop = () => reject(new Error('voice: the time of this run is over'));
++    if (until.aborted) stop();
++    else until.addEventListener('abort', stop, { once: true });
++  });
++  over.catch(() => {});
++  // The store has no limit of its own: one removal that hangs must not hold back the others' rows.
++  const remove = (ref: ObjectRef) =>
++    until.aborted ? over : Promise.race([store.remove(ref), over]);
++  const { failed } = await removeObjects(
++    { remove },
++    tenantId,
++    left.map((l) => l.file_id),
++  );
++  const stays = new Set(failed);
++  return left.filter((l) => !stays.has(l.file_id));
++}
++
++/** One run at `now`: one slice, and `again` when it was full. */
++export async function voiceRecordingsSweepRun(
++  ctx: JobContext,
++  options: { now?: Date; workMs?: number } = {},
++): Promise<JobResult> {
++  const left = await ctx.db.read((tx) => sliceOf(tx, options.now ?? new Date()));
++  if (left.length === 0) return;
++  const work = AbortSignal.timeout(options.workMs ?? RECORDINGS_SWEEP_WORK_MS);
++  const gone = await removeSounds(ctx.tenantId, left, AbortSignal.any([ctx.signal, work]));
++  ctx.signal.throwIfAborted();
++  if (gone.length < left.length) {
++    const count = left.length - gone.length;
++    console.error(JSON.stringify({ msg: 'voice.sweep_left', count }));
++  }
++  // Nothing could be removed: another run at once would not do better.
++  if (gone.length === 0) return;
++  await ctx.commit({
++    actor: ctx.actor,
++    action: VOICE_RECORDINGS_SWEEP_JOB,
++    object: { kind: VOICE_RECORDING_KIND, id: ctx.tenantId },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) =>
++      dropRecordingRows(
++        tx,
++        gone.flatMap((l) => l.id ?? []),
++        gone.map((l) => l.file_id),
++      ),
++    audit: (counts) => ({ ...counts }),
++    events: (counts) => [{ topic: 'voice.recordings.swept', payload: { ...counts } }],
++  });
++  return left.length === RECORDINGS_SWEEP_SLICE ? { again: { afterSeconds: 1 } } : undefined;
++}
++
++/** Defines the job and its daily schedule, unless this process knows it already. */
++export function registerVoiceRecordingsSweepJob(): void {
++  if (jobByName(VOICE_RECORDINGS_SWEEP_JOB)) return;
++  const job = defineJob({
++    name: VOICE_RECORDINGS_SWEEP_JOB,
++    queue: 'bulk',
++    feature: 'core',
++    handler: (ctx) => voiceRecordingsSweepRun(ctx),
++  });
++  defineSchedule({ name: VOICE_RECORDINGS_SWEEP_JOB, job, everySeconds: 86_400 });
++}
+diff --git a/packages/server/src/procedures/print.ts b/packages/server/src/procedures/print.ts
+index e024c4f6a..6d6af9651 100644
+--- a/packages/server/src/procedures/print.ts
++++ b/packages/server/src/procedures/print.ts
+@@ -164,16 +164,16 @@ function outputOf(config: ResolvedConfig, row: OutputRow) {
+   };
+ }
+ 
+-// ---------- the cursor of `outputList` ----------
++// ---------- the cursor of `outputList` (and of `voice.recordingList`) ----------
+ 
+ const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
+ const invalidCursor = () => refuse('cursor', 'invalid_cursor');
+ 
+ /** `base64url(JSON.stringify({ v: 1, at, id }))`: opaque to the client. */
+-const encodeCursor = (p: OutputPosition): string =>
++export const encodeCursor = (p: OutputPosition): string =>
+   Buffer.from(JSON.stringify({ v: 1, at: p.at, id: p.id }), 'utf8').toString('base64url');
+ 
+-function decodeCursor(cursor: string): OutputPosition {
++export function decodeCursor(cursor: string): OutputPosition {
+   if (!/^[A-Za-z0-9_-]+$/.test(cursor)) throw invalidCursor();
+   let parsed: unknown;
+   try {
+diff --git a/packages/server/src/procedures/voice.ts b/packages/server/src/procedures/voice.ts
+index ddd525889..f4df0c9f4 100644
+--- a/packages/server/src/procedures/voice.ts
++++ b/packages/server/src/procedures/voice.ts
+@@ -1,13 +1,15 @@
+ // `voice` (feature `assistant.voice`, docs/design/part-46.md 4.4): speech for the signed-in member.
+ // Refused with `FORBIDDEN` in a support session and in any preview, before the input is looked at:
+-// staff neither speak for a member nor use up their seconds.
++// staff neither speak for a member nor use up their seconds, and never see a kept recording.
+ import { ForbiddenError, ValidationError } from '@erp/db';
+ import { SpeechUnavailableError } from '../adapters/speech.ts';
+ import { previewAsked } from '../device/mode.ts';
+ import { type TenantContext, tenantContext } from '../middleware/context.ts';
++import { keepsRecordings, listRecordings, removeRecording } from '../voice/recordings.ts';
+ import { speak } from '../voice/speak.ts';
+ import { transcribe } from '../voice/transcribe.ts';
+ import { impl } from './base.ts';
++import { decodeCursor, encodeCursor } from './print.ts';
+ import { mapped } from './records.ts';
+ 
+ function refuseStaffAndPreview(ctx: TenantContext): void {
+@@ -44,4 +46,21 @@ export const voice = {
+   speak: impl.voice.speak.handler(({ input, context, errors, signal }) =>
+     voiced(context, errors, (ctx) => speak(ctx, input, signal)),
+   ),
++  recordingList: impl.voice.recordingList.handler(({ input, context, errors }) =>
++    voiced(context, errors, async (ctx) => {
++      const after = input?.cursor === undefined ? null : decodeCursor(input.cursor);
++      const page = await listRecordings(ctx, { limit: input?.limit ?? 50, after });
++      return {
++        recordings: page.recordings,
++        nextCursor: page.next ? encodeCursor(page.next) : null,
++        keeping: await keepsRecordings(ctx),
++      };
++    }),
++  ),
++  recordingRemove: impl.voice.recordingRemove.handler(({ input, context, errors }) =>
++    voiced(context, errors, async (ctx) => {
++      await removeRecording(ctx, input.id);
++      return { ok: true as const };
++    }),
++  ),
+ };
+diff --git a/packages/server/src/voice/recordings.ts b/packages/server/src/voice/recordings.ts
+new file mode 100644
+index 000000000..aa5474537
+--- /dev/null
++++ b/packages/server/src/voice/recordings.ts
+@@ -0,0 +1,296 @@
++// Kept voice recordings (TAS3S05, Q46.77): the sound of a successful transcription, for a workspace
++// that switched `voice.keep_recordings` on, for 30 days. A new access rule: only the person who
++// spoke lists and removes one, no colleague, administrator or staff; nothing plays one. Every read
++// and removal for a person therefore names that person (`user_id`).
++//
++// The sound is an object of the file store under `file_id`, with a `tenant.file_objects` row of kind
++// `voice_recording`. Rows come before the sound and go after it, so whatever moment a process dies
++// at, no sound is stored without a row that leads the sweep (`../jobs/voice-recordings-sweep.ts`) to
++// it. `uploading` says "perhaps not whole": it is listed for nobody and swept after an hour.
++//
++// The text heard is never stored, and no log line holds more than a code.
++import { commitChange, type OutboxEvent, type TenantWriteTx } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { NotFoundError } from '@erp/records';
++import { ObjectStoreError, objectStore } from '../adapters/object-store.ts';
++import { SOUND_EXTENSIONS } from '../adapters/sound-extensions.ts';
++import type { SoundType } from '../adapters/speech.ts';
++import { quotaRefusal, STORAGE_BYTES } from '../limits/quota.ts';
++import type { TenantContext } from '../middleware/context.ts';
++import { isUuid, type OutputPosition } from '../print/outputs.ts';
++import { moduleSettingsFor } from '../settings-module/index.ts';
++import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from './settings.ts';
++
++/** The kind of its `tenant.file_objects` row, and of the object its audit rows name. */
++export const VOICE_RECORDING_KIND = 'voice_recording';
++/** All of the storing together: the function ends at 30 s and listening may take 20. */
++export const KEEP_LIMIT_MS = 4_000;
++
++/** Whether this workspace keeps recordings now. */
++export async function keepsRecordings(ctx: TenantContext): Promise<boolean> {
++  return (await moduleSettingsFor(ctx).value(ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS)) === true;
++}
++
++// ---------- keeping ----------
++
++export interface SpokenSound {
++  audio: Uint8Array;
++  contentType: SoundType;
++  /** The seconds counted. */
++  seconds: number;
++  /** The base language heard. */
++  lang: string;
++}
++
++type NotKeptCode = 'no_store' | 'quota' | 'late' | 'gone';
++
++/** Why a sound was not kept: the code and nothing else. */
++class NotKept extends Error {
++  readonly code: NotKeptCode;
++
++  constructor(code: NotKeptCode) {
++    super(`voice: not kept (${code})`);
++    this.name = 'NotKept';
++    this.code = code;
++  }
++}
++
++/** The end of the time for storing: `check` throws once it is over, `signal` stops the write. */
++interface Limit {
++  check(): void;
++  signal: AbortSignal;
++}
++
++/**
++ * Stores the sound when the workspace keeps recordings; true once it is whole and listed. It never
++ * throws and ends within `limitMs`: a text heard is answered whatever becomes of its sound.
++ */
++export async function keepRecording(
++  ctx: TenantContext,
++  sound: SpokenSound,
++  limitMs = KEEP_LIMIT_MS,
++): Promise<boolean> {
++  const over = new AbortController();
++  // The clock is asked too: in a process that stood still, work can go on before the timer rings.
++  const endsAt = Date.now() + limitMs;
++  const limit: Limit = {
++    signal: over.signal,
++    check: () => {
++      if (over.signal.aborted || Date.now() >= endsAt) throw new NotKept('late');
++    },
++  };
++  let timer: ReturnType<typeof setTimeout> | undefined;
++  const late = new Promise<never>((_resolve, reject) => {
++    timer = setTimeout(() => {
++      over.abort();
++      reject(new NotKept('late'));
++    }, limitMs);
++  });
++  const work = store(ctx, sound, limit);
++  // How it ends after the limit is nobody's any more.
++  work.catch(() => {});
++  try {
++    return await Promise.race([work, late]);
++  } catch (error) {
++    console.error(JSON.stringify({ msg: 'voice.keep_failed', code: codeOf(error) }));
++    return false;
++  } finally {
++    clearTimeout(timer);
++  }
++}
++
++const codeOf = (error: unknown): string =>
++  error instanceof NotKept || error instanceof ObjectStoreError ? error.code : 'failed';
++
++/** The rows, then the sound, then `clean`; `limit` is asked before each step and each commit. */
++async function store(ctx: TenantContext, sound: SpokenSound, limit: Limit): Promise<boolean> {
++  if (!(await keepsRecordings(ctx))) return false;
++  const objects = objectStore();
++  if (!objects) throw new NotKept('no_store');
++  const { audio, contentType } = sound;
++  const quota = { tenantId: ctx.tenant.id, limits: ctx.limits, usage: ctx.usage };
++  if (await quotaRefusal(quota, STORAGE_BYTES.key, audio.byteLength)) throw new NotKept('quota');
++
++  const id = newId();
++  const fileId = newId();
++  await commitChange(ctx.db, {
++    ...changeOf(ctx, id, 'voice.recording.kept', limit),
++    apply: async (tx) => {
++      await tx.query(
++        `insert into tenant.file_objects
++           (tenant_id, id, kind, name, content_type, size, status, uploaded_by)
++         values ($1::uuid, $2::uuid, $3, $4, $5, $6::bigint, 'uploading', $7::uuid)`,
++        [
++          tx.tenantId,
++          fileId,
++          VOICE_RECORDING_KIND,
++          `${fileId}.${SOUND_EXTENSIONS[contentType]}`,
++          contentType,
++          audio.byteLength,
++          ctx.user.id,
++        ],
++      );
++      await tx.query(
++        `insert into tenant.voice_recordings (tenant_id, id, user_id, file_id, seconds, language)
++         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::int, $6)`,
++        [tx.tenantId, id, ctx.user.id, fileId, sound.seconds, sound.lang],
++      );
++    },
++    audit: () => ({
++      id,
++      seconds: sound.seconds,
++      language: sound.lang,
++      bytes: audio.byteLength,
++    }),
++  });
++
++  limit.check();
++  await objects.write({
++    tenantId: ctx.tenant.id,
++    fileId,
++    contentType,
++    bytes: audio,
++    signal: limit.signal,
++  });
++  limit.check();
++
++  // No scan: what it is was read from its bytes (`sound.ts`).
++  await commitChange(ctx.db, {
++    ...changeOf(ctx, id, 'voice.recording.stored', limit),
++    apply: async (tx) => {
++      const rows = await tx.query(
++        `update tenant.file_objects set status = 'clean'
++          where tenant_id = $1::uuid and id = $2::uuid and kind = $3 and status = 'uploading'
++            and deleted_at is null
++          returning 1`,
++        [tx.tenantId, fileId, VOICE_RECORDING_KIND],
++      );
++      if (rows.length === 0) throw new NotKept('gone');
++    },
++    audit: () => ({ id }),
++  });
++  return true;
++}
++
++/**
++ * What the changes of one recording share. Its events say what happened and name neither the
++ * recording nor the person. `events` is the last step before a commit, so the limit is asked there.
++ */
++const changeOf = (ctx: TenantContext, id: string, action: string, limit?: Limit) => ({
++  actor: ctx.actor,
++  action,
++  object: { kind: VOICE_RECORDING_KIND, id },
++  authorize: async () => {},
++  validate: async () => {},
++  events: (): OutboxEvent[] => {
++    limit?.check();
++    return [{ topic: action, payload: {} }];
++  },
++});
++
++// ---------- the person's own ----------
++
++export interface OwnRecording {
++  id: string;
++  seconds: number;
++  lang: string;
++  createdAt: string;
++  expiresAt: string;
++}
++
++/** A recording its speaker sees: whole, and not removed. */
++const WHOLE = `exists (
++  select 1 from tenant.file_objects f
++   where f.tenant_id = r.tenant_id and f.id = r.file_id and f.kind = '${VOICE_RECORDING_KIND}'
++     and f.status = 'clean' and f.deleted_at is null)`;
++
++/** One page of the caller's own recordings that are not past their day, newest first. */
++export async function listRecordings(
++  ctx: TenantContext,
++  page: { limit: number; after: OutputPosition | null },
++): Promise<{ recordings: OwnRecording[]; next: OutputPosition | null }> {
++  const rows = await ctx.db.read((tx) =>
++    tx.query<{
++      id: string;
++      seconds: number;
++      language: string;
++      created_at: Date;
++      expires_at: Date;
++      at_us: string;
++    }>(
++      `select r.id::text as id, r.seconds, r.language, r.created_at, r.expires_at,
++              to_char(r.created_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at_us
++         from tenant.voice_recordings r
++        where r.tenant_id = $1::uuid and r.user_id = $2::uuid and r.expires_at > now() and ${WHOLE}
++          and ($3::timestamptz is null or r.created_at < $3::timestamptz
++               or (r.created_at = $3::timestamptz and r.id > $4::uuid))
++        order by r.created_at desc, r.id
++        limit $5::int`,
++      [tx.tenantId, ctx.user.id, page.after?.at ?? null, page.after?.id ?? null, page.limit + 1],
++    ),
++  );
++  const shown = rows.slice(0, page.limit);
++  const last = shown.at(-1);
++  return {
++    recordings: shown.map((r) => ({
++      id: r.id,
++      seconds: r.seconds,
++      lang: r.language,
++      createdAt: r.created_at.toISOString(),
++      expiresAt: r.expires_at.toISOString(),
++    })),
++    next: rows.length > page.limit && last ? { at: last.at_us, id: last.id } : null,
++  };
++}
++
++/**
++ * Removes one recording of the caller: the sound, then its rows. `NotFoundError` for any other id,
++ * a colleague's too, and for one whose sound is still being written: removed now, it would leave
++ * that sound without a row.
++ */
++export async function removeRecording(ctx: TenantContext, id: string): Promise<void> {
++  if (!isUuid(id)) throw new NotFoundError('unknown recording');
++  const [own] = await ctx.db.read((tx) =>
++    tx.query<{ id: string; file_id: string }>(
++      `select r.id::text as id, r.file_id::text as file_id from tenant.voice_recordings r
++        where r.tenant_id = $1::uuid and r.id = $2::uuid and r.user_id = $3::uuid and ${WHOLE}`,
++      [tx.tenantId, id, ctx.user.id],
++    ),
++  );
++  if (!own) throw new NotFoundError('unknown recording');
++  const objects = objectStore();
++  if (!objects) throw new Error('voice: no object store is configured');
++  await objects.remove({ tenantId: ctx.tenant.id, fileId: own.file_id });
++  await commitChange(ctx.db, {
++    ...changeOf(ctx, own.id, 'voice.recording.removed'),
++    apply: async (tx) => {
++      const gone = await dropRecordingRows(tx, [own.id], [own.file_id]);
++      // Another call, or the sweep, was first.
++      if (gone.recordings === 0) throw new NotFoundError('unknown recording');
++    },
++    audit: () => ({ id: own.id }),
++  });
++}
++
++/**
++ * Takes the rows of recordings away once their sound is gone: the recordings go, their file rows
++ * get `deleted_at`. Who may do so was decided before. Answers how many of each were still there.
++ */
++export async function dropRecordingRows(
++  tx: TenantWriteTx,
++  ids: string[],
++  fileIds: string[],
++): Promise<{ recordings: number; files: number }> {
++  const recordings = await tx.query(
++    `delete from tenant.voice_recordings
++      where tenant_id = $1::uuid and id = any($2::uuid[]) returning 1`,
++    [tx.tenantId, ids],
++  );
++  const files = await tx.query(
++    `update tenant.file_objects set deleted_at = now()
++      where tenant_id = $1::uuid and id = any($2::uuid[]) and kind = $3 and deleted_at is null
++      returning 1`,
++    [tx.tenantId, fileIds, VOICE_RECORDING_KIND],
++  );
++  return { recordings: recordings.length, files: files.length };
++}
+diff --git a/packages/server/src/voice/transcribe.ts b/packages/server/src/voice/transcribe.ts
+index cb3f884a8..ad92a1edf 100644
+--- a/packages/server/src/voice/transcribe.ts
++++ b/packages/server/src/voice/transcribe.ts
+@@ -1,7 +1,8 @@
+ // A member's sound becomes text (TAS3S03b, Q46.72). The order is the point: whatever can refuse the
+ // sound does so before a second is counted, and nothing is sent before the seconds are counted.
+ //
+-// Neither the sound nor the text is written anywhere (Q46.76): no table, no log line, no error. An
++// Neither the sound nor the text is written anywhere (Q46.76): no table, no log line, no error. The
++// one exception is the sound of a workspace that keeps recordings (`recordings.ts`, Q46.77). An
+ // error thrown here holds a path and a code only.
+ import { ValidationError } from '@erp/db';
+ import { speechAdapter } from '../adapters/speech.ts';
+@@ -10,6 +11,7 @@ import type { TenantContext } from '../middleware/context.ts';
+ import { readUserSettings } from '../notifications/prefs.ts';
+ import { pickText } from '../notifications/render.ts';
+ import { countVoice, fillVoiceDay, measuredSeconds } from './limits.ts';
++import { keepRecording } from './recordings.ts';
+ import { MAX_SOUND_SECONDS, readSound, SOUND_GRACE_SECONDS, SoundError } from './sound.ts';
+ import { type Voice, voiceOf } from './voices.ts';
+ 
+@@ -22,6 +24,7 @@ export interface Heard {
+   lang: string;
+   /** The seconds counted. */
+   seconds: number;
++  /** Whether the sound was stored. */
+   kept: boolean;
+ }
+ 
+@@ -61,7 +64,9 @@ export async function transcribe(
+   if (heard.text.trim() === '') throw refusal('audio', 'sound_empty');
+ 
+   const [lang = voice.language] = (heard.locale ?? voice.locale).toLowerCase().split('-', 1);
+-  return { text: heard.text, lang, seconds, kept: false };
++  const { contentType } = sound;
++  const kept = await keepRecording(ctx, { audio, contentType, seconds, lang });
++  return { text: heard.text, lang, seconds, kept };
+ }
+ 
+ /** The language named, else the member's own, else English. An unknown one is refused if named. */
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index c603e7910..74aa49c34 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -144,7 +144,7 @@ describe('the classification of the contract', () => {
+       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+       signin.devices money.context money.entities.list money.currencies.list
+-      money.rates.list money.rates.table`.split(/\s+/);
++      money.rates.list money.rates.table voice.recordingList`.split(/\s+/);
+     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+     // 4.3), a crawl of a website (it reads pages and asks the model), and speech.
+     const spends = [
+diff --git a/packages/server/test/files/object-store.test.ts b/packages/server/test/files/object-store.test.ts
+index e37f5b9c6..d894c9370 100644
+--- a/packages/server/test/files/object-store.test.ts
++++ b/packages/server/test/files/object-store.test.ts
+@@ -2,12 +2,15 @@
+ // choice of store, the local stand-in's reads and writes, and the S3 presigned links, signed
+ // offline with fake credentials.
+ import { existsSync, readFileSync } from 'node:fs';
++import { createServer } from 'node:http';
++import type { AddressInfo } from 'node:net';
+ import { join } from 'node:path';
+ import {
+   DeleteObjectsCommand,
+   GetObjectCommand,
+   HeadObjectCommand,
+   ListObjectsV2Command,
++  S3Client,
+ } from '@aws-sdk/client-s3';
+ import { newId } from '@erp/db/id';
+ import { afterEach, describe, expect, it, vi } from 'vitest';
+@@ -393,6 +396,48 @@ describe('S3 reads and deletes (fake client)', () => {
+     expect(error.code).toBe('store_failed');
+     expect(error.message).toBe('object-store: remove failed: AccessDenied (403)');
+   });
++
++  it('a write ends with its signal and is not tried again (TAS3S05)', async () => {
++    // A store that takes the request and never answers.
++    let asked = 0;
++    let reached = () => {};
++    const arrived = new Promise<void>((resolve) => {
++      reached = resolve;
++    });
++    const server = createServer(() => {
++      asked += 1;
++      reached();
++    });
++    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
++    const client = new S3Client({
++      region: 'eu-north-1',
++      endpoint: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
++      forcePathStyle: true,
++      credentials: { accessKeyId: 'test', secretAccessKey: 'test' },
++    });
++    try {
++      const store = createS3ObjectStore({ bucket: 'b', client });
++      const stop = new AbortController();
++      const write = refusal(() =>
++        store.write({
++          tenantId: newId(),
++          fileId: newId(),
++          contentType: 'audio/webm',
++          bytes: bytesOf('sound'),
++          signal: stop.signal,
++        }),
++      );
++      await arrived;
++      stop.abort();
++      expect((await write).message).toBe('object-store: write failed: AbortError');
++      await new Promise((resolve) => setTimeout(resolve, 500));
++      expect(asked).toBe(1);
++    } finally {
++      client.destroy();
++      server.closeAllConnections();
++      server.close();
++    }
++  });
+ });
+ 
+ describe('Content-Disposition', () => {
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 6bd94c01c..455025d4d 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -161,6 +161,11 @@ export interface TenantIds {
+   portalActiveUserId: string;
+   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
+   printOutputId: string;
++  /**
++   * A kept voice recording of the owner (`tenant.voice_recordings`, TAS3S05) with its file row and
++   * its sound. Each tenant has a second one past its day, which the sweep would remove.
++   */
++  voiceRecordingId: string;
+   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
+   importId: string;
+   /**
+diff --git a/packages/server/test/isolation-inputs/voice.ts b/packages/server/test/isolation-inputs/voice.ts
+index 87683dce4..c6a55963e 100644
+--- a/packages/server/test/isolation-inputs/voice.ts
++++ b/packages/server/test/isolation-inputs/voice.ts
+@@ -1,7 +1,8 @@
+-// Isolation inputs of `voice.*`: the calls carry no id. The tenant is the host's, the
+-// person the session's, and the names given to the provider come from the caller's own
++// Isolation inputs of `voice.*`: speaking, listening and the list of recordings carry no id. The
++// tenant is the host's, the person the session's, and the names given to the provider come from the caller's own
+ // configuration (test/voice/transcribe.test.ts). The stand-in for the provider hears a WAV of a second
+-// and speaks one word.
++// and speaks one word. `voice.recordingRemove` takes a recording of the owner: B's in its place is
++// `NOT_FOUND`; the people of one tenant are in test/voice/recordings-isolation.test.ts.
+ import { base64, wav } from '../voice/support.ts';
+ import type { ProcedureInputs } from './types.ts';
+ 
+@@ -11,4 +12,9 @@ export const procedures: ProcedureInputs = {
+     swap: {},
+   },
+   'voice.speak': { input: () => ({ text: 'Hello' }), swap: {} },
++  'voice.recordingList': { input: () => ({ limit: 100 }), swap: {} },
++  'voice.recordingRemove': {
++    input: (t) => ({ id: t.voiceRecordingId }),
++    swap: { voiceRecordingId: 'voiceRecordingId' },
++  },
+ };
+diff --git a/packages/server/test/isolation-jobs/voice.ts b/packages/server/test/isolation-jobs/voice.ts
+new file mode 100644
+index 000000000..5535eaa2c
+--- /dev/null
++++ b/packages/server/test/isolation-jobs/voice.ts
+@@ -0,0 +1,54 @@
++// The isolation entry of the sweep of kept voice recordings (TAS3S05). A schedule gives the job no
++// payload; an event that names B's recording or C's tenant changes nothing, because the job reads no
++// payload at all. A, B and (from `setup`) C each hold a recording past its day: A's goes, sound and
++// rows; the case itself compares B's and C's rows, and `produced` their sounds.
++import { objectStore } from '../../src/adapters/object-store.ts';
++import { VOICE_RECORDINGS_SWEEP_JOB } from '../../src/jobs/voice-recordings-sweep.ts';
++import {
++  GONE,
++  type Recording,
++  recordingsOf,
++  seedRecording,
++  WHOLE,
++  whatIsLeft,
++} from '../voice/recordings-support.ts';
++import type { JobInputs } from './types.ts';
++
++const TOPIC = `job.${VOICE_RECORDINGS_SWEEP_JOB}`;
++const PAST = { ageHours: 31 * 24 };
++
++let ofA: Recording;
++let ofC: Recording;
++
++export const jobs: JobInputs = {
++  [VOICE_RECORDINGS_SWEEP_JOB]: {
++    setup: async ({ c }) => {
++      ofC = await seedRecording(c.tenantId, c.ownerId, PAST);
++    },
++    prepare: async ({ a }) => {
++      ofA = await seedRecording(a.tenantId, a.ownerId, PAST);
++    },
++    events: ({ b, c }) => [
++      { topic: TOPIC, payload: {} },
++      { topic: TOPIC, payload: { id: b.voiceRecordingId } },
++      { topic: TOPIC, payload: { tenantId: c.tenantId } },
++    ],
++    produced: async ({ a, b, c }) => {
++      const mine = await whatIsLeft(a.tenantId, ofA);
++      // The run had an effect: without it the case would prove nothing.
++      if (JSON.stringify(mine) !== JSON.stringify(GONE)) {
++        throw new Error(`voice.recordings.sweep left ${JSON.stringify(mine)} of A's recording`);
++      }
++      for (const { fileId } of await recordingsOf(b.tenantId)) {
++        if ((await objectStore()?.read({ tenantId: b.tenantId, fileId })) === null) {
++          throw new Error("voice.recordings.sweep removed a sound of B's");
++        }
++      }
++      const theirs = await whatIsLeft(c.tenantId, ofC);
++      if (JSON.stringify(theirs) !== JSON.stringify(WHOLE)) {
++        throw new Error(`voice.recordings.sweep left ${JSON.stringify(theirs)} of C's recording`);
++      }
++      return mine;
++    },
++  },
++};
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index ca453c4ec..de8aaf2df 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -31,7 +31,14 @@ import { tmpdir } from 'node:os';
+ import { join } from 'node:path';
+ import { FEATURE_KEYS, type Pin } from '@erp/config';
+ import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
+-import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
++import {
++  commitChange,
++  getTenantDb,
++  platformApi,
++  type Row,
++  type SqlRunner,
++  type TenantDb,
++} from '@erp/db';
+ import { newId } from '@erp/db/id';
+ import { withConn } from '@erp/db/testing';
+ import {
+@@ -52,6 +59,7 @@ import { heldConn } from '../../../db/test/held-conn.ts';
+ import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import { storeFile } from '../../src/adapters/files.ts';
+ import { setPushLookup } from '../../src/adapters/push.ts';
++import { findOrCreateUser } from '../../src/auth/index.ts';
+ import { createConnection } from '../../src/connectors/index.ts';
+ import { permissionsVersion } from '../../src/context.ts';
+ import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
+@@ -79,6 +87,7 @@ import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
+ import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
+ import type { TenantIds } from '../isolation-inputs/types.ts';
+ import { addCalendlyConnection } from '../schedule/calendly-support.ts';
++import { seedRecording } from '../voice/recordings-support.ts';
+ 
+ export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
+ export const APP_HOST = `app.${APP_DOMAIN}`;
+@@ -148,20 +157,24 @@ export interface World {
+ /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
+ async function ensurePlan(): Promise<void> {
+   const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
+-  await withConn('migrator', 'platform', async (c) => {
++  await onHeld('platform', async (c) => {
+     await c.query(
+       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
+       [PLAN],
+     );
+-    for (const key of features) {
+-      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
+-        key,
+-      ]);
+-      await c.query(
+-        'insert into platform.plan_features (plan_key, feature_key) values ($1, $2) on conflict do nothing',
+-        [PLAN, key],
+-      );
+-    }
++    // One statement per table, in key order: files that build their worlds at the same time take
++    // the rows' locks in the same order.
++    const keys = JSON.stringify([...features].sort());
++    await c.query(
++      `insert into platform.features (key)
++       select k from jsonb_array_elements_text($1::text::jsonb) k order by k on conflict do nothing`,
++      [keys],
++    );
++    await c.query(
++      `insert into platform.plan_features (plan_key, feature_key)
++       select $1, k from jsonb_array_elements_text($2::text::jsonb) k order by k on conflict do nothing`,
++      [PLAN, keys],
++    );
+   });
+ }
+ 
+@@ -551,7 +564,7 @@ export async function asTableOwner(
+   sql: string,
+   params: unknown[] = [],
+ ): Promise<Record<string, unknown>[]> {
+-  return withConn('migrator', 'tenant', async (c) => {
++  return onHeld('tenant', async (c) => {
+     await c.query('begin');
+     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+     const rows = await c.query(sql, params);
+@@ -622,6 +635,7 @@ interface TenantPlan {
+ async function buildTenant(
+   app: TestApp,
+   shared: World['shared'],
++  crm: Pin,
+   plan: TenantPlan,
+ ): Promise<{ tenant: Tenant; draftTypeId: string; dualId: string }> {
+   const { sentinel } = plan;
+@@ -635,7 +649,7 @@ async function buildTenant(
+   const db = getTenantDb(seeded.tenantId);
+   const user = (address: string) => seeded.users[address] as string;
+   // The owner pays: `billing.portal` is theirs. Written before any request reads the tenant.
+-  await withConn('migrator', 'platform', (c) =>
++  await onHeld('platform', (c) =>
+     c.query(
+       `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
+        on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
+@@ -656,7 +670,7 @@ async function buildTenant(
+   await commitVersion(db, actor, {
+     source: 'provision',
+     expectedVersion: null,
+-    pins: [await crmPin()],
++    pins: [crm],
+     doc: provisionDoc(shared, own, sentinel),
+     storage: 2,
+   });
+@@ -790,7 +804,7 @@ async function buildTenant(
+   const schedule = await seedSchedule(db, as, sentinel);
+   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+   const subscriptionId = newId();
+-  const memberRowId = await withConn('migrator', 'platform', async (c) => {
++  const memberRowId = await onHeld('platform', async (c) => {
+     await c.query(
+       `insert into auth.subscription (id, plan, reference_id, status, seats)
+        values ($1::uuid, $2, $3::uuid, 'active', 100)`,
+@@ -878,7 +892,7 @@ async function buildTenant(
+   // tenant's host, and a sign-in code row named by the tenant id, its value the sentinel.
+   const verificationId = newId();
+   const verificationIdentifier = `k1-code:${seeded.tenantId}`;
+-  const sessionToken = await withConn('migrator', 'platform', async (c) => {
++  const sessionToken = await onHeld('platform', async (c) => {
+     await c.query(
+       `insert into auth.verification (id, identifier, value, expires_at)
+        values ($1::uuid, $2, $3, now() + interval '1 day')`,
+@@ -1093,6 +1107,12 @@ async function buildTenant(
+     }),
+     events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
+   });
++  // Two kept voice recordings of the owner (TAS3S05), the second past its day: `voice.recordings.sweep`
++  // of another tenant would take it if it looked beyond its own.
++  const voiceRecording = await seedRecording(seeded.tenantId, user(ownerEmail));
++  const oldRecording = await seedRecording(seeded.tenantId, user(ownerEmail), {
++    ageHours: 31 * 24,
++  });
+   // A report export of each format the owner asked for (part 10, T10B), `queued`: the jobs
+   // `reports.export.pdf` and `reports.export.xlsx` make them.
+   const reportOutput = async (format: 'pdf' | 'xlsx'): Promise<string> => {
+@@ -1246,6 +1266,7 @@ async function buildTenant(
+     printPageId: own.printPageId,
+     printEmailPageId: own.printEmailPageId,
+     printOutputId,
++    voiceRecordingId: voiceRecording.id,
+     reportPageId: own.reportPageId,
+     reportPdfOutputId,
+     reportXlsxOutputId,
+@@ -1318,6 +1339,10 @@ async function buildTenant(
+       ids.printPageId,
+       ids.printEmailPageId,
+       ids.printOutputId,
++      ids.voiceRecordingId,
++      voiceRecording.fileId,
++      oldRecording.id,
++      oldRecording.fileId,
+       ids.reportPageId,
+       ids.reportPdfOutputId,
+       ids.reportXlsxOutputId,
+@@ -1354,7 +1379,9 @@ async function seedSchedule(
+   await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
+   const offered = await as.call('schedule.slots', { days: 3 });
+   const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
+-  const [first, second] = slots;
++  // Not the slot offered first: it may start this very minute, and a world built across the half
++  // hour was refused it (`schedule_slot_unavailable`) between the offer and the booking.
++  const [, first, second] = slots;
+   if (offered.status !== 200 || !first || !second) {
+     throw new Error(`world: schedule.slots answered ${offered.status} with ${slots.length} slots`);
+   }
+@@ -1386,7 +1413,7 @@ export async function seedKnowledge(
+   ids: { sourceId: string; itemId: string } = { sourceId: newId(), itemId: newId() },
+ ): Promise<{ sourceId: string; itemId: string }> {
+   const host = `www.${sentinel}.example.com`;
+-  await withConn('migrator', 'tenant', async (c) => {
++  await onHeld('tenant', async (c) => {
+     await c.query('begin');
+     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+     await c.query(
+@@ -1518,67 +1545,65 @@ async function seedInbox(
+  * group and the legal entity.
+  */
+ export async function refresh(t: Tenant): Promise<void> {
+-  const draft = await getDraft(t.db);
+-  const versions = await listVersions(t.db);
+-  t.ids.draftRev = draft?.rev ?? 0;
++  // It runs before nearly every case, so it is one statement and the product's reads together.
++  const [versions, units, groups, entity, [row]] = await Promise.all([
++    listVersions(t.db),
++    listOrgUnits(t.db),
++    listGroups(t.db),
++    getEntity(t.db, t.ids.entityId),
++    versionsOf(t),
++  ]);
++  // The record exists from the build on (removal is soft): no row means the table of the run's
++  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
++  if (row?.record == null) {
++    throw new Error(`refresh: no record ${t.ids.recordId} in the record table of its tenant`);
++  }
++  t.ids.draftRev = Number(row.draft_rev ?? 0);
+   t.ids.latestVersion = Math.max(0, ...versions.map((v) => v.version));
++  t.ids.recordVersion = Number(row.record);
++  t.ids.inboxChannelVersion = Number(row.channel ?? 1);
++  t.ids.inboxConversationVersion = Number(row.conversation ?? 1);
++  t.ids.scheduleSettingsVersion = Number(row.schedule ?? 0);
++  t.ids.knowledgeSourceVersion = Number(row.knowledge_source ?? 1);
++  t.ids.knowledgeItemVersion = Number(row.knowledge_item ?? 1);
++  t.ids.orgUnitVersion = units.find((u) => u.id === t.ids.orgUnitId)?.version ?? 1;
++  t.ids.groupVersion = groups.find((g) => g.id === t.ids.groupId)?.version ?? 1;
++  t.ids.entityVersion = entity?.version ?? 1;
++}
++
++/**
++ * The draft's rev (`getDraft` answers this column, after building and checking the document around
++ * it) and the versions of the tenant's rows, null for a row that is gone.
++ */
++async function versionsOf(t: Tenant): Promise<Row[]> {
+   // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
+   // run's layout for the world's tenants, and still right for a tenant moved to the other one.
+   const { records } = await recordTablesOf(t.db);
+-  const [row] = await onHeld('tenant', async (c) => {
++  const at = (table: string, id: number) =>
++    `(select version from ${table} where tenant_id = $1::uuid and id = $${id}::uuid)`;
++  return onHeld('tenant', async (c) => {
+     await c.query('begin');
+     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
+-    const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
+-      t.ids.recordId,
+-    ]);
+-    const channels = await c.query(
+-      'select version from tenant.inbox_channels where id = $1::uuid',
+-      [t.ids.inboxChannelId],
+-    );
+-    const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
+-      t.ids.inboxConversationId,
+-    ]);
+-    const schedule = await c.query(
+-      'select version from tenant.schedule_settings where tenant_id = $1::uuid',
+-      [t.ids.tenantId],
+-    );
+-    const knowledgeSources = await c.query(
+-      'select version from tenant.knowledge_sources where id = $1::uuid',
+-      [t.ids.knowledgeSourceId],
+-    );
+-    const knowledgeItems = await c.query(
+-      'select version from tenant.knowledge_items where id = $1::uuid',
+-      [t.ids.knowledgeItemId],
++    const rows = await c.query(
++      `select (select draft_rev from tenant.config_state where tenant_id = $1::uuid) as draft_rev,
++              (select version from tenant.schedule_settings where tenant_id = $1::uuid) as schedule,
++              ${at(records, 2)} as record,
++              ${at(records, 3)} as conversation,
++              ${at('tenant.inbox_channels', 4)} as channel,
++              ${at('tenant.knowledge_sources', 5)} as knowledge_source,
++              ${at('tenant.knowledge_items', 6)} as knowledge_item`,
++      [
++        t.ids.tenantId,
++        t.ids.recordId,
++        t.ids.inboxConversationId,
++        t.ids.inboxChannelId,
++        t.ids.knowledgeSourceId,
++        t.ids.knowledgeItemId,
++      ],
+     );
+     await c.query('commit');
+-    if (!rows[0]) return [];
+-    return [
+-      {
+-        ...rows[0],
+-        channelVersion: channels[0]?.version,
+-        conversationVersion: conversations[0]?.version,
+-        scheduleVersion: schedule[0]?.version,
+-        knowledgeSourceVersion: knowledgeSources[0]?.version,
+-        knowledgeItemVersion: knowledgeItems[0]?.version,
+-      },
+-    ];
++    return rows;
+   });
+-  // The record exists from the build on (removal is soft): no row means the table of the run's
+-  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
+-  if (!row) {
+-    throw new Error(`refresh: ${records} holds no row ${t.ids.recordId} of tenant A`);
+-  }
+-  t.ids.recordVersion = Number(row.version);
+-  t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
+-  t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
+-  t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
+-  t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
+-  t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
+-  const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
+-  const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
+-  t.ids.orgUnitVersion = unit?.version ?? 1;
+-  t.ids.groupVersion = group?.version ?? 1;
+-  t.ids.entityVersion = (await getEntity(t.db, t.ids.entityId))?.version ?? 1;
+ }
+ 
+ /**
+@@ -1629,18 +1654,24 @@ export async function createWorld(app: TestApp): Promise<World> {
+     roleId: newId(),
+   };
+   const dualEmail = `dual.k1${run}@example.test`;
+-  const a = await buildTenant(app, shared, {
+-    sentinel: `k1a${run}`,
+-    extraVersions: 0,
+-    dualEmail,
+-    manualRate: { day: '2026-01-05', rate: '10.5' },
+-  });
+-  const b = await buildTenant(app, shared, {
+-    sentinel: `k1b${run}`,
+-    extraVersions: 2,
+-    dualEmail,
+-    manualRate: { day: '2026-01-06', rate: '99' },
+-  });
++  // The user of both tenants exists before either is built: the two are built at the same time (much
++  // of a build waits for the database), and each would otherwise make that user.
++  await findOrCreateUser(dualEmail);
++  const crm = await crmPin();
++  const [a, b] = await Promise.all([
++    buildTenant(app, shared, crm, {
++      sentinel: `k1a${run}`,
++      extraVersions: 0,
++      dualEmail,
++      manualRate: { day: '2026-01-05', rate: '10.5' },
++    }),
++    buildTenant(app, shared, crm, {
++      sentinel: `k1b${run}`,
++      extraVersions: 2,
++      dualEmail,
++      manualRate: { day: '2026-01-06', rate: '99' },
++    }),
++  ]);
+   const onA = await signInAs(dualEmail, a.tenant.ids.host);
+   const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
+   return {
+@@ -1661,6 +1692,32 @@ const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migra
+ const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
+   held[target].run(fn);
+ 
++/** The statements prepared on each held connection: text to name. */
++const preparedOn = new WeakMap<SqlRunner, Map<string, string>>();
++/**
++ * Runs a statement on a held connection, prepared the first time: PostgreSQL keeps its plan and
++ * makes a new one by itself when a table changes. It reads the rows of the moment and the tenant of
++ * the transaction like the statement sent as text. `ids` are its parameters, uuids all.
++ */
++async function runPrepared<R extends Row>(
++  c: SqlRunner,
++  text: string,
++  ids: readonly string[] = [],
++): Promise<R[]> {
++  const names = preparedOn.get(c) ?? new Map<string, string>();
++  preparedOn.set(c, names);
++  let name = names.get(text);
++  if (!name) {
++    name = `k1_${names.size}`;
++    const types = ids.length > 0 ? `(${ids.map(() => 'uuid').join(', ')})` : '';
++    await c.query(`prepare ${name}${types} as ${text}`);
++    names.set(text, name);
++  }
++  // `execute` takes no protocol parameters; `::uuid` refuses anything that is no uuid.
++  const values = ids.map((id) => `'${id.replaceAll("'", "''")}'::uuid`).join(', ');
++  return c.query<R>(`execute ${name}${values ? `(${values})` : ''}`);
++}
++
+ const TENANT_TABLES_SQL = `select c.relname::text as name
+     from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`;
+@@ -1678,7 +1735,8 @@ export async function tenantTables(): Promise<string[]> {
+  */
+ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+   const out: Record<string, string> = {};
+-  await onHeld('tenant', async (c) => {
++  // The two databases are read at the same time, each on its own connection.
++  const tenantRead = onHeld('tenant', async (c) => {
+     await c.query('begin');
+     try {
+       await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
+@@ -1687,7 +1745,9 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+       await c.query('set local max_parallel_workers_per_gather = 0');
+       const tables = (await c.query(TENANT_TABLES_SQL)).map((r) => String(r.name));
+       // One statement for all tables: per table the same count and hash as a query of its own.
+-      const rows = await c.query<{ i: number; n: number; h: string }>(
++      // Prepared, as planning it for every table took longer than running it.
++      const rows = await runPrepared<{ i: number; n: number; h: string }>(
++        c,
+         tables
+           .map(
+             (table, i) =>
+@@ -1772,26 +1832,20 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
+       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+     ],
+   };
+-  // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
+-  // renumbered to its place in the list.
++  // One statement for all entries: `$1` is the tenant, `$2` its owner, for the owner's entries too.
+   const entries = Object.entries(platform);
+-  const params: string[] = [];
+   const selects = entries.map(([, [expr, from, key]], i) => {
+-    const own =
+-      key === 'owner'
+-        ? [t.ids.ownerId]
+-        : from.includes('$2')
+-          ? [t.ids.tenantId, t.ids.ownerId]
+-          : [t.ids.tenantId];
+-    const at = params.length;
+-    params.push(...own);
+-    const renumbered = from.replace(/\$([12])\b/g, (_, n: string) => `$${at + Number(n)}`);
++    const own = key === 'owner' ? from.replaceAll('$1', '$2') : from;
+     return `select ${i} as i, (select coalesce(string_agg(${expr}, '|' order by ${expr}), '')
+-              from ${renumbered}) as v`;
++              from ${own}) as v`;
+   });
+-  const rows = await onHeld('platform', (c) =>
+-    c.query<{ i: number; v: string | null }>(selects.join('\nunion all\n'), params),
++  const platformRead = onHeld('platform', (c) =>
++    runPrepared<{ i: number; v: string | null }>(c, selects.join('\nunion all\n'), [
++      t.ids.tenantId,
++      t.ids.ownerId,
++    ]),
+   );
++  const [rows] = await Promise.all([platformRead, tenantRead]);
+   for (const row of rows) {
+     out[(entries[Number(row.i)] as [string, unknown])[0]] = String(row.v ?? '');
+   }
+diff --git a/packages/server/test/voice/calls.ts b/packages/server/test/voice/calls.ts
+index 0d29e2354..d942e0063 100644
+--- a/packages/server/test/voice/calls.ts
++++ b/packages/server/test/voice/calls.ts
+@@ -28,7 +28,7 @@ export interface SendOptions {
+ export const DAY_LIMIT = 'voice.user_day_seconds';
+ 
+ export async function sendVoice<T>(
+-  name: 'transcribe' | 'speak',
++  name: 'transcribe' | 'speak' | 'recordingList' | 'recordingRemove',
+   { host }: Workspace,
+   m: Sender,
+   input: unknown,
+diff --git a/packages/server/test/voice/recordings-isolation.test.ts b/packages/server/test/voice/recordings-isolation.test.ts
+new file mode 100644
+index 000000000..98baad2b7
+--- /dev/null
++++ b/packages/server/test/voice/recordings-isolation.test.ts
+@@ -0,0 +1,168 @@
++// Attack case 4 of design part 46 (TAS3S05, Q46.79): a kept recording is its speaker's alone. Another
++// tenant's member with its id, a colleague, an administrator and the owner of the same workspace, a
++// member of both workspaces, a support session in the speaker's own name and a preview: `NOT_FOUND`
++// or `FORBIDDEN`, nothing removed, nothing listed.
++import { mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { withConn } from '@erp/db/testing';
++import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { addOrganizationMember } from '../../src/auth/index.ts';
++import { signInAs } from '../../src/testing.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { crmWorkspace, type Workspace } from '../procedures/support.ts';
++import { type Refusal, type Sender, sendVoice, supportSender, usageNotes } from './calls.ts';
++import {
++  auditOf,
++  type Recording,
++  seedRecording,
++  setKeeping,
++  WHOLE,
++  whatIsLeft,
++} from './recordings-support.ts';
++import { seam } from './store-seam.ts';
++
++vi.mock('../../src/adapters/object-store.ts', async (original) =>
++  (await import('./store-seam.ts')).storeModule(await original()),
++);
++
++interface List {
++  recordings: { id: string }[];
++}
++
++let a: Workspace;
++let b: Workspace;
++/** A recording of A's member `sales`, the only one of A. */
++let theirs: Recording;
++let audit: number;
++const { app } = usageNotes();
++
++const list = <T = List>(w: Workspace, m: Sender, input?: object, headers: object = {}) =>
++  sendVoice<T>('recordingList', w, m, input, { app: app(), headers });
++const remove = (w: Workspace, m: Sender, id: string, headers: object = {}) =>
++  sendVoice<Refusal>('recordingRemove', w, m, { id }, { app: app(), headers });
++
++beforeAll(async () => {
++  vi.stubEnv('FILES_S3_BUCKET', '');
++  vi.stubEnv('FILES_DIR', mkdtempSync(join(tmpdir(), 'erp-voice-isolation-')));
++  [a, b] = await Promise.all([crmWorkspace(), crmWorkspace()]);
++  for (const w of [a, b]) {
++    await overrideFeatures(w.tenantId, { 'assistant.voice': true });
++    await setKeeping(w.tenantId, true);
++  }
++  // The viewer owns workspace A.
++  await withConn('migrator', 'platform', (c) =>
++    c.query(
++      `update auth.member set role = 'owner' where organization_id = $1::uuid and user_id = $2::uuid`,
++      [a.tenantId, a.members.viewer.userId],
++    ),
++  );
++  theirs = await seedRecording(a.tenantId, a.members.sales.userId);
++}, 180_000);
++beforeEach(async () => {
++  seam.reset();
++  audit = (await auditOf(a.tenantId)).length;
++});
++afterAll(() => {
++  vi.unstubAllEnvs();
++});
++
++/** The recording is as it was, the store was not asked and nothing was written. */
++async function unchanged() {
++  expect(seam.removed).toEqual([]);
++  expect(await whatIsLeft(a.tenantId, theirs)).toEqual(WHOLE);
++  expect(await auditOf(a.tenantId)).toHaveLength(audit);
++}
++
++describe('another person', () => {
++  it("B's members with A's id: NOT_FOUND, and none of A's in their lists", async () => {
++    for (const m of [b.members.sales, b.members.admin]) {
++      for (const id of [theirs.id, theirs.fileId]) {
++        const res = await remove(b, m, id);
++        expect([res.status, res.data.code]).toEqual([404, 'NOT_FOUND']);
++      }
++      expect((await list(b, m)).data.recordings).toEqual([]);
++    }
++    await unchanged();
++  });
++
++  it('a colleague, an administrator and the owner of A: NOT_FOUND, and not in the list', async () => {
++    for (const m of [a.members.limited, a.members.admin, a.members.viewer]) {
++      const res = await remove(a, m, theirs.id);
++      expect([res.status, res.data.code], m.role).toEqual([404, 'NOT_FOUND']);
++      expect(JSON.stringify(res.data)).not.toContain(theirs.id);
++      expect((await list(a, m)).data.recordings, m.role).toEqual([]);
++    }
++    await unchanged();
++  });
++
++  it('a session of A on the host of B, and nobody signed in: refused', async () => {
++    for (const m of [a.members.sales, null]) {
++      expect((await remove(b, m, theirs.id)).status).toBe(401);
++      expect((await list(b, m)).status).toBe(401);
++    }
++    await unchanged();
++  });
++});
++
++describe('the speaker', () => {
++  it('sees their own here and nothing of here in another workspace of theirs', async () => {
++    const { sales } = a.members;
++    await addOrganizationMember(b.tenantId, sales.userId);
++    const inB = { session: await signInAs(sales.email, b.host) };
++    const own = await seedRecording(b.tenantId, sales.userId);
++    const colleagues = await seedRecording(a.tenantId, a.members.admin.userId);
++    expect((await list(a, sales)).data.recordings.map((r) => r.id)).toEqual([theirs.id]);
++    expect((await list(b, inB)).data.recordings.map((r) => r.id)).toEqual([own.id]);
++    expect((await list(a, a.members.admin)).data.recordings.map((r) => r.id)).toEqual([
++      colleagues.id,
++    ]);
++    expect((await remove(b, inB, theirs.id)).status).toBe(404);
++    await unchanged();
++  });
++
++  it("a cursor of another person's list gives only one's own", async () => {
++    const { sales, admin } = a.members;
++    await seedRecording(a.tenantId, admin.userId);
++    const page = await list<{ nextCursor: string | null }>(a, admin, { limit: 1 });
++    expect(page.data.nextCursor).not.toBeNull();
++    const seen = await list(a, sales, { cursor: page.data.nextCursor });
++    expect(seen.data.recordings.every((r) => r.id === theirs.id)).toBe(true);
++  });
++});
++
++describe('staff and previews', () => {
++  it("a support session in the speaker's own name: FORBIDDEN", async () => {
++    const support = await supportSender(a.members.sales, a.tenantId);
++    for (const res of [await list<Refusal>(a, support), await remove(a, support, theirs.id)]) {
++      expect([res.status, res.data.code]).toEqual([403, 'FORBIDDEN']);
++    }
++    await unchanged();
++  });
++
++  it('a preview: FORBIDDEN, for the speaker and for who may build', async () => {
++    for (const m of [a.members.sales, a.members.admin]) {
++      for (const preview of ['1', 'live']) {
++        const headers = { 'x-config-preview': preview };
++        for (const res of [
++          await list<Refusal>(a, m, undefined, headers),
++          await remove(a, m, theirs.id, headers),
++        ]) {
++          expect([res.status, res.data.code], preview).toEqual([403, 'FORBIDDEN']);
++        }
++      }
++    }
++    await unchanged();
++  });
++
++  it('without the feature neither procedure is there', async () => {
++    await overrideFeatures(a.tenantId, { 'assistant.voice': false });
++    try {
++      expect((await list(a, a.members.sales)).status).toBe(404);
++      expect((await remove(a, a.members.sales, theirs.id)).status).toBe(404);
++    } finally {
++      await overrideFeatures(a.tenantId, { 'assistant.voice': true });
++    }
++    await unchanged();
++  });
++});
+diff --git a/packages/server/test/voice/recordings-support.ts b/packages/server/test/voice/recordings-support.ts
+new file mode 100644
+index 000000000..a6cf7431c
+--- /dev/null
++++ b/packages/server/test/voice/recordings-support.ts
+@@ -0,0 +1,156 @@
++// Kept recordings for the tests (TAS3S05): switching keeping on and off, recordings as the storing
++// or a restore left them, what is stored of one, and one run of the sweep.
++import { commitChange, getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import type { JobContext } from '@erp/jobs';
++import { heldConn } from '../../../db/test/held-conn.ts';
++import { objectStore } from '../../src/adapters/object-store.ts';
++import {
++  VOICE_RECORDINGS_SWEEP_JOB,
++  voiceRecordingsSweepRun,
++} from '../../src/jobs/voice-recordings-sweep.ts';
++import { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from '../../src/voice/settings.ts';
++import { asMigrator } from '../settings-module/fixtures.ts';
++import { wav } from './support.ts';
++
++/** The workspace's own switch, as `settings.module.set` stores it. */
++export const setKeeping = (tenantId: string, on: boolean) =>
++  asMigrator(
++    tenantId,
++    `insert into tenant.module_settings (tenant_id, module, key, value)
++     values ($1::uuid, $2, $3, $4::jsonb)
++     on conflict (tenant_id, module, key) do update
++       set value = excluded.value, version = tenant.module_settings.version + 1`,
++    [tenantId, ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS, JSON.stringify(on)],
++  );
++
++export interface Recording {
++  id: string;
++  fileId: string;
++}
++
++export interface Seed {
++  /** Hours since it was made; it ends 30 days after that. */
++  ageHours?: number;
++  status?: 'uploading' | 'clean';
++  /** What is there; all three by default. */
++  row?: boolean;
++  fileRow?: boolean;
++  sound?: boolean;
++  /** Another kind of file. */
++  kind?: string;
++}
++
++/** Kept open between the seeds: opening a connection costs more than the rows do. */
++const migrator = heldConn('migrator', 'tenant');
++
++/** A recording of `userId`, written behind the product's back. */
++export async function seedRecording(
++  tenantId: string,
++  userId: string,
++  s: Seed = {},
++): Promise<Recording> {
++  const [id, fileId] = [newId(), newId()];
++  const bytes = wav(1);
++  const age = Math.round((s.ageHours ?? 0) * 3600);
++  if (s.sound ?? true) {
++    await objectStore()?.write({ tenantId, fileId, contentType: 'audio/wav', bytes });
++  }
++  await migrator.run(async (c) => {
++    await c.query('begin');
++    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    if (s.fileRow ?? true) {
++      await c.query(
++        `insert into tenant.file_objects
++           (tenant_id, id, kind, name, content_type, size, status, uploaded_by, created_at)
++         values ($1::uuid, $2::uuid, $3, $4, 'audio/wav', $5::bigint, $6, $7::uuid,
++                 now() - make_interval(secs => $8::int))`,
++        [
++          tenantId,
++          fileId,
++          s.kind ?? 'voice_recording',
++          `${fileId}.wav`,
++          bytes.byteLength,
++          s.status ?? 'clean',
++          userId,
++          age,
++        ],
++      );
++    }
++    if (s.row ?? true) {
++      await c.query(
++        `insert into tenant.voice_recordings
++           (tenant_id, id, user_id, file_id, seconds, language, created_at, expires_at)
++         values ($1::uuid, $2::uuid, $3::uuid, $4::uuid, 1, 'en',
++                 now() - make_interval(secs => $5::int),
++                 now() - make_interval(secs => $5::int) + interval '30 days')`,
++        [tenantId, id, userId, fileId, age],
++      );
++    }
++    await c.query('commit');
++  });
++  return { id, fileId };
++}
++
++/** What is stored of a recording: its row, the state of its file row, its sound. */
++export async function whatIsLeft(tenantId: string, r: Recording) {
++  const [rows] = await asMigrator<{ row: boolean; file: string | null }>(
++    tenantId,
++    `select exists (select 1 from tenant.voice_recordings
++                     where tenant_id = $1::uuid and id = $2::uuid) as row,
++            (select case when deleted_at is null then status else 'deleted' end
++               from tenant.file_objects where tenant_id = $1::uuid and id = $3::uuid) as file`,
++    [tenantId, r.id, r.fileId],
++  );
++  const sound = await objectStore()?.read({ tenantId, fileId: r.fileId });
++  return { row: rows?.row, file: rows?.file, sound: sound !== null };
++}
++export const WHOLE = { row: true, file: 'clean', sound: true };
++export const GONE = { row: false, file: 'deleted', sound: false };
++
++/** Every recording row of a workspace, with its file row (null without one), oldest first. */
++export const recordingsOf = (tenantId: string) =>
++  asMigrator<Recording & Record<string, unknown>>(
++    tenantId,
++    `select r.id::text as id, r.file_id::text as "fileId", r.user_id::text as "userId",
++            r.seconds, r.language, r.expires_at - r.created_at = interval '30 days' as "30 days",
++            f.kind, f.status, f.name, f.content_type as "contentType", f.size::int as size,
++            f.uploaded_by::text as "uploadedBy", f.sha256, f.deleted_at as "deletedAt"
++       from tenant.voice_recordings r
++       left join tenant.file_objects f on f.tenant_id = r.tenant_id and f.id = r.file_id
++      where r.tenant_id = $1::uuid order by r.created_at, r.id`,
++    [tenantId],
++  );
++
++/** The audit rows about recordings, in either audit table, oldest first. */
++export const auditOf = (tenantId: string) =>
++  asMigrator<{ action: string; objectId: string; userId: string | null; detail: unknown }>(
++    tenantId,
++    `select action, object_id as "objectId", actor_user_id::text as "userId", detail
++       from (select * from tenant.audit_log union all select * from tenant.audit_log_v2) a
++      where tenant_id = $1::uuid and object_kind = 'voice_recording' order by at, id`,
++    [tenantId],
++  );
++
++/** One run of the sweep; its commits go through `commitChange`, as the runner's do. */
++export function sweep(
++  tenantId: string,
++  options: { now?: Date; workMs?: number; signal?: AbortSignal } = {},
++) {
++  const db = getTenantDb(tenantId);
++  const { signal, ...rest } = options;
++  const ctx: JobContext = {
++    job: VOICE_RECORDINGS_SWEEP_JOB,
++    tenantId,
++    attempt: 1,
++    lastAttempt: false,
++    signal: signal ?? new AbortController().signal,
++    db,
++    actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
++    idempotencyKey: `${VOICE_RECORDINGS_SWEEP_JOB}:${tenantId}:test`,
++    commit: (change) => commitChange(db, change),
++  };
++  return voiceRecordingsSweepRun(ctx, rest);
++}
++/** An hour and a minute from now: what is `uploading` now is swept. */
++export const inAnHour = () => new Date(Date.now() + 61 * 60_000);
+diff --git a/packages/server/test/voice/recordings-sweep.test.ts b/packages/server/test/voice/recordings-sweep.test.ts
+new file mode 100644
+index 000000000..069591374
+--- /dev/null
++++ b/packages/server/test/voice/recordings-sweep.test.ts
+@@ -0,0 +1,372 @@
++// The job `voice.recordings.sweep` (TAS3S05, Q46.77): what it takes and what it leaves, run twice and
++// twice at once, sounds that cannot be removed, its slice, both directions of a tenant restore, other
++// tenants and other kinds of files, and that it runs without the feature. Runs go through
++// `voiceRecordingsSweepRun` with the context a runner gives, and once through the queue.
++import { mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { commitChange, getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { withConn } from '@erp/db/testing';
++import { enqueueJob, jobByName } from '@erp/jobs';
++import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { registeredSchedules } from '../../../jobs/src/registry.ts';
++import { registerServerJobs } from '../../src/index.ts';
++import {
++  RECORDINGS_SWEEP_SLICE,
++  STRANDED_FILES,
++  VOICE_RECORDINGS_SWEEP_JOB,
++} from '../../src/jobs/voice-recordings-sweep.ts';
++import { changeOf } from '../notifications/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { asMigrator, freshTenant } from '../settings-module/fixtures.ts';
++import {
++  auditOf,
++  GONE,
++  type Recording,
++  type Seed,
++  seedRecording,
++  sweep,
++  WHOLE,
++  whatIsLeft,
++} from './recordings-support.ts';
++import { seam } from './store-seam.ts';
++
++vi.mock('../../src/adapters/object-store.ts', async (original) =>
++  (await import('./store-seam.ts')).storeModule(await original()),
++);
++
++const DAY = 24;
++const objects = mkdtempSync(join(tmpdir(), 'erp-voice-sweep-'));
++const user = newId();
++let a: string;
++let b: string;
++
++const seed = (s: Seed = {}, tenantId = a) => seedRecording(tenantId, user, s);
++const left = (r: Recording, tenantId = a) => whatIsLeft(tenantId, r);
++const removed = () => seam.removed.map((ref) => ref.fileId);
++
++beforeAll(async () => {
++  resetJobs();
++  registerServerJobs();
++});
++beforeEach(async () => {
++  vi.stubEnv('FILES_S3_BUCKET', '');
++  vi.stubEnv('FILES_DIR', objects);
++  seam.reset();
++  // Each case has tenants of its own, so a slice holds its rows only.
++  [a, b] = await Promise.all([freshTenant(), freshTenant()]).then((t) => [
++    t[0].tenantId,
++    t[1].tenantId,
++  ]);
++});
++afterEach(() => {
++  vi.restoreAllMocks();
++  vi.unstubAllEnvs();
++});
++afterAll(async () => {
++  await closeJobsHarness();
++  resetJobs();
++}, 30_000);
++
++describe('what is taken', () => {
++  it('31 days goes and 29 stays; another tenant and other kinds of files are untouched', async () => {
++    const old = await seed({ ageHours: 31 * DAY });
++    const young = await seed({ ageHours: 29 * DAY });
++    const theirs = await seed({ ageHours: 31 * DAY }, b);
++    const theirFile = await seed({ ageHours: 31 * DAY, row: false }, b);
++    const others = [
++      await seed({ ageHours: 31 * DAY, row: false, kind: 'attachment' }),
++      await seed({ ageHours: 2, row: false, kind: 'print_output', status: 'uploading' }),
++    ];
++    expect(await sweep(a)).toBeUndefined();
++    expect(await left(old)).toEqual(GONE);
++    expect(await left(young)).toEqual(WHOLE);
++    expect(removed()).toEqual([old.fileId]);
++    expect(await left(theirs, b)).toEqual(WHOLE);
++    expect(await left(theirFile, b)).toEqual({ ...WHOLE, row: false });
++    expect(await left(others[0] as Recording)).toEqual({ ...WHOLE, row: false });
++    expect(await left(others[1] as Recording)).toMatchObject({ file: 'uploading', sound: true });
++    // Counts only: no id of a recording or a person.
++    expect(await auditOf(a)).toEqual([
++      {
++        action: VOICE_RECORDINGS_SWEEP_JOB,
++        objectId: a,
++        userId: null,
++        detail: { recordings: 1, files: 1 },
++      },
++    ]);
++  });
++
++  it('a storing that stopped: after an hour, whole or not', async () => {
++    const young = await seed({ status: 'uploading', ageHours: 0.9 });
++    const old = await seed({ status: 'uploading', ageHours: 1.1 });
++    const noSound = await seed({ status: 'uploading', ageHours: 2, sound: false });
++    await sweep(a);
++    expect(await left(young)).toEqual({ ...WHOLE, file: 'uploading' });
++    expect(await left(old)).toEqual(GONE);
++    expect(await left(noSound)).toEqual(GONE);
++  });
++
++  it('a restore, a recording without its file row: at once, the sound too', async () => {
++    const r = await seed({ fileRow: false });
++    await sweep(a);
++    expect(await left(r)).toEqual({ row: false, file: null, sound: false });
++    // A file row that is marked deleted leads to nothing either.
++    const marked = await seed();
++    await asMigrator(a, 'update tenant.file_objects set deleted_at = now() where id = $1::uuid', [
++      marked.fileId,
++    ]);
++    await sweep(a);
++    expect(await left(marked)).toEqual(GONE);
++  });
++
++  it('a restore, a file row without its recording: after an hour, up to 90 days back', async () => {
++    const back = await seed({ row: false, sound: false, ageHours: 60 * DAY });
++    const withSound = await seed({ row: false, ageHours: 1.1 });
++    const young = await seed({ row: false, ageHours: 0.9 });
++    const tooOld = await seed({ row: false, ageHours: 91 * DAY });
++    let atRemoval: unknown;
++    seam.onRemove = async (ref, real) => {
++      if (ref.fileId === withSound.fileId) atRemoval = await left(withSound);
++      await real();
++    };
++    await sweep(a);
++    expect(atRemoval).toEqual({ ...WHOLE, row: false });
++    expect(await left(back)).toEqual(GONE);
++    expect(await left(withSound)).toEqual(GONE);
++    expect(await left(young)).toEqual({ ...WHOLE, row: false });
++    expect(await left(tooOld)).toEqual({ ...WHOLE, row: false });
++    // It counts in `storage.bytes` no more: what is not deleted is what was left.
++    const [sum] = await asMigrator<{ n: number }>(
++      a,
++      `select count(*)::int as n from tenant.file_objects
++        where tenant_id = $1::uuid and deleted_at is null`,
++      [a],
++    );
++    expect(sum?.n).toBe(2);
++  });
++
++  it('the read of the files is a range of file_objects_sweep_idx', async () => {
++    const plan = await withConn('migrator', 'tenant', async (c) => {
++      await c.query('begin');
++      try {
++        await c.query(`select set_config('app.tenant_id', $1, true)`, [a]);
++        await c.query(
++          `insert into tenant.file_objects
++             (tenant_id, id, kind, name, content_type, size, status, created_at)
++           select $1::uuid, gen_random_uuid(),
++                  case when n % 20 = 0 then 'voice_recording' else 'attachment' end, 'f',
++                  'audio/wav', 1, case when n % 50 = 0 then 'uploading' else 'clean' end,
++                  now() - n * interval '3 hours'
++             from generate_series(1, 5000) n`,
++          [a],
++        );
++        await c.query('analyze tenant.file_objects');
++        await c.query('analyze tenant.voice_recordings');
++        // On so small a table only the choice of index is looked at.
++        await c.query('set local enable_seqscan = off');
++        await c.query('set local enable_bitmapscan = off');
++        const text = STRANDED_FILES.replaceAll('$1', `'${a}'`)
++          .replaceAll('$2', `'${new Date().toISOString()}'`)
++          .replaceAll('$3', '200');
++        const rows = await c.query<Record<string, string>>(`explain (costs off) ${text}`);
++        return rows.map((r) => r['QUERY PLAN']).join('\n');
++      } finally {
++        await c.query('rollback');
++      }
++    });
++    expect(plan).toContain('file_objects_sweep_idx');
++    // The statuses and both ends of the time are in the range, not filtered afterwards.
++    const range = plan.split('\n').find((l) => l.includes('Index Cond') && l.includes('status'));
++    expect(range, plan).toMatch(/uploading.*clean/);
++    expect(range?.match(/created_at [<>]/g)).toHaveLength(2);
++  });
++});
++
++describe('run again', () => {
++  const several = () =>
++    Promise.all([
++      seed({ ageHours: 31 * DAY }),
++      seed({ status: 'uploading', ageHours: 2 }),
++      seed({ fileRow: false }),
++      seed({ row: false, ageHours: 2 }),
++    ]);
++
++  it('twice: the second finds nothing and writes nothing', async () => {
++    const all = await several();
++    const kept = await seed();
++    await sweep(a);
++    const audit = await auditOf(a);
++    expect(audit[0]?.detail).toEqual({ recordings: 3, files: 3 });
++    seam.removed = [];
++    expect(await sweep(a)).toBeUndefined();
++    expect(removed()).toEqual([]);
++    expect(await auditOf(a)).toEqual(audit);
++    for (const r of all) expect(await left(r)).toMatchObject({ row: false, sound: false });
++    expect(await left(kept)).toEqual(WHOLE);
++  });
++
++  it('twice at once: each row goes once', async () => {
++    const all = await several();
++    const kept = await seed();
++    let arrived = 0;
++    let both = () => {};
++    const met = new Promise<void>((resolve) => {
++      both = resolve;
++    });
++    seam.onRemove = async (_ref, real) => {
++      arrived += 1;
++      // Both runs have read all four before a sound goes.
++      if (arrived === 8) both();
++      await met;
++      await real();
++    };
++    await Promise.all([sweep(a), sweep(a)]);
++    const counts = (await auditOf(a)).map((r) => r.detail as Record<string, number>);
++    for (const [key, n] of [
++      ['recordings', 3],
++      ['files', 3],
++    ] as const) {
++      expect(counts.reduce((sum, c) => sum + (c[key] ?? 0), 0)).toBe(n);
++    }
++    for (const r of all) expect(await left(r)).toMatchObject({ row: false, sound: false });
++    expect(await left(kept)).toEqual(WHOLE);
++  });
++
++  it('a sound that cannot be removed keeps its rows, and the next run tries again', async () => {
++    const [bad, good] = [await seed({ ageHours: 32 * DAY }), await seed({ ageHours: 31 * DAY })];
++    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
++    seam.onRemove = (ref, real) =>
++      ref.fileId === bad.fileId ? Promise.reject(new Error('no')) : real();
++    expect(await sweep(a)).toBeUndefined();
++    expect(await left(bad)).toEqual(WHOLE);
++    expect(await left(good)).toEqual(GONE);
++    expect(logged.mock.calls).toEqual([[JSON.stringify({ msg: 'voice.sweep_left', count: 1 })]]);
++    seam.onRemove = null;
++    await sweep(a);
++    expect(await left(bad)).toEqual(GONE);
++  });
++
++  it('a removal that never ends does not hold back the others', async () => {
++    const [bad, good] = [await seed({ ageHours: 32 * DAY }), await seed({ ageHours: 31 * DAY })];
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    seam.onRemove = (ref, real) =>
++      ref.fileId === bad.fileId ? new Promise<void>(() => {}) : real();
++    await sweep(a, { workMs: 500 });
++    expect(await left(bad)).toEqual(WHOLE);
++    expect(await left(good)).toEqual(GONE);
++  });
++
++  it('without an object store nothing changes', async () => {
++    const r = await seed({ ageHours: 31 * DAY });
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    seam.configured = false;
++    expect(await sweep(a)).toBeUndefined();
++    seam.configured = true;
++    expect(await left(r)).toEqual(WHOLE);
++  });
++
++  it('a run that is cut off asks the store for nothing more and changes no row', async () => {
++    const all = [];
++    for (let i = 0; i < 12; i++) all.push(await seed({ ageHours: 31 * DAY }));
++    const cut = new AbortController();
++    seam.onRemove = async (_ref, real) => {
++      cut.abort(new Error('cut off'));
++      await real();
++    };
++    await expect(sweep(a, { signal: cut.signal })).rejects.toThrow('cut off');
++    // Eight at a time: the ones under way, and no other.
++    expect(removed().length).toBeLessThanOrEqual(8);
++    for (const r of all) expect(await left(r)).toMatchObject({ row: true, file: 'clean' });
++    seam.onRemove = null;
++    await sweep(a);
++    for (const r of all) expect(await left(r)).toEqual(GONE);
++  });
++});
++
++describe('the slice', () => {
++  /** `n` recordings past their day, without a sound: a missing one is no error. */
++  const many = (n: number) =>
++    asMigrator(
++      a,
++      `with r as (
++         insert into tenant.voice_recordings
++           (tenant_id, id, user_id, file_id, seconds, language, created_at, expires_at)
++         select $1::uuid, gen_random_uuid(), $2::uuid, gen_random_uuid(), 1, 'en',
++                now() - interval '31 days', now() - interval '1 day'
++           from generate_series(1, $3::int) returning file_id)
++       insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status, created_at)
++       select $1::uuid, file_id, 'voice_recording', 'f.wav', 'audio/wav', 1, 'clean',
++              now() - interval '31 days' from r`,
++      [a, user, n],
++    );
++  const count = async () =>
++    (
++      await asMigrator<{ n: number }>(
++        a,
++        `select (select count(*) from tenant.voice_recordings where tenant_id = $1::uuid)::int
++              + (select count(*) from tenant.file_objects
++                  where tenant_id = $1::uuid and deleted_at is null)::int as n`,
++        [a],
++      )
++    )[0]?.n;
++
++  it('201 take two runs', async () => {
++    expect(RECORDINGS_SWEEP_SLICE).toBe(200);
++    await many(201);
++    expect(await sweep(a)).toEqual({ again: { afterSeconds: 1 } });
++    expect(await count()).toBe(2);
++    expect(await sweep(a)).toBeUndefined();
++    expect(await count()).toBe(0);
++    expect((await auditOf(a)).map((r) => r.detail)).toEqual([
++      { recordings: 200, files: 200 },
++      { recordings: 1, files: 1 },
++    ]);
++  });
++
++  it('is 200 of all kinds together', async () => {
++    await many(199);
++    await seed({ status: 'uploading', ageHours: 2 });
++    await seed({ row: false, ageHours: 2 });
++    expect(await sweep(a)).toEqual({ again: { afterSeconds: 1 } });
++    expect(removed()).toHaveLength(200);
++    expect(await sweep(a)).toBeUndefined();
++    expect(await count()).toBe(0);
++  });
++
++  it('a full slice of which nothing can be removed waits for the next day', async () => {
++    await many(200);
++    vi.spyOn(console, 'error').mockImplementation(() => {});
++    seam.onRemove = () => Promise.reject(new Error('no'));
++    expect(await sweep(a)).toBeUndefined();
++    expect(await count()).toBe(400);
++  });
++});
++
++describe('as a job', () => {
++  it('is daily, on queue bulk, with feature core', () => {
++    expect(jobByName(VOICE_RECORDINGS_SWEEP_JOB)).toMatchObject({ queue: 'bulk', feature: 'core' });
++    const schedule = registeredSchedules().find((s) => s.name === VOICE_RECORDINGS_SWEEP_JOB);
++    expect(schedule).toMatchObject({ everySeconds: 86_400 });
++  });
++
++  it('runs with assistant.voice off, for its own tenant only', async () => {
++    await overrideFeatures(a, { core: true, 'assistant.voice': false });
++    const [mine, theirs] = [
++      await seed({ ageHours: 31 * DAY }),
++      await seed({ ageHours: 31 * DAY }, b),
++    ];
++    await commitChange(
++      getTenantDb(a),
++      changeOf((tx) => enqueueJob(tx, VOICE_RECORDINGS_SWEEP_JOB, {})),
++    );
++    const ran = await runJobsUntilIdle({ tenantIds: [a] });
++    expect(
++      ran.filter((r) => r.job === VOICE_RECORDINGS_SWEEP_JOB).map((r) => [r.tenantId, r.outcome]),
++    ).toEqual([[a, 'done']]);
++    expect(await left(mine)).toEqual(GONE);
++    expect(await left(theirs, b)).toEqual(WHOLE);
++  });
++});
+diff --git a/packages/server/test/voice/recordings.test.ts b/packages/server/test/voice/recordings.test.ts
+new file mode 100644
+index 000000000..5b4ef87ab
+--- /dev/null
++++ b/packages/server/test/voice/recordings.test.ts
+@@ -0,0 +1,487 @@
++// Kept recordings (TAS3S05, Q46.77) through the app: what `voice.transcribe` stores when the workspace
++// switched keeping on, that no failure of storing costs the person the text, what
++// `voice.recordingList` and `voice.recordingRemove` do for the speaker, and what a process killed
++// between any two writes leaves. The provider is a stand-in; the object store is the local one behind
++// a seam that can fail, hang or end there.
++import { mkdtempSync } from 'node:fs';
++import { tmpdir } from 'node:os';
++import { join } from 'node:path';
++import { newId } from '@erp/db/id';
++import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
++import { ObjectStoreError, objectStore } from '../../src/adapters/object-store.ts';
++import {
++  type SpeechAdapter,
++  SpeechUnavailableError,
++  setSpeechForTests,
++} from '../../src/adapters/speech.ts';
++import { type QuotaUsageCache, quotaUsageCache, setQuotaUsage } from '../../src/limits/quota.ts';
++import { captureOutput, otherSchemas, tenantRows } from '../connectors/sinks.ts';
++import { setLimits } from '../email/tenant-support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
++import { asMigrator } from '../settings-module/fixtures.ts';
++import { issue, type Refusal, sendVoice, usageNotes } from './calls.ts';
++import {
++  auditOf,
++  GONE,
++  inAnHour,
++  recordingsOf,
++  seedRecording,
++  setKeeping,
++  sweep,
++  WHOLE,
++  whatIsLeft,
++} from './recordings-support.ts';
++import { seam } from './store-seam.ts';
++import { base64, fixture, wav } from './support.ts';
++
++vi.mock('../../src/adapters/object-store.ts', async (original) =>
++  (await import('./store-seam.ts')).storeModule(await original()),
++);
++
++type Said = Awaited<ReturnType<SpeechAdapter['transcribe']>>;
++interface Answer {
++  text: string;
++  lang: string;
++  seconds: number;
++  kept: boolean;
++}
++interface List {
++  recordings: { id: string; seconds: number; lang: string; createdAt: string; expiresAt: string }[];
++  nextCursor: string | null;
++  keeping: boolean;
++}
++
++const run = newId().replaceAll('-', '').slice(-12);
++const HEARD = `tas3-kept-text-${run}`;
++const objects = mkdtempSync(join(tmpdir(), 'erp-voice-recordings-'));
++
++let ws: Workspace;
++let me: Member;
++let says: () => Promise<Said>;
++let was: QuotaUsageCache;
++const { app } = usageNotes();
++
++const SOUND = fixture('beep.webm');
++const speak = <T = Answer>(sound: Uint8Array = SOUND) =>
++  sendVoice<T>('transcribe', ws, me, { audio: base64(sound), contentType: 'x' }, { app: app() });
++const list = <T = List>(input?: object, m = me) =>
++  sendVoice<T>('recordingList', ws, m, input, { app: app() });
++const remove = (id: string, m = me) =>
++  sendVoice<{ ok: true } & Refusal>('recordingRemove', ws, m, { id }, { app: app() });
++const listed = async () => (await list()).data.recordings.map((r) => r.id);
++
++/** The lines the console got while `call` ran. */
++async function lines<T>(call: () => Promise<T>): Promise<{ result: T; logged: string[] }> {
++  const caught: string[] = [];
++  captureOutput('none', caught, []);
++  try {
++    return { result: await call(), logged: caught };
++  } finally {
++    vi.restoreAllMocks();
++  }
++}
++const stored = (fileId: string) => objectStore()?.read({ tenantId: ws.tenantId, fileId });
++
++beforeAll(async () => {
++  ws = await crmWorkspace();
++  me = ws.members.sales;
++  await overrideFeatures(ws.tenantId, { 'assistant.voice': true });
++}, 120_000);
++
++beforeEach(async () => {
++  vi.stubEnv('FILES_S3_BUCKET', '');
++  vi.stubEnv('FILES_DIR', objects);
++  seam.reset();
++  was = setQuotaUsage(quotaUsageCache({ read: async () => [] }));
++  says = async () => ({ text: HEARD, locale: 'sv-SE', seconds: 2 });
++  setSpeechForTests({
++    transcribe: () => says(),
++    speak: () => Promise.reject(new Error('not asked here')),
++  });
++  await asMigrator(ws.tenantId, 'delete from tenant.voice_recordings where tenant_id = $1::uuid', [
++    ws.tenantId,
++  ]);
++  await setLimits(ws.tenantId, {
++    'voice.user_day_seconds': 80_000,
++    'limits.enforce': 0,
++    'storage.bytes': 0,
++  });
++  await setKeeping(ws.tenantId, true);
++});
++afterEach(() => {
++  setQuotaUsage(was);
++  vi.unstubAllEnvs();
++});
++afterAll(() => {
++  setSpeechForTests(null);
++});
++
++describe('keeping', () => {
++  it('off: no row and no object, and the answer says so', async () => {
++    await setKeeping(ws.tenantId, false);
++    const before = (await auditOf(ws.tenantId)).length;
++    const { result, logged } = await lines(() => speak());
++    expect(result.data).toEqual({ text: HEARD, lang: 'sv', seconds: 2, kept: false });
++    expect(await recordingsOf(ws.tenantId)).toEqual([]);
++    expect(seam.written).toEqual([]);
++    expect(await auditOf(ws.tenantId)).toHaveLength(before);
++    expect(logged).toEqual([]);
++  });
++
++  it('on: the sound as it was, for 30 days, with who, how long and which language', async () => {
++    const before = (await auditOf(ws.tenantId)).length;
++    expect((await speak()).data).toEqual({ text: HEARD, lang: 'sv', seconds: 2, kept: true });
++    const [kept, ...more] = await recordingsOf(ws.tenantId);
++    expect(more).toEqual([]);
++    expect(kept).toEqual({
++      id: expect.any(String),
++      fileId: expect.any(String),
++      userId: me.userId,
++      seconds: 2,
++      language: 'sv',
++      '30 days': true,
++      kind: 'voice_recording',
++      status: 'clean',
++      name: `${kept?.fileId}.webm`,
++      contentType: 'audio/webm',
++      size: SOUND.byteLength,
++      uploadedBy: me.userId,
++      sha256: null,
++      deletedAt: null,
++    });
++    expect(Buffer.compare((await stored(kept?.fileId ?? '')) as Uint8Array, SOUND)).toBe(0);
++    const id = kept?.id;
++    expect((await auditOf(ws.tenantId)).slice(before)).toEqual([
++      {
++        action: 'voice.recording.kept',
++        objectId: id,
++        userId: me.userId,
++        detail: { id, seconds: 2, language: 'sv', bytes: SOUND.byteLength },
++      },
++      { action: 'voice.recording.stored', objectId: id, userId: me.userId, detail: { id } },
++    ]);
++  });
++
++  it('the row is there before the sound, and not listed until the sound is whole', async () => {
++    let during: unknown;
++    seam.onWrite = async (_input, real) => {
++      during = [(await recordingsOf(ws.tenantId)).map((r) => r.status), await listed()];
++      await real();
++    };
++    expect((await speak()).data.kept).toBe(true);
++    expect(during).toEqual([['uploading'], []]);
++    expect(await listed()).toHaveLength(1);
++  });
++
++  it('a transcription that fails keeps nothing', async () => {
++    const failures: [number, () => Promise<Said>][] = [
++      [503, () => Promise.reject(new SpeechUnavailableError('provider', 500))],
++      [422, async () => ({ text: ' ', locale: null, seconds: 2 })],
++      [422, async () => ({ text: HEARD, locale: null, seconds: 500 })],
++    ];
++    for (const [status, answer] of failures) {
++      says = answer;
++      expect((await speak<Refusal>()).status).toBe(status);
++    }
++    expect((await speak<Refusal>(wav(0))).status).toBe(422);
++    expect(await recordingsOf(ws.tenantId)).toEqual([]);
++    expect(seam.written).toEqual([]);
++  });
++
++  it('what was heard is in no table and no line of the log, nor is the sound', async () => {
++    const sound = wav(2);
++    const marker = `tas3-kept-sound-${run}`;
++    sound.set(new TextEncoder().encode(marker), 3000);
++    const { result, logged } = await lines(() => speak(sound));
++    expect(result.data).toMatchObject({ text: HEARD, kept: true });
++    // Live: the sound is where it belongs, and the search finds a row of this workspace.
++    const [kept] = await recordingsOf(ws.tenantId);
++    expect(Buffer.from((await stored(kept?.fileId ?? '')) ?? []).includes(marker)).toBe(true);
++    const own = (await tenantRows(ws.tenantId)).map((t) => `${t.where} ${t.text}`).join('\n');
++    expect(own).toContain('voice.recording.kept');
++    expect(own).toContain(kept?.fileId);
++    const hidden = [HEARD, marker].flatMap((m) => [m, Buffer.from(m).toString('hex')]);
++    for (const text of hidden) {
++      expect(own).not.toContain(text);
++      expect(logged.join('\n')).not.toContain(text);
++    }
++    const elsewhere = await otherSchemas(hidden, [ws.tenantId]);
++    expect(elsewhere.some((t) => t.control > 0)).toBe(true);
++    expect(elsewhere.flatMap((t) => t.suspects)).toEqual([]);
++  }, 120_000);
++});
++
++describe('storing that fails never costs the text', () => {
++  /** The text is answered with `kept: false`, one line says why, and nothing is listed. */
++  async function textOnly(code: string) {
++    const { result, logged } = await lines(() => speak());
++    expect(result).toEqual({
++      status: 200,
++      data: { text: HEARD, lang: expect.any(String), seconds: 2, kept: false },
++    });
++    expect(logged).toEqual([`error: ${JSON.stringify({ msg: 'voice.keep_failed', code })}`]);
++    expect(await listed()).toEqual([]);
++  }
++
++  it('no object store', async () => {
++    seam.configured = false;
++    await textOnly('no_store');
++    expect(await recordingsOf(ws.tenantId)).toEqual([]);
++  });
++
++  it('no room in storage.bytes; in observe there is always room', async () => {
++    await setLimits(ws.tenantId, { 'storage.bytes': 100, 'limits.enforce': 1 });
++    await textOnly('quota');
++    expect(await recordingsOf(ws.tenantId)).toEqual([]);
++    await setLimits(ws.tenantId, { 'limits.enforce': 0 });
++    vi.spyOn(console, 'log').mockImplementation(() => {});
++    expect((await speak()).data.kept).toBe(true);
++    vi.restoreAllMocks();
++  });
++
++  it('the rows are refused', async () => {
++    // Longer than the column takes.
++    says = async () => ({ text: HEARD, locale: 'x'.repeat(40), seconds: 2 });
++    await textOnly('failed');
++    expect(seam.written).toEqual([]);
++  });
++
++  it('the store fails', async () => {
++    seam.onWrite = () => Promise.reject(new ObjectStoreError('store_failed', 'no'));
++    await textOnly('store_failed');
++    expect((await recordingsOf(ws.tenantId)).map((r) => r.status)).toEqual(['uploading']);
++  });
++
++  it('the sweep took the row meanwhile', async () => {
++    seam.onWrite = async (_input, real) => {
++      await real();
++      await sweep(ws.tenantId, { now: inAnHour() });
++    };
++    await textOnly('gone');
++    expect(await recordingsOf(ws.tenantId)).toEqual([]);
++  });
++
++  it('the store does not answer: the text after 4 s; a write that ends later changes nothing', async () => {
++    let release = () => {};
++    let ended: Promise<void> | undefined;
++    seam.onWrite = (_input, real) => {
++      ended = new Promise<void>((resolve) => {
++        release = resolve;
++      }).then(real);
++      return ended;
++    };
++    const start = performance.now();
++    await textOnly('late');
++    const took = performance.now() - start;
++    expect(took).toBeGreaterThan(3_900);
++    expect(took).toBeLessThan(8_000);
++    // The store's client was told to stop.
++    expect(seam.written[0]?.signal?.aborted).toBe(true);
++    release();
++    await ended;
++    await new Promise((resolve) => setTimeout(resolve, 300));
++    const [left] = await recordingsOf(ws.tenantId);
++    expect(left?.status).toBe('uploading');
++    expect(await listed()).toEqual([]);
++    expect((await remove(left?.id ?? '')).status).toBe(404);
++    // The sound came after all; the sweep finds it.
++    const recording = { id: left?.id ?? '', fileId: left?.fileId ?? '' };
++    expect((await whatIsLeft(ws.tenantId, recording)).sound).toBe(true);
++    await sweep(ws.tenantId, { now: inAnHour() });
++    expect(await whatIsLeft(ws.tenantId, recording)).toEqual(GONE);
++  }, 30_000);
++});
++
++describe("the speaker's list", () => {
++  it('newest first, page by page, with nothing that leads to the sound', async () => {
++    const made = [];
++    for (const ageHours of [5, 1, 3, 3, 3]) {
++      made.push(await seedRecording(ws.tenantId, me.userId, { ageHours }));
++    }
++    // Three of the same instant: the page ends between them.
++    await asMigrator(
++      ws.tenantId,
++      `update tenant.voice_recordings set created_at = now() - interval '3 hours'
++        where tenant_id = $1::uuid and id = any($2::uuid[])`,
++      [ws.tenantId, made.slice(2).map((r) => r.id)],
++    );
++    const ids = made.map((r) => r.id);
++    const order = [ids[1], ...ids.slice(2).sort(), ids[0]];
++    const seen: string[] = [];
++    let cursor: string | null | undefined;
++    const sizes: number[] = [];
++    do {
++      const { status, data } = await list({ limit: 2, ...(cursor ? { cursor } : {}) });
++      expect(status).toBe(200);
++      sizes.push(data.recordings.length);
++      seen.push(...data.recordings.map((r) => r.id));
++      cursor = data.nextCursor;
++    } while (cursor);
++    expect(sizes).toEqual([2, 2, 1]);
++    expect(seen).toEqual(order);
++
++    const all = (await list()).data;
++    expect(all.recordings.map((r) => r.id)).toEqual(order);
++    const [newest] = all.recordings;
++    expect(newest).toEqual({
++      id: ids[1],
++      seconds: 1,
++      lang: 'en',
++      createdAt: expect.stringMatching(/^\d{4}-.*Z$/),
++      expiresAt: expect.stringMatching(/^\d{4}-.*Z$/),
++    });
++    const days = Date.parse(newest?.expiresAt ?? '') - Date.parse(newest?.createdAt ?? '');
++    expect(days).toBe(30 * 86_400_000);
++    const said = JSON.stringify(all);
++    for (const { fileId } of made) expect(said).not.toContain(fileId);
++  });
++
++  it('leaves out what is past its day, not whole, or without its file', async () => {
++    const good = await seedRecording(ws.tenantId, me.userId, { ageHours: 29 * 24 });
++    await seedRecording(ws.tenantId, me.userId, { ageHours: 30 * 24 + 1 });
++    await seedRecording(ws.tenantId, me.userId, { status: 'uploading' });
++    await seedRecording(ws.tenantId, me.userId, { fileRow: false });
++    expect(await listed()).toEqual([good.id]);
++  });
++
++  it('refuses a cursor it did not make and a limit out of range', async () => {
++    for (const cursor of ['x', '!', Buffer.from('{"v":1}').toString('base64url')]) {
++      expect(await issue(list<Refusal>({ cursor }))).toEqual({
++        path: 'cursor',
++        code: 'invalid_cursor',
++      });
++    }
++    for (const limit of [0, 101, 1.5]) expect((await list({ limit })).status).toBe(400);
++    expect((await list({ limit: 100 })).status).toBe(200);
++  });
++
++  it('`keeping` is the setting now; switched off, what is there stays and can be removed', async () => {
++    await speak();
++    const before = (await list()).data;
++    expect(before.keeping).toBe(true);
++    await setKeeping(ws.tenantId, false);
++    expect((await list()).data).toEqual({ ...before, keeping: false });
++    const id = before.recordings[0]?.id ?? '';
++    expect((await remove(id)).data).toEqual({ ok: true });
++    expect(await listed()).toEqual([]);
++  });
++});
++
++describe('removing', () => {
++  it('the sound first, then the rows, and what happened in the audit', async () => {
++    const r = await seedRecording(ws.tenantId, me.userId);
++    const other = await seedRecording(ws.tenantId, me.userId);
++    let atRemoval: unknown;
++    seam.onRemove = async (_ref, real) => {
++      atRemoval = await whatIsLeft(ws.tenantId, r);
++      await real();
++    };
++    expect(await remove(r.id)).toEqual({ status: 200, data: { ok: true } });
++    expect(atRemoval).toEqual(WHOLE);
++    expect(await whatIsLeft(ws.tenantId, r)).toEqual(GONE);
++    expect(await whatIsLeft(ws.tenantId, other)).toEqual(WHOLE);
++    expect((await auditOf(ws.tenantId)).at(-1)).toEqual({
++      action: 'voice.recording.removed',
++      objectId: r.id,
++      userId: me.userId,
++      detail: { id: r.id },
++    });
++    expect((await remove(r.id)).data.code).toBe('NOT_FOUND');
++  });
++
++  it('twice at once: one removes, the other is NOT_FOUND', async () => {
++    const r = await seedRecording(ws.tenantId, me.userId);
++    const before = (await auditOf(ws.tenantId)).length;
++    // Both have read the row before either goes on.
++    let arrived = 0;
++    let both = () => {};
++    const met = new Promise<void>((resolve) => {
++      both = resolve;
++    });
++    seam.onRemove = async (_ref, real) => {
++      arrived += 1;
++      if (arrived === 2) both();
++      await met;
++      await real();
++    };
++    const answers = await Promise.all([remove(r.id), remove(r.id)]);
++    expect(answers.map((a) => a.status).sort()).toEqual([200, 404]);
++    expect(await whatIsLeft(ws.tenantId, r)).toEqual(GONE);
++    expect(await auditOf(ws.tenantId)).toHaveLength(before + 1);
++  });
++
++  it('an id of nothing, no id at all, and one still being written: NOT_FOUND, nothing changed', async () => {
++    const writing = await seedRecording(ws.tenantId, me.userId, { status: 'uploading' });
++    for (const id of [newId(), 'x', '', writing.fileId, writing.id]) {
++      const res = await remove(id);
++      expect([res.status, res.data.code], id).toEqual([404, 'NOT_FOUND']);
++    }
++    expect(seam.removed).toEqual([]);
++    expect(await whatIsLeft(ws.tenantId, writing)).toEqual({ ...WHOLE, file: 'uploading' });
++  });
++
++  it('a store that fails: an error without a word of it, and the recording stays', async () => {
++    const r = await seedRecording(ws.tenantId, me.userId);
++    seam.onRemove = () => Promise.reject(new ObjectStoreError('store_failed', 'remove failed'));
++    const { result } = await lines(() => remove(r.id));
++    expect(result.status).toBe(500);
++    expect(await whatIsLeft(ws.tenantId, r)).toEqual(WHOLE);
++    seam.onRemove = null;
++    expect((await remove(r.id)).status).toBe(200);
++  });
++});
++
++describe('a process killed between two writes', () => {
++  /** Whatever the state: what is listed can be removed, and a sweep an hour later leaves nothing. */
++  async function endsClean(expected: Awaited<ReturnType<typeof whatIsLeft>>) {
++    const [left] = await recordingsOf(ws.tenantId);
++    if (!left) throw new Error('no row leads to the sound');
++    expect(await whatIsLeft(ws.tenantId, left)).toEqual(expected);
++    expect(await listed()).toEqual([]);
++    // Too early: the storing could still be under way.
++    await sweep(ws.tenantId);
++    expect(await whatIsLeft(ws.tenantId, left)).toEqual(expected);
++    seam.reset();
++    await sweep(ws.tenantId, { now: inAnHour() });
++    expect(await whatIsLeft(ws.tenantId, left)).toEqual(GONE);
++  }
++
++  it('after the rows: no sound, and the sweep takes the rows', async () => {
++    seam.onWrite = () => Promise.reject(new Error('killed'));
++    await lines(() => speak());
++    await endsClean({ row: true, file: 'uploading', sound: false });
++  });
++
++  it('after the sound: the row leads the sweep to it', async () => {
++    seam.onWrite = async (_input, real) => {
++      await real();
++      throw new Error('killed');
++    };
++    await lines(() => speak());
++    await endsClean({ row: true, file: 'uploading', sound: true });
++  });
++
++  it('between the two steps of a removal: the next call ends it, or the sweep on its day', async () => {
++    const [byCall, bySweep] = [
++      await seedRecording(ws.tenantId, me.userId, { ageHours: 24 }),
++      await seedRecording(ws.tenantId, me.userId, { ageHours: 25 }),
++    ];
++    seam.onRemove = async (_ref, real) => {
++      await real();
++      throw new Error('killed');
++    };
++    for (const r of [byCall, bySweep]) {
++      const { result } = await lines(() => remove(r.id));
++      expect(result.status).toBe(500);
++      expect(await whatIsLeft(ws.tenantId, r)).toEqual({ ...WHOLE, sound: false });
++    }
++    seam.reset();
++    // Listed still, and so removable.
++    expect(await listed()).toEqual([byCall.id, bySweep.id]);
++    expect((await remove(byCall.id)).status).toBe(200);
++    expect(await whatIsLeft(ws.tenantId, byCall)).toEqual(GONE);
++    await sweep(ws.tenantId, { now: new Date(Date.now() + 30 * 86_400_000) });
++    expect(await whatIsLeft(ws.tenantId, bySweep)).toEqual(GONE);
++  });
++});
+diff --git a/packages/server/test/voice/store-seam.ts b/packages/server/test/voice/store-seam.ts
+new file mode 100644
+index 000000000..8c3a04872
+--- /dev/null
++++ b/packages/server/test/voice/store-seam.ts
+@@ -0,0 +1,53 @@
++// A seam of the object store for the tests of kept recordings (TAS3S05): what is written and removed
++// can be made to fail, to hang or to end there, as a killed process does. A test file takes it with
++//
++//   vi.mock('../../src/adapters/object-store.ts', async (original) =>
++//     (await import('./store-seam.ts')).storeModule(await original()),
++//   );
++import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
++
++type Store = ObjectStoreModule.ObjectStore;
++type Write = Parameters<Store['write']>[0];
++type Ref = Parameters<Store['remove']>[0];
++
++export const seam = {
++  /** False: this environment has no object store. */
++  configured: true,
++  written: [] as Write[],
++  removed: [] as Ref[],
++  /** In place of a write or a removal; `real` does it. */
++  onWrite: null as null | ((input: Write, real: () => Promise<void>) => Promise<void>),
++  onRemove: null as null | ((ref: Ref, real: () => Promise<void>) => Promise<void>),
++  reset(): void {
++    Object.assign(seam, {
++      configured: true,
++      written: [],
++      removed: [],
++      onWrite: null,
++      onRemove: null,
++    });
++  },
++};
++
++export function storeModule(real: typeof ObjectStoreModule): typeof ObjectStoreModule {
++  return {
++    ...real,
++    objectStore: () => {
++      const store = real.objectStore();
++      if (!store || !seam.configured) return null;
++      return {
++        ...store,
++        write: async (input) => {
++          seam.written.push(input);
++          const write = () => store.write(input);
++          return seam.onWrite ? seam.onWrite(input, write) : write();
++        },
++        remove: async (ref) => {
++          seam.removed.push(ref);
++          const remove = () => store.remove(ref);
++          return seam.onRemove ? seam.onRemove(ref, remove) : remove();
++        },
++      };
++    },
++  };
++}
