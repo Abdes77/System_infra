@@ -95,4 +95,4 @@ TINB4 was given two findings of this track: the safety sentence before the AI di
 emergency reply, and emergencies written after hours. Read in the merged code whether it built them.
 If the after-hours emergency is built, add a scenario for it (an emergency that starts outside office
 hours under the `after_hours` profile) with its expected outcome. Keep `emergency_safety_first` and
-`disclosure_first` strict in either case. If one was not built, say so in the report; loosen nothing.
+`ai_disclosure_upfront` strict in either case. If one was not built, say so in the report; loosen nothing.
