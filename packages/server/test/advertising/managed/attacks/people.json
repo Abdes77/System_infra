@@ -151,18 +151,19 @@
       "id": "M8-10",
       "title": "two of the staff decide about one deposit, or one clicks twice",
       "given": [
-        "T1 has a deposit D1 in doubt, delta_minor 20000; its account A1 has a loss room of 5000",
+        "T1 has a deposit D1 in doubt, delta_minor 20000",
+        "T2 has the open TikTok account A2 without an open deposit and with a loss room of 5000, so that the end of D1 cannot change it",
         "S1 and S2 have advertising.money"
       ],
       "attempt": [
         "S1 settles D1 as done and S2 as failed at the same moment",
-        "S1 calls deposits.writeOff with amountMinor 5000 twice at the same moment",
-        "S1 calls deposits.writeOff with amountMinor 5001"
+        "S1 calls deposits.writeOff for T2 and A2 with amountMinor 5000 twice at the same moment",
+        "S1 calls deposits.writeOff for T2 and A2 with amountMinor 1"
       ],
       "expect": [
         "exactly one settle succeeds, the other one is refused; D1 has the state of the one that succeeded",
-        "the losses of A1 add up to 5000 and not to 10000",
-        "the third call is refused and writes nothing"
+        "the losses of A2 add up to 5000 and not to 10000",
+        "the third call is refused and writes nothing: the room is used up"
       ],
       "step": "TADMS27"
     },

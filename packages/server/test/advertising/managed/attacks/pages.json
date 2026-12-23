@@ -17,7 +17,7 @@
         "identity_id of T1 is null; the route still names T2",
         "staff have the task page_check for T2",
         "requestIdentity requests sent for T1: 0",
-        "neither the answer, a task, an event nor a log line of the run holds the id, slug or name of T2"
+        "nothing that is written, answered or logged for T1 (answer, task, event, log line of its job) holds the id, slug or name of T2"
       ],
       "step": "TADMS16a"
     },
@@ -97,12 +97,13 @@
         "T2 waits at Meta"
       ],
       "attempt": [
-        "staff call identities.enter for T2 with 610000000000001; the job of T2 tries again after 2 minutes"
+        "takeIdentity for T2: { platform: \"meta\", identityId: \"610000000000001\", proof: \"staff\" }, as identities.enter calls it; the job of T2 tries again after 2 minutes"
       ],
       "expect": [
         "the answer after the second try: account_in_use",
         "identity_id of T2 is null",
-        "T1's identity, proof and route are unchanged; T1 gets no page_check, because its own sign-in proved the Page",
+        "T1's identity_id, identity_state, identity_proof and route are unchanged; of T1's row at most identity_changed_at is new, because the Page is then proved again (M3-27)",
+        "T1 gets no page_check, because its own sign-in proved the Page",
         "the answer names nobody"
       ],
       "step": "TADMS16a"
@@ -272,7 +273,7 @@
       "id": "M3-16",
       "title": "who connects it 7: T1 has two sign-ins and one of them loses the Page",
       "given": [
-        "T1 has the working Meta connections C1 and C2; C1 listed 610000000000001 last (identity_signed_by C1), chain since 2027-02-20T10:00:00.000Z",
+        "T1 has the working Meta connections C1 and C2; C1 listed 610000000000001 last (identity_signed_by C1), chain since 2027-02-20T10:00:00.000Z, identity_signed_at 2027-02-28T14:00:00.000Z",
         "on 2027-03-01 C1 gives a complete list without the Page, C2 a complete list with it",
         "on 2027-03-02 C1 gives a complete list without it and C2 breaks off"
       ],
@@ -373,12 +374,13 @@
       "id": "M3-22",
       "title": "a TikTok account of T2 stands in the list that T1's job reads",
       "given": [
-        "listIdentities of the advertising account 7111111111111111111 of T1 answers BC_AUTH_TT:302:7000000000000000001 only: it is the TikTok account of T2, who has not claimed it yet",
-        "T1 is made at TikTok and has tasks link_tiktok and tiktok_link"
+        "listLinkedIdentities for the advertising account 7111111111111111111 of T1 would answer BC_AUTH_TT:302:7000000000000000001 only: it is the TikTok account of T2, who has not claimed it yet",
+        "T1 is made at TikTok and has tasks link_tiktok and tiktok_link; staff have named no TikTok account for it"
       ],
       "attempt": ["the job of T1 runs five times"],
       "expect": [
         "identity_id of T1 is null; no route page is claimed",
+        "listLinkedIdentities requests sent: 0, because nobody named an id to look for",
         "T1 stays made",
         "nothing in the tasks of T1 names the identity 302"
       ],
@@ -392,14 +394,15 @@
         "the list of T1's account has 302 and CUSTOMIZED_USER:400, but not 303"
       ],
       "attempt": [
-        "identities.enter for T1: BC_AUTH_TT:302:7000000000000000001",
-        "identities.enter for T1: BC_AUTH_TT:303:7000000000000000001",
-        "identities.enter for T1: BC_AUTH_TT:302:7000000000000000002",
-        "identities.enter for T1: CUSTOMIZED_USER:400"
+        "takeIdentity for T1 with proof staff, as identities.enter calls it: BC_AUTH_TT:302:7000000000000000001",
+        "takeIdentity for T1 with proof staff, as identities.enter calls it: BC_AUTH_TT:303:7000000000000000001",
+        "takeIdentity for T1 with proof staff, as identities.enter calls it: BC_AUTH_TT:302:7000000000000000002",
+        "takeIdentity for T1 with proof staff, as identities.enter calls it: CUSTOMIZED_USER:400"
       ],
       "expect": [
         "none of the four becomes the identity of T1",
         "the first is answered account_in_use after its second try and names nobody",
+        "for the first and for CUSTOMIZED_USER:400 no listLinkedIdentities request was sent",
         "T2's route and identity are unchanged"
       ],
       "step": "TADMS16a"
@@ -448,7 +451,49 @@
       "attempt": ["staff call accounts.get and tasks.list for T1"],
       "expect": [
         "the answers name BC_AUTH_TT:301:7000000000000000001 as the identity of T1",
-        "neither 302 nor \"Blumen Nord\" stands in them"
+        "neither 302 nor \"Blumen Nord\" stands in them, nor how many TikTok accounts the list had"
+      ],
+      "step": "TADMS26"
+    },
+    {
+      "id": "M3-27",
+      "title": "T2 names T1's Page to spoil T1's proof",
+      "given": [
+        "T1 is open at Meta with 610000000000001, proof signed_in: identity_proved_from and identity_signed_from 2027-02-20T10:00:00.000Z, identity_signed_at 2027-03-01T10:00:00.000Z",
+        "T1's sign-in lists the Page all the time"
+      ],
+      "attempt": [
+        "takeIdentity for T2 with 610000000000001 and proof staff at 10:30:00",
+        "pageProof(T1) without after at 10:30:30",
+        "the job of T1 asks for the list at 10:31:00; pageProof(T1) at 10:32:00",
+        "the job of T2 tries again at 10:32:30"
+      ],
+      "expect": [
+        "at 10:30:00: T2 has no route; identity_changed_at of T1 is 10:30:00 and its next look is due at once",
+        "at 10:30:30: null, because the last proof is older than the change",
+        "at 10:32:00: { from: 2027-02-20T10:00:00.000Z, signedFrom: 2027-02-20T10:00:00.000Z, until: 2027-03-01T10:31:00.000Z }: the chain goes on and no lead of T1 is lost",
+        "T1's account stays active, its route and identity unchanged, no page_check for T1",
+        "after its second try T2 is answered account_in_use"
+      ],
+      "step": "TADMS16b"
+    },
+    {
+      "id": "M3-28",
+      "title": "staff answer allow for the Page they saw, after another one took its place",
+      "given": [
+        "T1 waits at Meta with 610000000000001 by the word of staff; it was granted before we asked: task page_check K1",
+        "610000000000003 is somebody else's Page; our access to it is granted as well",
+        "S is staff with advertising.read and .manage"
+      ],
+      "attempt": [
+        "identities.enter for T1 with 610000000000003",
+        "S, who still sees the old page, calls tasks.done { taskId: K1, answer: \"allow\", note: \"seen the papers\" } before the job of T1 has run; in a second run of the case after it",
+        "pageProof(T1) for 610000000000003; the job of T1 runs"
+      ],
+      "expect": [
+        "identity_staff_at of 610000000000003 is null and pageProof answers null, both times",
+        "the request waits with the reason identity; createAccount requests: 0",
+        "after the job has run K1 has ended, an answer to it is refused, and an open page_check with another id asks about the new Page"
       ],
       "step": "TADMS26"
     }

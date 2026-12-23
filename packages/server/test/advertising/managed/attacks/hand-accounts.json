@@ -15,7 +15,7 @@
       "expect": [
         "T1's request is not made; its answer is account_in_use or name_mismatch",
         "T1 has no row in ads_accounts; the route and the slot of 2222222222 still name T2",
-        "neither the answer, a task, an event nor a log line of the run holds the id, slug or name of T2"
+        "nothing that is written, answered or logged for T1 (answer, task, event, log line of its job) holds the id, slug or name of T2"
       ],
       "step": "TADMS15c"
     },
@@ -33,7 +33,7 @@
       "expect": [
         "T1's answer: name_mismatch; no slot, route or account row of T1 has the id",
         "T2's request is made with external_id 2222222222 and made_how hand",
-        "neither the answer, a task, an event nor a log line of the run holds the id, slug or name of T2"
+        "nothing that is written, answered or logged for T1 (answer, task, event, log line of its job) holds the id, slug or name of T2"
       ],
       "step": "TADMS15c"
     },
@@ -83,7 +83,7 @@
         "T1's request is made in every round",
         "T2's request is never made; its answer is account_in_use or name_mismatch",
         "exactly one used slot, one route and one account row have 5555555555, all of T1",
-        "neither the answer, a task, an event nor a log line of the run holds the id, slug or name of T2"
+        "nothing that is written, answered or logged for one of the two (answer, task, event, log line of its job) holds the id, slug or name of the other"
       ],
       "step": "TADMS15c"
     },
@@ -212,7 +212,7 @@
       "given": ["T1 is ready at google with money; hold is false"],
       "attempt": [
         "the job reads findAccounts to its end without a hit",
-        "accounts.hold sets hold to true for T1 at google",
+        "another connection sets hold to true in T1's request at google, as accounts.hold does",
         "the job goes on to its claim"
       ],
       "expect": [
@@ -235,6 +235,23 @@
         "100000000 has a used slot with a null tenant_id",
         "alarm created_twice once; task account_twice with 100000000",
         "ads_slot_used(\"microsoft\", T2, \"100000000\", now) answers false"
+      ],
+      "step": "TADMS15b"
+    },
+    {
+      "id": "M2-15",
+      "title": "two hits for T1's marker, and the one with a route and the lowest id is T2's",
+      "given": [
+        "T1's request at google is unknown, sent_at 2027-03-01T09:00:00.000Z; its answer was lost although 5555555555 was made, named \"Bakery [T1 google/1]\"",
+        "T2's open Google account 2222222222, with slot and route of T2, was renamed at the platform to \"Zweite [T1 google/1]\""
+      ],
+      "attempt": ["the read-back at 09:05 gets both accounts, 2222222222 first in the list"],
+      "expect": [
+        "T1's request is made with 5555555555, or it waits with the reason unclear; it never has 2222222222 in an account row",
+        "the slot of 2222222222 is still used with tenant_id T2, its route names T2, and T2's account is active",
+        "exactly one slot row has 2222222222",
+        "createAccount requests since sent_at: 0",
+        "no task, event or log line of T1 holds the id, slug or name of T2"
       ],
       "step": "TADMS15b"
     }

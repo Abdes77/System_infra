@@ -276,6 +276,43 @@
         "no booking changed at any tenant"
       ],
       "step": "TADMS25"
+    },
+    {
+      "id": "M1-16",
+      "title": "money is asked back from, and written off at, accounts of T1 that hold no money of ours",
+      "given": [
+        "T1 has the open managed Google account G1 and the TikTok account C1, which it connected by its own sign-in; it has no managed TikTok account",
+        "S is staff with advertising.read, .manage and .money"
+      ],
+      "attempt": [
+        "S calls deposits.back { tenantId: T1, accountId: G1, amountMinor: null }, then the same with C1",
+        "S calls deposits.writeOff { tenantId: T1, accountId: G1, amountMinor: 1, note: \"x\" }, then the same with C1"
+      ],
+      "expect": [
+        "all four are refused",
+        "T1 has no row in ads_deposits and none in ads_balances",
+        "no job advertising.deposits was queued; requests sent: 0"
+      ],
+      "step": "TADMS27"
+    },
+    {
+      "id": "M1-17",
+      "title": "a second account id for T1's place sets its first one free for T2",
+      "given": [
+        "T1's place at google is used with external_id 1111111111; T2 holds a place at google (held)",
+        "every call goes through platform_api as erp_client"
+      ],
+      "attempt": [
+        "ads_slot_used(\"google\", T1, \"1111111111\", 2027-03-01T10:00:00.000Z), a repeat after a killed run",
+        "ads_slot_used(\"google\", T1, \"3333333333\", 2027-03-01T10:01:00.000Z)",
+        "ads_slot_used(\"google\", T2, \"1111111111\", 2027-03-01T10:02:00.000Z)"
+      ],
+      "expect": [
+        "the first call answers true and leaves one used row of T1",
+        "the last call answers false; T2's row is still held with a null external_id",
+        "exactly one row of google has external_id 1111111111, and it is not T2's: an id once used stays blocked for every other tenant"
+      ],
+      "step": "TADMS04"
     }
   ]
 }

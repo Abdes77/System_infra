@@ -203,7 +203,7 @@
       "title": "one account stands on two pages of the list, and one page is very long",
       "given": [
         "the list of our Google manager has 1111111111 (T1) on page 1 and again on page 2",
-        "page 2 holds 1,200 accounts, among them 8888888888, which no slot has"
+        "page 2 holds 1,200 accounts; every one of them has a used slot but 8888888888"
       ],
       "attempt": ["the daily look ads-managed-check runs to its end"],
       "expect": [
@@ -227,6 +227,25 @@
         "the entry of the cron job ends within its slice on both days"
       ],
       "step": "TADMS24"
+    },
+    {
+      "id": "M5-16",
+      "title": "the list of Pages of T1's sign-in never ends",
+      "given": [
+        "T1 is open at Meta with 610000000000001: identity_signed_at 2027-03-01T10:00:00.000Z; one working connection",
+        "from then on every page of listIdentities holds other Pages and has a new nextCursor"
+      ],
+      "attempt": [
+        "the job of T1 runs at 2027-03-02T06:00:00.000Z, 07:00 and 08:00",
+        "pageProof(T1, after: 2027-03-02T07:30:00.000Z) at 08:01"
+      ],
+      "expect": [
+        "every run and the call end by themselves within their slice",
+        "identity_missing_at is null and identity_signed_at unchanged: a list without an end is not a list without the Page",
+        "the Page is not lost: route, identity and account are as before",
+        "pageProof answers null"
+      ],
+      "step": "TADMS16b"
     }
   ]
 }

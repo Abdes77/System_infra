@@ -84,7 +84,8 @@
       "id": "M6-6",
       "title": "T1 leaves and comes back to use up the platform's places",
       "given": [
-        "meta has 5 active places, which are not reusable: T1 (round 1) and three other tenants use one each",
+        "meta has 5 active places, which are not reusable: T1 (round 1) and three other tenants use one each, all taken more than 7 days ago",
+        "T1 and T2 each have a Page of their own that their own sign-in lists; identityState answers granted for both, also in round 2",
         "T1 is leaving at meta and step (4) has begun; T2 is ready at meta"
       ],
       "attempt": [
@@ -239,6 +240,42 @@
         "the caller of the alarm never sees an error"
       ],
       "step": "TADMS12b"
+    },
+    {
+      "id": "M6-17",
+      "title": "T1 changes its trade while staff look at the old one",
+      "given": [
+        "T1 waits at google with the reason trade_check for the trade locksmith: task K1",
+        "S is staff with advertising.read and .manage"
+      ],
+      "attempt": [
+        "T1 saves the trade gambling",
+        "S, who still sees locksmith, calls tasks.done { taskId: K1, answer: \"allow\", note: \"licence seen\" } before the job of T1 has run; in a second run of the case after it",
+        "the job of T1 runs"
+      ],
+      "expect": [
+        "trade_allowed is never gambling: it is locksmith or null",
+        "the request waits with the reason trade_check; createAccount requests: 0",
+        "after the job has run K1 has ended, an answer to it is refused, and an open trade_check with another id asks about gambling"
+      ],
+      "step": "TADMS26"
+    },
+    {
+      "id": "M6-18",
+      "title": "T1's calls bring our manager to its rate limit, and T2 cannot pause any more",
+      "given": [
+        "T1 and T2 each have an open TikTok account under our Business Center 7000000000000000001; T2 has a running campaign",
+        "the platform answers the next readBalance with a rate error"
+      ],
+      "attempt": [
+        "askManager with the database of T1: readBalance for its account",
+        "T2 pauses its campaign through sendWire a second later"
+      ],
+      "expect": [
+        "noteRate was called once, with 7000000000000000001: never with null and never with an account of T2",
+        "the pause of T2 is sent"
+      ],
+      "step": "TADMS09"
     }
   ]
 }

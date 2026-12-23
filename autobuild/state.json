@@ -4,17 +4,7 @@
   "started_at": "2026-12-22T23:20:37Z",
   "runner": "01LiNewzmXeccFQqNbkc5Yff",
   "lean": true,
-  "current": {
-    "id": "TADMS02a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "8cb9d93521c351ffe6beafd0620686ddf93a4c29",
-    "issued": true,
-    "issued_at": "2026-12-23T00:40:28Z",
-    "idle": 0,
-    "review_try": 1,
-    "built": "d1ae7843cc9e207458732a0c756302bdc9788a3a"
-  },
+  "current": null,
   "steps": {
     "TADMS02b": {
       "status": "done",
@@ -25,8 +15,12 @@
       "review": "applied"
     },
     "TADMS02a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T00:50:34Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADMS03": {
       "status": "todo",
@@ -314,13 +308,5 @@
     "TADMS32"
   ],
   "watchdog": "trig_01YbLtV23foeijuegtya1cXu",
-  "runner_started_at": "2026-12-22T23:20:40Z",
-  "last_failure": {
-    "id": "TADMS02a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tadm-checks.mjs report TADMS02a 'Rule 14:' 'Provides:' 'Left out:'\" exited with code 1 (twice in a row). Last output:\ntadm-checks report: FAILED\n- autobuild/reports/TADMS02a.md has no line \"Left out: ...\" with an answer",
-    "log": "autobuild/logs/TADMS02a.build.1.log",
-    "at": "2026-12-23T00:37:59Z"
-  }
+  "runner_started_at": "2026-12-22T23:20:40Z"
 }
