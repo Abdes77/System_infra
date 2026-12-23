@@ -267,3 +267,15 @@ ask for the permission `local-network-access`: grant it in the test; if that is 
 ## 13. Out of scope
 
 The conversation itself, a reply with a file, scheduling, notifications, push instead of polling, more languages of the chat, Embedded Signup of Meta, more than one website source.
+
+## 14. Corrections found while planning (they win over the sections above)
+
+1. `registerShellEntries` is not in main yet: S22 uses it only if it is in this branch by then, else it is owed at closing.
+2. `tenantOrigin` answers `https://` without a port, so a copied snippet does not load on a local stack: the chat takes the address of the API from its own `src`.
+3. The unread mark needs the list's opaque cursor, not a message id (the server lists oldest first, 100 at a time). It is kept beside the token. The test
+   "attack-storage: only the token is ever stored" then expects exactly the token and that cursor, and still no name, address or message text.
+4. The client gains an opt-in `nameRequired` and a status `profile`, so that a new session without a name asks for the form before the next message.
+5. "A closed chat makes no calls after the peek" holds for a chat that was not started in that page view; a started one asks every 30 seconds while closed.
+6. More shared files: `tools/checks/design-colors.mjs`, `tools/build/preview-client.mjs`, `docs/ARCHITECTURE.md` (the row of `inbox.settings.get`). The literal-text check gets a real rule for the
+   plain-TypeScript chat, with a fixture.
+7. The two reviews of section 5 run on Opus at `high` (chain C uses no Fable), each with its line in `autobuild/FABLE_OWED.md`.

@@ -1,0 +1,2177 @@
+{
+  "version": 1,
+  "project": "erp-final-TUI18",
+  "branch": "claude/final-build-tui18",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro96RYMy5BxbNMWA2ouj",
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Ground: a second site, the shared parts"
+    },
+    {
+      "id": "M2",
+      "title": "The three settings pages and the chat on the website"
+    },
+    {
+      "id": "M3",
+      "title": "Hardening, acceptance, documents"
+    }
+  ],
+  "requirements": {
+    "QU18.1": "Is the inbox ready: ready, not connected with the missing parts in words, or no longer fitting; Connect the inbox",
+    "QU18.2": "The list of channels: state, last contact and last error in words, AI mode; add, pause, resume, switch off, test, remove",
+    "QU18.3": "Mailbox: form, kept settings, passwords asked again for a new host, the proof with Check now and Send again",
+    "QU18.4": "Test channel with a secret shown once, and its console",
+    "QU18.5": "WhatsApp, Messenger, Instagram: connection and channel in two calls that never leave a second connection; New token",
+    "QU18.6": "WhatsApp templates: list and Sync now",
+    "QU18.7": "Website chat channel: allowed sites, greeting, renewed secret, the snippet with the workspace address (field origin)",
+    "QU18.8": "The chat: bubble, panel, start form, messages, peek without a session, shadow root, accessibility, colour, direction, phone",
+    "QU18.9": "Files: sendFile in the client with its rules, and files in the chat",
+    "QU18.10": "The served script /widget/v1/chat.js: static, same bytes everywhere, not in the service worker, at most 15,360 bytes gzipped",
+    "QU18.11": "The script on a second site in a real browser; CORS left to the API in development",
+    "QU18.12": "AI replies: on and off with the mode per channel, your business, manner",
+    "QU18.13": "AI replies: opening hours, limits, hand-over, more; every key edited or kept, compared with the schema",
+    "QU18.14": "Knowledge: facts by category, add, edit, archive, restore, pin, up and down, quote and page",
+    "QU18.15": "Knowledge: the website source and Try a question",
+    "QU18.16": "States, phone width, keyboard, accessibility, catalog, tokens, a double press sends once, secrets dropped",
+    "QU18.17": "The three pages and their entries named in one file"
+  },
+  "kpis": [
+    {
+      "id": "KW3",
+      "name": "The chat script",
+      "target": "at most 15,360 bytes gzipped, client included",
+      "how": "pnpm build:widget",
+      "step": "TUI18S24"
+    },
+    {
+      "id": "KW1",
+      "name": "Chat client contract",
+      "target": "every contract case on the fake and the real routes, sendFile included",
+      "how": "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts",
+      "step": "TUI18S24"
+    },
+    {
+      "id": "KE2E",
+      "name": "Browser time",
+      "target": "at most 40 s added by the three new files; floors raised by what is added",
+      "how": "the list reporter's times of e2e/channels.spec.ts, e2e/website-chat.spec.ts, e2e/a11y/channels.spec.ts; node tools/accept/run.mjs --floor",
+      "step": "TUI18S24"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, the field origin of inbox.settings.get covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TUI18S24"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TUI18S24"
+    },
+    {
+      "id": "K6",
+      "name": "First load and navigation",
+      "target": "at most 350 kB gzip, p95 at most 150 ms, not worse than main",
+      "how": "pnpm kpi:k6",
+      "step": "TUI18S24"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TUI18S01",
+      "title": "A page of another site reaches the local stack",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The whole chat rests on it and it can fail for browser reasons (mixed content, local network access, CORS answered by the development server); opus at high to find the cause, reviewed because the development server changes for every track.",
+      "depends_on": [],
+      "covers": [
+        "QU18.11"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/dev tools/seed tools/checks/test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/website-chat.spec.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S01.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S01.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S01.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e/a11y",
+        "e2e/admin",
+        "e2e/helpers.ts",
+        "tools/checks",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S02",
+      "title": "Shared parts, the namespace, the routes and \"Is the inbox ready\"",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Ten later steps copy its form, its error texts and its conflict handling; opus at high to set the pattern, reviewed before anything builds on it.",
+      "depends_on": [
+        "TUI18S01"
+      ],
+      "covers": [
+        "QU18.1",
+        "QU18.16",
+        "QU18.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/i18n",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^- TUI18S02: D1' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S02: D1 ...\"'; exit 1; }",
+        "grep -q '^Measures:' autobuild/reports/TUI18S02.md",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S02.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S02.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "tools"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S03",
+      "title": "The list of channels and its actions",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One page after the exemplar of S02 with named tests; sonnet at medium, reviewed by opus because it carries every state and refusal of a channel.",
+      "depends_on": [
+        "TUI18S02"
+      ],
+      "covers": [
+        "QU18.2",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S03.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S03.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S04",
+      "title": "Mailbox: form and proof of ownership",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One form after the exemplar with exact rules in the brief; sonnet at medium, reviewed by opus because a lost loop token or a kept password would harm a company.",
+      "depends_on": [
+        "TUI18S03"
+      ],
+      "covers": [
+        "QU18.3",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S04.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S04.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S05",
+      "title": "Test channel and its console",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One form and one small console whose reads and waits the brief fixes; sonnet at medium, reviewed by opus for the polling and the shown-once secret.",
+      "depends_on": [
+        "TUI18S04"
+      ],
+      "covers": [
+        "QU18.4",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S05.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S05.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S06",
+      "title": "WhatsApp, Messenger and Instagram",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Two calls that can half succeed, with access tokens; opus at high for the recovery path, reviewed.",
+      "depends_on": [
+        "TUI18S05"
+      ],
+      "covers": [
+        "QU18.5",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qi '^- TUI18S06: .*verify token' docs/DECISIONS.md || { echo 'the decision line on the verify token is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S06.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S06.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S07",
+      "title": "WhatsApp templates",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A list with one button; sonnet at medium, reviewed by opus with the other pages of the group.",
+      "depends_on": [
+        "TUI18S06"
+      ],
+      "covers": [
+        "QU18.6",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S07.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S07.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S08",
+      "title": "The website chat channel and its snippet",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Contract, server and client together, a new field of an answer with its isolation and matrix cases, and text that is pasted into other people's pages; opus at high, reviewed.",
+      "depends_on": [
+        "TUI18S07"
+      ],
+      "covers": [
+        "QU18.7",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup packages/server/test/procedures/inbox-admin.test.ts packages/server/test/isolation/inbox.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "grep -qiE '^- TUI18S08: .*(public key|secret)' docs/DECISIONS.md || { echo 'the decision line on the key rotation is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S08.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S08.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src/inbox",
+        "packages/server/src/routes",
+        "packages/server/src/domain.ts",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S09",
+      "title": "AI replies: on and off, your business, manner",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The form model that replaces all AI settings at once, shared by three steps, with conflicts and unreadable stored values; opus at high, reviewed.",
+      "depends_on": [
+        "TUI18S08"
+      ],
+      "covers": [
+        "QU18.12",
+        "QU18.16",
+        "QU18.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^- TUI18S09: D4' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S09: D4 ...\"'; exit 1; }",
+        "grep -qE '^- TUI18S09: D7' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S09: D7 ...\"'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S09.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S09.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S10",
+      "title": "AI replies: opening hours",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One tab on the form model of S09 with exact limits; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI18S09"
+      ],
+      "covers": [
+        "QU18.13",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S10.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S10.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S11",
+      "title": "AI replies: limits, hand-over, more, and no key forgotten",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Three tabs of plain fields on an existing form model, and a test that compares the keys with the server; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI18S10"
+      ],
+      "covers": [
+        "QU18.13",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        "test -s apps/client/test/inbox-setup/ai-keys.test.ts || { echo \"missing ai-keys.test.ts\"; exit 1; }",
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S11.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S11.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S12",
+      "title": "Knowledge: the facts",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "A list with a form after the exemplar; moving a fact is two writes, which the brief spells out; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI18S11"
+      ],
+      "covers": [
+        "QU18.14",
+        "QU18.16",
+        "QU18.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qiE '^- TUI18S12: .*(up and down|reorder)' docs/DECISIONS.md || { echo 'the decision line on reordering is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S12.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S12.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S13",
+      "title": "Knowledge: the website source and \"Try a question\"",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two panels on an existing page with fixed waits; sonnet at medium, reviewed by opus because reading a site costs money and must not run twice.",
+      "depends_on": [
+        "TUI18S12"
+      ],
+      "covers": [
+        "QU18.15",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S13.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S13.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps/client/src/router.tsx",
+        "packages/i18n/src",
+        "tools/checks",
+        "tools/accept",
+        "tools/build",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S14",
+      "title": "Chat client: stored session, peek, and no nameless conversation",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Concurrency of the public client: recovery, a held queue and a look that must never make a session; opus at high, reviewed.",
+      "depends_on": [
+        "TUI18S13"
+      ],
+      "covers": [
+        "QU18.8"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget tools/build/test/widget.test.ts",
+          "timeout_s": 1200
+        },
+        "test -s packages/inbox-widget-client/test/peek.test.ts || { echo \"missing peek.test.ts\"; exit 1; }",
+        {
+          "cmd": "pnpm build:widget",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S14.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S14.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "apps/client/src/views/settings/inbox-setup",
+        "e2e",
+        "packages/i18n",
+        "apps/client/src",
+        "tools/accept",
+        "tools/dev",
+        "tools/checks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S15",
+      "title": "Chat client: sending a file",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Four calls of which each answer can be lost, a link that expires and a limit nobody may read; opus at high, reviewed; the shared contract cases run on the real routes.",
+      "depends_on": [
+        "TUI18S14"
+      ],
+      "covers": [
+        "QU18.9"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget tools/build/test/widget.test.ts",
+          "timeout_s": 1200
+        },
+        "test -s packages/inbox-widget-client/test/send-file.test.ts || { echo \"missing send-file.test.ts\"; exit 1; }",
+        {
+          "cmd": "pnpm build:widget",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S15.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S15.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "apps/client/src/views/settings/inbox-setup",
+        "e2e",
+        "packages/i18n",
+        "apps/client/src",
+        "tools/accept",
+        "tools/dev",
+        "tools/checks/egress-only.mjs",
+        "packages/server/src/files"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S16",
+      "title": "The chat: package, bubble, panel, start form, messages",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A new public package with its build, its checks and its own rules on text and styles inside strangers' pages; opus at high, reviewed.",
+      "depends_on": [
+        "TUI18S15"
+      ],
+      "covers": [
+        "QU18.8",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/inbox-widget-chat packages/inbox-widget-client tools/build/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm check:selftest",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^- TUI18S16: D3' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D3 ...\"'; exit 1; }",
+        "grep -qE '^- TUI18S16: D5' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D5 ...\"'; exit 1; }",
+        "grep -qE '^- TUI18S16: D6' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S16: D6 ...\"'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S16.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S16.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "apps/client/src/views/settings/inbox-setup",
+        "packages/inbox-widget-client/src",
+        "packages/server/test",
+        "e2e",
+        "packages/i18n",
+        "apps/client",
+        "tools/accept",
+        "tools/dev"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S17",
+      "title": "The chat: keyboard, screen reader, colour, direction, phone",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, a written list of behaviours with named tests; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI18S16"
+      ],
+      "covers": [
+        "QU18.8",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/inbox-widget-chat packages/inbox-widget-client tools/build/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S17.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S17.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "apps/client/src/views/settings/inbox-setup",
+        "e2e",
+        "packages/i18n",
+        "apps/client/src",
+        "tools/accept",
+        "tools/dev",
+        "packages/inbox-widget-client",
+        "packages/server/test",
+        "tools/checks",
+        "apps/client"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S18",
+      "title": "The chat: files",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package on finished client functions, with every state listed; sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TUI18S17"
+      ],
+      "covers": [
+        "QU18.9",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/inbox-widget-chat packages/inbox-widget-client tools/build/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qiE '^- TUI18S18: .*File sent' docs/DECISIONS.md || { echo 'the decision line on \"File sent\" is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S18.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S18.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "apps/client/src/views/settings/inbox-setup",
+        "e2e",
+        "packages/i18n",
+        "apps/client/src",
+        "tools/accept",
+        "tools/dev",
+        "packages/inbox-widget-client",
+        "packages/server/test",
+        "tools/checks",
+        "apps/client"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S19",
+      "title": "The served script /widget/v1/chat.js",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "New for the public on every workspace host, beside the app's own service worker and headers; opus at high, with an independent review by an agent that did not see the work (Fable by COORDINATION section 13, owed).",
+      "depends_on": [
+        "TUI18S18"
+      ],
+      "covers": [
+        "QU18.10"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/build/test tools/dev apps/client/test/sw-push.test.ts apps/client/test/install-meta.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm --filter @erp/client build && test -s apps/client/dist/widget/v1/chat.js && test -s apps/client/dist/sw.js && ! grep -q \"/widget/\" apps/client/dist/sw.js && test ! -e apps/client/dist/widget/v1/chat.js.map",
+          "timeout_s": 600
+        },
+        "node tools/checks/deploy-config.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -qE '^- TUI18S19: D2' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line \"- TUI18S19: D2 ...\"'; exit 1; }",
+        "grep -q '| TUI18 | TUI18S19 |' autobuild/FABLE_OWED.md || { echo 'the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S19.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S19.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "apps/client/src/views/settings/inbox-setup",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "packages/i18n",
+        "tools/checks",
+        "tools/accept",
+        "apps/client/src/pwa",
+        "apps/client/server"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S20",
+      "title": "Isolation test of the served script",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Proof that the public script opens nothing between tenants; opus at high, by an agent that did not build the chat, with an independent review (Fable by COORDINATION section 13, owed).",
+      "depends_on": [
+        "TUI18S19"
+      ],
+      "covers": [
+        "QU18.10",
+        "QU18.11"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test tools/build/test packages/server/test/inbox/widget packages/server/test/isolation/inbox.test.ts packages/inbox-widget-client/test/attacks.test.ts",
+          "timeout_s": 1500
+        },
+        "test -s packages/server/test/inbox/widget/chat-script.test.ts || { echo \"missing chat-script.test.ts\"; exit 1; }",
+        "grep -qE '^Mutations: [0-9]+ of [0-9]+ caught' autobuild/reports/TUI18S20.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "grep -q '| TUI18 | TUI18S20 |' autobuild/FABLE_OWED.md || { echo 'the line in autobuild/FABLE_OWED.md is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S20.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S20.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "apps/client/src/views/settings/inbox-setup",
+        "packages/inbox-widget-client",
+        "packages/inbox-widget-chat",
+        "e2e",
+        "apps",
+        "packages/i18n",
+        "tools/checks",
+        "tools/accept",
+        "tools/dev",
+        "tools/build/widget.mjs"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S21",
+      "title": "Browser tests and accessibility scans",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first real browser on the chat across two origins, inside 40 seconds and without waiting for a clock; opus at high, reviewed.",
+      "depends_on": [
+        "TUI18S20"
+      ],
+      "covers": [
+        "QU18.11",
+        "QU18.16"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test tools/seed apps/client/test/inbox-setup packages/inbox-widget-chat",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "timeout_s": 180
+        },
+        "node -e \"const {readFileSync:r}=require('node:fs');let n=0;for(const f of ['e2e/channels.spec.ts','e2e/website-chat.spec.ts','e2e/a11y/channels.spec.ts']){const s=r(f,'utf8');if(/waitForTimeout/.test(s)){console.error('fixed wait in '+f);process.exit(1)}n+=(s.match(/^\\s*test\\(/gm)||[]).length}console.log(n+' tests');process.exit(n>=3?0:1)\"",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S21.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S21.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S21.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test",
+        "e2e/helpers.ts",
+        "e2e/a11y/scan.ts",
+        "e2e/admin",
+        "tools/checks",
+        "tools/accept",
+        "tools/dev",
+        "apps/client/vercel.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S22",
+      "title": "Integrate: seams, menu entries, size and time",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Twenty steps meet here, and the entries depend on what another track has landed; opus at high, reviewed.",
+      "depends_on": [
+        "TUI18S21"
+      ],
+      "covers": [
+        "QU18.16",
+        "QU18.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/inbox-widget-chat packages/inbox-widget-client packages/server/test/inbox/widget packages/server/test/procedures/inbox-admin.test.ts tools/build/test tools/dev tools/seed",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "mkdir -p .tmp && cp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm i18n:test-language && cmp packages/i18n/locales/ar-XB.json .tmp/ar-XB.before.json && pnpm test packages/i18n",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts",
+          "timeout_s": 1200
+        },
+        "for l in 'Menu entries:' 'Shell gzip:' 'Repairs:' 'Open:' 'Plan changes needed:'; do grep -q \"^$l\" autobuild/reports/TUI18S22.md || { echo \"report line missing: $l\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S22.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S22.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S22.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src/inbox",
+        "packages/server/src/routes",
+        "packages/server/src/domain.ts",
+        "packages/server/test",
+        "packages/api-contract",
+        "e2e/helpers.ts",
+        "e2e/a11y/scan.ts",
+        "tools/checks",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S23",
+      "title": "Hardening of the public code",
+      "milestone": "M3",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Attacks on code that runs on strangers' websites and on forms that take keys, by an agent that built none of it; opus at high, and its repairs reviewed once more.",
+      "depends_on": [
+        "TUI18S22"
+      ],
+      "covers": [
+        "QU18.5",
+        "QU18.7",
+        "QU18.8",
+        "QU18.9",
+        "QU18.10",
+        "QU18.11"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test apps/client/test/inbox-setup apps/client/test/page-data-chunks.test.tsx packages/inbox-widget-chat packages/inbox-widget-client packages/server/test/inbox/widget packages/server/test/procedures/inbox-admin.test.ts tools/build/test tools/dev tools/seed",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test packages/server/test/isolation/inbox.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm test:e2e e2e/channels.spec.ts e2e/website-chat.spec.ts e2e/a11y/channels.spec.ts",
+          "timeout_s": 1200
+        },
+        "grep -qE '^Defects: [0-9]+ found, [0-9]+ repaired, [0-9]+ open' autobuild/reports/TUI18S23.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S23.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S23.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S23.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "e2e/helpers.ts",
+        "e2e/a11y/scan.ts",
+        "tools/checks",
+        "tools/accept"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TUI18S24",
+      "title": "Acceptance: every KPI, the floors, the full verify",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "Running, reading and recording every KPI and diagnosing a red suite; opus at high, reviewed because small repairs of tests and screens are allowed; the server is protected, so a defect there stops the step.",
+      "depends_on": [
+        "TUI18S23"
+      ],
+      "covers": [
+        "QU18.1",
+        "QU18.2",
+        "QU18.3",
+        "QU18.4",
+        "QU18.5",
+        "QU18.6",
+        "QU18.7",
+        "QU18.8",
+        "QU18.9",
+        "QU18.10",
+        "QU18.11",
+        "QU18.12",
+        "QU18.13",
+        "QU18.14",
+        "QU18.15",
+        "QU18.16",
+        "QU18.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "K6_STEP=TUI18S24 pnpm accept:run --only kpi:k6 --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "mkdir -p .tmp && pnpm build:widget > .tmp/build-widget.txt 2>&1; r=$?; cat .tmp/build-widget.txt; test $r -eq 0 && grep -q '^KW3: ' .tmp/build-widget.txt",
+          "timeout_s": 180
+        },
+        {
+          "cmd": "pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts",
+          "timeout_s": 900
+        },
+        "node tools/accept/run.mjs --floor",
+        "node -e \"const s=require('./tools/accept/suites.json').suites;const m=i=>s.find(x=>x.id===i).minPassed;process.exit(m('test:e2e')>190&&m('test:a11y')>29?0:1)\"",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "node tools/checks/findings.mjs --schema",
+        "for i in 19 20; do grep -q \"| TUI18 | TUI18S$i |\" autobuild/FABLE_OWED.md || { echo \"no FABLE_OWED line of TUI18S$i\"; exit 1; }; done",
+        "for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14 15 16 17 18 19 20 21 22 23; do test -s autobuild/reports/TUI18S$i.review.md || { echo \"missing review of TUI18S$i\"; exit 1; }; done",
+        "grep -q 'TUI18S24' docs/KPI_LOG.md",
+        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S24.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S24.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }"
+      ],
+      "protect": [
+        "packages/blocks",
+        "packages/runtime",
+        "packages/ui",
+        "packages/builder",
+        "packages/config",
+        "packages/db",
+        "packages/permissions",
+        "packages/records",
+        "packages/knowledge",
+        "packages/server/test/contract",
+        "packages/server-admin",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "apps/client/src/views/shell.tsx",
+        "apps/client/src/views/settings/connections.tsx",
+        "apps/admin",
+        "apps/portal",
+        "templates",
+        "tools/kpi",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "tools/checks",
+        "tools/accept/run.mjs",
+        "e2e/helpers.ts",
+        "e2e/a11y/scan.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "TUI18S25",
+      "title": "Documents",
+      "milestone": "M3",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added sections whose content the brief lists and greps check; sonnet at medium, with an opus review that compares them with the code; all code is protected. Kind accept because the run ends on it.",
+      "depends_on": [
+        "TUI18S24"
+      ],
+      "covers": [
+        "QU18.1",
+        "QU18.10",
+        "QU18.17"
+      ],
+      "checks": [
+        "grep -q '^## Channels, AI replies, knowledge and the website chat (track TUI18)' docs/ARCHITECTURE.md && grep -q '^## Final build, track TUI18' docs/BUILD_REPORT.md",
+        "n=$(grep -c 'built by TUI18' autobuild/UI_DEFERRED.md); test \"$n\" -eq 15 || { echo \"$n rows marked, 15 expected\"; exit 1; }",
+        "for d in D1 D2 D3 D4 D5 D6 D7; do grep -qE \"^- TUI18S[0-9]+: $d \" docs/DECISIONS.md || { echo \"no decision line $d\"; exit 1; }; done; grep -qi '^- TUI18S06: .*verify token' docs/DECISIONS.md && grep -qE '^- TUI18S25: ' docs/DECISIONS.md",
+        "grep -q TUI18 autobuild/FINDINGS.md || { echo \"no TUI18 in autobuild/FINDINGS.md\"; exit 1; }",
+        "git diff --numstat HEAD -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md | awk '$2 != 0 {bad=1} END {exit bad}'",
+        "node tools/checks/report.mjs --extras",
+        "node tools/checks/owner-docs.mjs",
+        "node tools/checks/findings.mjs --report",
+        "pnpm check:licences",
+        {
+          "cmd": "pnpm test packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck & a=$!; node tools/verify.mjs --only lint & b=$!; node tools/verify.mjs --only check & c=$!; r=0; wait $a || r=1; wait $b || r=1; wait $c || r=1; exit $r",
+          "timeout_s": 1200
+        },
+        "awk '/^Browser seconds: /{s=$3} END{exit !(s>0 && s<=40)}' autobuild/reports/TUI18S25.md || { echo 'report line \"Browser seconds: <n>\" (at most 40) is missing'; exit 1; }",
+        "grep -qE '^Rows built: .+' autobuild/reports/TUI18S25.md || { echo 'report line \"Rows built: ...\" is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/TUI18S25.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }"
+      ],
+      "protect": [
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "docs/contracts",
+        "autobuild/archive",
+        "autobuild/specs",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "e2e",
+        "packages",
+        "apps",
+        "tools",
+        "templates"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    }
+  ]
+}
