@@ -1,10 +1,12 @@
 // Paths, limits and body shapes of the website chat's routes as the server has them
-// (autobuild/steps/TWEM-wire.md). No behaviour.
+// (autobuild/steps/TWEM-wire.md, and the lines "contract drift:" of docs/DECISIONS.md where the
+// page is wrong). No behaviour. The server's own values are compared with these in
+// packages/server/test/inbox/widget/client-contract.test.ts.
 
 export const SESSION_PATH = '/api/inbox/widget/session';
 export const MESSAGES_PATH = '/api/inbox/widget/messages';
 
-/** Longest message text, in JavaScript `length`, after trimming. */
+/** Longest message text after trimming. Like every length here in code points: an emoji is one. */
 export const TEXT_MAX = 2000;
 export const NAME_MAX = 80;
 export const EMAIL_MAX = 254;

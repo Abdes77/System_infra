@@ -111,6 +111,26 @@ const limiterOf =
     };
   };
 
+/** A server that refuses what `refuses` says of a request's path and JSON body. */
+const refusing =
+  (refuses: (path: string, body: Body, request: Request) => boolean): Mutant =>
+  (inner) =>
+  async (request) => {
+    const body =
+      request.method === 'POST'
+        ? await request
+            .clone()
+            .json()
+            .catch(() => ({}))
+        : {};
+    return refuses(pathOf(request), body as Body, request)
+      ? new Response('{"json":{"code":"UNAUTHENTICATED"}}', { status: 401 })
+      : inner(request);
+  };
+
+const unitsOver = (value: unknown, most: number) =>
+  typeof value === 'string' && value.trim().length > most;
+
 const MUTANTS: [string, string, Mutant][] = [
   [
     'a member renamed',
@@ -138,6 +158,68 @@ const MUTANTS: [string, string, Mutant][] = [
       }
       return inner(request);
     },
+  ],
+  // Each of these stood in the fake until TWEMS05 ran the cases on the real routes.
+  ['a text measured in UTF-16 units', 'W06', refusing((_path, body) => unitsOver(body.text, 2000))],
+  ['a name measured in UTF-16 units', 'W07', refusing((_path, body) => unitsOver(body.name, 80))],
+  [
+    'a cursor measured in UTF-16 units',
+    'W09',
+    refusing((_path, _body, request) =>
+      unitsOver(new URL(request.url).searchParams.get('after'), 200),
+    ),
+  ],
+  [
+    'a name measured after its spaces are joined',
+    'W07',
+    (inner) => async (request) => {
+      if (pathOf(request) !== SESSION_PATH || request.method !== 'POST') return inner(request);
+      const body = (await request.clone().json()) as Body;
+      if (typeof body.name === 'string') body.name = body.name.replace(/\s+/g, ' ');
+      const { url, method, headers } = request;
+      return inner(new Request(url, { method, headers, body: JSON.stringify(body) }));
+    },
+  ],
+  [
+    'only a body that is called JSON',
+    'W01',
+    refusing(
+      (_path, _body, request) =>
+        request.method === 'POST' && request.headers.get('content-type') !== 'application/json',
+    ),
+  ],
+  [
+    'a refusal of what does not look like a token',
+    'W04',
+    refusing((_path, { token }) => typeof token === 'string' && !/^[\w.-]+$/.test(token)),
+  ],
+  [
+    'one count for all visitors without an address',
+    'W14',
+    (inner) => (request) => {
+      if (request.headers.has('x-forwarded-for')) return inner(request);
+      const headers = new Headers(request.headers);
+      headers.set('x-forwarded-for', '192.0.2.1');
+      return inner(new Request(request, { headers }));
+    },
+  ],
+  [
+    'no cursor while there is no conversation',
+    'W09',
+    onSuccess(MESSAGES_PATH, 'GET', (body) =>
+      (body.items as unknown[]).length === 0 ? { ...body, cursor: '' } : body,
+    ),
+  ],
+  [
+    'a text stored with its spaces joined',
+    'W08',
+    onSuccess(MESSAGES_PATH, 'GET', (body) => ({
+      ...body,
+      items: (body.items as { body: string }[]).map((item) => ({
+        ...item,
+        body: item.body.replace(/\s+/g, ' '),
+      })),
+    })),
   ],
   [
     'another name for after',

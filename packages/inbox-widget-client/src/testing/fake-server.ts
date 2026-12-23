@@ -1,15 +1,18 @@
-// The three routes of the website chat as autobuild/steps/TWEM-wire.md describes them, held in
-// memory, for tests. The cases of contract-cases.ts run against it here and against the real routes
-// later. What may be sent is checked by src/input.ts, the client's copy of the server's rules.
+// The three routes of the website chat as the server has them, held in memory, for tests. The cases
+// of contract-cases.ts run against it here, and against the real routes in
+// packages/server/test/inbox/widget/client-contract.test.ts. What may be sent is checked by
+// src/input.ts, the client's copy of the server's rules.
 
-import { checkProfile, checkText, isToken, isWidgetKey } from '../input.ts';
+import { checkProfile, checkText, isWidgetKey, lengthOf } from '../input.ts';
 import {
   LIST_LIMIT,
   MESSAGES_PATH,
   MESSAGES_PER_MINUTE,
+  NAME_MAX,
   NEW_SESSIONS_PER_HOUR,
   SESSION_PATH,
   SESSION_PATH_CALLS_PER_MINUTE,
+  TOKEN_MAX_LENGTH,
   TOKEN_TTL_MS,
   type WidgetAuthor,
   type WidgetListItem,
@@ -133,8 +136,8 @@ const limited = (origin: string, retryAfter: number) =>
     'retry-after': String(retryAfter),
   });
 
-function jsonObject(request: Request, bytes: ArrayBuffer): Record<string, unknown> | null {
-  if (!request.headers.get('content-type')?.startsWith('application/json')) return null;
+/** The body, whatever its `content-type` says: the server does not look at that. */
+function jsonObject(bytes: ArrayBuffer): Record<string, unknown> | null {
   try {
     const value: unknown = JSON.parse(new TextDecoder().decode(bytes));
     return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -217,17 +220,20 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     throw new Error(`no message ${messageId} is waiting to be stored`);
   };
 
-  function startSession(
-    request: Request,
-    bytes: ArrayBuffer,
-    origin: string,
-    address: string | null,
-  ): Response {
-    const body = jsonObject(request, bytes);
+  function startSession(bytes: ArrayBuffer, origin: string, address: string | null): Response {
+    const body = jsonObject(bytes);
     if (!body || Object.keys(body).some((member) => !SESSION_MEMBERS.has(member))) return refusal();
     const { key: given, token, name, email, phone } = body;
     if (!isWidgetKey(given) || given !== key || !sites.includes(origin)) return refusal();
-    if (token !== undefined && !isToken(token)) return refusal();
+    // Any text of a token's length may be offered; one that proves nothing starts a new session.
+    if (
+      token !== undefined &&
+      (typeof token !== 'string' || token === '' || lengthOf(token) > TOKEN_MAX_LENGTH)
+    ) {
+      return refusal();
+    }
+    // The server measures a name before it joins the spaces; the client sends it joined.
+    if (typeof name === 'string' && lengthOf(name.trim()) > NAME_MAX) return refusal();
     try {
       checkProfile({ name, email, phone } as { name?: string });
     } catch {
@@ -236,8 +242,11 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     let session = token === undefined ? null : live(token, origin);
     const resumed = session !== null;
     if (!session) {
-      const { count, retryAfter } = newSessions(`${address ?? ''}|${key}`);
-      if (count > NEW_SESSIONS_PER_HOUR) return limited(origin, retryAfter);
+      // Without an address nothing is counted: such visitors must not share one count.
+      if (address !== null) {
+        const { count, retryAfter } = newSessions(`${address}|${key}`);
+        if (count > NEW_SESSIONS_PER_HOUR) return limited(origin, retryAfter);
+      }
       session = { origin, revoked: false, pending: [], conversations: [] };
       sessions.push(session);
     }
@@ -250,8 +259,8 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     );
   }
 
-  function post(request: Request, bytes: ArrayBuffer, session: Session, token: string): Response {
-    const body = jsonObject(request, bytes);
+  function post(bytes: ArrayBuffer, session: Session, token: string): Response {
+    const body = jsonObject(bytes);
     if (!body || Object.keys(body).some((member) => member !== 'text')) return refusal();
     let text: string;
     try {
@@ -281,7 +290,7 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
   function listMessages(url: URL, session: Session): Response {
     const names = [...url.searchParams.keys()];
     const given = url.searchParams.get('after') ?? '';
-    if (names.some((n) => n !== 'after') || names.length > 1 || given.length > AFTER_MAX) {
+    if (names.some((n) => n !== 'after') || names.length > 1 || lengthOf(given) > AFTER_MAX) {
       return refusal();
     }
     const read = /^c(\d{1,15})$/.exec(given);
@@ -307,7 +316,8 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
       at,
     }));
     const unchanged = read ? given : '';
-    const cursor = !conversation ? '' : next === after ? unchanged : `c${next}`;
+    // Without a conversation a cursor it can read comes back too.
+    const cursor = !conversation || next === after ? unchanged : `c${next}`;
     return ok({ items, cursor }, session.origin);
   }
 
@@ -341,15 +351,13 @@ export function createFakeWidgetServer(options: FakeWidgetServerOptions = {}): F
     if (fault !== null) return plain('INTERNAL_SERVER_ERROR', fault);
     if (origin === null || origin === 'null') return refusal();
     if (onSession) {
-      return method === 'POST'
-        ? startSession(request, bytes, origin, address)
-        : plain('NOT_FOUND', 404);
+      return method === 'POST' ? startSession(bytes, origin, address) : plain('NOT_FOUND', 404);
     }
     const token = BEARER.exec(request.headers.get('authorization') ?? '')?.[1];
     const session = token === undefined ? null : live(token, origin);
     if (token === undefined || !session) return refusal();
     if (method === 'GET') return listMessages(url, session);
-    if (method === 'POST') return post(request, bytes, session, token);
+    if (method === 'POST') return post(bytes, session, token);
     return plain('NOT_FOUND', 404);
   }
 

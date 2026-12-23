@@ -24,14 +24,14 @@ describe('checkText', () => {
     expect(checkText('  hi \n there  ')).toBe('hi \n there');
     expect(checkText('a')).toBe('a');
     expect(checkText(` ${'a'.repeat(2000)} `)).toHaveLength(2000);
-    expect(checkText('😀'.repeat(1000))).toHaveLength(2000);
+    expect(checkText('😀'.repeat(2000))).toBe('😀'.repeat(2000));
   });
 
   it.each([
     ['empty', ''],
     ['blank', ' \t\n '],
     ['too long', 'a'.repeat(2001)],
-    ['too long in code units', '😀'.repeat(1001)],
+    ['too long in code points', '😀'.repeat(2001)],
     ['a U+0000', 'a\u0000b'],
     ['a lone high surrogate', 'a\ud800'],
     ['a lone low surrogate', '\udc00a'],
@@ -61,11 +61,13 @@ describe('checkProfile', () => {
     expect(email).toHaveLength(254);
     expect(checkProfile({ name: 'n'.repeat(80), email, phone: '12345' }).email).toBe(email);
     expect(checkProfile({ phone: '1'.repeat(25) }).phone).toHaveLength(25);
+    expect(checkProfile({ name: '😀'.repeat(80) }).name).toBe('😀'.repeat(80));
   });
 
   it.each<[keyof WidgetProfile, string]>([
     ['name', '   '],
     ['name', 'n'.repeat(81)],
+    ['name', '😀'.repeat(81)],
     ['name', 'a\u0000'],
     ['name', 'a\u0007b'],
     ['name', 'a\u0085b'],

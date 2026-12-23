@@ -1,7 +1,9 @@
-// The contract of the website chat's routes (autobuild/steps/TWEM-wire.md) as cases that run
-// against any server: a case reaches it only through the `ContractTarget` it is given. A broken
-// expectation throws a plain Error. No wording is checked but the refusal's code. Every session
-// comes from an address of its own, and no case waits or counts on moving the two rate counters.
+// The contract of the website chat's routes as cases that run against any server: the fake
+// (test/contract.test.ts) and the real routes
+// (packages/server/test/inbox/widget/client-contract.test.ts). A case reaches its server only
+// through the `ContractTarget` it is given. A broken expectation throws a plain Error. No wording
+// is checked but the refusal's code. Every session comes from an address of its own, unless its
+// case says otherwise, and no case waits or counts on moving the two rate counters.
 
 import {
   EMAIL_MAX,
@@ -63,7 +65,7 @@ const bad = (...values: string[]): Sample[] => values.map((value) => ({ value, o
 
 const longEmail = (length: number) => `${'a'.repeat(length - '@example.com'.length)}@example.com`;
 
-/** Both sides of every bound of a text and of the start form. */
+/** Both sides of every bound of a text and of the start form. Lengths are code points. */
 export const INPUT_SAMPLES: {
   text: Sample[];
   name: Sample[];
@@ -75,8 +77,11 @@ export const INPUT_SAMPLES: {
       'a',
       'a'.repeat(TEXT_MAX),
       ` ${'a'.repeat(TEXT_MAX)}\n`,
-      '😀'.repeat(TEXT_MAX / 2),
+      '😀'.repeat(TEXT_MAX),
+      `${'😀'.repeat(TEXT_MAX / 2)}a`,
+      'e\u0301'.repeat(TEXT_MAX / 2),
       'two\nlines\twith a tab',
+      'a\u0007b',
       '  padded  ',
     ),
     ...bad(
@@ -84,7 +89,8 @@ export const INPUT_SAMPLES: {
       '   ',
       ' \t\n ',
       'a'.repeat(TEXT_MAX + 1),
-      `${'😀'.repeat(TEXT_MAX / 2)}a`,
+      '😀'.repeat(TEXT_MAX + 1),
+      `${'e\u0301'.repeat(TEXT_MAX / 2)}a`,
       'a\u0000b',
       'a\ud800',
       '\udc00a',
@@ -95,11 +101,21 @@ export const INPUT_SAMPLES: {
       'A',
       'a'.repeat(NAME_MAX),
       ` ${'a'.repeat(NAME_MAX)} `,
+      '😀'.repeat(NAME_MAX),
       'Ada\tLovelace',
       'Ada\n  Lovelace',
       "Zoë O'Brien-Łukasz 😀",
     ),
-    ...bad('', '   ', 'a'.repeat(NAME_MAX + 1), 'a\u0000b', 'a\ud800', 'a\u0007b', 'a\u007fb'),
+    ...bad(
+      '',
+      '   ',
+      'a'.repeat(NAME_MAX + 1),
+      '😀'.repeat(NAME_MAX + 1),
+      'a\u0000b',
+      'a\ud800',
+      'a\u0007b',
+      'a\u007fb',
+    ),
   ],
   email: [
     ...good(
@@ -249,7 +265,9 @@ interface Call {
   path?: string;
   /** null sends no `Origin`. */
   origin?: string | null;
-  address?: string;
+  /** null sends no `x-forwarded-for`; absent, it is a new address. */
+  address?: string | null;
+  contentType?: string;
   token?: string;
   authorization?: string;
   body?: unknown;
@@ -258,7 +276,8 @@ interface Call {
 
 function send(t: ContractTarget, call: Call): Promise<Response> {
   const { method = 'POST', path = SESSION_PATH, origin = t.site } = call;
-  const headers: Record<string, string> = { 'x-forwarded-for': call.address ?? newAddress() };
+  const headers: Record<string, string> = {};
+  if (call.address !== null) headers['x-forwarded-for'] = call.address ?? newAddress();
   if (origin !== null) headers.origin = origin;
   if (call.token !== undefined) headers.authorization = `Bearer ${call.token}`;
   if (call.authorization !== undefined) headers.authorization = call.authorization;
@@ -267,7 +286,7 @@ function send(t: ContractTarget, call: Call): Promise<Response> {
     headers['access-control-request-headers'] = 'authorization,content-type';
   }
   const body = call.raw ?? (call.body === undefined ? undefined : JSON.stringify(call.body));
-  if (body !== undefined) headers['content-type'] = 'application/json';
+  if (body !== undefined) headers['content-type'] = call.contentType ?? 'application/json';
   return t.handle(
     new Request(`${t.base}${path}`, {
       method,
@@ -407,6 +426,10 @@ async function startCase(t: ContractTarget): Promise<void> {
   const s = await session(t);
   equal(s.resumed, false, 'resumed of a new session');
   lifeFromNow(t, s.expiresAt);
+  // The body is read as JSON whatever `content-type` says.
+  const { token } = await session(t, {}, { contentType: 'text/plain' });
+  const message = { path: MESSAGES_PATH, token, body: { text: 'hi' }, contentType: 'text/plain' };
+  await ok(await send(t, message), t.site, 'a message sent as text/plain');
 }
 
 async function resumeCase(t: ContractTarget): Promise<void> {
@@ -456,6 +479,10 @@ async function forgedCase(t: ContractTarget): Promise<void> {
     equal(next.resumed, false, 'resumed with a forged token');
     equal((await list(t, next.token)).items, [], 'the list after a forged token');
   }
+  // An offered token need not even look like one, only its length counts.
+  for (const token of ['not a token', '😀'.repeat(TOKEN_MAX_LENGTH)]) {
+    equal((await session(t, { token })).resumed, false, 'resumed with what is no token');
+  }
   await deadToken(t, s.token, t.otherSite);
   const elsewhere = await session(t, { token: s.token }, { origin: t.otherSite });
   equal(elsewhere.resumed, false, "resumed with another site's token");
@@ -486,6 +513,12 @@ async function refusalCase(t: ContractTarget): Promise<void> {
     ['a body that is no JSON', { raw: '{' }],
     ['a body that is no object', { body: [start] }],
     ['a start with a name that does not fit', { body: { ...start, name: '' } }],
+    ['a start with an empty token', { body: { ...start, token: '' } }],
+    [
+      'a start with a token that is too long',
+      { body: { ...start, token: 'a'.repeat(TOKEN_MAX_LENGTH + 1) } },
+    ],
+    ['a start with a token that is no text', { body: { ...start, token: 5 } }],
     ['a start from a stranger site', { body: start, origin: t.strangerSite }],
     ['a start without an origin', { body: start, origin: null }],
     ['a start from the origin null', { body: start, origin: 'null' }],
@@ -506,6 +539,7 @@ async function refusalCase(t: ContractTarget): Promise<void> {
     ['a message from the origin null', { ...message, origin: 'null' }],
     ['an empty text', { ...message, body: { text: '' } }],
     ['a text that is no text', { ...message, body: { text: 5 } }],
+    ['a message with another member', { ...message, body: { text: 'hi', extra: 1 } }],
     ['a message body that is no JSON', { path: MESSAGES_PATH, token: s.token, raw: 'hi' }],
   ];
   const bodies = new Set<string>();
@@ -535,6 +569,11 @@ async function profileCase(t: ContractTarget): Promise<void> {
       }
     }
   }
+  // A name is measured as it was sent, before its spaces are joined.
+  const spaced = (length: number) => `a${' '.repeat(length - 2)}b`;
+  await session(t, { name: spaced(NAME_MAX) });
+  const response = await send(t, { body: { key: t.key, name: spaced(NAME_MAX + 1) } });
+  await refused(response, 'a name too long by its spaces');
 }
 
 async function storedCase(t: ContractTarget): Promise<void> {
@@ -548,14 +587,33 @@ async function storedCase(t: ContractTarget): Promise<void> {
     [{ id, author: 'customer', body: 'a question' }],
     'the list',
   );
+  // Only trimmed: the client knows its own words again by comparing them.
+  const texts = ['two\r\nlines,  <b>two</b> spaces &amp;\ta tab', '😀'.repeat(TEXT_MAX)];
+  for (const text of texts) await stored(t, s.token, `  ${text}\n`);
+  const bodies = (await list(t, s.token, page.cursor)).items.map((item) => item.body);
+  equal(bodies, texts, 'the texts as listed');
 }
 
 async function emptyCase(t: ContractTarget): Promise<void> {
   const s = await session(t);
-  for (const query of ['', '?after=', '?after=not-a-cursor', `?after=${'x'.repeat(200)}`]) {
+  const wide = (length: number) => `?after=${encodeURIComponent('😀'.repeat(length))}`;
+  for (const query of [
+    '',
+    '?after=',
+    '?after=not-a-cursor',
+    `?after=${'x'.repeat(200)}`,
+    wide(200),
+  ]) {
     const page = await listQuery(t, s.token, query);
     equal({ items: page.items, cursor: page.cursor }, { items: [], cursor: '' }, 'an empty list');
   }
+  // A cursor the server can read comes back, though there is no conversation.
+  const other = await session(t);
+  await stored(t, other.token, 'elsewhere');
+  const { cursor } = await list(t, other.token);
+  check(cursor !== '', 'a cursor', cursor);
+  const none = await list(t, s.token, cursor);
+  equal({ items: none.items, cursor: none.cursor }, { items: [], cursor }, 'the cursor given');
   const id = await stored(t, s.token, 'there');
   for (const query of ['?after=', '?after=not-a-cursor']) {
     equal((await listQuery(t, s.token, query)).ids, [id], `the list from the start (${query})`);
@@ -565,6 +623,7 @@ async function emptyCase(t: ContractTarget): Promise<void> {
     '?other=1',
     '?after=&x=1',
     `?after=${'x'.repeat(201)}`,
+    wide(201),
   ]) {
     const response = await send(t, { method: 'GET', path: listPath(query), token: s.token });
     await refused(response, `the parameters ${query.slice(0, 20)}`);
@@ -665,6 +724,8 @@ async function newSessionsCase(t: ContractTarget): Promise<void> {
     },
     `429 for new session ${NEW_SESSIONS_PER_HOUR + 1} of an hour`,
   );
+  // Visitors without an address share no count.
+  for (let i = 0; i <= NEW_SESSIONS_PER_HOUR; i++) await session(t, {}, { address: null });
 }
 
 async function messageRateCase(t: ContractTarget): Promise<void> {

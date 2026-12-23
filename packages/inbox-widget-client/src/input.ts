@@ -35,6 +35,11 @@ function storable(text: string): boolean {
   return !text.includes('\u0000') && !LONE_SURROGATE.test(text);
 }
 
+/** The length as the server measures it: a surrogate pair counts once. */
+export function lengthOf(text: string): number {
+  return [...text].length;
+}
+
 function trimmed(value: unknown, field: WidgetErrorField): string {
   if (typeof value !== 'string') throw fault(field);
   return value.trim();
@@ -42,7 +47,7 @@ function trimmed(value: unknown, field: WidgetErrorField): string {
 
 export function checkText(text: string): string {
   const out = trimmed(text, 'text');
-  if (out.length < 1 || out.length > TEXT_MAX || !storable(out)) throw fault('text');
+  if (out === '' || lengthOf(out) > TEXT_MAX || !storable(out)) throw fault('text');
   return out;
 }
 
@@ -50,7 +55,7 @@ function checkName(value: unknown): string {
   const given = trimmed(value, 'name');
   if (!storable(given) || CONTROL_NOT_SPACE.test(given)) throw fault('name');
   const out = given.replace(/\s+/g, ' ');
-  if (out.length < 1 || out.length > NAME_MAX) throw fault('name');
+  if (out === '' || lengthOf(out) > NAME_MAX) throw fault('name');
   return out;
 }
 
