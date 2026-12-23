@@ -34,6 +34,7 @@ details of §3–§8 and win over this file where they are more precise.
 | `packages/script-sdk`, `packages/script-sandbox` | the types a staff script is written against and the runtime files that run it (`script-sdk`); the script compiler, the run limits and the sandboxes, local and Cloudflare (`script-sandbox`) (track T19A, "Staff scripts" below) | types: both; `script-sdk/runtime` and `script-sandbox`: server only |
 | `tools/`, `e2e/`, `templates/`, `contracts/` | check, KPI, database, performance and rehearsal scripts; Playwright tests; template data; stored API exports | development only |
 | `packages/ads-wire-linkedin` | LinkedIn's Marketing API as the shared ad wire contract: builds requests and reads answers, sends nothing (track TADL, section "LinkedIn ads wire") | pure (browser and server) |
+| `packages/experiment-rules` | the arithmetic of tests of everything: how far a version is ahead, the verdict, the limits on acts, which version acts and what a test does next (track TAB7, "Tests of everything" below) | pure (no app or package imports it yet) |
 
 ## 2. Dependency rules
 
@@ -48,6 +49,7 @@ tax           -> (none)
 country-packs -> money, tax
 stock         -> (none)
 ads-signals   -> (none)
+experiment-rules -> ads-signals
 ads-wire-linkedin -> (none)
 ads-wire-meta -> (none)
 ads-wire-tiktok -> (none)
@@ -133,10 +135,12 @@ Further rules, each enforced by a check in `pnpm verify`:
 - `packages/stock` imports nothing and has no dependency; no package may import it yet
   (`.dependency-cruiser.cjs`, track T16V; `apps/client` and `apps/admin` may, as every browser-safe
   package); track T16C lets `server` and `blocks` import it.
-- `packages/ads-signals` imports nothing and has no dependency; no package may import it yet, only
+- `packages/ads-signals` imports nothing and has no dependency; only `packages/experiment-rules` (track TAB7),
   `apps/client` and `apps/admin` through the loops of `.dependency-cruiser.cjs` (track TADN); like
   purchasing it may import `@erp/script-sdk` types through the loop, and
   `packages/ads-signals/test/imports.test.ts` keeps `src` free of it; TADP lets `server` import it.
+- `packages/experiment-rules` imports `@erp/ads-signals` only (`compareRates`, in `src/rates.ts`); no app and
+  no package imports it yet, and its `test/imports.test.ts` keeps `src` to its own files and that one (track TAB7).
 - `packages/ads-wire-tiktok` imports no workspace package; its runtime packages are `@noble/hashes`, `csv-parse`,
   `fflate` and `libphonenumber-js`. No package may import it yet, only `apps/client` and `apps/admin` through the
   loops of `.dependency-cruiser.cjs` (track TADT); `packages/ads-wire-tiktok/test/imports.test.ts` keeps `src` to
@@ -7886,3 +7890,80 @@ page, day and open points of each member. Nothing imports the package yet.
 added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
 `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
 `tools/ads/live-tiktok.mjs`.
+
+## Tests of everything: the arithmetic (track TAB7)
+
+The source is `docs/design/part-43.md` (sections 4, 5 and 7.2); what it left open is settled in the lines
+`TAB7S0*` of `docs/DECISIONS.md`. `packages/experiment-rules` (`@erp/experiment-rules`) is pure arithmetic
+about a test of a version `a`, the one in use, against up to three challengers `b`, `c`, `d`. It answers how
+far a challenger is ahead, what that means, whether the units were given out as asked, how long a test needs,
+whether an act stays within its limits, which version acts for a unit, and what the test does next. It never
+reads a clock, draws a random number, stores, sends or changes its input: the caller brings the figures, the
+times and the draw. No table, procedure, job, feature key or screen, and no app or package imports it yet.
+`"sideEffects": false`, one entry (`src/index.ts`), one dependency (`@erp/ads-signals`).
+
+The files of `src`: `index.ts` (every public name), `contract.ts` (types only), `constants.ts`, `check.ts`
+(refusals of input and reading a version's member), `lead.ts`, `verdict.ts`, `rates.ts`, `split.ts`,
+`forecast.ts`, `limits.ts`, `guard.ts`, `move.ts` and `binomial.ts` (the tail of a binomial, not exported).
+A contradictory input throws a `TypeError` that names the function and the member, never a value.
+
+| Function | Question | Inputs | The rule that decides |
+| --- | --- | --- | --- |
+| `leadOf` | How far is a challenger ahead of `a`? | stages with shares and totals, goal, key, error, a second total | a weighted difference of means over the stages where both have a share, with a bound that holds at every look; `enough` needs 50 units each, and 15 expected hits (share) or 100 values other than zero (amount) each |
+| `verdictOf` | What does the test say? | goal, guard goals, stages, challengers, counts of the split, days, `minDays`, `complete`, `watching` | in this order: broken split; worse (`enough` and the upper bound below 0, by the winner goal or a guard) is dropped; no challenger left; the largest proven lead wins after `minDays`; all within the tolerance is no difference; else too early, or undecided when complete |
+| `verdictOfRates` | The same for two shares of messages | two totals, days, `maxDays` | the answer of `compareRates` of `@erp/ads-signals`; no lead is given |
+| `splitIsBroken` | Were units given out as asked? | shares and counts of one stage | chi-square with a chance below 0.0001 |
+| `forecast` | How long until a lead of 20 % or 50 % shows? | goal, spread, share, units per day, delay, share of hits, challengers | the fewest units whose bound is below the lead, never below the minimum numbers; null above 3,650 days, with no units or with a baseline of 0 |
+| `checkFacts` | May this act happen? | specs, the values of the staff, act, facts, waived codes or `'skip'` | each operator says what must hold; an unknown act, a missing fact and a challenger's missing limit refuse |
+| `missingCodes`, `limitsComplete` | Is the list of limits filled in? | specs, values, currencies, confirmation | every staff limit has a value of its type, once per currency where it is per currency; complete also needs the confirmation |
+| `chooseVersion` | Which version acts for this unit? | the open test, times, switch, taking part, a draw, a check | the guard below |
+| `nextMove` | What does the test do now? | state, verdict, mode, limits, who applied, drops, return code, refusals, switch, times | the order below |
+
+The guard (`guard.ts`) takes the first line that fits: no open test gives `a`; switched off; a return wanted;
+paused (the watch is over, the limits changed, or what was read is more than 10 seconds old or ahead, or a time
+cannot be read); not taking part, or no draw, gives the version in use (`a`, or the winner while watching); the
+drawn version was dropped, so `a` acts and the unit counts in the dropped one; else the drawn one. Then, in every
+line, the version to be given is checked against the limits; if refused, `a` is checked and given, and if that is
+refused too nothing is given (`none`). The first refusal is reported as `touch`. A member that is missing or of
+another type than the contract says ends at the version in use.
+
+The next move (`move.ts`) takes the first line that fits: a return code returns, in every state and before any
+other member is looked at; switched off, stay. A winner that waits for staff ends as declined after 30 days and
+nothing else moves it. While the winner is watched: refusals that count as a touch return it; so does a worse
+figure or a broken split, unless staff applied it; after 14 days the test ends as applied; a worse figure after a
+staff apply only warns. While running: a broken split or no better ends the test; a touched challenger is
+dropped; then the first worse one of the verdict, one per call; a winner is applied only in the mode *AI applies*
+with complete limits and two leads that agree, else it waits for staff; no difference and undecided end the test.
+Time switched off does not count. Refusals count as a touch when a version was refused at least 3 times, at least
+3 times as often as `a` per act, and the chance of that being an accident is at most 0.001.
+
+The constants (`constants.ts`) are 50, 15 and 100 units or hits, 500 (where the bound is tightest), the errors
+0.025 and 0.0125, 0.0001 for the split, 0.001 and 3 and 3 for refusals, 14 and 30 days, 10 seconds and 3,650
+days. They are no settings: each is part of the proof below, and a tenant or staff that could change one would
+change how often a wrong answer comes out. They are not exported.
+
+The limit of the method: a mean can be judged only from what was counted. A version with more payers whose
+largest companies pay less can be named a winner. With the largest tenth paying 40 % less and 10 % more payers
+(really 7 to 22 % less money) the KPI row measures a winner in 14.49, 5.94 and 4.64 % of runs and an `apply` in
+7.72, 0.92 and 0.83 % (lognormal sigma 1, 1.5, 2). For an amount goal the second total (`uncut`) catches part of
+it: when the two leads differ, `nextMove` answers `wait_for_staff` and staff decide. Guard goals of which more is
+better have a second limit: at 80/20 with three of them equal versions were dropped in 3.70 and 3.97 % of runs.
+
+How it is proven:
+
+- `pnpm test packages/experiment-rules`: the frozen cases in `test/cases/` (lead, verdict, split, forecast,
+  limits, guard, move), checked by `test/reference.ts`, which works each figure out another way and does not
+  import `src`; properties with a fixed seed; named histories (`test/histories.json`); and guards of the imports,
+  the source and the exported names.
+- `node tools/kpi/experiment-rules.mjs` (`--gate`; rows, limits and seed in `tools/kpi/experiment-rules/`):
+  KTB5 measures with real chance how often `verdictOf` is wrong, how often it finds a version half again as good,
+  and how true the lead is; KTB6 plays 100,000 random histories and lets a judge hold each event against the
+  rules of design 5.7 (1, 2, 4, 5, 7, 8 and the guard's part of 3). `--plant all` shows that each of 24 planted
+  faults is found, and `--fault half-bound` that a bound half as wide fails.
+
+To add a case: put `name`, `why` (section and line of the rule), `input` and `expect` into the file of its group
+in `test/cases/`, work the answer out from the rule and not from `src`, and run
+`node packages/experiment-rules/test/run-cases.mjs --self <group>` and then without `--self`. To add a planted
+fault: add `says`, `rule` and `plant` to `FAULTS` in `tools/kpi/experiment-rules/faults.mjs`, put the shortest
+history that shows it (`findFault`, then `shorten`) into `test/histories.json`, raise the number of faults in
+`tools/kpi/test/experiment-rules.test.ts`, and run `--plant all --gate`.

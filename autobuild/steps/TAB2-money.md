@@ -9,7 +9,7 @@ agent edits this file (the gate undoes it): a review that changes a rule writes 
 `RevenueRow { source, sourceId, line, invoice, subscription, amountMinor, currency, paidAt, periodFrom, periodTo }`
 in table `platform.revenue_entries`, key (source, sourceId, line). `source` is `invoice`, `refund`,
 `refund_failed`, `dispute` or `dispute_won`; `sourceId` is the id of the Stripe invoice, refund or dispute; `line` is the id of the invoice line;
-`currency` is upper case; times are ISO in UTC. The amount is a signed whole number of minor units, without tax. A
+`currency` is upper case; times are ISO in UTC. The amount is a signed whole number of Stripe's smallest unit of the currency, without tax. A
 row whose amount would be 0 is not written. A row is written once and never changed; writing it again changes nothing.
 
 ## What an invoice gives
