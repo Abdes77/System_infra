@@ -4534,7 +4534,7 @@ rehearsal (`pnpm kpi:k4`) runs them under load (130 and 218 rows). Tests:
 ## Part 4 (track T04): one app per role
 
 Built by steps T04S01 to T04S24 of track T04 (design `docs/design/part-04.md`, spec
-`autobuild/specs/T04/SPEC.md`, Q4.1 to Q4.22); the frozen clauses are in
+`autobuild/archive/T04/SPEC.md`, Q4.1 to Q4.22); the frozen clauses are in
 `docs/contracts/configuration.md` and `docs/contracts/permissions.md`. This section states what
 the code does; where it differs from the design, the code is described and the line in
 `docs/DECISIONS.md` names the difference.
