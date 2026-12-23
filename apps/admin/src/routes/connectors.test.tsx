@@ -81,10 +81,16 @@ describe('the Connectors page with a connector of many operations and hosts', ()
     }
   });
 
-  it('gives the table a name and the keyboard focus inside its scroll container', () => {
+  it('does not grow with its table', () => {
+    // The page's outer element: without the containment a wide table widens the whole window.
+    expect(host.firstElementChild?.contains(host.querySelector('h1'))).toBe(true);
+    expect(host.firstElementChild?.classList.contains('contain-inline-size')).toBe(true);
+  });
+
+  it('gives the table a name and a tab stop inside its scroll container', () => {
     const table = host.querySelector<HTMLElement>('[data-slot="table-container"] > table');
     expect(table?.getAttribute('aria-label')).toBe('Connectors');
-    table?.focus();
-    expect(document.activeElement).toBe(table);
+    // The attribute and not `focus()`: the DOM of this suite focuses any element, a browser does not.
+    expect(table?.getAttribute('tabindex')).toBe('0');
   });
 });
