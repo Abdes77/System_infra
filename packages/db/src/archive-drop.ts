@@ -20,13 +20,22 @@ import type postgres from 'postgres';
 import { DatedPartsError, type DatedPartsRefusal, dropArchivedPartOn } from './dated-parts.ts';
 import { type Env, loadDbEnv } from './env.ts';
 import { connect } from './migrate.ts';
+import {
+  codeSuffix,
+  type MigrationTarget,
+  ownerTargets,
+  TARGET_PROBLEMS,
+} from './migrate-targets.ts';
 
 export interface FinishArchiveRunsOptions {
-  /** The migrator's URLs: the platform database and the tenant databases of the target. */
+  /**
+   * The variables of the target (`registryEnv`): the migrator's URLs of the platform database and
+   * of the tenant databases it names, and the keys of the sealed credentials of the others.
+   */
   env: Env;
   /** The time the 13 months are counted back from; default the database's `now()`. */
   now?: Date;
-  /** Only runs of these tenant databases; default every database `env` configures. */
+  /** Only runs of these tenant databases; default every one `ownerTargets` answers. */
   databaseIds?: readonly string[];
 }
 
@@ -74,9 +83,10 @@ async function partExists(url: string, part: string): Promise<boolean> {
   }
 }
 
+/** `sealed`: the URL is that of the registry, so a failure is told without the driver's message. */
 async function finishRun(
   platform: postgres.Sql,
-  url: string,
+  { url, sealed }: { url: string; sealed: boolean },
   databaseId: string,
   part: string,
   now: Date | undefined,
@@ -156,13 +166,20 @@ async function finishRun(
   } catch (e) {
     // The mark stays: whether the drop was committed may be unknown.
     await write('lease_until = null').catch(() => {});
-    return { ...about, outcome: 'error', message: e instanceof Error ? e.message : String(e) };
+    const message = e instanceof Error ? e.message : String(e);
+    return {
+      ...about,
+      outcome: 'error',
+      message: sealed ? `the run could not be finished${codeSuffix(e)}` : message,
+    };
   }
 }
 
 /**
- * Drops the part of every `copied` archive run whose database `env` configures (runs of other
- * databases are left alone), the oldest month first, and answers what became of each. A run waits
+ * Drops the part of every `copied` archive run of the databases the migrator visits
+ * (`ownerTargets`: the environment's and those of the registry in use; runs of other databases are
+ * left alone), the oldest month first, and answers what became of each. The run of a database
+ * without a URL is an `error` and stays as it is; it holds up no other. A run waits
  * (stays `copied`) while a tenant of its `expected` has an open deletion or a lock is refused; it
  * ends `failed` with the refusal's code when the drop refuses, the part staying attached.
  */
@@ -171,7 +188,11 @@ export async function finishArchiveRuns(
 ): Promise<ArchiveRunOutcome[]> {
   const { platformUrl, tenantUrls } = loadDbEnv('migrator', options.env);
   const only = options.databaseIds?.map((id) => id.toLowerCase());
-  const ids = Object.keys(tenantUrls).filter((id) => !only || only.includes(id));
+  const targets = new Map(
+    (await ownerTargets(options.env))
+      .filter(({ id }) => !only || only.includes(id))
+      .map((target) => [target.id, target]),
+  );
   const platform = connect(platformUrl);
   try {
     const [table] = await platform.unsafe(
@@ -183,13 +204,21 @@ export async function finishArchiveRuns(
       `select database_id, part from platform.archive_runs
         where state = 'copied' and lower(database_id) = any($1::text[])
         order by database_id, period_from, part`,
-      [ids],
+      [[...targets.keys()]],
     );
     const out: ArchiveRunOutcome[] = [];
     for (const run of runs) {
       const databaseId = String(run.database_id);
-      const url = tenantUrls[databaseId.toLowerCase()] as string;
-      out.push(await finishRun(platform, url, databaseId, String(run.part), options.now));
+      const part = String(run.part);
+      const id = databaseId.toLowerCase();
+      const { url, problem } = targets.get(id) as MigrationTarget;
+      if (url === null) {
+        const message = TARGET_PROBLEMS[problem ?? 'no_credential'];
+        out.push({ databaseId, part, outcome: 'error', message });
+        continue;
+      }
+      const reached = { url, sealed: !Object.hasOwn(tenantUrls, id) };
+      out.push(await finishRun(platform, reached, databaseId, part, options.now));
     }
     return out;
   } finally {

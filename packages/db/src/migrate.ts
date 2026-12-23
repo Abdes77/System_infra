@@ -33,6 +33,7 @@ import {
   migrationTarget,
   migrationTargets,
   registryEnv,
+  TARGET_PROBLEMS,
 } from './migrate-targets.ts';
 import { DatabasesError } from './registry-write.ts';
 
@@ -742,11 +743,6 @@ function failureOf(error: unknown, doing = 'it could not be opened as the migrat
   return `${doing}${codeSuffix(error) || codeSuffix((error as Error | null)?.cause)}`;
 }
 
-const PROBLEMS = {
-  no_credential: 'it has no migrator credential in the registry',
-  credential_not_opened: 'its migrator credential does not open with DATABASE_SECRET_KEYS',
-} as const;
-
 /** The tenant databases of a run with `all` or `databaseId`, checked before any is migrated. */
 async function tenantTargets(options: MigrateOptions, env: Env): Promise<MigrationTarget[]> {
   let targets: MigrationTarget[];
@@ -815,7 +811,7 @@ async function migrateTargets(
   const failed = new Map<string, string>();
   const one = async ({ id, url, registered, problem }: MigrationTarget): Promise<void> => {
     if (url === null) {
-      failed.set(id, PROBLEMS[problem ?? 'no_credential']);
+      failed.set(id, TARGET_PROBLEMS[problem ?? 'no_credential']);
       return;
     }
     const planned: PlannedDatabase = {

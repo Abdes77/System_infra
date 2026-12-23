@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmpJ1GQGJhJBS45LGaZ",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6BS09",
+    "phase": "review",
+    "attempt": 1,
+    "base": "f5091cf966ee37019f4ecd73bcc7558194d7d18a",
+    "issued": false,
+    "issued_at": "2026-12-23T15:48:18Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -63,7 +72,7 @@
     },
     "TS6BS09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TS6BS10": {
       "status": "todo",
@@ -104,6 +113,10 @@
     "TS6BS10a": {
       "status": "todo",
       "attempts": 0
+    },
+    "TS6BS09b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -128,6 +141,5 @@
     "TS6BS16"
   ],
   "watchdog": "trig_01DHzjKz47Lsx5ZoVEHij217",
-  "runner_started_at": "2026-12-22T21:49:45Z",
-  "reason": "between TS6BS08 and TS6BS09: cherry-pick TVSP2's 43b7ef9c, then resume"
+  "runner_started_at": "2026-12-22T21:49:45Z"
 }

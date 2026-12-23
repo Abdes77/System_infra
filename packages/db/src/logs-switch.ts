@@ -29,6 +29,7 @@ import { DatedPartsError, formatDatedPartAction, maintainDatedParts } from './da
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { AUDIT_LOG_SOURCE, LOG_FLAG_CACHE_MS, type LogFlag, resetLogFlagCache } from './logs.ts';
 import { connect } from './migrate.ts';
+import { ownerTargets, registryEnv } from './migrate-targets.ts';
 import { platformApi } from './platform-api.ts';
 import { openTenantPool, tenantDbFor, tenantStatement } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
@@ -648,8 +649,9 @@ async function switchTenant(c: TenantContext): Promise<TenantLogsSwitch | null> 
 }
 
 /**
- * The databases a target reaches: the migrator's tenant URLs of the environment, the databases
- * `pnpm db:migrate` migrates; every registry database comes with track TS6B, as for records-split.ts.
+ * The databases the environment names. The online step and `pnpm db:logs switch` put
+ * `migratorDatabaseIds` (migrate-targets.ts) in their place, which adds those of the registry
+ * (TS6BS09), as for records-split.ts.
  */
 function databasesOf(env: Env | undefined): string[] {
   return Object.keys(loadDbEnv('migrator', commandEnv(undefined, env)).tenantUrls);
@@ -767,16 +769,17 @@ export async function listLogsTenants(env: Env, tenantId?: string): Promise<Logs
 }
 
 /**
- * Where the switch stands on a target: per database its flag, and per tenant of `list` in a
- * reached database the switch's counts and the rows left, each read in a read transaction of the
- * tenant as the migrator. Writes nothing.
+ * Where the switch stands on a target: per database (the environment's and those of the registry
+ * in use that have a URL) its flag, and per tenant of `list` in a reached database the switch's
+ * counts and the rows left, each read in a read transaction of the tenant as the migrator. Writes
+ * nothing.
  */
 export async function logsSwitchStatus(
   list: readonly LogsStatusTenant[],
   env?: Env,
 ): Promise<DatabaseLogsStatus[]> {
-  const vars = commandEnv(undefined, env);
-  const reached = databasesOf(vars);
+  const vars = registryEnv(undefined, env);
+  const reached = (await ownerTargets(vars)).filter((t) => t.url !== null).map((t) => t.id);
   const ids = [...new Set([...reached, ...list.map((t) => t.databaseId.toLowerCase())])].sort(
     (a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a < b ? -1 : a > b ? 1 : 0),
   );

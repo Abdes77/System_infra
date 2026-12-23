@@ -7,16 +7,19 @@
 // (`mismatched`) and those left. `switch` runs the engine of the online step `1150_logs_switch`
 // (packages/db/src/logs-switch.ts) on every active tenant, as the migrator; it keeps no state, so
 // a stopped run is simply started again. Every statement lives in that file; this one names no
-// table of the log. Exits 0 on success, 1 with the reason on a bad command line or any error.
+// table of the log. Both reach the databases of the registry too (TS6BS09): `status` leaves out one
+// without a URL that no tenant names, `switch` starts nothing while one in use has none. Exits 0
+// on success, 1 with the reason on a bad command line or any error.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { commandEnv, targetFromArgs } from '../../packages/db/src/env.ts';
+import { targetFromArgs } from '../../packages/db/src/env.ts';
 import {
   commandLogsSwitchOptions,
   listLogsTenants,
   logsSwitchStatus,
   switchLogs,
 } from '../../packages/db/src/logs-switch.ts';
+import { migratorDatabaseIds, registryEnv } from '../../packages/db/src/migrate-targets.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const USAGE =
@@ -87,7 +90,7 @@ export async function main(argv, io = {}, env = process.env) {
   const err = io.err ?? ((line) => console.error(line));
   try {
     const args = parseLogsArgs(argv);
-    const vars = commandEnv(args.target, env);
+    const vars = registryEnv(args.target, env);
     let lines;
     if (args.command === 'status') {
       const tenants = await listLogsTenants(vars, args.tenantId);
@@ -96,7 +99,8 @@ export async function main(argv, io = {}, env = process.env) {
       }
       lines = formatLogsStatus(await logsSwitchStatus(tenants, vars));
     } else {
-      lines = formatSwitch(await switchLogs(commandLogsSwitchOptions(vars, out)));
+      const databases = await migratorDatabaseIds(vars);
+      lines = formatSwitch(await switchLogs({ ...commandLogsSwitchOptions(vars, out), databases }));
     }
     for (const line of lines) out(line);
     return 0;

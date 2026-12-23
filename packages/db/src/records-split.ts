@@ -29,6 +29,7 @@ import type {
   TenantWriteTx,
 } from './contract.ts';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { ownerTargets, registryEnv } from './migrate-targets.ts';
 import {
   type RecordStorageDefault,
   recordStorageDefault,
@@ -865,8 +866,9 @@ async function adopt(
 
 /**
  * The options of the online step: every tenant of `platform.tenants` whatever its status (the
- * runner's tenant cursor), the tenant databases of the run's target and their `storage.defaults`,
- * the step's saved state.
+ * runner's tenant cursor), the tenant databases the environment names (the step file puts
+ * `migratorDatabaseIds` in their place, which adds those of the registry) and their
+ * `storage.defaults`, the step's saved state.
  */
 export function stepSplitOptions(ctx: OnlineStepContext): RecordsSplitOptions {
   const env = ctx.env;
@@ -907,26 +909,27 @@ export interface StatusTenant {
 }
 
 /**
- * Where the tenant databases of a target stand in the switch: per database its default and the
- * given tenants (every row of `platform.tenants`, any status, which the caller lists on its
- * platform connection) by their effective state (their row, else the default), each read in a
- * read transaction of the tenant as the migrator. Writes nothing.
+ * Where the tenant databases of a target (the environment's and those of the registry in use that
+ * have a URL) stand in the switch: per database its default and the given tenants (every row of
+ * `platform.tenants`, any status, which the caller lists on its platform connection) by their
+ * effective state (their row, else the default), each read in a read transaction of the tenant as
+ * the migrator. Writes nothing.
  */
 export async function recordStorageStatus(
   list: readonly StatusTenant[],
   env?: Env,
 ): Promise<DatabaseStorageStatus[]> {
-  const commandVars = commandEnv(undefined, env);
-  const { tenantUrls } = loadDbEnv('migrator', commandVars);
+  const commandVars = registryEnv(undefined, env);
+  const reached = (await ownerTargets(commandVars)).filter((t) => t.url !== null).map((t) => t.id);
   const tenants = list.map((t) => ({ id: t.id, databaseId: t.databaseId.toLowerCase() }));
-  const ids = [...new Set([...Object.keys(tenantUrls), ...tenants.map((t) => t.databaseId)])].sort(
-    (a, b) => (a === 'main' ? -1 : b === 'main' ? 1 : a < b ? -1 : a > b ? 1 : 0),
+  const ids = [...new Set([...reached, ...tenants.map((t) => t.databaseId)])].sort((a, b) =>
+    a === 'main' ? -1 : b === 'main' ? 1 : a < b ? -1 : a > b ? 1 : 0,
   );
   const out: DatabaseStorageStatus[] = [];
   for (const databaseId of ids) {
     const counts: Record<RecordStorage, number> = { legacy: 0, copying: 0, split: 0 };
     const mine = tenants.filter((t) => t.databaseId === databaseId);
-    if (!(databaseId in tenantUrls)) {
+    if (!reached.includes(databaseId)) {
       out.push({ databaseId, default: null, counts, unread: mine.length });
       continue;
     }

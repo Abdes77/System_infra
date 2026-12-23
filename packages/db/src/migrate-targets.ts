@@ -15,6 +15,12 @@ import { loadSecretKeys, type RingKey } from './seal.ts';
 /** Why a target has no URL: no `migrator` credential is stored, or it does not open (no key). */
 export type TargetProblem = 'no_credential' | 'credential_not_opened';
 
+/** What a run says about a target it cannot reach. */
+export const TARGET_PROBLEMS: Readonly<Record<TargetProblem, string>> = {
+  no_credential: 'it has no migrator credential in the registry',
+  credential_not_opened: 'its migrator credential does not open with DATABASE_SECRET_KEYS',
+};
+
 export interface MigrationTarget {
   /** `platform`, or the id of a tenant database. */
   id: string;
@@ -127,6 +133,8 @@ async function readTargets(
 /** The states whose databases are migrated: one that is `disabled` or `retired` holds nothing back. */
 const MIGRATED_STATES: readonly DatabaseState[] = ['preparing', 'active', 'draining'];
 const MIGRATED_KINDS: readonly DatabaseKind[] = ['shared', 'dedicated', 'restore'];
+/** Those of them that owner work after a migration visits: a `preparing` one is not in use yet. */
+const IN_USE: readonly DatabaseState[] = ['active', 'draining'];
 
 /**
  * Every database a release migrates, in order: the platform database (id `platform`), the tenant
@@ -165,4 +173,46 @@ export async function migrationTarget(id: string, env: Env): Promise<MigrationTa
     (row) => row.id === id && row.state !== 'retired',
   );
   return [...named, ...others].find((t) => t.id === id) ?? null;
+}
+
+/**
+ * The tenant databases that owner work after a migration visits (TS6BS09): those of
+ * `migrationTargets` without the platform and without a `preparing` one of the registry. The
+ * databases of the environment come first, in its order and whatever the state of their row, as
+ * these commands always took them. One without a URL stays, with its `problem`: the caller says
+ * so. `env` is what `registryEnv` answers.
+ */
+export async function ownerTargets(env: Env = registryEnv(undefined)): Promise<MigrationTarget[]> {
+  const { named, others } = await readTargets(env, (row) => IN_USE.includes(row.state));
+  return [...named, ...others];
+}
+
+/**
+ * The ids of `ownerTargets` for an online step or a command that changes every database: one of
+ * them that cannot be reached throws, naming its id. That is the difference from
+ * `tenantDatabaseIds({ role: 'migrator' })` (registry.ts), which leaves such a database out with a
+ * log line: right where a later run comes back to it, wrong for a step, which is recorded as done
+ * for the whole platform and would never visit the database. A `disabled` database is left out,
+ * with one log line `db.owner_step_skipped` naming the ids: a step already done does not
+ * come back to it once it is enabled again.
+ */
+export async function migratorDatabaseIds(env: Env = registryEnv(undefined)): Promise<string[]> {
+  const { named, others } = await readTargets(
+    env,
+    (row) => IN_USE.includes(row.state) || row.state === 'disabled',
+  );
+  const visited = others.filter((t) => t.state !== 'disabled');
+  const unreached = visited.flatMap((t) =>
+    t.problem ? [`${t.id} (${TARGET_PROBLEMS[t.problem]})`] : [],
+  );
+  if (unreached.length > 0) {
+    throw new DatabasesError(
+      `nothing was started, because the migrator cannot reach every database: ${unreached.join(', ')}`,
+    );
+  }
+  const disabled = others.filter((t) => t.state === 'disabled').map((t) => t.id);
+  if (disabled.length > 0) {
+    console.warn(`db.owner_step_skipped ${JSON.stringify({ ids: disabled })}`);
+  }
+  return [...named, ...visited].map((t) => t.id);
 }
