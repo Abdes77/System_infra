@@ -84,10 +84,6 @@ const allowed = {
   'packages/script-sandbox': [],
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
-  // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
-  // import it.
-  'packages/intake-files': [],
-  'packages/ads-wire-linkedin': [],
   'packages/ads-wire-linkedin': [],
   // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
   // import it.
