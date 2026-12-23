@@ -5995,3 +5995,27 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TSCH2S08b: the three restore gaps left by TSCH2S07b (TSCH2-07b-2, TSCH2-07b-3, the waiting holds sweep) are judged, not repaired here: their repairs are in `packages/server/src/schedule/book.ts`, `holds.ts`, `settings.ts` and `sweep.ts`, outside this step's paths and, for the sweep, outside the track. What each takes is in the step report under `For the chain session:`.
 - TSCH2S08b: one booking whose calendar event always fails in a way that may pass no longer holds back the others (TSCH2-08b-2, decided by the orchestrator on 23 December 2026): `writeEvents` goes on to the next hold and throws the first such failure at the end of its batch, so the queue still tries again; after three in a row it stops at once, because the vendor is then taken to be down. A refused sign-in still ends the run as before, also after such a failure: its code is stored and the next scheduled run tries again. Added by the review: when the first call of a run used up its time (the gate's 10 seconds are more than the run's 8 for events), one more hold is taken, otherwise a timeout would still stop every run at the same booking.
 TSCH2S09a: reuse existing repair of main for the Connectors page instead of a second one
+- TSCH2 (plan): reuse existing gate test egress, TOAU's storeTokens and the fake-server pattern instead of port of the source's testing/fakes.ts fetch fakes
+- TSCH2 (plan): one calendar per tenant.
+- TSCH2 (plan): `free_busy` reads `events.list` and `calendarView`.
+- TSCH2 (plan): `accounts.google.com` is among Google's fixed hosts, for the browser sign-in only.
+- TSCH2 (plan): events are written by the job (confirm, cancel and `schedule.calendars.changed` events, and every 300 s), never inside a booking, and have no attendees.
+- TSCH2 (plan): decided: `book_meeting` and `cancel_meeting` only in auto mode, a draft gets `offer_times` at most.
+- TSCH2 (plan): decided: a booking of a turn whose guard fails is cancelled and the handoff note names it, a cancel stays, and a handover names a booking that is still live.
+- TSCH2 (plan): decided: `schedule_holds.calendar_error_code` (in `3731`): a write that fails for good stores its code and leaves the selection.
+- TSCH2 (plan): decided: `schedule.calendars.connect` keeps `customize` and also requires `config.edit.workflows` and `connectors.oauth`.
+- TSCH2 (plan): `calendarBusy` is a required input.
+- TSCH2 (plan): the caller index is in a migration of its own (`3733`, `concurrently`).
+- TSCH2 (plan): the build gates without the full verify (T12G arrangement); finding ids come from the migration block (`F-3730`…).
+- TSCH2 (plan): KPI ids `TSCH2-KS3` to `TSCH2-KS5`.
+- TSCH2 (plan): an event is left out of the busy time only by its id on a hold of the tenant and inside that hold's times; left-behind events block and are deleted by hand.
+- TSCH2 (plan): only title, times and the customer's name, phone and email reach the calendar.
+- TSCH2 (plan): the AI cannot move a meeting (cancel, then book).
+- TSCH2 (plan): offers are kept in `tenant.schedule_offers` and the caller in `schedule_holds.caller_kind` and `caller_key` (`3732`, `3731` beside the spec's `3730`), not on the inbox turn.
+- TSCH2 (plan): one caller-neutral module for inbox, website and assistant (owner, order 14 of 22 December 2026) with its rules per caller.
+- TSCH2 (plan): a signed-in user cancels what their own store lets them update.
+- TSCH2 (plan): tool providers are merged in `decideTurn`, with the prompt-version rule of their parts.
+- TSCH2 (plan): the pure calendar code is in `@erp/scheduling`.
+- TSCH2 (plan): live checks are owner work, no live call in the build.
+- TSCH2 (plan): the restore lock was added as Q37.57 (owner, 18 December 2026).
+- TSCH2 (plan): models by the owner's rule of 22 December 2026: step reviews on Opus at high and final, only TSCH2S08a and TSCH2S08b on Fable at high when the week's usage allows, else a row in `autobuild/FABLE_OWED.md`.

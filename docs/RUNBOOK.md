@@ -2241,3 +2241,51 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+## Scheduling: a connected calendar stops syncing
+
+Read the row of `tenant.schedule_calendars` for the tenant (`schedule.calendars.list` answers `errorCode`, `syncedAt` and `signedIn`): `error_code`, `synced_at`. The job `schedule.calendars.sync` runs every 300 seconds.
+
+1. A chosen calendar that cannot be read blocks: every time when its first read was refused, or when it is still unread 120 seconds after it was chosen (F-3732); once later reads fail, every time past `busy_until` (F-3730). Customers then see no free times.
+2. `error_code` set (for example `http_401`, `http_403`, `invalid_answer`, `response_too_large`, `schedule_calendar_too_many_events`): the job found a failure that trying again cannot change. `synced_at` old and no code: a failure that may pass (a timeout, `429`, `5xx`) is being retried, or the job is not running.
+3. Read the sign-in with `connections.oauth.status` for the connection id. To sign in again call `schedule.calendars.connect` with the same connection: the chosen calendar stays. If another account signs in, the old calendar is refused: choose one of the new account.
+4. Otherwise choose another calendar (`schedule.calendars.choose`) or `schedule.calendars.disconnect`, which frees the blocked times at once.
+
+**If building the index of migration `3733_schedule_holds_caller_idx` is cut off,** drop the invalid index before you run the migration again: `drop index concurrently tenant.schedule_holds_caller_idx;`, then `pnpm db:migrate`. The file says `if not exists`, so a second run would skip the invalid index and record the file as applied.
+
+## Scheduling: a booking's event was not written
+
+A booking whose event failed for good has `calendar_error_code` on its hold in `tenant.schedule_holds`, and the job does not take that hold again.
+
+| Code | Meaning |
+| --- | --- |
+| `http_<4xx>` (not `401`, `403`, `429`) | the vendor refused this event, for example the calendar is gone (`http_404`) |
+| `invalid_input` | the record has no usable time, or a value the connector refuses |
+| `schedule_calendar_event_deleted` | the event was deleted in the calendar and the vendor does not make it again |
+| `schedule_calendar_event_id` | the vendor's event id is too long to keep |
+
+A refusal of the connection (`401`, `403`) is stored on the calendar's row instead. A failure that may pass stores nothing and is tried again. One failing event does not hold back the others; three in a row end the run (TSCH2-08b-2).
+
+Repair the cause, then clear the code so that the job tries again. The table forces row security, so set the tenant first, in the tenant's database:
+
+```sql
+select set_config('app.tenant_id', '<tenant id>', false);
+update tenant.schedule_holds set calendar_error_code = null
+ where tenant_id = '<tenant id>' and booking_id = '<booking id>';
+```
+
+## Scheduling: calendar events left behind
+
+An event is left out of the busy time only while its id is on a hold of the tenant and it lies inside that hold's times. Every other event, the platform's own included, blocks its time until it is deleted in the calendar by hand. So:
+
+- after a tenant restore, the event of a booking that no longer exists stays and blocks;
+- after `schedule.calendars.choose`, `connect` of another calendar or `disconnect`, the events in the old calendar stay, and block again when that calendar is chosen again.
+
+Find the event in the calendar (it carries the title, the time and the customer's details) and delete it.
+
+## Scheduling: known limits of calendar events
+
+Each blocks more time, never less; the remedy is to delete the event in the calendar by hand.
+
+- A create whose answer was lost and whose booking was cancelled before the retry leaves an event no hold names.
+- A booking whose time changed keeps its event at the old time (no event is moved).
+- Events in a calendar that is no longer chosen stay, as above.

@@ -6,11 +6,13 @@
   "lean": true,
   "current": {
     "id": "TSCH2S10",
-    "phase": "build",
+    "phase": "review",
     "attempt": 1,
     "base": "0e9237eab713b0d2f5a3329c0e192a8605cb7301",
     "issued": false,
-    "issued_at": "2026-12-23T21:21:17Z"
+    "issued_at": "2026-12-23T21:21:30Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TSCH2S01": {
@@ -185,7 +187,7 @@
     "TSCH2S09b",
     "TSCH2S10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
   "runner_started_at": "2026-12-18T19:24:00Z",
   "taken_over_at": "2026-12-23T21:21:27Z",
   "last_failure": {

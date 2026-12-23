@@ -135,6 +135,7 @@ import). TCH stays last (priority 9).
   `integrations`; whichever merges second widens it again), `THIRD_PARTY.md`, `pnpm-workspace.yaml`,
   `pnpm-lock.yaml`, layout and dependency checks (new packages `knowledge`, `scheduling`,
   `ai-evals`, `settings-registry`, `inbox-widget-client`).
+- TINB4's lead merge (`inbox.leads.merge`) must repoint `tenant.schedule_holds.caller_key` (where `caller_kind` is `inbox_lead`) of the merged lead under the booking lock (`writeHold`'s settings row lock), or a merged lead could hold two future bookings.
 
 ## Conflicts and risks
 

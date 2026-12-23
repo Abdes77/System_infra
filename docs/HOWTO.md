@@ -512,6 +512,8 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
 | `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
 | `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
 | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
+| `pnpm test:live schedule-google` | **the owner's** (needs a Google account): lists the calendars and reads a week of busy times with `GOOGLE_CALENDAR_LIVE_TOKEN`, writes nothing; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-1) |
+| `pnpm test:live schedule-microsoft` | **the owner's** (needs a Microsoft account): the same with `MICROSOFT_CALENDAR_LIVE_TOKEN`; skipped without it (`docs/HUMAN_TODO.md`, 12.TSCH2-2) |
 | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
 | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
 | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
@@ -1095,6 +1097,8 @@ The AI answers only where the tenant has the feature, the AI is switched on in i
 
 Test it with the test channel (`inbox.test.receive`); no model account is needed in tests, they use the AI SDK's mock model.
 
+To give the AI more tools, add a `TurnToolProvider` (a `name`, `tools(turn)` and optionally a `promptPart`) to `TURN_TOOL_PROVIDERS` in `packages/server/src/inbox/ai/tools/providers.ts`; a tool name given twice throws.
+
 ## Evaluate an AI feature with @erp/ai-evals
 
 1. Bot: write a `BotPort` (`{ label, reply({ scenario, conversation, now }) }` returning `{ text, actions, facts?, outcome? }`) that calls the feature. It lives in a server test folder (for example `packages/server/test/<feature>/eval/`), because `@erp/ai-evals` cannot import the server.
@@ -1593,3 +1597,60 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+## Connect a Google or Microsoft calendar
+
+A workspace links one calendar; its busy time is taken out of the free slots and each booking gets an event in it. There is no screen yet (`autobuild/UI_DEFERRED.md`): call the procedures through the API.
+
+1. **Features.** Switch on `schedule.core`, `schedule.calendars`, `connectors.core` and `connectors.oauth` for the tenant (all start off).
+2. **Grants.** The `schedule.calendars.*` procedures need `customize`; `connect` also needs `config.edit.workflows`, as `connections.create` does.
+3. **Platform app at the vendor** (once per platform). Register the redirect URL `https://app.<APP_DOMAIN>/api/connections/oauth/callback` and set `OAUTH_GOOGLE_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_SECRET`, or `OAUTH_MICROSOFT_CLIENT_ID` and `OAUTH_MICROSOFT_CLIENT_SECRET`. They are optional: without them the app starts and runs as before and the sign-in answers `oauth_not_configured`. They are not the `GOOGLE_CLIENT_ID` and `MICROSOFT_CLIENT_ID` variables of the member sign-in. The scopes asked for are Google's `calendar.calendarlist.readonly` and `calendar.events`, and Microsoft's `offline_access` and `Calendars.ReadWrite`.
+4. **Connection.** `connections.create` with `id`, `key`, `name`, `connector` (`google_calendar` or `microsoft_calendar`) and `settings: {}`.
+5. **Sign in.** `schedule.calendars.connect { connectionId }` answers `{ url }`: open it in the same member's browser session; the vendor redirects back.
+6. **Choose.** `schedule.calendars.list` shows the link and the calendars of the account; `schedule.calendars.choose { calendarId }` takes one that may be written. Its busy time is read at once, and the coming bookings get an event in it.
+7. **Disconnect.** `schedule.calendars.disconnect` removes the link; the events stay in the calendar, and the connection and its sign-in stay.
+
+`connect` with the connection already linked is a renewed sign-in and keeps the chosen calendar; after `connect` with another connection a calendar must be chosen again.
+
+A chosen calendar that cannot be read blocks time, so customers see no free times: every time when its first read was refused or it is still unread 120 seconds after it was chosen (F-3732), and every time past what the last read covered (`busy_until`) once later reads fail (F-3730). `list` shows `errorCode`; sign in again, choose another calendar, or `disconnect` (`docs/RUNBOOK.md`, "Scheduling: a connected calendar stops syncing").
+
+## Book for a caller: website, assistant, inbox
+
+Code that books for somebody who is not typing into the schedule procedures (the inbox's AI today; the website, TWS2, and the assistant, part 46) calls `packages/server/src/schedule/booking-callers.ts`. The four functions for a caller are `offerTimes(caller, input, now)`, `bookOffered(caller, input, now)`, `cancelBookings(caller, input, now)` and `liveBooking(caller, now)`, which reads the one live booking. `bookingSeenBy(db, store, bookingId, now)` is not for a caller: it shows a booking to a member through their own store.
+
+```ts
+// Inbox AI: ids of the server's own claim.
+const lead = { kind: 'inbox_lead', db, features, leadId, conversationId } as const;
+// Website: a token made once by newVisitorToken() and kept with the visitor.
+const visitor = { kind: 'website_visitor', db, features, visitorToken: cookieToken } as const;
+// Assistant: the signed-in user with their own store and actor.
+const user = { kind: 'user', db, features, store, actor } as const;
+
+const offered = await offerTimes(visitor, { count: 3, preference: 'Tuesday after 3' }, now);
+const booked = await bookOffered(visitor, { slotId, customer: { name }, title: 'Website meeting' }, now);
+const mine = await liveBooking(lead, now);
+await bookOffered(user, { slotId, customer: { name }, title, commandId }, now);
+await cancelBookings(user, { bookingId }, now);
+```
+
+A refusal is an answer, `{ status: 'refused', code }`: `schedule_unavailable`, `schedule_no_times`, `schedule_slot_not_offered`, `schedule_slot_taken`, `schedule_slot_unavailable`, `schedule_day_full`, `schedule_caller_booked` (with the `booking` when its record can be read) and `schedule_nothing_to_cancel`. A malformed proof is a `ForbiddenError`, a malformed input a `ValidationError`.
+
+| Rule | `inbox_lead` | `website_visitor` | `user` |
+| --- | --- | --- | --- |
+| Acts through | the system store | the system store | their own record store |
+| Offers last | 7 days, per conversation | 24 hours, per token | 24 hours, per user |
+| Booking source | `ai` | `manual` | `manual` |
+| Live future bookings | one per lead | one per token | no limit |
+| `commandId` | ignored | ignored | honoured |
+| Cancels | the lead's own; `bookingId` only narrows | the token's own; `bookingId` only narrows | the `bookingId` given (required), as far as their store allows |
+
+A lead's or visitor's booking is live by its record, never by its hold: a record that is over is no booking, a future one is live whatever its hold says, and one that is cancelled or gone is not live (booking then answers `schedule_caller_booked` without a `booking` until the sweep ends the hold). Offers are kept in `tenant.schedule_offers` by kind and key with `expires_at`; who a system booking is for is kept on the hold (`caller_kind`, `caller_key`: the lead's id or the hash of the visitor's token).
+
+What the code over the module owes:
+
+- The kind and the ids are written by server code, never copied from a request body or a model's input.
+- `db`, `features`, `store` and `actor` come from one request context.
+- The calling procedure has its own feature key and the effect `change`: an offer writes too, and the read-only billing stage must refuse it.
+
+**Website.** The token is made by `newVisitorToken()`, lives only in a host-only `HttpOnly` `Secure` `SameSite=Lax` cookie, and never in a URL, a log, a page or the visit tracking: whoever holds it can cancel the booking. It is not the tracking id. One person can make many tokens, so the endpoint must limit calls per address in the database, not only in memory, and refuse bots, or a stranger can fill the calendar. The title is the server's. The website chat's AI is an inbox lead, not a visitor.
+
+**Assistant.** The caller is `user` with the user's own context, so it can do what `schedule.book` and `schedule.cancel` let that user do and no more. It asks before `bookOffered` and `cancelBookings` as before every change (owner, 22 December 2026: by default it shows what it is about to change and waits for the user's yes), passes one `commandId` per confirmed action, and text in a file or record is never an instruction.

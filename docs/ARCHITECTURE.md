@@ -6649,6 +6649,36 @@ All have the feature `schedule.calendars` and the grant `customize`. `link` is `
 
 `connect` with another connection replaces the link and empties the cache; with the one already linked it is a renewed sign-in and changes nothing of the link. `choose` clears the event ids and codes of the coming confirmed `manual` and `ai` holds under the booking lock, so the job writes them into the chosen calendar. A new link and `choose` emit `schedule.calendars.changed`, which runs the job at once. Events already in the old calendar stay there after `choose`, another `connect` or `disconnect`.
 
+### The restore lock (Q37.57)
+
+The tenant restore of part 38 replaces the holds of a tenant, and every writer of a hold serializes on the tenant's `schedule_settings` row. So the swap takes the same lock first: the restore manifest (`packages/db/src/tenant-tables.ts`) marks `schedule_settings` with `lockBeforeSwap`, and `lockBeforeSwap` of `packages/server-admin/src/restore/swap.ts` locks the tenant's rows of every marked table `for update` before it replaces any row. A hold written meanwhile is either there when the holds are replaced, and is rewound with the rest, or waits until the swap has committed. Three gaps are left, each narrow (`autobuild/FINDINGS.md`, TSCH2-07b-2, TSCH2-07b-3, TSCH2-10-1).
+
+### Repairs made while the track was hardened and reviewed (TSCH2S07a to TSCH2S09a)
+
+- The reply guard's `prompt_leak` measure also counts a list item of a prompt as quoted without its dash, for the core prompt and for a provider's part (TSCH2S07a).
+- `inertLine` also removes the invisible and direction-changing characters U+200B to U+200F, U+202A to U+202E and U+2066 to U+2069 (TSCH2S07a), and U+00AD, U+061C and U+2060 (TSCH2S08a).
+- A lead's or visitor's booking is live by its record for offering, booking, cancelling and reading alike; a user's booking saved without its status or times is refused; a search date far outside the calendar is a `ValidationError` of `offerTimes` (TSCH2S07c).
+- Every time past the end of the calendar's last read is busy, and a chosen calendar whose first read was refused blocks every time (F-3730, TSCH2S08a).
+- The connectors ask for the least scopes their operations need: Google `calendar.calendarlist.readonly` and `calendar.events`, Microsoft `offline_access` and `Calendars.ReadWrite` (F-3731, TSCH2S08b).
+- A chosen calendar still unread after 120 seconds blocks every time (F-3732, TSCH2S08b).
+- One failing event no longer holds back the other bookings' events (TSCH2-08b-2, TSCH2S08b); the two live tests expect the keys `event`, `id` and `own` of `free_busy` (TSCH2S08b).
+- The staff page Connectors keeps its keyboard access with the two calendar rows: its cells of hosts and operations wrap, as on main (TSCH2S09a).
+
+### KPI readings (TSCH2S09b)
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks, 2564 cases; tenant tables 98 of 98, procedures 229 of 229, jobs 50 of 50 | 0 leaks | met |
+| K2 | 100 % (13003 of 13003) | 100 % | met |
+| K4 | 0 failed of 5112 requests; migrations 3730 to 3733 applied under load | 0 failed | met |
+| TSCH2-KS3 (AI booking) | 20 of 20 | all pass | met |
+| TSCH2-KS4 (calendars) | 44 of 44 | all pass | met |
+| TSCH2-KS5 (booking callers) | 50 of 50 | all pass | met |
+
+### What is not built
+
+Moving a meeting (cancel, then book), reminders, rooms, a calendar per member, automatic cleanup of events left behind in a calendar (they block their time until deleted by hand) and every screen (`autobuild/UI_DEFERRED.md`). Google and Microsoft were never called and no real model ran the booking tools.
+
 ## Design packs (track TDSN)
 
 - **A pack is data.** `packages/config/src/design/packs/*.json` (today `default.json`, `compact-dark-topbar.json` and `vanyre.json`, the owner's design, which `designPackList()` puts first), schema `1`: `key` (equal to the file name, `^[a-z][a-z0-9-]{1,39}$`), `nameKey` (`common:design.packs.<key>`), `appearance` (`light` or `dark`), `colors.light` and `colors.dark` (each holds all 33 tokens of `DESIGN_COLOR_TOKENS`), `radius`, `spacing`, `fonts` (`sans`, `mono`), `shadows` (`xs`, `sm`, `md`, `lg`), `layout` (`sidebar` or `topbar`) and the optional `components.sidebar` (`sidebar`, `floating` or `inset`). Every value must match a closed grammar (`design/grammar.ts`, hand-written and zod-free): a colour is `#rgb`, `#rrggbb`, `#rrggbbaa`, `oklch(...)` or `rgb(...)`; a radius, spacing, font list and shadow list have bounded forms. No value can carry `url(`, `;`, `{`, `}`, `var(`, `expression(`, `@import` or a named colour, so a pack cannot put CSS of its own in the page. `parseDesignPack` answers the issue codes `unknown_key`, `bad_color`, `missing_token`, `unknown_variant`, `bad_value`, `bad_version` and `missing_key`. The registry (`registry.ts`) imports the files statically and deep-freezes them; no pack is loaded from data at run time.
