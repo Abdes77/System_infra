@@ -19,6 +19,7 @@ import {
   sizesToKeep,
   type TestReport,
   type TotalRow,
+  uncutKey,
   verdictChanged,
   verdictDetail,
 } from './reading.ts';
@@ -35,6 +36,8 @@ export type SplitCounts = ReadingInput['counts'][number];
 export interface FiguresColumns {
   /** Summed over sources. */
   totals: TotalRow[];
+  /** How many sources the totals come from, the engine's own among them. */
+  sources: number;
   /** The counted units by stage and number of settled goals. */
   units: {
     stage: number;
@@ -60,6 +63,17 @@ export interface StoredFigures {
   /** The units drawn in each stage that has one. */
   drawn: ReadonlyMap<number, number>;
   told: FiguresColumns['told'];
+  sources: number;
+}
+
+/** What staff read of the figures of a test. Which sources there are is not told, only how many. */
+export interface ToldFigures {
+  report: TestReport;
+  /** The currency of the winner goal when it is an amount: the leads of the report are averages in its minor unit. */
+  currency: string | null;
+  /** The totals summed over sources; `currency` is that of the goal where `sum` is an amount, else null. */
+  figures: readonly (TotalRow & { currency: string | null })[];
+  sources: number;
 }
 
 /** An event the figures leave, of the origin `watch`. */
@@ -110,7 +124,7 @@ function ownUnits(
 /** `row`: selected with `TEST_COLUMNS` and the `FiguresColumns`. */
 export function storedFiguresOf(row: Row, scope: Scope, now: Date): StoredFigures {
   const test = testRowOf(row);
-  const { totals, units, counts, closed, told } = row as unknown as FiguresColumns;
+  const { totals, sources, units, counts, closed, told } = row as unknown as FiguresColumns;
   const own = ownUnits(test, scope, unitsMayBeGone(test, now) ? [] : units);
   // A kept verdict speaks only for units that were deleted. Where the results are handed in nothing is lost with
   // the units, and the totals may be newer than the last kept verdict.
@@ -128,6 +142,7 @@ export function storedFiguresOf(row: Row, scope: Scope, now: Date): StoredFigure
     },
     drawn,
     told,
+    sources,
   };
 }
 
@@ -142,21 +157,43 @@ class FigureRefused extends ExperimentError {
   }
 }
 /** How the package refuses: the function that was asked, then the path. */
-const REFUSAL = /^verdictOf(?:Rates)?: (.+)$/;
+const REFUSAL = /^(?:verdictOf(?:Rates)?|forecast): (.+)$/;
 
-function judged<T>({ kind }: TestRow, work: () => T): T {
+/** What is thrown for `error`: a refusal of the package as `FigureRefused`, anything else as it is. */
+export function figureRefusal({ kind }: Pick<TestRow, 'kind'>, error: unknown): unknown {
+  const path = error instanceof TypeError ? REFUSAL.exec(error.message)?.[1] : undefined;
+  return path === undefined ? error : new FigureRefused(error as TypeError, kind, path);
+}
+
+function judged<T>(test: TestRow, work: () => T): T {
   try {
     return work();
   } catch (error) {
-    const path = error instanceof TypeError ? REFUSAL.exec(error.message)?.[1] : undefined;
-    if (path === undefined) throw error;
-    throw new FigureRefused(error as TypeError, kind, path);
+    throw figureRefusal(test, error);
   }
 }
 
 /** The report. A figure the rules refuse is an `ExperimentError` `invalid` whose issue names its path. */
 export const storedReport = ({ input }: StoredFigures): TestReport =>
   judged(input.test, () => reportFrom(input));
+
+/** The report with the totals it was worked out from: both of one reading, so they hold the same units. */
+export function toldFigures(stored: StoredFigures): ToldFigures {
+  const { test, totals } = stored.input;
+  const amounts = test.goals.filter(({ measure }) => measure === 'amount');
+  const currencies = new Map(
+    amounts.flatMap(({ key, currency }) => [
+      [key, currency],
+      [uncutKey(key), currency],
+    ]),
+  );
+  return {
+    report: storedReport(stored),
+    currency: amounts.find(({ role }) => role === 'winner')?.currency ?? null,
+    figures: totals.map((row) => ({ ...row, currency: currencies.get(row.goal) ?? null })),
+    sources: stored.sources,
+  };
+}
 
 /**
  * What a call that keeps verdicts answers when the rules refused a figure: the refusal is reported by the kind and

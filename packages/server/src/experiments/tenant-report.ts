@@ -17,6 +17,8 @@ import {
   splitCountsOf,
   storedFiguresOf,
   storedReport,
+  type ToldFigures,
+  toldFigures,
 } from './stored-figures.ts';
 import { findTenantTest, mustBeAllowed } from './tenant-store.ts';
 import { oldUnitsBefore } from './work.ts';
@@ -35,6 +37,8 @@ const TOTALS = `(select coalesce(jsonb_agg(to_jsonb(s) order by s.goal, s.stage,
 /** Everything a reading needs, in one statement (`FiguresColumns`). */
 const FIGURES = `select ${TEST_COLUMNS},
   ${TOTALS} as totals,
+  (select count(distinct t.source)::int from tenant.experiment_totals t
+    where t.tenant_id = $1::uuid and t.test_id = $2::uuid) as sources,
   (select coalesce(jsonb_agg(to_jsonb(s)), '[]')
      from (select u.stage, u.goals_done as done, count(*) as units, count(u.due_at) as waiting,
                   min(u.seen_at) as oldest, max(u.seen_at) as newest
@@ -66,6 +70,15 @@ async function figures(
 /** The report of a tenant's test as of now; of an ended one as of its end. As `reportOf` on the platform. */
 export async function tenantReportOf(db: TenantDb, testId: string, now: Date): Promise<TestReport> {
   return storedReport(await db.read((tx) => figures(tx, db.tenantId, testId, now)));
+}
+
+/** `tenantReportOf` with the totals of the same reading, as staff read them. */
+export async function tenantReportAndFigures(
+  db: TenantDb,
+  testId: string,
+  now: Date,
+): Promise<ToldFigures> {
+  return toldFigures(await db.read((tx) => figures(tx, db.tenantId, testId, now)));
 }
 
 /** Every total of a tenant's test, `<goal>:uncut` and `<goal>:missing` too, summed over sources. */

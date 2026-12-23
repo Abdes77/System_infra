@@ -19,7 +19,9 @@ import {
   storedReport,
   TEST_COLUMNS,
   type TestReport,
+  type ToldFigures,
   type TotalRow,
+  toldFigures,
 } from '@erp/server/experiments';
 import { findPlatformTest } from './store.ts';
 
@@ -36,6 +38,8 @@ const TOTALS = `(select coalesce(jsonb_agg(to_jsonb(s) order by s.goal, s.stage,
 /** Everything a reading needs, in one statement (`FiguresColumns`). */
 const FIGURES = `select ${TEST_COLUMNS},
   ${TOTALS} as totals,
+  (select count(distinct t.source)::int from platform.experiment_totals t
+    where t.test_id = $1::uuid) as sources,
   (select coalesce(jsonb_agg(to_jsonb(s)), '[]')
      from (select u.stage, u.goals_done as done, count(*) as units, count(u.due_at) as waiting,
                   min(u.seen_at) as oldest, max(u.seen_at) as newest
@@ -69,6 +73,15 @@ export async function reportOf(
 ): Promise<TestReport> {
   const { now = new Date(), db = authDb('admin') } = opts;
   return storedReport(await figures(db, testId, now));
+}
+
+/** `reportOf` with the totals of the same reading, as staff read them. */
+export async function reportAndFigures(
+  testId: string,
+  opts: { now?: Date; db?: AuthDb } = {},
+): Promise<ToldFigures> {
+  const { now = new Date(), db = authDb('admin') } = opts;
+  return toldFigures(await figures(db, testId, now));
 }
 
 /** Every total of a test, `<goal>:uncut` and `<goal>:missing` too, summed over sources. */

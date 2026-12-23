@@ -63,6 +63,8 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'experiments.list',
   'experiments.get',
   'experiments.events',
+  'experiments.report',
+  'experiments.forecast',
 ]);
 
 /** True when the procedure (dotted path, `tenants.create`) changes something and is audited. */

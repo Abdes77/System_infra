@@ -167,8 +167,12 @@
       "review": "applied"
     },
     "TAB2S08": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:53:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB2S10c": {
       "status": "todo",

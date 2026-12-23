@@ -16,15 +16,21 @@ import type { Goal, TestInput } from '@erp/experiments';
 import {
   type By,
   createTenantTest,
+  draftForecast,
   ExperimentError,
   readTenantTest,
+  type StoredForecast,
   setTenantShares,
   startTenantTest,
   stopTenantTest,
   type TestRow,
+  tenantBaselineOf,
+  tenantReportAndFigures,
   testKind,
 } from '@erp/server/experiments';
 import { storableText } from '../audit.ts';
+import { baselineOf } from '../experiments/baseline.ts';
+import { reportAndFigures } from '../experiments/report.ts';
 import { noteStaffRead } from '../experiments/staff-read.ts';
 import {
   createPlatformTest,
@@ -368,6 +374,47 @@ export const experimentsEvents = impl.experiments.events.handler(
         limit,
       }),
     );
+  },
+);
+
+export const experimentsReport = impl.experiments.report.handler(
+  async ({ input, errors, context }) => {
+    const { testId, tenantId } = refOf(errors, input);
+    const db = tenantId === undefined ? null : await lookInto(errors, context, tenantId);
+    return answered(errors, async () => {
+      const now = new Date();
+      const { report, figures, ...rest } = db
+        ? await tenantReportAndFigures(db, testId, now)
+        : await reportAndFigures(testId, { now });
+      return { report: { ...report, drop: [...report.drop] }, figures: [...figures], ...rest };
+    });
+  },
+);
+
+const forecastRow = (forecast: StoredForecast) => ({ ...forecast, codes: [...forecast.codes] });
+
+export const experimentsForecast = impl.experiments.forecast.handler(
+  async ({ input, errors, context }) => {
+    const { testId, tenantId } = refOf(errors, input);
+    const db = tenantId === undefined ? null : await lookInto(errors, context, tenantId);
+    return answered(errors, async () => {
+      const test = existing(
+        await (db ? readTenantTest(db, testId) : readPlatformTest(authDb('admin'), testId)),
+      );
+      if (test.state !== 'draft') {
+        // Written by the start (`startForecast`).
+        const stored = test.forecast as StoredForecast | null;
+        return { stored: stored && forecastRow(stored), now: null };
+      }
+      const { kind, subject } = test;
+      const now = new Date();
+      const forecast = await draftForecast(test, now, (goal) =>
+        db
+          ? tenantBaselineOf(db, kind, subject, { now, goal })
+          : baselineOf(kind, subject, { now, goal }),
+      );
+      return { stored: null, now: forecastRow(forecast) };
+    });
   },
 );
 

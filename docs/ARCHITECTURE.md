@@ -6291,6 +6291,12 @@ run of the process; no answer in what others left of the time is not a failure, 
 2 % missing results are reported once per test and day by the kind and the code `experiment_figures_missing`, without a figure or a tenant; there is no fleet alert. `tickTenantTest` does the same for
 one test at once, for a kind that handed in totals, and answers its report.
 
+**Staff read the figures** (track TAB2). `experiments.report` and `experiments.forecast` of the staff API need
+`experiments.read`. The report and the totals come from one reading (`reportAndFigures`, `tenantReportAndFigures`), so
+they hold the same units; of the sources only the number is told. `forecast` answers what the start stored, and for a
+draft what a start would store now (`draftForecast`). A tenant's figures are read in the tenant after `noteStaffRead`,
+and no figure is copied to the platform, a log or an error: a figure the rules refuse is named by its path.
+
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the
 server from `packages/server-admin/src/fleet/locales/en.json` (`alerts.<code>.title|body`, the
 health reasons under `reasons.<code>`, the email lines under `email`) through `catalogText`

@@ -91,7 +91,7 @@ export {
   testRowOf,
 } from './row.ts';
 export { commitStaffRead, STAFF_READ_ACTION } from './staff-read.ts';
-export { startForecast } from './start-forecast.ts';
+export { draftForecast, startForecast } from './start-forecast.ts';
 export { purgeTenantUnits } from './steps/purge-units.ts';
 export {
   countsToKeep,
@@ -105,6 +105,8 @@ export {
   splitCountsOf,
   storedFiguresOf,
   storedReport,
+  type ToldFigures,
+  toldFigures,
 } from './stored-figures.ts';
 export {
   askedGoal,
@@ -122,6 +124,7 @@ export {
   keepTenantVerdict,
   openTenantForVerdict,
   tenantFiguresOf,
+  tenantReportAndFigures,
   tenantReportOf,
 } from './tenant-report.ts';
 export {
