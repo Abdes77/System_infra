@@ -54,3 +54,10 @@ TS6A and TS7A are in main and here; **what remains is T11F**. This track's pull 
 ## The gates
 
 The check `gate <step> <files>` runs the named tests beside typecheck, lint and check, the two lanes of `pnpm verify` on this machine; never start another test run or a step while it runs. In a new container `git rev-parse --is-shallow-repository` may print `true`; the checks that read the history fetch it themselves.
+
+## Before stop B: the join with TS7B and the open findings
+
+- TS7B lands before TS6B, so this track joins the two (chain session, 23 December 2026). At stop B, before the security review: fetch claude/final-build-ts7b, read autobuild/specs/TS7B-JOIN.md at the branch's head (first written in 5d687c1b1; its security review may correct it), and have a planning agent (opus, high) add one join step with its own opus review, depending on TS6BS13 and before TS6BS14: the region `na` in NEON_REGIONS, addDatabase refusing an unknown region, and TS7BS16b's part in databases.mjs, registry-write.ts, role-safety.ts, ci.yml and ci-workflow.mjs. The security review then reads the join too. North America stays closed until the join is reviewed.
+- TS7B-F3 (the hourly generated-migrations run leaves out databases only the registry knows): TS6BS09b should close it. The join step says yes with the name of the test, or no.
+- TS7B put the region guard on client reads from a reporting copy (TS9A): it must survive every merge.
+- For autobuild/FINDINGS.md at stop B: the low points left open in the reviews of TS6BS09 (an archive run marked `done` without a drop after a wrong replacement credential; a `copied` run of a database disabled afterwards has no message) and of TS6BS09a (four).
