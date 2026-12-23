@@ -57,6 +57,29 @@ export const definers: DefinerInputs = {
   // empties only the parts of the two days and hours ahead; every session of the case is rolled
   // back.
   'feed.expire': { args: [] },
+  // The writers of the place catalogue (track TLFC, migration 3900), executable by erp_admin alone.
+  // `put` and `clean` refuse everybody but the owner (`NOT_ALLOWED`). The release exists nowhere,
+  // and `activate` looks for it first, so each call is refused the same way whatever catalogue
+  // another test file has in use at that moment.
+  'platform_api.finder_catalogue_put': {
+    args: [
+      { type: 'text', value: () => '2000-01-01.0' },
+      { type: 'text', value: () => 'overture' },
+      { type: 'text', value: () => 'importing' },
+      { type: 'bigint', value: () => 1 },
+      { type: 'jsonb', value: () => ({}) },
+      { type: 'jsonb', value: () => ({}) },
+    ],
+  },
+  'platform_api.finder_catalogue_activate': {
+    args: [
+      { type: 'text', value: () => '2000-01-01.0' },
+      { type: 'text', value: () => '2000-01-01.0' },
+    ],
+  },
+  'platform_api.finder_catalogue_clean': {
+    args: [{ type: 'text', value: () => '2000-01-01.0' }],
+  },
   'tenant_fn.restore_swap': {
     args: [
       { type: 'uuid', value: () => NOBODY },

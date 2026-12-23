@@ -250,6 +250,47 @@ export const designSettings = platformSchema.table(
 );
 
 /**
+ * The releases of the place catalogue of lead finding (track TLFC, migration 3900): no tenant, at
+ * most one `active`. `cleanedAt`: its files are gone. erp_admin only reads it; the switch is
+ * `platform_api.finder_catalogue_activate`, erp_client reads `platform_api.finder_catalogue_active`.
+ */
+export const finderCatalogues = platformSchema.table(
+  'finder_catalogues',
+  {
+    release: text('release').primaryKey(),
+    source: text('source').notNull(),
+    state: text('state').notNull(),
+    places: bigint('places', { mode: 'number' }),
+    countries: jsonb('countries').notNull().default({}),
+    measured: jsonb('measured').notNull().default({}),
+    importedAt: at('imported_at'),
+    activatedAt: at('activated_at'),
+    cleanedAt: at('cleaned_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'finder_catalogues_release_check',
+      sql`${t.release} ~ '^20[0-9]{2}-[0-9]{2}-[0-9]{2}[.][0-9]{1,3}$'`,
+    ),
+    check('finder_catalogues_source_check', sql`${t.source} in ('overture')`),
+    check(
+      'finder_catalogues_state_check',
+      sql`${t.state} in ('importing', 'ready', 'active', 'old')`,
+    ),
+    check('finder_catalogues_places_check', sql`${t.places} >= 0`),
+    check('finder_catalogues_countries_check', sql`jsonb_typeof(${t.countries}) = 'object'`),
+    check('finder_catalogues_measured_check', sql`jsonb_typeof(${t.measured}) = 'object'`),
+    check(
+      'finder_catalogues_active_files_check',
+      sql`${t.state} <> 'active' or ${t.cleanedAt} is null`,
+    ),
+    uniqueIndex('finder_catalogues_active_idx').on(t.state).where(sql`${t.state} = 'active'`),
+  ],
+);
+
+/**
  * A provider's account id held by one tenant's inbox channel (track TINB, migration 3600):
  * reached by erp_client only through `platform_api.inbox_route_*`.
  */

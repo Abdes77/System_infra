@@ -982,6 +982,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first('select platform_api.design_default() as pack');
       return String((r as Row).pack);
     },
+    async finder_catalogue_active() {
+      const r = await first('select platform_api.finder_catalogue_active() as release');
+      return (r as Row).release as string | null;
+    },
   };
 }
 

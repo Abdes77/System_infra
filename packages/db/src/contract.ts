@@ -492,6 +492,11 @@ export interface PlatformApi {
    */
   design_default(): Promise<string>;
   /**
+   * The release of the place catalogue in use (`platform.finder_catalogues`, state `active`), or
+   * null when none is (track TLFC, migration 3900). The same for every tenant.
+   */
+  finder_catalogue_active(): Promise<string | null>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains

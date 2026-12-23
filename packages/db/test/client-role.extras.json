@@ -124,6 +124,7 @@
   "EXECUTE on platform_api.signup_mark_trial",
   "EXECUTE on platform_api.billing_subscription_attach",
   "EXECUTE on platform_api.design_default",
+  "EXECUTE on platform_api.finder_catalogue_active",
   "SELECT, INSERT, UPDATE on tenant.design_settings",
   "SELECT, INSERT, UPDATE, DELETE on tenant.computed_fields",
   "SELECT, INSERT, UPDATE, DELETE on tenant.formula_links",

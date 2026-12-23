@@ -1173,4 +1173,7 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // The release of the place catalogue in use (migration 3900): no argument, so no id of B to swap;
+  // it answers one release name or null, the same for every caller, as `design_default` does.
+  finder_catalogue_active: { args: [] },
 };
