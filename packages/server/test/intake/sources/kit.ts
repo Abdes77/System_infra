@@ -1,6 +1,6 @@
 // The kit that proves a source (docs/design/part-40-sources.md sections 4 and 5, V1 to V11 of
 // part-40-sources-review.md; autobuild/SPEC.md Q40.205). `sourceCases(source, fake)` runs every
-// case of cases.ts against a fake vendor: a connection of a seeded tenant, the production gate in
+// case of cases.ts and cases-extra.ts against a fake vendor: a connection of a seeded tenant, the production gate in
 // front of a local HTTPS server, and the runner of `src/intake/sources/run.ts`. The fake answers as
 // the vendor does; everything that goes wrong (a refusal, a hang, a cut answer, a hostile value) is
 // put between the two here, so no fake writes it. Only the time is made up: the runner waits by the
@@ -73,7 +73,8 @@ import {
 import { type SeededTenant, seedTenant } from '../../../src/testing.ts';
 import { formsOf, foundIn } from '../../connectors/needles.ts';
 import { startFakeVendor } from '../../connectors/oauth-fake.ts';
-import { SOURCE_CASES, type SourceCaseId } from './cases.ts';
+import { SOURCE_CASES } from './cases.ts';
+import { type AnyCaseId, EXTRA_CASES } from './cases-extra.ts';
 
 // ---------- what a fake vendor says about itself ----------
 
@@ -117,6 +118,11 @@ export interface FakeObject {
   mark?: { rows: readonly FakeRow[]; deleted: readonly string[] };
   /** The vendor's own names, in a row of an answer, of the id and of a text field, and its column. */
   raw: { id: string; text: string; textColumn: string };
+  /**
+   * Why this vendor's list of fields for the object can never change. With it, `same-columns` demands
+   * the same list after the change instead of one more field.
+   */
+  fixedFields?: string;
 }
 
 /** What the kit writes into an answer of the vendor. */
@@ -217,7 +223,7 @@ export class Figures {
     Figure,
     number | null
   >;
-  /** Cases that had nothing to look at, with the reason. */
+  /** Cases that had nothing to look at, or looked at an object another way, with the reason. */
   readonly notes: Record<string, string> = {};
 
   add(name: Figure, n: number): void {
@@ -494,6 +500,26 @@ export const faults = {
       return 'hang' in reply ? reply : { ...reply, headers: { ...reply.headers, ...headers } };
     };
   },
+  /** The first list of objects in the answer, over and over until it has more than `rows`. */
+  flood:
+    (rows: number): Fault =>
+    (_req, real) =>
+      changed(real, (body) => {
+        let done = false;
+        const walk = (value: Json): Json => {
+          if (done || value === null || typeof value !== 'object') return value;
+          if (Array.isArray(value)) {
+            const [first] = value;
+            if (first === null || typeof first !== 'object') return value;
+            done = true;
+            return Array.from({ length: Math.floor(rows / value.length) + 1 }, () => value).flat();
+          }
+          return Object.fromEntries(
+            Object.entries(value).map(([key, item]) => [key, walk(item as Json)]),
+          );
+        };
+        return walk(body) as JsonObject;
+      }),
 };
 
 // ---------- a source, a connection and the gate ----------
@@ -1340,7 +1366,7 @@ function sumsOf(notices: readonly SourceNotice[]): SourceNotice[] {
 }
 
 /** A case that had nothing to look at answers why, as text; every other answer says nothing. */
-const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
+const CASES: Record<AnyCaseId, (r: CaseRun) => Promise<unknown>> = {
   complete: (r) => {
     for (const { key, columns, rows } of r.fake.objects) {
       const bare = columns.filter((column) => !rows.some((row) => column in (row.cells ?? {})));
@@ -1392,7 +1418,12 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
 
   'same-columns': (r) =>
     r.on(async (s) => {
+      const fixed: string[] = [];
       for (const object of r.fake.objects) {
+        const why = object.fixedFields;
+        if (why !== undefined && why.trim() === '') {
+          s.fail(`fixedFields of ${object.key} gives no reason`);
+        }
         const fields = await s.fields(object.key);
         const d = await s.drive(object.key, {
           fields,
@@ -1404,10 +1435,18 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         finished(s, object.key, d);
         wholeRead(r, s, object, d);
         const now = await s.fields(object.key);
-        if (now.length !== fields.length + 1) {
-          s.fail(`the list of fields of ${object.key} does not show the added field`);
+        if (why === undefined) {
+          if (now.length !== fields.length + 1) {
+            s.fail(`the list of fields of ${object.key} does not show the added field`);
+          }
+        } else {
+          if (!isDeepStrictEqual(outline(now), outline(fields))) {
+            s.fail(`the list of fields of ${object.key} changes, though the fake says fixedFields`);
+          }
+          fixed.push(`${object.key}: ${why}`);
         }
       }
+      return fixed.length === 0 ? undefined : `fixed fields: ${fixed.join('; ')}`;
     }),
 
   changes: (r) =>
@@ -2093,7 +2132,52 @@ const CASES: Record<SourceCaseId, (r: CaseRun) => Promise<unknown>> = {
         if (d.pages > 1) s.fail(`${object.key} goes on after a next address on another host`);
       }
     }),
+
+  // ---------- cases-extra.ts ----------
+
+  'too-many-rows': (r) =>
+    r.on(async (s) => {
+      for (const { key } of oneOfEach(r.fake)) {
+        const fields = await s.fields(key);
+        // Three times as many, since a source may leave some of them out and count them.
+        s.fault = faults.flood(3 * SOURCE_LIMITS.pageRows);
+        const d = await s.drive(key, { fields });
+        stoppedWith(s, key, d, ['bad_answer']);
+        if (d.pages > 0) s.fail(`${key} gives a page of an answer with too many rows`);
+        s.fault = null;
+      }
+    }),
+
+  'row-without-id': (r) =>
+    r.on(async (s) => {
+      const open = await s.open();
+      for (const { key, raw } of r.fake.objects) {
+        const fields = await s.fields(key);
+        const { cursor } = await s.firstRows(open, key, fields);
+        const without = {
+          'no id': ({ [raw.id]: _id, ...row }: JsonObject) => row,
+          'the id null': (row: JsonObject) => ({ ...row, [raw.id]: null }),
+        };
+        for (const [what, change] of Object.entries(without)) {
+          let done = false;
+          const row = (given: JsonObject): JsonObject => {
+            if (done) return given;
+            done = true;
+            return change(given);
+          };
+          s.fault = (req, real) => changed(real, (body) => r.fake.edit(req, body, { row }));
+          const page = await s.page(open, { object: key, fields, cursor });
+          s.fault = null;
+          if (page.ok) s.fail(`${key} gives a page although a row has ${what}`);
+          else if (page.code !== 'bad_answer') s.fail(`${key}: a row with ${what} is ${page.code}`);
+        }
+      }
+    }),
 };
+
+/** What must stay of a list of fields that can never change, in its order. */
+const outline = (fields: readonly SourceField[]) =>
+  fields.map(({ key, column, label, type }) => ({ key, column, label, type }));
 
 /** An answer nobody can read ends the read, and a list, with `bad_answer`. */
 async function unreadable(r: CaseRun, s: StartedSource, fault: Fault): Promise<void> {
@@ -2112,10 +2196,11 @@ async function unreadable(r: CaseRun, s: StartedSource, fault: Fault): Promise<v
 
 /**
  * Runs one case. Throws `SourceCaseError` when the source is wrong; every other error is passed on
- * as it is. Answers why, when the vendor has nothing the case could look at.
+ * as it is. Answers why, when the vendor has nothing the case could look at, or why it looked at an
+ * object another way (`FakeObject.fixedFields`).
  */
 export async function runCase(
-  id: SourceCaseId,
+  id: AnyCaseId,
   source: IntakeSource,
   fake: SourceFake,
   figures: Figures = new Figures(),
@@ -2167,7 +2252,7 @@ export function sourceCases(source: IntakeSource, fake: SourceFake): void {
     }, 60_000);
     afterAll(() => writeFigures(source.key, figures));
 
-    for (const { id, expects } of SOURCE_CASES) {
+    for (const { id, expects } of [...SOURCE_CASES, ...EXTRA_CASES]) {
       it(`[${id}] ${expects}`, async () => {
         const nothing = await runCase(id, source, fake, figures);
         if (nothing !== undefined) figures.notes[id] = nothing;

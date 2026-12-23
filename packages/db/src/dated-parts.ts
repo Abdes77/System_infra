@@ -11,7 +11,8 @@
 // each missing part is made beside its table in a savepoint (`create table … (like …)`, a check
 // with its bounds, the overflow of the default part moved into it with the default part's forced
 // security off inside this transaction only, `tenant_fn.protect`, `revoke all … from public`,
-// attach, the check dropped). Then parts whose upper bound is over `keep_days` old are dropped,
+// attach, the check dropped; while the table is published to a standby (docs/design/part-31.md) the
+// moved rows are written once more through the attached part, see `sendMoved`). Then parts whose upper bound is over `keep_days` old are dropped,
 // the oldest first, at most two per run: retention `outbox` only when no row is still to deliver
 // (else `kept`), `drop` always, `archive` never. Every lock is asked for with `lock_timeout`
 // 500 ms; a part whose lock is refused is left as it was (its savepoint rolls back) and reported
@@ -24,7 +25,8 @@
 import type postgres from 'postgres';
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { quoteIdent } from './migrate.ts';
-import { tenantPool } from './tenant-db.ts';
+import { tenantDatabaseIds } from './registry.ts';
+import { openTenantPool, tenantStatement } from './tenant-db.ts';
 
 /** What one run did to one part (or, with `part` null, to the run itself). */
 export interface DatedPartAction {
@@ -202,6 +204,27 @@ async function readRegistry(tx: postgres.TransactionSql): Promise<Registered[] |
   });
 }
 
+/**
+ * Writes the rows moved into `part` once more when the table `oid` is in a publication. They were put
+ * in while the part stood alone, and a publication of the table sends only what happens to its
+ * attached parts: a standby would get the deletes from the default part and never the rows. The owner
+ * sees the rows only with the part's forced security off; it is forced again before the savepoint of
+ * the part ends. Without a publication nothing is done.
+ */
+async function sendMoved(sp: postgres.TransactionSql, oid: number, part: string): Promise<void> {
+  const [row] = await sp.unsafe(
+    `select exists (select 1 from pg_catalog.pg_publication_rel r
+                     where r.prrelid = $1::pg_catalog.oid) as published`,
+    [oid],
+  );
+  if (!row?.published) return;
+  await sp.unsafe(`alter table ${part} no force row level security`);
+  await sp.unsafe(
+    `with moved as (delete from ${part} returning *) insert into ${part} select * from moved`,
+  );
+  await sp.unsafe(`alter table ${part} force row level security`);
+}
+
 /** Creates the missing parts of one table from `first` to `last`, with their overflow. */
 async function createParts(
   tx: postgres.TransactionSql,
@@ -264,6 +287,7 @@ async function createParts(
           `alter table ${t.qualified} attach partition ${part} for values from (${lo}) to (${hi})`,
         );
         await sp.unsafe(`alter table ${part} drop constraint dated_part_bounds`);
+        if (count > 0) await sendMoved(sp, t.oid, part);
         return count;
       });
       out.push({
@@ -444,16 +468,26 @@ export async function maintainDatedParts(
 ): Promise<DatedPartAction[]> {
   assertDatabaseId('maintainDatedParts', databaseId);
   const { from, env } = opts;
-  return maintainDatedPartsOn(tenantPool(databaseId, 'migrator', env), { from });
+  return maintainDatedPartsOn(await openTenantPool(databaseId, 'migrator', env), { from });
 }
 
 /**
- * The tenant database ids `datedPartsStatus` can read: those with an `erp_admin` URL in `env`
- * (default: the process environment), lower case. Reads no database (T11AS08: the admin cron route
- * skips an id of `platform.databases` without one).
+ * The tenant database ids `datedPartsStatus` can read, sorted: those with an `erp_admin` URL in
+ * `env` (default: the process environment) and those the registry has a sealed `admin` credential
+ * of (`tenantDatabaseIds`, design part-30 2.3). Opens no tenant database (T11AS08: the admin cron
+ * route skips an id of `platform.databases` without a connection). The registry's part fails as a
+ * whole when the registry cannot be read (the platform, a key ring that does not parse, a
+ * credential that does not open); with `registry: false` the answer is the environment's ids
+ * alone, read without any database: what the hourly look falls back to, so it never stops for the
+ * databases the environment names.
  */
-export function datedPartsDatabaseIds(opts: Pick<DatedPartsOptions, 'env'> = {}): string[] {
-  return Object.keys(loadDbEnv('admin', commandEnv(undefined, opts.env)).tenantUrls).sort();
+export async function datedPartsDatabaseIds(
+  opts: Pick<DatedPartsOptions, 'env'> & { registry?: boolean } = {},
+): Promise<string[]> {
+  if (opts.registry === false) {
+    return Object.keys(loadDbEnv('admin', commandEnv(undefined, opts.env)).tenantUrls).sort();
+  }
+  return tenantDatabaseIds({ role: 'admin', env: opts.env });
 }
 
 /** Every part of every registered table of tenant database `databaseId`, read as `erp_admin`. */
@@ -462,7 +496,12 @@ export async function datedPartsStatus(
   opts: Pick<DatedPartsOptions, 'env'> = {},
 ): Promise<DatedPartStatus[]> {
   assertDatabaseId('datedPartsStatus', databaseId);
-  const rows = await tenantPool(databaseId, 'admin', opts.env).unsafe(
+  const sql = await openTenantPool(databaseId, 'admin', opts.env);
+  const rows = await tenantStatement(
+    sql,
+    databaseId,
+    'admin',
+    opts.env,
     `select s.parent, s.part, s.lower_id::pg_catalog.text as lower_id,
             s.upper_id::pg_catalog.text as upper_id, s.lower_at, s.upper_at, s.est_rows
        from tenant_fn.dated_parts_status() s`,

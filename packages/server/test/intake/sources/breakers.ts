@@ -1,4 +1,4 @@
-// One wrong source, or more, for every case of cases.ts: the sample of fakes/sample.ts with one
+// One wrong source, or more, for every case of cases.ts and cases-extra.ts: the sample of fakes/sample.ts with one
 // small mistake a vendor's file could have. None is registered; each is only handed to
 // `openSource`. `because` is part of the case's message, so that a case which fails for another
 // reason than the mistake does not count as having caught it.
@@ -16,6 +16,7 @@ import {
   type SourcePage,
 } from '../../../src/intake/sources/index.ts';
 import type { BreakerId } from './cases.ts';
+import type { ExtraBreakerId } from './cases-extra.ts';
 import { SAMPLE_API, type SampleChange, sampleWith } from './fakes/sample.ts';
 import type { SourceFake } from './kit.ts';
 
@@ -604,5 +605,15 @@ export const BREAKERS: Record<BreakerId, Breaker> = {
     operations: {
       import_page: parsedBy((text) => (text.includes('foreign.example.test') ? NO_ROWS : null)),
     },
+  }),
+};
+
+/** The wrong sources for cases-extra.ts. */
+export const EXTRA_BREAKERS: Record<ExtraBreakerId, Breaker> = {
+  'takes-the-first-rows': breaker(/people ends as if it were complete/, {
+    source: reading((page) => some(page, (_id, i) => i < SOURCE_LIMITS.pageRows)),
+  }),
+  'drops-rows-without-id': breaker(/people gives a page although a row has no id/, {
+    source: reading((page) => some(page, (id) => id !== '')),
   }),
 };

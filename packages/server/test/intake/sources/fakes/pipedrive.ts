@@ -8,7 +8,7 @@
 // nothing the connector sends goes unseen. Every name, address and number is invented.
 import type { Json, JsonObject } from '@erp/config';
 import type { RecordedRequest, TestReply } from '@erp/egress/testing';
-import type { AnswerChange, FakeWorld, SourceFake } from '../kit.ts';
+import type { AnswerChange, FakeObject, FakeRow, FakeWorld, SourceFake } from '../kit.ts';
 
 const HOST = 'api.pipedrive.com';
 export const PIPEDRIVE_TOKEN = 'pd-token-planted-5c1e77a09b3d4f28';
@@ -33,7 +33,6 @@ export const CUSTOM = {
 
 // ---------- the data ----------
 
-const two = (n: number): string => String(n).padStart(2, '0');
 /** Minutes after a fixed morning, as the parts of a time. */
 function moment(minute: number): string {
   return new Date(Date.UTC(2026, 2, 2, 8, minute, 5)).toISOString();
@@ -329,8 +328,22 @@ const line = (
 const range = (from: number, to: number): number[] =>
   Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
-/** The rows of every list, by the connector's own names; each call gives new ones. */
-function rowsOfAll(): Record<string, JsonObject[]> {
+/** Leads archived long ago, by number from 1001. */
+const OLD_LEADS = 510;
+const oldLeads = (count: number): JsonObject[] =>
+  range(1001, 1000 + count).map((n) =>
+    lead(n, `Old request ${n}`, {
+      is_archived: true,
+      add_time: leadTime(n % 50),
+      update_time: leadTime(60),
+    }),
+  );
+
+/**
+ * The rows of every list, by the connector's own names; each call gives new ones. With `old`, that
+ * many more archived leads.
+ */
+function rowsOfAll(old: number): Record<string, JsonObject[]> {
   return {
     organizations: [
       organization(101, 'Nordkaj Varv AB', {
@@ -416,6 +429,7 @@ function rowsOfAll(): Record<string, JsonObject[]> {
       lead(802, 'No answer', { is_archived: true, archive_reason: 'No reply' }),
       lead(801, 'Asked twice', { is_archived: true }),
       lead(803, 'Archived after it became a deal', { is_archived: true, deal_id: 202 }),
+      ...oldLeads(old),
     ],
     activities: [
       activity(301, 'Call about the pier', {
@@ -773,8 +787,8 @@ function sorted(rows: JsonObject[], sort: string, names: readonly string[]): Jso
 const amount = (text: string | undefined, otherwise: number): number =>
   text === undefined ? otherwise : /^\d+$/.test(text) ? Number(text) : Number.NaN;
 
-function pipedriveWorld(): FakeWorld {
-  const rows = rowsOfAll();
+function pipedriveWorld(old = 0): FakeWorld {
+  const rows = rowsOfAll(old);
   const fields = fieldsOfAll();
   let [age, added] = [0, 0];
 
@@ -904,7 +918,8 @@ function pipedriveWorld(): FakeWorld {
       // First in the list and in every row, so that everything else moves. The custom fields of
       // leads are those of deals, and stand at the top level.
       added += 1;
-      const code = `${'0'.repeat(36)}ad${two(added)}`;
+      // 40 hexadecimal characters however many are added, or it would not be a custom one.
+      const code = (0xad00 + added).toString(16).padStart(40, '0');
       const isV1 = object === 'activities' || object === 'notes';
       const make = isV1 ? v1Field : v2Field;
       fields[object === 'leads' ? 'deals' : object]?.unshift(make(code, 'Added', 'varchar'));
@@ -967,7 +982,7 @@ export const pipedriveVendor: Omit<
 > = {
   hosts: [HOST],
   entries: [{ connector: 'pipedrive', settings: {}, secrets: { token: PIPEDRIVE_TOKEN } }],
-  world: pipedriveWorld,
+  world: () => pipedriveWorld(),
   account: { id: '7001234', label: 'Nordic Harbour Works' },
   offsetLists: ['files'],
   params: {},
@@ -1039,4 +1054,577 @@ export const pipedriveVendor: Omit<
 function isNested(body: JsonObject): boolean {
   const more = body.additional_data;
   return more !== null && typeof more === 'object' && 'pagination' in more;
+}
+
+// ---------- what a read must give, written out by hand ----------
+
+/** A row by its id and the minute it changed, with its cells where they are written out. */
+const row = (id: number | string, minute: number, cells?: FakeRow['cells']): FakeRow => ({
+  id: String(id),
+  changedAt: moment(minute),
+  ...(cells && { cells }),
+});
+const leadRow = (n: number, minute: number, cells?: FakeRow['cells']): FakeRow => ({
+  ...row(leadId(n), minute, cells),
+  changedAt: leadTime(minute),
+});
+
+/** The parts of an address, in the order of their columns. */
+const ADDRESS_PARTS = [
+  'country',
+  'admin_area_level_1',
+  'admin_area_level_2',
+  'locality',
+  'sublocality',
+  'route',
+  'street_number',
+  'subpremise',
+  'postal_code',
+] as const;
+const SITE = ['Site', ...ADDRESS_PARTS.map((part) => `Site_${part}`), 'Site_formatted_address'];
+/** The custom fields of deals, which leads carry too. */
+const CUSTOM_COLUMNS = [
+  'Region',
+  'Services',
+  'Budget',
+  'Budget_currency',
+  ...SITE,
+  'Period',
+  'Period_until',
+  'Call at',
+  'Call at_timezone_name',
+  'Open hours',
+  'Open hours_until',
+  'Open hours_timezone_name',
+  'Reference',
+  'Second owner',
+];
+
+const ORGANIZATIONS: FakeObject = {
+  key: 'organizations',
+  idField: 'id',
+  changes: 'since',
+  paging: 'cursor',
+  columns: [
+    'id',
+    'name',
+    'owner_id',
+    'address',
+    ...ADDRESS_PARTS.map((part) => `address_${part}`),
+    'website',
+    'annual_revenue',
+    'employee_count',
+    'label_ids',
+    'add_time',
+    'update_time',
+    'Size',
+  ],
+  rows: [
+    row(101, 161, {
+      id: '101',
+      name: 'Nordkaj Varv AB',
+      owner_id: '11',
+      address: 'Kajvägen 3, 451 34 Uddevalla',
+      address_country: 'Sweden',
+      address_admin_area_level_1: null,
+      address_admin_area_level_2: null,
+      address_locality: 'Uddevalla',
+      address_sublocality: null,
+      address_route: 'Kajvägen',
+      address_street_number: '3',
+      address_subpremise: null,
+      address_postal_code: '451 34',
+      website: 'https://nordkaj.example.com',
+      annual_revenue: '4200000',
+      employee_count: '14',
+      label_ids: 'Customer',
+      add_time: '2026-03-02T09:41:05.000Z',
+      update_time: '2026-03-02T10:41:05.000Z',
+      Size: 'Medium',
+    }),
+    row(102, 162, { name: 'Ö & Å Bygg', address: null, address_locality: null, label_ids: null }),
+    row(103, 163, { name: 'Fyrens "Café"', owner_id: '13' }),
+    row(104, 164),
+  ],
+  deleted: ['105'],
+  since: { at: moment(163), ids: ['103', '104'], deleted: ['105'] },
+  raw: { id: 'id', text: 'name', textColumn: 'name' },
+};
+
+const PERSONS: FakeObject = {
+  key: 'persons',
+  idField: 'id',
+  changes: 'since',
+  paging: 'cursor',
+  columns: [
+    'id',
+    'name',
+    'first_name',
+    'last_name',
+    'org_id',
+    'owner_id',
+    'emails',
+    'emails_all',
+    'phones',
+    'phones_all',
+    'label_ids',
+    'add_time',
+    'update_time',
+    // The custom field labelled `name`.
+    'name_2',
+  ],
+  rows: [
+    row(1, 31, {
+      id: '1',
+      name: 'Bosse Brolund',
+      first_name: 'Bosse',
+      last_name: 'Brolund',
+      org_id: '102',
+      owner_id: '12',
+      emails: 'alva@example.com',
+      emails_all:
+        '[{"value":"alva.privat@example.com","primary":false,"label":"home"},' +
+        '{"value":"alva@example.com","primary":true,"label":"work"}]',
+      phones: '+46 31 555 01 01',
+      phones_all:
+        '[{"value":"+46 31 555 01 01","primary":true,"label":"work"},' +
+        '{"value":"0705550102","primary":false,"label":"mobile"}]',
+      label_ids: 'Hot|Paper/mail',
+      add_time: '2026-03-02T08:01:05.000Z',
+      update_time: '2026-03-02T08:31:05.000Z',
+      name_2: 'K-0001',
+    }),
+    row(2, 32, { name: 'Cilla Castberg', org_id: '102', emails: null, emails_all: null }),
+    row(3, 33, { org_id: null, emails: 'didrik.dalstrand.3@example.com', name_2: null }),
+    ...range(4, 1120).map((id) => row(id, id + 30)),
+  ],
+  since: { at: moment(1148), ids: ['1118', '1119', '1120'] },
+  raw: { id: 'id', text: 'name', textColumn: 'name' },
+};
+
+const DEALS: FakeObject = {
+  key: 'deals',
+  idField: 'id',
+  changes: 'since',
+  paging: 'cursor',
+  columns: [
+    'id',
+    'title',
+    'value',
+    'value_currency',
+    'currency',
+    'status',
+    'pipeline_id',
+    'stage_id',
+    'person_id',
+    'org_id',
+    'owner_id',
+    'expected_close_date',
+    'won_time',
+    'lost_time',
+    'lost_reason',
+    'label_ids',
+    'add_time',
+    'update_time',
+    'is_archived',
+    ...CUSTOM_COLUMNS,
+  ],
+  rows: [
+    row(201, 291, {
+      id: '201',
+      title: 'New pier',
+      value: '98500.75',
+      value_currency: 'SEK',
+      currency: 'SEK',
+      status: 'Open',
+      pipeline_id: '1',
+      stage_id: '21',
+      person_id: '1',
+      org_id: '101',
+      owner_id: '11',
+      expected_close_date: '2026-06-30',
+      won_time: null,
+      lost_time: null,
+      lost_reason: null,
+      label_ids: 'Urgent',
+      add_time: '2026-03-02T11:21:05.000Z',
+      update_time: '2026-03-02T12:51:05.000Z',
+      is_archived: 'false',
+      Region: 'North / coast',
+      Services: 'Repair|Transport',
+      Budget: '125000.5',
+      Budget_currency: 'EUR',
+      Site: 'Tegelgatan 7, 118 20 Stockholm',
+      Site_country: 'Sweden',
+      Site_admin_area_level_1: null,
+      Site_admin_area_level_2: null,
+      Site_locality: 'Stockholm',
+      Site_sublocality: null,
+      Site_route: 'Tegelgatan',
+      Site_street_number: '7',
+      Site_subpremise: null,
+      Site_postal_code: '118 20',
+      Site_formatted_address: 'Tegelgatan 7, 118 20 Stockholm, Sweden',
+      Period: '2026-05-04',
+      Period_until: '2026-05-29',
+      'Call at': '09:30:00',
+      'Call at_timezone_name': 'Europe/Stockholm',
+      'Open hours': '08:00:00',
+      'Open hours_until': '16:30:00',
+      'Open hours_timezone_name': 'Europe/Stockholm',
+      Reference: 'Ref 17/B',
+      'Second owner': '12',
+    }),
+    row(202, 292, {
+      status: 'Won',
+      won_time: '2026-03-02T14:40:05.000Z',
+      is_archived: 'false',
+      Budget: null,
+      Budget_currency: null,
+      Site: null,
+      Site_locality: null,
+    }),
+    row(203, 293, {
+      status: 'Lost',
+      lost_time: '2026-03-02T14:50:05.000Z',
+      lost_reason: 'Too expensive',
+    }),
+    row(204, 294, { pipeline_id: '2', stage_id: '24' }),
+    row(205, 295, { person_id: null, owner_id: '13' }),
+    row(190, 280, { title: 'Old jetty', status: 'Lost', is_archived: 'true' }),
+    row(206, 296, { title: 'Paused refit', is_archived: 'true' }),
+  ],
+  since: { at: moment(294), ids: ['204', '205', '206'] },
+  raw: { id: 'id', text: 'title', textColumn: 'title' },
+};
+
+const LEADS: FakeObject = {
+  key: 'leads',
+  idField: 'id',
+  changes: 'since',
+  paging: 'offset',
+  columns: [
+    'id',
+    'title',
+    'value',
+    'value_currency',
+    'person_id',
+    'organization_id',
+    'owner_id',
+    'expected_close_date',
+    'source_name',
+    'add_time',
+    'update_time',
+    'label_ids',
+    'is_archived',
+    ...CUSTOM_COLUMNS,
+  ],
+  rows: [
+    leadRow(1, 121, {
+      id: '9e3779b1-6c1e-11f1-9d2b-000000000001',
+      title: 'Boat lift for spring',
+      value: '15000',
+      value_currency: 'SEK',
+      person_id: '1',
+      organization_id: '101',
+      owner_id: '11',
+      expected_close_date: '2026-04-15',
+      source_name: 'Manually created',
+      add_time: '2026-03-02T08:00:05.250Z',
+      update_time: '2026-03-02T10:01:05.250Z',
+      label_ids: 'Hot|Cold / later',
+      is_archived: 'false',
+      Region: 'Inland',
+      Services: 'Repair|Storage',
+      Budget: '80000',
+      Budget_currency: 'SEK',
+      Site: 'Bryggan 2, Smögen',
+      Site_country: null,
+      Site_admin_area_level_1: null,
+      Site_admin_area_level_2: null,
+      Site_locality: 'Smögen',
+      Site_sublocality: null,
+      Site_route: null,
+      Site_street_number: null,
+      Site_subpremise: null,
+      Site_postal_code: null,
+      Site_formatted_address: null,
+      Period: '2026-04-01',
+      Period_until: '2026-04-30',
+      'Call at': null,
+      'Call at_timezone_name': null,
+      'Open hours': null,
+      'Open hours_until': null,
+      'Open hours_timezone_name': null,
+      Reference: null,
+      'Second owner': null,
+    }),
+    leadRow(2, 122, { title: 'Quote for ropes', value: null, value_currency: null }),
+    ...range(3, 520).map((n) => leadRow(n, n + 120)),
+    leadRow(801, 921, { title: 'Asked twice', is_archived: 'true' }),
+    leadRow(802, 922, { title: 'No answer', is_archived: 'true' }),
+    ...range(1001, 1000 + OLD_LEADS).map((n) => leadRow(n, 60, { is_archived: 'true' })),
+  ],
+  // Those archived long ago are older; the vendor has no filter for them.
+  since: { at: moment(639), ids: [519, 520, 801, 802].map(leadId) },
+  raw: { id: 'id', text: 'title', textColumn: 'title' },
+};
+
+const ACTIVITIES: FakeObject = {
+  key: 'activities',
+  idField: 'id',
+  changes: 'since',
+  paging: 'cursor',
+  columns: [
+    'id',
+    'subject',
+    'type',
+    'due_date',
+    'due_time',
+    'done',
+    'deal_id',
+    'person_id',
+    'org_id',
+    'note',
+    'add_time',
+    'update_time',
+    // Not in the vendor's list of fields.
+    'lead_id',
+  ],
+  rows: [
+    row(301, 311, {
+      id: '301',
+      subject: 'Call about the pier',
+      type: 'Call',
+      due_date: '2026-03-20',
+      due_time: '09:00:00',
+      done: 'To do',
+      deal_id: '201',
+      person_id: '1',
+      org_id: '101',
+      note: null,
+      add_time: '2026-03-02T13:01:05.000Z',
+      update_time: '2026-03-02T13:11:05.000Z',
+      lead_id: null,
+    }),
+    row(302, 312, { type: 'Lunch', done: 'Done', note: '<p>Likes the <b>blue</b> one</p>' }),
+    row(303, 313, { type: 'Email', lead_id: '9e3779b1-6c1e-11f1-9d2b-000000000001' }),
+  ],
+  since: { at: moment(312), ids: ['302', '303'] },
+  raw: { id: 'id', text: 'subject', textColumn: 'subject' },
+};
+
+const NOTES: FakeObject = {
+  key: 'notes',
+  idField: 'id',
+  changes: 'since',
+  paging: 'offset',
+  columns: [
+    'id',
+    'content',
+    'user_id',
+    'person_id',
+    'org_id',
+    'add_time',
+    'update_time',
+    // Not in the vendor's list of fields.
+    'deal_id',
+    'lead_id',
+  ],
+  rows: [
+    row(401, 416, {
+      id: '401',
+      content: '<p>Wants an offer<br>before Easter</p>',
+      user_id: '11',
+      person_id: '1',
+      org_id: null,
+      add_time: '2026-03-02T14:41:05.000Z',
+      update_time: '2026-03-02T14:56:05.000Z',
+      deal_id: '201',
+      lead_id: null,
+    }),
+    row(402, 417, {
+      content: 'Gate code 4 | 7',
+      person_id: null,
+      deal_id: null,
+      lead_id: '9e3779b1-6c1e-11f1-9d2b-000000000001',
+    }),
+    ...range(403, 910).map((id) => row(id, id + 15, { content: `<p>Note ${id}</p>` })),
+  ],
+  since: { at: moment(923), ids: ['908', '909', '910'] },
+  raw: { id: 'id', text: 'content', textColumn: 'content' },
+};
+
+const PRODUCTS: FakeObject = {
+  key: 'products',
+  idField: 'id',
+  changes: 'since',
+  paging: 'cursor',
+  columns: [
+    'id',
+    'name',
+    'code',
+    'description',
+    'unit',
+    'tax',
+    'prices',
+    'add_time',
+    'update_time',
+  ],
+  rows: [
+    row(501, 521, {
+      id: '501',
+      name: 'Hull cleaning',
+      code: 'ART-501',
+      description: null,
+      unit: 'h',
+      tax: '25',
+      prices:
+        '[{"product_id":501,"price":450,"currency":"SEK","cost":200,"direct_cost":null},' +
+        '{"product_id":501,"price":42.5,"currency":"EUR","cost":20,"direct_cost":null}]',
+      add_time: '2026-03-02T16:21:05.000Z',
+      update_time: '2026-03-02T16:41:05.000Z',
+    }),
+    row(502, 522, { name: 'Rope, 10 m', prices: null }),
+    row(503, 523),
+  ],
+  since: { at: moment(523), ids: ['503'] },
+  raw: { id: 'id', text: 'name', textColumn: 'name' },
+};
+
+const DEAL_PRODUCTS: FakeObject = {
+  key: 'deal_products',
+  idField: 'id',
+  changes: 'full',
+  paging: 'cursor',
+  columns: [
+    'id',
+    'deal_id',
+    'product_id',
+    'name',
+    'quantity',
+    'item_price',
+    'item_price_currency',
+    'discount',
+    'sum',
+    'sum_currency',
+    'add_time',
+    'update_time',
+  ],
+  rows: [
+    row(601, 601, {
+      id: '601',
+      deal_id: '201',
+      product_id: '501',
+      name: 'Hull cleaning',
+      quantity: '2',
+      item_price: '450',
+      item_price_currency: 'SEK',
+      discount: '0',
+      sum: '900',
+      sum_currency: 'SEK',
+      add_time: '2026-03-02T18:01:05.000Z',
+      update_time: '2026-03-02T18:01:05.000Z',
+    }),
+    row(602, 602, { deal_id: '201', product_id: '503', quantity: '1.5', item_price: '99.9' }),
+    // Of an archived one.
+    row(603, 603, { deal_id: '206', product_id: '502', name: 'Rope, 10 m', discount: '10' }),
+  ],
+  raw: { id: 'id', text: 'name', textColumn: 'name' },
+};
+
+/** The whole fake for the kit: the vendor's side, and what the source must make of it. */
+export const pipedriveFake: SourceFake = {
+  ...pipedriveVendor,
+  // Two pages of archived leads, so that a row deleted between them is tried too (V9).
+  world: () => pipedriveWorld(OLD_LEADS),
+  objects: [ORGANIZATIONS, PERSONS, DEALS, LEADS, ACTIVITIES, NOTES, PRODUCTS, DEAL_PRODUCTS],
+  pipelines: [
+    {
+      id: '1',
+      label: 'Sales',
+      object: 'deals',
+      field: 'pipeline_id',
+      stages: [
+        { id: '21', label: 'Asked', order: 0, outcome: 'open' },
+        { id: '22', label: 'Offer sent', order: 1, outcome: 'open' },
+        { id: '23', label: 'Decided', order: 2, outcome: 'open' },
+      ],
+    },
+    {
+      id: '2',
+      label: 'Service',
+      object: 'deals',
+      field: 'pipeline_id',
+      stages: [
+        { id: '24', label: 'Booked', order: 0, outcome: 'open' },
+        { id: '25', label: 'Offer sent', order: 1, outcome: 'open' },
+      ],
+    },
+  ],
+  users: [
+    { id: '11', name: 'Maja Lind', email: 'maja.lind@example.com', active: true, role: '1' },
+    { id: '12', name: 'Nils Åberg', email: 'nils.aberg@example.com', active: true, role: '2' },
+    { id: '13', name: 'Olga Berg', email: 'olga.berg@example.com', active: false, role: '2' },
+  ],
+  files: [
+    { id: '701', name: 'drawing.pdf', size: 9216, object: 'deals', recordId: '201' },
+    { id: '702', name: 'photo.jpg', size: 1024, object: 'persons', recordId: '1' },
+    ...range(703, 821).map((id) => ({
+      id: String(id),
+      name: `scan-${id}.pdf`,
+      size: 1024 * (1 + (id % 9)),
+      object: 'persons',
+      recordId: String(1 + (id % 40)),
+    })),
+  ],
+  notices: [],
+};
+
+// ---------- a long list ----------
+
+/** The text that brings a person of the long list to about 1 KB; it is different in every row. */
+export const longText = (id: number): string => `K-${id}.`.repeat(160).slice(0, 640);
+
+export interface LongList {
+  /** How many persons there are; their ids are 1 to this number. */
+  rows: number;
+  /** Called for each good request for persons, before the answer: the id the page starts at. */
+  asked(first: number): void | Promise<void>;
+}
+
+/**
+ * The same vendor with a list of persons of any length. A person is made from its number when a page
+ * asks for it, and no list of them is held; everything but the persons is the ordinary fake.
+ */
+export function pipedriveLong({ rows, asked }: LongList): SourceFake {
+  const path = `${V2}/persons`;
+  const world = (): FakeWorld => {
+    const rest = pipedriveWorld();
+    return {
+      ...rest,
+      async answer(req, tokens) {
+        const { query } = req;
+        const known = Object.keys(query).every((name) => name === 'limit' || name === 'cursor');
+        const signedIn = tokens.has(req.headers['x-api-token'] ?? '');
+        if (req.path !== path || req.method !== 'GET' || !known || !signedIn) {
+          return rest.answer(req, tokens);
+        }
+        const limit = amount(query.limit, 100);
+        if (!(limit >= 1 && limit <= 500)) return refused(400, 'limit');
+        const place = query.cursor === undefined ? { path, after: 0 } : placeOf(query.cursor);
+        if (place === null || place.path !== path) return refused(400, 'Invalid cursor');
+        const after = place.after as number;
+        await asked(after + 1);
+        const end = Math.min(after + limit, rows);
+        const data = range(after + 1, end).map((id) =>
+          person(id, { custom_fields: { [CUSTOM.personNumber]: longText(id) } }),
+        );
+        const cursor = Buffer.from(JSON.stringify({ path, after: end })).toString('base64');
+        const next = end < rows ? cursor : null;
+        return json(200, { success: true, data, additional_data: { next_cursor: next } });
+      },
+    };
+  };
+  return { ...pipedriveFake, world };
 }

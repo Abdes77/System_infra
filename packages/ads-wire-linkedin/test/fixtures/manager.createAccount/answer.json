@@ -1,0 +1,40 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-accounts?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the status. The page says that the id comes in x-restli-id and names no status for a single create; its batch sample has 201 for each entry.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "name": "Example Roofing [ab12]",
+    "marker": "ab12",
+    "currency": "USD",
+    "timeZone": "America/Chicago",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Roofing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "roofing",
+      "street": "1 Example Street",
+      "city": "Springfield",
+      "region": "IL",
+      "postalCode": "62701",
+      "phone": null
+    },
+    "identityId": "2414183",
+    "billingId": null
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "x-restli-id": "510000001"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "accountId": "510000001"
+    }
+  }
+}

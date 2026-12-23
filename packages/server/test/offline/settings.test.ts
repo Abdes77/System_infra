@@ -8,7 +8,7 @@
 // and of no other tenant, in the change that writes the audit row.
 import type { ConfigObject } from '@erp/config';
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { PREVIEW_HEADER } from '../../src/context.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
@@ -22,6 +22,7 @@ import {
   ROLE_IDS,
   type Workspace,
 } from '../procedures/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import {
   asMigrator,
   grantOffline,
@@ -31,6 +32,8 @@ import {
   seedDevice,
   tenantRows,
 } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 const app = testApp();
 /** The tenant most cases run in. */

@@ -198,7 +198,7 @@ describe('tenant contract', () => {
 });
 
 describe('feature keys', () => {
-  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email and inbox.test, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities and money.currencies, then the builder help key ai.builder, then the intake key intake.pipedrive, re-exported unchanged from @erp/config', () => {
+  it('has core, builder, the staff key admin.core and the extras editor.visual, records.csv, records.pdf, ai.chat, domains.custom, records.search, builder.role_preview, builder.role_apps and builder.theme and calendar.view, records.history and files.attachments, the extra device.copy, the tenant key staff, the connector keys connectors.core, connectors.http and connectors.slack, the extras org.units and access.rules, the workflow keys workflows.core, workflows.schedule, workflows.incoming, workflows.approvals and workflows.connectors, the extras notifications.inbox, notifications.email and notifications.push, records.comments, records.formulas, then email.domains and design.packs, then print.templates and print.emails, and the inbox keys inbox.core, inbox.email, inbox.test, inbox.whatsapp, inbox.meta and inbox.widget, then the tenant restore key tenant_restore, then the billing key billing.self_service, then the sign-in keys signin.methods and signin.policy, then the offline key offline.use, then the view key views.core, then settings.module, then the OAuth key connectors.oauth, then the schedule keys schedule.core and schedule.calendly, then reports.pages and reports.export, then the knowledge keys knowledge.core and knowledge.crawl, then the AI reply key inbox.ai.reply, then the API key api.keys, then the change feed key changes.feed, then the portal keys portal and portal.domains, then the AI route key ai.route_eu, then the workflow AI key workflows.ai, then money.entities and money.currencies, then the builder help key ai.builder, then the explain key access.explain, then the audit key audit.log, then the sign-in key signin.network, then the AI history key ai.history, then the data source keys datasources.core and imports.scheduled, then the import key intake.pipedrive, re-exported unchanged from @erp/config', () => {
     expect(FEATURES).toBe(CONFIG_FEATURES);
     expect(FEATURES.map((f) => f.key)).toEqual([
       'core',
@@ -240,6 +240,9 @@ describe('feature keys', () => {
       'inbox.core',
       'inbox.email',
       'inbox.test',
+      'inbox.whatsapp',
+      'inbox.meta',
+      'inbox.widget',
       'tenant_restore',
       'billing.self_service',
       'signin.methods',
@@ -264,6 +267,12 @@ describe('feature keys', () => {
       'money.entities',
       'money.currencies',
       'ai.builder',
+      'access.explain',
+      'audit.log',
+      'signin.network',
+      'ai.history',
+      'datasources.core',
+      'imports.scheduled',
       'intake.pipedrive',
     ]);
     for (const f of FEATURES) {
@@ -292,6 +301,9 @@ describe('error codes', () => {
       RATE_LIMITED: 429,
       TENANT_BUSY: 429,
       QUOTA_EXCEEDED: 402,
+      NETWORK_NOT_ALLOWED: 403,
+      TENANT_MOVING: 503,
+      SERVICE_UNAVAILABLE: 503,
     });
   });
 
@@ -329,6 +341,16 @@ describe('error codes', () => {
     const quota = { key: 'records.count', used: 10, limit: 10 };
     expect(ERRORS.QUOTA_EXCEEDED.data.parse(quota)).toEqual(quota);
     expect(ERRORS.QUOTA_EXCEEDED.data.safeParse({ key: 'records.count' }).success).toBe(false);
+  });
+
+  it('carries the seconds to wait on SERVICE_UNAVAILABLE, a whole number', () => {
+    expect(ERRORS.SERVICE_UNAVAILABLE.data.parse({ retryAfterSeconds: 60 })).toEqual({
+      retryAfterSeconds: 60,
+    });
+    expect(ERRORS.SERVICE_UNAVAILABLE.data.safeParse({ retryAfterSeconds: 1.5 }).success).toBe(
+      false,
+    );
+    expect(ERRORS.SERVICE_UNAVAILABLE.data.safeParse({}).success).toBe(false);
   });
 
   it('carries the code, the type and the field on QUERY_LIMIT, and never a count', () => {

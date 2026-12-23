@@ -1,4 +1,5 @@
-// The registry: the two built-in connectors, what defineConnector refuses at load, hostOf,
+// The registry: the built-in connectors (http, slack, and since TINB2S03 whatsapp_cloud and
+// meta_messaging), what defineConnector refuses at load, hostOf,
 // policyFor (port 443 only), settingIssues, and the package export for server-admin.
 import { readFileSync } from 'node:fs';
 import { FEATURE_KEYS, type JsonObject } from '@erp/config';
@@ -24,6 +25,8 @@ const KEYS = [
   'http',
   'slack',
   'calendly',
+  'whatsapp_cloud',
+  'meta_messaging',
   'pipedrive',
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
@@ -56,12 +59,18 @@ const def = (over: Partial<ConnectorDef>): ConnectorDef => ({
 });
 
 describe('registry', () => {
-  it('holds http and slack, each with a known feature key, and the three connector keys exist', () => {
+  it('holds http, slack, calendly, whatsapp_cloud and meta_messaging, each with a known feature key, and the connector keys exist', () => {
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(getConnector('http')).toBe(http);
     expect(getConnector('slack')).toBe(slack);
     expect(getConnector('nope')).toBeUndefined();
-    for (const key of ['connectors.core', 'connectors.http', 'connectors.slack']) {
+    for (const key of [
+      'connectors.core',
+      'connectors.http',
+      'connectors.slack',
+      'inbox.whatsapp',
+      'inbox.meta',
+    ]) {
       expect(FEATURE_KEYS).toContain(key);
     }
   });
@@ -77,6 +86,12 @@ describe('registry', () => {
     expect(() =>
       defineConnector(def({ key: 'probe3', test: { operation: 'missing', input: {} } })),
     ).toThrow(/tests a missing operation/);
+    expect(() =>
+      defineConnector(def({ key: 'probe4', operations: [{ ...op, readError: 'x' as never }] })),
+    ).toThrow(/readError that is no function/);
+    expect(() =>
+      defineConnector(def({ key: 'probe5', operations: [{ ...op, raw: false as never }] })),
+    ).toThrow(/raw that is not true/);
     expect(connectorTypes().map((c) => c.key)).toEqual(KEYS);
   });
 
@@ -116,13 +131,13 @@ describe('registry', () => {
   it('refuses a platform OAuth secret name and an oauth member on a host from a setting', () => {
     expect(() =>
       defineConnector(
-        def({ key: 'probe4', secrets: [{ name: 'oauthAccessToken', labelKey: 'connectors:x.s' }] }),
+        def({ key: 'probe6', secrets: [{ name: 'oauthAccessToken', labelKey: 'connectors:x.s' }] }),
       ),
     ).toThrow(/declares the platform secret oauthAccessToken/);
     expect(() =>
       defineConnector(
         def({
-          key: 'probe5',
+          key: 'probe7',
           hosts: { fromSetting: 'baseUrl' },
           settings: [{ name: 'baseUrl', type: 'url', labelKey: 'connectors:x.base' }],
           oauth: {
@@ -215,7 +230,7 @@ describe('registry', () => {
     expect(settingIssues(slack, {})).toEqual([]);
   });
 
-  it('the package export registers both connectors and holds no secret, call, store or adapter code', () => {
+  it('the package export registers the connectors and holds no secret, call, store or adapter code', () => {
     expect(published.connectorTypes().map((c) => c.key)).toEqual(KEYS);
     expect(published.getConnector('slack')).toBe(slack);
     const pkg = JSON.parse(readFileSync('packages/server/package.json', 'utf8')) as {
@@ -227,6 +242,8 @@ describe('registry', () => {
       'types/index.ts',
       'types/http.ts',
       'types/slack.ts',
+      'types/whatsapp-cloud.ts',
+      'types/meta-messaging.ts',
       'registry.ts',
       'text.ts',
     ]) {

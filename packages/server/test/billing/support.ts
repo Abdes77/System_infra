@@ -1,8 +1,9 @@
 // Helpers of the billing tests: the Stripe stand-in of tools/stripe-mock, wired to a client
 // instance whose webhooks it delivers through the whole app (host stage, allow-list, library).
 import { createHash, randomBytes } from 'node:crypto';
-import { FEATURE_KEYS } from '@erp/config';
-import { platformApi, type Signup } from '@erp/db';
+import { CONFIG_SCHEMA_VERSION, FEATURE_KEYS } from '@erp/config';
+import { commitVersion } from '@erp/config/server';
+import { getTenantDb, platformApi, type Signup } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { newTenantId, withConn } from '@erp/db/testing';
 import type Stripe from 'stripe';
@@ -36,9 +37,8 @@ export async function ensureStandardPlan(): Promise<void> {
       `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
     );
     // A helper plan is small on purpose: the product's plan `standard` has the six extras (`editor.visual`, `records.csv`, `records.pdf`, `ai.chat`, `domains.custom`, `records.search`), this one does not; nor does it have `org.units`, which no plan has.
-    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6 too; `ai.route_eu` is switched on per tenant; `money.entities` and `money.currencies` are granted by override).
+    // A feature added later starts off: no plan has it (`calendar.view`, `records.history`, `files.attachments`, `builder.role_preview`, `builder.role_apps`, `builder.theme`, `design.packs`, `connectors.*`, `device.copy`, `offline.use`, the three `notifications.*` keys, the two `print.*` keys `inbox.*`, `schedule.*`, `access.rules`, `access.explain`, `views.core`, `settings.module`, the two `reports.*` keys, `api.keys`, `portal`, `portal.domains` and `billing.self_service` are granted by override; `changes.feed` of part 6, `datasources.core` and `imports.scheduled` of part 9 too; `ai.route_eu` and `ai.history` are switched on per tenant; `money.entities` and `money.currencies` are granted by override; `audit.log` too; `intake.*` of part 40, granted by override).
     // `ai.builder` (builder help, part 13) is granted by override.
-    // `intake.*` (part 40) starts off: a test grants it by override.
     for (const key of FEATURE_KEYS.filter(
       (k) =>
         k !== 'admin.core' &&
@@ -63,6 +63,7 @@ export async function ensureStandardPlan(): Promise<void> {
         !k.startsWith('workflows.') &&
         k !== 'org.units' &&
         k !== 'access.rules' &&
+        k !== 'access.explain' &&
         k !== 'notifications.inbox' &&
         k !== 'notifications.email' &&
         k !== 'notifications.push' &&
@@ -86,6 +87,10 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'money.entities' &&
         k !== 'money.currencies' &&
         k !== 'ai.builder' &&
+        k !== 'audit.log' &&
+        k !== 'ai.history' &&
+        k !== 'datasources.core' &&
+        k !== 'imports.scheduled' &&
         !k.startsWith('intake.'),
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
@@ -114,7 +119,10 @@ export async function startSignup(seats = 3): Promise<Signup> {
   });
 }
 
-/** What provisioning (S065) does in its essentials: the tenant and its organization. */
+/**
+ * What provisioning (S065) does in its essentials: the tenant, its organization and, last, a first
+ * (empty) configuration version, the mark of a finished workspace (`provisionState`).
+ */
 export async function provisionForTest(signupId: string, auth?: ClientAuth): Promise<string> {
   const signup = await platformApi().signup_get(signupId);
   if (!signup?.userId) throw new Error('provisionForTest: unknown signup');
@@ -127,6 +135,16 @@ export async function provisionForTest(signupId: string, auth?: ClientAuth): Pro
     host,
   );
   await provisionOrganization(tenantId, signup.companyName, signup.userId, auth, host);
+  await commitVersion(
+    getTenantDb(tenantId),
+    { userId: signup.userId, staffId: null, requestId: 'provision-for-test' },
+    {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [],
+      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+    },
+  );
   return tenantId;
 }
 

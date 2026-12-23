@@ -1,0 +1,1 @@
+needs the concurrency group "generated-migrations"
