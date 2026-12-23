@@ -96,6 +96,7 @@ function hostClient(env: Env, options: HostOptions): NeonClient {
     return {
       local: client.local,
       call: async (method, path, what, body, accept) => {
+        await options.beforeCall?.();
         try {
           return await client.call(method, path, what, body, accept);
         } catch (error) {

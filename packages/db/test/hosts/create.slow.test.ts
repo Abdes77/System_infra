@@ -1,0 +1,636 @@
+// `createDatabase` from nothing to `active` on the three hosts, stopped after every stage and
+// started again, and its refusals (TS6BS10, docs/design/part-30.md 2.10). A slow test: collected
+// only with ERP_SLOW_TESTS=1 (vitest.config.ts). The platform database, the ids, the databases and
+// the Neon stand-in are the file's own (support.ts); roles that a case makes have scratch names
+// (`ts6b_…`), because the `erp_*` roles belong to the server every other test uses.
+import { randomBytes } from 'node:crypto';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { CreateDatabaseError, type CreateStage } from '../../src/create.ts';
+import { loadDbEnv, localDbEnv } from '../../src/env.ts';
+import { HostError, hostFor } from '../../src/hosts/index.ts';
+import {
+  DATABASE_ROLES,
+  type DatabaseRole,
+  DatabaseRolesError,
+  newRolePassword,
+} from '../../src/hosts/roles.ts';
+import { registryEnv } from '../../src/migrate-targets.ts';
+import {
+  addDatabase,
+  DatabasesError,
+  openCredential,
+  setCredential,
+  setDatabase,
+} from '../../src/registry-write.ts';
+import { holdMulti } from '../migrate/databases.ts';
+import { superuserSql } from '../registry/scratch.ts';
+import {
+  databasesLike,
+  hostAnswering,
+  hostWith,
+  login,
+  on,
+  openScene,
+  type Scene,
+  superuserUrl,
+} from './support.ts';
+
+const CASE_MS = 120_000;
+const STAGES: CreateStage[] = [
+  'registered',
+  'host',
+  'roles',
+  'credentials',
+  'migrated',
+  'safe',
+  'active',
+];
+const STANDBY_REFUSAL =
+  'a standby is configured (STANDBY_URLS): a database without a standby of its own would stop ' +
+  'every release until track TS7C; docs/RUNBOOK.md, "Create a dedicated database"';
+const STANDBY_WARNING =
+  'the platform database is the primary of a standby: if the GitHub secret STANDBY_URLS is set, ' +
+  'every release stops once this database exists, until track TS7C; docs/RUNBOOK.md, ' +
+  '"Create a dedicated database"';
+
+let s: Scene;
+/** The names of scratch roles of this file start with it. */
+const ROLES = `ts6b_${Math.floor(Date.now() / 1000)}_${randomBytes(3).toString('hex')}`;
+const extraDatabases: string[] = [];
+
+const dropRoles = () => {
+  for (const name of superuserSql(`select rolname from pg_roles where rolname ~ '^${ROLES}_'`)
+    .split('\n')
+    .filter(Boolean)) {
+    superuserSql(`drop role "${name}"`);
+  }
+};
+const localPasswordsStored = () =>
+  superuserSql(`select rolname, rolpassword from pg_authid where rolname ~ '^erp_' order by 1`);
+let passwordsBefore = '';
+
+beforeAll(async () => {
+  passwordsBefore = localPasswordsStored();
+  s = await openScene('erp_ts6a_create_');
+}, CASE_MS);
+beforeEach(async () => {
+  await fetch(`${s.neon.url}/_mock/reset`, { method: 'POST' });
+}, CASE_MS);
+afterAll(async () => {
+  await s?.close();
+  for (const name of extraDatabases) superuserSql(`drop database if exists "${name}" with (force)`);
+  dropRoles();
+}, CASE_MS);
+
+class Stop extends Error {}
+/** An `onStage` that throws after `stage`. */
+const stopAfter = (stage: CreateStage) => ({
+  onStage: (reached: CreateStage) => {
+    if (reached === stage) throw new Stop(stage);
+  },
+});
+
+/** The refusal of a run: an error with a fixed sentence, without a cause or a secret. */
+async function refusal(run: Promise<unknown>): Promise<Error> {
+  const error = await run.then(
+    () => null,
+    (e: unknown) => e,
+  );
+  const kinds = [CreateDatabaseError, HostError, DatabaseRolesError, DatabasesError];
+  if (!(error instanceof Error) || !kinds.some((kind) => error instanceof kind)) {
+    throw new Error(`not refused with a fixed sentence: ${(error as Error | null)?.name}`);
+  }
+  expect(error.cause).toBeUndefined();
+  s.expectClean(error, `${error.stack}`, JSON.stringify(error));
+  return error;
+}
+const sentence = async (run: Promise<unknown>): Promise<string> => (await refusal(run)).message;
+
+/** The run ended: one row, one credential per role, and each of them opens `database`. */
+async function expectActive(id: string, database: string, host = 'local'): Promise<void> {
+  expect(await s.row(id)).toMatchObject({ host, state: 'active', accepts_new: false });
+  const urls = await s.urls(id);
+  expect(Object.keys(urls)).toEqual(['admin', 'client', 'dispatch', 'migrator']);
+  for (const [role, url] of Object.entries(urls)) {
+    expect(await login(url)).toBe(`erp_${role}@${database}`);
+  }
+  const [own] = await on(
+    urls.migrator ?? '',
+    (sql) => sql`select value from hosting.settings where key = 'database_id'`,
+  );
+  expect(own?.value).toBe(id);
+}
+const localName = (id: string) => `erp_db_${id}`;
+const posts = () => s.neon.requests.filter((r) => r.method === 'POST');
+
+describe('the host local', { timeout: CASE_MS }, () => {
+  it('takes a database from nothing to active, and answers "already" afterwards', async () => {
+    const id = s.id();
+    const reached: CreateStage[] = [];
+    const lines: string[] = [];
+    const deps = {
+      onStage: (stage: CreateStage) => void reached.push(stage),
+      log: (line: string) => void lines.push(line),
+    };
+    expect(await s.create({ id, note: 'a note' }, deps)).toEqual({
+      id,
+      already: false,
+      skippedRoles: ['erp_backup'],
+    });
+    expect([reached, lines]).toEqual([STAGES, []]);
+    expect(await s.row(id)).toEqual({
+      kind: 'dedicated',
+      region: 'eu',
+      host: 'local',
+      state: 'active',
+      accepts_new: false,
+      note: 'a note',
+      provider_ref: { database: localName(id) },
+    });
+    await expectActive(id, localName(id));
+    const [version] = await s.sql`
+      select applied > 0 as applied from platform.database_versions where database_id = ${id}`;
+    expect(version?.applied).toBe(true);
+
+    const state = async () => [
+      await s.sql`select * from platform.databases where id = ${id}`,
+      await s.sql`select * from platform.database_credentials where database_id = ${id}`,
+    ];
+    const before = await state();
+    const already = { id, already: true, skippedRoles: [] };
+    expect(await s.create({ id }, deps)).toEqual(already);
+    // Also with a standby, which refuses every other run.
+    expect(await s.create({ id, env: { ...s.env, STANDBY_URLS: 'x' } }, deps)).toEqual(already);
+    expect([reached, lines]).toEqual([STAGES, []]);
+    expect(await s.create({ id, kind: 'shared' }, deps)).toEqual(already);
+    expect(lines).toEqual([`database ${id} is active with another kind, region or host`]);
+    expect(await state()).toEqual(before);
+  });
+
+  it.each(STAGES)('stopped after "%s" and started again', async (stage) => {
+    const id = s.id();
+    await expect(s.create({ id }, stopAfter(stage))).rejects.toBeInstanceOf(Stop);
+    const at = STAGES.indexOf(stage);
+    expect(await s.row(id)).toMatchObject({
+      state: stage === 'active' ? 'active' : 'preparing',
+      accepts_new: false,
+      provider_ref: at >= 1 ? { database: localName(id) } : {},
+    });
+    const stored = await s.urls(id);
+    expect(Object.keys(stored)).toHaveLength(at >= 3 ? 4 : 0);
+
+    const again = await s.create({ id });
+    expect(again.already).toBe(stage === 'active');
+    await expectActive(id, localName(id));
+    if (at >= 3) expect(await s.urls(id)).toEqual(stored);
+    expect(databasesLike(new RegExp(id))).toEqual([localName(id)]);
+  });
+
+  it('two runs at once with one id: the second waits and finds it active', async () => {
+    const id = s.id();
+    const lines: string[] = [];
+    const deps = { log: (line: string) => void lines.push(line) };
+    const results = await Promise.all([s.create({ id }, deps), s.create({ id }, deps)]);
+    expect(results.map((r) => r.already).sort()).toEqual([false, true]);
+    expect(lines).toEqual([`another run for database ${id} is under way; waiting for it`]);
+    await expectActive(id, localName(id));
+  });
+
+  it("leaves another owner's database of that name alone", async () => {
+    const id = s.id();
+    superuserSql(`create database "${localName(id)}" owner local_superuser`);
+    const error = await refusal(s.create({ id }));
+    expect(error).toMatchObject({ code: 'mismatch' });
+    expect(await s.row(id)).toMatchObject({ state: 'preparing', provider_ref: {} });
+    expect(
+      superuserSql(
+        `select pg_get_userbyid(datdba) from pg_database where datname = '${localName(id)}'`,
+      ),
+    ).toBe('local_superuser');
+  });
+
+  it('a migration that fails ends the run with the row still preparing', async () => {
+    const id = s.id();
+    await expect(s.create({ id }, stopAfter('credentials'))).rejects.toBeInstanceOf(Stop);
+    const inside = (text: string) => on(superuserUrl(localName(id)), (sql) => sql.unsafe(text));
+    await inside('create schema tenant');
+    const reached: CreateStage[] = [];
+    const run = s.create({ id }, { onStage: (stage) => void reached.push(stage) });
+    expect(await sentence(run)).toMatch(
+      new RegExp(
+        `^database ${id} could not be migrated: migration tenant/0001_[a-z_]+\\.sql failed \\(42P06\\)$`,
+      ),
+    );
+    expect(reached.at(-1)).toBe('credentials');
+    expect(await s.row(id)).toMatchObject({ state: 'preparing' });
+    await inside('drop schema tenant');
+    await s.create({ id });
+    await expectActive(id, localName(id));
+  });
+
+  it('says to run pnpm db:setup when a required role is missing', async () => {
+    const id = s.id();
+    const name = `${ROLES}_none`;
+    const roles = [{ ...(DATABASE_ROLES[1] as DatabaseRole), name }];
+    expect(await sentence(s.create({ id }, { roles }))).toBe(
+      `the login role ${name} is missing on the local server; run pnpm db:setup`,
+    );
+    expect(superuserSql(`select count(*) from pg_roles where rolname = '${name}'`)).toBe('0');
+  });
+
+  it('takes the keys from the environment of the caller with a target', async () => {
+    const multi = await holdMulti();
+    try {
+      extraDatabases.push(localName(multi.id));
+      const env = registryEnv('multi', s.env);
+      const options = { id: multi.id, env };
+      expect(await s.create(options)).toMatchObject({ already: false });
+      expect(await s.row(multi.id)).toBeUndefined();
+      const url = await openCredential(multi.sql, { id: multi.id, role: 'client' }, s.keys);
+      expect(await login(url ?? '')).toBe(`erp_client@${localName(multi.id)}`);
+      expect(await sentence(s.create({ id: s.id(), env: registryEnv('multi', {}) }))).toBe(
+        'DATABASE_SECRET_KEYS is not set',
+      );
+    } finally {
+      await multi.release();
+    }
+  });
+});
+
+describe('the host neon, against the stand-in', { timeout: CASE_MS }, () => {
+  it.each([
+    ['shared', -1],
+    ['dedicated', 300],
+  ] as const)('takes a %s database from nothing to active', async (kind, suspend) => {
+    const id = s.id();
+    expect(await s.create({ id, kind, host: 'neon' })).toMatchObject({ already: false });
+    const [project, second] = s.neon.projects();
+    expect(second).toBeUndefined();
+    expect(project).toMatchObject({
+      name: `erp-${id}`,
+      default_endpoint_settings: { suspend_timeout_seconds: suspend },
+    });
+    expect(await s.row(id)).toMatchObject({ kind, provider_ref: { projectId: project?.id } });
+    await expectActive(id, project?.database ?? '', 'neon');
+  });
+
+  it('stopped after "registered" and after "host": one project', async () => {
+    const id = s.id();
+    const options = { id, host: 'neon' } as const;
+    await expect(s.create(options, stopAfter('registered'))).rejects.toBeInstanceOf(Stop);
+    expect(s.neon.projects()).toEqual([]);
+    await expect(s.create(options, stopAfter('host'))).rejects.toBeInstanceOf(Stop);
+    const [project] = s.neon.projects();
+    expect(await s.row(id)).toMatchObject({ provider_ref: { projectId: project?.id } });
+    await s.create(options);
+    expect([posts().length, s.neon.projects().map((p) => p.id)]).toEqual([1, [project?.id]]);
+    await expectActive(id, project?.database ?? '', 'neon');
+  });
+
+  it('adopts the project whose reference was lost before it was stored', async () => {
+    const id = s.id();
+    const lost = hostWith((input, real) =>
+      real.create({ ...input, saveRef: () => Promise.reject(new Error('lost')) }),
+    );
+    expect(await sentence(s.create({ id, host: 'neon' }, { hostFor: lost }))).toBe(
+      'the registry of the platform database could not be read or written',
+    );
+    expect(await s.row(id)).toMatchObject({ state: 'preparing', provider_ref: {} });
+    expect(s.neon.projects()).toHaveLength(1);
+    await expect(s.create({ id, host: 'neon' }, stopAfter('host'))).rejects.toBeInstanceOf(Stop);
+    const [project, second] = s.neon.projects();
+    expect([second, posts().length]).toEqual([undefined, 1]);
+    expect(await s.row(id)).toMatchObject({ provider_ref: { projectId: project?.id } });
+  });
+
+  it('goes on with the same project after a 5xx while it waited for it', async () => {
+    const id = s.id();
+    const failing: typeof hostFor = (host, given) =>
+      hostFor(host, {
+        ...given,
+        readyTimeoutMs: 0,
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          if (init?.method === 'POST') s.neon.fail(503, 1);
+          return response;
+        },
+      });
+    const error = await refusal(s.create({ id, host: 'neon' }, { hostFor: failing }));
+    expect(error).toMatchObject({ code: 'failed', status: 503 });
+    const [project] = s.neon.projects();
+    expect(await s.row(id)).toMatchObject({
+      state: 'preparing',
+      provider_ref: { projectId: project?.id },
+    });
+    await s.create({ id, host: 'neon' });
+    expect([posts().length, s.neon.projects().length]).toEqual([1, 1]);
+    await expectActive(id, project?.database ?? '', 'neon');
+  });
+
+  it('asks for no project once the connection that holds the lock is gone', async () => {
+    const id = s.id();
+    const cut: typeof hostFor = (host, given) =>
+      hostFor(host, {
+        ...given,
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          if (`${input}`.includes('search=')) {
+            // After the list that names no project. The only sessions there beside this file's own connection.
+            const [own] = await s.sql`select pg_backend_pid()::int as pid`;
+            superuserSql(
+              `select pg_terminate_backend(pid, 5000) from pg_stat_activity
+                where datname = '${s.platform}' and usename = 'erp_migrator' and pid <> ${own?.pid}`,
+            );
+          }
+          return response;
+        },
+      });
+    expect(await sentence(s.create({ id, host: 'neon' }, { hostFor: cut }))).toBe(
+      `the run for database ${id} lost its lock and stopped; run it again`,
+    );
+    expect([posts(), s.neon.projects()]).toEqual([[], []]);
+  });
+});
+
+describe('the host postgres', { timeout: CASE_MS }, () => {
+  it('takes the owner URL of an empty database, and needs none once the credentials are stored', async () => {
+    const id = s.id();
+    const database = s.empty();
+    const options = { id, host: 'postgres', region: 'ca' } as const;
+    const withUrl = { ...options, ownerUrl: superuserUrl(database) };
+    await expect(s.create(withUrl, stopAfter('roles'))).rejects.toBeInstanceOf(Stop);
+    expect(await sentence(s.create(options))).toBe('the owner URL is missing');
+    await expect(s.create(withUrl, stopAfter('credentials'))).rejects.toBeInstanceOf(Stop);
+    expect(await s.create(options)).toMatchObject({ already: false });
+    await expectActive(id, database, 'postgres');
+    expect(await s.row(id)).toMatchObject({ region: 'ca', provider_ref: { database } });
+  });
+});
+
+describe('credentials', { timeout: CASE_MS }, () => {
+  it('names the pooler for client and admin only, with the TLS parameters of the owner', async () => {
+    const id = s.id();
+    const pooler = 'ep-cool-salad-a1b2c3d4-pooler.eu-central-1.aws.neon.tech';
+    const owner = new URL(superuserUrl(s.empty()));
+    owner.searchParams.set('sslmode', 'prefer');
+    const deps = { hostFor: hostAnswering(owner.href, pooler), ...stopAfter('credentials') };
+    await expect(s.create({ id, host: 'neon' }, deps)).rejects.toBeInstanceOf(Stop);
+    const urls = await s.urls(id);
+    const parts = Object.entries(urls).map(([role, text]) => {
+      const url = new URL(text);
+      return [role, url.hostname, url.username, url.pathname, url.search];
+    });
+    const rest = [owner.pathname, '?sslmode=prefer'];
+    expect(parts).toEqual([
+      ['admin', pooler, 'erp_admin', ...rest],
+      ['client', pooler, 'erp_client', ...rest],
+      ['dispatch', owner.hostname, 'erp_dispatch', ...rest],
+      ['migrator', owner.hostname, 'erp_migrator', ...rest],
+    ]);
+  });
+});
+
+describe('a server that is not this machine', { timeout: CASE_MS }, () => {
+  // This server by another name than the environment's, with scratch roles: `isLoopback` is false.
+  const ELSEWHERE = '127.0.0.1';
+  let made = 0;
+  const scratchRoles = (): DatabaseRole[] => {
+    const tag = `${ROLES}_${++made}`;
+    return DATABASE_ROLES.filter((r) =>
+      ['migrator', 'client', 'backup'].includes(r.credential),
+    ).map((r) => ({ ...r, name: `${tag}_${r.credential}` }));
+  };
+  const away = (roles: DatabaseRole[], ownerUrl: string) => ({
+    roles,
+    isLoopback: () => false,
+    hostFor: hostAnswering(ownerUrl),
+  });
+  const passwordsOf = (roles: DatabaseRole[]) =>
+    superuserSql(
+      `select rolname, rolpassword from pg_authid
+        where rolname in (${roles.map((r) => `'${r.name}'`).join(', ')}) order by 1`,
+    );
+
+  /** Deletes the credentials of `id`, which would name this server to the next case. */
+  const forget = (id: string) =>
+    s.sql`delete from platform.database_credentials where database_id = ${id}`;
+
+  it('sets new passwords until they are stored, and keeps the stored ones after', async () => {
+    const id = s.id();
+    const roles = scratchRoles();
+    const database = s.empty();
+    const deps = away(roles, superuserUrl(database, ELSEWHERE));
+    const until = (stage: CreateStage) =>
+      expect(s.create({ id }, { ...deps, ...stopAfter(stage) })).rejects.toBeInstanceOf(Stop);
+    const reach = async () => {
+      const urls = await s.urls(id);
+      const names = [];
+      for (const role of roles) names.push(await login(urls[role.credential] ?? ''));
+      expect(names).toEqual(roles.map((r) => `${r.name}@${database}`));
+      return urls;
+    };
+    await until('roles');
+    const first = passwordsOf(roles);
+    expect(await s.urls(id)).toEqual({});
+    await until('credentials');
+    expect(passwordsOf(roles)).not.toBe(first);
+    const stored = await reach();
+    const secrets = Object.values(stored).map((url) => new URL(url).password);
+    expect(new Set(secrets).size).toBe(3);
+    for (const secret of secrets) expect(secret).toMatch(/^[A-Za-z0-9_-]{43}$/);
+
+    // One credential is lost: its role gets a new password, the others keep theirs.
+    const [, client] = roles;
+    await s.sql`delete from platform.database_credentials
+                 where database_id = ${id} and role = 'client'`;
+    await until('credentials');
+    const after = await reach();
+    expect({ ...after, client: '' }).toEqual({ ...stored, client: '' });
+    expect(after.client).not.toBe(stored.client);
+
+    // A role is lost: it comes back with the password that is stored.
+    superuserSql(`drop role "${client?.name}"`);
+    await until('credentials');
+    expect(await reach()).toEqual(after);
+
+    // A run with scratch names does not end active.
+    expect(await sentence(s.create({ id }, deps))).toMatch(/ could not be migrated: .* \(42501\)$/);
+    expect(await s.row(id)).toMatchObject({ state: 'preparing' });
+    await forget(id);
+  });
+
+  it('refuses a server the environment or another credential names, before a password changed', async () => {
+    const roles = scratchRoles();
+    const database = s.empty();
+    const [migrator] = roles;
+    superuserSql(`create role "${migrator?.name}" login password '${newRolePassword()}'`);
+    const before = passwordsOf(roles);
+    const refused = (id: string) =>
+      `the server of database ${id} already serves another database, whose logins new passwords ` +
+      'would lock out; each database needs a server of its own';
+
+    const first = s.id();
+    const environments = new URL(loadDbEnv('migrator', s.env).platformUrl).hostname;
+    const named = away(roles, superuserUrl(database, environments));
+    expect(await sentence(s.create({ id: first }, named))).toBe(refused(first));
+    expect(await s.row(first)).toMatchObject({ state: 'preparing', provider_ref: { database } });
+
+    const other = s.id();
+    await addDatabase(s.sql, { id: other, kind: 'dedicated', region: 'eu', host: 'postgres' });
+    const otherUrl = superuserUrl('postgres', ELSEWHERE);
+    await setCredential(s.sql, { id: other, role: 'migrator' }, otherUrl, s.keys);
+    const second = s.id();
+    const deps = away(roles, superuserUrl(database, ELSEWHERE));
+    expect(await sentence(s.create({ id: second }, deps))).toBe(refused(second));
+    // The owner URL of the host `postgres` is known from the start: no row is made.
+    const third = s.id();
+    const ownerUrl = superuserUrl(database, ELSEWHERE);
+    expect(await sentence(s.create({ id: third, host: 'postgres', ownerUrl }, deps))).toBe(
+      refused(third),
+    );
+    expect(await s.row(third)).toBeUndefined();
+
+    for (const id of [first, second]) expect(await s.urls(id)).toEqual({});
+    expect(passwordsOf(roles)).toBe(before);
+    await forget(other);
+  });
+
+  it('refuses a server whose roles own another database, and changes nothing there', async () => {
+    const id = s.id();
+    const roles = scratchRoles();
+    const [migrator] = roles;
+    superuserSql(`create role "${migrator?.name}" login password '${newRolePassword()}'`);
+    superuserSql(`alter database "${s.empty()}" owner to "${migrator?.name}"`);
+    const before = passwordsOf(roles);
+    // A credential of another row that does not open does not stop the run by itself.
+    const other = s.id();
+    await addDatabase(s.sql, { id: other, kind: 'dedicated', region: 'eu', host: 'postgres' });
+    await s.sql`insert into platform.database_credentials (database_id, role, sealed, key_id)
+                values (${other}, 'migrator', 'v1.k9.a.b.c', 'k9')`;
+    const database = s.empty();
+    const deps = away(roles, superuserUrl(database, ELSEWHERE));
+    const error = await refusal(s.create({ id }, deps));
+    expect(error).toMatchObject({ code: 'server_in_use', role: migrator?.name });
+    expect(await s.row(id)).toMatchObject({ state: 'preparing', provider_ref: { database } });
+    expect(await s.urls(id)).toEqual({});
+    expect(passwordsOf(roles)).toBe(before);
+  });
+});
+
+describe('refused before the run leaves a trace', { timeout: CASE_MS }, () => {
+  const NEW = 'ts6b_refused';
+  const without = (name: string) => () => ({ env: { ...s.env, [name]: undefined } });
+  const standby = () => ({ env: { ...s.env, STANDBY_URLS: 'postgres://u:hidden@h/d' } });
+  it.each<[string, () => Partial<Parameters<Scene['create']>[0]>, string | RegExp]>([
+    ['an id that is none', () => ({ id: 'Acme-1' }), /^a database id is 1 to 31 lower case/],
+    ['platform', () => ({ id: 'platform' }), 'a tenant database cannot be named platform'],
+    ['main', () => ({ id: 'main' }), /^database main is named by a URL of the environment/],
+    [
+      'an id of the environment',
+      () => ({ env: { ...s.env, CLIENT_TENANT_DATABASE_URL_TS6B_REFUSED: 'x' } }),
+      /^database ts6b_refused is named by a URL of the environment/,
+    ],
+    ['no key ring', without('DATABASE_SECRET_KEYS'), 'DATABASE_SECRET_KEYS is not set'],
+    [
+      'a malformed key ring',
+      () => ({ env: { ...s.env, DATABASE_SECRET_KEYS: 'k1:hidden' } }),
+      'DATABASE_SECRET_KEYS entry 1 is not the base64 of exactly 32 bytes',
+    ],
+    ['Neon in ca', () => ({ host: 'neon', region: 'ca' }), /^Neon has no region for ca/],
+    [
+      'Neon without a key',
+      () => ({ host: 'neon', ...without('NEON_API_KEY')() }),
+      'NEON_API_KEY is not set',
+    ],
+    ['postgres without a URL', () => ({ host: 'postgres' }), 'the owner URL is missing'],
+    [
+      'postgres with a pooler',
+      () => ({ host: 'postgres', ownerUrl: 'postgres://u:hidden@a-pooler.example/d' }),
+      /^the owner URL names a pooler/,
+    ],
+    ['a configured standby', standby, STANDBY_REFUSAL],
+  ])('%s', async (_, options, expected) => {
+    const opts = { id: NEW, ...options() };
+    const error = await refusal(s.create(opts));
+    if (typeof expected === 'string') expect(error.message).toBe(expected);
+    else expect(error.message).toMatch(expected);
+    expect(`${error.stack}`).not.toContain('hidden');
+    if (opts.id !== 'main') expect(await s.row(opts.id)).toBeUndefined();
+    expect(s.neon.requests).toEqual([]);
+  });
+
+  it('a platform database without migration 3010', async () => {
+    await s.sql.unsafe('alter table platform.database_versions rename to versions_away');
+    try {
+      expect(await sentence(s.create({ id: NEW }))).toBe(
+        'the platform database lacks migration 3010; run pnpm db:migrate first',
+      );
+      expect(await s.row(NEW)).toBeUndefined();
+    } finally {
+      await s.sql.unsafe('alter table platform.versions_away rename to database_versions');
+    }
+  });
+
+  it('another isLoopback without roles of other names', async () => {
+    const isLoopback = () => false;
+    for (const deps of [{ isLoopback }, { isLoopback, roles: DATABASE_ROLES }]) {
+      expect(await sentence(s.create({ id: NEW }, deps))).toMatch(/^isLoopback is replaced only/);
+    }
+    expect(await s.row(NEW)).toBeUndefined();
+  });
+
+  it('a run that would go on: with a standby, with other values, or in a later state', async () => {
+    const id = s.id();
+    await expect(s.create({ id }, stopAfter('roles'))).rejects.toBeInstanceOf(Stop);
+    const before = await s.row(id);
+    expect(await sentence(s.create({ id, ...standby() }))).toBe(STANDBY_REFUSAL);
+    for (const other of [
+      { kind: 'shared' },
+      { region: 'ca' },
+      { host: 'postgres', ownerUrl: superuserUrl('postgres') },
+    ] as const) {
+      expect(await sentence(s.create({ id, ...other }))).toBe(
+        `database ${id} was begun with another kind, region or host; go on with those`,
+      );
+    }
+    expect(await s.row(id)).toEqual(before);
+    for (const state of ['draining', 'disabled', 'retired'] as const) {
+      await setDatabase(s.sql, { id, state });
+      expect(await sentence(s.create({ id }))).toBe(
+        `database ${id} is ${state}; an id is never used for a second database`,
+      );
+      expect(await s.row(id)).toMatchObject({ state });
+    }
+    expect(await s.urls(id)).toEqual({});
+  });
+});
+
+it(
+  'warns first when the platform database is the primary of a standby, and goes on',
+  async () => {
+    const id = s.id();
+    const told: string[] = [];
+    await s.sql`update standby.state set role = 'primary' where id = 1`;
+    try {
+      const { already } = await s.create(
+        { id },
+        { log: (line) => void told.push(line), onStage: (stage) => void told.push(stage) },
+      );
+      expect(already).toBe(false);
+    } finally {
+      await s.sql`update standby.state set role = 'none' where id = 1`;
+    }
+    expect(told).toEqual([STANDBY_WARNING, ...STAGES]);
+    await expectActive(id, localName(id));
+  },
+  CASE_MS,
+);
+
+it('leaves the passwords of the local server and no database at the stand-in', async () => {
+  expect(localPasswordsStored()).toBe(passwordsBefore);
+  for (const url of Object.values(localDbEnv('dev'))) {
+    expect(await login(url ?? '')).toBe(`${new URL(url ?? '').username}@erp_dev`);
+  }
+  await fetch(`${s.neon.url}/_mock/reset`, { method: 'POST' });
+  expect(s.neon.projects()).toEqual([]);
+});

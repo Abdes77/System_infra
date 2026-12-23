@@ -86,6 +86,8 @@ export interface HostOptions {
   ownerUrl?: string;
   /** Host `neon`, for tests: `globalThis.fetch` by default. */
   fetch?: typeof fetch;
+  /** Host `neon`: awaited before each call; what it throws passes through unchanged. */
+  beforeCall?: () => Promise<void>;
   /** Host `neon`, for tests: the pause between two tries. */
   sleep?: (ms: number) => Promise<void>;
   /** Host `neon`: how long it waits for a project, a list or a delete (default 120 s). */
