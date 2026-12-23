@@ -584,14 +584,6 @@
    "at": "2026-12-23T02:19:29.149Z"
   },
   {
-   "pr": 128,
-   "what": "chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only)",
-   "branch": "claude/friendly-knuth-ssi1kl",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-23T03:14:35.493Z"
-  },
-  {
    "pr": 138,
    "track": "T20C",
    "branch": "claude/final-build-t20c",
