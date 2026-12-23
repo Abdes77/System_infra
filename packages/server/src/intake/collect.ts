@@ -107,9 +107,14 @@ export function registerCollector(
 export const collectorOf = (kind: IntakeProject['sourceKind']): Collector | undefined =>
   collectors.get(kind);
 
+/** Throws once the runner cut the slice off: from then on the next run of the job may be at work. */
+function refuseCutOff(ctx: JobContext): void {
+  if (ctx.signal.aborted) throw new Error(`${ctx.job}: the slice was cut off`);
+}
+
 /** `commitChange` for a write that does not end the run; refused once the runner cut the slice off. */
 export async function commitInSlice<T>(ctx: JobContext, write: Change<T>): Promise<T> {
-  if (ctx.signal.aborted) throw new Error(`${ctx.job}: the slice was cut off`);
+  refuseCutOff(ctx);
   return commitChange(ctx.db, write);
 }
 
@@ -552,22 +557,26 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
         },
       });
       if ('refused' in staged) throw new Refused(staged.refused);
+      const rowNo = place.rowNo + rows.length;
+      // Another run of the job, cut off but not yet at its end, wrote or emptied it meanwhile.
+      if (staged.rows !== rowNo) throw new IntakeConflictError('object_stale');
       return {
         ...place,
-        rowNo: place.rowNo + rows.length,
+        rowNo,
         cleanedHere: place.cleanedHere + staged.cleaned,
         done: place.done + rows.length,
       };
     });
   };
 
-  const endTable = async (objectKey: string): Promise<void> => {
+  const endTable = async (table: SourceTable, objectKey: string): Promise<void> => {
     const tablesNow = [...written, place.objectNo];
     const cleaned = place.cleaned + place.cleanedHere;
     const isLast = place.table + 1 === tables.length;
     await commit('table.end', async (tx) => {
-      const { state } = await endObject(tx, { projectId: ids.projectId, objectKey });
-      if (state === 'stale') throw new IntakeConflictError('object_stale');
+      const { state, rows } = await endObject(tx, { projectId: ids.projectId, objectKey });
+      if (state === 'stale' || rows !== table.rows.length)
+        throw new IntakeConflictError('object_stale');
       if (isLast) {
         const notices = noticesOf(result.notices, cleaned);
         await sourceStaged(tx, at, { ...progress, tables: tablesNow }, notices);
@@ -593,6 +602,8 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
   while (place.table < tables.length) {
     const table = tables[place.table] as SourceTable;
     if (place.objectKey === null) {
+      // It empties the table, which the next run of the job may be filling by now.
+      refuseCutOff(ctx);
       const { done, objectKey, objectNo } = await beginObject(ctx.db, ctx.actor, {
         ...ids,
         name: table.name,
@@ -612,7 +623,7 @@ async function stageTables(at: SourceRead): Promise<ReadAnswer> {
     }
     try {
       if (place.rowNo < table.rows.length) await writePage(table, place.objectKey);
-      else await endTable(place.objectKey);
+      else await endTable(table, place.objectKey);
     } catch (error) {
       if (error instanceof Refused) return { state: 'failed', code: error.message };
       if (!isStale(error)) throw error;

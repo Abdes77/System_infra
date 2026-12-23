@@ -28,7 +28,7 @@ import {
   readLimitsOf,
   registerReader,
 } from '../../src/intake/collect.ts';
-import { rowBytes, STAGE_PAGE_ROWS } from '../../src/intake/stage.ts';
+import { beginObject, rowBytes, STAGE_PAGE_ROWS } from '../../src/intake/stage.ts';
 import { COLLECT_JOB, markStagingStale, SHOWN_CELL_MAX } from '../../src/intake/store.ts';
 import { addSource } from '../../src/intake/uploads.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
@@ -811,6 +811,61 @@ describe('slices', () => {
     expect(await runNow(runId)).toMatchObject({ ...DONE, cursor: { done: n, total: n } });
     const [table, ...others] = await tablesOf(projectId);
     expect(table).toMatchObject({ key: 'old', name: 'new', state: 'ready' });
+    expect(table?.rows.map(([id]) => Number(id))).toEqual(
+      Array.from({ length: n }, (_, i) => i + 1),
+    );
+    expect(others).toEqual([]);
+  });
+
+  it('a slice that was cut off while it read empties no table', async () => {
+    const projectId = await project([['people.csv', csv(2)]]);
+    await collect(projectId);
+    await add(projectId, ['people.csv', csv(1, 10)]);
+    const runId = await start(projectId);
+    const cut = new AbortController();
+    reader.before = async () => cut.abort();
+    const ctx = { ...contextOf(runId), signal: cut.signal };
+    await expect(runIntakeCollect(ctx)).rejects.toThrow('the slice was cut off');
+    // The next run of the job may have the table in its hands already.
+    expect(
+      (await tablesOf(projectId)).map(({ state, rows: { length } }) => [state, length]),
+    ).toEqual([['ready', 2]]);
+    reader.before = undefined;
+    await drive(runId);
+    expect((await rowsByKey(projectId)).people).toEqual([['10', 'Person 10']]);
+  });
+
+  it.each([
+    ['emptied', 1],
+    ['emptied', 2],
+    ['written twice', 1],
+  ])('a table that another run of the job has %s is read again (slice %i)', async (what, at) => {
+    const n = STAGE_PAGE_ROWS + 1;
+    const projectId = await project([['large.csv', csv(n)]]);
+    const runId = await start(projectId);
+    await drive(runId, { sliceMs: 0 }, async (k) => {
+      if (k !== at) return;
+      if (what === 'emptied') {
+        await beginObject(getTenantDb(ws.tenantId), ACTOR, {
+          projectId,
+          runId,
+          name: 'large',
+          columns: ['Id', 'Name'],
+          empty: true,
+        });
+      } else {
+        // The page landed, but this run read the cursor just before.
+        await sql(
+          ws,
+          `update tenant.intake_runs set cursor = cursor || '{"rowNo":0,"done":0}'
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [runId],
+        );
+      }
+    });
+    expect(await runNow(runId)).toMatchObject({ ...DONE, cursor: { done: n, total: n } });
+    const [table, ...others] = await tablesOf(projectId);
+    expect(table).toMatchObject({ key: 'large', state: 'ready' });
     expect(table?.rows.map(([id]) => Number(id))).toEqual(
       Array.from({ length: n }, (_, i) => i + 1),
     );

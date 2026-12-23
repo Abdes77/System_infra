@@ -2398,7 +2398,9 @@ stays in the project, less what they replace (`too_many_rows`, `too_many_bytes`)
 bytes is `row_too_large`. Pages have at most 5,000 rows and 5,000,000 bytes and are saved with the
 `cursor` in one commit; the end of a table is a commit of its own. A table takes the key of its own
 name, or else of the one table with its columns, never one this collect already gave or a later table of
-the file bears (`placeOf` in `intake/stage.ts`). A file that fails is `failed` with a code, its tables
+the file bears (`placeOf` in `intake/stage.ts`). A page or an end that finds another number of rows in
+the table than the run has written (a run cut off at 20 s that still wrote) reads the table again from
+its first row. A file that fails is `failed` with a code, its tables
 `stale`, and the others go on; none read ends the run with `no_source_read`. Notices carry codes, counts
 and table names, never a name of a JSON key or a zip entry.
 

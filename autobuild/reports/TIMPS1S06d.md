@@ -13,13 +13,13 @@ Built: the collector of `files` and the reader `tables` (`packages/server/src/in
 5. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`: exit 0 each (`verify: ok`). `check` ran before the last change to the slow test; the full run below ran all three again.
 6. `Staging:`, `Memory:` and `Verify:` are below.
 
-Verify: exit 0 in 1488 s
+Verify: exit 0 in 1451 s
 
-That was the second full run (1,638 files passed, 26 skipped; 65,839 tests passed). The first ended with exit 1 after 2,043 s, with one failure: `packages/server-admin/test/restore/source.test.ts`, its `beforeAll` over 120 s; the file passed alone right after (9 of 9, 23 s). Probable cause, not proven: that hook copies the whole local test database, which had grown to 3,068 MB, 1,550 MB of it `tenant.intake_rows`, mostly left by my own slow runs. So:
+That is the run after the review (65,843 tests passed). Before it, my own second full run took 1488 s (1,638 files passed, 26 skipped; 65,839 tests passed). The first ended with exit 1 after 2,043 s, with one failure: `packages/server-admin/test/restore/source.test.ts`, its `beforeAll` over 120 s; the file passed alone right after (9 of 9, 23 s). Probable cause, not proven: that hook copies the whole local test database, which had grown to 3,068 MB, 1,550 MB of it `tenant.intake_rows`, mostly left by my own slow runs. So:
 - the slow test now deletes its rows and vacuums the table (72 MB after a run);
 - I compacted five tables of the local `erp_test` with `vacuum full` (930 MB after it, no data removed), before the second run. A machine whose test database is large for other reasons may still see this time-out.
 
-Added to verify: 16.6 s
+Added to verify: 17.4 s
 
 `timps1-gate fences`: ok.
 
