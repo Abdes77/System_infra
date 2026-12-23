@@ -119,3 +119,13 @@ From `DESCRIBE` on the first file; the columns that are used were found in all 1
 - Duplicates. The publisher says that the data holds duplicates and a high share of junk.
 - The share of a country's businesses that is in the data.
 - The real size of the packed files and of the index; the import will show it.
+
+## Mapped
+
+- Kind: release
+- From `tools/finder/measured/taxonomy.json` (release 2026-12-16.0, the eight countries) and the mapping `tools/finder/categories.json` to the
+  list in `packages/server/src/finder/catalogue/categories.json`; `tools/finder/test/categories.test.ts` computes the figures.
+- 95.1% of all places (32,398,394 of 34,053,021) are mapped; 98.8% of the places that have a value.
+- The rest keep the category `other` and are counted: the places without a value (none has a `basic_category`), and places under
+  `geographic_entities` (lakes, beaches, rivers, mountains, bridges and the like), which are not businesses.
+- A mapped place may have a wide category: where no narrower one is mapped, it takes that of the nearest member of its hierarchy.
