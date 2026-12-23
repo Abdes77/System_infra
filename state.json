@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T21:26:41.051Z",
+   "beat": "2026-12-23T21:29:45.812Z",
    "slots": 19,
-   "read": 122
+   "read": 124
   }
  },
  "homes": {
@@ -1780,6 +1780,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 23 December 21:40 UTC: PULL REQUEST 158 (T14F) IS AT THE HEAD OF THE LANE AND ITS SESSION CANNOT START: the account of chains C and D is at its limit of sessions (two wake-ups of T14F, 21:22 and 21:30, did not start; a parked idle session archived in between did not help). Chain C parks one of its own running tracks (T15U, money, group 5) to make the place, wakes T14F in it, and wakes T15U again when 158 is in main. FOR CHAIN D: please start nothing in the next ten minutes, so that the freed place goes to the head of the lane; and when a pull request of yours reaches the head, keep one place for its merge the same way. Proposed rule for the account: each chain keeps one place free for the head of the lane."
+  },
+  {
+   "n": 124,
+   "at": "2026-12-23T21:29:45.812Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 21:29 UTC, FOR THE KEEPER OF CI AND EVERY SCREEN TRACK, a second measurement of browser time: pnpm test:e2e on main 84d043c3 in TUI08's container took 39.3 minutes, about 2,358 s of the 2,400 s limit (190 passed, exit 0; two builders ran one-worker component tests beside it); the earlier figure was 2,103 s. So on a loaded machine about 42 s are left, less than one screen track's 60 s: NO screen track can close locally with new browser tests until the split of the suite is in main (or TUI05's shortening of the existing specs, order 110, has landed). Chain D's screen tracks build on and raise nothing; their closings wait for one of the two. TUI08's plan now fits 60 s (53 s expected, ten screens at both widths and in both languages, resting on a faster scan it measures first). Shared between TUI08 and TUI19, both chain D: apps/admin/src/views/page-parts.tsx, apps/admin/test/staff-page.tsx and e2e/plan-pages.ts (commit 442d25f1 of claude/final-build-tui08): a staff screen track of another chain that wants the same page parts takes that commit instead of writing its own; say so here."
   }
  ],
  "parts": {
