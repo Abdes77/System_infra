@@ -19,6 +19,7 @@ A person's Outlook contacts, in all their folders, and their contact groups are 
 
 ## Read
 
+- **From TIMPVMS04, as built.** Read lines 20 to 40 of autobuild/reports/TIMPVMS04.md and "For TIMPVMS05 and TIMPVMS06" of autobuild/reports/TIMPVMS04.review.md: change a place only by spreading it (its extra member `w` is the walk's own); `markOf` gives a value, turned into text by the caller, and `'none' in mark` means `changes_not_kept`; `queue` drops what is no id without a word, so check the ids first (`bad_answer`)
 - autobuild/SPEC.md Q40.257, Q40.258, Q40.260, Q40.261; docs/design/part-40-sources-review.md section 1 (V1, V3, V6, V7, V8, V9, V11)
 - packages/server/src/intake/sources/define.ts, microsoft-contacts-parts.ts, and run.ts lines 200 to 230 (codes) and 600 to 655 (what a page is checked for); pipedrive.ts lines 200 to 290 (`ask`, `notTooMany`, `askByStart`) as the pattern
 - packages/server/src/connectors/types/microsoft.ts; packages/server/test/intake/sources/fakes/microsoft.ts

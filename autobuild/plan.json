@@ -2305,7 +2305,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "test \"$(grep -c '^| TIMPVM |' autobuild/UI_DEFERRED.md)\" -ge 3",
+          "cmd": "test \"$(sed -n '/^## Screens owed/,$p' autobuild/reports/TIMPVMS09.md | grep -c '^| TIMPVM |')\" -ge 3",
           "timeout_s": 60
         },
         {
@@ -2313,7 +2313,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "base=$(git log -1 --format=%H -E --grep='^TIMPVMS08[a-z]?: ') && test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md docs/HUMAN_TODO.md autobuild/UI_DEFERRED.md | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
+          "cmd": "base=$(git log -1 --format=%H -E --grep='^TIMPVMS08[a-z]?: ') && test -n \"$base\" && git diff --numstat $base -- docs/ARCHITECTURE.md docs/BUILD_REPORT.md docs/DECISIONS.md docs/HOWTO.md docs/HUMAN_TODO.md | awk '$2 > 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
           "timeout_s": 60
         },
         {

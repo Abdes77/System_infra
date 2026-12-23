@@ -4,7 +4,7 @@
 
 Only documents change, so no full `pnpm verify`; `node tools/verify.mjs --only check` must pass. Sections are added at the end of a file (or
 after the last line of the list named); no line of another track is changed or removed: the gate compares with the last commit of TIMPVMS08, so a sentence
-written in this step may still be corrected. This step may add lines to `autobuild/UI_DEFERRED.md` and fill in the track's line in `autobuild/FABLE_OWED.md`: the two exceptions to rule 11 of autobuild/RULES.md.
+written in this step may still be corrected. This step may fill in the track's line in `autobuild/FABLE_OWED.md`: the one exception to rule 11 of autobuild/RULES.md. It adds nothing to the list of deferred screens (the owner's word of 23 December 2026, order 79): the screens stand in your report.
 **Reviewer.** Read each sentence against the code and correct it. Rerun only the check, and only if you changed something.
 
 ## Outcome
@@ -16,11 +16,11 @@ Someone who did not build this can run it, switch it on, and knows what was neve
 - autobuild/SPEC.md; autobuild/reports/TIMPVMS01.md to TIMPVMS08.md; docs/DECISIONS.md section "Final build, track TIMPVM"
 - packages/server/src/connectors/types/microsoft.ts, packages/server/src/intake/sources/microsoft-contacts-parts.ts and microsoft_contacts.ts: the code wins over a report
 - docs/HUMAN_TODO.md sections "Part 40: switching in (imports)" and "Connected platforms: Pipedrive (track TIMPV1)"; docs/ARCHITECTURE.md section "Reading from a connected platform (track TIMPV1)"; the last section of docs/BUILD_REPORT.md
-- docs/design/part-40-vendors/outlook-contacts.md sections 3.3 and 6; autobuild/UI_DEFERRED.md from "Track TIMPV1" on
+- docs/design/part-40-vendors/outlook-contacts.md sections 3.3 and 6
 
 ## Owns
 
-docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HOWTO.md (one row), docs/HUMAN_TODO.md, autobuild/UI_DEFERRED.md (added lines); `- TIMPVMS09:` lines in docs/DECISIONS.md
+docs/ARCHITECTURE.md, docs/BUILD_REPORT.md, docs/HOWTO.md (one row), docs/HUMAN_TODO.md; `- TIMPVMS09:` lines in docs/DECISIONS.md
 
 autobuild/FABLE_OWED.md has the track's heading and the line for the review of TIMPVMS03 (sign-in) already; put the ids of that step's commits (`git log --oneline -E --grep '^TIMPVMS03[a-z]?: '`) into its last column if they are missing. The gate looks for the line.
 
@@ -42,7 +42,7 @@ Everything else.
   4. a work account and a personal account with the test data of section 6 of the note, a token of each, then `pnpm test:live intake-microsoft` with `INTAKE_MICROSOFT_ACCESS_TOKEN`; what it must settle is the list "Not confirmed" of TIMPVMS01 with the `TIMPVMS01 (review)` lines of docs/DECISIONS.md, copied here in short
   5. a short text a customer sends to its administrator when only that person may allow the app, with the address for it (from memory, to be tried)
   6. grant `connectors.core`, `connectors.oauth`, `intake.microsoft_contacts` to one test workspace: connect, read, move a contact, read the changes; only after 1 to 4 to customers
-- **UI_DEFERRED**, a heading for the track in the form of TIMPV1's, and rows `| TIMPVM | TIMPVMS09 | ... | ... |`: the platform in the picker with its sign-in, and the words when an administrator must allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects, folders as a choice of what to
+- **Screens owed**, a heading `## Screens owed` in your report autobuild/reports/TIMPVMS09.md, and at least three rows `| TIMPVM | TIMPVMS09 | <screen> | <what it needs> |`; the chain session places them (no screen is built here). Say it too in the track's section of docs/BUILD_REPORT.md in one line: the platform in the picker with its sign-in, and the words when an administrator must allow it, when Conditional Access stops it, and when the mailbox is not in the cloud (use a file); its two objects, folders as a choice of what to
   import, and private matters (birthday, spouse, children) left out until the person asks for them; the words for `cursor_expired` ("read again from the start") and for each notice code
 - **BUILD_REPORT** `## Final build, track TIMPVM`: the steps TIMPVMS01 to TIMPVMS09 with their results, KIMP20, KIMP21, KIMP22 and K6 with their readings, the commands that
   prove it, `Not verified` (nothing was checked against Microsoft; the open facts), `Deploy: nothing to migrate, two optional variables`,
