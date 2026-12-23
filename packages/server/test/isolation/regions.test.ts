@@ -1,26 +1,56 @@
 // K1, track TS7B: the regions. This file is the track's isolation file; each case's title starts
 // `regions:`. The shared test database has only `eu` open. Signups and tenants of this file only.
-// The cases of the pool guard (TS7BS12) and of the scheduled call (TS7BS13) have two regions of their
-// own (`twoRegions`); the clients of the database driver and the queues are recorded.
+// The cases of the pool guard (TS7BS12), of the scheduled call (TS7BS13) and of the requests that
+// reach the wrong deployment (TS7BS16) have two regions of their own (`twoRegions`); the clients of
+// the database driver and the queues are recorded, so a case sees every statement a request asked.
+import { CONFIG_SCHEMA_VERSION } from '@erp/config';
+import { commitVersion } from '@erp/config/server';
 import {
   getTenantDb,
   type PlatformApi,
   PlatformApiError,
   platformApi,
   WrongRegionError,
+  withCrossRegion,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { createTestTenant, type SqlRunner, withConn } from '@erp/db/testing';
+import { Hono } from 'hono';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { brandingColors, designDefault } from '../../../../apps/client/server/index.ts';
+import { recorded, resetRecorded } from '../../../db/test/regions/recording.ts';
 import {
   SCRATCH_TIMEOUT_MS,
   type TwoRegions,
   twoRegions,
 } from '../../../db/test/regions/two-regions.ts';
 import { mockHostedDomains } from '../../src/adapters/hosting.ts';
-import { findOrCreateUser } from '../../src/auth/index.ts';
+import { AUTH_ALLOWED, AUTH_BASE_PATH } from '../../src/auth/allow-list.ts';
+import { findOrCreateUser, isMember } from '../../src/auth/index.ts';
+import { sealSecrets } from '../../src/connectors/index.ts';
+import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
+import { sealChannelSecrets } from '../../src/inbox/channels/secrets.ts';
+import { signTestWebhook, type TestWebhookBody } from '../../src/inbox/channels/test/webhook.ts';
+import type { AppEnv } from '../../src/middleware/context.ts';
+import { portalDomain } from '../../src/portal/domain.ts';
+import { portalRoutes } from '../../src/portal/routes/index.ts';
 import { provision } from '../../src/provision.ts';
-import { signInAs, testApp } from '../../src/testing.ts';
+import { EMAIL_EVENTS_PATH } from '../../src/routes/email-events.ts';
+import { INBOX_TEST_HOOK_PATH } from '../../src/routes/inbox-hooks.ts';
+import { type RouteModule, routes } from '../../src/routes/index.ts';
+import { SCHEDULE_CALENDLY_HOOK_PATH } from '../../src/routes/schedule-hooks.ts';
+import { calendlyBoxOwner, newCalendlyRouteKey } from '../../src/schedule/calendly.ts';
+import {
+  portalApp,
+  portalSignIn,
+  postFakeEmailEvent,
+  seedPortalUser,
+  seedTenant,
+  signInAs,
+  type TestApp,
+  testApp,
+} from '../../src/testing.ts';
+import { overrideFeatures } from '../permissions/support.ts';
 import { NOTHING, runCron, touched } from '../regions/cron-run.ts';
 import {
   clientSessions,
@@ -29,7 +59,11 @@ import {
   tablesNaming,
 } from '../regions/support.ts';
 import { APP_HOST, unique } from '../request-path/support.ts';
+import { calendlyOtherDelivery, calendlySignatureHeader } from '../schedule/calendly-fixtures.ts';
+import { CALENDLY_SIGNATURE_HEADER } from '../schedule/calendly-support.ts';
 import { ensureCrmTemplate, ensureStandardPlan, startSignup } from '../signup/support.ts';
+import { handoffTicket, handoffUsed, sessionRows } from '../workspace/support.ts';
+import { portalContractProcedures, tenantProcedures } from './registry.ts';
 
 vi.mock('postgres', async (importOriginal) =>
   (await import('../../../db/test/regions/recording.ts')).recordPostgres(
@@ -41,6 +75,17 @@ vi.mock('@erp/db/queue', async (importOriginal) =>
     await importOriginal<typeof import('@erp/db/queue')>(),
   ),
 );
+
+/** The tenant database `createTestTenant`, and so `seedTenant`, places a tenant in. */
+const place = vi.hoisted(() => ({ database: 'main' }));
+vi.mock('@erp/db/testing', async (importOriginal) => {
+  const real = await importOriginal<typeof import('@erp/db/testing')>();
+  return {
+    ...real,
+    createTestTenant: (opts?: Parameters<typeof real.createTestTenant>[0]) =>
+      real.createTestTenant({ database: place.database, ...opts }),
+  };
+});
 
 const api: PlatformApi = platformApi('client');
 const DENIED = '42501';
@@ -123,6 +168,12 @@ describe('the regions, as erp_client', () => {
     ]) {
       expect(await refusal(client(text)), text).toBe(DENIED);
     }
+    // Called, the helper fails at the table it reads as well: its own grant is asked by name.
+    expect(
+      await migrator(
+        `select has_function_privilege('erp_client', 'platform.serving_region(text)', 'execute') as may`,
+      ),
+    ).toEqual([{ may: false }]);
     // The admin role reads the table; it opens no region either.
     expect(
       await refusal(
@@ -157,19 +208,21 @@ describe('the regions, as a signed-in user of the signup page', () => {
   });
 });
 
-describe('the databases of another region, as erp_client in an eu process', () => {
-  let regions: TwoRegions;
+/** The two regions of the cases below; every tenant in them is of this file. */
+let regions: TwoRegions;
+beforeAll(async () => {
+  regions = await twoRegions();
+}, SCRATCH_TIMEOUT_MS);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await regions?.drop();
+}, SCRATCH_TIMEOUT_MS);
 
+describe('the databases of another region, as erp_client in an eu process', () => {
   beforeAll(async () => {
-    regions = await twoRegions();
     deployWithMockHosting(regions, 'eu');
     await ensureStandardPlan();
     await ensureCrmTemplate();
-  }, SCRATCH_TIMEOUT_MS);
-
-  afterAll(async () => {
-    vi.unstubAllEnvs();
-    await regions?.drop();
   }, SCRATCH_TIMEOUT_MS);
 
   beforeEach(() => {
@@ -190,7 +243,7 @@ describe('the databases of another region, as erp_client in an eu process', () =
     return signup;
   }
   const read = (tenantId: string) =>
-    getTenantDb(tenantId).read(async (tx) => tx.query('select tenant_id from tenant.audit_log'));
+    getTenantDb(tenantId).read(async (tx) => tx.query('select tenant_id from tenant.config_state'));
 
   it('regions: getTenantDb of a na tenant throws without a connection to its database, also beside a running provisioning', async () => {
     const other = await regions.createTenant('na');
@@ -228,6 +281,29 @@ describe('the databases of another region, as erp_client in an eu process', () =
     release(200);
     expect((await running).tenantId).toBe(made?.id);
     await expect(read(String(made?.id))).rejects.toBeInstanceOf(WrongRegionError);
+  });
+
+  it('regions: withCrossRegion opens no database of the eu for a na process, and in the eu lets nothing pass beside its function', async () => {
+    const { tenantId: euTenant } = await regions.createTenant('eu');
+    const { tenantId: naTenant } = await regions.createTenant('na');
+    const scoped = (id: string) => withCrossRegion('provision', () => read(id));
+    deployWithMockHosting(regions, 'na');
+    resetRecorded();
+    await expect(scoped(euTenant)).rejects.toThrow('only the control plane');
+    await expect(read(euTenant)).rejects.toBeInstanceOf(WrongRegionError);
+    expect(touched(regions, 'eu')).toEqual(NOTHING);
+
+    deployWithMockHosting(regions, 'eu');
+    resetRecorded();
+    let end = (): void => {};
+    const held = withCrossRegion('provision', () => new Promise<void>((ok) => (end = ok)));
+    await expect(read(naTenant)).rejects.toBeInstanceOf(WrongRegionError);
+    end();
+    await held;
+    expect(touched(regions, 'na')).toEqual(NOTHING);
+    // What provisioning itself asks is answered, and seen by the probe.
+    expect(await scoped(naTenant)).toEqual([]);
+    expect(touched(regions, 'na').asked).toBeGreaterThan(0);
   });
 
   it('regions: a na signup is provisioned in a na database and on the na project, and no table of main names its tenant', async () => {
@@ -297,6 +373,499 @@ describe('the databases of another region, as erp_client in an eu process', () =
       expect([await cursors(there), await noticed(there)]).toEqual(before);
       expect(await cursors(here)).not.toEqual([]);
       expect(await noticed(here)).toHaveLength(2);
+    }
+  });
+});
+
+type Region = 'eu' | 'na';
+/** Which deployment is asked, and whose tenant. */
+const EU_ASKED_FOR_NA = ['eu', 'na'] as const;
+const NA_ASKED_FOR_EU = ['na', 'eu'] as const;
+
+/** A tenant with a session, a portal and one of each thing an open webhook names. */
+interface Side {
+  tenantId: string;
+  /** `tenant` or `tenant:na1`, for `withConn`. */
+  target: 'tenant' | 'tenant:na1';
+  subdomain: string;
+  /** Its own hostname, its custom domain, its portal's label and its custom portal name. */
+  host: string;
+  domain: string;
+  portalHost: string;
+  portalName: string;
+  /** Its owner: the user, the address and the `cookie` header of a session on `host`. */
+  userId: string;
+  email: string;
+  cookie: string;
+  /** The `cookie` header of a portal user's session on `portalHost`. */
+  portalCookie: string;
+  /** The provider's id of a message it sent; its test channel; its Calendly link. */
+  providerId: string;
+  channel: { account: string; secret: string };
+  calendly: { routeKey: string; signingKey: string };
+}
+
+/** What the client server mounts (apps/client/server/index.ts). */
+const deployed: readonly RouteModule[] = [...routes, brandingColors, designDefault];
+
+/** The endpoints, `POST /api/hooks/:hookId`, the modules of `stage` mount, read from the router. */
+function endpointsOf<M extends { name: string; stage: string }>(
+  modules: readonly M[],
+  stage: 'open' | 'host',
+  mount: (module: M, app: Hono<never>) => void,
+): string[] {
+  return modules
+    .filter((m) => m.stage === stage)
+    .flatMap((m) => {
+      const app = new Hono<never>();
+      mount(m, app);
+      const own = [...new Set(app.routes.map((r) => `${r.method} ${r.path}`))];
+      if (own.length === 0) throw new Error(`the route module ${m.name} mounts nothing`);
+      return own;
+    });
+}
+const clientEndpoints = (stage: 'open' | 'host') =>
+  endpointsOf(deployed, stage, (m, app) => m.mount(app as unknown as Hono<AppEnv>));
+const portalEndpoints = () =>
+  endpointsOf(portalRoutes, 'host', (m, app) =>
+    m.mount(app as never, { startMinMs: 0, sleep: async () => {} }),
+  );
+const rpcEndpoint = ({ path }: { path: string }) => `POST /api/rpc/${path.replaceAll('.', '/')}`;
+
+/** A request to `endpoint` at `host`, as a page of that host sends it; an id for each parameter. */
+function requestTo(
+  endpoint: string,
+  host: string,
+  headers: Record<string, string> = {},
+  body = '{}',
+): Request {
+  const [method, path] = endpoint.split(' ') as [string, string];
+  return new Request(`https://${host}${path.replace(/:\w+(\{[^}]*\})?/g, () => newId())}`, {
+    method,
+    redirect: 'manual',
+    headers: { origin: `https://${host}`, 'content-type': 'application/json', ...headers },
+    ...(method === 'GET' ? {} : { body }),
+  });
+}
+
+/** The statements asked since `resetRecorded` that do more than turn a hostname into a tenant. */
+const LOOKUP = /\bplatform_api\.(resolve_host|portal_domain_resolve)\(/;
+const beyondLookup = (): string[] =>
+  recorded.asked.filter((a) => !LOOKUP.test(a.text)).map((a) => `${a.login}: ${a.text}`);
+
+/**
+ * Every request is answered exactly as one for a hostname nobody has, and none asked any database
+ * for more than the lookup of its hostname.
+ */
+async function expectUnknownHost(
+  app: { fetch(request: Request): Promise<Response> },
+  requests: readonly Request[],
+  own: string,
+): Promise<void> {
+  const nobody = own.replace(/^[^.]+/, unique('nobody'));
+  const unknown = await app.fetch(requestTo('GET /api/unknown', nobody));
+  expect(unknown.status).toBe(404);
+  const body = await unknown.text();
+  resetRecorded();
+  const others: string[] = [];
+  for (let i = 0; i < requests.length; i += 8) {
+    await Promise.all(
+      requests.slice(i, i + 8).map(async (request) => {
+        const answer = await app.fetch(request);
+        const same = answer.status === 404 && (await answer.text()) === body;
+        if (!same || answer.headers.has('set-cookie')) {
+          others.push(`${request.method} ${request.url}: ${answer.status}`);
+        }
+      }),
+    );
+  }
+  expect(others).toEqual([]);
+  expect(beyondLookup()).toEqual([]);
+}
+
+/** Runs `fn` as the migrator in the tenant's database with the tenant set; committed. */
+const inTenant = <T>(side: Side, fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
+  withConn('migrator', side.target, async (c) => {
+    await c.query('begin');
+    await c.query(`select set_config('app.tenant_id', $1, true)`, [side.tenantId]);
+    const result = await fn(c);
+    await c.query('commit');
+    return result;
+  });
+
+describe('a request that reaches the deployment of another region', () => {
+  const sides = {} as Record<Region, Side>;
+
+  async function seedSide(region: Region): Promise<Side> {
+    // Made by the deployment that serves it, in a database of its region.
+    deployWithMockHosting(regions, region);
+    place.database = region === 'na' ? 'na1' : 'main';
+    const email = `${unique('rg-owner')}@example.test`;
+    const tenant = await seedTenant({ subdomain: unique('rg'), plan: 'standard', users: [email] });
+    const { tenantId, subdomain, host } = tenant;
+    await overrideFeatures(tenantId, {
+      'inbox.core': true,
+      'inbox.test': true,
+      'schedule.core': true,
+      'schedule.calendly': true,
+      'portal.domains': true,
+      // Its sign-in policy lies in its own database, which a hand-off must not open elsewhere.
+      'signin.policy': true,
+    });
+    const customer = `${unique('rg-customer')}@example.test`;
+    await seedPortalUser({ tenantId, email: customer });
+    const portalHost = `${subdomain}.${portalDomain()}`;
+    const side: Side = {
+      tenantId,
+      target: region === 'na' ? 'tenant:na1' : 'tenant',
+      subdomain,
+      host,
+      domain: `${unique('ws')}.example.test`,
+      portalHost,
+      portalName: `${unique('help')}.example.test`,
+      userId: String(tenant.users[email]),
+      email,
+      cookie: (await signInAs(email, host)).cookie,
+      portalCookie: (await portalSignIn(customer, portalHost)).cookie,
+      providerId: unique('provider'),
+      channel: { account: unique('account-'), secret: `secret-${newId()}` },
+      calendly: { routeKey: newCalendlyRouteKey(), signingKey: `key-${newId()}` },
+    };
+    const names = platformApi();
+    await names.domain_request(tenantId, side.domain);
+    await names.domain_activate(tenantId, side.domain);
+    await names.portal_domain_request(tenantId, side.portalName);
+    await names.portal_domain_activate(tenantId, side.portalName);
+
+    // A configuration with the inbox bound, so that a message of the test channel can be staged.
+    await ensureCrmTemplate();
+    const template = await names.latest_template('crm');
+    if (!template) throw new Error('no CRM template is published');
+    const db = getTenantDb(tenantId);
+    const actor = { userId: null, staffId: null, requestId: 'regions-seed' };
+    await commitVersion(db, actor, {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [{ templateId: template.templateId, version: template.version }],
+      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+    });
+    await bindInbox(db, actor, await publishedSchema(tenantId));
+
+    // What the three open webhooks name: a sent message, a test channel and a Calendly link.
+    const messageId = newId();
+    await names.email_send_note(tenantId, messageId, side.providerId);
+    const channelId = newId();
+    const { account, secret } = side.channel;
+    const channelBox = sealChannelSecrets(
+      tenantId,
+      { id: channelId, kind: 'test', externalId: account, settings: {} },
+      { secret },
+    );
+    await names.inbox_route_claim(tenantId, 'test', account, channelId);
+    const { routeKey, signingKey } = side.calendly;
+    const connectionId = newId();
+    const owner = calendlyBoxOwner({ tenantId, connectionId, routeKey });
+    const linkBox = sealSecrets(tenantId, owner, { signingKey });
+    await names.schedule_route_claim(tenantId, 'calendly', routeKey, connectionId);
+    await inTenant(side, async (c) => {
+      await c.query(
+        `insert into tenant.inbox_channels
+           (tenant_id, id, kind, name, external_id, secret_box, secret_names)
+         values ($1::uuid, $2::uuid, 'test', 'Test channel', $3, $4::jsonb, array['secret'])`,
+        [tenantId, channelId, account, JSON.stringify(channelBox)],
+      );
+      await c.query(
+        `insert into tenant.schedule_calendly (tenant_id, connection_id, route_key, signing_box)
+         values ($1::uuid, $2::uuid, $3, $4::jsonb)`,
+        [tenantId, connectionId, routeKey, JSON.stringify(linkBox)],
+      );
+    });
+    return side;
+  }
+
+  beforeAll(async () => {
+    try {
+      sides.eu = await seedSide('eu');
+      sides.na = await seedSide('na');
+    } finally {
+      place.database = 'main';
+      vi.unstubAllEnvs();
+    }
+  }, SCRATCH_TIMEOUT_MS);
+
+  beforeEach(() => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  const clientApi = (region: Region): TestApp => {
+    deployWithMockHosting(regions, region);
+    return testApp({ routes: deployed });
+  };
+
+  /** In its own deployment the same session is served, and the probe sees what is asked for it. */
+  async function expectServed(region: Region): Promise<void> {
+    const side = sides[region];
+    const app = clientApi(region);
+    resetRecorded();
+    const me = await app.as(side, side.host).call('me.get');
+    expect(me.status, JSON.stringify(me.data)).toBe(200);
+    expect(beyondLookup().join('\n')).toMatch(/auth_session_by_token[\s\S]*usage_add/);
+    expect(touched(regions, region).asked).toBeGreaterThan(0);
+  }
+
+  /** Every procedure of the contract on the tenant's address, without and with its session. */
+  async function everyProcedure([here, there]: readonly [Region, Region]): Promise<void> {
+    const side = sides[there];
+    const endpoints = tenantProcedures.map(rpcEndpoint);
+    expect(endpoints).toContain('POST /api/rpc/records/create');
+    const requests = [{}, { cookie: side.cookie }].flatMap((headers) =>
+      endpoints.map((endpoint) => requestTo(endpoint, side.host, headers)),
+    );
+    await expectUnknownHost(clientApi(here), requests, side.host);
+    await expectServed(there);
+  }
+
+  it('regions: every procedure on the address of a na tenant is 404 in the eu app, with its session too, and asks no database for it', async () => {
+    await everyProcedure(EU_ASKED_FOR_NA);
+  });
+
+  it('regions: every procedure on the address of an eu tenant is 404 in the na app, with its session too, and asks no database for it', async () => {
+    await everyProcedure(NA_ASKED_FOR_EU);
+  });
+
+  /** Every host route and sign-in route by every way a hostname names the tenant. */
+  async function everyRoute([here, there]: readonly [Region, Region]): Promise<void> {
+    const side = sides[there];
+    const endpoints = [
+      ...clientEndpoints('host'),
+      ...AUTH_ALLOWED.map((route) => route.replace(' ', ` ${AUTH_BASE_PATH}`)),
+      'POST /api/rpc/records/list',
+    ];
+    // The list reads the router: a module of each kind is in it.
+    expect(endpoints).toEqual(
+      expect.arrayContaining([
+        'GET /api/handoff/redeem',
+        'POST /api/hooks/:hookId',
+        'GET /api/branding/colors',
+        'POST /api/auth/sign-in/email-otp',
+      ]),
+    );
+    const requests = [{}, { cookie: side.cookie }].flatMap((headers) =>
+      endpoints.flatMap((endpoint) => [
+        requestTo(endpoint, side.host, headers),
+        requestTo(endpoint, side.domain, headers),
+        requestTo(endpoint, APP_HOST, { ...headers, 'x-tenant': side.subdomain }),
+        // The hostname of the tenant with the preview name of one that is served here.
+        requestTo(endpoint, side.host, { ...headers, 'x-tenant': sides[here].subdomain }),
+      ]),
+    );
+    await expectUnknownHost(clientApi(here), requests, side.host);
+    await expectServed(there);
+  }
+
+  it('regions: every host route and sign-in route is 404 for a na tenant in the eu app, by its name, its own domain and a preview name', async () => {
+    await everyRoute(EU_ASKED_FOR_NA);
+  });
+
+  it('regions: every host route and sign-in route is 404 for an eu tenant in the na app, by its name, its own domain and a preview name', async () => {
+    await everyRoute(NA_ASKED_FOR_EU);
+  });
+
+  /** Every portal procedure and host route, on the portal's label and its custom name. */
+  async function everyPortalEndpoint([here, there]: readonly [Region, Region]): Promise<void> {
+    const side = sides[there];
+    const endpoints = [...portalContractProcedures.map(rpcEndpoint), ...portalEndpoints()];
+    expect(endpoints).toEqual(
+      expect.arrayContaining(['POST /api/rpc/portal/me', 'GET /api/portal/bootstrap']),
+    );
+    const requests = [{}, { cookie: side.portalCookie }].flatMap((headers) =>
+      endpoints.flatMap((endpoint) => [
+        requestTo(endpoint, side.portalHost, headers),
+        requestTo(endpoint, side.portalName, headers),
+        requestTo(endpoint, sides[here].portalHost, { ...headers, 'x-tenant': side.subdomain }),
+      ]),
+    );
+    deployWithMockHosting(regions, here);
+    await expectUnknownHost(portalApp(), requests, side.portalHost);
+
+    deployWithMockHosting(regions, there);
+    const me = requestTo('POST /api/rpc/portal/me', side.portalHost, { cookie: side.portalCookie });
+    expect((await portalApp().fetch(me)).status).toBe(200);
+  }
+
+  it('regions: every portal procedure and route of a na tenant is 404 in the eu portal app, with a portal session too', async () => {
+    await everyPortalEndpoint(EU_ASKED_FOR_NA);
+  });
+
+  it('regions: every portal procedure and route of an eu tenant is 404 in the na portal app, with a portal session too', async () => {
+    await everyPortalEndpoint(NA_ASKED_FOR_EU);
+  });
+
+  const redeemAt = (host: string, token: string, headers: Record<string, string> = {}) =>
+    requestTo(`GET /api/handoff/redeem?token=${token}`, host, headers);
+
+  it('regions: a support hand-off for a tenant of the other region opens no session on any address, and writes no staff access', async () => {
+    for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+      const side = sides[there];
+      const app = clientApi(here);
+      const accesses = () =>
+        inTenant(side, (c) =>
+          c.query('select id from tenant.staff_access where tenant_id = $1::uuid', [side.tenantId]),
+        );
+      const sessions = await sessionRows(side.userId);
+      const token = await handoffTicket('support', side.userId, side.tenantId);
+      const own = [
+        redeemAt(side.host, token),
+        redeemAt(side.domain, token),
+        redeemAt(APP_HOST, token, { 'x-tenant': side.subdomain }),
+      ];
+      await expectUnknownHost(app, own, side.host);
+      const onApp = await app.fetch(redeemAt(APP_HOST, token));
+      expect([onApp.status, onApp.headers.getSetCookie()]).toEqual([404, []]);
+      // None of these spent it. The host of a tenant served here does, and gives nothing for it.
+      expect(await handoffUsed(token)).toBe(false);
+      resetRecorded();
+      const elsewhere = await app.fetch(redeemAt(sides[here].host, token));
+      expect([elsewhere.status, elsewhere.headers.getSetCookie()]).toEqual([404, []]);
+      expect(touched(regions, there)).toEqual(NOTHING);
+      expect(await handoffUsed(token)).toBe(true);
+      expect(await sessionRows(side.userId)).toEqual(sessions);
+      expect(await accesses()).toEqual([]);
+
+      const fresh = await handoffTicket('support', side.userId, side.tenantId);
+      expect((await clientApi(there).fetch(redeemAt(side.host, fresh))).status).toBe(302);
+      expect(await accesses()).toHaveLength(1);
+      expect(await sessionRows(side.userId)).toHaveLength(sessions.length + 1);
+    }
+  });
+
+  it("regions: a member's hand-off to a na tenant leaves the eu platform address as a link only, and opens a session in the na app alone", async () => {
+    const side = sides.na;
+    const eu = clientApi('eu');
+    const member = await signInAs(side.email, APP_HOST);
+    const stranger = `${unique('rg-stranger')}@example.test`;
+    await findOrCreateUser(stranger);
+    const outsider = await signInAs(stranger, APP_HOST);
+    const sessions = await sessionRows(side.userId);
+    const input = { tenantId: side.tenantId };
+    resetRecorded();
+    expect((await eu.as(outsider, APP_HOST).call('tenants.handoff', input)).status).toBe(404);
+    const made = await eu.as(member, APP_HOST).call('tenants.handoff', input);
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const options = await eu.as(member, APP_HOST).get(`/api/signin/options?workspace=${side.host}`);
+    expect(options.status).toBe(200);
+    // The platform's normal answer: a link to the tenant's own address, and nothing read there.
+    const url = new URL((made.data as { url: string }).url);
+    expect([url.host, url.pathname]).toEqual([side.host, '/api/handoff/redeem']);
+    expect(touched(regions, 'na')).toEqual(NOTHING);
+    const token = String(url.searchParams.get('token'));
+    await expectUnknownHost(eu, [redeemAt(side.host, token)], side.host);
+    expect(await handoffUsed(token)).toBe(false);
+    expect(await sessionRows(side.userId)).toEqual(sessions);
+
+    const na = clientApi('na');
+    const redeemed = await na.fetch(redeemAt(side.host, token));
+    expect(redeemed.status).toBe(302);
+    const cookie = redeemed.headers.getSetCookie().map((c) => String(c.split(';')[0]));
+    const me = await na.as({ cookie: cookie.join('; ') }, side.host).call('me.get');
+    expect(me.status).toBe(200);
+    expect(await sessionRows(side.userId)).toHaveLength(sessions.length + 1);
+  });
+
+  it('regions: an invitation to a na tenant is accepted on no address of the eu app, and nothing of the tenant is read', async () => {
+    const side = sides.na;
+    const eu = clientApi('eu');
+    const email = `${unique('rg-invited')}@example.test`;
+    const userId = await findOrCreateUser(email);
+    const invitationId = newId();
+    await migrator(
+      `insert into auth.invitation (id, organization_id, email, role, status, expires_at, inviter_id)
+       values ($1::uuid, $2::uuid, $3, 'member', 'pending', now() + interval '1 day', $4::uuid)`,
+      [invitationId, side.tenantId, email, side.userId],
+    );
+    const accept = (host: string, cookie: string) =>
+      requestTo(
+        'POST /api/auth/organization/accept-invitation',
+        host,
+        { cookie },
+        JSON.stringify({ invitationId }),
+      );
+    for (const host of [APP_HOST, sides.eu.host]) {
+      const { cookie } = await signInAs(email, host);
+      resetRecorded();
+      expect((await eu.fetch(accept(host, cookie))).status, host).toBe(403);
+      expect(touched(regions, 'na'), host).toEqual(NOTHING);
+      await expectUnknownHost(eu, [accept(side.host, cookie)], side.host);
+    }
+    expect(await isMember(side.tenantId, userId)).toBe(false);
+
+    const na = clientApi('na');
+    const { cookie } = await signInAs(email, side.host);
+    expect((await na.fetch(accept(side.host, cookie))).status).toBe(200);
+    expect(await isMember(side.tenantId, userId)).toBe(true);
+  });
+
+  /** A valid delivery to each open webhook that names a tenant by what the provider sent. */
+  const DELIVERIES: Record<string, (side: Side, app: TestApp) => Promise<Response>> = {
+    [EMAIL_EVENTS_PATH]: (side, app) => postFakeEmailEvent('delivered', side.providerId, { app }),
+    [INBOX_TEST_HOOK_PATH]: ({ channel }, app) => {
+      const body = JSON.stringify({
+        accountId: channel.account,
+        events: [
+          {
+            type: 'message',
+            id: unique('message-'),
+            from: { id: unique('sender-') },
+            text: 'Hello',
+            sentAt: new Date().toISOString(),
+          },
+        ],
+      } satisfies TestWebhookBody);
+      const signed = signTestWebhook(channel.secret, body);
+      return app.fetch(requestTo(`POST ${INBOX_TEST_HOOK_PATH}`, APP_HOST, signed, body));
+    },
+    [SCHEDULE_CALENDLY_HOOK_PATH]: ({ calendly }, app) => {
+      const path = SCHEDULE_CALENDLY_HOOK_PATH.replace(':key', calendly.routeKey);
+      const body = calendlyOtherDelivery();
+      const signature = calendlySignatureHeader(calendly.signingKey, body);
+      const headers = { [CALENDLY_SIGNATURE_HEADER]: signature };
+      return app.fetch(requestTo(`POST ${path}`, APP_HOST, headers, body));
+    },
+  };
+
+  it('regions: a signed delivery to every open webhook is 404 for a tenant of the other region, and reaches neither its database nor its rows', async () => {
+    // A new open route that takes a POST needs its delivery above (the cron has its own case).
+    const open = clientEndpoints('open').filter((endpoint) => !endpoint.startsWith('GET '));
+    expect(open.sort()).toEqual(
+      ['/api/internal/cron', ...Object.keys(DELIVERIES)].map((path) => `POST ${path}`).sort(),
+    );
+    for (const [here, there] of [EU_ASKED_FOR_NA, NA_ASKED_FOR_EU]) {
+      const side = sides[there];
+      const staged = () =>
+        inTenant(side, (c) =>
+          c.query('select message_id from tenant.inbox_messages where tenant_id = $1::uuid', [
+            side.tenantId,
+          ]),
+        );
+      for (const [path, deliver] of Object.entries(DELIVERIES)) {
+        const app = clientApi(here);
+        const before = await staged();
+        resetRecorded();
+        const answer = await deliver(side, app);
+        const text = await answer.text();
+        expect(answer.status, `${path}: ${text}`).toBe(404);
+        expect(JSON.parse(text), path).toMatchObject({ json: { code: 'NOT_FOUND' } });
+        expect(touched(regions, there), path).toEqual(NOTHING);
+        expect(await staged(), path).toEqual(before);
+        // The same delivery is good where the tenant is served.
+        expect((await deliver(side, clientApi(there))).status, path).toBe(204);
+      }
+      expect(await staged()).toHaveLength(1);
     }
   });
 });
