@@ -717,6 +717,12 @@ const TIMEOUTS_TO_HALVE = 2;
  */
 const EMPTY_PAGES = 6_000;
 /**
+ * Pages without rows in the whole read, however many rows stand between them: one row after every
+ * 5,999 empty pages would otherwise keep a read alive for years. Two for each of 250,000 parents
+ * read one at a time.
+ */
+const EMPTY_IN_ALL = 500_000;
+/**
  * The most a vendor may make one read wait in all, a week: a page that works ends the count of
  * refusals, so a vendor that asks for a day after every page, or refuses for hours between any two,
  * would otherwise keep a read alive for years. The read then stops with `quota_spent`.
@@ -768,6 +774,7 @@ function isState(value: unknown, now: number): value is ReadState {
       size,
       refusals,
       waitedMs = 0,
+      emptyInAll = 0,
       ...rest
     } = recordOf(value);
     const { rows, bytes, cutCells, emptyPages } = rest;
@@ -777,9 +784,13 @@ function isState(value: unknown, now: number): value is ReadState {
     };
     if (cursor !== null) nameOf(cursor, SOURCE_LIMITS.cursorChars);
     if (mark !== null) nameOf(mark, SOURCE_LIMITS.markChars);
-    flagOf(done);
+    // Only the last page has no place after it, and only it has a mark: with a place left to read,
+    // a read that calls itself done would lose the rest without a word.
+    if (flagOf(done) ? cursor !== null : mark !== null) bad();
     countOf(size, 1);
-    for (const count of [rows, bytes, cutCells, emptyPages, waitedMs]) countOf(count, 0);
+    for (const count of [rows, bytes, cutCells, emptyPages, emptyInAll, waitedMs]) {
+      countOf(count, 0);
+    }
     if (notBefore !== null) until(notBefore, now + SOURCE_LIMITS.waitMs + CLOCKS_MS);
     if (refusals !== null) {
       const { tries, firstRefusedAt, timeouts } = recordOf(refusals);
@@ -913,6 +924,8 @@ export async function readSlice(
 
     const { page, cutCells } = outcome.value;
     const done = page.cursor === null;
+    const empty = page.ids.length === 0;
+    const emptyInAll = (read.emptyInAll ?? 0) + (empty ? 1 : 0);
     const next: ReadState = {
       cursor: page.cursor,
       done,
@@ -922,14 +935,16 @@ export async function readSlice(
       rows: read.rows + page.ids.length,
       bytes: read.bytes + bytesOf(page.table.rows),
       cutCells: read.cutCells + cutCells,
-      emptyPages: page.ids.length > 0 ? 0 : read.emptyPages + 1,
+      emptyPages: empty ? read.emptyPages + 1 : 0,
+      ...(emptyInAll > 0 && { emptyInAll }),
       refusals: null,
       ...waitedWith(read, done ? 0 : (page.waitMs ?? 0)),
     };
     // The page that would go past a limit is not handed on.
     if (next.rows > mostRows) return stoppedWith(read, 'too_many_rows');
     if (next.bytes > mostBytes) return stoppedWith(read, 'too_many_bytes');
-    if (!done && next.emptyPages > EMPTY_PAGES) return stoppedWith(read, 'bad_answer');
+    const endless = next.emptyPages > EMPTY_PAGES || emptyInAll > EMPTY_IN_ALL;
+    if (!done && endless) return stoppedWith(read, 'bad_answer');
     try {
       await onPage(page, { ...next });
     } catch (error) {

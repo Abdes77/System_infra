@@ -263,6 +263,8 @@ export interface ReadState {
   cutCells: number;
   /** Pages without rows in a row. */
   emptyPages: number;
+  /** Pages without rows in the whole read; not there before the first one. */
+  emptyInAll?: number;
   /** The refusals since the last page that worked (`nextWait`); `timeouts` counts those in a row. */
   refusals: { tries: number; firstRefusedAt: string; timeouts: number } | null;
   /**

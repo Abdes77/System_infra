@@ -132,6 +132,10 @@ function labelsIn(options: Options): ReadonlyMap<Cell, Cell> {
   return labels;
 }
 
+/** Whether one of the options has this id. The list is gone through once, as for `choiceCell`. */
+export const hasOption = (options: SourceField['options'], id: string): boolean =>
+  Array.isArray(options) && labelsIn(options).has(id);
+
 /**
  * The label of a chosen option, or the labels of several (a list) joined by `|`. Ids are compared
  * as text, since a vendor sends one as a number here and as text there. An id without an option

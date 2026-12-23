@@ -195,7 +195,7 @@ describe('the way out of the connection', () => {
       await c.query('commit');
     });
 
-  it('A1: another tenant cannot open the connection, nor with the state of the first', async () => {
+  it('A1: another tenant cannot open the connection', async () => {
     const tag = crypto.randomUUID().slice(0, 8);
     const users = [`h${tag}@example.test`];
     const other = await seedTenant({ subdomain: `h${tag}`, plan: `h${tag}`, users });
@@ -464,6 +464,9 @@ describe('the way out of the host', () => {
     ['tries that are text', () => ({ refusals: { ...refusals(at(-60_000)), tries: '1' } })],
     ['no refusals', () => ({ refusals: undefined })],
     ['a time waited that is text', () => ({ waitedMs: '0' })],
+    ['empty pages in all below 0', () => ({ emptyInAll: -1 })],
+    ['a place left to read although it is done', () => ({ done: true, cursor: 'c' })],
+    ['a mark although it is not done', () => ({ mark: 'm' })],
   ])('A3: a saved state with %s is read anew, and asks nobody', async (_name, change) => {
     const open = await s.open();
     const state = { ...STATE, ...change() } as unknown as ReadState;
@@ -766,6 +769,71 @@ describe('the read operations and their answers', () => {
     expect(cell.length).toBeLessThan(4 * SOURCE_LIMITS.cellChars);
   });
 
+  it('A8: a yes or no is looked up in the options once too', async () => {
+    let looked = 0;
+    const options = Array.from({ length: 2_000 }, (_, i) => ({
+      get value() {
+        looked += 1;
+        return `o${i}`;
+      },
+      label: `L${i}`,
+    }));
+    const fields: SourceField[] = [{ ...field('open'), type: 'choice', options }];
+    const rows = Array.from({ length: 500 }, (_, i) => ({ id: i + 1, open: true }));
+    const answer = await pipedrive.read(ctxWith({ rows }), queryFor('persons', fields));
+    expect(answer).toMatchObject({ ok: true });
+    expect(looked).toBeLessThanOrEqual(2 * options.length);
+  });
+
+  it('A8: a flood of fields or labels is refused before one is looked at', async () => {
+    const trap = new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error('a field was looked at');
+        },
+      },
+    );
+    const ctx = ctxWith({ rows: Array(20_001).fill(trap) });
+    const cursors: [string, string | null][] = [
+      ...pipedriveFake.objects.map(({ key }): [string, null] => [key, null]),
+      ['leads', '{"part":"labels"}'],
+      ['leads', '{"part":"custom"}'],
+    ];
+    for (const [object, cursor] of cursors) {
+      const answer = await pipedrive.fields(ctx, { object, cursor, params: {} });
+      expect([object, cursor, answer]).toEqual([object, cursor, { ok: false, code: 'bad_answer' }]);
+    }
+  });
+
+  it('A8: long labels chosen in every row ask for fewer rows, before they fill the memory', async () => {
+    const options = [
+      { value: '1', label: 'a'.repeat(49_000) },
+      { value: '2', label: 'b'.repeat(49_000) },
+    ];
+    const fields = Array.from({ length: 40 }, (_, i): SourceField => {
+      return { ...field(`f${i}`), custom: true, type: 'multiChoice', options };
+    });
+    const chosen = Object.fromEntries(fields.map(({ key }) => [key, [1, 2]]));
+    // A few hundred kilobytes from the vendor, 3.9 GB as cells.
+    const rows = Array.from({ length: 1_000 }, (_, i) => ({ id: i + 1, custom_fields: chosen }));
+    const read = (some: JsonObject[]) =>
+      pipedrive.read(ctxWith({ rows: some }), queryFor('persons', fields));
+    expect(await read(rows)).toEqual({ ok: false, code: 'too_large' });
+    expect(await read(rows.slice(0, 10))).toMatchObject({ ok: true });
+  });
+
+  it('A8: a file whose record is a number JSON cannot hold is bad_answer, not on another record', async () => {
+    s.fault = async (req, real) => {
+      const reply = await real();
+      if ('hang' in reply || req.path !== `${V1}/files`) return reply;
+      const body = JSON.parse(String(reply.body)) as { data: JsonObject[] };
+      const text = JSON.stringify({ ...body, data: [{ id: 1, name: 'f', deal_id: 'BIG' }] });
+      return { ...reply, body: text.replace('"BIG"', '9007199254740993') };
+    };
+    expect(await s.tryAll('files')).toEqual({ ok: false, code: 'bad_answer' });
+  });
+
   it.each([
     ['leads', `${V1}/leads`],
     ['leads', `${V1}/leads/archived`],
@@ -861,6 +929,16 @@ describe('a read that never ends', () => {
     expect(rows).toMatchObject({ state: 'stopped', code: 'too_many_rows' });
     const none = await slice(await turn([]), { ...STATE, emptyPages: 5_990 }, { clock });
     expect(none).toMatchObject({ state: 'stopped', code: 'bad_answer' });
+  });
+
+  it('A6: a row now and then between empty pages does not keep a read alive for years', async () => {
+    const open = await scripted((n) => pageOf(n % 3 === 0 ? [`r${n}`] : [], { cursor: `c${n}` }));
+    const some = await slice(open, null, { clock, limits: { rows: 2 } });
+    // A page with a row ends the count of those in a row, not the one of the whole read.
+    expect(some.read).toMatchObject({ rows: 2, emptyPages: 2, emptyInAll: 6 });
+    const late = await slice(open, { ...some.read, emptyInAll: 499_995 }, { clock });
+    expect(late).toMatchObject({ state: 'stopped', code: 'bad_answer' });
+    expect(late.read).toMatchObject({ emptyInAll: 500_000 });
   });
 
   it('A6: a vendor that asks to wait a day after each page is quota_spent after a week', async () => {

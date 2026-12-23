@@ -31,7 +31,7 @@
 //   with `cursor_expired`: it is never shorter without a word.
 import type { Json, JsonObject } from '@erp/config';
 import { z } from 'zod';
-import { cellOf, choiceCell, isoTime } from './cells.ts';
+import { cellOf, choiceCell, hasOption, isoTime } from './cells.ts';
 import {
   type CallOutcome,
   defineIntakeSource,
@@ -81,6 +81,16 @@ const hasArchive = ({ by, parts }: Shape): boolean => by !== 'lines' && parts.le
 const PAGE = 500;
 const FILES_PAGE = 100;
 const DEALS_PAGE = 100;
+/**
+ * The most descriptions of fields, or labels of leads, in one answer. A vendor's list may be longer
+ * than a page and is then cut and counted; 4 MB of empty ones would take 400 MB as fields.
+ */
+const DESCRIBED = 20_000;
+/**
+ * The most characters the cells of a page may have together. An answer holds 4 MB, but a choice of
+ * two letters may stand for a label of 100,000 characters, in every row.
+ */
+const PAGE_CHARS = 64_000_000;
 
 // ---------- the cursor ----------
 
@@ -303,11 +313,11 @@ function primaryCell(value: Json | undefined): Cell {
 }
 
 /** Version 1 gives several choices as `41,42`, and a yes or no may be described as 1 or 0. */
-function chosen(value: Json | undefined, { type, options = [] }: SourceField): Json | undefined {
+function chosen(value: Json | undefined, { type, options }: SourceField): Json | undefined {
   if (type === 'multiChoice' && typeof value === 'string') return value.split(',');
-  if (typeof value !== 'boolean' || options.some((o) => o.value === String(value))) return value;
+  if (typeof value !== 'boolean' || hasOption(options, String(value))) return value;
   const digit = value ? '1' : '0';
-  return options.some((o) => o.value === digit) ? digit : value;
+  return hasOption(options, digit) ? digit : value;
 }
 
 /** A plain value as the cell of its field. */
@@ -569,7 +579,8 @@ async function fieldsOf(
   const place = cursor === null ? null : placeIn(fieldPlace, cursor);
   if (place !== null && !place.ok) return place;
   const { part, at } = place?.value ?? { part: 'standard' as const, at: undefined };
-  const page = await askByCursor(ctx, 'import_fields', { object }, at, place !== null);
+  const answer = await askByCursor(ctx, 'import_fields', { object }, at, place !== null);
+  const page = notTooMany(answer, DESCRIBED);
   if (!page.ok) return page;
   const { rows, next } = page.value;
   const defs = rows.map((row) => definitionOf(object, row));
@@ -599,7 +610,8 @@ async function leadFields(
   const at = place?.value ?? null;
 
   if (at?.part === 'custom') {
-    const page = await askByCursor(ctx, 'import_fields', { object: 'deals' }, at.at);
+    const answer = await askByCursor(ctx, 'import_fields', { object: 'deals' }, at.at);
+    const page = notTooMany(answer, DESCRIBED);
     if (!page.ok) return page;
     const defs = page.value.rows.map((row) => definitionOf('deals', row));
     const { next } = page.value;
@@ -607,7 +619,8 @@ async function leadFields(
     return fieldPage(object, columnsIn(defs, true), after, unsentIn(defs, true));
   }
   if (at?.part === 'labels') {
-    const page = await askByCursor(ctx, 'import_fields', { object: 'lead_labels' });
+    const answer = await askByCursor(ctx, 'import_fields', { object: 'lead_labels' });
+    const page = notTooMany(answer, DESCRIBED);
     if (!page.ok) return page;
     const labels = columnsOf({
       key: 'label_ids',
@@ -619,9 +632,10 @@ async function leadFields(
     });
     return fieldPage(object, [...labels, ...plainField(ARCHIVED, 'boolean')], { part: 'custom' });
   }
-  const page = await askByStart(ctx, 'import_fields', { object }, at, null, (row) =>
+  const answer = await askByStart(ctx, 'import_fields', { object }, at, null, (row) =>
     plainText(row.key),
   );
+  const page = notTooMany(answer, DESCRIBED);
   if (!page.ok) return page;
   const { rows, next } = page.value;
   const defs = rows.map((row) => definitionOf(object, row));
@@ -700,11 +714,24 @@ function pageOf(
   const here = rows.filter((row) => !isGone(q.object, row));
   const gone = rows.filter((row) => isGone(q.object, row));
   const cells = cellsOf(q.object, q.fields);
+  const table: Cell[][] = [];
+  let chars = 0;
+  for (const row of here) {
+    const made: Cell[] = [];
+    for (const cell of cells) {
+      const text = cell(row);
+      made.push(text);
+      chars += text?.length ?? 0;
+      // Fewer rows are asked for then; counted as they are made, before they fill the memory.
+      if (chars > PAGE_CHARS) return failed('too_large');
+    }
+    table.push(made);
+  }
   return good({
     table: {
       name: q.object,
       columns: q.fields.map((field) => field.column),
-      rows: here.map((row) => cells.map((cell) => cell(row))),
+      rows: table,
     },
     ids: here.map(idOf),
     changedAt: here.map(changedAt),
@@ -889,15 +916,16 @@ const FILE_LINKS = ['deal_id', 'lead_id', 'product_id', 'activity_id', 'person_i
 
 function fileOf(row: Row): SourceFile | null {
   for (const link of FILE_LINKS) {
-    const [object, recordId] = [LINKS.get(link), plainText(row[link])];
-    if (object === undefined || recordId === '') continue;
+    const object = LINKS.get(link);
+    if (object === undefined || plainText(row[link]) === '') continue;
     const size = row.file_size;
     return {
       id: idOf(row),
       name: plainText(row.name) || plainText(row.file_name),
       size: typeof size === 'number' && Number.isSafeInteger(size) && size >= 0 ? size : null,
       object,
-      recordId,
+      // Empty, so `bad_answer`, when it is a number JSON cannot hold: it would name another record.
+      recordId: idOf({ id: row[link] ?? null }),
     };
   }
   return null;
@@ -990,7 +1018,7 @@ export const pipedrive = defineIntakeSource({
     const place = cursor === null ? null : placeIn(filePlace, cursor);
     if (place !== null && !place.ok) return place;
     const limit = { size: FILES_PAGE, most: FILES_PAGE };
-    const page = await askByStart(ctx, 'import_files', {}, place?.value ?? null, limit);
+    const page = notTooMany(await askByStart(ctx, 'import_files', {}, place?.value ?? null, limit));
     if (!page.ok) return page;
     const { rows, next } = page.value;
     const items = rows.map(fileOf).filter((file) => file !== null);
