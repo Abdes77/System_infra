@@ -436,7 +436,7 @@ function* linesOf(text: string, start: number): Generator<[line: string, at: num
 }
 
 /**
- * The table `cards` of a vCard file. Throws a `ReadStop`: `corrupt` when not one card is whole, or
+ * The table of a vCard file, `cards`, or `path` for an entry of a zip. Throws a `ReadStop`: `corrupt` when not one card is whole, or
  * a broken limit, at the card that passes it.
  */
 export function readVcard(
@@ -444,11 +444,16 @@ export function readVcard(
   decoded: Decoded,
   budget: Budget,
   notices: Notices,
+  path?: string,
 ): SourceTable {
   const { maxCellChars } = budget.limits;
   budget.takeTable();
   budget.takeColumns(COLUMNS.length);
-  const table: SourceTable = { name: 'cards', columns: [...COLUMNS], rows: [] };
+  const table: SourceTable = {
+    name: path === undefined ? 'cards' : cutText(path, maxCellChars),
+    columns: [...COLUMNS],
+    rows: [],
+  };
   const charsets = new Charsets(bytes, decoded);
 
   let card: Card | undefined;
@@ -456,7 +461,8 @@ export function readVcard(
   let whole = 0;
   let unended = 0;
   let dropped = 0;
-  let cuts = 0;
+  // The fixed name is no text of the file and is never cut; a path is.
+  let cuts = path !== undefined && path.length > maxCellChars ? 1 : 0;
 
   const readLine = () => {
     const raw = line?.end();

@@ -111,6 +111,7 @@ async function readOutline(
   main: string,
   mostSheets: number,
   maxCellChars: number,
+  prefix: string,
 ): Promise<Outline> {
   const sheets: Outline['sheets'] = [];
   let is1904: boolean | undefined;
@@ -120,7 +121,7 @@ async function readOutline(
       if (name !== 'sheet' || parent !== 'sheets') return;
       // Each has a part of its own.
       if (sheets.length >= mostSheets) throw corrupt();
-      const given = unescaped(attribute('name') ?? '');
+      const given = prefix + unescaped(attribute('name') ?? '');
       sheets.push({
         name: ownText(cutText(given, maxCellChars)),
         isCut: given.length > maxCellChars,
@@ -230,13 +231,15 @@ async function readTable(
 }
 
 /**
- * The tables of a workbook, one for each sheet with a value, in its order. Throws an `EntryFault`
+ * The tables of a workbook, one for each sheet with a value, in its order, each named by `prefix`
+ * and the name of its sheet. Throws an `EntryFault`
  * for a workbook that cannot be read and a `ReadStop` for a broken limit.
  */
 export async function readWorkbook(
   archive: Archive,
   budget: Budget,
   notices: Notices,
+  prefix = '',
 ): Promise<SourceTable[]> {
   const parts = new Parts(archive);
   const root = parts.has('/_rels/.rels') ? await relationsOf(parts, '/') : undefined;
@@ -246,6 +249,7 @@ export async function readWorkbook(
     main,
     archive.entries.length,
     budget.limits.maxCellChars,
+    prefix,
   );
   const relations = await relationsOf(parts, main, new Set(sheets.map(({ id }) => id)));
   /** A part some writers leave without a relationship. */

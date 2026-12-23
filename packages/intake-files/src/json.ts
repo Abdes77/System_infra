@@ -198,7 +198,12 @@ function orderColumns(text: string, sources: readonly Source[], isOneTable: bool
 }
 
 /** The second pass. `null` for an array whose objects have no key: it has no header. */
-function buildTable(source: Source, budget: Budget, notices: Notices): SourceTable | null {
+function buildTable(
+  source: Source,
+  prefix: string,
+  budget: Budget,
+  notices: Notices,
+): SourceTable | null {
   const { maxCellChars, maxColumns } = budget.limits;
   let cuts = 0;
   const short = (text: string): string => {
@@ -210,7 +215,7 @@ function buildTable(source: Source, budget: Budget, notices: Notices): SourceTab
   // Trailing columns with neither a name nor a value are dropped (A2).
   let width = list.length;
   while (width > 0 && !raw[width - 1] && !list[width - 1]?.filled) width--;
-  const name = short(source.name) || 'table';
+  const name = short(prefix + (source.name || 'table'));
   if (!width) {
     notices.add('empty_table_dropped', { table: { name } });
     return null;
@@ -241,7 +246,7 @@ function buildTable(source: Source, budget: Budget, notices: Notices): SourceTab
 
 /**
  * The tables of a JSON file: one for an array of objects, named `name`, or one for each key of an
- * object whose value is an array holding an object. No table for `[]` and `{}`. Throws a
+ * object whose value is an array holding an object, named by `prefix` and the key. No table for `[]` and `{}`. Throws a
  * `ReadStop`: `unknown_format` for any other value without a table, or a broken limit.
  */
 export function readJson(
@@ -250,6 +255,7 @@ export function readJson(
   text: Decoded,
   budget: Budget,
   notices: Notices,
+  prefix = '',
 ): SourceTable[] {
   const isOneTable = Array.isArray(value);
   let arrays: [name: string, elements: unknown[]][] = [];
@@ -287,7 +293,8 @@ export function readJson(
   );
   if (hasIndexKey) orderColumns(text.text, sources, isOneTable);
 
-  const tables = sources.flatMap((source) => buildTable(source, budget, notices) ?? []);
+  const before = isOneTable ? '' : prefix;
+  const tables = sources.flatMap((source) => buildTable(source, before, budget, notices) ?? []);
   if (text.guessed && text.encoding !== 'utf-8') {
     const table = isOneTable ? tables[0] : undefined;
     notices.add('encoding_guessed', { ...(table && { table }), detail: text.encoding });

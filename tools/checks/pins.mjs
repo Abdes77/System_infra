@@ -149,8 +149,6 @@ const allowedMajor = {
   chardet: '2',
   // Decodes old encodings to Unicode.
   'iconv-lite': '0.7',
-  // Parses the rows of a CSV file.
-  'csv-parse': '7',
   // Finds the separator of a CSV file.
   papaparse: '5',
   // Reads the cells of an Excel workbook.

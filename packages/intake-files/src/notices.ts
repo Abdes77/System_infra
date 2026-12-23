@@ -23,6 +23,14 @@ export class Notices {
     if (seen <= MOST_OF_A_CODE) this.#kept.push({ code, ...about });
   }
 
+  /** Adds what another holds after what is here, as if each of it had been added here. */
+  absorb(other: Notices): void {
+    for (const { code, ...about } of other.#kept) this.add(code, about);
+    for (const [code, seen] of other.#seen)
+      if (seen > MOST_OF_A_CODE)
+        this.#seen.set(code, (this.#seen.get(code) ?? 0) + seen - MOST_OF_A_CODE);
+  }
+
   /**
    * The first 100 of each code, in the order they were added, and for a code with more one last
    * notice with the number left out. Call it when the tables have their final names.

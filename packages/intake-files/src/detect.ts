@@ -1,7 +1,7 @@
 // The kind of a file, from its bytes (TIMPR-DETAILS.md, B). What is decoded, parsed or listed to
 // decide is handed on, so that it is done once.
 import { fileTypeFromBuffer } from 'file-type';
-import { type Archive, openArchive } from './archive.ts';
+import { type Archive, EntryFault, openArchive } from './archive.ts';
 import { scanJson } from './json-scan.ts';
 import type { Budget } from './limits.ts';
 import type { ReadErrorCode } from './result.ts';
@@ -14,7 +14,8 @@ export type Detected =
    * integer a double cannot hold is in the value as `JSON.rawJSON`, which keeps its digits.
    */
   | { kind: 'json'; text: Decoded; json?: { value: unknown } }
-  | { kind: 'xlsx' | 'zip'; archive: Archive };
+  | { kind: 'xlsx'; archive: Archive }
+  | { kind: 'zip'; archive: Archive };
 
 /** More of a part of an archive is not needed to know what it says. */
 const LOOK = 1_000_000;
@@ -30,13 +31,17 @@ const PRINTED = /^(?:%PDF-|%!PS|\{\\rtf)/;
 const MARKUP = /^<[a-z!?]/i;
 
 /** The first entry of an archive, or the end record of one without entries. */
-const isArchive = (bytes: Uint8Array): boolean =>
+export const isArchive = (bytes: Uint8Array): boolean =>
   bytes[0] === 0x50 &&
   bytes[1] === 0x4b &&
   ((bytes[2] === 3 && bytes[3] === 4) || (bytes[2] === 5 && bytes[3] === 6));
 
+function unreadable(error: unknown): undefined {
+  if (!(error instanceof EntryFault)) throw error;
+}
+
 /** The kind is said by the content of the parts, since a folder may have any name. */
-async function kindOfArchive(archive: Archive): Promise<'xlsx' | 'zip' | ReadErrorCode> {
+export async function kindOfArchive(archive: Archive): Promise<'xlsx' | 'zip' | ReadErrorCode> {
   if (!archive.entries.length) return 'empty';
   const textOf = async (part: string): Promise<string | undefined> => {
     const entry = archive.entries.find(({ name }) => name === part);
@@ -46,7 +51,8 @@ async function kindOfArchive(archive: Archive): Promise<'xlsx' | 'zip' | ReadErr
   if (types !== undefined) return WORKBOOK.test(types) ? 'xlsx' : 'unknown_format';
   const isOther =
     archive.entries.some(({ name }) => PROGRAMS.includes(name)) ||
-    DOCUMENT.test((await textOf('mimetype')) ?? '');
+    // A file of this name that cannot be read says nothing; it is one entry of a zip.
+    DOCUMENT.test((await textOf('mimetype').catch(unreadable)) ?? '');
   return isOther ? 'unknown_format' : 'zip';
 }
 
