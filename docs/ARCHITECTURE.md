@@ -7721,7 +7721,7 @@ only, and its figures are not judged.
 price or a number, the terms of a credit, lasting warranties) and the figures (`price_unproven`,
 `number_unproven`, `credit_terms_missing`). It does not lift any other guarantee, money or health results, words
 about who the reader is, preferences, political words, platform names, forbidden products or shocking words. A
-claim of one bare word such as "licensed" lifts no word, and a bare number lifts nothing. Two claims do not add up
+claim or own brand of one bare word such as "licensed" or "Best" lifts no word, and a bare number lifts nothing. Two claims do not add up
 to one. An own brand or a proven claim may also be written in another script, which is refused otherwise.
 
 **`writeAdTexts(db, actor, input)`**, in short:

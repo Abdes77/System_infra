@@ -1632,8 +1632,8 @@ the matcher and its look-alike tables are built for Latin letters, and letters o
 words the checker cannot read (`unreadable` in `src/check.ts`).
 
 1. **Examples first** (Q41.310): lines in the language that must be refused and lines that must pass, written by
-   someone who does not write the rules. Allow the language in the `language` member of `exampleSchema`
-   (`test/examples.ts`).
+   someone who does not write the rules. In `test/examples.ts` allow the language in the `language` member of
+   `exampleSchema` and give it a text in `FRAMES`.
 2. **Word lists.** `src/rules/words.<language>.json` with every code the other two have, all errors, for all
    platforms, each rule with its `source` and a row in `docs/research/advertising-text-rules.md`. Decide which
    claim words are also looked for in texts of the other languages (`languages` of the rule).
