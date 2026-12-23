@@ -144,5 +144,8 @@
   "SELECT, INSERT, UPDATE on tenant.ads_settings",
   "SELECT, INSERT, UPDATE on tenant.ads_accounts",
   "SELECT, INSERT, UPDATE on tenant.ads_limits",
-  "SELECT, INSERT, UPDATE on tenant.ads_months"
+  "SELECT, INSERT, UPDATE on tenant.ads_months",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_plans",
+  "SELECT, INSERT, DELETE on tenant.ads_plan_versions",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ads_changes"
 ]

@@ -715,4 +715,31 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   ads_months: (tenantId) => ({ row: { tenant_id: tenantId, month: '2030-01', currency: 'EUR' } }),
+  // Migration 4112: a plan never launched, its first version, and a change ready to be claimed.
+  ads_plans: (tenantId) => ({ row: { tenant_id: tenantId, id: newId(), current_version: 1 } }),
+  ads_plan_versions: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      plan_id: newId(),
+      version: 1,
+      plan: { campaigns: [] },
+      hash: createHash('sha256').update(newId()).digest('hex'),
+      source: 'staff',
+      problems: [],
+      facts: {},
+    },
+  }),
+  ads_changes: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      account_id: newId(),
+      change_key: createHash('sha256').update(newId()).digest('hex'),
+      action: { kind: 'set_status', objectId: newId(), planKey: null, status: 'paused' },
+      basis: { kind: 'staff', requestId: newId() },
+      reason: { code: 'test', figures: {} },
+      raising: false,
+      state: 'ready',
+    },
+  }),
 };

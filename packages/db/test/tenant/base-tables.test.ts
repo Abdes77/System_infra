@@ -71,8 +71,13 @@ describe('the database role erp_admin in a tenant database', () => {
   const readOnlyForAdmin = (privilege: string) =>
     ADMIN_READ_ONLY.some((t) => privilege.endsWith(` on tenant.${t}`)) &&
     !privilege.startsWith('SELECT ');
+  // Advertising (migration 4112): only the daily cleaning of erp_client deletes a plan, a version or
+  // a change of the journal; staff never do.
+  const ADMIN_NO_DELETE = ['ads_plans', 'ads_plan_versions', 'ads_changes'].map(
+    (t) => `DELETE on tenant.${t}`,
+  );
 
-  it('holds on tenant tables what erp_client holds, plus SELECT on audit_log, minus writes to the record index (§1.7)', async () => {
+  it('holds on tenant tables what erp_client holds, plus SELECT on audit_log, minus writes to the record index and deletes of the advertising journal (§1.7)', async () => {
     for (const db of tenantDatabases()) {
       const rows = await withConn('migrator', db.target, (c) => c.query(HELD));
       const of = (role: string) =>
@@ -80,9 +85,10 @@ describe('the database role erp_admin in a tenant database', () => {
       const client = of('erp_client');
       expect(client, db.id).toContain('INSERT on tenant.audit_log');
       expect(client, db.id).toContain('INSERT on tenant.record_index');
+      expect(client, db.id).toEqual(expect.arrayContaining(ADMIN_NO_DELETE));
       expect(of('erp_admin').sort(), db.id).toEqual(
         [
-          ...client.filter((p) => !readOnlyForAdmin(p)),
+          ...client.filter((p) => !readOnlyForAdmin(p) && !ADMIN_NO_DELETE.includes(p)),
           'SELECT on tenant.audit_log',
           'SELECT on tenant.audit_log_v2',
         ].sort(),

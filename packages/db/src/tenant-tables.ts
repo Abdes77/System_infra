@@ -155,6 +155,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   ads_accounts: { restore: 'keep' },
   ads_limits: { restore: 'keep' },
   ads_months: { restore: 'keep' },
+  // The journal of money already spent: a rewound change would be sent a second time.
+  ads_plans: { restore: 'keep' },
+  ads_plan_versions: { restore: 'keep' },
+  ads_changes: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
