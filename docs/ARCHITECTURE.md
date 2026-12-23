@@ -808,9 +808,9 @@ changed, never a third time; the caller's function never runs on a refused attem
 `DatabaseMismatchError` the cached credential of the routed id is dropped, and the transaction
 is not retried.
 
-`purgeTenantData(tenantId, env?)`, the change feed's reads of one whole database and its
-`feed.expire()`, and the statements of the dated parts go through `openTenantPool` and
-`tenantStatement`; they set no tenant and make no `hosting.enter` call. `probeIsolation` without a list probes `tenantDatabaseIds` of its role.
+`purgeTenantData(tenantId, env?)`, `purgeOrder` and `purgeTenantBatch` (`purge.ts`), the change
+feed's reads of one whole database and its `feed.expire()`, and the statements of the dated parts
+go through `openTenantPool` and `tenantStatement`; they set no tenant and make no `hosting.enter` call. `probeIsolation` without a list probes `tenantDatabaseIds` of its role.
 
 In the client, staff and portal APIs the first three refusals answer `TENANT_MOVING` (503, data
 `{ retryAfterSeconds: 30 }`, header `Retry-After: 30`; not reported).
@@ -6917,7 +6917,11 @@ while rows remain.
   through the parents `tenant.audit_log_v2` and `tenant.outbox_v2` (never the parts), and copy the old
   `tenant.audit_log` and `tenant.outbox` too: they may still hold rows of a closed tenant and of
   events not yet delivered. Remove the tenant from the old database with `purgeOrder(databaseId)` and
-  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. Run the owner
+  `purgeTenantBatch(tenantId, table, 1000)` (T11F), never `purge_tenant` in one call. As built,
+  `purgeTenantBatch` takes no database: it empties the tenant in the database
+  `platform.tenants.database_id` names (the lookup is cached for up to 60 s), so on a moved tenant,
+  or on the target of an aborted move, it would delete the live rows. A move's cleaning first needs
+  a form of it that names the database and refuses the tenant's current one. Run the owner
   run on the new database from the month of the oldest copied row (`--from`), so that every copied
   audit row finds its part.
 - **Measured** (`autobuild/kpi.json`, `docs/KPI_LOG.md`): KL1 the switch under load, 0 failed of

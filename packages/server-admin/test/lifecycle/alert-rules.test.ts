@@ -31,7 +31,7 @@ const parts = vi.hoisted(() => ({
 }));
 vi.mock('@erp/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@erp/db')>()),
-  datedPartsDatabaseIds: () => parts.configured,
+  datedPartsDatabaseIds: async () => parts.configured,
   datedPartsStatus: async (id: string) => parts.rows.get(id) ?? [],
 }));
 

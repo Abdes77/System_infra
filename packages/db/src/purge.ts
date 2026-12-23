@@ -30,7 +30,9 @@ export async function purgeOrder(databaseId: string): Promise<string[]> {
 /**
  * Deletes at most `limit` rows of one tenant from `table` (a table of schema `tenant`,
  * unqualified) in the tenant's database; answers how many went. A tenant is emptied by calling
- * it for every table of `purgeOrder` until it answers 0.
+ * it for every table of `purgeOrder` until it answers 0. The database is always the one
+ * `platform.tenants.database_id` names (cached up to 60 s): never use it to clean the source of a
+ * moved tenant or the target of an aborted move, since it would delete the live rows.
  */
 export async function purgeTenantBatch(
   tenantId: string,

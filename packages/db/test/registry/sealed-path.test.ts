@@ -5,7 +5,8 @@
 // functions of `pnpm db:databases` (tools/db/databases.mjs) from the target's own `_B` URLs and a
 // key list made here. Each path the app and the tools take is walked: tenant reads and
 // `commitChange` writes, an online step's `forEachTenant`, the isolation probe, `purgeTenantData`,
-// `tenantDatabaseIds` and the synchronous `tenantPool`; then the same paths without the key.
+// the batch deletion (`purgeOrder`, `purgeTenantBatch`), `tenantDatabaseIds` and the synchronous
+// `tenantPool`; then the same paths without the key.
 //
 // This file is the only one that writes `b`'s credentials on `multi`; `afterAll` removes them, the
 // file's tenant, its scratch bookkeeping schema and its job cursor, so `multi` is left as found
@@ -33,12 +34,15 @@ import { type Env, loadDbEnv } from '../../src/env.ts';
 import { probeIsolation } from '../../src/isolation-probe.ts';
 import { runOnline } from '../../src/online.ts';
 import { platformApi } from '../../src/platform-api.ts';
+import { purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
 import { resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
 import { endTenantPools, purgeTenantData, tenantDbFor, tenantPool } from '../../src/tenant-db.ts';
 import { passwordsOf } from '../../src/url-scrub.ts';
 import { commitChange } from '../../src/write-path.ts';
+import { insertSql } from '../contract/support.ts';
 import { createMultiTenant, type MultiTenant, multiEnv } from '../multi.ts';
+import { tenantRows } from '../tenant-rows.ts';
 
 type Sql = ReturnType<typeof postgres>;
 type SealedRole = 'client' | 'admin' | 'migrator';
@@ -87,9 +91,9 @@ function owner(id: 'main' | 'b'): Sql {
  * and `hosting` of one database, read by its owner with the tenant set (the forced row-level
  * security binds the owner too); only tables with rows are named.
  */
-async function rowsOf(id: 'main' | 'b'): Promise<Record<string, number>> {
+async function rowsOf(id: 'main' | 'b', of = tenantId()): Promise<Record<string, number>> {
   return owner(id).begin(async (tx) => {
-    await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [tenantId()]);
+    await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [of]);
     const tables = await tx.unsafe(
       `select format('%I.%I', c.table_schema, c.table_name) as name
          from information_schema.columns c
@@ -103,11 +107,25 @@ async function rowsOf(id: 'main' | 'b'): Promise<Record<string, number>> {
     for (const { name } of tables) {
       const [row] = await tx.unsafe(
         `select count(*)::int as n from ${String(name)} where tenant_id = $1::uuid`,
-        [tenantId()],
+        [of],
       );
       if (Number(row?.n) > 0) counts[String(name)] = Number(row?.n);
     }
     return counts;
+  });
+}
+
+/** One row (with its parents) of every table with a factory for `of` in one database, as its owner. */
+async function plant(id: 'main' | 'b', of: string): Promise<void> {
+  await owner(id).begin(async (tx) => {
+    await tx.unsafe(`select set_config('app.tenant_id', $1, true)`, [of]);
+    for (const [table, factory] of Object.entries(tenantRows)) {
+      const made = factory(of);
+      for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
+        // This connection turns an object into the JSON text itself.
+        await tx.unsafe(insertSql(p.table, p.row).text, [p.row as never]);
+      }
+    }
   });
 }
 
@@ -329,6 +347,62 @@ describe('a tenant database reached only through sealed credentials (target mult
     } finally {
       vi.unstubAllEnvs();
     }
+  });
+
+  it('5c. purgeOrder and purgeTenantBatch empty the tenant on b only, not its neighbour there and no copy on main, and refuse without the key (TS6B merge of T11F)', async () => {
+    const [doomed, neighbour] = [
+      await createMultiTenant(fixture, 'b'),
+      await createMultiTenant(fixture, 'b'),
+    ];
+    // Rows with the same tenant id on main (as a moved tenant's old copy) show which database a
+    // call reached.
+    await plant('b', doomed.tenantId);
+    await plant('main', doomed.tenantId);
+    await plant('b', neighbour.tenantId);
+    const before = {
+      doomed: await rowsOf('b', doomed.tenantId),
+      copy: await rowsOf('main', doomed.tenantId),
+      neighbour: await rowsOf('b', neighbour.tenantId),
+    };
+    expect(Object.keys(before.doomed).length).toBeGreaterThan(50);
+    expect(before.copy).toEqual(before.doomed);
+    // Both read the process environment, as in case 5b.
+    try {
+      for (const name of Object.keys(process.env).filter((n) => /DATABASE_URL/.test(n))) {
+        vi.stubEnv(name, '');
+      }
+      for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value ?? '');
+      // Nothing is warm: each call finds b's credential itself.
+      resetRegistryCaches();
+      vi.stubEnv('DATABASE_SECRET_KEYS', '');
+      for (const refused of [
+        await rejection(purgeOrder('b')),
+        await rejection(purgeTenantBatch(doomed.tenantId, 'audit_log', 1000)),
+      ]) {
+        expect(refused).toBeInstanceOf(SealError);
+        expectClean(refused);
+      }
+      expect(await rowsOf('b', doomed.tenantId)).toEqual(before.doomed);
+
+      vi.stubEnv('DATABASE_SECRET_KEYS', env.DATABASE_SECRET_KEYS ?? '');
+      resetRegistryCaches();
+      const order = await purgeOrder('b');
+      resetRegistryCaches();
+      const deleted: Record<string, number> = {};
+      for (const table of order) {
+        for (;;) {
+          const n = await purgeTenantBatch(doomed.tenantId, table, 1000);
+          if (n === 0) break;
+          deleted[`tenant.${table}`] = (deleted[`tenant.${table}`] ?? 0) + n;
+        }
+      }
+      expect(deleted).toEqual(before.doomed);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(await rowsOf('b', doomed.tenantId)).toEqual({});
+    expect(await rowsOf('main', doomed.tenantId)).toEqual(before.copy);
+    expect(await rowsOf('b', neighbour.tenantId)).toEqual(before.neighbour);
   });
 
   it('6. purgeTenantData as admin empties the rows of the tenant on b and leaves its hosting row', async () => {
