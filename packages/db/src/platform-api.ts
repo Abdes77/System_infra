@@ -16,6 +16,8 @@ import type {
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
+  ExperimentRow,
+  ExperimentUnitRow,
   FunnelEvent,
   FxRateItem,
   FxRateRow,
@@ -73,6 +75,10 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'USER_REQUIRED',
+  'INVALID_DRAW',
+  'INVALID_UNIT',
+  'TEST_TAKEN',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -209,6 +215,25 @@ const oauthStateOf = (r: Row): OAuthState => ({
   tenantId: r.tenant_id as string,
   connectionId: r.connection_id as string,
   codeVerifierBox: r.code_verifier_box as JsonObject,
+});
+
+/** A row of `experiments_open`. An open test has its `intake_until` (a check of the table). */
+const experimentOf = (r: Row): ExperimentRow => ({
+  id: r.id as string,
+  kind: r.kind as string,
+  subject: r.subject as string,
+  state: r.state as ExperimentRow['state'],
+  delivery: r.delivery as ExperimentRow['delivery'],
+  watchedBy: r.watched_by as ExperimentRow['watchedBy'],
+  versions: r.versions as ExperimentRow['versions'],
+  stages: r.stages as ExperimentRow['stages'],
+  goals: r.goals as ExperimentRow['goals'],
+  winner: r.winner as ExperimentRow['winner'],
+  intakeUntil: iso(r.intake_until as Date),
+  watchedUntil: r.watched_until === null ? null : iso(r.watched_until as Date),
+  limitsRev: r.limits_rev as number | null,
+  waived: r.waived as string[],
+  rev: r.rev as number,
 });
 
 const emailDomainOf = (r: Row): EmailDomain => ({
@@ -859,6 +884,40 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async experiments_open() {
+      return (await rows('select * from platform_api.experiments_open()')).map(experimentOf);
+    },
+    async experiment_unit_note(testId, unit, before, version, stage, share, userId) {
+      const r = await first(
+        `select * from platform_api.experiment_unit_note(
+           $1::uuid, $2::text, $3::text, $4::text, $5::int, $6::int, $7::uuid)`,
+        [testId, unit, before, version, stage, share, userId],
+      );
+      if (!r) return null;
+      return {
+        version: r.version as ExperimentUnitRow['version'],
+        stage: r.stage as number,
+        share: r.share as number,
+        counted: r.counted as boolean,
+        seenAt: iso(r.seen_at as Date),
+        added: r.added as boolean,
+      };
+    },
+    async experiment_index_put(tenantId, testId, kind, state, outcome, rev) {
+      const r = await first(
+        `select platform_api.experiment_index_put(
+           $1::uuid, $2::uuid, $3::text, $4::text, $5::text, $6::int) as written`,
+        [tenantId, testId, kind, state, outcome, rev],
+      );
+      return (r as Row).written as boolean;
+    },
+    async experiment_off(kind, tenantId) {
+      const r = await first('select platform_api.experiment_off($1::text, $2::uuid) as off', [
+        kind,
+        tenantId,
+      ]);
+      return (r as Row).off as boolean;
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

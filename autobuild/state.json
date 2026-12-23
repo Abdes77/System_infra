@@ -31,8 +31,12 @@
       "review": "none"
     },
     "TAB1S04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:55:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB1S04b": {
       "status": "todo",
