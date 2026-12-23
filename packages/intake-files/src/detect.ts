@@ -38,28 +38,41 @@ export const isArchive = (bytes: Uint8Array): boolean =>
   bytes[1] === 0x4b &&
   ((bytes[2] === 3 && bytes[3] === 4) || (bytes[2] === 5 && bytes[3] === 6));
 
-const textIn = (part: Uint8Array): string => decodeText(part)?.text ?? '';
+const textIn = (part: Uint8Array, budget: Budget): string => decodeText(part, budget)?.text ?? '';
 
 /** Whether the part `CONTENT_TYPES` of an archive is that of a workbook. */
-export const isWorkbook = (types: Uint8Array): boolean => WORKBOOK.test(textIn(types));
+export const isWorkbook = (types: Uint8Array, budget: Budget): boolean =>
+  WORKBOOK.test(textIn(types, budget));
+
+/**
+ * Whether bytes begin as a page or a document, which is no kind of ours whatever follows; said
+ * without decoding them, since a zip may hold 2,000 of these.
+ */
+export const isDocument = (bytes: Uint8Array): boolean => {
+  const head = Buffer.from(bytes.subarray(0, HEAD)).toString('latin1');
+  return PRINTED.test(head) || /^[\t\n\f\r ]*<[a-z!?]/i.test(head);
+};
 
 function unreadable(error: unknown): undefined {
   if (!(error instanceof EntryFault)) throw error;
 }
 
 /** The kind is said by the content of the parts, since a folder may have any name. */
-async function kindOfArchive(archive: Archive): Promise<'xlsx' | 'zip' | ReadErrorCode> {
+async function kindOfArchive(
+  archive: Archive,
+  budget: Budget,
+): Promise<'xlsx' | 'zip' | ReadErrorCode> {
   if (!archive.entries.length) return 'empty';
   const lookIn = async (part: string): Promise<Uint8Array | undefined> => {
     const entry = archive.entries.find(({ name }) => name === part);
     return entry && archive.unpack(entry, LOOK);
   };
   const types = await lookIn(CONTENT_TYPES);
-  if (types) return isWorkbook(types) ? 'xlsx' : 'unknown_format';
+  if (types) return isWorkbook(types, budget) ? 'xlsx' : 'unknown_format';
   const isOther =
     archive.entries.some(({ name }) => PROGRAMS.includes(name)) ||
     // A file of this name that cannot be read says nothing; it is one entry of a zip.
-    DOCUMENT.test(textIn((await lookIn('mimetype').catch(unreadable)) ?? new Uint8Array()));
+    DOCUMENT.test(textIn((await lookIn('mimetype').catch(unreadable)) ?? new Uint8Array(), budget));
   return isOther ? 'unknown_format' : 'zip';
 }
 
@@ -119,10 +132,11 @@ export async function detect(
   if (!bytes.length) return 'empty';
   if (isArchive(bytes)) {
     const archive = await openArchive(bytes, budget);
-    const kind = await kindOfArchive(archive);
+    const kind = await kindOfArchive(archive, budget);
     return kind === 'xlsx' || kind === 'zip' ? { kind, archive } : kind;
   }
-  const text = decodeText(bytes);
+  if (isDocument(bytes)) return 'unknown_format';
+  const text = decodeText(bytes, budget);
   if (text) return detectText(text, fileName ?? '', budget);
   // Asked last: to `file-type` the text `BMI;Name` is a picture.
   const type = await fileTypeFromBuffer(bytes.subarray(0, HEAD)).catch(() => undefined);

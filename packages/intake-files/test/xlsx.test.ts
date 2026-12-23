@@ -12,7 +12,7 @@ import { Budget, effectiveLimits } from '../src/limits.ts';
 import { rebuilt } from '../src/xlsx.ts';
 import { isoText, NumberFormats, type NumberKind, serialText } from '../src/xlsx-formats.ts';
 import { SheetScan } from '../src/xlsx-sheet.ts';
-import { readXml } from '../src/xml.ts';
+import { readXml, type XmlEvents } from '../src/xml.ts';
 import { describeCases } from './cases/describe.ts';
 import { archive, type Entry, type File, type Packed, repeatedly, zipped } from './make/archive.ts';
 import { utf8, utf16 } from './make/bytes.ts';
@@ -319,7 +319,7 @@ describe('number formats and dates', () => {
   const kindsOf = async (...formats: (number | string)[]) => {
     const styles = partsOf(HEAD, { formats }).find(([name]) => name === 'xl/styles.xml')?.[1];
     const read = new NumberFormats();
-    await readXml(piecesOf(utf8(String(styles)), 1_000), read);
+    await readXml(piecesOf(utf8(String(styles)), 1_000), read, new Budget(effectiveLimits()));
     return formats.map((_, i) => read.kindOf(String(i + 1)));
   };
 
@@ -345,7 +345,7 @@ describe('number formats and dates', () => {
       '<cellXfs><xf numFmtId="164"/><xf numFmtId="14"/><xf xfId="1"/><xf/></cellXfs>' +
       '<dxfs><dxf><numFmt numFmtId="164" formatCode="yyyy"/></dxf></dxfs></styleSheet>';
     const formats = new NumberFormats();
-    await readXml(piecesOf(utf8(styles), 50), formats);
+    await readXml(piecesOf(utf8(styles), 50), formats, new Budget(effectiveLimits()));
     const kinds = ['0', '1', '2', '3', '4', 'x', undefined].map((s) => formats.kindOf(s));
     // The third takes the format of the style it builds on.
     expect(kinds).toEqual(['number', 'number', 'date', ...Array(4).fill('number')]);
@@ -432,7 +432,7 @@ describe('readXml', () => {
   async function eventsOf(bytes: Uint8Array, size: number) {
     const events: string[] = [];
     let last = '';
-    await readXml(piecesOf(bytes, size), {
+    const on: XmlEvents = {
       open: (name, parent, attribute) => {
         events.push(`<${name} in ${parent}: ${attribute('a')}, ${attribute(':id')}`);
         last = '';
@@ -442,7 +442,8 @@ describe('readXml', () => {
         events.push(`${name}: ${value}`);
       },
       close: (name, parent) => events.push(`>${name} in ${parent}: ${last}`),
-    });
+    };
+    await readXml(piecesOf(bytes, size), on, new Budget(effectiveLimits()));
     return events;
   }
   const XML = `<?xml version="1.0"?><!-- <a> --><x:r a='1>"2' xmlns:x="u"><b r:id="&#x1F600;&lt;"/>é😀 <c><![CDATA[<d>]]>&#128512;</c>${'long '.repeat(40_000)}</x:r>\n`;
@@ -495,7 +496,7 @@ describe('what read-excel-file gets', () => {
     const budget = new Budget(effectiveLimits());
     const book = { budget, texts: ['', 'x'], cutTexts: new Set<number>(), formats, is1904: false };
     const scan = new SheetScan(book);
-    await readXml(piecesOf(utf8(xml), 100), scan);
+    await readXml(piecesOf(utf8(xml), 100), scan, budget);
     expect(scan.take()).toBe(
       '<row><c/><c><v>2024-01-01</v></c></row>' +
         '<row><c><v>s1</v></c><c/><c t="str"><v>a&amp;&lt;\r_x005F_x0041_</v></c><c><v>false</v></c></row>',

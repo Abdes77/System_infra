@@ -427,5 +427,7 @@ describe('memory: a 400 MB bomb with maxUnpackedBytes 10 MB, and long names', ()
     const peak = peakOf({ packed: allowed }, 100 * MB);
     expect(peak).toMatchObject({ end: 'read', taken: 100 * MB });
     expect(peak.raisedMb).toBeGreaterThan(95);
+    // And no more: the pieces are not held beside the whole, which took 200 MB.
+    expect(peak.raisedMb).toBeLessThan(150);
   });
 });

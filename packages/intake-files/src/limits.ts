@@ -45,16 +45,42 @@ const COUNTED = {
   values: ['maxCells', 'too_many_cells'],
   // Of a zip and of every workbook in it together (G11).
   allEntries: [20_000, 'too_many_entries', 'entries'],
+  // Bytes of their directories: 100 of an entry are usual, and one may have 64 kB of extra fields.
+  directory: [50_000_000, 'too_many_entries', 'entries'],
   // The elements `<c>` and `<row>` of workbooks, empty ones too (G8).
   cellElements: [5_000_000, 'too_many_cells', 'elements'],
   rowElements: [5_000_000, 'too_many_rows', 'elements'],
-  // Different keys of JSON (G9).
+  // Start elements of workbooks, whatever their name (G12).
+  elements: [40_000_000, 'too_many_cells', 'elements'],
+  // What reading the XML of workbooks costs besides, each step some 60 ns (`xml.ts`).
+  steps: [80_000_000, 'too_many_cells', 'steps'],
+  // Different keys of JSON (G9), and the long ones among them.
   keys: [200_000, 'too_many_cells', 'keys'],
+  longKeys: [50, 'too_many_cells', 'keys'],
+  // Lines of vCard and CSV files, empty ones too.
+  lines: [10_000_000, 'too_many_rows', 'lines'],
+  // Bytes of text files. The bytes and the text of one are held together, up to 3 bytes for each, and
+  // 5 million cells of 40 characters are no more; a sheet is read in pieces and needs no such bound.
+  text: [200_000_000, 'unpacked_too_large', 'text'],
+  // Values of vCard files that are no plain ASCII; 217,000 full cards have 3 million at most.
+  decoded: [4_000_000, 'too_many_cells', 'values'],
+  // Characters of the names of columns and sheets. A small file may repeat a long one: 5 kB gave 450 million.
+  names: [10_000_000, 'unpacked_too_large', 'names'],
 } as const satisfies Record<
   string,
   readonly [keyof ReadLimits, ReadErrorCode] | readonly [number, ReadErrorCode, string]
 >;
 type Counted = keyof typeof COUNTED;
+/**
+ * V8 makes the hash of a longer text from its length alone, so that a map, and `JSON.parse`, compares
+ * each such key with all others of its length.
+ */
+const LONG_KEY = 10_000;
+/**
+ * Guesses of an encoding from a whole sample: more than a bundle may have tables, so that only files
+ * of a zip that give none, such as JSON without a list, ever make it fall short.
+ */
+const MOST_GUESSES = 250;
 const COUNTS = Object.keys(COUNTED) as Counted[];
 
 /**
@@ -66,6 +92,7 @@ const COUNTS = Object.keys(COUNTED) as Counted[];
 export class Budget {
   readonly limits: Readonly<ReadLimits>;
   readonly #left: Record<Counted, number>;
+  #guesses = MOST_GUESSES;
   /** The keys of JSON seen so far, each as a number made of it. */
   readonly #keys = new Set<number>();
 
@@ -118,9 +145,11 @@ export class Budget {
     this.#left.entries = this.limits.maxEntries;
   }
 
-  takeEntry(): void {
+  /** The next entry, which takes so many bytes of the directory. */
+  takeEntry(bytes = 0): void {
     this.#take('entries', 1);
     this.#take('allEntries', 1);
+    this.#take('directory', bytes);
   }
 
   /** The next table; its rows and columns are counted afresh. */
@@ -160,15 +189,60 @@ export class Budget {
     this.#take('cellElements', 1);
   }
 
+  /** Elements of a workbook, whatever their names; each is a step too. */
+  takeElements(n: number): void {
+    this.#take('elements', n);
+    this.#take('steps', n);
+  }
+
+  takeSteps(n: number): void {
+    this.#take('steps', n);
+  }
+
+  /** The next line of a text, whatever it holds. */
+  takeLine(): void {
+    this.#take('lines', 1);
+  }
+
+  /** Bytes before they are decoded to text. */
+  takeText(n: number): void {
+    this.#take('text', n);
+  }
+
+  /** Refuses text the budget cannot hold, without taking it. */
+  checkText(declared: number): void {
+    this.#check('text', declared);
+  }
+
+  /** The next value of a vCard that is decoded by itself. */
+  takeDecoded(): void {
+    this.#take('decoded', 1);
+  }
+
+  /** The names of the columns of a table, or of a sheet; of each as much as is kept. */
+  takeNames(names: readonly string[]): void {
+    const { maxCellChars } = this.limits;
+    for (const { length } of names) this.#take('names', Math.min(length, maxCellChars));
+  }
+
+  /** Whether there is time to guess the next encoding from a whole sample. It refuses nothing. */
+  takeGuess(): boolean {
+    return this.#guesses-- > 0;
+  }
+
   /** The next value of JSON before it is parsed. */
   takeValue(): void {
     this.#take('values', 1);
   }
 
-  /** The next key of JSON before it is parsed, as a number made of it; taken once for each number. */
-  takeKey(key: number): void {
+  /**
+   * The next key of JSON before it is parsed, as a number made of it, and its length; taken once for
+   * each number.
+   */
+  takeKey(key: number, length: number): void {
     if (this.#keys.has(key)) return;
     this.#take('keys', 1);
+    if (length > LONG_KEY) this.#take('longKeys', 1);
     this.#keys.add(key);
   }
 }

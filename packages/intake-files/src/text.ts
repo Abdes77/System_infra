@@ -2,6 +2,7 @@
 import { isUtf8 } from 'node:buffer';
 import chardet from 'chardet';
 import iconv from 'iconv-lite';
+import type { Budget } from './limits.ts';
 
 export interface Decoded {
   /** Without its byte order mark. */
@@ -14,6 +15,8 @@ export interface Decoded {
 
 /** An encoding is guessed from this many bytes at most. */
 const SAMPLE = 65_536;
+/** Asking `chardet` about a whole sample takes 12 ms, and a zip may hold 2,000 files. */
+const SHORT_SAMPLE = 4_096;
 /** Of them, the ones before the first byte beyond ASCII. */
 const BEFORE = 4_096;
 /** Of western Windows; taken when nothing better is known. */
@@ -65,12 +68,13 @@ function utf16Order(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | null {
   return orders.find(isText) ?? (isMostlyAscii ? likely : null);
 }
 
-function guess(bytes: Uint8Array): string | null {
+function guess(bytes: Uint8Array, budget: Budget): string | null {
   // No text but UTF-16 holds a NUL, so whatever else has one needs no decoding to be refused.
   if (bytes.includes(0)) return utf16Order(bytes);
   if (isUtf8(bytes)) return 'utf-8';
   const beyond = Math.max(bytes.findIndex((byte) => byte >= 0x80) - BEFORE, 0);
-  const name = chardet.detect(bytes.subarray(beyond, beyond + SAMPLE))?.toLowerCase();
+  const size = budget.takeGuess() ? SAMPLE : BEFORE + SHORT_SAMPLE;
+  const name = chardet.detect(bytes.subarray(beyond, beyond + size))?.toLowerCase();
   // It may name one that bytes beyond ASCII without a NUL cannot be, mostly for a few characters.
   if (!name || /^(?:ascii|utf-16|utf-32)/.test(name) || !iconv.encodingExists(name)) return ANSI;
   // ISO-8859-1 differs only in 32 bytes, control characters there and `€` or `“` in Windows.
@@ -88,11 +92,15 @@ function readable(text: string): boolean {
   return controls * 100 <= text.length;
 }
 
-/** The text of a file, or `null` when its bytes are none. */
-export function decodeText(bytes: Uint8Array): Decoded | null {
+/**
+ * The text of a file, or `null` when its bytes are none. When the `budget` has no guess left, an
+ * encoding is guessed from less of the file.
+ */
+export function decodeText(bytes: Uint8Array, budget: Budget): Decoded | null {
   const marked = MARKS.find(([mark]) => mark.every((byte, i) => bytes[i] === byte))?.[1];
-  const encoding = marked ?? guess(bytes);
+  const encoding = marked ?? guess(bytes, budget);
   if (!encoding) return null;
+  budget.takeText(bytes.length);
   const text = iconv.decode(
     Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     encoding,
