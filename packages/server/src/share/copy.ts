@@ -1,12 +1,15 @@
 // A screen as a PDF, as one person may see it now: the paper form of the screen (`screenPage`),
-// built by `buildPrint` through that person's own store and rendered. Nothing is stored and
-// nothing is sent. Whether the workspace may make a copy at all is the caller's question
-// (`mayExport`). The errors hold a code only: never a piece of the screen.
+// built by `buildPrint` through that person's own store and rendered. Like every server PDF it is an
+// export (`exportAccess`): a record the person may read but not export is in no row and no figure.
+// Nothing is stored and nothing is sent. Whether the workspace may make a copy at all is the
+// caller's question (`mayExport`). The errors hold a code only: never a piece of the screen.
 import type { TenantDb } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { PrintLimitError } from '@erp/print';
 import { PdfRendererError, type PdfRendererErrorCode, renderPdf } from '../adapters/pdf.ts';
 import type { MemberAccess } from '../context.ts';
 import { MAX_ATTACHMENT_BYTES } from '../email/limits.ts';
+import { exportAccess } from '../print/access.ts';
 import { type BuildNotice, buildPrint } from '../print/build.ts';
 import { PrintDeadlineError } from '../print/load.ts';
 import { type ScreenTree, screenPage } from './page.ts';
@@ -56,15 +59,20 @@ export async function makeScreenCopy(
 ): Promise<{ pdf: Uint8Array; missing: number }> {
   const { access, db, tenantId, deadline } = input;
   const { page, notPart } = screenPage(input.screen, { title: input.title, lang: input.lang });
+  const exporting = exportAccess(db, access, {
+    userId: input.userId,
+    staffId: null,
+    requestId: newId(),
+  });
   try {
     const built = await buildPrint({
       access: {
         config: access.config,
         schema: access.schema,
-        policy: access.policy,
+        policy: exporting.policy,
         features: input.features,
       },
-      store: access.store,
+      store: exporting.store,
       db,
       tenantId,
       userId: input.userId,

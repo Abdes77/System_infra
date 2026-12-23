@@ -14,7 +14,7 @@
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
 //     something (audit.ts)
-import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
+import { assertSafeDbRole, isDbUnavailable, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { dispatchConfigured } from '@erp/db/queue';
 import {
@@ -30,9 +30,17 @@ import {
   DRAIN_BUDGET_MS,
   domainSettingsResponse,
   givenSecret,
+  hostingRefusal,
+  hostingRefusalError,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
   reportError,
+  retryAfterOf,
   secretMatches,
+  serviceUnavailable,
+  serviceUnavailableError,
   staffSettingsRefusal,
+  withRetryAfter,
 } from '@erp/server';
 import { scrubError, scrubSecrets } from '@erp/server/adapters';
 import { ORPCError, type Router } from '@orpc/server';
@@ -257,12 +265,16 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     '/api/*',
     bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => tooLarge(c.get('requestId')) }),
   );
+  // A connection failure of the database before a procedure ran (session, gate) is
+  // `SERVICE_UNAVAILABLE` (design part 31, 2.10), the client API's answer; every other error a 500.
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
+    if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    logDatabaseMismatch(error);
     try {
       void Promise.resolve(report(error, { requestId })).catch(() => {});
     } catch {}
-    return adminInternalError(requestId);
+    return isDbUnavailable(error) ? serviceUnavailable(requestId) : adminInternalError(requestId);
   });
   app.notFound((c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
 
@@ -404,18 +416,28 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   // 4 and 5. the gate, then the oRPC router with the staff audit.
   // The oRPC handler answers an error of a procedure itself, so `onError` never sees it: the
   // interceptor hands it to the reporter first (not awaited, a failing reporter changes no
-  // answer). A contract error below status 500 is an answer, not a failure.
+  // answer). A contract error below status 500 is an answer, not a failure. A connection failure
+  // of the database becomes `SERVICE_UNAVAILABLE` with `retry-after`, as in the client API; one
+  // inside a started transaction stays a 500.
   const handler = new RPCHandler(deps.router ?? procedures, {
     interceptors: [
       async (options) => {
         try {
           return await options.next();
         } catch (error) {
+          // The tenant's database refuses the request: an answer to retry, not a failure.
+          const refusal = hostingRefusal(error);
+          if (refusal)
+            throw new ORPCError(...hostingRefusalError(options.context as object, refusal));
+          logDatabaseMismatch(error);
           if (!(error instanceof ORPCError) || error.status >= 500) {
             try {
               const { requestId } = options.context as AdminContext;
               void Promise.resolve(report(error, { requestId })).catch(() => {});
             } catch {}
+          }
+          if (isDbUnavailable(error)) {
+            throw serviceUnavailableError();
           }
           throw error;
         }
@@ -455,7 +477,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       // A change is audited once it succeeded: the handler's row, when it recorded one in its own
       // transaction and that committed, is kept (same id); otherwise the row is written here.
       if (audit.audited && response.ok) await audit.record();
-      return response;
+      await retryAfterOf(response);
+      return withRetryAfter(context, response);
     },
   );
   app.all('/api/*', (c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));

@@ -83,6 +83,28 @@ export async function writeVersion(tx: TenantWriteTx, row: VersionRow): Promise<
   );
 }
 
+/**
+ * Inside a tenant transaction: the ids of `typeIds` under which somebody other than `userId` ever
+ * wrote a record, deleted ones too (every write leaves its history row, records.md §6.13, and no
+ * row is ever removed); a write without a user counts as somebody else's. Each once, sorted. It
+ * reads by the primary key and answers no value and no record id.
+ */
+export async function typesWrittenByOthers(
+  tx: SqlRunner & { readonly tenantId: string },
+  typeIds: readonly string[],
+  userId: string,
+): Promise<string[]> {
+  if (typeIds.length === 0) return [];
+  const rows = await tx.query(
+    `select t.id::text as id from unnest($2::text[]::uuid[]) as t(id)
+      where exists (select 1 from tenant.record_versions v
+                     where v.tenant_id = $1::uuid and v.type_id = t.id
+                       and v.actor_user_id is distinct from $3::uuid)`,
+    [tx.tenantId, typeIds, userId],
+  );
+  return [...new Set(rows.map((r) => String(r.id)))].sort();
+}
+
 /** The history row of a write the store's caller made: the actor of the store, nothing optional. */
 export function callerVersion(
   ctx: StoreContext,

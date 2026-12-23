@@ -1,9 +1,12 @@
 // `makeScreenCopy` and `mayExport`: a screen as a PDF on a real workspace, through the stand-in
-// renderer. `admin` sees every field; `limited`'s role hides the deal's amount.
+// renderer. `admin` sees every field; `limited`'s role hides the deal's amount; `sales` reads every
+// deal and may export the won ones only.
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import type { ConfigObject } from '@erp/config';
 import { platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { setUserRoles } from '@erp/permissions/server';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFakePdfs } from '../../src/adapters/pdf.ts';
 import { mayExport } from '../../src/reports/may-export.ts';
@@ -15,9 +18,10 @@ import { screenBlock as block, screenTree } from './support.ts';
 
 const stubEnv = reportEnv();
 
+type Who = 'admin' | 'limited' | 'sales';
 let ws: PrintWorkspace;
 let features: readonly string[];
-const access = {} as Record<'admin' | 'limited', Awaited<ReturnType<typeof accessOf>>>;
+const access = {} as Record<Who, Awaited<ReturnType<typeof accessOf>>>;
 const dealIds: string[] = [];
 
 /** The amounts of the deals and their total, in minor units and as they may be printed. */
@@ -30,6 +34,29 @@ const mine = {
   v: 1,
   root: { op: 'startsWith', left: { field: NAME }, right: { value: MARK } },
 };
+
+const WON_EXPORT = newId();
+const wonExport = {
+  id: WON_EXPORT,
+  kind: 'role',
+  key: 'x_share_won_export',
+  rev: 1,
+  body: {
+    name: { en: 'Exports won deals' },
+    grants: {},
+    rules: {
+      [DEAL]: {
+        read: { allow: true },
+        actions: {
+          export: {
+            allow: true,
+            when: { v: 1, root: { op: 'eq', left: { field: STAGE }, right: { value: 'won' } } },
+          },
+        },
+      },
+    },
+  },
+} as ConfigObject;
 
 /** Every block that could print an amount. */
 const amountScreen = (): ScreenTree =>
@@ -68,7 +95,7 @@ const amountScreen = (): ScreenTree =>
   ]);
 
 const input = (
-  who: 'admin' | 'limited',
+  who: Who,
   screen: ScreenTree,
   more: Partial<ScreenCopyInput> = {},
 ): ScreenCopyInput => ({
@@ -86,11 +113,7 @@ const input = (
 });
 
 /** The copy and the HTML the renderer got for it. */
-async function copy(
-  who: 'admin' | 'limited',
-  screen: ScreenTree,
-  more: Partial<ScreenCopyInput> = {},
-) {
+async function copy(who: Who, screen: ScreenTree, more: Partial<ScreenCopyInput> = {}) {
   const before = readFakePdfs().length;
   const made = await makeScreenCopy(input(who, screen, more));
   const kept = readFakePdfs().slice(before);
@@ -124,11 +147,18 @@ async function renderer(status: number, body: Buffer): Promise<Server> {
 
 beforeAll(async () => {
   stubEnv();
-  ws = await printWorkspace();
+  ws = await printWorkspace([wonExport]);
   await grantFeatures(ws.tenantId, ['records.csv']);
   features = (await platformApi().tenant_runtime(ws.tenantId))?.features ?? [];
+  await setUserRoles(
+    ws.db,
+    { userId: null, staffId: null, requestId: 'share-copy-seed' },
+    ws.members.sales.userId,
+    [WON_EXPORT],
+  );
   access.admin = await accessOf(ws, ws.members.admin.userId);
   access.limited = await accessOf(ws, ws.members.limited.userId);
+  access.sales = await accessOf(ws, ws.members.sales.userId);
   for (const [name, stage, amount, owner] of [
     ['Alpha', 'lead', 123456, ws.members.admin.userId],
     ['Beta', 'won', 654321, ws.members.limited.userId],
@@ -189,6 +219,16 @@ describe('the copy', () => {
     const { html } = await copy('limited', amountScreen());
     expect(html).toContain(`${MARK} Alpha`);
     for (const amount of AMOUNTS) expect(html, amount).not.toContain(amount);
+  });
+
+  it('holds no row and no figure of a record the person reads but may not export', async () => {
+    const { store } = access.sales;
+    expect((await store.list({ typeId: DEAL, filter: mine as never })).rows).toHaveLength(2);
+    const { html } = await copy('sales', amountScreen());
+    expect(html).toContain(`${MARK} Beta`);
+    expect(html).toContain('€6,543.21');
+    expect(html).not.toContain(`${MARK} Alpha`);
+    for (const amount of ['1,234.56', '7,777.77']) expect(html, amount).not.toContain(amount);
   });
 
   it('reads a condition on user.id as the given person', async () => {
