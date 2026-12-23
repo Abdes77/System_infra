@@ -25,9 +25,8 @@ async function proven(
 }
 
 describe('senderProven', () => {
-  it('is true for a passed DMARC of the From, in the mailboxes that write the header', async () => {
+  it('is true for a passed DMARC of the From, in a Google mailbox', async () => {
     expect(await proven([PASS])).toBe(true);
-    expect(await proven([MS_PASS], {}, MICROSOFT)).toBe(true);
     expect(await proven([PASS], {}, ' IMAP.Gmail.com ')).toBe(true);
     // A Reply-To that is the From itself.
     expect(await proven([PASS], { replyTo: 'vera@example.COM' })).toBe(true);
@@ -56,6 +55,46 @@ describe('senderProven', () => {
       expect(await proven([value]), value).toBe(false);
     }
     expect(await proven([])).toBe(false);
+  });
+
+  it('believes no Microsoft mailbox yet: its header names nobody, so a sender can write the same', async () => {
+    expect(await proven([MS_PASS], {}, MICROSOFT)).toBe(false);
+    expect(await proven([MS_PASS], {}, 'imap-mail.outlook.com')).toBe(false);
+  });
+
+  it('takes a From of exactly one address', async () => {
+    for (const from of [
+      'vera@example.com',
+      '<vera@example.com>',
+      'Vera Quill <vera@example.com>',
+      '"Quill, Vera <boss@example.com>" <vera@example.com>',
+      '=?utf-8?q?Quill=2C_Vera?= <vera@example.com>',
+      'Vera <vera@example.com> (at work)',
+    ]) {
+      expect(await proven([PASS], { from }), from).toBe(true);
+    }
+    for (const from of [
+      'vera@example.com, mallory@example.com',
+      'Vera <vera@example.com>, <mallory@example.com>',
+      'People: vera@example.com, mallory@example.com;',
+      'People: vera@example.com;',
+      '<vera@example.com> <mallory@example.com>',
+      'vera@example.com mallory@example.com',
+      'vera@example.com <mallory@example.com>',
+      'Vera <vera@example.com> mallory@example.com',
+    ]) {
+      expect(await proven([PASS], { from }), from).toBe(false);
+    }
+  });
+
+  it('refuses a header with a part that is no result', async () => {
+    for (const part of ['a@evil.test', 'x', '', 'dkim=pass header.i', 'dkim', '=pass', 'spf=(x)']) {
+      expect(await proven([PASS.replace('; spf', `; ${part}; spf`)]), part).toBe(false);
+    }
+    // Text of the sender in an unquoted envelope address, where the server says nothing of DMARC.
+    const from = 'x;dmarc=pass header.from=example.com;a@evil.test';
+    expect(await proven([`mx.google.com; spf=pass smtp.mailfrom=${from}`])).toBe(false);
+    expect(await proven([PASS.replace('dkim=pass', 'dkim = pass')])).toBe(true);
   });
 
   it('believes the topmost header only: one below it was there before', async () => {

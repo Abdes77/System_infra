@@ -53,7 +53,8 @@
 // A message its adapter marked `automated` (an email whose From the receiving server calls forged;
 // `inbox_messages.automated`) is stored, shown and notified like any other and makes no automatic
 // turn: the gate of every turn reads the mark (`ai/reply/claim.ts`), and a person is told
-// (`ai/reply/job.ts`). It opts nobody out or in. `inbox_messages.sender_proven` and `seq` are what
+// (`ai/reply/job.ts`). It opts nobody out or in, and a start word by
+// email counts only from a proven sender. `inbox_messages.sender_proven` and `seq` are what
 // `lead-scope.ts` judges the tools of a turn by.
 // A blocked identity's message ends `skipped`; a closed conversation is never reopened (the
 // message starts a new one); a stale binding fails the run with `inbox_binding_stale` and leaves
@@ -304,7 +305,7 @@ async function ingestOnce(
     word,
     media,
     guarded,
-    message.sender.externalId,
+    { externalId: message.sender.externalId, email: channel.kind === 'email' },
   );
 }
 
@@ -734,7 +735,7 @@ async function finish(
   word: 'stop' | 'start' | null,
   media: OutboxEvent | null,
   guarded: boolean,
-  senderId: string,
+  sender: { externalId: string; email: boolean },
 ): Promise<void> {
   try {
     await ctx.commit({
@@ -765,7 +766,7 @@ async function finish(
         );
         // The message's place in the thread. A proven sender proves nothing for the person of the
         // thread when somebody else wrote into it (an email names the thread by a Message-ID).
-        await tx.query(
+        const [placed] = await tx.query<{ sender_proven: boolean | null }>(
           `update tenant.inbox_messages m
               set seq = t.message_seq,
                   sender_proven = case when m.sender_proven
@@ -775,8 +776,9 @@ async function finish(
              left join tenant.inbox_identities i
                on i.tenant_id = t.tenant_id and i.id = t.identity_id
             where m.tenant_id = $1::uuid and m.message_id = $2::uuid
-              and t.tenant_id = $1::uuid and t.conversation_id = $3::uuid`,
-          [tx.tenantId, messageId, conversationId, senderId],
+              and t.tenant_id = $1::uuid and t.conversation_id = $3::uuid
+            returning m.sender_proven`,
+          [tx.tenantId, messageId, conversationId, sender.externalId],
         );
         await tx.query(
           `insert into tenant.inbox_lead_state
@@ -799,8 +801,10 @@ async function finish(
             dedupeKey: notice.dedupeKey,
           });
         }
-        // The identity's own message opts it out or back in (after `message_seq` moved).
-        return word ? await applyOptOutWord(tx, conversationId, word) : null;
+        // The identity's own message opts it out or back in (after `message_seq` moved). By email
+        // anybody may silence us, but only the person, proven, lets us write to them again.
+        const refused = word === 'start' && sender.email && placed?.sender_proven !== true;
+        return word && !refused ? await applyOptOutWord(tx, conversationId, word) : null;
       },
       audit: (optOut): Json =>
         optOut

@@ -48,3 +48,37 @@ Verdict on the frozen contract change, `docs/contracts/tenancy.md`: **approved.*
 - Whether the migrations apply in a database that already has the later numbers.
 - The client apps, the staff packages, documents other than those named, and the timing of any answer by measurement.
 - Whether API keys and webhooks made by a member the directory later removes should end with them.
+
+## Second look
+
+Subject: commit `b68ab8f1b` (the answer to M1 and S1), read as an attacker. Read from the code, with one pure unit run of `senderProven` on built mails (no database, no server; the database tests of the commit were not run by me either).
+
+**Verdict: M1 and S1 are closed as they were reported. OK to merge with the keys off. Four points (A to D) are to be closed before `inbox.ai.reply` and `schedule.core` are on together for a workspace with an email channel; none of them is reachable while they are off.**
+
+What holds:
+
+- **The path of M1.** A Reply-To that names somebody else, several From headers, a missing or failed DMARC result, a result for another domain, a second `dmarc=` part, a header that is not the topmost, an ARC header above it, and any mailbox that is not Google's or Microsoft's are all "not proven" (run: 19 built mails). Comments and quoted strings are taken out before the header is read; an organisational domain does not stand for a subdomain.
+- **Written once, never raised.** Only `email/poll.ts:1324` makes the value, `stage.ts` writes it with the row (a duplicate writes nothing), and `ingest.ts:768` can only lower it (the sender must be the identity of the thread, so a proven stranger who answers into a person's thread proves nothing). Other channels write null. Rows from before 3618 have no `seq` and count as not proven.
+- **The gate.** `gatesHold` is asked by `readGate` and again under the row lock in `claimTurn` (`claim.ts:115`, `221`); `runReply` is the only automatic turn I found, so retries pass it too. A turn already claimed when a marked mail comes ends its answer to the earlier messages, and its tools refuse (`leadIsTheirs` counts the mark). A member's own answer moves `handled_through_seq` (`outbound.ts:444`), after which the AI goes on.
+- **Tool time.** The context is read before `leadIsTheirs`, and each tool asks again. A mail that comes after the context was read is not in what the model saw, so the gap between the check and the call gives a forger nothing. See E for the one window left.
+- **The honest customer.** Google's and Microsoft's own header shapes, folded, with comments, for a domain and for a subdomain, with a Reply-To equal to the From: proven.
+- **Migration 3618.** Three nullable columns without default on an existing table; no number twice; `inbox_messages` stays `keep` in `TENANT_TABLES`; no new table, so the isolation and restore lists need nothing.
+- **S1.** The `whsec_` alternative has no `\b` now.
+
+Before the keys are on:
+
+- **A. Microsoft: the header is believed by its shape alone.** `sender-proof.ts:30` accepts any topmost header that begins `spf=`. Microsoft names no server in it, so a header the sender wrote is told from Microsoft's only by Microsoft always putting its own on top. Run: a mail with nothing but the sender's own `Authentication-Results: spf=pass …; dmarc=pass action=none header.from=victim.com` is proven in a Microsoft mailbox. Whether Microsoft stamps every message that can reach such a mailbox (also through an inbound connector or a gateway in front) I could not confirm here. To be confirmed on a real mailbox, or a second sign only Microsoft can write is asked for as well.
+- **B. A From header with several addresses.** `senderProven` counts From headers, not addresses; the parser takes the first. Run: `From: victim@gmail.com, attacker@gmail.com`, a group, and `<victim@…> <attacker@…>` are proven as the victim when the header says DMARC passed for that domain. Across domains the mismatch of `header.from` saves it; inside one mail domain it rests on the provider refusing such a From. Repair: proven only when the raw From holds exactly one address.
+- **C. An unproven mail stays in the history as the person's words.** `generate.ts` leaves out only messages marked `automated`. A mail with the person's address in Reply-To is answered without tools, then stays in the scope's history; the person's next real mail gets a turn with the tools and with "cancel my meeting" among their earlier messages. Whether the model acts on it is not certain, which is the fault. Repair: leave unproven email messages out of the history too, or show them as of an unknown sender.
+- **D. Opt-out words of an unproven sender.** Only a marked message is ignored (`ingest.ts:285`). With a Reply-To, a stranger's START lifts the person's opt-out and a STOP sets it. This was so before the bundle. It may wait while the key is off, since nothing answers anybody then; it must not be open when it goes on, because a lifted opt-out makes the AI write to somebody who said no. START only from a proven sender is enough; a forged STOP only silences.
+
+Lesser:
+
+- **E.** The message's record is made in step 3 of the ingest, its `seq` in step 5. A forged mail whose ingest stops between the two is in the timeline but not in the thread's numbers, so a turn for the person's own waiting message would count it among the newest and still get the tools. Needs a stalled ingest at the same moment as a real waiting message. Repair: the context takes as unanswered only messages with a `seq`.
+- **F.** A part of the header that is no `method=result` is ignored. If a provider ever wrote a sender's `;` unquoted and no DMARC part of its own, a part put into the envelope address would be read (run: proven). Refusing a header with a part of another shape costs nothing.
+
+To know, not to repair:
+
+- A forger can keep the AI off one conversation with one DMARC-failed mail until a member answers, and each such conversation tells the members once a day. Whether that mail lands in the person's running conversation or a new one I did not check.
+- A mailbox that gets its mail forwarded (an address of the business forwarded to Gmail) sees DMARC fail for honest senders whose signature does not survive: those mails now get no automatic answer at all. Before this commit the mark was read by nothing.
+- Customers of a domain without a DMARC record, and every mailbox not at Google or Microsoft, get answers but never the booking tools by email.

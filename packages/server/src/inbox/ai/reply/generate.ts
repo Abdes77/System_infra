@@ -74,6 +74,11 @@ export interface ReplyContext {
    * waiting for the answer proves no sender.
    */
   lead: TurnLeadRecord | null;
+  /**
+   * What takes the place of these two of `input` in a turn that got tools acting for the lead: nothing
+   * of an unproven sender (`withoutUnproven`). Absent when `lead` is null: no tool acts for the lead then.
+   */
+  toldWithTools?: Pick<TurnInput, 'history' | 'unanswered'>;
   /** The keys of the conversation's scope (email, phone), for the guard's private-data rule. */
   leadKeys: LeadKey[];
   /**
@@ -115,17 +120,101 @@ function historyItem(
   };
 }
 
-/** Which of the messages `ids` their adapter marked `automated` (a forged sender). */
-async function markedMessages(db: TenantDb, ids: readonly string[]): Promise<Set<string>> {
-  if (ids.length === 0) return new Set();
+/** What the message rows say of a message of the timeline. */
+interface MessageState {
+  /** Its thread's `message_seq` when it was stored; null for one older than migration 3618. */
+  seq: number | null;
+  handled: number;
+  /** Not for the AI: marked by its adapter (a forged sender), or not taken in to the end. */
+  hidden: boolean;
+  /** Whether it came by email and proves no sender (`inbox_messages.sender_proven`). */
+  unproven: boolean;
+}
+
+async function messageStates(
+  db: TenantDb,
+  ids: readonly string[],
+): Promise<Map<string, MessageState>> {
+  if (ids.length === 0) return new Map();
   const rows = await db.read((tx) =>
-    tx.query<{ message_id: string }>(
-      `select message_id from tenant.inbox_messages
-        where tenant_id = $1::uuid and message_id = any($2::uuid[]) and automated is not null`,
+    tx.query<{
+      id: string;
+      seq: number | null;
+      handled: number;
+      hidden: boolean;
+      unproven: boolean;
+    }>(
+      `select m.message_id as id, m.seq, coalesce(t.handled_through_seq, 0) as handled,
+              (m.direction = 'in' and (m.automated is not null or m.state = 'staged')) as hidden,
+              (m.direction = 'in' and m.sender_proven is not true
+                 and coalesce(c.kind, i.channel_kind, 'email') = 'email') as unproven
+         from tenant.inbox_messages m
+         left join tenant.inbox_threads t
+           on t.tenant_id = m.tenant_id and t.conversation_id = m.conversation_id
+         left join tenant.inbox_channels c on c.tenant_id = m.tenant_id and c.id = m.channel_id
+         left join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
+        where m.tenant_id = $1::uuid and m.message_id = any($2::uuid[])`,
       [tx.tenantId, [...ids]],
     ),
   );
-  return new Set(rows.map((r) => r.message_id));
+  return new Map(rows.map(({ id, ...state }) => [id, state]));
+}
+
+/** One message the turn may be told of. */
+interface KeptMessage {
+  item: TurnHistoryItem;
+  conversationId: string;
+  state: MessageState | undefined;
+}
+
+/**
+ * The messages without what an unproven sender said, and without what we (not a member) wrote in a
+ * conversation such a sender wrote in: what a turn with tools may be told. So whoever writes under
+ * this person's address can neither ask for something nor have the AI repeat what they asked. The
+ * whole conversation counts, not the order: the time of an email is its sender's to choose.
+ */
+function withoutUnproven(kept: readonly KeptMessage[]): KeptMessage[] {
+  // A message without a row is nobody's proven word.
+  const proven = ({ item, state }: KeptMessage) =>
+    item.direction === 'out' || state?.unproven === false;
+  const mixed = new Set(kept.filter((m) => !proven(m)).map((m) => m.conversationId));
+  return kept.filter(
+    (m) =>
+      proven(m) &&
+      (m.item.direction === 'in' || m.item.author === 'member' || !mixed.has(m.conversationId)),
+  );
+}
+
+/**
+ * What the turn is told of the messages `kept` (newest first): the customer's waiting ones it answers,
+ * and those before. The waiting ones are known by their places in the thread, which no sender chooses
+ * (the time of an email does); by time only for rows from before they had one.
+ */
+function toldOf(
+  kept: readonly KeptMessage[],
+  turn: { conversationId: string; unanswered: number; settings: InboxAiSettings },
+): Pick<TurnInput, 'history' | 'unanswered'> {
+  const own = kept.filter(
+    (m) => m.conversationId === turn.conversationId && m.item.direction === 'in',
+  );
+  const placed = own
+    .flatMap((message) => {
+      const { seq, handled } = message.state ?? { seq: null, handled: 0 };
+      return seq !== null && seq > handled ? [{ message, seq }] : [];
+    })
+    .sort((x, y) => x.seq - y.seq)
+    .slice(0, turn.unanswered)
+    .map(({ message }) => message);
+  const waiting = new Set(
+    placed.length === turn.unanswered ? placed : own.slice(0, turn.unanswered),
+  );
+  const itemsOf = (messages: readonly KeptMessage[]) => messages.map((m) => m.item).reverse();
+  return {
+    unanswered: itemsOf(kept.filter((m) => waiting.has(m))),
+    history: itemsOf(kept.filter((m) => !waiting.has(m))).slice(
+      -turn.settings.conversation.historyMessages,
+    ),
+  };
 }
 
 /**
@@ -166,40 +255,28 @@ export async function readContext(
     among: scope.conversationIds,
   });
   const conversationField = b.inbox_message.fields.conversation;
-  /** Newest first, as the timeline gives them. */
-  const kept: { item: TurnHistoryItem; conversationId: string }[] = [];
-  // What bears a forged sender is no word of this person, also once a member dealt with it.
-  const forged = await markedMessages(
+  const states = await messageStates(
     db,
     page.items.map((entry) => entry.row.id),
   );
+  /** Newest first, as the timeline gives them. */
+  const all: KeptMessage[] = [];
   for (const entry of page.items) {
-    if (forged.has(entry.row.id)) continue;
+    const state = states.get(entry.row.id);
+    // What bears a forged sender is no word of this person, also once a member dealt with it; what is
+    // half taken in is the next turn's.
+    if (state?.hidden) continue;
     const item = historyItem(b, entry.row, entry.channel, input.channelKind);
     if (!item) continue;
     if (item.direction === 'out' && !KEPT_OUT_STATES.has(entry.deliveryState?.state ?? '')) {
       continue;
     }
-    kept.push({ item, conversationId: String(entry.row.values[conversationField] ?? '') });
+    all.push({ item, conversationId: String(entry.row.values[conversationField] ?? ''), state });
   }
-  // The newest customer messages of this conversation are the ones this turn answers.
-  const unansweredAt = new Set<number>();
-  for (const [index, entry] of kept.entries()) {
-    if (unansweredAt.size >= input.unanswered) break;
-    if (entry.conversationId === input.conversationId && entry.item.direction === 'in') {
-      unansweredAt.add(index);
-    }
-  }
-  const unanswered = kept
-    .filter((_, index) => unansweredAt.has(index))
-    .map((entry) => entry.item)
-    .reverse();
-  const history = kept
-    .filter((_, index) => !unansweredAt.has(index))
-    .map((entry) => entry.item)
-    .reverse()
-    .slice(-input.settings.conversation.historyMessages);
-  const firstReply = !kept.some(
+  // Asked after everything above was read: what came since, a tool finds when it asks again.
+  const theirs = () => leadIsTheirs(db, conversation.id, lead.id);
+  const acts = scope.whole && (await theirs());
+  const firstReply = !all.some(
     (entry) =>
       entry.conversationId === input.conversationId &&
       entry.item.direction === 'out' &&
@@ -227,13 +304,10 @@ export async function readContext(
     ? await playbookFor(db.tenantId, tradeSegment(input.settings.playbook.trade))
     : null;
   const name = str(lead.values[lf.name]);
-  const theirs = () => leadIsTheirs(db, conversation.id, lead.id);
   return {
     conversationId: conversation.id,
-    lead:
-      scope.whole && (await theirs())
-        ? { id: lead.id, name, email, phone, stillTheirs: theirs }
-        : null,
+    lead: acts ? { id: lead.id, name, email, phone, stillTheirs: theirs } : null,
+    ...(acts ? { toldWithTools: toldOf(withoutUnproven(all), input) } : {}),
     input: {
       trigger: 'inbound_message',
       now: replyHooks.now().toISOString(),
@@ -245,8 +319,7 @@ export async function readContext(
         name: scope.whole ? name : scope.name,
         channels: Array.isArray(channels) ? channels.filter(isChannelKind) : [],
       },
-      history,
-      unanswered,
+      ...toldOf(all, input),
       settings: input.settings,
       firstReply,
       ...(facts === null ? {} : { coreFacts: facts }),
@@ -377,8 +450,11 @@ export async function decideTurn(
       ? { [LOOK_UP_FACTS]: lookUpFactsTool(tenantId, seen, LOOK_UP_FACTS_OPTIONS) }
       : {}),
   });
+  // A turn that can act for the lead hears only who is proven.
+  const told =
+    Object.keys(provided.tools).length > 0 ? { ...input, ...context.toldWithTools } : input;
   // The prompt says what the providers that gave tools ask it to; its version names those parts.
-  const prompt = buildTurnPrompt(input, { situation, playbook, parts: provided.parts });
+  const prompt = buildTurnPrompt(told, { situation, playbook, parts: provided.parts });
   const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   let result: Awaited<ReturnType<typeof inboxModelTurn>>;
   try {
@@ -403,7 +479,7 @@ export async function decideTurn(
   };
 
   const guard = guardReply(result.text, {
-    input,
+    input: told,
     situation,
     parts: provided.parts,
     leadKeys: context.leadKeys,
