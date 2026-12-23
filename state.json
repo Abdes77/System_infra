@@ -1090,6 +1090,14 @@
    "scope": "all",
    "kind": "order",
    "text": "the first and third account should reach their weekly limit asap, second already did and will be back thurday 9pm gmt (said on 23 December 2026 at about 09:35 UTC in the owner's coordinating conversation. What it means, as the coordinating conversation reads it: 1. First account: chain A is no longer stopped at 80 % of the week; this replaces that part of order 11. The coordinating conversation stops chain A only at 97 %, so that it can still hand over and answer the owner. Chain A raises its places to 40 now and fills them until the account refuses a new session; it writes that number on the board. 2. Third account: chains C and D use every five-hour window to its end and restart their sessions at each reset; chain C's own session gets the first free container. 3. Second account: chains B and E are away until Thursday 24 December 21:00 UTC. Their tracks go to chains A, C and D for places that would otherwise be idle, on copies, as COORDINATION.md section 2 says. 4. Unchanged: real work only, the models of section 13, the reviews, the gates, and the lane: each chain lands only its own pull requests.)"
+  },
+  {
+   "n": 35,
+   "at": "2026-12-23T09:38:15.192Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "finish 100% on all accounts (said on 23 December 2026 in the owner's coordinating conversation, about order 34. 1. The stop of chain A at 97 % in order 34 point 1 is gone: chain A, C and D build until their account's weekly limit stops them. The part of order 11 that the first account never runs out is replaced by this. 2. When the first account is used up, its coordinating conversation and chain A are silent until its reset, Tuesday 29 December 16:00 UTC, or until the owner uses his usage reset. The orders on this board hold on; nobody waits for the coordinating conversation. The chains that still work take the tracks it left, by section 2 of COORDINATION.md. 3. Every track session commits and pushes at the end of each step, so that a stop loses no work.)"
   }
  ],
  "parts": {
