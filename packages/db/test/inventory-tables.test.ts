@@ -200,6 +200,10 @@ for (const db of tenantDatabases()) {
         }
         await c.query('set local enable_seqscan = off');
         await c.query('set local enable_bitmapscan = off');
+        // On a few rows the planner may prefer a smaller index and a sort, by the size the card
+        // index has grown to: with sorting off, a sort shows that no index gives the order.
+        await c.query('set local enable_sort = off');
+        await c.query('set local enable_incremental_sort = off');
         // The order the record store writes for `entry_date desc, id desc`
         // (packages/records/src/store/list.ts).
         const plan = await c.query<Record<string, string>>(
