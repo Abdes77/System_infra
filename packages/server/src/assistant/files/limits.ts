@@ -23,18 +23,33 @@ const TAG_CHARS = /[\u{E0000}-\u{E007F}]+/gu;
 /** The marks of a file name (C0, C1, DEL, direction marks) but for the tab, in runs. */
 const MARKS = new RegExp(`(?:(?!\\t)${UNSAFE_CHARS.source})+`, 'g');
 
-function cleaned(text: string): { text: string; removed: boolean } {
-  // Halves first: removing a mark between two lone halves must not make a pair of them.
-  const whole = text.replace(LONE_HALF, '\uFFFD');
-  const out = whole.replace(MARKS, '').replace(TAG_CHARS, '');
-  return { text: out, removed: out.length !== whole.length };
-}
-
 /** Where a slice from 0 to `end` may end so that no surrogate pair is cut in two. */
 function pairEnd(text: string, end: number): number {
   if (end >= text.length) return text.length;
   const code = text.charCodeAt(end - 1);
   return code >= 0xd800 && code <= 0xdbff ? end - 1 : end;
+}
+
+/** A line is cleaned in pieces: one very long run of marks would overflow the stack of a match. */
+const CLEAN_CHARS = 65_536;
+
+/**
+ * The text without the marks. It stops once more is kept than a content holds, so the time does
+ * not grow with what is left out anyway.
+ */
+function cleaned(text: string): { text: string; removed: boolean } {
+  let out = '';
+  let removed = false;
+  for (let at = 0; at < text.length && out.length <= MAX_CONTENT_CHARS; ) {
+    const end = pairEnd(text, at + CLEAN_CHARS);
+    // Halves first: removing a mark between two lone halves must not make a pair of them.
+    const whole = text.slice(at, end).replace(LONE_HALF, '\uFFFD');
+    const kept = whole.replace(MARKS, '').replace(TAG_CHARS, '');
+    if (kept.length !== whole.length) removed = true;
+    out += kept;
+    at = end;
+  }
+  return { text: out, removed };
 }
 
 function split(text: string): string[] {

@@ -2,7 +2,7 @@
 // not sound.
 import { describe, expect, it } from 'vitest';
 import { readContent } from '../../src/assistant/files/readers.ts';
-import { MAX_CUT_ROW_CHARS, readTable } from '../../src/assistant/files/table.ts';
+import { MAX_CUT_QUOTE_CHARS, readTable } from '../../src/assistant/files/table.ts';
 
 const read = (text: string, complete = true) => {
   const content = readTable(Buffer.from(text), complete);
@@ -70,17 +70,30 @@ describe('a quote that is never closed', () => {
 
   it('gives plain lines when the open part is over 10,000 characters', () => {
     const row = (length: number) => `a,b\n"${'x'.repeat(length - 1)}`;
-    expect(read(row(MAX_CUT_ROW_CHARS), false)).toEqual({
+    expect(read(row(MAX_CUT_QUOTE_CHARS), false)).toEqual({
       texts: ['a | b'],
       notices: ['text_cut'],
     });
-    const over = read(row(MAX_CUT_ROW_CHARS + 1), false);
+    const over = read(row(MAX_CUT_QUOTE_CHARS + 1), false);
     expect(over.notices).toEqual(['text_cut', 'table_damaged']);
     expect(over.texts).toHaveLength(2);
   });
 
+  it('counts from the open quote, not from the start of a wide row', () => {
+    const cells = '"a ""b"",";5" pipe;'.repeat(1_000);
+    const wide = (length: number) => `a;b\n1;2\n${cells}"${'x'.repeat(length - 1)}`;
+    expect(read(wide(MAX_CUT_QUOTE_CHARS), false)).toEqual({
+      texts: ['a | b', '1 | 2'],
+      notices: ['text_cut'],
+    });
+    expect(read(wide(MAX_CUT_QUOTE_CHARS + 1), false).notices).toEqual([
+      'text_cut',
+      'table_damaged',
+    ]);
+  });
+
   it('counts the open part in characters, not bytes', () => {
-    const text = `å,b\nä,ö\n"${'å'.repeat(MAX_CUT_ROW_CHARS - 1)}`;
+    const text = `å,b\nä,ö\n"${'å'.repeat(MAX_CUT_QUOTE_CHARS - 1)}`;
     expect(read(text, false).texts).toEqual(['å | b', 'ä | ö']);
   });
 

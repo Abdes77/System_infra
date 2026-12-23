@@ -5,8 +5,8 @@ import { type ContentLine, MAX_CONTENT_LINES } from './limits.ts';
 import type { FileContent } from './readers.ts';
 import { decodeText, textLines } from './text.ts';
 
-/** The longest unfinished row taken for one that was only cut off with the end of the file. */
-export const MAX_CUT_ROW_CHARS = 10_000;
+/** The longest open quote taken for one that was only cut off with the end of the file. */
+export const MAX_CUT_QUOTE_CHARS = 10_000;
 
 /** Of comma, semicolon and tab the one found most outside quotes in the first row. */
 function separatorOf(text: string): ',' | ';' | '\t' {
@@ -35,6 +35,26 @@ function separatorOf(text: string): ',' | ';' | '\t' {
   return count['\t'] > count[','] ? '\t' : ',';
 }
 
+/** The characters from the quote that is still open at the end of a row, that quote included. */
+function openQuoteChars(row: string, separator: string): number {
+  let open = -1;
+  let fieldStart = true;
+  for (let i = 0; i < row.length; i++) {
+    const c = row[i];
+    if (open >= 0) {
+      if (c !== '"') continue;
+      if (row[i + 1] === '"') i++;
+      else open = -1;
+    } else if (c === '"' && fieldStart) {
+      open = i;
+      fieldStart = false;
+    } else {
+      fieldStart = c === separator;
+    }
+  }
+  return open < 0 ? 0 : row.length - open;
+}
+
 /** The UTF-8 bytes of a text with every line end made `\n`, without a second string of it. */
 function withLineFeeds(text: string): Buffer {
   const bytes = Buffer.from(text, 'utf8');
@@ -58,9 +78,10 @@ export function readTable(bytes: Uint8Array, complete: boolean): FileContent {
   if (!decoded) return { kind: 'other', code: 'damaged' };
   const { text } = decoded;
   const input = withLineFeeds(text);
+  const separator = separatorOf(text);
   // Each row becomes its line at once, so its cells are not held.
   const rows: ContentLine[] = [];
-  // The bytes of `input` the finished rows take, to know how long an unfinished one is.
+  // The bytes of `input` the finished rows take, to know where an unfinished one starts.
   let finished = 0;
   let cut = decoded.partial;
   const table = (lines: ContentLine[], notices: string[]): FileContent => ({
@@ -71,7 +92,7 @@ export function readTable(bytes: Uint8Array, complete: boolean): FileContent {
   });
   try {
     parse(input, {
-      delimiter: separatorOf(text),
+      delimiter: separator,
       relax_column_count: true,
       relax_quotes: true,
       record_delimiter: '\n',
@@ -88,7 +109,7 @@ export function readTable(bytes: Uint8Array, complete: boolean): FileContent {
     const onlyCut =
       decoded.partial &&
       (error as { code?: unknown }).code === 'CSV_QUOTE_NOT_CLOSED' &&
-      input.subarray(finished).toString('utf8').length <= MAX_CUT_ROW_CHARS;
+      openQuoteChars(input.subarray(finished).toString('utf8'), separator) <= MAX_CUT_QUOTE_CHARS;
     if (!onlyCut) {
       return table(textLines(text), [...(cut ? ['text_cut'] : []), 'table_damaged']);
     }

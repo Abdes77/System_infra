@@ -276,6 +276,22 @@ describe('the limits, for every reader', () => {
     expect(split.notices).toEqual(['text_cut']);
   });
 
+  it('takes a line of any length, whatever it is made of, in little time', () => {
+    const size = 30_000_000;
+    const only = (text: string) => limitContent([{ n: 1, page: 1, text }], []);
+    const start = performance.now();
+    for (const mark of ['\x01', '\u{E0041}']) {
+      const marks = only(`${mark.repeat(size / mark.length)}end`);
+      expect(marks.lines).toEqual([{ n: 1, page: 1, text: 'end' }]);
+      expect(marks.notices).toEqual(['marks_removed']);
+    }
+    expect(only('\uD800'.repeat(size)).notices).toEqual(['text_cut', 'line_split']);
+    expect(performance.now() - start).toBeLessThan(4000);
+    // A pair that lies across two of the pieces a line is cleaned in stays whole.
+    const pair = only(`${'\x01'.repeat(65_535)}\u{1F600}`);
+    expect(pair.lines[0]?.text).toBe('\u{1F600}');
+  });
+
   it('cuts a first line that alone is too long inside, so something remains', () => {
     for (const before of [0, 2]) {
       const cut = limitContent([...lines(before, 0), ...lines(1, 300_000)], []);

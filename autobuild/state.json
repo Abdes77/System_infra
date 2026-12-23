@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:30:31Z",
   "runner": "016VpDmk7bb4Py3uzx8aG1y7",
   "lean": true,
-  "current": {
-    "id": "TAS9S03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "93f15dc7eaf2c8bb66f0439bd1c18cf7a9f97dd4",
-    "issued": false,
-    "issued_at": "2026-12-23T04:41:11Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS9S01": {
       "status": "done",
@@ -32,8 +23,12 @@
       "review": "applied"
     },
     "TAS9S03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T05:39:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAS9S04": {
       "status": "todo",
