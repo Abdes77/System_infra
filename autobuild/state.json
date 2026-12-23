@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:36:42Z",
   "runner": "016VpDmmWtaaiGDgoP9vfcCs",
   "lean": true,
-  "current": {
-    "id": "TAB1S09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "8756cc7b5b3b313e42f035dd2c1f49a87287fccb",
-    "issued": false,
-    "issued_at": "2026-12-23T13:52:59Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB1S01": {
       "status": "done",
@@ -104,8 +95,12 @@
       "review": "applied"
     },
     "TAB1S09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:20:09Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB1S10": {
       "status": "todo",
@@ -152,6 +147,5 @@
     "TAB1S13"
   ],
   "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
-  "runner_started_at": "2026-12-23T02:36:44Z",
-  "reason": "briefs after the TAB3 agreement"
+  "runner_started_at": "2026-12-23T02:36:44Z"
 }

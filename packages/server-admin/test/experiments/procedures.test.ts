@@ -313,6 +313,40 @@ describe.each(['platform', 'tenant'] as const)('a test of the home %s', (home) =
     ]);
   });
 
+  // The platform pool has 4 connections and no time limit: a call that asked for a second one inside
+  // its transaction would hang here for ever, with the other seven.
+  it('answers 8 calls of each kind at once', async () => {
+    const at = homeOf(home);
+    const eight = <T>(call: (n: number) => Promise<T>) =>
+      Promise.all(Array.from({ length: 8 }, (_, n) => call(n)));
+    const ids = await eight(() => create(home));
+    expect(await eight((n) => ok('start', { testId: ids[n], ...at, rev: 1 }))).toEqual(
+      ids.map(() => ({ rev: 2 })),
+    );
+    const shares = { a: 8000, b: 2000 };
+    expect(await eight((n) => ok('setShares', { testId: ids[n], ...at, shares }))).toEqual(
+      ids.map(() => ({ stage: 2, rev: 3 })),
+    );
+    // Eight members of the staff who have not looked at this tenant today.
+    const read = await eight(async (n) => {
+      const app = adminTestApp({ session: sessionOf('support', newId()) });
+      const ref = { testId: ids[n], ...at };
+      const [test, events] = await Promise.all([
+        ok('get', ref, app),
+        ok<{ rows: Json[] }>('events', ref, app),
+        ok('list', at, app),
+      ]);
+      return [test.rev, events.rows.length];
+    });
+    expect(read).toEqual(ids.map(() => [3, 3]));
+    // One test, eight stops: one ends it, the others wait for it and are refused.
+    const stops = await eight(() =>
+      owner.call('experiments.stop', { testId: ids[0], ...at, reason: REASON }),
+    );
+    expect(stops.map((s) => s.status).sort()).toEqual([200, ...Array(7).fill(409)]);
+    expect(await ok('get', { testId: ids[0], ...at })).toMatchObject({ state: 'ended', rev: 4 });
+  }, 30_000);
+
   it('refuses a malformed id, cursor or reason, and knows no test of another home', async () => {
     const at = homeOf(home);
     const testId = await create(home);
@@ -692,6 +726,21 @@ describe('switch', () => {
     await turn(`tenant:${tenantId}`, false);
     expect(await isOff(kind, tenantId)).toBe(false);
   });
+
+  it('takes 8 calls for one tenant at once, and says what the row says', async () => {
+    const scope = `tenant:${other.tenantId}`;
+    const answers = await Promise.all(
+      Array.from({ length: 8 }, (_, n) => turn(scope, n % 2 === 0)),
+    );
+    const [row] = await sql<{ off: boolean }>(
+      'select off from platform.experiment_switches where scope = $1',
+      [scope],
+    );
+    expect(answers.map((a) => a.off)).toEqual([true, false, true, false, true, false, true, false]);
+    expect(await isOff(kind, other.tenantId)).toBe(row?.off);
+    await turn(scope, false);
+    expect(await isOff(kind, other.tenantId)).toBe(false);
+  }, 30_000);
 
   it('switches everything off and on again', async () => {
     // Asked inside the transaction that is rolled back: committed, it would switch testing off for
