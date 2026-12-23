@@ -1,0 +1,72 @@
+# TADCS13b · Corrections
+
+- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: read docs/DECISIONS.md,
+  "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS:
+  BLOCKED` with the exact text, never a stand-in.
+- Requirements: Q41.1718. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1718`
+
+## Outcome
+
+When the amount of a won sale changes, or it is not won after all, Google is told the new value under the same key, at most
+three times; the other platforms are told nothing, and our own count is right everywhere.
+
+## Read
+
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.8` (of `autobuild/steps/TADC-common.md`;
+  "section" and "default" below mean its sections and the points of its section 4)
+- with `req`: Q41.1718, Q41.1712
+- `packages/server/src/advertising/results/{scan,claim,look,record,send,rules,value,erase}.ts`
+
+## Owns
+
+- `packages/server/src/advertising/results/correct.ts`
+- `packages/server/src/advertising/results/scan.ts`
+- `packages/server/src/advertising/results/claim.ts`
+- `packages/server/src/advertising/results/send.ts`
+- `packages/server/src/advertising/results/record.ts`
+- `packages/server/test/advertising/results/correct.test.ts`
+- `docs/DECISIONS.md` (lines at its end only)
+
+## Do not change
+
+- `packages/server/test/advertising/results/attacks/`: frozen, written before the code; the specification of every later step
+- `packages/server/test/advertising/results/oracle.ts`, `oracle/`, `planted.json`: frozen, the second opinion
+- what "Never edited" in section 3 lists, unless "Owns" names it; in `autobuild/` only your report, `FINDINGS.md` and what
+  "Owns" names
+
+## Interfaces and what is settled
+
+- `onChanged(row, sale)` of the scan, filled here. **Before it was sent**: not won: `skipped`, `not_won`; won again: `ready`;
+  the same for `not_qualified`; never for a row that is `denied`, erased, or in question.
+- **After it was sent, at Google only**, within 30 days of `sent_at`: another amount, or not won (value 0; the number of
+  conversions stays, nothing can take one back). The same key, time and target, the new value. At most 3, at least 24 hours
+  apart; a change meanwhile waits and only the last value goes.
+- **The row stays `sent`**; `correction` holds state, value, times, number. It passes consent, age, account, hold, target,
+  switches and the second look like a first send, but not "still won". Not allowed, or failed for good: only `correction` says
+  so. One in doubt is sent again: same key, same value.
+- A batch holds first sends or corrections, never both of one key; a correction never changes `first_sent_at`, `sent_at` or
+  `maybe_taken` of the row.
+- At the other four: nothing is sent, `reason` `changed_after_sent`. A `qualified` row is never corrected. `counts` follows the
+  record at every platform, also for rows that never left.
+
+## Done when
+
+- `correct.test.ts`: another amount, not won, won again; four changes in a week; 31 days; consent taken back, the person erased,
+  the account moved between send and correction; an answer lost: the simulator holds the last value once
+- at the other four no request; `counts` in each case
+- these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
+  packages/server/test/advertising/results/correct.test.ts`, `node autobuild/steps/tadc-checks.mjs attacks TADCS13b`, `node
+  autobuild/steps/tadc-checks.mjs scope TADCS13b`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
+  save TADCS13b` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
+  also has `Rule 14:`, `Provides:`, `Deviations:`
+
+## Out of scope
+
+- Microsoft's adjustments (TADB2, if wanted).
+
+## Review
+
+By an agent that did not see the work, on Opus at high effort. Can a correction send what a first send would not be allowed to
+send, or make Google count a second conversion? What happens when the row is erased while its correction is out? Do not run the
+full `pnpm verify` (section 1).

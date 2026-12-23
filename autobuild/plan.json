@@ -1,0 +1,2452 @@
+{
+  "version": 1,
+  "project": "erp-final-TADC",
+  "branch": "claude/final-build-tadc",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus",
+    "fable"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzk7KuY3ACGs8oSmMk",
+  "requirements": {
+    "Q41.1701": "The tenant tables: results, links, people, looks, kept \"no\", settings, targets (and ties at LinkedIn); one result of each kind per sale",
+    "Q41.1702": "Platform side: the switch, the due kinds, the alarm codes, the two settings for bidding",
+    "Q41.1703": "The sale type, the options \"good\" and \"won\", the person and the value are found by shape, never guessed",
+    "Q41.1704": "Records are read as a role without grants, checked before every run, through a store cut to three types",
+    "Q41.1705": "The scan reads the change feed; cursor and rows move together; a gap is seen; nothing from before the switch, nothing imported",
+    "Q41.1706": "Which lead a sale belongs to: looked up by hash, read again, followed until nothing new is found",
+    "Q41.1707": "The people table is complete before a sale is judged; a \"no\" outlives the lead that said it",
+    "Q41.1708": "The newest origin with a platform before the result gets it, and no other",
+    "Q41.1709": "One row per kind for ever; good before won; won follows its good to the same platform and account",
+    "Q41.1710": "One rule for consent before every wire; a \"no\" of the same person stops all; no override",
+    "Q41.1711": "What a request holds: own ids of this platform, hashes only where allowed, nothing else",
+    "Q41.1712": "The value in the account's currency at the rate of the day it was won",
+    "Q41.1713": "Look, claim, look again; a row in question goes only where it was sent, or ends unsure",
+    "Q41.1714": "The account the click belongs to, held since before the click, or nothing",
+    "Q41.1715": "One target per account and kind, ours, held by one tenant (at LinkedIn each campaign tied to it first); bidding only on real results",
+    "Q41.1716": "Every answer has one meaning; only a certain \"no\" clears a doubt",
+    "Q41.1717": "A second send only where the platform cannot count twice; else unsure, named",
+    "Q41.1718": "Corrections at Google with the same key, at most three; elsewhere only our count follows",
+    "Q41.1719": "Erasure in every state; nothing more leaves; the places the data went are returned",
+    "Q41.1720": "Keeping: rows as long as the sale, erased ones 25 months, daily in slices",
+    "Q41.1721": "Customers in the report by platform, day, campaign and ad, a person once",
+    "Q41.1722": "One tenant off by the feature key; deleting and keeping go on",
+    "Q41.1723": "All tenants off by one staff command, within 50 seconds",
+    "Q41.1724": "Five alarm codes, ids and codes only, once a day",
+    "Q41.1725": "Exports: five functions; consent, payload, claim and people table are not reachable",
+    "Q41.1726": "Five staff procedures without a person, an amount or a \"send again\"",
+    "Q41.1727": "The simulated platforms take targets, ties and results with the traits of the five wires",
+    "Q41.1728": "Attack cases written before the code, all run, more added at the end",
+    "Q41.1729": "KAD5: 10,000 sales, 500 kills: nothing counted twice, nothing lost without a word, every planted fault found",
+    "Q41.1730": "KAD36: only what consent allows, only to the right place, no plain data in a request, thirteen faults found",
+    "Q41.1731": "KAD37: 5,000 tenants in time with one worker; pages not slower",
+    "Q41.1732": "KAD38: no request begins 50 seconds after the switch",
+    "Q41.1733": "Isolation and permission cases for every procedure, job and platform function",
+    "Q41.1734": "Documents, the runbook, what only the owner or a lawyer can do"
+  },
+  "kpis": [
+    {
+      "id": "KAD5",
+      "name": "Results counted twice, or lost without a word; jobs killed or run twice",
+      "target": "0 of 10,000; each planted fault found",
+      "how": "node tools/kpi/ads-results.mjs --only KAD5 --gate, and with --plant all",
+      "step": "TADCS16a"
+    },
+    {
+      "id": "KAD36",
+      "name": "Without consent, too much, or to the wrong account or tenant; plain data in a request",
+      "target": "0 of 10,000; each planted fault found",
+      "how": "node tools/kpi/ads-results.mjs --only KAD36 --gate, and with --plant all",
+      "step": "TADCS16b"
+    },
+    {
+      "id": "KAD37",
+      "name": "5,000 tenants; pages not slowed",
+      "target": "within 1 hour with one worker; equal statements; p95 at most 1.05 x",
+      "how": "node tools/kpi/ads-results.mjs --only KAD37 --gate",
+      "step": "TADCS17a"
+    },
+    {
+      "id": "KAD38",
+      "name": "Switched off, one tenant and all",
+      "target": "0 requests begun after 50 seconds",
+      "how": "node tools/kpi/ads-results.mjs --only KAD38 --gate",
+      "step": "TADCS17a"
+    },
+    {
+      "id": "KAD13",
+      "name": "Leaks between tenants",
+      "target": "0",
+      "how": "the full pnpm verify; pnpm kpi:k1 --gate and pnpm kpi:k2 --gate with the inputs of the track; every attack case",
+      "step": "TADCS15"
+    },
+    {
+      "id": "K1",
+      "name": "Tenant isolation",
+      "target": "pass, not worse than at the start",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TADCS17b"
+    },
+    {
+      "id": "K2",
+      "name": "Permissions",
+      "target": "pass, not worse than at the start",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TADCS17b"
+    },
+    {
+      "id": "K4",
+      "name": "Background jobs lost or run twice",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k4 --gate",
+      "step": "TADCS17b"
+    },
+    {
+      "id": "K6",
+      "name": "Size and start of the app",
+      "target": "not worse than at the start",
+      "how": "pnpm kpi:k6 --gate",
+      "step": "TADCS17b"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "The free half"
+    },
+    {
+      "id": "M2",
+      "title": "What was merged, and the platform side"
+    },
+    {
+      "id": "M3",
+      "title": "From a sale to the platform"
+    },
+    {
+      "id": "M4",
+      "title": "Erased, counted, steered, proven"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TADCS02a",
+      "title": "[free] Attack cases first",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Which attacks exist and what must happen is the judgment of the whole track and no command can prove it; written before the code, they are frozen for every later builder.",
+      "depends_on": [],
+      "covers": [
+        "Q41.1728"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/attacks/cases.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks --complete",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS02a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS02a 'Rule 14:' 'Provides:' 'Deviations:' 'Left out:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS02a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS02b",
+      "title": "[free] The oracle, the planted faults, and the words of the wire",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The oracle is the witness against the code in KAD5 and KAD36: written by another agent, from the spec alone, before the code; a mistake in it is copied into every later proof.",
+      "depends_on": [],
+      "covers": [
+        "Q41.1729",
+        "Q41.1730"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/oracle.test.ts packages/server/test/advertising/results/wire-shape.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS02b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS02b 'Rule 14:' 'Provides:' 'Deviations:' 'Not settled by the spec:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS02b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS03",
+      "title": "[free] Tenant tables",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Eight tenant tables whose keys decide whether a result is sent twice or a \"no\" is lost; isolation and restore lists must be complete, and an applied migration is expensive to correct.",
+      "depends_on": [],
+      "covers": [
+        "Q41.1701"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/db/test/ads-result-tables.test.ts packages/db/test/tenant-tables.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test packages/db",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS03 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS03",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS04a",
+      "title": "[free] Consent and protected countries",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two pure functions against a frozen oracle with every combination; the reviewer is stronger and asks how a person's data could get past them.",
+      "depends_on": [
+        "TADCS02a",
+        "TADCS02b"
+      ],
+      "covers": [
+        "Q41.1710"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/consent.test.ts packages/server/test/advertising/results/countries.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS04a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS04a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS04a 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS04a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS04b",
+      "title": "[free] Value, payload, ages and second sends",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions with fixed signatures, tables in the spec and a frozen oracle; the reviewer looks for every way a person's data gets into a request.",
+      "depends_on": [
+        "TADCS02a",
+        "TADCS02b"
+      ],
+      "covers": [
+        "Q41.1711",
+        "Q41.1712",
+        "Q41.1717",
+        "Q41.1713"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/payload.test.ts packages/server/test/advertising/results/value.test.ts packages/server/test/advertising/results/rules.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS04b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS04b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS04b 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS04b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS05a",
+      "title": "[free] Reading an answer",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure function against one table of the spec, proven with the answer fixtures of the wires in main; opus reviews, because a wrong line sends a result twice.",
+      "depends_on": [
+        "TADCS02a",
+        "TADCS02b"
+      ],
+      "covers": [
+        "Q41.1716"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/answers.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS05a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS05a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS05a 'Rule 14:' 'Provides:' 'Deviations:' 'Lines of the table:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS05a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS06",
+      "title": "[free] Which record means \"won\", and which role reads",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Permission code with a rule that must not guess; the owner of a tenant decides who reads what, and this reads without a person. The review is on Fable by the spec (permissions).",
+      "depends_on": [
+        "TADCS02a"
+      ],
+      "covers": [
+        "Q41.1703",
+        "Q41.1704"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/binding.test.ts packages/server/test/advertising/results/role.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS06 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs reviewer TADCS06",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS09b",
+      "title": "[free] When a sale became good or won, and where the scan goes on",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions over history entries and feed reads whose shapes are in main, each rule named in the brief; opus reviews, because a wrong instant makes an old customer look new.",
+      "depends_on": [
+        "TADCS02a"
+      ],
+      "covers": [
+        "Q41.1705",
+        "Q41.1709"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/moment.test.ts packages/server/test/advertising/results/cursor.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS09b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS09b 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS09b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS10a",
+      "title": "[free] The rules of targets, and when bidding may count on results",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure decisions with their tables in the spec and the defaults, without I/O; opus reviews, because a second target makes a platform count a customer again.",
+      "depends_on": [
+        "TADCS02a"
+      ],
+      "covers": [
+        "Q41.1715"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/targets-rules.test.ts packages/server/test/advertising/results/bidding-rules.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS10a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS10a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS10a 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS10a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS09a",
+      "title": "[free] The people around a sale, and the \"no\" that stays",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Decides which lead a sale belongs to and finds a \"no\" of the same person behind another address; it reads records as the bound role and writes the hashes: access, database and a rule that must not guess.",
+      "depends_on": [
+        "TADCS02a",
+        "TADCS03",
+        "TADCS06"
+      ],
+      "covers": [
+        "Q41.1706",
+        "Q41.1707",
+        "Q41.1708"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/people-table.test.ts packages/server/test/advertising/results/match.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS09a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS09a 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS09a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS00",
+      "title": "[free] The free half together",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Eight pieces built side by side against one page of signatures: only running them together shows a seam; it also reviews their combined diff before the run is paused.",
+      "depends_on": [
+        "TADCS02a",
+        "TADCS02b",
+        "TADCS03",
+        "TADCS04a",
+        "TADCS04b",
+        "TADCS05a",
+        "TADCS06",
+        "TADCS09b",
+        "TADCS10a",
+        "TADCS09a"
+      ],
+      "covers": [
+        "Q41.1729"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs free",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS00",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS00 'Rule 14:' 'Provides:' 'Deviations:' 'Plan changes needed:' 'Seams:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS00",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS05b",
+      "title": "[after TADG and TADB] The answers of Google and Microsoft",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The same table over the fixtures of two more wires, in one folder; opus reviews, because Google's whole refusal and Microsoft's unnamed error are where results are sent twice.",
+      "depends_on": [
+        "TADCS05a",
+        "TADCS00"
+      ],
+      "covers": [
+        "Q41.1716"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadg tadb",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/answers.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS05b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS05b 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS05b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS01",
+      "title": "[after TADI] What was merged, and the later briefs",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Reads the merged code of four tracks against names taken from plans and corrects every later brief; a mistake here is built into nineteen steps.",
+      "depends_on": [
+        "TADCS00"
+      ],
+      "covers": [
+        "Q41.1721",
+        "Q41.1702"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadk tadh tads tadi consent-event",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS01 'Rule 14:' 'Provides:' 'Deviations:' 'Names:' 'Behaviours:' 'Plan changes needed:' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS01",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS07",
+      "title": "[after TADI] Platform side: the switch, the lists, the feature key",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Rewrites closed lists of four other tracks in a platform migration and adds a switch asked before every request; a value left out breaks their jobs.",
+      "depends_on": [
+        "TADCS01",
+        "TADCS03"
+      ],
+      "covers": [
+        "Q41.1702",
+        "Q41.1722",
+        "Q41.1723",
+        "Q41.1724"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm db:migrate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/db/test/ads-results-platform.test.ts tools/test/ads-results-switch.test.ts packages/server/test/advertising/results/switch.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test packages/db",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS07 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS07",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS08",
+      "title": "[after TADI] The simulated platform takes results",
+      "milestone": "M2",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The witness of KAD5 and KAD36: where it is kinder than a platform, every later proof is worth nothing; it extends the simulator of another track.",
+      "depends_on": [
+        "TADCS01"
+      ],
+      "covers": [
+        "Q41.1727"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tads tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/sim/results.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS08 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS08",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS09c",
+      "title": "[after TADI] The people table filled, and consent taken back",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Whether a person who said no is passed on depends on this table being complete and the \"no\" outliving the lead: jobs, cursor and concurrency on tenant tables.",
+      "depends_on": [
+        "TADCS01",
+        "TADCS07",
+        "TADCS09a"
+      ],
+      "covers": [
+        "Q41.1707"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi consent-event",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/people.test.ts packages/server/test/advertising/results/consent-job.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS09c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS09c 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS09c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS09d",
+      "title": "[after TADI] From a sale to a row",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The first half of \"never twice, never lost\": cursor and rows in one transaction, across the feed, the record store and the tables, with kills between.",
+      "depends_on": [
+        "TADCS03",
+        "TADCS04a",
+        "TADCS04b",
+        "TADCS06",
+        "TADCS07",
+        "TADCS09b",
+        "TADCS09c"
+      ],
+      "covers": [
+        "Q41.1705",
+        "Q41.1706",
+        "Q41.1708",
+        "Q41.1709"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/scan.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09d",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS09d",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS09d 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS09d",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS10b",
+      "title": "[after TADI] Targets at the platform, and the tie at LinkedIn",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Creates something in a tenant's account with an answer that can be lost, and claims it so that no other tenant can use it: isolation and concurrency.",
+      "depends_on": [
+        "TADCS03",
+        "TADCS07",
+        "TADCS08",
+        "TADCS10a"
+      ],
+      "covers": [
+        "Q41.1715"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi tie-call",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/targets.test.ts packages/server/test/advertising/results/ties.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS10b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS10b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS10b 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS10b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS11",
+      "title": "[after TADI] Good before won, and what bidding may believe",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Order and place of the second result hang on the state of the first, across scan, targets and the mirror two other tracks read to spend money.",
+      "depends_on": [
+        "TADCS09d",
+        "TADCS10b"
+      ],
+      "covers": [
+        "Q41.1709",
+        "Q41.1715"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/order.test.ts packages/server/test/advertising/results/bidding.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm exec vitest run packages/server/test/advertising/planner packages/server/test/advertising/policies --passWithNoTests",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS11",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS11",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS11 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS11",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS12a",
+      "title": "[after TADI] The claim, and the right account or nothing",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Lock order, two workers, a second look after the commit and the account a click belongs to: the core of \"never twice\" and of tenant isolation.",
+      "depends_on": [
+        "TADCS04a",
+        "TADCS04b",
+        "TADCS11"
+      ],
+      "covers": [
+        "Q41.1713",
+        "Q41.1714"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/claim.test.ts packages/server/test/advertising/results/account.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS12a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS12a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS12a 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS12a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS12b",
+      "title": "[after TADI] Sending, and what came back",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The only place from which a person's data goes to a platform. The review is on Fable by the spec: to which tenant's account and target a result can go, and the requirements nobody re-read.",
+      "depends_on": [
+        "TADCS05a",
+        "TADCS05b",
+        "TADCS08",
+        "TADCS12a"
+      ],
+      "covers": [
+        "Q41.1716",
+        "Q41.1717",
+        "Q41.1725"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi tadg tadb",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/send.test.ts packages/server/test/advertising/results/send-imports.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS12b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS12b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS12b 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS12b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs reviewer TADCS12b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS12c",
+      "title": "[after TADI] First whole: killed anywhere, two at once",
+      "milestone": "M3",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "The seams between scan, claim, send and record only show under kills and two workers; the milestone's whole diff is read once before figures and staff are built on it.",
+      "depends_on": [
+        "TADCS12b"
+      ],
+      "covers": [
+        "Q41.1713",
+        "Q41.1716",
+        "Q41.1717"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS12c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS12c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS12c 'Rule 14:' 'Provides:' 'Deviations:' 'Plan changes needed:' 'Seams:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS12c",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS13a",
+      "title": "[after TADI] A person who is erased, and keeping",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Erasure in every state and at every point of a claim: a mistake keeps a person's data or, by freeing the sale, sends it a second time.",
+      "depends_on": [
+        "TADCS12c"
+      ],
+      "covers": [
+        "Q41.1719",
+        "Q41.1720"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/erase.test.ts packages/server/test/advertising/results/keep.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS13a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS13a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS13a 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS13a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS13b",
+      "title": "[after TADI] Corrections",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A second way out for data already sent, with its own state beside the row's; it has to pass every check of the claim again.",
+      "depends_on": [
+        "TADCS13a"
+      ],
+      "covers": [
+        "Q41.1718"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/correct.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS13b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS13b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS13b 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS13b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS14a",
+      "title": "[after TADI] Customers in the report, exports, alarms",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Feeds the figure the owner asked for (cost of a customer) into another track's report, where a wrong row or a throw spoils the whole report.",
+      "depends_on": [
+        "TADCS13b"
+      ],
+      "covers": [
+        "Q41.1721",
+        "Q41.1724",
+        "Q41.1725"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/figures.test.ts packages/server/test/advertising/results/exports.test.ts packages/server/test/advertising/results/alarms.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS14a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS14a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS14a 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS14a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS14b",
+      "title": "[after TADI] Procedures for staff",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Changes which records of a tenant are read and where their results go, across four staff packages; the review is on Fable by the spec (permissions).",
+      "depends_on": [
+        "TADCS14a"
+      ],
+      "covers": [
+        "Q41.1726"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server-admin/test/advertising/results.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm test packages/server-admin packages/api-contract-admin",
+          "timeout_s": 2400
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS14b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS14b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS14b 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS14b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs reviewer TADCS14b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "fable",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS15",
+      "title": "[after TADI] Isolation and hardening",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The security pass over the whole track by an agent that did not see it built, with attacks nobody wrote down before.",
+      "depends_on": [
+        "TADCS14b"
+      ],
+      "covers": [
+        "Q41.1733",
+        "Q41.1728"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results packages/server/test/isolation",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks --all",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS15",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS15",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS15 'Rule 14:' 'Provides:' 'Deviations:' 'Defects:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS15",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS16a",
+      "title": "[after TADI] KAD5: twice, or lost without a word",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The proof of the track's main promise under 500 kills; it has to find every planted fault, or it proves nothing.",
+      "depends_on": [
+        "TADCS15"
+      ],
+      "covers": [
+        "Q41.1729"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests tools/kpi/test/ads-results.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/kpi/ads-results.mjs --only KAD5 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/kpi/ads-results.mjs --only KAD5 --plant all --gate",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS16a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS16a 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS16a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS16b",
+      "title": "[after TADI] KAD36: only what is allowed, only to the right place",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The proof on consent and place against an oracle written before the code, and over the bytes the five real wires would send.",
+      "depends_on": [
+        "TADCS16a",
+        "TADCS02b"
+      ],
+      "covers": [
+        "Q41.1730"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi tadg tadb",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests tools/kpi/test/ads-results.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/kpi/ads-results.mjs --only KAD36 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/kpi/ads-results.mjs --only KAD36 --plant all --gate",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS16b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS16b 'Rule 14:' 'Provides:' 'Deviations:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS16b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS17a",
+      "title": "[after TADI] KAD37 and KAD38: 5,000 tenants, and off",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "Size and the switch decide whether the owner may turn it on for everybody; the numbers have to come from the real queue and the real scan.",
+      "depends_on": [
+        "TADCS16b"
+      ],
+      "covers": [
+        "Q41.1731",
+        "Q41.1732"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests tools/kpi/test/ads-results.test.ts",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/kpi/ads-results.mjs --only KAD37 --gate",
+          "timeout_s": 3600
+        },
+        {
+          "cmd": "node tools/kpi/ads-results.mjs --only KAD38 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS17a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS17a 'Rule 14:' 'Provides:' 'Deviations:' 'Readings:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS17a",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS18",
+      "title": "[after TADI] Documents",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Describes built code by the spec's own list; the document checks and the acceptance step read it.",
+      "depends_on": [
+        "TADCS17a"
+      ],
+      "covers": [
+        "Q41.1734"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS18",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS18 'Rule 14:' 'Provides:' 'Deviations:' 'Sections:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS18",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "TADCS17b",
+      "title": "[after TADI] Acceptance",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs commands and puts their numbers beside targets; judges nothing and mends nothing, and the commands themselves prove it.",
+      "depends_on": [
+        "TADCS18"
+      ],
+      "covers": [
+        "Q41.1729",
+        "Q41.1730",
+        "Q41.1731",
+        "Q41.1732",
+        "Q41.1733"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks --all",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs clean",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pnpm check:licences",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm accept:run --only check:selftest --strict",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k6 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS17b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS17b 'Rule 14:' 'Provides:' 'Deviations:' 'Readings:' 'Deploy:' 'Deleted files:' 'Not verified:' 'Fable reviews:' 'For the chain session:'",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS17b",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "autobuild/steps/tadc-checks.mjs",
+        "autobuild/steps/TADC-common.md",
+        "autobuild/specs",
+        "autobuild/SPEC.md",
+        "packages/server/test/advertising/results/attacks",
+        "packages/server/test/advertising/results/oracle.ts",
+        "packages/server/test/advertising/results/oracle",
+        "packages/server/test/advertising/results/planted.json"
+      ],
+      "review": null,
+      "skip_verify": true
+    }
+  ]
+}
