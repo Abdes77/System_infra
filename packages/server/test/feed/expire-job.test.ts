@@ -261,8 +261,11 @@ describe('feedExpireJob', () => {
         memory: feedExpireMemory(),
         log: (line) => lines.push(line),
       }).run(TENANT, budget());
-      const locked = lines.find((line) => /^feed\.expire_failed database \w+: 55P03 /.test(line));
-      if (locked) throw Object.assign(new Error(locked), { code: '55P03' });
+      // Only when the lock is all that failed: any other line fails the case below at once.
+      const locked = lines.filter((line) => /^feed\.expire_failed database \w+: 55P03 /.test(line));
+      if (locked.length > 0 && locked.length === lines.length) {
+        throw Object.assign(new Error(locked.join('\n')), { code: '55P03' });
+      }
       return { lines, store };
     });
     expect(store.calls).toHaveLength(2);
