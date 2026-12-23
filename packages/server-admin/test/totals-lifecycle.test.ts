@@ -16,7 +16,9 @@ import {
   commitChange,
   getTenantDb,
   type JsonObject,
+  OUTBOX_SOURCE,
   purgeTenantData,
+  recordEventDone,
   type TenantDb,
   type TenantWriteTx,
 } from '@erp/db';
@@ -271,7 +273,7 @@ let staff: RestoreStaff;
 let at: Date;
 let ahead = 0;
 /** What the tenants of the restores hold at the restore point. */
-const world = {} as Record<'rebuilds' | 'never' | 'waits' | 'holds' | 'off', World>;
+const world = {} as Record<'rebuilds' | 'never' | 'waits' | 'holds' | 'off' | 'planned', World>;
 const seeded = {} as Record<keyof typeof world, RestoreTestTenant>;
 
 /** Advances a run until it ends, each time as a new worker after the last one stopped. */
@@ -352,6 +354,20 @@ const waitedFor = (pid: number) =>
     30_000,
   );
 
+/** Resolves once the transaction of `pid` waits for another one. */
+const waits = (pid: number) =>
+  pollUntil(
+    () =>
+      withConn('migrator', 'tenant', async (c) => {
+        const [row] = await c.query<{ waits: boolean }>(
+          'select cardinality(pg_blocking_pids($1::int)) > 0 as waits',
+          [pid],
+        );
+        return row?.waits === true;
+      }),
+    30_000,
+  );
+
 /** A change that has done `work` and commits when `release` is called. */
 function heldChange(db: TenantDb, work: (tx: TenantWriteTx) => Promise<unknown>) {
   let release = () => {};
@@ -381,7 +397,7 @@ beforeAll(async () => {
   );
   await kit.cleanUp();
   staff = await restoreStaffOwner();
-  const names = ['rebuilds', 'never', 'waits', 'holds', 'off'] as const;
+  const names = ['rebuilds', 'never', 'waits', 'holds', 'off', 'planned'] as const;
   for (const name of names) seeded[name] = await seedRestoreTenant(`tl${name[0]}`);
   await Promise.all(
     names.map(async (name) => {
@@ -592,6 +608,52 @@ describe('a restore of the tenant', () => {
       expect((await stored(w)).map((r) => [r.id, r.state, r.reason])).toEqual([
         [id, 'disabled', 'config'],
       ]);
+      await wentLive(w.db, w.type, BY_REGION);
+    },
+    RUN_CASE_MS,
+  );
+
+  it(
+    'restore-loop-race: a job that holds its own event while it waits for the lock, as totals.plan does after a publish, and the swap both end',
+    async () => {
+      const w = world.planned;
+      const id = await live(w, DEFS.region);
+      await changeSince(w);
+      const event = await w.db.read(async (tx) => {
+        const [row] = await tx.query<{ id: string }>(
+          `select o.id::text as id from ${OUTBOX_SOURCE} o
+            where o.tenant_id = $1::uuid and o.processed_at is null and o.created_at > $2::timestamptz
+            order by o.id limit 1`,
+          [tx.tenantId, at.toISOString()],
+        );
+        return String(row?.id);
+      });
+      const upkeep = heldChange(w.db, (tx) => lockTotals(tx));
+      const restored = restore('planned');
+      let planned: Promise<void> | undefined;
+      try {
+        await Promise.race([waitedFor(await upkeep.pid), restored]);
+        // The runner of the jobs locks the event of a run before the run's change does anything.
+        let ready = (_pid: number) => {};
+        const pid = new Promise<number>((resolve) => {
+          ready = resolve;
+        });
+        planned = inChange(w.db, async (tx) => {
+          await recordEventDone(tx, event, 'totals.plan', ['totals.plan', 'test.other']);
+          ready(await pidOf(tx));
+          await lockTotals(tx);
+        }).then(() => {});
+        planned.catch(() => {});
+        await Promise.race([pid.then(waits), planned]);
+      } finally {
+        upkeep.release();
+      }
+      await upkeep.done;
+      const [plan, swap] = await Promise.allSettled([planned, restored]);
+      expect(plan).toMatchObject({ status: 'fulfilled' });
+      expect(swap).toMatchObject({ status: 'fulfilled', value: { totals: { marked: 1 } } });
+      expect(await rollupOf(w.db, id)).toMatchObject({ state: 'disabled', reason: 'restore' });
+      expect(await active(w)).toHaveLength(1);
       await wentLive(w.db, w.type, BY_REGION);
     },
     RUN_CASE_MS,

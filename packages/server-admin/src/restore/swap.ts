@@ -23,7 +23,8 @@
 //    Then the built-in replay step `records.totals.rebuild` (track TS9B): every stored total of the
 //    tenant that is kept up to date is replaced by a new one, built from the restored records after
 //    the swap. It waits for the tenant's lock on them, so it runs before step 5: a job that holds
-//    the lock may have closed its own event, and nothing here may hold an event it waits for;
+//    the lock may have closed its own event, and nothing here may hold an event it waits for. Nor
+//    may step 5 wait for the event of a job that waits for the lock: see `lockTotalsAndEvents`;
 // 5. sets aside the tenant's unprocessed outbox events written after the restore point, staff jobs
 //    (`job.staff.*`) excepted: they belong to the undone time and never go out;
 // 6. runs every registered replay hook (none is needed for the built-in steps);
@@ -32,6 +33,7 @@
 // A throw anywhere rolls all of it back. A swap ended by the transaction limit of its process
 // (or a cancelled statement) changes nothing live and keeps the stage: the run waits in
 // `needs_command` for `pnpm tenant:restore resume`, which sets no limit.
+import { setTimeout as pause } from 'node:timers/promises';
 import {
   AUDIT_LOG_SOURCE,
   type Change,
@@ -68,6 +70,9 @@ export const AFTER_SWAP: RestoreRunState = 'auth';
 /** The note of the configuration version the swap publishes. */
 const REPUBLISH_NOTE = 'tenant restore';
 const STAFF_TOPIC = 'job.staff.';
+/** The rows of an outbox table step 5 sets aside, for the tenant `$1` and the restore point `$2`. */
+const TO_SET_ASIDE = `tenant_id = $1::uuid and processed_at is null and created_at > $2::timestamptz
+          and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'`;
 
 /**
  * A stop of the swap phase that must not end the run `failed`: the swap is known to have
@@ -143,6 +148,40 @@ async function stopImports(q: Query, tenantId: string): Promise<number> {
 
 // ---- records.totals.rebuild ----
 
+/** How long the swap leaves the lock on the stored totals to a job that holds an event. */
+const EVENTS_HELD_PAUSE_MS = 50;
+
+/**
+ * The tenant's lock on its stored totals together with the rows step 5 sets aside. Jobs take the
+ * two in either order: a run locks its event before its change does anything (`totals.plan` then
+ * waits for the lock), a later change of `totals.sync` closes its event under the lock. So the swap
+ * waits for the lock holding no event, and for an event never holding the lock: while another
+ * transaction has one, the lock is given back (with the savepoint) and both are tried again.
+ */
+async function lockTotalsAndEvents(tx: TenantWriteTx, at: Date): Promise<void> {
+  for (;;) {
+    await tx.query('savepoint restore_totals');
+    await lockTotals(tx, 'wait');
+    let held = 0;
+    for (const table of OUTBOX_TABLES) {
+      // `skip locked` and a comparison, not `nowait`: a failed statement ends the transaction,
+      // whatever is done about its error (the driver rejects it at its end).
+      const [row] = await tx.query<{ held: number }>(
+        `with ours as materialized (
+           select 1 from ${table} where ${TO_SET_ASIDE} for update skip locked)
+         select ((select count(*) from ${table} where ${TO_SET_ASIDE})
+                 - (select count(*) from ours))::int as held`,
+        [tx.tenantId, at.toISOString()],
+      );
+      held += Number(row?.held);
+    }
+    if (held > 0) await tx.query('rollback to savepoint restore_totals');
+    await tx.query('release savepoint restore_totals');
+    if (held === 0) return;
+    await pause(EVENTS_HELD_PAUSE_MS);
+  }
+}
+
 /**
  * The built-in replay step `records.totals.rebuild` (track TS9B): the restored rows have no
  * change-log row each, so upkeep could not follow them. Every `building` or `live` stored total of
@@ -152,8 +191,8 @@ async function stopImports(q: Query, tenantId: string): Promise<number> {
  * the lock before has committed; one that waits for it finds its rollup switched off. Answers how
  * many were switched off.
  */
-async function rebuildTotals(tx: TenantWriteTx): Promise<number> {
-  await lockTotals(tx, 'wait');
+async function rebuildTotals(tx: TenantWriteTx, at: Date): Promise<number> {
+  await lockTotalsAndEvents(tx, at);
   for (;;) {
     const active = await storedRollups(tx, { states: ['building', 'live'] });
     if (active.length === 0) return 0;
@@ -278,8 +317,7 @@ async function setAsideEvents(q: Query, tenantId: string, at: Date): Promise<Set
     `with ${OUTBOX_TABLES.map(
       (table, n) => `aside_${n} as (
        update ${table} set processed_at = now()
-        where tenant_id = $1::uuid and processed_at is null and created_at > $2::timestamptz
-          and left(topic, ${STAFF_TOPIC.length}) <> '${STAFF_TOPIC}'
+        where ${TO_SET_ASIDE}
        returning id, topic, created_at)`,
     ).join(',\n     ')},
      aside as (${OUTBOX_TABLES.map((_, n) => `select id, topic, created_at from aside_${n}`).join(
@@ -384,7 +422,7 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
       // 4. records.imports.stop.
       const imports = await stopImports(q, tx.tenantId);
       // 4. records.totals.rebuild.
-      const totals = await rebuildTotals(tx);
+      const totals = await rebuildTotals(tx, run.at);
       // 5. The outbox.
       const outbox = await setAsideEvents(q, tx.tenantId, run.at);
       // 6. The replay hooks, after the rows are loaded.
