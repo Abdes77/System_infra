@@ -28,8 +28,10 @@ const ACTOR = { userId: null, staffId: null, requestId: 'system-read' };
  * - The limits of the store hold. `getMany` refuses more than `GET_MANY_IDS_MAX` ids and `list` a
  *   page of more than `LIST_LIMIT_MAX` rows. `totals` does NOT refuse too many groups: it answers
  *   the first `TOTALS_GROUPS_MAX` with `truncated: true`, so a caller must look at `truncated`
- *   before it uses the groups as all there are. The guard on large types (records.md §6.13) may
- *   refuse or stop a `list` or a `totals` with `QueryLimitError`.
+ *   before it uses the groups as all there are. A `count` without `groupBy` stops at 10,000 with
+ *   `capped: true`; `exactCount: true` asks for the exact one (records.md §6.7). The guard
+ *   on large types (records.md §6.13) may refuse or stop a `list` or a `totals` with
+ *   `QueryLimitError`.
  * - The reads run one at a time, each in a savepoint that is rolled back after it. Await them before
  *   the next statement on `tx`, and make one `SystemReads` per transaction: a write sent while a
  *   read runs would be rolled back with the read's savepoint, without an error.

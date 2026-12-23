@@ -18,7 +18,7 @@ import {
   type RecordTypeDef,
   type SchemaView,
 } from '../../src/index.ts';
-import { systemPolicy } from '../../src/system.ts';
+import { systemPolicy, systemReads } from '../../src/system.ts';
 import { insertRawRecord, sampleSchema } from '../../src/testing.ts';
 
 const DOUBLE = newId();
@@ -170,6 +170,35 @@ describe('a store on a reporting handle', () => {
     };
     await storeOf(counted, schema).list({ typeId, filter: above(100) });
     expect(reads).toBe(1);
+  });
+
+  it('system reads in a transaction of the copy keep to the same two rules', async () => {
+    const taken = schemaWith();
+    const typeId = typeIn(taken).id;
+    const measures = [{ fn: 'sum' as const, field: DOUBLE }];
+    // "Ready" of the database itself is not taken for a copy that is behind.
+    await setState('ready');
+    await storeOf(db, taken).list({ typeId, filter: above(100) });
+    await copyOf(() => 'filling').read(async (tx) => {
+      const reads = systemReads({ tx, schema: taken });
+      await expect(reads.list({ typeId, filter: above(100) })).rejects.toBeInstanceOf(
+        FieldNotReadyError,
+      );
+      await expect(reads.totals({ typeId, measures })).rejects.toBeInstanceOf(FieldNotReadyError);
+      expect((await reads.getMany(typeId, [record]))[0]?.values[DOUBLE]).toBe(10);
+    });
+    // "Ready" of the copy is not kept for the database itself.
+    const kept = schemaWith();
+    await setState('filling');
+    await copyOf(() => 'ready').read(async (tx) => {
+      const reads = systemReads({ tx, schema: kept });
+      expect((await reads.list({ typeId, filter: above(100) })).rows).toHaveLength(1);
+      expect((await reads.totals({ typeId, measures })).groups[0]?.values).toEqual([999]);
+      expect((await reads.getMany(typeId, [record]))[0]?.values[DOUBLE]).toBe(999);
+    });
+    await expect(storeOf(db, kept).list({ typeId, filter: above(100) })).rejects.toBeInstanceOf(
+      FieldNotReadyError,
+    );
   });
 
   it('neither takes a total from the totals memory nor puts one in it, whatever deps it is given', async () => {

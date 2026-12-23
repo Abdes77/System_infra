@@ -43,3 +43,7 @@ Written by the orchestrator from each closed step's report and review; read by T
 ## T18LS04c
 - For T18LS04: `sru_code` and `active` of an account are `not null` with a default; an update that clears such a field writes NULL, which the database refuses with 23502 (read in `store/write.ts`, not tried). Its error map lists no 23502. To be carried into the brief of T18LS04 before it is built.
 - `pack_id` is guarded by the record store alone, by no trigger (for T18LS21).
+
+## T18LS04b (carry into the briefs of T18LS07b, T18LS09, T18LS10, T18LS12b before they are built)
+- A database error inside `systemReads` (the guard's 2 s stop on a type of 25,000 records or more too) rolls the whole change back, even when the caller caught it.
+- Await each read before the next write on the same `tx`: a write sent while a read runs would be undone without an error (read in the code; no test).

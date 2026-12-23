@@ -1511,6 +1511,8 @@ export function systemReader(
   };
   const db: TenantDb = {
     tenantId: tx.tenantId,
+    // A transaction of a reporting handle stays one (`readsCopy`); a write never is.
+    ...(tx.source === undefined ? {} : { copy: 'reporting' as const }),
     read: <T>(fn: (t: TenantReadTx) => Promise<T>): Promise<T> => {
       const run = queue.then(() => inSavepoint(fn));
       queue = run.catch(() => undefined);
