@@ -453,14 +453,21 @@ const isInList = (path: Path, unit: Path): boolean =>
 
 /**
  * A copy of `input` as plain JSON, so that everything after it reads one unchanging document that
- * is not the caller's. What is no JSON or too large is given back as it is: the schema judges it.
+ * is not the caller's. The input itself is read here once and never given back: a getter or a
+ * proxy could answer the check with one field and the finished screen with another. What is too
+ * large becomes its JSON as one text, what is no JSON an object that fails with the same error:
+ * the schema refuses both, with the code it has for the input.
  */
-function plainJson(input: unknown): unknown {
+export function plainJson(input: unknown): unknown {
   try {
     const json = JSON.stringify(input);
-    return json !== undefined && json.length <= SCREEN_LIMITS.bytes ? JSON.parse(json) : input;
-  } catch {
-    return input;
+    return json === undefined || json.length > SCREEN_LIMITS.bytes ? json : JSON.parse(json);
+  } catch (error) {
+    return {
+      toJSON: () => {
+        throw error;
+      },
+    };
   }
 }
 
@@ -1016,6 +1023,9 @@ async function tryCall(
       error instanceof ForbiddenError ||
       error instanceof NotFoundError ||
       isDataException(error);
+    // `getMany` gives nothing for a type the person may not read and refuses one that does not
+    // exist: both are a record that is not available.
+    if (error instanceof NotFoundError && 'record' in call) return 'not_available';
     if (refused) return 'query_refused';
     throw error;
   }

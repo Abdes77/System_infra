@@ -494,6 +494,68 @@ describe('AnswerScreen', () => {
     expect(app?.navigate).toHaveBeenCalledTimes(1);
   });
 
+  it('draws a document nobody checked by reads alone, and warns without a word of it', async () => {
+    const WORDS = 'zebrafish';
+    const compare = (left: object, right: object) => ({ v: 1, root: { op: 'eq', left, right } });
+    /** Conditions `evaluate` cannot answer, one that hides from everybody, and one of no shape. */
+    const conditions = [
+      compare({ field: WORDS }, { value: WORDS }),
+      compare({ value: 'a' }, { value: 'b' }),
+      { v: 1, root: { op: WORDS } },
+      { [WORDS]: WORDS },
+    ];
+    const beyond = (visibleWhen: unknown, i: number) =>
+      ({
+        visibleWhen,
+        roles: [WORDS],
+        on: { rowClick: WRITE, create: WRITE, load: WRITE, [WORDS]: WRITE },
+        [`x${i}`]: WORDS,
+      }) as unknown as Partial<BlockNode>;
+    const texts = conditions.map((x, i) => node('text', { text: { en: `${i}` } }, beyond(x, i)));
+    const root = tabsOf(
+      [{ en: 'A' }],
+      [
+        node(
+          'text',
+          { text: {} },
+          {
+            ...beyond(conditions[0], 0),
+            children: [
+              ...texts,
+              { ...sample('list').root, ...beyond(conditions[0], 1) },
+              // Settings no check would let pass: a block of none of them is drawn.
+              node('list', { typeId: WORDS, columns: [{ field: WORDS }] }),
+              node('chart', { [WORDS]: WORDS, label: { [WORDS]: 7 } }),
+              node('detail', { typeId: JOB.id, recordId: { var: WORDS }, sections: [] }),
+              node(WORDS, { text: WORDS }),
+            ],
+          },
+        ),
+      ],
+    );
+    const params = vi.spyOn(window.history, 'replaceState');
+    const host = await draw({ ...screenOf(root), [WORDS]: WORDS } as ScreenDoc);
+    // A condition is no part of a screen: it hides nothing from one viewer that another one sees.
+    expect(words(host, '[data-slot="text-block"] [data-slot="text-block"]')).toEqual([
+      '0',
+      '1',
+      '2',
+      '3',
+    ]);
+    expect(all(host, '[data-slot="list-block"] tbody tr')).toHaveLength(1);
+    expect(placeholders(host)).toEqual(['migrate', 'migrate', 'migrate', 'unknown']);
+    await click(host.querySelector('tbody tr'));
+    await settle();
+    expect(stand.acts()).toEqual([]);
+    expect(new Set(stand.calls)).toEqual(new Set(['me.get', 'records.list', 'records.totals']));
+    expect(app?.navigate).not.toHaveBeenCalled();
+    expect(params).not.toHaveBeenCalled();
+    const said = [console.warn, console.error].flatMap((log) =>
+      vi.mocked(log).mock.calls.map((args) => args.map(String).join(' ')),
+    );
+    expect(said.filter((line) => line.includes(WORDS))).toEqual([]);
+  });
+
   it('refuses the calls of a block that asks for no right first', async () => {
     const results: string[] = [];
     const note = (name: string, asked: Promise<unknown> | undefined) =>

@@ -2,7 +2,8 @@
 // its blocks, reading through their hooks with the viewer's own rights. It shows and does not act.
 // Three walls hold that, whatever stands in the document: the record types allow no create, update
 // or delete, so the blocks offer none; the open page's action runner does nothing; and the block
-// runtime keeps only its reads. The caller asks `screens.check` first; nothing here judges a screen.
+// runtime keeps only its reads. What a node of a screen does not have (events, conditions, roles) is
+// not passed on. The caller asks `screens.check` first; nothing here judges a screen.
 import { SCREEN_BLOCKS, type ScreenDoc } from '@erp/api-contract/screen';
 import {
   type ActionRunner,
@@ -76,6 +77,25 @@ function readingRuntime(rt: BlockRuntime): BlockRuntime {
   };
 }
 
+/**
+ * The tree with the members a screen has and no other. A condition would let the writer show a block
+ * to some viewers only, and one that cannot be evaluated is written into a warning with its text.
+ */
+function screenNode({ id, type, v, settings, children, slots }: BlockNode): BlockNode {
+  return {
+    id,
+    type,
+    v,
+    settings,
+    ...(children && { children: children.map(screenNode) }),
+    ...(slots && {
+      slots: Object.fromEntries(
+        Object.entries(slots).map(([name, nodes]) => [name, nodes.map(screenNode)]),
+      ),
+    }),
+  };
+}
+
 /** One variable for each tabs block of the tree: it holds the open tab. */
 function tabVariables(root: BlockNode): PageVariable[] {
   const out: PageVariable[] = [];
@@ -91,7 +111,8 @@ function tabVariables(root: BlockNode): PageVariable[] {
 
 /** The key is the id, not the title: it is written into warnings. */
 function pageOf(screen: ScreenDoc): ResolvedPage {
-  const { root, title } = screen;
+  const { title } = screen;
+  const root = screenNode(screen.root);
   return {
     id: root.id,
     key: root.id,

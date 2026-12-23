@@ -16,6 +16,7 @@ import { z } from 'zod';
 import type { ScreenRef } from './screen-refs.ts';
 import {
   checkScreen,
+  plainJson,
   probeScreen,
   type ScreenBlock,
   type ScreenBlocks,
@@ -180,8 +181,10 @@ const showInput = z.unknown().meta({
 /** The issues of a screen for the person of `ctx`, and the screen when there are none. */
 async function judged(
   ctx: ScreenContext,
-  input: unknown,
+  given: unknown,
 ): Promise<{ screen: ScreenDoc } | { issues: ScreenIssue[] }> {
+  // The title asked for below and the one in the screen are then the same.
+  const input = plainJson(given);
   const checked = checkScreen(ctx, input);
   // A screen may be without a title once it is cut for others, not when it is made.
   if (isObject(input) && input.title === '') {

@@ -2309,7 +2309,6 @@ describe('probeScreen', () => {
     ['ValidationError', new ValidationError([{ path: 'secret', code: 'secret' }]), 'query_refused'],
     ['ExprError', new ExprError('unknown_field', 'secret'), 'query_refused'],
     ['ForbiddenError', new ForbiddenError('secret'), 'query_refused'],
-    ['NotFoundError', new NotFoundError('secret'), 'query_refused'],
     [
       'a missing index',
       new QueryLimitError('FILTER_NOT_INDEXED', TYPE.job, 'secret'),
@@ -2333,6 +2332,21 @@ describe('probeScreen', () => {
       issues: [
         { path: 'root.children.1', code },
         { path: 'root.children.2', code },
+      ],
+    });
+  });
+
+  it('NotFoundError is the fault of the block, and of a detail its record is not available', async () => {
+    // The store refuses a type that does not exist and gives no record of a type the person may
+    // not read: a detail answers the same for both.
+    const ctx = probeContext((_, i) => {
+      if (i > 0) throw new NotFoundError('secret');
+    });
+    const screen = screenOf(jobFigure(), jobList(), jobDetail(RECORD.jobOwn));
+    expect(await probeScreen(ctx, screen)).toEqual({
+      issues: [
+        { path: 'root.children.1', code: 'query_refused' },
+        { path: 'root.children.2.settings.recordId', code: 'not_available' },
       ],
     });
   });
