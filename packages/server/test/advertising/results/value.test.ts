@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resultValue } from '../../../src/advertising/results/value.ts';
+import { amountOf, resultValue } from '../../../src/advertising/results/value.ts';
 import { factsOf, type ResultAttack, resultAttack } from './attacks/cases.ts';
 
 /** What the case says the function returns. */
@@ -10,6 +10,17 @@ const expected = (attack: ResultAttack): unknown =>
 
 const of = (valueMinor: number, currency: string, accountCurrency: string, rate: string | null) =>
   resultValue({ kind: 'won', amount: { valueMinor, currency }, accountCurrency, rate });
+
+describe('amountOf', () => {
+  it('reads the money of a record, also below zero, and nothing else as money', () => {
+    expect(amountOf({ amount: 125_000, currency: 'USD' })).toEqual({
+      valueMinor: 125_000,
+      currency: 'USD',
+    });
+    expect(amountOf({ amount: -5, currency: 'EUR' })).toEqual({ valueMinor: -5, currency: 'EUR' });
+    for (const value of [undefined, null, 5, '5', true, ['5']]) expect(amountOf(value)).toBeNull();
+  });
+});
 
 describe('resultValue', () => {
   it("names the amount in the account's currency", () => {

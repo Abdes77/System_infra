@@ -6,12 +6,13 @@
   "lean": true,
   "current": {
     "id": "TADCS09a",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "c5b69526caeaea424d7f7df270083a0fb3b78a4c",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T03:24:21Z",
-    "idle": 0
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TADCS02a": {

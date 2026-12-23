@@ -1,0 +1,25 @@
+{
+ "step": "TADCS09a",
+ "joined": [
+  "TADCS09a"
+ ],
+ "at": "2026-12-23T03:25:13.380Z",
+ "head": "296e93a6c52f18c607498291d0d1d9d15d251d24",
+ "exit": 0,
+ "seconds": 1274,
+ "files": 1620,
+ "tests": 63027,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "ec3da89361466e35f9521e5c80cf7b77cd037d32716c6836eb0fcb2760a99be0",
+ "code": {
+  "packages/server/src/advertising/results/match.ts": "888b5704c3e127764fd4e8d9317e339584092777b4a83017484d9dd0ec3584ac",
+  "packages/server/src/advertising/results/people-table.ts": "d390ac05931677a814c4da71a86102516dd04161df480f4dcacfcbc360a27687",
+  "packages/server/src/advertising/results/value.ts": "de47bf9c1a420f13221a6042d4cfbd0e74b2546bd177ab903873f3e55944c12a",
+  "packages/server/test/advertising/results/chain.test.ts": "4bed50d089abf5508632c06d47cf9aa946133e67681fb79ade92445d5d3605a1",
+  "packages/server/test/advertising/results/match.test.ts": "62bdf59d2681770213f148da8e4cfcca0d69928590f64797c97d262e1230fec8",
+  "packages/server/test/advertising/results/people-table.test.ts": "74f65f44445cb9b900a9a3b9fccbcee3741ee11f2a32723965c66f6b920fbc67",
+  "packages/server/test/advertising/results/support.ts": "93f39ad89267de071832ec4fc88d80ca9da7598f23e63e34ee677ac136c83607",
+  "packages/server/test/advertising/results/value.test.ts": "65c8e1b9dbc73c375e47bcc0d50bfe726158a546730d68a881a9576906456c49"
+ }
+}

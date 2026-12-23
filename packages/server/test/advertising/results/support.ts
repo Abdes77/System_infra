@@ -4,11 +4,29 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type EffectiveConfig, effectiveConfig, type LiveObject, toSchemaView } from '@erp/config';
+import { newId } from '@erp/db/id';
 import type { RoleDef } from '@erp/permissions';
-import type { FieldDef, RecordStore, RecordTypeDef, SchemaView } from '@erp/records';
+import {
+  createRecordStore,
+  type FieldDef,
+  type RecordStore,
+  type RecordTypeDef,
+  type SchemaView,
+  type Values,
+} from '@erp/records';
+import { systemPolicy } from '@erp/records/system';
 import { templatesDir } from '../../../../../tools/seed/templates.mjs';
 import type { LeadShape, ResultBinding } from '../../../src/advertising/results/binding.ts';
-import { crm } from '../../schedule/support.ts';
+import type { OriginFacts } from '../../../src/advertising/results/match.ts';
+import {
+  addressesOf,
+  personKeys,
+  putDenied,
+  putPerson,
+  type RecordRef,
+} from '../../../src/advertising/results/people-table.ts';
+import { principalOf } from '../../../src/workflows/principal.ts';
+import { actor, crm, inChange, scheduleTenant } from '../../schedule/support.ts';
 
 export { crm };
 
@@ -176,6 +194,97 @@ export function crmTemplate() {
   const roleId = config.objects.find((o) => o.kind === 'role' && o.key === want.role)?.id;
   return { config, schema, lead, binding, roleId, firmTypeId: typeBy('company').id };
 }
+
+// ---------- a tenant on the CRM template ----------
+
+/** An origin of a record; what is not said is a click at Google that agreed, in June. */
+export const originOf = (ref: RecordRef, over: Partial<OriginFacts> = {}): OriginFacts => ({
+  id: newId(),
+  ...ref,
+  source: 'click',
+  at: '2026-06-10T09:00:00.000Z',
+  landedAt: '2026-06-10T09:00:00.000Z',
+  platform: 'google',
+  accountId: newId(),
+  campaignId: newId(),
+  adGroupId: newId(),
+  adId: newId(),
+  adGroupUnknown: false,
+  platformLeadId: null,
+  clickIds: { gclid: 'Cj0KCQtestA' },
+  country: 'US',
+  consent: 'granted',
+  ...over,
+});
+
+/** What differs for an origin that no platform brought. */
+export const WEBSITE: Partial<OriginFacts> = {
+  source: 'website',
+  platform: null,
+  accountId: null,
+  campaignId: null,
+  adGroupId: null,
+  adId: null,
+  clickIds: {},
+};
+
+/**
+ * A new tenant with the CRM template published, records written by the system and read as the bound
+ * role, and origins made by hand. `add` writes a record and, when it gets origins, its keys and its
+ * "no" as the fill of the people table does.
+ */
+export async function resultsTenant(prefix: string) {
+  const t = await scheduleTenant(prefix, { bind: false });
+  const { lead, binding, roleId } = crmTemplate();
+  const writer = createRecordStore({ db: t.db, schema: t.schema, policy: systemPolicy(), actor });
+  const ref = { kind: 'role', userId: null, roleId: roleId as string } as const;
+  const { store } = await principalOf(t.db, ref, 'results-test');
+  const kept = new Map<string, OriginFacts[]>();
+  const shape = { lead, binding };
+
+  /** Reads the record anew into the two tables, as after a change of it or of its origins. */
+  const note = async ({ typeId, recordId }: RecordRef, seenAt: string, as = shape) => {
+    const row = await writer.get(typeId, recordId);
+    const keys = personKeys(addressesOf(typeId, row?.values ?? {}, as.binding, as.lead));
+    await inChange(t.db, async (tx) => {
+      await putPerson(tx, { typeId, recordId, keys, seenAt });
+      for (const origin of kept.get(recordId) ?? []) {
+        if (origin.consent !== 'denied') continue;
+        await putDenied(tx, { keys, originId: origin.id, saidAt: origin.at });
+      }
+    });
+  };
+  const add = async (
+    typeId: string,
+    values: Values,
+    origins: Partial<OriginFacts>[] = [],
+    as = shape,
+  ): Promise<RecordRef> => {
+    const label = t.schema.types.find((x) => x.id === typeId)?.labelFieldId as string;
+    const { id } = await writer.create(typeId, {
+      id: newId(),
+      values: { [label]: 'X', ...values },
+    });
+    const made = { typeId, recordId: id };
+    kept.set(
+      id,
+      origins.map((over) => originOf(made, over)),
+    );
+    if (origins.length > 0) await note(made, '2026-06-20T12:00:00.000Z', as);
+    return made;
+  };
+  const change = async ({ typeId, recordId }: RecordRef, values: Values) => {
+    const row = await writer.get(typeId, recordId);
+    return writer.update(typeId, recordId, { values, expectedVersion: row?.version as number });
+  };
+  const remove = async ({ typeId, recordId }: RecordRef) => {
+    const row = await writer.get(typeId, recordId);
+    await writer.remove(typeId, recordId, { expectedVersion: row?.version as number });
+  };
+  const originsOf = async (_typeId: string, recordId: string) => kept.get(recordId) ?? [];
+  return { ...t, lead, binding, store, add, change, remove, note, originsOf };
+}
+export type ResultsTenant = Awaited<ReturnType<typeof resultsTenant>>;
 
 // ---------- a record store that counts its calls ----------
 

@@ -1,5 +1,6 @@
 /** The value a result names (Q41.1712): of a `won` one, in the account's currency. Never throws. */
 import { convertAmount, isCurrency, type Rate } from '@erp/money';
+import type { FieldValue } from '@erp/records';
 import type { ResultKind } from './wire-shape.ts';
 
 export interface MoneyValue {
@@ -17,6 +18,12 @@ export function isMoneyValue(value: MoneyValue | null | undefined): value is Mon
     typeof value.currency === 'string' &&
     isCurrency(value.currency)
   );
+}
+
+/** The value of a money field as a record holds it, also one below zero; null for no money. */
+export function amountOf(value: FieldValue | null | undefined): MoneyValue | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  return { valueMinor: value.amount, currency: value.currency };
 }
 
 export function resultValue(input: {
