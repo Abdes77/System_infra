@@ -100,6 +100,7 @@ export {
   tenantBaselineOf,
   unitDays,
 } from './tenant-baseline.ts';
+export { dueTenantTests, measureTenantSlice } from './tenant-measure.ts';
 export {
   createTenantTest,
   readTenantTest,

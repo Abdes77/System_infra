@@ -41,7 +41,7 @@ const SCOPE = 'tenant';
 type Action = 'create' | 'replace' | 'start' | 'shares' | 'stop';
 
 /** Who may move a tenant's test: staff and the system (a job), no person of the tenant. */
-function mustBeAllowed(actor: Actor): void {
+export function mustBeAllowed(actor: Actor): void {
   if (actor.userId !== null && actor.staffId === null) throw new ForbiddenError();
 }
 

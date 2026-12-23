@@ -94,7 +94,8 @@ type Kept = Pick<Verdict, 'state' | 'winner' | 'drop' | 'leadsDiffer'>;
 type Closed = Kept & { days: number; complete: boolean; settledUntil: string | null };
 
 const uncutKey = (key: string): string => `${key}:uncut`;
-const missingKey = (key: string): string => `${key}:missing`;
+/** F2: the goal under which the units are counted whose value never came. */
+export const missingKey = (key: string): string => `${key}:missing`;
 
 /** F3: the goals in the order they are read. */
 export function goalOrder(goals: readonly Goal[]): readonly Goal[] {

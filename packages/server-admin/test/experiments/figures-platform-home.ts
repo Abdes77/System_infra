@@ -9,16 +9,45 @@ import {
   measuredKinds,
   useMeasuredKinds,
 } from '../../../server/test/experiments/measured-kinds.ts';
+import { plannedRows } from '../../../server/test/experiments/planted-tests.ts';
 import { storedPlatformTest } from '../../../server/test/experiments/platform-tests.ts';
 import { measurePlatformSlice } from '../../src/experiments/index.ts';
 import type { FiguresHome, PlannedUnit, TotalRow } from './figure-stories/home.ts';
 import { deleteTests } from './platform-home.ts';
 
-const HOUR = 3_600_000;
 const KEYS = ['a', 'b', 'c', 'd'] as const;
 
 const asOwner = <R extends Row>(text: string, params: unknown[]): Promise<R[]> =>
   withConn('migrator', 'platform', (c) => c.query<R>(text, params));
+
+/** What the row of a story's test holds, in either home. */
+export function storyTest(
+  kind: string,
+  { stages, units, winner, dropped = [], watchFrom, ...input }: Parameters<FiguresHome['open']>[0],
+): Partial<TestRow> {
+  const named = [
+    'b' as const,
+    ...stages.flatMap(({ shares }) => KEYS.filter((key) => shares[key] !== undefined)),
+    ...units.map((unit) => unit.version),
+    ...dropped.map((drop) => drop.key),
+    ...(winner ? [winner] : []),
+  ];
+  const last = Math.max(...named.map((key) => KEYS.indexOf(key)));
+  return {
+    ...input,
+    kind,
+    stages,
+    winner: winner ?? null,
+    watchFrom: watchFrom ?? null,
+    versions: KEYS.slice(0, last + 1).map((key) => ({
+      key,
+      ref: `ref ${key}`,
+      content: null,
+      droppedAt: dropped.find((drop) => drop.key === key)?.at ?? null,
+      dropCode: null,
+    })),
+  };
+}
 
 /** Stores units of a test that all wait for their first goal, also those that do not count. */
 export async function plantUnits(testId: string, units: readonly PlannedUnit[]): Promise<void> {
@@ -26,8 +55,6 @@ export async function plantUnits(testId: string, units: readonly PlannedUnit[]):
     `select ${TEST_COLUMNS} from platform.experiments where id = $1::uuid`,
     [testId],
   );
-  const { goals, stages } = testRowOf(row as Row);
-  const first = Math.min(...goals.map((goal) => goal.afterHours)) * HOUR;
   await asOwner(
     `insert into platform.experiment_units
        (test_id, unit, version, stage, share, counted, seen_at, due_at)
@@ -35,20 +62,7 @@ export async function plantUnits(testId: string, units: readonly PlannedUnit[]):
        from jsonb_to_recordset($2::text::jsonb) as r(
          unit text, version text, stage int, share int, counted boolean,
          seen_at timestamptz, due_at timestamptz)`,
-    [
-      testId,
-      JSON.stringify(
-        units.map(({ unit, seenAt, version, stage, counted = true }) => ({
-          unit,
-          version,
-          stage,
-          share: stages.find((s) => s.no === stage)?.shares[version] ?? 0,
-          counted,
-          seen_at: seenAt,
-          due_at: new Date(Date.parse(seenAt) + first).toISOString(),
-        })),
-      ),
-    ],
+    [testId, JSON.stringify(plannedRows(testRowOf(row as Row), units))],
   );
 }
 
@@ -104,30 +118,9 @@ export function figuresPlatformHome(): FiguresPlatformHome {
     name: 'platform',
     scope: 'platform',
 
-    async open({ stages, units, winner, dropped = [], watchFrom, ...input }) {
-      const named = [
-        'b' as const,
-        ...stages.flatMap(({ shares }) => KEYS.filter((key) => shares[key] !== undefined)),
-        ...units.map((unit) => unit.version),
-        ...dropped.map((drop) => drop.key),
-        ...(winner ? [winner] : []),
-      ];
-      const last = Math.max(...named.map((key) => KEYS.indexOf(key)));
-      const over: Partial<TestRow> = {
-        ...input,
-        kind: measuredKinds().platform.key,
-        stages,
-        winner: winner ?? null,
-        watchFrom: watchFrom ?? null,
-        versions: KEYS.slice(0, last + 1).map((key) => ({
-          key,
-          ref: `ref ${key}`,
-          content: null,
-          droppedAt: dropped.find((drop) => drop.key === key)?.at ?? null,
-          dropCode: null,
-        })),
-      };
-      const { id } = await storedPlatformTest(over);
+    async open(input) {
+      const { units } = input;
+      const { id } = await storedPlatformTest(storyTest(measuredKinds().platform.key, input));
       made.set(
         id,
         units.map(({ unit }) => unit),

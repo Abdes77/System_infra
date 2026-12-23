@@ -34,16 +34,18 @@ export interface SettledUnit {
   dueAt: string | null;
 }
 
-/** The columns `sliceUnitOf` reads, for a `select`. */
-export const SLICE_UNIT_COLUMNS =
-  'unit, version, stage, user_id, seen_at, counted, goals_done, due_at::text as due';
+/** The columns `sliceUnitOf` reads, for a `select` in the tenant home: a unit there has no `user_id`. */
+export const TENANT_SLICE_UNIT_COLUMNS =
+  'unit, version, stage, seen_at, counted, goals_done, due_at::text as due';
+/** The same for the platform. */
+export const SLICE_UNIT_COLUMNS = `user_id, ${TENANT_SLICE_UNIT_COLUMNS}`;
 
-/** A row selected with `SLICE_UNIT_COLUMNS`. */
+/** A row selected with the columns of its home. */
 export const sliceUnitOf = (row: Row): SliceUnit => ({
   unit: row.unit as string,
   version: row.version as VersionKey,
   stage: row.stage as number,
-  userId: row.user_id as string | null,
+  userId: (row.user_id ?? null) as string | null,
   seenAt: new Date(row.seen_at as Date | string).toISOString(),
   counted: row.counted as boolean,
   goalsDone: row.goals_done as number,
