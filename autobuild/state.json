@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:45:05Z",
   "runner": "01Mqro97oQHaTwvWVi2EaHaQ",
   "lean": true,
@@ -31,8 +31,12 @@
       "review": "applied"
     },
     "T14NS04": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:22:33Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T14NS05": {
       "status": "todo",
@@ -47,6 +51,5 @@
     "T14NS05"
   ],
   "watchdog": "trig_01QNzoKcJDGbMKYAmY3SNhBW",
-  "runner_started_at": "2026-12-22T21:45:07Z",
-  "reason": "merge T14F"
+  "runner_started_at": "2026-12-22T21:45:07Z"
 }

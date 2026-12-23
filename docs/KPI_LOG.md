@@ -1763,3 +1763,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T14N-start | K6 | navigation p95 106.3 ms; shell 319.91 kB gzip | target met; visited p95 106.3 ms, hovered p95 57.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | T14N-start | KS2 | split of 2000000 records in 5.2 min; longest lock 9 ms | target met; 1001 tenants moved |
 | 2026-12-22 | T14N-start | K3 | list p95 68.2 ms; total 711.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14NS04 | K5 | signup 7.38 s; provisioning 1.34 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | T14NS04 | K6 | navigation p95 73 ms; shell 319.96 kB gzip | target met; visited p95 73 ms, hovered p95 42.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T14NS04 | K3 | list p95 52.3 ms; total 630.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
