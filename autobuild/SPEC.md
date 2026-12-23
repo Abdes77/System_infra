@@ -97,7 +97,8 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
   new value; a stored code that is not usable stays selectable); with one it stays today's text. Changing the currency keeps the typed amount and rounds nothing silently: a
   value with too many decimals for the new currency gives the field's issue. The field of a form and the `detail` block show "≈ 1,234.00 SEK" (`money:converted`) beside a value in
   another currency than the base, "rate from <day>" when old, nothing without a rate. `MoneyState.rates[code]` gains `day` (additive). While the context loads or fails the
-  field works as today. Lists do not show it.
+  field works as today. The value is drawn where a money value is rendered: the money branch of `FieldValue` hands over to a `MoneyValue` in a file of its own, so `detail` shows it without a
+  change to that block (order 100: `form` and `detail` are TUI09's). Cells of `list` and `board` switch it off by a prop of `FieldValue`.
 - **QU06.6 No cost without use.** A page without a money value, and a workspace without `money.currencies`, sends no more requests than before for reading; the money
   input alone may ask `money.context`. Proven by a test that counts calls.
 - **QU06.7 Converted totals.** `figure`, `chart`, `board` and `list` get the optional setting `convertMoney` (off when absent; no version raise, stored pages
@@ -172,11 +173,12 @@ file. States belong to component tests. Outside answers come from the file fake 
 `packages/blocks/src/blocks/list/CsvTools.tsx` and new files beside it for the import; `packages/blocks/src/fields/` for the amount control in a file of its own; `packages/builder/src/datasource-editor/`; `packages/runtime/src/data/money.ts` and a new file for import jobs;
 `packages/ui/src/components/progress.tsx`; catalog namespaces `money`, `datasources`, `imports`; the browser tests of section 4.
 
-**One small entry, nothing else** (other screen tracks touch them): `router.tsx` (three routes), `packages/builder/src/sections.ts`, `packages/blocks/src/standard.ts`, `hooks.ts` (additive members), `RuntimeDataProvider.tsx`, `FieldInput.tsx`, `detail/Component.tsx` (TUI09 changes it),
+**One small entry, nothing else** (other screen tracks touch them): `router.tsx` (three routes), `packages/builder/src/sections.ts`, `packages/blocks/src/standard.ts`, `hooks.ts` (additive members), `RuntimeDataProvider.tsx`, `fields/FieldInput.tsx` and `fields/FieldValue.tsx` (one branch each),
 `settings.ts` and the total of `figure`, `chart`, `board`, `list` (TUI05 changes them), `apps/client/src/api.ts` and `limits:*`, `apps/admin/src/views/tenants/plan.tsx` (TUI08), `en.json`, `ar-XB.json`, `init.ts`, the namespace test, `docs/BLOCKS.md`.
 
-**Never touched:** `views/shell.tsx`, `packages/ui/src/layout/`, `styles.css`, the design packs. The three menu entries are asked of TUI01: `/settings/company` (`money:company.menu`, `money.entities`, `customize`), `/settings/currencies` (`money:currencies.menu`, `money.currencies`, `customize`),
-`/settings/imports` (`imports:menu`, `imports.scheduled`, `config.edit.workflows`). When TUI01's list is in main at our closing, the track adds its three lines to that list; if not, they are written on the board and the "ready" message says that the pages open by address only.
+**Never touched:** `packages/blocks/src/blocks/form/` and `blocks/detail/` (TUI09, order 100), `views/shell.tsx`, `packages/ui/src/layout/`, `styles.css`, the design packs. The three menu entries are asked of TUI01: `/settings/company` (`money:company.menu`, `money.entities`, `customize`), `/settings/currencies` (`money:currencies.menu`, `money.currencies`, `customize`),
+`/settings/imports` (`imports:menu`, `imports.scheduled`, `config.edit.workflows`); they are on the board (order 101). The planned interface (order 97) is `registerShellEntries` in a file of the module under `packages/server/src/procedures/`, and a page with an address as one file
+in `apps/client/src/screens/`. When it is in main at our closing, the track registers its three entries and moves its three routes there; if not, the routes stay in `router.tsx` and the "ready" message says that the pages open by address only.
 
 ## 6. Rows of `UI_DEFERRED.md`
 
