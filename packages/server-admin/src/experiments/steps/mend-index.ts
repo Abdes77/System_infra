@@ -3,8 +3,10 @@
 // write any row (`experiment_index_put` trusts it with ids, 4303), and the function keeps the higher
 // `rev`: a row that is ahead of its test, or that names a test the tenant does not have, is never put
 // right by sending the true one again. It visits every tenant with an index row, those with the
-// feature too: their hourly job writes through the same function.
+// feature too: their hourly job writes through the same function. How many rows a tenant has is
+// not limited either, so the budget of the tick is asked before every page and every write.
 import { authDb, getTenantDb, TenantNotFoundError } from '@erp/db';
+import { FLEET_STOP_MARGIN_MS } from '../../fleet/budget.ts';
 import { forgetTenant } from '../close.ts';
 import type { PlatformTickStep } from '../tick.ts';
 import { answerOf, walkTenants } from '../walk.ts';
@@ -61,28 +63,37 @@ async function putRight(tenantId: string, row: WrongRow): Promise<number> {
   return done.length;
 }
 
-/** Puts the index rows of one tenant right; answers how many were wrong. */
-export async function mendIndexRows(tenantId: string): Promise<number> {
-  let mended = 0;
+/**
+ * Puts the index rows of one tenant right. `units`: the rows that were wrong and are right now.
+ * `left`: `enough` said no before all rows were looked at; called again it begins with the first
+ * row, and what was put right is right then.
+ */
+export async function mendIndexRows(
+  tenantId: string,
+  enough: () => boolean = () => true,
+): Promise<{ units: number; left: boolean }> {
+  let units = 0;
   let after: string | null = null;
   for (;;) {
+    if (!enough()) return { units, left: true };
     const rows: IndexRow[] = await authDb('admin').query<IndexRow>(
       `select test_id::text as id, kind, state, outcome, rev from platform.experiment_index
         where tenant_id = $1::uuid and ($2::uuid is null or test_id > $2::uuid)
         order by test_id limit $3::int`,
       [tenantId, after, PAGE],
     );
-    if (rows.length === 0) return mended;
+    if (rows.length === 0) return { units, left: false };
     try {
       for (const row of await answerOf(wrongRows(tenantId, rows))) {
-        mended += await putRight(tenantId, row);
+        if (!enough()) return { units, left: true };
+        units += await putRight(tenantId, row);
       }
     } catch (error) {
       if (!(error instanceof TenantNotFoundError)) throw error;
       await forgetTenant(tenantId);
-      return mended;
+      return { units, left: false };
     }
-    if (rows.length < PAGE) return mended;
+    if (rows.length < PAGE) return { units, left: false };
     after = rows.at(-1)?.id ?? null;
   }
 }
@@ -96,6 +107,6 @@ export const mendIndexStep: PlatformTickStep = {
       everySeconds: 86_400,
       openOnly: false,
       withFeature: true,
-      visit: async (tenantId) => ({ units: await mendIndexRows(tenantId) }),
+      visit: (tenantId) => mendIndexRows(tenantId, () => ctx.left() >= FLEET_STOP_MARGIN_MS),
     }),
 };

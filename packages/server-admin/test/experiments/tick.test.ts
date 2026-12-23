@@ -30,7 +30,7 @@ import {
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
 import { closeTenantTests, closingStep } from '../../src/experiments/close.ts';
-import { mendIndexStep } from '../../src/experiments/steps/mend-index.ts';
+import { mendIndexRows, mendIndexStep } from '../../src/experiments/steps/mend-index.ts';
 import { purgeUnitsStep } from '../../src/experiments/steps/purge-units.ts';
 import { upkeepStep } from '../../src/experiments/steps/upkeep.ts';
 import {
@@ -628,6 +628,40 @@ describe('mend-index', () => {
     );
     expect(await runStep(mendIndexStep, [t])).toEqual({ units: 501 });
     expect(await indexOf(t.tenantId)).toEqual({});
+  });
+
+  it('stops inside a tenant when the budget ends, and goes on with that tenant at the next tick', async () => {
+    const [first, second] = [await newTenant(), await newTenant()].sort((x, y) =>
+      x.tenantId < y.tenantId ? -1 : 1,
+    ) as [TestTenant, TestTenant];
+    for (let n = 0; n < 3; n += 1) await plantIndexRow(first.tenantId, newId(), 'running');
+    await plantIndexRow(second.tenantId, newId(), 'running');
+    // Asked for: before the page of tenants, before the tenant, before its page of rows, before
+    // the first row and before the second; before the third the budget has ended.
+    expect(await runStep(mendIndexStep, [first, second], { left: budgetFor(5) })).toEqual({
+      units: 2,
+      stopped: 'budget',
+    });
+    expect(Object.keys(await indexOf(first.tenantId))).toHaveLength(1);
+    expect(Object.keys(await indexOf(second.tenantId))).toHaveLength(1);
+    expect(await runStep(mendIndexStep, [first, second])).toEqual({ units: 2 });
+    expect(await indexOf(first.tenantId)).toEqual({});
+    expect(await indexOf(second.tenantId)).toEqual({});
+  });
+
+  it('reads no page of a tenant without a budget', async () => {
+    const t = await newTenant();
+    const none = newId();
+    await plantIndexRow(t.tenantId, none, 'running');
+    let asked = 0;
+    seam.dbs.set(t.tenantId, (real) => {
+      asked += 1;
+      return real;
+    });
+    expect(await mendIndexRows(t.tenantId, () => false)).toEqual({ units: 0, left: true });
+    expect(asked).toBe(0);
+    expect(Object.keys(await indexOf(t.tenantId))).toEqual([none]);
+    expect(await mendIndexRows(t.tenantId)).toEqual({ units: 1, left: false });
   });
 
   it('leaves a row alone that a move wrote after it was read', async () => {
