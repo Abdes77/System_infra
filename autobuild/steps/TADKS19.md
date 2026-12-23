@@ -42,7 +42,7 @@ outside this repository; autobuild/kpi.json, docs/KPI_LOG.md and docs/acceptance
 - docs/DECISIONS.md, under the track's heading: `- TADKS19 (spec decision 1): ...` to
   `(spec decision 6): ...`, each in one or two plain sentences with the reason; and one line for each
   settled detail of a report that has no line yet.
-- docs/BUILD_REPORT.md, at the end: `## Final build, track TADK`, the form of T17P: what was added, the 26
+- docs/BUILD_REPORT.md, at the end: `## Final build, track TADK`, the form of T17P: what was added, the 27
   steps, commands with results, KPIs (KAD1 with the planted faults, the watchdog's 2,000 histories of TADKS16B, K6;
   K1 to K5 and K7 "not run: no table, procedure, job or migration, nothing imports the package") and
   "Not verified" (values with `confirmed: false`; a platform that breaks its own rule; `pnpm test:e2e`

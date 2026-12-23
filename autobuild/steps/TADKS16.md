@@ -10,8 +10,8 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
 
 - autobuild/steps/TADK-common.md
 - autobuild/SPEC.md lines 657 to 677 (Q41.127, Q41.128), 678 to 724 (what TADKS17 will check), 225 to 247
-  and 302 to 352 (what the caller owes the guard)
-- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13[AC]\|^- TADKS14" docs/DECISIONS.md`.
+  and 302 to 352 (what the caller owes the guard), 875 to 893 (the day of a raise, decision 30)
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13[AC]\|^- TADKS14\|^- TADKS15B" docs/DECISIONS.md`.
   Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 228 to 294 (4.4 to 4.7)
 - packages/ads/src/index.ts and the comments of src/item.ts, src/guard.ts, src/watch.ts, src/budget.ts;
@@ -63,6 +63,14 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
   - the day of `fundedUntil` is for all campaigns together: moves to an earlier day are sent first and the later ones only when
     those are confirmed. When it is the end day a campaign already has, nothing is sent (at Google it would start the month anew);
   - `largestBudget` with `endDay` holds once the budget is confirmed, not in one list with it: the end day is sent after it.
+- **What the caller owes** (TADKS15B):
+  - while a change is in flight, the guard gets the item as it is, but with the `days` of `itemAfter(item, action, { sentAt, confirmedAt: now, ... })`
+    (Q41.110): else a raise sent at 23:54 and not yet confirmed at 00:26 is counted too low for the day before. The planner's trial:
+    0 above the worst case with it, some at every platform without;
+  - a campaign whose budget was lowered while it was paused is started after `since.day` at the earliest, unless the report of
+    TADKS15B says that `itemAfter` now covers it;
+  - since TADKS15B a budget or end day sent again never lowers the worst case. The stand-in still sends none on purpose, but a
+    lost answer can make one: some histories hold it.
 - `history.ts`: a `fast-check` arbitrary of a history as plain JSON (so that a failing one can be shrunk,
   printed and kept as a case), and the statistics TADKS17 needs for the shares of Q41.130.
 - `pipeline.ts`: `playHistory(history, options)` plays it and gives TADKS17 a call after every event and

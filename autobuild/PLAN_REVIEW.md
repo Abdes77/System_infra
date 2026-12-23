@@ -272,6 +272,17 @@ The third month (docs/DECISIONS.md, the line "open, for the chain session") is s
 stopped at 16, TADKS14 would still have 3 to 4 s and TADKS17 its 10 s for 500 histories: the 30 s do not hang on the last second.
 Not run by the planner: the package's suite (it uses the shared test databases); the seconds are those of the last gate run.
 
+## Window after TADKS15 (23 December 2026)
+
+| Point | What was done | Where |
+| --- | --- | --- |
+| 1 A raise that works late | The day of a change counts by the higher budget. Tried on a copy of the package: 12,000 stories per platform against the simulator, 0 above (before: 2,911 at Google, 1,020 at Meta, 1,665 at Microsoft, sent-again changes among them) | Q41.111, decision 30; new step TADKS15B |
+| 2 A budget or end day sent again | Counts the higher of "anew" and "not anew"; never lower than before on 8,413 changes per platform, but for items `itemAfter` never leaves | Q41.112, decision 30; TADKS15B |
+| 3 Found while trying | A raise minutes after a pause (rule 3); rows while a change is in flight, and a start after a cut while paused (the caller's) | TADKS15B, TADKS16, TADKS18 |
+| 4 Open for the track session | Five numbers in `tadk-checks.mjs` (`SPOT.spend` E5, `SPOT.guard` "month end, both in January"), then `seal`, before TADKS18 | docs/DECISIONS.md |
+
+Test seconds: 22 at TADKS15B, then as before. The package stood at 12.3 s in the review of TADKS15.
+
 ## For the ready message
 
 1. **Exports beside design 14.5:** `itemAfter`, `largestBudget` (with an optional `endDay`), `largestMovableDaily`,

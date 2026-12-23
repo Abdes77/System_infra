@@ -38,6 +38,7 @@ week and month, with the guard's month rules worthless, the watchdog pauses in t
 - What must hold, against the simulator's truth and in every one of the 2,000 histories: no account month
   over its limit, no total over the budget, never more managed spending than the funds. Histories start
   inside their limits.
+- `itemAfter` and `worstCase` are those of TADKS15B; `watchSpend` itself did not change, only its `near` can come earlier after a raise.
 - Stories may be short (a few days): what matters is the time between two looks and until a pause works.
 - A violation is a mistake in `src/watch.ts` or in the simulator. Decide from the spec; the watchdog may
   only become stricter. Keep the history as a named case.

@@ -10,7 +10,7 @@ Design 10.1 asks for exactly this before the track is merged.
 
 - autobuild/steps/TADK-common.md
 - docs/design/part-41.md lines 146 to 340 (section 4), 1939 to 2042
-- autobuild/SPEC.md lines 217 to 625 and 775 to 826; lines 678 to 697 (what must hold)
+- autobuild/SPEC.md lines 217 to 625, 775 to 826 and 875 to 893; lines 678 to 697 (what must hold)
 - packages/ads/src/index.ts and the comments of the exported functions
 - the vendors' pages in `CAPABILITIES[...].sources`
 
@@ -53,6 +53,9 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
   a total that the older month nearly fills and raises tried between the midnights, people's campaigns without an end day over
   a February into a March, an account that was never read, a refund between claim and answer, figures that stop, limits
   that are met exactly, items with lifetime budgets, a cut that costs more (E4).
+- Also a raise that works late on the day it was confirmed, a budget and an end day sent again just before midnight, and a raise
+  minutes after a pause (decision 30). A start on the day on which the budget was lowered while the campaign was paused is the
+  caller's to avoid.
 - Hostile input for every exported function (`checkPlan`, `parseLanding`, `planChanges`,
   `planVersionProblems` included): largest amounts, thousands of items and rows, empty lists, doubled
   ids, odd zones, strange text, frozen objects. None may throw where the spec says it does not, take
@@ -62,6 +65,8 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
 
 - `node autobuild/steps/tadk-checks.mjs once independent 41` exits 0, and the two spoiled guards are found
   (report line `Can see: `)
+- `spot spend guard` holds five numbers of the rule before TADKS15B until the track session has changed them (docs/DECISIONS.md, `grep -n
+  "TADK plan (after TADKS15"`). If they are the only ones that fail, change nothing in `src`: `Plan changes needed: ` with the five
 - after your last change to the package: `... once kad1 TADKS18 18` exits 0 (another seed than TADKS17B's) and
   `... kad1 TADKS18 18` passes. The heavy runs and the full verify one after the other, in the background,
   never side by side

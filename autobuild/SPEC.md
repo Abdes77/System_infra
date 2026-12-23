@@ -242,7 +242,7 @@ range.
     `spend` row is 0, so a caller sets `figuresReadAt` only after a complete read. The function cannot see what the
     caller leaves out, so the caller **keeps an item in the list, with its rows, until its last day is settled** (also
     removed ones), and gives an item seen for the first time a row with its budget for every day since `from` on
-    which it may have run.
+    which it may have run. One more duty stands at the end of decision 30 **[TADKS15B]**.
   - An ad, ad group or keyword that a change switches on is listed as an item with `dailyMinor: 0`
     and `lifetimeLeftMinor: 0`: a **costless item**. It costs nothing in every range.
 - **Q41.111 The cost of one item over a range of days** (Q41.5). Ranges: `this` (the month of
@@ -267,8 +267,8 @@ range.
        `today` hold two different budgets over 0: then there was a change that `since` does not show.
      - c. `since.day = c` in `W` (also when `W` began in the month before), Meta, `p = previousMaxMinor`
        neither 0 nor `b`: the open days before `c` count `f × ΣB` alone; the days from `c` on count at
-       most `f × p + (1,000 × week(c) + 250) × b − 1,000 × S(settled days of W from c on)`.
-     - d. The same with `p` 0 or equal to `b`: 7,000 in place of `1,000 × week(c)`.
+       most `f × max(p, b) + (1,000 × week(c) + 250) × b − 1,000 × S(settled days of W from c on)` **[stricter, TADKS15B: it was `f × p`]**.
+     - d. With `p` 0 or equal to `b`: the higher of 4c and of `f × p + 7,250 × b` less the same `S`. **[stricter, TADKS15B]**
      - e. `since.day` in `W` at TikTok and LinkedIn: none, only the day rule holds.
   5. `bound` for a **month** `M` is `min(f × ΣB, second part)`. The second part:
      - a. None when `M` begins before `from`, when `since.day` lies in a later month than `M`, or
@@ -277,11 +277,11 @@ range.
        days of M)`.
      - c. `since.day = c` in `M`, `p = previousMaxMinor` not 0, and `p` is not `b` or `endDayMoved` is
        true, Google or Microsoft: the
-       open days before `c` count `f × ΣB` alone; the days from `c` on count at most `f × p + 1,000
-       × left(c) × b − 1,000 × S(settled days from c on)`.
-     - d. The same with `p` 0, or with `p` equal to `b` and no `endDayMoved` (at Microsoft the member never
-       counts): `max(K(M), 1,000 × days of M) × b` in place of `1,000
-       × left(c) × b`. **[stricter]**
+       open days before `c` count `f × ΣB` alone; the days from `c` on count at most `f × max(p, b) + 1,000
+       × left(c) × b − 1,000 × S(settled days from c on)` **[stricter, TADKS15B: it was `f × p`; decision 30]**.
+     - d. With `p` 0, or with `p` equal to `b` and no `endDayMoved` (at Microsoft the member never
+       counts): the higher of 5c and of `f × p + max(K(M), 1,000 × days of M) × b` less the same `S`.
+       **[stricter; the higher of the two: TADKS15B]**
      - e. `since.day` in `M` at Amazon: none (no published rule for a changed budget).
        **[stricter]**
 
@@ -323,7 +323,7 @@ range.
   `since` lies on `t1` already, its `previousMaxMinor`. A moved end day at Google adds `endDayMoved: true`;
   a budget change writes a `since` without it, also after a moved end day in the same month, so that 5d
   counts whenever `p` is 0 or equals `b`. A change of the end day adds nothing to `edits`. Other
-  actions return the item unchanged.
+  actions return the item unchanged. **[stricter, TADKS15B]** Two more rules, in decision 30: a change to the budget or, at Google, the end day the item **already has** never lowers what it can cost, and a budget changed on a day on which a paused item ran counts for that day.
 - **Q41.113 Changes in flight** (Q41.6). For each item with changes in flight two states are
   computed, and the higher cost counts for each range; the order of `inFlight` does not matter:
   - A: the most dangerous status and end day: active if it is, or if a change in flight makes it so;
@@ -397,7 +397,7 @@ range.
   | E2: active since 1 January, 1,000 a day read to 11, today 13 | 30,400; 30,400 | 31,000; 28,000 | 31,750; 29,750 | 32,500; 30,750 | 51,000; 56,000 |
   | E3: 2,000 a day read to 8, today 10 | 30,400; 30,400 | 31,000; 28,000 | 38,750; 29,750 | 39,500; 30,750 | 62,000; 56,000 |
   | E4: E3, then **lowered** to 950 today | **40,900**; 28,880 | **40,900**; 26,600 | **41,350**; 28,263 | **41,825**; 29,213 | 59,900; 53,200 |
-  | E5: 1,000 a day read to 18, raised to 1,200 today, 20 | 36,400; 36,480 | 36,400; 33,600 | 37,100; 35,700 | 37,400; 36,900 | 48,800; 67,200 |
+  | E5: 1,000 a day read to 18, raised to 1,200 today, 20 **[stricter, TADKS15B]** | 36,800; 36,480 | 36,800; 33,600 | 37,450; 35,700 | 37,750; 36,900 | 48,800; 67,200 |
   | E6: 1,000 a day read to 18, paused today, 20 | 22,000; 0 | 22,000; 0 | 21,500; 0 | 21,500; 0 | 22,000; 0 |
   | E7: 500 a day read to 18, budget in force all month, `since` 20 January with `p` 0, today 20 | 35,000; 30,400 | 35,000; 28,000 | 26,500; 29,750 | 26,750; 30,750 | 35,000; 56,000 |
   | E8: E2, then the **end day moved** (nearer or later) today, 13, `endDayMoved` | **34,000**; 30,400 | 31,000; 28,000 | as E2 | as E2 | as E2 |
@@ -872,6 +872,25 @@ more may be spent than this spec said. Each correction is stricter; the marks st
     the first days of the next month always come in time.
 29. An account that a new plan version no longer names: its campaigns are paused by `planChanges` itself
     (design section 11, point 22).
+30. **The day of a change, and a change that changes nothing [stricter, TADKS15B, 23 December 2026]** (review of TADKS15).
+    - *The day of a raise.* Until a raise works, up to `effectMinutes` after it was confirmed, the platform may spend the day by the
+      higher budget, and the rest of the month or week starts anew after that. So the day `c` counts `f × max(p, b)`, not
+      `f × p`. Google and Microsoft, 1,000 raised to 2,000 on 5 January at noon, 2,000 a day read to the 3rd: 6,000 + 2,000 + 4,000 +
+      27 × 2,000 = 66,000 (it was 64,000). A cut is as before (`p` is the higher one). Google's page works the month out at
+      the edit itself, which gives 64,000: the higher reading counts. With `p` 0 it makes a difference on the first two days of a
+      month or week at most. Q41.113 needed no change: state B counts the day by `B(today)`, which is at least `b*`.
+    - *Nothing changed.* `toMinor` is the budget the item has or, at Google, `toDay` the end day it has. The platform may start anew or
+      not, and neither may cost more than is counted. `itemAfter` then writes `since = { day: c, previousMaxMinor: H + ceil((A × H −
+      R × b) / f) }`, at Google for the end day with `endDayMoved: true`. `c` is the later of `t1` and the present `since.day`. `H` is the
+      highest of `b`, `p` (Q41.112), the rows after the change of all days of the month (week) of `c`, and `previousMaxMinor` of the
+      present `since` when it lies in that month (week). `A` is `max(K(M), 1,000 × days of M)`, for a week 7,000; `R` is `1,000 × left(c)`,
+      for a week `1,000 × week(c)`. With it 5c gives `f × H + A × H`: the whole month and a day, whatever was spent before.
+      Made with 1,000 on 10 January, 2,000 read for the 10th, the same end day sent on the 12th at noon: `previousMaxMinor` 6,500;
+      2,000 + 2,000 + 13,000 + 20,000 = 37,000. Not anew the page allows 30,400, anew 26,000; it was 26,000.
+    - *A pause that does not work yet.* A `set_budget` on an item that is not active raises the rows over 0 of the days `t0` to `t1`
+      to at least `b′`. TikTok, 500, paused at 19:00, 2,500 set at 19:30: 3,125 for the day (it was 625).
+    - *What stays the caller's:* while a change is in flight it gives the `days` of `itemAfter(item, action, { sentAt, confirmedAt: now, … })`, nothing
+      else of it. A campaign whose budget was lowered while paused starts only after `since.day`: `days` does not hold the old budget.
 
 ## Screens for later
 
@@ -904,6 +923,7 @@ typecheck`, `--only lint` and `--only check`, and the builder's line `Verify: ex
 | TADKS13C | A later month is never dearer | build | Added after TADKS13A: campaigns without an end day count next month as the dearest one; what was never read is not taken for nothing | opus, high | opus, high, owed | Q41.114, Q41.118, Q41.119 |
 | TADKS14 | Budgets and funded days | build | `budget.ts`: `largestDaily`, `largestBudget`, `fundedUntil`, their properties against the guard | opus, high | opus, high, owed | Q41.124, Q41.125 |
 | TADKS15 | The simulated platform | build | `simulate/`, its cases, the import test. The builder works from the vendors' pages and this spec and does not open `spend.ts` | opus, high | opus, high, owed | Q41.126 |
+| TADKS15B | The day of a raise | build | Added after TADKS15: the day of a change counts by the higher budget; a budget or end day sent again never lowers the worst case; the simulator against `worstCase` | opus, high | opus, high, owed | Q41.111, Q41.112, Q41.124 |
 | TADKS16 | Histories and the server's stand-in | test | `test/kad1/history.ts`, `pipeline.ts`, crash points | opus, high | opus, high, owed | Q41.127, Q41.128 |
 | TADKS17 | The proof | test | The checks, planted faults, the watchdog's property, `worker.ts`, `tools/kpi/ads-kernel.mjs` and its test; 100,000 histories with 0 violations | opus, high | opus, high, owed | Q41.123, Q41.129 to Q41.132 |
 | TADKS18 | Independent proof and harden | harden | An agent that did not see the work writes its own generator and month model from design section 4 and this spec, without opening `test/kad1/` (at least 20,000 histories), and looks for inputs that throw, slow down or pass a limit; every find becomes a named case and is mended | opus, high | opus, high, owed | Q41.101 to Q41.133 |
@@ -911,7 +931,7 @@ typecheck`, `--only lint` and `--only check`, and the builder's line `Verify: ex
 
 Order: as numbered. TADKS03 to TADKS07 (plans) and TADKS08 to TADKS14 (money) touch different files;
 both need TADKS01 and TADKS02, and TADKS09 also needs the keys of TADKS05. So two builders may work
-side by side. TADKS15 needs TADKS08; TADKS16 needs TADKS07, TADKS14 and TADKS15.
+side by side. TADKS15 needs TADKS08; TADKS16 needs TADKS07, TADKS14 and TADKS15B.
 
 The design counted 16 steps; this is 19: the fixed cases have a step of their own before the code,
 the proof is split into histories and checks, and the design's demand for a reviewer's own histories
