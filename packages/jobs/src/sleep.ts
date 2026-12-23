@@ -1,8 +1,16 @@
-// When a dedicated database may sleep (docs/design/part-30.md 2.15, autobuild/SPEC.md Q30.42): the
-// rule alone, pure. Its caller holds the clock, asks the database for its next work
+// When a dedicated database may sleep (docs/design/part-30.md 2.15, autobuild/SPEC.md Q30.42).
+// First the rule, pure: its caller holds the clock, asks the database for its next work
 // (`Queue.nextWork`) and the platform for the time the database was last written to
 // (`touched_at`), and stops querying the database while it sleeps. Every time is in milliseconds
 // of the caller's clock, but for the touch of `Asleep`, which is another machine's.
+//
+// Then the two things about it that stand on the platform, as job cursors (TS6CS09a): the switch
+// `jobs.sleep`, with which an operator allows sleeping, and one note per sleeping database,
+// `jobs.sleep:<kind>:<id>`, which tells the other processes to leave it alone. The client role can
+// write any cursor, so neither is trusted: what is missing or malformed means awake.
+import { type DbRole, platformApi } from '@erp/db';
+import type { QueueDatabase } from '@erp/db/queue';
+import type { ServingKind } from './lane.ts';
 
 /** A database is asked for its next work once nothing happened on it for this long. */
 export const IDLE_AFTER_MS = 600_000;
@@ -98,4 +106,106 @@ export function wakeReason(
 ): 'touched' | SleepReason | null {
   if (touchedAt !== asleep.touchedAt) return 'touched';
   return now >= asleep.until ? asleep.reason : null;
+}
+
+/** The platform's job cursor of the switch; JSON as `SleepSwitch`. */
+export const SLEEP_SWITCH_CURSOR = 'jobs.sleep';
+
+/** Which databases may sleep: with `all` on every dedicated one, but for the ids in `off`. */
+export interface SleepSwitch {
+  all: 'on' | 'off';
+  off: string[];
+}
+
+/** The object a cursor holds as JSON; null when there is none. */
+function objectOf(cursor: string | null): Record<string, unknown> | null {
+  if (cursor === null) return null;
+  try {
+    const value: unknown = JSON.parse(cursor);
+    return typeof value === 'object' && value !== null ? (value as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The switch as it stands; off when it is missing or malformed. Rejects when the platform fails. */
+export async function readSleepSwitch(role?: DbRole): Promise<SleepSwitch> {
+  const value = objectOf(await platformApi(role).job_cursor_get(SLEEP_SWITCH_CURSOR));
+  const off = value?.off;
+  if (value?.all !== 'on' || !Array.isArray(off) || !off.every((id) => typeof id === 'string')) {
+    return { all: 'off', off: [] };
+  }
+  return { all: 'on', off: off.map((id) => id.toLowerCase()) };
+}
+
+/** Whether a database may sleep: of kind `dedicated`, and not switched off. */
+export function sleepAllowed(
+  database: Pick<QueueDatabase, 'id' | 'kind'>,
+  { all, off }: SleepSwitch,
+): boolean {
+  return database.kind === 'dedicated' && all === 'on' && !off.includes(database.id.toLowerCase());
+}
+
+/** What a process notes on the platform about a database it put to sleep; times in milliseconds. */
+export interface SleepNote extends Asleep {
+  /** The id of the worker that keeps the watch. */
+  worker: string;
+  /** When the database fell asleep. */
+  since: number;
+  touchedAt: number | null;
+  /** When the last activity on the database was. */
+  idleSince: number;
+  /** The open rows of `jobs.failures` when it fell asleep. */
+  openFailures: number;
+}
+
+/** The job cursor of the note about one database, for the worker of `kind`. */
+export const sleepCursor = (kind: ServingKind, databaseId: string): string =>
+  `${SLEEP_SWITCH_CURSOR}:${kind}:${databaseId}`;
+
+/** The note about a database; null when there is none or it is not one. Rejects as the platform. */
+export async function readSleepNote(
+  kind: ServingKind,
+  databaseId: string,
+  role?: DbRole,
+): Promise<SleepNote | null> {
+  const value = objectOf(await platformApi(role).job_cursor_get(sleepCursor(kind, databaseId)));
+  if (!value) return null;
+  const { worker, since, until, touchedAt, reason, idleSince, openFailures } = value;
+  if (typeof worker !== 'string' || (reason !== 'due' && reason !== 'check')) return null;
+  if (!Number.isFinite(since) || !Number.isFinite(until) || !Number.isFinite(idleSince))
+    return null;
+  if (!Number.isFinite(openFailures)) return null;
+  if (touchedAt !== null && !Number.isFinite(touchedAt)) return null;
+  return { worker, since, until, touchedAt, reason, idleSince, openFailures } as SleepNote;
+}
+
+/** Writes the note about a database, or clears it (null). */
+export async function writeSleepNote(
+  kind: ServingKind,
+  databaseId: string,
+  note: SleepNote | null,
+  role?: DbRole,
+): Promise<void> {
+  const cursor = note === null ? '' : JSON.stringify(note);
+  await platformApi(role).job_cursor_set(sleepCursor(kind, databaseId), cursor);
+}
+
+/** How far a note's start may lie ahead of the reader's clock: two machines never agree exactly. */
+const CLOCK_SLACK_MS = 60_000;
+
+/**
+ * Whether a note says that the database sleeps now. Any doubt means awake: a database that is not
+ * dedicated, no note, a time that has passed, another touch than the note's, a start in the future,
+ * or an end later than the rule allows, so that a wrong note keeps no database asleep for longer
+ * than `MAX_SLEEP_MS`.
+ */
+export function isAsleep(
+  note: SleepNote | null,
+  now: { kind: QueueDatabase['kind']; touchedAt: Touch; now: number },
+): boolean {
+  if (now.kind !== 'dedicated' || note === null) return false;
+  if (note.since > now.now + CLOCK_SLACK_MS) return false;
+  if (note.until > note.since + MAX_SLEEP_MS || note.until > now.now + MAX_SLEEP_MS) return false;
+  return wakeReason(now.now, note, now.touchedAt) === null;
 }

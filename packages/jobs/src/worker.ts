@@ -6,21 +6,32 @@
 // notice. At the start `main` alone is opened without it: only the registry knows whether another
 // database of the environment is a restored copy, or disabled. A list that fails, or has not
 // answered after 30 seconds, closes and opens nothing. Every 10 seconds the worker writes on the
-// platform which databases it serves (`ServesNote`), for the drain pass. On `stop()` every lane takes no new job, stops dispatching, leaves the live builds (a
-// heartbeat without its build), lets the running jobs end for up to 25 seconds and closes its
-// queue. A job cut off returns to the queue when it expires. A lost database connection is logged
-// and tried again; it never ends the process.
-import { type DbRole, platformApi } from '@erp/db';
+// platform which databases it serves (`ServesNote`), for the drain pass.
+//
+// The client worker lets an idle dedicated database sleep (TS6CS09a), once an operator allows it
+// (`readSleepSwitch`). One loop, the watch, reads the registry's list and the switch every 10
+// seconds while there is a dedicated database. It tells each lane its database's touch, asks the
+// idle ones for their next work, notes on the platform that one sleeps and closes its lane; and it
+// opens the lane again when that work is due, after a new touch, or when the switch says so.
+//
+// On `stop()` every lane takes no new job, stops dispatching, leaves the live builds (a heartbeat
+// without its build), lets the running jobs end for up to 25 seconds and closes its queue. A job
+// cut off returns to the queue when it expires. A lost database connection is logged and tried
+// again; it never ends the process.
+import { type DatabaseEntry, type DbRole, listDatabases, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
   assertDispatchConfigured,
+  type QueueDatabase,
   queueDatabases,
   type WorkerKind,
   type WorkQueueName,
 } from '@erp/db/queue';
 import {
   answersWithin,
+  BEAT_LOST_MS,
   BEAT_MS,
+  DISPATCH_EVERY_MS,
   type Lane,
   type LaneSettings,
   logError,
@@ -36,11 +47,25 @@ import {
 } from './lane.ts';
 import { configuredReporter, scrubMessage } from './registry.ts';
 import { reportableError, settleReports, throttledReport } from './report.ts';
+import { SCHEDULE_EVERY_MS } from './schedules.ts';
+import {
+  isAsleep,
+  readSleepSwitch,
+  type SleepNote,
+  type SleepReason,
+  sleepAllowed,
+  wakeReason,
+  writeSleepNote,
+} from './sleep.ts';
 
 /** How long a stopping worker lets its running jobs end (design section 4). */
 export const STOP_GRACE_MS = 25_000;
 /** How often the list of tenant databases is asked for again. */
 export const DATABASES_EVERY_MS = 60_000;
+/** How often the touches of the dedicated databases and the switch of sleeping are read. */
+export const TOUCH_POLL_MS = 10_000;
+/** After this long one such read counts as failed; the sleeping ones still wake by time. */
+const TOUCH_WAIT_MS = 10_000;
 /** The database that is served whatever the platform answers, unless its registry row forbids it. */
 const MAIN = 'main';
 /** After this long a question to the platform counts as failed. */
@@ -102,9 +127,17 @@ export interface StartWorkerOptions {
   /**
    * Test seam: whether the worker says on the platform which databases it serves (`ServesNote`).
    * Default true, but false with `tenantIds` or `schema`: such a worker serves only a part of a
-   * database.
+   * database. The same for its notes about the databases it put to sleep (`SleepNote`).
    */
   serves?: boolean;
+  /** Test seam: the clock idling and sleeping are counted by, in ms (default `Date.now`). */
+  now?: () => number;
+  /** Test seam: the pause between two looks at the touches (default `TOUCH_POLL_MS`). */
+  touchPollMs?: number;
+  /** Test seam: the pause between two dispatch passes (default `DISPATCH_EVERY_MS`). */
+  dispatchEveryMs?: number;
+  /** Test seam: the pause between two claims of the due schedules (default `SCHEDULE_EVERY_MS`). */
+  scheduleEveryMs?: number;
 }
 
 /** A running worker. `stop()` resolves once its queues are closed; it is safe to call again. */
@@ -113,6 +146,12 @@ export interface WorkerHandle {
   id: string;
   stop(): Promise<void>;
 }
+
+/** A database as the worker's list names it; a list of a test knows no touch. */
+type ListedDatabase = ServedDatabase & Partial<Pick<QueueDatabase, 'touchedAt'>>;
+
+/** The states of the registry in which a queue may run on a database (as `queueDatabases`). */
+const SERVED_STATES: readonly DatabaseEntry['state'][] = ['active', 'draining'];
 
 /** What the line of a stray error keeps of a code: the shape the runner keeps (`run.ts`). */
 const CODE = /^[A-Za-z0-9_.-]{1,64}$/;
@@ -188,12 +227,20 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   const fixed = options.databaseIds && (await namedDatabases(options.databaseIds, 'startWorker'));
   const { databases } = options;
   const list = databases
-    ? async (): Promise<ServedDatabase[]> =>
+    ? async (): Promise<ListedDatabase[]> =>
         (await databases()).map((databaseId) => ({ id: databaseId, kind: 'shared' }))
     : // Never the answer to an earlier look, which the 60 seconds of the cache would allow: a new
       // database would then wait for two looks.
       () => queueDatabases({ maxAgeMs: 0 });
   const id = newId();
+  const now = options.now ?? Date.now;
+  const touchPollMs = options.touchPollMs ?? TOUCH_POLL_MS;
+  /** The dedicated databases the switch allows to sleep, as the watch last read it. */
+  let sleepers = new Set<string>();
+  /** The sleeping databases, by id: none of them is in `wanted`. */
+  const asleep = new Map<string, { database: ServedDatabase; note: SleepNote }>();
+  /** Woken but not open yet: they were served until they slept, so a failed look stops none. */
+  const woken = new Set<string>();
   /** Whether the last look at the list failed: then nothing but `main` is opened. */
   let lookFailed = false;
   const settings: LaneSettings = {
@@ -208,7 +255,15 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     reopenMs,
     turn: turns(OPEN_AT_ONCE, OPEN_TURN_MS),
     // A database that is not open yet may have been retired since the last list that answered.
-    mayOpen: (databaseId) => !lookFailed || databaseId === MAIN,
+    mayOpen: (databaseId) => !lookFailed || databaseId === MAIN || woken.has(databaseId),
+    maySleep: (databaseId) => sleepers.has(databaseId),
+    onOpened: (databaseId) => {
+      woken.delete(databaseId);
+      if (noted.has(databaseId)) void clearNote(databaseId);
+    },
+    now,
+    dispatchEveryMs: options.dispatchEveryMs ?? DISPATCH_EVERY_MS,
+    scheduleEveryMs: options.scheduleEveryMs ?? SCHEDULE_EVERY_MS,
     ...(options.schema === undefined ? {} : { schema: options.schema }),
     ...(options.superviseIntervalSeconds === undefined
       ? {}
@@ -223,16 +278,21 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   let stopping = false;
   let stopped: Promise<void> | null = null;
 
+  /** The `touched_at` of each database as last read. */
+  const touches = new Map<string, number | null>();
   /** Gives a database its lane; one whose lane still closes gets a new one after the close. */
   const openLane = (database: ServedDatabase): void => {
     if (stopping) return;
-    wanted.set(database.id, database);
-    if (!lanes.has(database.id)) lanes.set(database.id, startLane(database, settings));
+    const databaseId = database.id;
+    wanted.set(databaseId, database);
+    if (lanes.has(databaseId)) return;
+    lanes.set(databaseId, startLane(database, settings, touches.get(databaseId)));
   };
 
   /** Closes the lane of a database. Resolves once it is closed; never rejects. */
   const closeLane = async (databaseId: string): Promise<void> => {
     wanted.delete(databaseId);
+    woken.delete(databaseId);
     const lane = lanes.get(databaseId);
     if (!lane) return;
     await lane.close();
@@ -244,12 +304,12 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
 
   /** Asks for the list once and starts what it changes, waiting for none of it. */
   const refresh = async (): Promise<boolean> => {
-    let found: Map<string, ServedDatabase>;
+    let found: Map<string, ListedDatabase>;
     try {
       const answer = await answersWithin(PLATFORM_WAIT_MS, list());
       // `openQueue` knows an id in lower case: two spellings are one database, so one lane.
       found = new Map(
-        answer.map(({ id, kind }) => [id.toLowerCase(), { id: id.toLowerCase(), kind }]),
+        answer.map((entry) => [entry.id.toLowerCase(), { ...entry, id: entry.id.toLowerCase() }]),
       );
     } catch (error) {
       lookFailed = true;
@@ -261,7 +321,18 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
     for (const databaseId of [...wanted.keys()]) {
       if (!found.has(databaseId)) void closeLane(databaseId);
     }
-    for (const database of found.values()) openLane(database);
+    // A sleeping one that left the list stays closed; one that is in it is the watch's to wake.
+    for (const databaseId of [...asleep.keys()]) {
+      if (!found.has(databaseId)) asleep.delete(databaseId);
+    }
+    for (const { id: databaseId, kind: is, touchedAt } of found.values()) {
+      if (asleep.has(databaseId)) continue;
+      // From here on the watch reads it.
+      if (!touches.has(databaseId) && touchedAt !== undefined) {
+        touches.set(databaseId, touchedAt?.getTime() ?? null);
+      }
+      openLane({ id: databaseId, kind: is });
+    }
     return true;
   };
 
@@ -276,11 +347,146 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   };
 
   const says = options.serves ?? (options.tenantIds === undefined && options.schema === undefined);
+  /** The databases with a note of this worker on the platform, or perhaps with one. */
+  const noted = new Set<string>();
+  /** The databases being asked or put to sleep now. */
+  const dozing = new Set<string>();
+
+  /** Clears the note about a database that is awake again. A failure is tried again by the watch. */
+  const clearNote = async (databaseId: string): Promise<void> => {
+    try {
+      await answersWithin(PLATFORM_WAIT_MS, writeSleepNote(kind, databaseId, null, role));
+      noted.delete(databaseId);
+    } catch (error) {
+      logError('worker.error', { step: 'sleep', databaseId }, error);
+    }
+  };
+
+  /** Asks an idle lane once, and puts its database to sleep when the answer allows it. */
+  const fallAsleep = async (lane: Lane): Promise<void> => {
+    const { databaseId } = lane;
+    if (dozing.has(databaseId)) return;
+    dozing.add(databaseId);
+    try {
+      const rest = await lane.rest();
+      if (!rest) return;
+      const note: SleepNote = { worker: id, ...rest.note };
+      if (says) {
+        noted.add(databaseId);
+        await answersWithin(PLATFORM_WAIT_MS, writeSleepNote(kind, databaseId, note, role));
+      }
+      const database = lanes.get(databaseId) === lane ? wanted.get(databaseId) : undefined;
+      if (stopping || !database || !sleepers.has(databaseId) || !rest.holds()) {
+        // Something happened while the note was written.
+        if (says) await clearNote(databaseId);
+        return;
+      }
+      const sleep = { database, note };
+      asleep.set(databaseId, sleep);
+      const until = new Date(note.until).toISOString();
+      console.log(`db.sleep ${JSON.stringify({ databaseId, until, reason: note.reason })}`);
+      await closeLane(databaseId);
+      // The last pass of the lane took work that nobody has run yet.
+      if (!rest.holds() && asleep.get(databaseId) === sleep) wakeLane(databaseId, 'due');
+    } catch (error) {
+      // Without its note no database sleeps.
+      logError('worker.error', { step: 'sleep', databaseId }, error);
+    } finally {
+      dozing.delete(databaseId);
+    }
+  };
+
+  /** Ends the sleep of a database: its lane opens as after any close. */
+  const wakeLane = (databaseId: string, reason: SleepReason | 'touched' | 'off'): void => {
+    const sleep = asleep.get(databaseId);
+    if (!sleep || stopping) return;
+    asleep.delete(databaseId);
+    console.log(`db.wake ${JSON.stringify({ databaseId, reason })}`);
+    woken.add(databaseId);
+    openLane(sleep.database);
+  };
+
+  /** Wakes the sleeping databases whose time has come, or that were touched since. */
+  const wakeDue = (): void => {
+    for (const [databaseId, { database, note }] of asleep) {
+      const touchedAt = touches.get(databaseId) ?? null;
+      const at = now();
+      // The last case: this machine's clock was set back, so its times say nothing any more.
+      const reason =
+        wakeReason(at, note, touchedAt) ??
+        (isAsleep(note, { kind: database.kind, touchedAt, now: at }) ? null : 'check');
+      if (reason) wakeLane(databaseId, reason);
+    }
+  };
+
+  /** When the watch last read the platform, by the clock of the heartbeats. */
+  let watchedAt: number | null = null;
+  /** One look at the touches and the switch, for all dedicated databases at once. */
+  const look = async (): Promise<void> => {
+    const [listed, allowed] = await answersWithin(
+      TOUCH_WAIT_MS,
+      Promise.all([listDatabases({ role, maxAgeMs: 0 }), readSleepSwitch(role)]),
+    );
+    if (stopping) return;
+    watchedAt = Date.now();
+    const served = new Map(
+      listed
+        .filter(({ kind: is, state }) => is !== 'restore' && SERVED_STATES.includes(state))
+        .map((entry) => [entry.id.toLowerCase(), entry]),
+    );
+    sleepers = new Set([...served].filter(([, e]) => sleepAllowed(e, allowed)).map(([key]) => key));
+    for (const [databaseId, { touchedAt }] of served) {
+      touches.set(databaseId, touchedAt?.getTime() ?? null);
+    }
+    for (const [databaseId, { database }] of asleep) {
+      const entry = served.get(databaseId);
+      // Out of service: it stays closed. Back in service, the next look at the list opens it.
+      if (!entry) asleep.delete(databaseId);
+      else if (!sleepers.has(databaseId)) {
+        database.kind = entry.kind;
+        wakeLane(databaseId, 'off');
+      }
+    }
+    for (const lane of lanes.values()) {
+      const touchedAt = touches.get(lane.databaseId);
+      if (!served.has(lane.databaseId) || touchedAt === undefined) continue;
+      lane.touched(touchedAt);
+      void fallAsleep(lane);
+    }
+    for (const databaseId of noted) {
+      if (dozing.has(databaseId) || asleep.has(databaseId)) continue;
+      if (lanes.get(databaseId)?.isOpen()) void clearNote(databaseId);
+    }
+  };
+
+  /** Looks every `touchPollMs`, and at the time a sleeping database is due. Nobody waits for it. */
+  const watch = async (): Promise<void> => {
+    let lookedAt = Number.NEGATIVE_INFINITY;
+    while (!stopping) {
+      const since = Date.now() - lookedAt;
+      if (since >= touchPollMs || since < 0) {
+        lookedAt = Date.now();
+        const dedicated = [...wanted.values()].some((database) => database.kind === 'dedicated');
+        if (dedicated || asleep.size > 0) {
+          await look().catch((error) => {
+            if (!stopping) logError('worker.error', { step: 'watch' }, error);
+          });
+        }
+      }
+      wakeDue();
+      const dueIn = Math.min(...[...asleep.values()].map(({ note }) => note.until - now()));
+      const lookIn = touchPollMs - Math.max(0, Date.now() - lookedAt);
+      await pause(Math.max(0, Math.min(lookIn, dueIn)));
+    }
+  };
+
   let saying: Promise<void> | null = null;
   /** Says which databases this worker serves: one write for all, never two at once. */
   const say = (): void => {
     if (!says || saying || stopping) return;
     const serves = [...lanes.values()].filter((l) => l.serves()).map((l) => l.databaseId);
+    // A sleeping one is served by the watch, while that can see its touches.
+    if (watchedAt !== null && Date.now() - watchedAt < BEAT_LOST_MS) serves.push(...asleep.keys());
     const note: ServesNote = { at: new Date().toISOString(), worker: id, serves };
     const write = async () =>
       platformApi(role).job_cursor_set(servesCursor(kind), JSON.stringify(note));
@@ -311,6 +517,7 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
   }
 
   const openIds = [...lanes.values()].filter((l) => l.isOpen()).map((l) => l.databaseId);
+  if (kind === 'worker' && role === 'client' && dispatch) void watch();
   console.log(
     `worker.started ${JSON.stringify({ id, kind, queues, dispatch, build, databases: openIds })}`,
   );

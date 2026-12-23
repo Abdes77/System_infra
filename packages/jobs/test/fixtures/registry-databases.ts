@@ -3,12 +3,13 @@
 // tenant database `y`. The process gets variables for the first only; `y` is reached through the
 // registry, with credentials sealed under a key made here. A `trap` is a server that counts the
 // connections it is asked for and answers none: a registry database behind one tells exactly
-// whether anything connected to it.
+// whether anything connected to it. A `counter` stands before the real server instead and passes
+// everything on: it counts the connections and bytes of the database registered through it.
 //
 // Call `createRegistryDatabases()` before anything of `@erp/db` is used, so that every connection
 // of the file goes to these databases and never to the shared ones.
 import { randomBytes } from 'node:crypto';
-import { createServer } from 'node:net';
+import { connect, createServer, type Socket } from 'node:net';
 import type { DatabaseKind, DatabaseState } from '@erp/db';
 import { vi } from 'vitest';
 
@@ -25,14 +26,28 @@ export interface Trap {
   close(): Promise<void>;
 }
 
+export interface Counter {
+  port: number;
+  /** The connections asked for so far, and those open now. */
+  opened(): number;
+  live(): number;
+  /** The bytes sent either way so far. */
+  bytes(): number;
+}
+
 export interface RegistryDatabases {
   names: { main: string; y: string };
   /** Runs one statement as the local superuser. */
   psql(sql: string): string;
+  /**
+   * Runs SQL in `y` as the dispatcher, on a connection of its own that no counter sees. Unlike
+   * `psql` it does not hold up this process.
+   */
+  inY<T>(sql: string): Promise<T[]>;
   /** Adds a database with its sealed credentials, or changes the one there is, in one transaction. */
   register(
     id: string,
-    options?: { kind?: DatabaseKind; state?: DatabaseState; url?: string },
+    options?: { kind?: DatabaseKind; state?: DatabaseState; url?: string; through?: Counter },
   ): Promise<void>;
   /**
    * Sets the state of a database, past the trigger that keeps one with open tenants in service
@@ -48,15 +63,20 @@ export interface RegistryDatabases {
   /** While `fn` runs every answer about the databases of the registry is held back. */
   whileListHangs<T>(fn: () => Promise<T>): Promise<T>;
   trap(): Promise<Trap>;
+  counter(): Promise<Counter>;
   drop(): Promise<void>;
 }
 
 const urlKey = (role: Role, id?: string): string =>
   [role.toUpperCase(), 'TENANT', 'DATABASE', 'URL', ...(id ? [id.toUpperCase()] : [])].join('_');
 
-export async function createRegistryDatabases(): Promise<RegistryDatabases> {
+/**
+ * `prefix` is the caller's own when it is another test file: what a broken run of the same file left
+ * under it is dropped, and two files run at once.
+ */
+export async function createRegistryDatabases(prefix = PREFIX): Promise<RegistryDatabases> {
   const run = randomBytes(4).toString('hex');
-  const names = { main: `${PREFIX}main_${run}`, y: `${PREFIX}y_${run}` };
+  const names = { main: `${prefix}main_${run}`, y: `${prefix}y_${run}` };
   for (const [key, value] of Object.entries(process.env)) {
     if (!value || !/^postgres(ql)?:\/\//.test(value)) continue;
     // A further tenant database of the run (`pnpm test:split`) is not this file's.
@@ -74,7 +94,7 @@ export async function createRegistryDatabases(): Promise<RegistryDatabases> {
   const { psql } = await import('../../../db/test/dated/scratch.ts');
   const testing = await import('@erp/db/testing');
   const { credentialAad, loadSecretKeys, sealSecret } = await import('../../../db/src/seal.ts');
-  const like = `${PREFIX}%`.replaceAll('_', '\\_');
+  const like = `${prefix}%`.replaceAll('_', '\\_');
   const stale = psql(`select datname from pg_database where datname like '${like}'`);
   for (const name of [...stale.split('\n').filter(Boolean), names.main, names.y]) {
     psql(`drop database if exists "${name}" with (force)`);
@@ -86,9 +106,10 @@ export async function createRegistryDatabases(): Promise<RegistryDatabases> {
   psql(`update hosting.settings set value = '${Y}' where key = 'database_id'`, names.y);
 
   const keys = loadSecretKeys({ DATABASE_SECRET_KEYS: ring });
-  const urlOf = (role: Role): string => {
+  const urlOf = (role: Role, through?: Counter): string => {
     const url = new URL(String(process.env[urlKey(role)]));
     url.pathname = `/${names.y}`;
+    if (through) url.host = `127.0.0.1:${through.port}`;
     return url.toString();
   };
   const onPlatform = (statements: readonly [string, unknown[]][]) =>
@@ -100,11 +121,20 @@ export async function createRegistryDatabases(): Promise<RegistryDatabases> {
   const right = (verb: string) =>
     onPlatform([[verb.replace('$', 'execute on function platform_api.databases_list()'), []]]);
   const traps: Trap[] = [];
+  const closers: (() => Promise<void>)[] = [];
 
   return {
     names,
     psql,
-    register: (id, { kind = 'shared', state = 'active', url } = {}) =>
+    inY<T>(sql: string) {
+      // The variable stands only until `withConn` has read it, in this very turn: nothing else of
+      // the process ever sees `y` named by the environment.
+      vi.stubEnv(urlKey('dispatch', Y), urlOf('dispatch'));
+      const rows = testing.withConn('dispatch', `tenant:${Y}`, (c) => c.query(sql));
+      vi.stubEnv(urlKey('dispatch', Y), undefined);
+      return rows as Promise<T[]>;
+    },
+    register: (id, { kind = 'shared', state = 'active', url, through } = {}) =>
       onPlatform([
         [
           `insert into platform.databases (id, region, kind, host, state)
@@ -116,7 +146,7 @@ export async function createRegistryDatabases(): Promise<RegistryDatabases> {
           `insert into platform.database_credentials (database_id, role, sealed, key_id)
            values ($1, $2, $3, 'k1')
            on conflict (database_id, role) do update set sealed = excluded.sealed`,
-          [id, role, sealSecret(url ?? urlOf(role), credentialAad(id, role), keys)],
+          [id, role, sealSecret(url ?? urlOf(role, through), credentialAad(id, role), keys)],
         ]),
       ]),
     async setState(id, state) {
@@ -173,8 +203,41 @@ export async function createRegistryDatabases(): Promise<RegistryDatabases> {
       traps.push(trap);
       return trap;
     },
+    async counter() {
+      let [opened, bytes] = [0, 0];
+      const live = new Set<Socket>();
+      const { hostname, port: to } = new URL(urlOf('dispatch'));
+      const server = createServer((from) => {
+        opened++;
+        live.add(from);
+        const up = connect(Number(to || 5432), hostname);
+        for (const socket of [from, up]) socket.setNoDelay(true);
+        for (const [a, b] of [
+          [from, up],
+          [up, from],
+        ] as const) {
+          a.on('data', (chunk) => {
+            bytes += chunk.length;
+          });
+          a.on('error', () => b.destroy());
+          a.on('close', () => {
+            live.delete(from);
+            b.destroy();
+          });
+          a.pipe(b);
+        }
+      });
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+      closers.push(async () => {
+        for (const socket of live) socket.destroy();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+      });
+      const { port } = server.address() as { port: number };
+      return { port, opened: () => opened, live: () => live.size, bytes: () => bytes };
+    },
     async drop() {
       for (const trap of traps) await trap.close();
+      for (const close of closers) await close();
       vi.unstubAllEnvs();
       for (const name of [names.main, names.y]) {
         psql(`drop database if exists "${name}" with (force)`);

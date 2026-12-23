@@ -9,11 +9,18 @@
 // with it: closing takes no new job, leaves the live builds (a heartbeat without its build), lets
 // the running jobs end within the grace and closes the queue; after that the lane sends no query.
 //
+// A lane also knows how long its database has been idle (TS6CS09a). Its activity: its opening, a
+// claimed pointer, a job that runs, a scheduled job it sent, and a new touch (`Lane.touched`). The
+// worker (`worker.ts`) asks an idle one whether it may sleep (`Lane.rest`) and closes it. On a
+// dedicated database that may sleep, a schedule with `mayWait` is claimed only when `mayWaitDue`
+// allows it, and jobs run inside `withoutTouch`; elsewhere everything is as if there were no sleep.
+//
 // The sign of life of a worker (`ServesNote`, TS6CS08) is here too, since the worker writes it and
 // the drain pass reads it: one job cursor of the platform per kind, `jobs.serves:<kind>`, which
 // names the databases the worker serves, so the drain pass leaves them alone without asking them.
-import type { DbRole } from '@erp/db';
+import { type DbRole, withoutTouch } from '@erp/db';
 import {
+  DEAD_QUEUE,
   dispatchDatabaseIds,
   JobFailure,
   type JobFailureInfo,
@@ -28,13 +35,15 @@ import {
 } from '@erp/db/queue';
 import { consumeDead } from './dead.ts';
 import { buildsOverlap, dispatchOnce } from './dispatch.ts';
+import { registeredSchedules } from './registry.ts';
 import { runJob } from './run.ts';
-import { runSchedules, SCHEDULE_EVERY_MS, syncSchedules } from './schedules.ts';
+import { runSchedules, type ScheduleOptions, syncSchedules, wakingSchedules } from './schedules.ts';
+import { ASK_AGAIN_MS, decideSleep, mayAsk, mayWaitDue, type SleepNote } from './sleep.ts';
 
 /** The heartbeat interval in milliseconds. */
 export const BEAT_MS = 10_000;
 /** A lane whose last heartbeat landed longer ago than this does not count as serving. */
-const BEAT_LOST_MS = 3 * BEAT_MS;
+export const BEAT_LOST_MS = 3 * BEAT_MS;
 /** The pause between two dispatch passes that found fewer than 500 pointers. */
 export const DISPATCH_EVERY_MS = 1_000;
 /**
@@ -45,6 +54,8 @@ export const DISPATCH_EVERY_MS = 1_000;
 const SINCE_SLACK_MS = 10_000;
 /** The pause between two passes over queue `dead` (its polling interval). */
 const DEAD_EVERY_MS = 2_000;
+/** After this long the question whether a database may sleep counts as failed. */
+const REST_WAIT_MS = 30_000;
 /** How often old rows of `jobs.failures` are deleted, and from what age (days). */
 const CLEANUP_EVERY_MS = 60 * 60 * 1000;
 const FAILURE_DAYS = 90;
@@ -264,6 +275,13 @@ function workHandler(
   };
 }
 
+/** What `Lane.rest` answers: the lane's part of the note, and whether it still holds. */
+export interface Rest {
+  note: Omit<SleepNote, 'worker'>;
+  /** False once there was activity after the question was asked. */
+  holds(): boolean;
+}
+
 /** What every lane of one worker shares; the test seams are those of `StartWorkerOptions`. */
 export interface LaneSettings {
   /** The worker's id: the key of its heartbeat row in every database. */
@@ -282,6 +300,18 @@ export interface LaneSettings {
   turn: () => Turn;
   /** Whether a database may be opened now; asked before every try. */
   mayOpen: (databaseId: string) => boolean;
+  /**
+   * Whether a dedicated database may sleep now (`sleepAllowed`); asked again each time. Never in a
+   * worker that does not dispatch: it would not see what its jobs write to the database.
+   */
+  maySleep: (databaseId: string) => boolean;
+  /** Called when a lane is open: its first heartbeat has been written. */
+  onOpened: (databaseId: string) => void;
+  /** The clock of idling, `mayWait` and sleeping, in milliseconds. */
+  now: () => number;
+  /** The pauses between two dispatch passes and between two claims of the due schedules. */
+  dispatchEveryMs: number;
+  scheduleEveryMs: number;
   schema?: string;
   superviseIntervalSeconds?: number;
   tenantIds?: readonly string[];
@@ -299,6 +329,13 @@ export interface Lane {
    * count as served, so that a drain pass elsewhere tries it.
    */
   serves(): boolean;
+  /** Tells the lane its database's `touched_at` as just read; one that differs is activity. */
+  touched(touchedAt: number | null): void;
+  /**
+   * Asks the database for its next work, when it has been idle long enough and may sleep; to be
+   * called right after `touched`. Null when it stays awake. Never rejects.
+   */
+  rest(): Promise<Rest | null>;
   /**
    * Closes the lane; it cannot be opened again. An opening under way ends first. Resolves, and
    * never rejects, once its queue is closed; safe to call again.
@@ -308,11 +345,16 @@ export interface Lane {
 
 /**
  * Starts the lane of one tenant database: opens it, and tries again until it is open. One of kind
- * `dedicated` holds one tenant, so its queue is opened with `oneTenant`.
+ * `dedicated` holds one tenant, so its queue is opened with `oneTenant`. `lastTouch` is its
+ * `touched_at` as last read before; without it the first one the lane is told is none that differs.
  */
-export function startLane(database: ServedDatabase, settings: LaneSettings): Lane {
+export function startLane(
+  database: ServedDatabase,
+  settings: LaneSettings,
+  lastTouch?: number | null,
+): Lane {
   const databaseId = database.id;
-  const { id, kind, role, dispatch, build, graceMs, startedAt } = settings;
+  const { id, kind, role, dispatch, build, graceMs, startedAt, now } = settings;
   const queues = [...settings.queues];
   const waitMs = Math.max(graceMs, MIN_CLOSE_MS);
   const { pause, wake } = pauses();
@@ -325,6 +367,18 @@ export function startLane(database: ServedDatabase, settings: LaneSettings): Lan
   let closed: Promise<void> | null = null;
   /** When the last heartbeat that landed was sent; null after one that failed. */
   let beatAt: number | null = null;
+  // Activity: when the last was, how many there were, and the jobs that run now.
+  let activeAt = 0;
+  let stirs = 0;
+  let jobs = 0;
+  let openedAt = 0;
+  let touch = lastTouch;
+  /** When a touch that differed was last seen; null when none was. */
+  let touchSeenAt: number | null = null;
+  /** When each schedule was last claimed by this lane. */
+  const claimedAt = new Map<string, number>();
+  /** Not to be asked for its next work before this time. */
+  let askAt = 0;
   let turn: Turn | null = null;
   let tried: () => void = () => {};
   const triedOnce = new Promise<void>((resolve) => {
@@ -335,6 +389,50 @@ export function startLane(database: ServedDatabase, settings: LaneSettings): Lan
     running.add(work);
     const ended = () => running.delete(work);
     work.then(ended, ended);
+  };
+
+  const stir = (): void => {
+    activeAt = now();
+    stirs++;
+  };
+  const maySleep = (): boolean => database.kind === 'dedicated' && settings.maySleep(databaseId);
+
+  /** A job is activity from its start to its end; what it writes needs no touch. */
+  const counted =
+    (handler: WorkHandler): WorkHandler =>
+    async (job, signal) => {
+      jobs++;
+      stir();
+      try {
+        const run = () => handler(job, signal);
+        await (maySleep() ? withoutTouch(databaseId, run) : run());
+      } finally {
+        jobs--;
+        stir();
+      }
+    };
+
+  const scheduleOptions: ScheduleOptions = {
+    ...(settings.tenantIds ? { tenantIds: settings.tenantIds } : {}),
+    ...(settings.scheduleNames ? { scheduleNames: settings.scheduleNames } : {}),
+  };
+
+  /** What a schedule pass may claim now: on a database that may sleep, not every `mayWait` one. */
+  const claimable = (): ScheduleOptions => {
+    // Tenants without names: a test that runs no schedule at all.
+    const none = settings.tenantIds !== undefined && settings.scheduleNames === undefined;
+    if (none || !maySleep()) return scheduleOptions;
+    const due = (name: string) =>
+      mayWaitDue(now(), {
+        openedAt,
+        touchedAt: touchSeenAt,
+        claimedAt: claimedAt.get(name) ?? null,
+      });
+    const names = registeredSchedules()
+      .filter((s) => settings.scheduleNames?.includes(s.name) ?? true)
+      .filter((s) => !s.mayWait || due(s.name))
+      .map((s) => s.name);
+    return { ...scheduleOptions, scheduleNames: names };
   };
 
   const beat = async (queue: Queue, as: string | null): Promise<void> => {
@@ -393,9 +491,11 @@ export function startLane(database: ServedDatabase, settings: LaneSettings): Lan
       beaten = true;
       await beat(queue, build);
       // Builds are counted as the dispatcher counts them (with `tenantIds`, a test: this worker).
-      const counted = settings.tenantIds ? [id] : undefined;
+      const ids = settings.tenantIds ? [id] : undefined;
       const since = new Date(Date.now() + SINCE_SLACK_MS);
-      const handler = workHandler(queue, role, () => buildsOverlap(queue, counted, build), since);
+      const handler = counted(
+        workHandler(queue, role, () => buildsOverlap(queue, ids, build), since),
+      );
       for (const name of queues) if (!closing) await queue.work(name, handler);
       return queue;
     } catch (error) {
@@ -434,27 +534,32 @@ export function startLane(database: ServedDatabase, settings: LaneSettings): Lan
         : {};
       // A pass that found a full batch runs the next one at once.
       track(
-        loop(
-          'dispatch',
-          DISPATCH_EVERY_MS,
-          async () => (await dispatchOnce(queue, dispatchOptions)).claimed >= MAX_CLAIM,
-        ),
+        loop('dispatch', settings.dispatchEveryMs, async () => {
+          const { claimed } = await dispatchOnce(queue, dispatchOptions);
+          if (claimed > 0) stir();
+          return claimed >= MAX_CLAIM;
+        }),
       );
     }
     // A schedule is for a tenant job: the staff worker claims none.
     if (dispatch && role === 'client') {
-      const scheduleOptions = {
-        ...(settings.tenantIds ? { tenantIds: settings.tenantIds } : {}),
-        ...(settings.scheduleNames ? { scheduleNames: settings.scheduleNames } : {}),
-      };
       let synced = false;
       track(
-        loop('schedules', SCHEDULE_EVERY_MS, async () => {
+        loop('schedules', settings.scheduleEveryMs, async () => {
           if (!synced) {
             await syncSchedules(queue, scheduleOptions);
             synced = true;
           }
-          await runSchedules(queue, scheduleOptions);
+          // The time before the claim: a touch seen while it is under way is one after it.
+          const at = now();
+          const { sent } = await runSchedules(queue, {
+            ...claimable(),
+            onClaimed: (names) => {
+              for (const name of names) claimedAt.set(name, at);
+            },
+          });
+          // Its jobs wait in the queue now.
+          if (sent > 0) stir();
           return false;
         }),
       );
@@ -480,8 +585,11 @@ export function startLane(database: ServedDatabase, settings: LaneSettings): Lan
           open = await openOnce();
           if (!closing) {
             served = true;
+            openedAt = now();
+            stir();
             console.log(`worker.database_opened ${JSON.stringify({ id, databaseId })}`);
             run(open);
+            settings.onOpened(databaseId);
           }
           return;
         }
@@ -496,6 +604,41 @@ export function startLane(database: ServedDatabase, settings: LaneSettings): Lan
     }
   };
   const opening = openUntilOpen();
+
+  /** The one question before a sleep; what it answers is read in this order (`Lane.rest`). */
+  const ask = async (queue: Queue, at: number): Promise<Rest | null> => {
+    const before = stirs;
+    const idleSince = activeAt;
+    const touchedAt = touch ?? null;
+    const holds = () => stirs === before;
+    const tenantIds = settings.tenantIds;
+    const next = await queue.nextWork({
+      queues: [...queues, DEAD_QUEUE],
+      schedules: await wakingSchedules(databaseId, scheduleOptions),
+      ...(tenantIds ? { tenantIds } : {}),
+    });
+    const decision = decideSleep(at, next);
+    if (!decision.sleep) {
+      askAt = decision.askAt;
+      return null;
+    }
+    const { until, reason } = decision;
+    const openFailures = (await queue.failures.openCounts(tenantIds)).total;
+    return { note: { since: at, until, touchedAt, reason, idleSince, openFailures }, holds };
+  };
+
+  const rest = async (): Promise<Rest | null> => {
+    const at = now();
+    if (!open || closing || jobs > 0 || !maySleep()) return null;
+    if (!mayAsk(at, activeAt) || at < askAt) return null;
+    askAt = at + ASK_AGAIN_MS;
+    try {
+      return await answersWithin(REST_WAIT_MS, ask(open, at));
+    } catch (error) {
+      logError('worker.error', { step: 'sleep', databaseId }, error);
+      return null;
+    }
+  };
 
   const close = async (): Promise<void> => {
     for (const timer of timers) clearInterval(timer);
@@ -528,6 +671,14 @@ export function startLane(database: ServedDatabase, settings: LaneSettings): Lan
     isOpen: () => open !== null,
     serves: () =>
       open !== null && !closing && beatAt !== null && Date.now() - beatAt < BEAT_LOST_MS,
+    touched(touchedAt) {
+      if (touch !== undefined && touchedAt !== touch) {
+        touchSeenAt = now();
+        stir();
+      }
+      touch = touchedAt;
+    },
+    rest,
     close() {
       closing = true;
       closed ??= close();

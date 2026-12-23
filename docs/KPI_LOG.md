@@ -1757,3 +1757,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TS6AS13 | K3 vs base | branch median total 626 ms, base 632 ms (ratio 0.991); list p95 median 52.7 ms | not worse than 6befe96f; 10 rounds each; absolute 1000 ms met |
 | 2026-12-23 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1239 ms, p95 6274 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 66 ms, p95 2808 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | T02AS18 | KJ1 | 0 lost, 0 twice of 2000 events, 5 kills | target met; pnpm kpi:jobs (whole run 325.1 s) |
+| 2026-12-23 | T02AS18 | KJ2 | p95 2.8 s | target met; pnpm kpi:jobs (whole run 325.1 s) |
+| 2026-12-23 | T02AS18 | KJ3 | p95 1.45 s | target met; pnpm kpi:jobs (whole run 325.1 s) |

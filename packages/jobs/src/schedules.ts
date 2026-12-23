@@ -23,6 +23,8 @@ export interface ScheduleOptions {
   scheduleNames?: readonly string[];
   /** Test seam: queue only these tenants (tests share one database). */
   tenantIds?: readonly string[];
+  /** `runSchedules`: told the names it claimed, before anything else can fail; not when none was. */
+  onClaimed?: (names: readonly string[]) => void;
 }
 
 /** What one `runSchedules` call did. */
@@ -158,6 +160,7 @@ export async function runSchedules(
   const byName = new Map(scope.map((s) => [s.name, s]));
   const claimed = await queue.claimSchedules([...byName.keys()]);
   if (claimed.length === 0) return counts;
+  options.onClaimed?.(claimed.map((c) => c.name));
   counts.claimed = claimed.length;
   const tenants = await tenantsOf(
     queue.databaseId,
