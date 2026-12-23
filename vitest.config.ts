@@ -600,8 +600,8 @@ export const ALONE_FILES: Record<string, string> = {
   'packages/server/test/images/memory.test.ts':
     'measures time and memory, over 5 s a test in a full run',
   // 500 hostile files, 70 of them in a process of its own each, four at a time, whose memory and
-  // time (under 10 s) are measured (TWS18S03b): 27 to 31 s alone, 118 to 127 s beside the whole
-  // suite, 0 of 5 under 5 s and one of them red (`under-load.mjs --runs 5`).
+  // time (under 10 s) are measured (TWS18S03b): 27 to 31 s alone, 120 to 125 s beside the whole
+  // suite, green but 0 of 5 under 5 s (`under-load.mjs --runs 5`).
   'packages/server/test/images/hostile.test.ts':
     'measures time and memory with four processes at once, over 5 s a test',
 };

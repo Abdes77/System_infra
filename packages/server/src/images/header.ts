@@ -112,8 +112,12 @@ function jpeg(view: DataView): PictureHeader | undefined {
     if (marker === 0xe1 && orientation === 0) {
       orientation = exifOrientation(view, at + 2, Math.min(at + size, view.byteLength));
     } else if (marker === 0xda) {
-      // Without a byte behind this there is no picture, and the decoder would invent a grey one.
-      if (!frame || at + size >= view.byteLength) return undefined;
+      if (!frame) return undefined;
+      // Where the file ends here, or the next marker follows at once, there is no picture, and the
+      // decoder would invent a grey one. A 0xff that belongs to the pixels has a 0 behind it.
+      let data = at + size;
+      while (view.getUint8(data) === 0xff) data += 1;
+      if (data > at + size && view.getUint8(data) !== 0) return undefined;
       // Whatever comes in more than one pass is kept as coefficients until the last one, two
       // bytes each: progressive files, and those that send their colours one after the other.
       const passes = progressive || view.getUint8(at + 2) < frame.parts;

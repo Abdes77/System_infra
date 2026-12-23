@@ -268,6 +268,22 @@ describe('found by hostile pictures', () => {
       const answer = await safePicture(file.subarray(0, end), { widths: [64] });
       expect([end, answer]).toEqual([end, { error: 'picture_broken' }]);
     }
+    // The same when a marker comes where the pixels should: the end, one behind filling, a restart,
+    // a comment; or only the filling.
+    for (const next of [
+      '\xff\xd9',
+      '\xff\xff\xff\xd9',
+      '\xff\xd0',
+      '\xff\xfe\0\x05<p>\xff\xd9',
+      '\xff',
+    ]) {
+      const nothing = Buffer.concat([file.subarray(0, pixels), Buffer.from(next, 'latin1')]);
+      const answer = await safePicture(nothing, { widths: [64] });
+      expect([next, answer]).toEqual([next, { error: 'picture_broken' }]);
+    }
+    // Pixels may begin with 0xff.
+    const begun = Buffer.concat([file.subarray(0, pixels), Buffer.from([0xff, 0, 0x12, 0x34])]);
+    expect(await made(begun, [64])).toMatchObject({ width: 64, height: 48 });
     // What is left of a picture that has begun is shown.
     expect(await made(file.subarray(0, -40), [64])).toMatchObject({ width: 64, height: 48 });
   });
