@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T16:59:50Z",
+  "runner": "01Mqro99hSRPHaixRZornZFd",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TWS11S01a",
+    "TWS11S01",
+    "TWS11S01b",
+    "TWS11S02",
+    "TWS11S03",
+    "TWS11S04",
+    "TWS11S04z",
+    "TWS11S05a",
+    "TWS11S05b",
+    "TWS11S05c",
+    "TWS11S06",
+    "TWS11S07",
+    "TWS11S07b",
+    "TWS11S10a",
+    "TWS11S08",
+    "TWS11S09",
+    "TWS11S09b",
+    "TWS11S09c",
+    "TWS11S10b",
+    "TWS11S11a",
+    "TWS11S11b"
+  ],
+  "watchdog": null
+}

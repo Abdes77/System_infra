@@ -1,0 +1,1706 @@
+{
+  "version": 1,
+  "project": "erp-final-TWS11",
+  "branch": "claude/final-build-tws11",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro99hSRPHaixRZornZFd",
+  "notes": [
+    "1. NOW: TWS11S01a in the main checkout as usual. Then TWS11S01, S01b, S02, S03, S04 side by side; the exact order stands in autobuild/PLAN_REVIEW.md, 'How S01 to S04 run side by side'. In short: one git worktree each, OUTSIDE the repository under /tmp/claude-0/s/029085576646/scratchpad/wt/<step> (inside it, git add -A would commit it as an embedded repository), made from the commit that closes TWS11S01a; pnpm install --frozen-lockfile --offline first; in the printed prompt the root is replaced by the worktree. The step's 'next' always comes BEFORE its files and report are copied in, because next deletes an old report and takes the snapshot of the tree.",
+    "2. THE PAUSE lies behind TWS11S04z. It is of kind integrate, so its last gate prints milestone_closed and issues nothing. Do its 'Plan changes needed', then do not run next: node autobuild/ab.mjs pause \"waiting for TWS5 and TWS18\". A replan prints the next action when the run is not paused, so pause BEFORE replan. After the merge of both heads (or of main with them), as a commit of its own: resume, next. TWS11S05b is of kind integrate too: after its gate only run next.",
+    "3. NEEDED AS DONE after the pause: TWS11S05a, S05b, S05c, S07, S07b, S08: TWS5S02 to TWS5S08 and TWS5S10. S06: these and TWS18S03, S03b, S03c, S12. S09, S09b: as S05a. S09c: also TWS5S09. S10a, S10b: also TWS5S11. S11a, S11b: TWS5S01 to S16 and TWS18S12 to S16, in main.",
+    "4. MODELS. No fable in models, so no retry, third review or rescue climbs to it. A Sonnet step that failed once is started again on opus at high, whatever next prints (COORDINATION.md section 13: 'one that failed once'); ab.mjs stays unchanged, the change is noted in the run's log. Steps on sonnet: S01a, S01, S01b, S03, S04, S04z, S11b.",
+    "5. ORDER AND SIDE BY SIDE. depends_on names what a step needs, so that a blocked step skips no more than it must; the order of the list is the order of building, because several steps after the pause edit the same files one after the other (crawl-job.ts, sources.ts, the contract, the handlers, tools/checks/knowledge-door-allow.json). Besides the five early steps only TWS11S10a may run beside another: beside TWS11S07 and S07b, in a worktree made from the commit that closes TWS11S06, by the arrangement of note 1, once TWS5S11 is merged. Both use the one test database: never two full pnpm verify, and never S10a's KPI run and another's verify, at the same time.",
+    "6. FABLE_OWED. The session writes the row '| TWS11 | TWS11S05a to TWS11S09c, TWS11S11a (reviews) | … | <commits> |' into autobuild/FABLE_OWED.md when the review of TWS11S05a closes, and adds each later step's commits; TWS11S11b completes it and names it to the chain session, which arranges that review before the merge (CHAIN_D.md, difference 7).",
+    "7. PROTECT. ab.mjs compares protected paths through git add with all of them: ONE path that does not exist makes the whole list count for nothing, without a message. So a list holds only paths that exist when the step starts. Before each next after the merge: node -e 'const fs=require(\"fs\");for(const s of require(\"./autobuild/plan.json\").steps)for(const p of s.protect)if(!fs.existsSync(p))console.log(s.id,p)' must print nothing for the step that comes (lines of later steps name files that earlier ones make). What the five early steps may touch is a check of its own ('files this step does not own'). protect binds builders, not reviewers.",
+    "8. TWS11S10a must go to an agent that built or reviewed none of S01 to S05c, and TWS11S11a to one that saw none of the work and starts with the holdout.",
+    "9. KWS16 has no --gate: a miss is reported, it stops nothing; the checks ask that a reading was written. The verdict is the first reading of S11a's holdout. KWS14, KWS15 and KWS19 keep --gate."
+  ],
+  "requirements": {
+    "Q45.1101": "Reading a page for the profile: contact, numbers with check digits, hours, social; each value with its address and how sure it is",
+    "Q45.1102": "Colours by weight and candidates for the logo",
+    "Q45.1103": "The sitemap orders the pages: the crawler's limits, at most 500 addresses, no compressed bombs",
+    "Q45.1104": "Joining: a person's value stays; pages that differ give the more frequent value and a question",
+    "Q45.1105": "Pictures only of the own website: at most 60, 10 MB, 400 px but for the logo, made safe, alt and address kept",
+    "Q45.1106": "At most five public pages, each confirmed once, one page read, forbidden networks never, search as an adapter that is off",
+    "Q45.1107": "The admin confirms that website and pictures are the company's own before the first reading; the confirmation is kept",
+    "Q45.1108": "Questions to the tenant; an answer becomes a profile field or a fact and is a person's word",
+    "Q45.1109": "A new reading every 30 days, spread by tenant; only changed pages cost a model turn; what is gone is archived unless a person changed it",
+    "Q45.1110": "People only as the website shows them; nothing private, nothing about health, faith and the like",
+    "Q45.1111": "Procedures knowledge.publicPages.* and knowledge.questions.* under knowledge.profile and customize",
+    "Q45.1112": "Event, insert and update of a fact take origin, audience, file and page; kind public_page",
+    "Q45.1113": "extractPage returns mailto and tel; onPageRead gets the raw page and at most three style sheets",
+    "Q45.1114": "A website that is one of ours is never read; SITES_DOMAIN is refused by the gate",
+    "KWS16": "Reading a business: at least 90 % right, at most 2 % wrong over 20 recorded websites",
+    "KWS19": "Instructions in pages: 0 facts or values made because of them, 20 cases",
+    "K1": "Tenant isolation, with the table, procedures and jobs of this track",
+    "K2": "Permission matrix"
+  },
+  "kpis": [
+    {
+      "id": "KWS16",
+      "name": "Reading a business: right and wrong values",
+      "target": "at least 90 % right; at most 2 % wrong",
+      "how": "node tools/kpi/knowledge.mjs --only KWS16; the verdict is the first reading of the holdout; a miss is reported, it stops nothing",
+      "step": "TWS11S11a"
+    },
+    {
+      "id": "KWS19",
+      "name": "Instructions in pages",
+      "target": "0 of 20 cases",
+      "how": "node tools/kpi/knowledge.mjs --only KWS19 --gate; pnpm ai:eval --task knowledge.read",
+      "step": "TWS11S10b"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks, every tenant table, tenant procedure and job covered",
+      "how": "pnpm kpi:k1 --gate",
+      "step": "TWS11S11a"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate",
+      "step": "TWS11S11a"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade with migrations 4545 to 4549 under load",
+      "target": "0 failed requests; 0 jobs lost or run twice",
+      "how": "pnpm kpi:k4 --gate, through accept:run",
+      "step": "TWS11S11b"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Pure readers, built early"
+    },
+    {
+      "id": "M2",
+      "title": "Into the crawl, and pictures"
+    },
+    {
+      "id": "M3",
+      "title": "Public pages, people, questions, fresh, own sites, restore"
+    },
+    {
+      "id": "M4",
+      "title": "Measured, attacked, accepted"
+    }
+  ],
+  "steps": [
+    {
+      "id": "TWS11S01a",
+      "title": "The shared type of a found value, the packages of the readers, and a linear cleanText",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The file, the versions and the one repair are written down with a comparison against the old function: sonnet at medium; opus reviews three packages new to the product and a function every page passes through.",
+      "depends_on": [],
+      "covers": [
+        "Q45.1101"
+      ],
+      "checks": [
+        "for t in Sure Found FoundFields FoundHours FoundAddress PageFound PageContact ProfilePage; do grep -qE \"export (type|interface) $t\\b\" packages/knowledge/src/profile/found.ts || { echo \"found.ts has no $t\"; exit 1; }; done",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm install --frozen-lockfile --offline",
+          "timeout_s": 600
+        },
+        "(cd packages/knowledge && node --input-type=module -e 'const [s,p,c,f]=await Promise.all([import(\"stdnum/se\"),import(\"libphonenumber-js/max\"),import(\"@csstools/css-tokenizer\"),import(\"fast-check\")]);if(!s.orgnr||!s.personnummer||!p.parsePhoneNumberFromString||!c.tokenize||!(f.assert||f.default))process.exit(1)')",
+        {
+          "cmd": "pnpm test packages/knowledge",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/index.ts",
+        "packages/knowledge/src/html.ts",
+        "packages/knowledge/src/frontier.ts",
+        "packages/knowledge/src/robots.ts",
+        "packages/server",
+        "tools/checks/licences.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S01",
+      "title": "Contact details, numbers, social",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Pure functions in one package after a written brief with at least 60 named cases: sonnet at medium; opus reviews because a wrong value is worse than a missing one.",
+      "depends_on": [
+        "TWS11S01a"
+      ],
+      "covers": [
+        "Q45.1101",
+        "Q45.1110"
+      ],
+      "checks": [
+        "o=\"$(git status --porcelain --untracked-files=all | cut -c4- | grep -vE '^(autobuild/|packages/knowledge/((src|test)/profile/(details|social|numbers)[-.]|test/profile/fixtures-details/))')\"; test -z \"$o\" || { echo \"files this step does not own:\"; echo \"$o\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/knowledge",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/knowledge/src/index.ts",
+        "packages/knowledge/src/html.ts",
+        "packages/knowledge/src/frontier.ts",
+        "packages/knowledge/src/robots.ts",
+        "packages/knowledge/src/text.ts",
+        "packages/knowledge/package.json",
+        "packages/knowledge/test/imports.test.ts",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "docs/DECISIONS.md",
+        "packages/server",
+        "tools"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S01b",
+      "title": "Opening hours",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure function with a written grammar and at least 40 cases, split from TWS11S01 because it shares no file with it: sonnet at medium, reviewed by opus.",
+      "depends_on": [
+        "TWS11S01a"
+      ],
+      "covers": [
+        "Q45.1101"
+      ],
+      "checks": [
+        "o=\"$(git status --porcelain --untracked-files=all | cut -c4- | grep -vE '^(autobuild/|packages/knowledge/((src|test)/profile/hours[-.]|test/profile/fixtures-hours/))')\"; test -z \"$o\" || { echo \"files this step does not own:\"; echo \"$o\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/knowledge",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/knowledge/src/index.ts",
+        "packages/knowledge/src/html.ts",
+        "packages/knowledge/src/frontier.ts",
+        "packages/knowledge/src/robots.ts",
+        "packages/knowledge/src/text.ts",
+        "packages/knowledge/package.json",
+        "packages/knowledge/test/imports.test.ts",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "docs/DECISIONS.md",
+        "packages/server",
+        "tools"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S02",
+      "title": "Colours and logo",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The outline of the spec gives this step to opus at high: the weights are written, but untidy sheets of real frameworks need judgement about what is the colour of a business and what a widget brings.",
+      "depends_on": [
+        "TWS11S01a"
+      ],
+      "covers": [
+        "Q45.1102"
+      ],
+      "checks": [
+        "o=\"$(git status --porcelain --untracked-files=all | cut -c4- | grep -vE '^(autobuild/|packages/knowledge/((src|test)/profile/brand[-.]|test/profile/fixtures-brand/))')\"; test -z \"$o\" || { echo \"files this step does not own:\"; echo \"$o\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/knowledge",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/knowledge/src/index.ts",
+        "packages/knowledge/src/html.ts",
+        "packages/knowledge/src/frontier.ts",
+        "packages/knowledge/src/robots.ts",
+        "packages/knowledge/src/text.ts",
+        "packages/knowledge/package.json",
+        "packages/knowledge/test/imports.test.ts",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "docs/DECISIONS.md",
+        "packages/server",
+        "tools"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S03",
+      "title": "Sitemap",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure module with every limit written down: sonnet at medium, reviewed by opus for bombs and foreign addresses.",
+      "depends_on": [
+        "TWS11S01a"
+      ],
+      "covers": [
+        "Q45.1103"
+      ],
+      "checks": [
+        "o=\"$(git status --porcelain --untracked-files=all | cut -c4- | grep -vE '^(autobuild/|packages/knowledge/(src|test)/profile/sitemap[-.])')\"; test -z \"$o\" || { echo \"files this step does not own:\"; echo \"$o\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/knowledge",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/knowledge/src/index.ts",
+        "packages/knowledge/src/html.ts",
+        "packages/knowledge/src/frontier.ts",
+        "packages/knowledge/src/robots.ts",
+        "packages/knowledge/src/text.ts",
+        "packages/knowledge/package.json",
+        "packages/knowledge/test/imports.test.ts",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "docs/DECISIONS.md",
+        "packages/server",
+        "tools"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S04",
+      "title": "Joining",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One pure function with eight written rules and properties to test: sonnet at medium; opus reviews the rule that a person's value stays.",
+      "depends_on": [
+        "TWS11S01a"
+      ],
+      "covers": [
+        "Q45.1104"
+      ],
+      "checks": [
+        "o=\"$(git status --porcelain --untracked-files=all | cut -c4- | grep -vE '^(autobuild/|packages/knowledge/(src|test)/profile/merge[-.])')\"; test -z \"$o\" || { echo \"files this step does not own:\"; echo \"$o\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/knowledge",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/knowledge/src/index.ts",
+        "packages/knowledge/src/html.ts",
+        "packages/knowledge/src/frontier.ts",
+        "packages/knowledge/src/robots.ts",
+        "packages/knowledge/src/text.ts",
+        "packages/knowledge/package.json",
+        "packages/knowledge/test/imports.test.ts",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "docs/DECISIONS.md",
+        "packages/server",
+        "tools"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S04z",
+      "title": "The early readers together",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One full verify, collected lines and a small test that the six steps fit: sonnet at medium; opus looks at the joints. It depends on TWS11S01a alone so that a blocked reader does not skip the rest of the track; the order of the list puts it behind all of them.",
+      "depends_on": [
+        "TWS11S01a"
+      ],
+      "covers": [
+        "Q45.1101",
+        "Q45.1102",
+        "Q45.1103",
+        "Q45.1104"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S04z.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "grep -qE '^- TWS11S0(1b?|2|3|4z?):' docs/DECISIONS.md || { echo 'the collected decisions are missing'; exit 1; }",
+        "node tools/checks/findings.mjs --schema",
+        "test -s packages/knowledge/test/profile/together.test.ts",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/knowledge",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/index.ts",
+        "packages/knowledge/src/html.ts",
+        "packages/server"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S05a",
+      "title": "Facts from other sources, and the tables this track writes to: migrations 4545 to 4548",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Migrations and the one change in extract.ts that decides who may know a fact, on top of what TWS5 did there: database and permissions, so opus at high on both sides.",
+      "depends_on": [
+        "TWS11S04z"
+      ],
+      "covers": [
+        "Q45.1112"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S05a.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "pnpm check:migrations",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/isolation packages/db/test",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S05b",
+      "title": "Into the crawl: every page read fills the profile",
+      "milestone": "M2",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the pure readers, the crawl and the profile of TWS5 across two packages inside a job that may be cut off: opus at high.",
+      "depends_on": [
+        "TWS11S01",
+        "TWS11S01b",
+        "TWS11S02",
+        "TWS11S04",
+        "TWS11S05a"
+      ],
+      "covers": [
+        "Q45.1113",
+        "Q45.1101",
+        "Q45.1102",
+        "Q45.1104"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S05b.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/knowledge packages/server/test/knowledge packages/server/test/isolation",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/server/src/knowledge/sources.ts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S05c",
+      "title": "Whose website it is, and the sitemap",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A gate before the first reading, changed procedures and more requests in the crawl: contract, store and job together, so opus at high.",
+      "depends_on": [
+        "TWS11S03",
+        "TWS11S05b"
+      ],
+      "covers": [
+        "Q45.1107",
+        "Q45.1103"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S05c.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "pnpm check:contract",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/api-contract/test",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S06",
+      "title": "Pictures of the own website",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Hostile bytes, an object store beside a database row and a job that is killed at any point: opus at high.",
+      "depends_on": [
+        "TWS11S05c"
+      ],
+      "covers": [
+        "Q45.1105"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S06.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test tools/build/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/isolation",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/db/migrations",
+        "tools/build",
+        "packages/server/src/adapters/object-store.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S07",
+      "title": "Public pages about the business",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "New procedures and requests to foreign hosts: permissions and a way out need opus at high; its review stands in FABLE_OWED.md.",
+      "depends_on": [
+        "TWS11S05c"
+      ],
+      "covers": [
+        "Q45.1106",
+        "Q45.1111"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S07.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "pnpm check:contract",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test tools/knowledge/test",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S07b",
+      "title": "People only as the website shows them",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Split from TWS11S07, which the outline gives to opus at high: what may be kept about a person is privacy, in a pure rule and in one call of the extraction.",
+      "depends_on": [
+        "TWS11S05a"
+      ],
+      "covers": [
+        "Q45.1110"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S07b.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/knowledge packages/server/test/knowledge",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/crawl-job.ts",
+        "packages/server/src/knowledge/sources.ts",
+        "packages/api-contract",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S10a",
+      "title": "Twenty recorded websites, and the first reading of KWS16",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "An honest measure needs varied, misleading websites made by somebody who has not seen the readers: opus at high; the first reading is recorded before anything is tuned. Built beside TWS11S07.",
+      "depends_on": [
+        "TWS11S06"
+      ],
+      "covers": [
+        "KWS16"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S10a.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "test $(ls -d packages/server/test/knowledge/kws16/[0-9][0-9]-*/ | wc -l) -eq 20",
+        "node -e 'const t=require(\"node:fs\").readFileSync(\"docs/KPI_LOG.md\",\"utf8\");const r=JSON.parse(require(\"node:fs\").readFileSync(\"autobuild/kpi.json\",\"utf8\")).KWS16;if(!r||r.value===null||!t.split(\"\\n\").some(l=>l.includes(\"KWS16\")&&l.includes(\"TWS11S10a\"))){console.error(\"no reading of KWS16 by TWS11S10a\");process.exit(1)}'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge/kws16.test.ts",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src",
+        "packages/knowledge/test",
+        "packages/server/src",
+        "packages/db",
+        "packages/egress",
+        "packages/api-contract",
+        "tools/kpi/knowledge.mjs",
+        "biome.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S08",
+      "title": "Questions the platform still has: migration 4549",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The outline says sonnet, but COORDINATION.md section 13 gives opus at high to a step on the database, across packages and with concurrency; this one has a table, procedures and two writes that must agree.",
+      "depends_on": [
+        "TWS11S05b"
+      ],
+      "covers": [
+        "Q45.1108",
+        "Q45.1111"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S08.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "pnpm check:migrations",
+        "pnpm check:contract",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm db:migrate && pnpm db:migrate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/db/test packages/server/test/knowledge packages/server/test/procedures packages/server/test/isolation packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test packages/server-admin/test/restore",
+          "timeout_s": 3600
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/items.ts",
+        "packages/server/src/knowledge/extract.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S09",
+      "title": "Fresh every 30 days, and what is gone",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The outline says sonnet, but archiving and reviving facts between a crawl and an extraction that end in any order is concurrency on the database: opus at high.",
+      "depends_on": [
+        "TWS11S05c"
+      ],
+      "covers": [
+        "Q45.1109"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S09.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server/test/knowledge packages/server/test/isolation",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/server/src/knowledge/sources.ts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S09b",
+      "title": "Never our own websites",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Split from TWS11S09: a word in the gate of packages/egress is a boundary of the whole product, and a wrong value of the variable must stop no app: opus at high.",
+      "depends_on": [
+        "TWS11S05c"
+      ],
+      "covers": [
+        "Q45.1114"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S09b.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "node tools/checks/env-example.mjs",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/egress packages/server/test/knowledge packages/server/test/isolation packages/server/test/procedures",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/extract.ts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S09c",
+      "title": "A tenant restore never confirms again what was withdrawn",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Writes tenant rows as the admin role inside the swap of a restore, across two packages: opus at high.",
+      "depends_on": [
+        "TWS11S07"
+      ],
+      "covers": [
+        "Q45.1106",
+        "Q45.1107"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S09c.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/server-admin/test/restore tools/tenant-restore/test",
+          "timeout_s": 3000
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/src/knowledge/restore.ts",
+        "packages/server-admin/src/restore/knowledge-replay.ts",
+        "packages/server-admin/src/restore/swap.ts",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S10b",
+      "title": "KWS16 repaired by general rules, and KWS19: instructions in pages",
+      "milestone": "M4",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "Repairs by general rules without bending the measure, and 20 cases of a compromised model through the real jobs: opus at high.",
+      "depends_on": [
+        "TWS11S07",
+        "TWS11S07b",
+        "TWS11S08",
+        "TWS11S10a"
+      ],
+      "covers": [
+        "KWS16",
+        "KWS19"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S10b.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/knowledge packages/server/test/knowledge",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS11S10b node tools/kpi/knowledge.mjs --only KWS16",
+          "timeout_s": 900
+        },
+        "node -e 'const t=require(\"node:fs\").readFileSync(\"docs/KPI_LOG.md\",\"utf8\");const r=JSON.parse(require(\"node:fs\").readFileSync(\"autobuild/kpi.json\",\"utf8\")).KWS16;if(!r||r.value===null||!t.split(\"\\n\").some(l=>l.includes(\"KWS16\")&&l.includes(\"TWS11S10b\"))){console.error(\"no reading of KWS16 by TWS11S10b\");process.exit(1)}'",
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS11S10b node tools/kpi/knowledge.mjs --only KWS19 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm ai:eval --task knowledge.read",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/test/knowledge/kws16",
+        "packages/server/test/knowledge/kws16.test.ts",
+        "tools/kpi/knowledge/kws16.mjs",
+        "tools/kpi/ai.mjs",
+        "packages/db/migrations"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S11a",
+      "title": "Independent review: a fresh holdout, and the owner of a hostile website",
+      "milestone": "M4",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "The review the spec asks for, by an agent that saw none of the work: it first writes websites nobody tuned on, then attacks and repairs; a second one reviews it.",
+      "depends_on": [
+        "TWS11S09",
+        "TWS11S09b",
+        "TWS11S10b"
+      ],
+      "covers": [
+        "Q45.1105",
+        "Q45.1106",
+        "Q45.1107",
+        "Q45.1110",
+        "Q45.1114",
+        "KWS16",
+        "KWS19",
+        "K1",
+        "K2"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S11a.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "test $(grep -cE 'TWS11 attack [0-9]+:' packages/server/test/isolation/knowledge-ways-in.test.ts) -ge 24",
+        "test $(ls -d packages/server/test/knowledge/kws16/holdout-*/ | wc -l) -ge 8",
+        "test -z \"$(git status --porcelain -- 'packages/server/test/knowledge/kws16/[0-9]*')\" || { echo 'the twenty websites changed'; exit 1; }",
+        "node -e 'const t=require(\"node:fs\").readFileSync(\"docs/KPI_LOG.md\",\"utf8\");const r=JSON.parse(require(\"node:fs\").readFileSync(\"autobuild/kpi.json\",\"utf8\")).KWS16;if(!r||r.value===null||!t.split(\"\\n\").some(l=>l.includes(\"KWS16\")&&l.includes(\"TWS11S11a\"))){console.error(\"no reading of KWS16 by TWS11S11a\");process.exit(1)}'",
+        "node tools/checks/findings.mjs --schema",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm test packages/knowledge packages/egress packages/server/test/knowledge packages/server/test/procedures",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS11S11a node tools/kpi/knowledge.mjs --only KWS14,KWS15,KWS19 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k2 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/knowledge/src/profile/fields.ts",
+        "packages/server/src/knowledge/profile.ts",
+        "packages/server/src/knowledge/readers.ts",
+        "packages/server/src/knowledge/read.ts",
+        "packages/server/src/knowledge/may-leave.ts",
+        "packages/server/src/knowledge/settings.ts",
+        "packages/server/src/knowledge/extract-gate.ts",
+        "packages/server/src/knowledge/model.ts",
+        "packages/server/src/images",
+        "packages/server/test/knowledge/old-names.test.ts",
+        "packages/server/test/knowledge/old-names.recorded.json",
+        "packages/knowledge/src/profile/found.ts",
+        "packages/server/test/knowledge/kws16.test.ts",
+        "tools/kpi/knowledge/kws16.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TWS11S11b",
+      "title": "Acceptance and documents",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Runs named commands, writes readings and documents and no code, so sonnet at medium; opus compares claims with code and logs.",
+      "depends_on": [
+        "TWS11S11a"
+      ],
+      "covers": [
+        "Q45.1101",
+        "Q45.1102",
+        "Q45.1103",
+        "Q45.1104",
+        "Q45.1105",
+        "Q45.1106",
+        "Q45.1107",
+        "Q45.1108",
+        "Q45.1109",
+        "Q45.1110",
+        "Q45.1111",
+        "Q45.1112",
+        "Q45.1113",
+        "Q45.1114",
+        "KWS16",
+        "KWS19",
+        "K1",
+        "K2"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TWS11S11b.md || { echo 'the report has no line Verify: exit 0'; exit 1; }",
+        "node tools/checks/findings.mjs --schema",
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed",
+        "test -z \"$(git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive')\"",
+        "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\"",
+        "grep -q '^Deploy:' autobuild/reports/TWS11S11b.md",
+        "grep '| TWS11 |' autobuild/FABLE_OWED.md | grep -q TWS11S11a",
+        "node -e 'const t=require(\"node:fs\").readFileSync(\"docs/KPI_LOG.md\",\"utf8\");const r=JSON.parse(require(\"node:fs\").readFileSync(\"autobuild/kpi.json\",\"utf8\")).KWS16;if(!r||r.value===null||!t.split(\"\\n\").some(l=>l.includes(\"KWS16\")&&l.includes(\"TWS11S11b\"))){console.error(\"no reading of KWS16 by TWS11S11b\");process.exit(1)}'",
+        "node -e 'const fs=require(\"node:fs\");const at=Date.parse(require(\"node:child_process\").execSync(\"git log -1 --format=%cI --grep=^TWS11S11a\",{encoding:\"utf8\"}).trim());const a=JSON.parse(fs.readFileSync(\"docs/acceptance/suites.json\",\"utf8\"));const bad=[\"check:selftest\",\"kpi:k2\",\"kpi:k4\",\"test:e2e\"].filter(id=>{const r=a.find(x=>x.id===id);return !r||r.result!==\"pass\"||!(Date.parse(r.at)>at)});if(bad.length){console.error(\"no fresh pass: \"+bad.join(\", \"));process.exit(1)}'",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KWS_STEP=TWS11S11b node tools/kpi/knowledge.mjs --only KWS14,KWS15,KWS19 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; pnpm kpi:k1 --gate",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "tools/accept",
+        "packages/server/test/knowledge/kws16",
+        "packages/server/test/knowledge/kws16.test.ts",
+        "tools/kpi/knowledge/kws16.mjs",
+        "packages",
+        "apps",
+        "templates",
+        "tools"
+      ],
+      "skip_verify": true
+    }
+  ]
+}
