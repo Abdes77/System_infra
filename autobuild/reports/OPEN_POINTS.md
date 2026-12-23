@@ -23,3 +23,5 @@ Written by the orchestrator from each closed step's report and review; read by T
 - T18LS02: a month whose sum passes the largest bigint answers SQLSTATE 22003, not a ledger code.
 - T18LS02: the restore proof uses the engine's stage and swap functions on posted and reversed entries, not a whole restore run with journal entries.
 - T18LS02: the entry's document guard is `rt_ledger_entry_a_guard`, so that the legal entity is locked before the accounts.
+- Closing (chain session, 23 December 2026, order 79): the ready report lists T18L's rows of `autobuild/UI_DEFERRED.md`; those screens are built by part 59 (TUI01 to TUI25). Only once the chain session writes "159 is in main" do steps not yet built build their screens with the feature and add no new deferred row.
+- Closing (same message): `main` 4f3f199ba repairs by cause request-path 402, the permissions matrix, ai-eval/builder, calendly-sync, signin-pending, signup-code and tools/kpi kpi.test.ts. Still unsteady and not ours: inbox/send/window.test.ts KINB5, ads-wire-tiktok createAdGroup, runtime feed.test.ts "backs off 30, 60, 120", inbox KINB9, K1's run time.

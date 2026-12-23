@@ -134,7 +134,16 @@ export async function draftEntry(
   const rows = draftRows(books, lines, over);
   await documentWrite(c, true);
   await put(c, ENTRIES, rows.entry);
-  for (const line of rows.lines) await put(c, LINES, line);
+  if (rows.lines.length > 0) {
+    // One statement, so a draft of a thousand lines is quick too. A column no line names keeps its
+    // default; one that only some name is null in the others.
+    const columns = [...new Set(rows.lines.flatMap((l) => Object.keys(l)))].join(', ');
+    await c.query(
+      `insert into tenant.${LINES} (${columns}) select ${columns}
+         from jsonb_populate_recordset(null::tenant.${LINES}, $1::text::jsonb)`,
+      [JSON.stringify(rows.lines)],
+    );
+  }
   await documentWrite(c, false);
   return { id: rows.entry.id, number: rows.number, lines: rows.lines.map((l) => l.id) };
 }
