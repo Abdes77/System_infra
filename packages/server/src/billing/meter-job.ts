@@ -1,5 +1,5 @@
 // The report job `billing-meter` (docs/design/part-06.md 4.4, as completed by
-// autobuild/steps/T06D-contract.md sections 2 and 5; Q6.49, Q6.51): once an hour the AI use beyond
+// autobuild/archive/T06D/steps/T06D-contract.md sections 2 and 5; Q6.49, Q6.51): once an hour the AI use beyond
 // the allowance goes to Stripe, to the tenant's own customer, each token once.
 //
 // What makes the sum right is in the database, not here: `meter_claim` stores the total an event

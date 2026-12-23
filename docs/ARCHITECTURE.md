@@ -7685,7 +7685,7 @@ for AI use above the allowance instead of stopped. Once an hour the job `billing
 use to the Stripe meter `ai_tokens`. The allowance and the reports run by UTC calendar month, not by
 the subscription's billing period. Platform migration `0670_billing_meter.sql`; no tenant
 migration, no online step, no new variable, no screen. The full rules are
-`autobuild/steps/T06D-contract.md`; operating it is `docs/RUNBOOK.md`, "Billed AI use beyond the
+`autobuild/archive/T06D/steps/T06D-contract.md`; operating it is `docs/RUNBOOK.md`, "Billed AI use beyond the
 allowance".
 
 **The table.** `platform.meter_reports`, one row per tenant, metric (`ai_tokens`) and month:

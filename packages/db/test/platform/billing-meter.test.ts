@@ -1,5 +1,5 @@
 // Migration platform/0670 (step T06DS01a): the meter of the AI use beyond the allowance, against
-// the state table of autobuild/steps/T06D-contract.md section 3. `meter_open` and `meter_due` see
+// the state table of autobuild/archive/T06D/steps/T06D-contract.md section 3. `meter_open` and `meter_due` see
 // every tenant of the shared test database, so their cases run as the migrator in a transaction
 // that is rolled back and assert only on the tenants planted there. The cases with two connections
 // commit tenants of their own and delete them. The calendar cannot be moved: a month ends in these

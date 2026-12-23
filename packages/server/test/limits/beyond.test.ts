@@ -1,4 +1,4 @@
-// AI use billed instead of refused (T06DS02b, autobuild/steps/T06D-contract.md section 6):
+// AI use billed instead of refused (T06DS02b, autobuild/archive/T06D/steps/T06D-contract.md section 6):
 // `ai.tokens_month` no longer refuses a tenant with `ai.overage` = 1, billing state `active` and a
 // current subscription; any other tenant is refused (enforce) or counted (observe) as before, and
 // `limits.status` says which with `billedBeyond`. Each case runs the quota with the tenant state

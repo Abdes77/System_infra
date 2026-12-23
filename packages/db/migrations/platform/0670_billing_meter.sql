@@ -1,5 +1,5 @@
 -- The meter of the AI use beyond the allowance (docs/design/part-06.md 3.4 and 4.4 as completed by
--- autobuild/steps/T06D-contract.md sections 2 and 3, track T06D, step T06DS01a, requirement Q6.49).
+-- autobuild/archive/T06D/steps/T06D-contract.md sections 2 and 3, track T06D, step T06DS01a, requirement Q6.49).
 -- `platform.meter_reports` holds, per tenant and UTC month, what was reported to the payment
 -- provider and the amount that is under way. Its rule: an amount is stored before it is sent.
 --   * `meter_open` creates the rows of the running month and notes allowance, plan and `owed`;

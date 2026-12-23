@@ -1,4 +1,4 @@
-// T06DS02a: the report job `billing-meter` (autobuild/steps/T06D-contract.md sections 2 and 5;
+// T06DS02a: the report job `billing-meter` (autobuild/archive/T06D/steps/T06D-contract.md sections 2 and 5;
 // Q6.49, Q6.51). The use beyond the allowance goes to Stripe once an hour, each token once, wherever
 // a process ends and however the use grows meanwhile. The use grows between the runs of every case,
 // and what counts is the stand-in's sum per customer and month, not what the job says it did. After
