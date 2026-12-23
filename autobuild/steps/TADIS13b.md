@@ -42,7 +42,8 @@ and the later briefs agree with what was built.
   that is not ours waits until it is confirmed; the account is disconnected and its last lead still arrives. At Google and
   TikTok the same without the parts they do not have.
 - Mend seams at their cause, with a test. Bring the section in docs/ARCHITECTURE.md in line with the code: the proof of
-  Q41.1622, the bell, who calls whom.
+  Q41.1622, the bell, who calls whom. The section exists ("Leads in, and where a record came from (track TADI)"); its last
+  paragraph "Not connected yet" is what has to be brought up to date.
 - `Plan changes needed:` for the briefs that follow, or "none". Do not edit briefs or the plan.
 
 ## Rules that bind this step

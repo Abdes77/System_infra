@@ -55,7 +55,10 @@ else learns anything.
   `originOf` with the caller's own store; no right, no record and a record of another tenant give the same `NOT_FOUND`.
 - `answers.ts`: from `left_box`, **only** when the present binding is of this record's type and the caller may see **every**
   bound field of that record, the optional ones too (a second message can stand there because the field was filled); in every
-  other case, a stale or changed binding too, the list is empty and nothing says why.
+  other case, a stale or changed binding too, the list is empty and nothing says why. The box is opened with
+  `openLead(tenantId, receiptId, box)`, which gives `{ fields: { name, value }[], cut }`: answer each `name` and `value` as
+  question and answer. `fields` can be empty while `cut` is true; the declared answer has no member for `cut`, the list is
+  then empty.
 - `advertising.leads.forms` (read) and `.setForm` (`{ formId, reading }` → `{ ok }`, change): grant `config.edit.workflows` as
   the module's others; `setForm` also asks for an admin at the moment of the call (`tenantAdmins`). `forms` gives id, name,
   platform, `reading`, whether it is ours, how many leads were not taken. Another tenant's form: `NOT_FOUND`.

@@ -39,9 +39,10 @@ instead of a guess.
   `run_role_id`, `version + 1`, `updated_by` of `tenant.ads_settings`. The form of `bindings` stays that of `by-keys.ts`, so
   that `readByKeys` reads it. The column is this track's alone.
 - `bindLeads(db, actor, now)`: resolves, chooses the role, stores both. `storeBinding(db, actor, { typeId, fields, roleId, now
-  })` for staff: `fields` names the field id for each key, `name` required, each checked for its type as `by-keys.ts` does; type
-  and role live in the published configuration; codes `role_too_wide`, `role_cannot_create`. Both write binding and
-  `run_role_id` in one transaction.
+  })` for staff: `fields` names the field id for each key, `name`, `email` and `phone` required, because `LEAD_SPEC` requires
+  them and `readByKeys` calls a binding without them stale, each checked for its type as `by-keys.ts` does; the binding is
+  checked before the role, since `leadRoleFits` does not notice a missing field; type and role live in the published
+  configuration; codes `role_too_wide`, `role_cannot_create`. Both write binding and `run_role_id` in one transaction.
 - `readLeadTarget(db)` → `{ ok: true, binding, roleId }` or `{ ok: false, reason: 'unbound' | 'role' }`, checked against the
   published configuration **now** (`readByKeys`, `leadRoleFits`), never from memory.
 - No type, no role, stale, gone: alarm `leads_unbound` after the commit. `alarms.ts`: `alarmOnce(db, scope, code, now)` raises a

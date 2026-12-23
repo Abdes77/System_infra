@@ -39,9 +39,10 @@ only the owner can do.
 ## Interfaces: what it gives and what is settled
 
 - ARCHITECTURE: receipt before record, the proof of Q41.1622 and of a Page, the bell. HOWTO: "Record where a record came from"
-  as built, "Add a platform with lead notifications". RUNBOOK: leads wait; leads are behind; all leads off; a lead is said to be
-  missing (which row says why). THREAT_MODEL: the open route. BUILD_REPORT: the track's section with KPI readings. Added
-  sections and lines only.
+  as built, "Add a platform with lead notifications". RUNBOOK: leads wait; leads are behind; all leads off; a lead is said to
+  be missing (which row says why). THREAT_MODEL: the open route. BUILD_REPORT: the track's section with KPI readings. Added
+  sections and lines only, but for the last paragraph "Not connected yet" of the track's section in ARCHITECTURE ("Leads in,
+  and where a record came from (track TADI)", which exists): it is brought up to date.
 - HUMAN_TODO lines `41-TADI-1` (Meta: the callback address and `ADS_META_HOOK_TOKEN` for `leadgen` in the app of
   `OAUTH_META_ADS_ID`, which is not the inbox's app), `41-TADI-2` (Google's lead-form terms: points to TADG's line), `41-TADI-3`
   (LinkedIn's right to leads: points to 41-9 and 41-TADL-2). First look whether docs/ACCOUNTS.md has it already.

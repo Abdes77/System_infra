@@ -11,8 +11,8 @@ nothing more, with its origin and the ad it came from; what cannot be written wa
 ## Read
 
 - autobuild/SPEC.md: Q41.1605 rule 5, Q41.1626 (the country, the name), Q41.1627, Q41.1628
-- `packages/server/src/advertising/leads/{write,count,bind-leads,binding,map-fields}.ts`,
-  `packages/server/src/origins/record.ts`
+- `packages/server/src/advertising/leads/{write,bind-leads,binding,map-fields}.ts`,
+  `packages/server/src/origins/{count,record}.ts`
 - `packages/server/src/advertising/{jobs,text}.ts`, `locales/en.json`, `core/alarm.ts`; `tenant.legal_entities` in
   `packages/server/src/money/entities.ts`; `billing_stage` in `packages/server/src/jobs/records-import.ts` lines 262 to 295
 - `packages/server/test/advertising/leads/attacks/{role,foreign-ids,leaks}.json`
@@ -41,15 +41,17 @@ nothing more, with its origin and the ad it came from; what cannot be written wa
 
 ## Interfaces: what it gives and what is settled
 
-- Job `advertising.lead { receiptId }` (`automation`, feature `advertising.leads`): the id is looked up in the job's own tenant;
-  another tenant's id does nothing. It loads the context, calls `writeReceipt`, raises alarms after the commit.
+- Job `advertising.lead { receiptId }` (`automation`, feature `advertising.leads`): the id is looked up in the job's own
+  tenant; another tenant's id does nothing. It loads the context, calls `writeReceipt`, raises alarms after the commit. Its
+  time limit is shorter than 10 minutes, and a receipt that keeps failing is not repeated for ever at intervals under 10
+  minutes: each claim begins the 10 minutes anew for which another lead of the same person waits.
 - `context.ts`: `readLeadTarget` **at every run**, `bindLeads` first while nothing is bound; the country is that of the tenant's
   oldest row of `tenant.legal_entities` with one, else the first place of the running plan, else none; the zone of the account;
   `advertisingText('leads.unnamed')`. A billing stage `restricted` or `shut`: the receipt waits (`billing`), the platform's
   leads are still received.
-- In `write.ts` the finish calls **`recordOrigin`** in place of `writeOrigin`, with `ad: { platform, accountId, … }` and consent
-  `unknown`; it finds our ids and counts the lead itself. An account that is gone meanwhile must not lose the lead: then as
-  before, without our ids.
+- In `write.ts` the finish calls **`recordOrigin`** in place of `writeOrigin`, with `ad: { platform, accountId, … }` and
+  consent `unknown`; it finds our ids and counts the lead itself. The click id goes into `ad.clickIds` under
+  `leadRule(platform).clickIdName`. An account that is gone meanwhile must not lose the lead: then as before, without our ids.
 - Waiting reasons `unbound`, `role`, `billing`, `required`: alarm `leads_unbound` or `leads_waiting` with ids and codes; nothing
   is dropped before 60 days.
 - **This job never asks `leadsOff`, the stop switch of advertising or `sealed_at`** (Q41.1641): receipts already here are still

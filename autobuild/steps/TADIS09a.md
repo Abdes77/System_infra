@@ -47,18 +47,20 @@ everywhere when it does not.
   instant the request was **sent** (as TADM dates its lists: what the platform knew then, not what may have changed while it
   answered). TADIS10c calls it after each such answer. The chain begins with the naming of the Page, when the sign-in's own list
   had it.
-- **When a Page is refused while the sign-in works** (`lookForPage(db, scope, now)` → `{ state: 'proved' | 'missing' | 'lost' |
-  'unclear'; nextLookAt }`; TADIS11b and TADIS11c call it): `listIdentities` is read to its end for **every working connection
-  of the tenant on that platform**, not only the one that was refused. The lists are read through `accounts/discover.ts`, the
-  only file that may ask with a connection alone (an import test of TADS). The answers go into `nextChain` as one round.
-  `giveUpPage` follows only when **each of them gave a complete list and none had the Page, twice, 60 minutes apart**
-  (`missing_since`). One person who lost the right does not give the Page up while another sign-in still proves it; then the
-  account goes on with the connection that has the Page. A list that breaks off: unclear, asked again.
+- **When a Page is refused while the sign-in works** (`lookForPage(db, scope, now)` → `{ state: 'proved' | 'missing' | 'lost'
+  | 'unclear'; nextLookAt }`; TADIS11b and TADIS11c call it): `listIdentities` is read to its end for **every working
+  connection of the tenant on that platform**, not only the one that was refused. The lists are read through
+  `accounts/discover.ts`, the only file that may ask with a connection alone (an import test of TADS). The answers go into
+  `nextChain` as one round. All three members of its state are stored after every event. Only `chain_from` says whether there
+  is a chain: while it is null `chain_until` is the last round of lists without the Page and proves nothing. `giveUpPage`
+  follows only when **each of them gave a complete list and none had the Page, twice, 60 minutes apart** (`missing_since`).
+  One person who lost the right does not give the Page up while another sign-in still proves it; then the account goes on with
+  the connection that has the Page. A list that breaks off: unclear, asked again.
 - `giveUpPage(db, { platform, scopeId, cause })`, one function for all: no last read (what comes in now may be the next
   owner's); `ads_route_remove` with `p_lost` for the Page **and for the `form` routes of that Page**; the identity cleared in
-  **every** account of the tenant that names it, else something claims it back; chain and hold of the scope ended; need
-  `page_choose`. The claim ids come from `ads_routes_of`. Repeating it changes nothing; a stop between two of its parts is
-  finished by the repeat.
+  **every** account of the tenant that names it, else something claims it back; chain and hold of the scope ended
+  (`chain_from`, `chain_until` and `missing_since` all cleared); need `page_choose`. The claim ids come from `ads_routes_of`.
+  Repeating it changes nothing; a stop between two of its parts is finished by the repeat.
 - The edits in `accounts/` are the smallest that work: a new naming begins a new hold and chain.
 
 ## Rules that bind this step

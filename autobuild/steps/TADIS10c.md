@@ -35,8 +35,9 @@ account when it was sent and when it was answered, and the form is its own or co
 
 - `askLeads(env, read, now)` sends one request with `readWire` (at Meta with this Page's token) and hands the answer to
   `acceptLeads`, which stores; it answers `{ kind: 'stored', nextCursor, held, wantsNewerProof } | { kind: 'stale' |
-  'route_gone' | 'no_proof' } | { kind: 'not_sent' | 'error' | 'lost', … }`, and the caller (TADIS11b) only loops. **No other
-  code stores a receipt**; a test reads all imports of `storePage`.
+  'route_gone' | 'no_proof' } | { kind: 'not_sent' | 'error' | 'lost', … }`, and the caller (TADIS11b) only loops. `now` is the
+  real time, by which leads are judged; at LinkedIn the wire gets the end of the asked range as its `now` instead (TADIS11b).
+  **No other code stores a receipt**; a test reads all imports of `storePage`.
 - `acceptLeads`, **after the answer has arrived and before anything is stored**: 1 `ads_route_since` for the route `page` (Meta)
   or `account` (the others): null, or another instant than `hold_since` of the read: the whole answer is dropped and the read
   ends. A check before the request alone is not enough: the route can change hands while it waits. 2 The account is this
@@ -46,8 +47,9 @@ account when it was sent and when it was answered, and the form is its own or co
   Page without proof costs none. **With `signedFrom` null only our own forms are asked for at all.**
 - Then for each lead: `formId` is the form asked for (else not stored, alarm `lead_foreign`, the page counts as failed); read by
   account, a form unknown or not confirmed: not stored, the form gets its row; at a Page `judgePageLead`; elsewhere `at` before
-  `held_from` not taken, more than 10 minutes ahead `refused`, `clock`. **`held_from` is the instant step 1 gave, never the time
-  we first saw a form.**
+  `held_from` not taken, more than 10 minutes ahead `refused`, `clock`. A code the column cannot hold refuses the whole page
+  (`storePage` writes it as given): give codes of your own in `a-z0-9_`, never a class of a wire. **`held_from` is the instant
+  step 1 gave, never the time we first saw a form.**
 - Held back: the earliest `at` into `held_back_at` in the transaction that moves the cursor; the structure read of the server
   core is made due for an unknown ad, at most once an hour (`structure_asked_at`); the result says whether a newer proof is
   wanted. `not_taken` counts a lead only when its `at` is not before the `last_complete_at` this read began from: reads overlap

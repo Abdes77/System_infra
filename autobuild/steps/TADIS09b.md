@@ -36,15 +36,17 @@ when it is surely this tenant's.
 - `scopes.ts`: `seedScopes(db, now)`: per platform one row per Page (Meta) or account (the others); `held_from` =
   `ads_route_since`; the reading account: **a connected one first**, because its own sign-in reads the Page; when that closes or
   loses access the other takes over, a managed one only with a proof. The receipts' key does not change by it.
-- `forms.ts`: `discoverForms(db, scope, now)`: `listLeadForms`, all pages, at Meta with the Page's token (`{ pageId }`); at the
-  first read of a scope, every 6 hours, and before a read a bell caused that found none of its ids. `subscribeLeads` through
-  `callWire` once per Page and again after 30 days.
+- `forms.ts`: `discoverForms(db, scope, now)`: `listLeadForms`, all pages, at Meta with the Page's token (`{ pageId }`); at
+  the first read of a scope, every 6 hours, and before a read a bell caused that found none of its ids. The `name` of a form
+  is cut to 200 characters: the column takes no more. `subscribeLeads` through `callWire` once per Page and again after 30
+  days.
 - **Which forms are read.** `reading` begins true only for a form that is **ours** (its marker is that of a row this tenant's
   own plan made) and, outside Meta, for every form of a **managed** account. Every other begins false, with the need
   `confirm_forms`. A marker in a form's name proves nothing by itself: the row must be there.
 - `setFormReading(db, actor, { formId, reading, by, now })`. **Whatever makes a form readable, a person, a marker found by
-  discovery, or the read-back, calls `rereadFromHold` in the same transaction**: the next read of that form or account begins at
-  `held_from` again, also when one is running right now. It writes who and when.
+  discovery, or the read-back, calls `rereadFromHold` in the same transaction**: the next read of that form or account begins
+  at `held_from` again, also when one is running right now. The call comes after the form's row was written: `storePage` locks
+  in this order too. `setFormReading` writes who and when.
 - The route `form` is claimed only so that the ownership check of the server core knows the id; it proves nothing. Held by
   another tenant although this one holds the Page: the form waits, alarm `lead_foreign`, tried again hourly.
 - A form found with our marker goes through `linkForm`; when a change waits for it (`form`), that change becomes `ready`.

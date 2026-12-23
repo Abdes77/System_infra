@@ -51,10 +51,11 @@ person's name, address or answer.
 - `leads.list`: id, platform, account, form name, times, state, reason, attempts, campaign and ad names. **No field, name,
   address, answer or record label**, also not in an error or an audit row. `leads.forms` also: marker, fields to make by hand,
   last and next read, bell seen, leads not taken.
-- `leads.retry`: at most 200, `waiting` → `new` only. `leads.setBinding`: `storeBinding`, or without `typeId` the rule again;
-  `role_too_wide`, `role_cannot_create`; when it is set `goOn` queues the waiting receipts **at once**, and the scopes are
-  seeded. `leads.setForm` with who and when. `leads.releaseScope { tenantId, platform, scopeId, reason }`: a Page: `giveUpPage`;
-  an account: `lost_access` and its routes back with `p_lost`.
+- `leads.retry`: at most 200, `waiting` → `new` only. It sets `updated_at` to `adsNow()`, like whoever moves a receipt.
+  `leads.setBinding`: `storeBinding` (`name`, `email` and `phone` required, as in TADIS07b), or without `typeId` the rule
+  again; `role_too_wide`, `role_cannot_create`; when it is set `goOn` queues the waiting receipts **at once**, and the scopes
+  are seeded. `leads.setForm` with who and when. `leads.releaseScope { tenantId, platform, scopeId, reason }`: a Page:
+  `giveUpPage`; an account: `lost_access` and its routes back with `p_lost`.
 - The functions of `@erp/server` stand in `staff.ts`; no staff code outside the four staff packages. Also: the handlers mounted
   in `procedures/index.ts` (else `501`); `list` and `forms` in `READ_ONLY_PROCEDURES` of `src/audit.ts`; an input for each of
   the six in `test/overrides/no-record-data.test.ts`, which wants every staff procedure and searches its answers for record

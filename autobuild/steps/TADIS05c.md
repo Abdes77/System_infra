@@ -42,18 +42,21 @@ ad, and what is not known yet is found within 7 days.
 ## Interfaces: what it gives and what is settled
 
 - `recordOrigin(tx, input: OriginInput)` with the declaration of Q41.1605, on top of `writeOrigin`: `parseLanding(landingUrl)`
-  gives click ids, `utm`, platform, marker; a marker is looked up **in this tenant's own objects only**; one of nobody or of
-  another tenant stays an unknown ad and is said nowhere.
-- With `ad`: `ad.accountId` must be an account of this tenant, else `TypeError`. The platform's ids go to `external_ids`; ours
+  gives click ids, `utm`, platform, marker; `writeOrigin` cuts nothing and refuses with a `TypeError` what does not fit its
+  column, so clean and cut what comes from an address first (`landingText` and `referrerHost` of `address.ts` do it for their
+  two); a marker is looked up **in this tenant's own objects only**; one of nobody or of another tenant stays an unknown ad
+  and is said nowhere.
+- With `ad`: `ad.accountId` must be an account of this tenant, else `TypeError`. The platform's ids go to `external_ids`,
+  whose members are `campaignId`, `adGroupId`, `adId`, as `write.ts` writes them (an id that is not known is left out); ours
   are found with the binding's `sameId` (Google's campaign id changes with the budget; the number before the first `~` stays).
   LinkedIn never gives the campaign: it is the parent of the ad group. TikTok's ad may be a creative: no exact match means no
   ad.
-- **It hands `writeOrigin` the zone of the account it found, so that the count of Q41.1629 falls out of the row for every
-  source**: a website lead with a click id is counted like one of a form. No caller counts, and the declared answer `{ id,
-  first, repeated }` stays as it is.
-- `resolveUnknownAds(db, now)`: rows not older than 7 days whose ids of the platform are known and ours are not: looked up again
-  in slices; when found, the row and its count in `ads_lead_days` move **in one transaction** (`moveCount`, `counted_day`). The
-  hourly sweep calls it (TADIS14a).
+- **It hands `writeOrigin` the zone of the account it found (null when it cannot be read), so that the count of Q41.1629 falls
+  out of the row for every source**: a website lead with a click id is counted like one of a form. No caller counts, and the
+  declared answer `{ id, first, repeated }` stays as it is.
+- `resolveUnknownAds(db, now)`: rows not older than 7 days whose ids of the platform are known and ours are not: looked up
+  again in slices; when found, the row and its count in `ads_lead_days` move **in one transaction** (`moveCount`; it does not
+  touch the row, so set `counted_day` when the day is another one). The hourly sweep calls it (TADIS14a).
 - `originOf` fills `campaign`, `adGroup`, `ad` with the names of the copy. No answer gets a click id, a lead id or an account
   number.
 - It needs no feature key and no advertising account.

@@ -46,9 +46,12 @@ told what is wrong; and the report counts the leads that really arrived.
 
 ## Interfaces: what it gives and what is settled
 
-- The sweep's second half, with `advertising.leads`, as one function `goOn(db, now)` that TADIS15b calls too: receipts `new` for
-  10 minutes or `writing` for 5 without a job are queued again; receipts whose reason has ended (`billing`, `role`, `unbound`)
-  go to `new`; `resolveUnknownAds`. One that waits 1 day: alarm `leads_waiting`.
+- The sweep's second half, with `advertising.leads`, as one function `goOn(db, now)` that TADIS15b calls too: receipts `new`
+  for 10 minutes or `writing` for 5 without a job are queued again; receipts whose reason has ended (`billing`, `role`,
+  `unbound`) go to `new`; `resolveUnknownAds`. One that waits 1 day: alarm `leads_waiting`.
+- Whoever moves a receipt sets `updated_at` to `adsNow()`; of a waiting one it says since when it waits for this reason.
+  `eraseOrigins` sets it too, of a waiting receipt that named the deleted record: the alarm can come later by that, nothing is
+  lost.
 - `figures.ts`: the provider for `registerOutcomeFigures`: sums of `ads_lead_days` by platform, day, campaign, ad group and ad,
   `customers` 0 (TADC's), our ids or null. Registered in `advertising/index.ts` or where the report's process starts (TADIS01
   says which). Test leads and receipts that are not `done` do not count; a deleted record still does: the advertisement did

@@ -43,7 +43,9 @@ against the wires' own.
   (`Name`, `Phone number`, `Email`), Spanish ones, a free question.
 - `wires.test.ts` reads the answer fixtures of every `packages/ads-wire-*` in the checkout **as files** (no import: the server
   may not depend on a wire here) and checks that each lead in them maps without an error and loses no value.
-- Correct `LEAD_RULES` where `WIRE_NOTES` of the two say otherwise, with a DECISIONS line. New words only in the JSON file.
+- Correct `LEAD_RULES` where `WIRE_NOTES` of the two say otherwise, with a DECISIONS line. The table has the member
+  `clickIdName` too, and `rules.test.ts` holds the expected value of every member: correct both together. New words only in
+  the JSON file.
 
 ## Rules that bind this step
 
