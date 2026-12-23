@@ -6370,3 +6370,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TWS7S08: `siteChangeSchema` judges types only, no limits (the check judges the result); `NaN` is no number and so `bad_change`, while -1, 1.5 and 1e9 are `index_out_of_range`.
 - TWS7S08: `diffSites` carries changed facts on the first `replaceText` of a section; facts alone give `replaceContent`. It moves only what must move (the longest run that already stands in order stays).
 - TWS7S08: for a document with an id or a page key twice (the check refuses it) `diffSites` leaves out what cannot be applied, and does not throw.
+- TWS7S08: (review) when something must move, `diffSites` moves what is new or changed rather than what is equal in both documents, also where that takes more moves: the list names nothing equal that could stay.

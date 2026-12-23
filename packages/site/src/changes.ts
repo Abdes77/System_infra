@@ -361,12 +361,13 @@ export function applySiteChanges(doc: SiteDoc, changes: readonly SiteChange[]): 
 
 /**
  * The names that can stay where they are: the heaviest run of `current` that is already in the
- * order of `wanted`. What must not be named without need weighs more than what is new.
+ * order of `wanted`. What is equal in both documents weighs more than all the rest together: it must
+ * not be named while something new or changed, which the list names anyway, could move instead.
  */
 function stayers(
   current: readonly string[],
   wanted: readonly string[],
-  heavy: (name: string) => boolean,
+  equalInBoth: (name: string) => boolean,
 ): Set<string> {
   const rank = new Map(wanted.map((name, i) => [name, i]));
   const runs: { rank: number; weight: number; names: string[] }[] = [];
@@ -380,7 +381,7 @@ function stayers(
     }
     const run = {
       rank: r,
-      weight: (before?.weight ?? 0) + (heavy(name) ? wanted.length + 1 : 1),
+      weight: (before?.weight ?? 0) + (equalInBoth(name) ? wanted.length + 1 : 1),
       names: [...(before?.names ?? []), name],
     };
     runs.push(run);
@@ -471,6 +472,8 @@ export function diffSites(a: SiteDoc, b: SiteDoc): SiteChange[] {
     const from = before.get(id);
     return from !== undefined && from.section.part === wanted.get(id)?.section.part;
   };
+  /** Whether a section says the same in both, wherever it stands. */
+  const unchanged = (id: string) => equal(before.get(id)?.section, wanted.get(id)?.section);
   const pageOfWork = (key: string) => work.pages.find((p) => p.key === key);
   const sectionIds = (key: string) => pageOfWork(key)?.sections.map((s) => s.id) ?? [];
 
@@ -505,7 +508,7 @@ export function diffSites(a: SiteDoc, b: SiteDoc): SiteChange[] {
   // 4. Sections that stand elsewhere.
   for (const next of b.pages) {
     const ids = next.sections.map((s) => s.id);
-    const still = stayers(sectionIds(next.key), ids, stays);
+    const still = stayers(sectionIds(next.key), ids, unchanged);
     for (const [i, id] of ids.entries()) {
       if (still.has(id)) continue;
       const others = sectionIds(next.key).filter((x) => x !== id);
@@ -515,10 +518,15 @@ export function diffSites(a: SiteDoc, b: SiteDoc): SiteChange[] {
   // 5. Pages that are gone.
   for (const key of pagesA) if (!pagesB.has(key)) emit({ op: 'removePage', page: key });
   // 6. What a page says of itself, and its place.
+  const sameHead = new Set<string>();
+  for (const next of b.pages) {
+    const old = a.pages.find((p) => p.key === next.key);
+    if (old !== undefined && equal(head(old), head(next))) sameHead.add(next.key);
+  }
   const still = stayers(
     work.pages.map((p) => p.key),
     keysB,
-    (key) => pagesA.has(key),
+    (key) => sameHead.has(key),
   );
   for (const [i, next] of b.pages.entries()) {
     const old = pageOfWork(next.key);

@@ -215,7 +215,61 @@ export function makePair(seed: number, pool: Pool): [SiteDoc, SiteDoc] {
   return [a, freeze(b as SiteDoc)];
 }
 
-/** Null when the list from `a` to `b` leads there and `a` to itself takes none. */
+/** How many of `from` cannot stay where they are when the order becomes that of `to`. */
+function movers(from: readonly string[], to: readonly string[]): number {
+  const both = from.filter((x) => to.includes(x));
+  const runs: number[] = [];
+  for (const [i, x] of both.entries()) {
+    const shorter = runs.filter((_, j) => to.indexOf(both[j] as string) < to.indexOf(x));
+    runs[i] = 1 + Math.max(0, ...shorter);
+  }
+  return both.length - Math.max(0, ...runs);
+}
+
+/** Null when the list names what is equal in both documents only to move it, and only if it must. */
+function needlessFault(a: SiteDoc, b: SiteDoc, changes: readonly SiteChange[]): string | null {
+  const same = (x: unknown, y: unknown) =>
+    x !== undefined && y !== undefined && canonicalJson(x) === canonicalJson(y);
+  const inB = new Map(
+    allSections(b as Doc).map(({ page, section }) => [section.id, { page, section }]),
+  );
+  const equalOnes = allSections(a as Doc).filter((x) =>
+    same(x.section, inB.get(x.section.id)?.section),
+  );
+  const ids = new Set(equalOnes.map((x) => x.section.id));
+  let needed = equalOnes.filter((x) => inB.get(x.section.id)?.page.key !== x.page.key).length;
+  const heads: string[] = [];
+  for (const page of a.pages) {
+    const next = b.pages.find((p) => p.key === page.key);
+    if (!next) continue;
+    if (same({ ...page, sections: [] }, { ...next, sections: [] })) heads.push(page.key);
+    const equalIds = (of: typeof page) => of.sections.map((s) => s.id).filter((id) => ids.has(id));
+    needed += movers(equalIds(page), equalIds(next));
+  }
+  let moved = 0;
+  let placed = 0;
+  for (const c of changes) {
+    if (c.op === 'setPage' && heads.includes(c.page)) placed++;
+    if (!('section' in c) || !ids.has(typeof c.section === 'string' ? c.section : c.section.id)) {
+      continue;
+    }
+    if (c.op !== 'moveSection') return `${c.op} names an equal section`;
+    moved++;
+  }
+  if (moved !== needed) return `moves ${moved} equal sections, not ${needed}`;
+  const pages = movers(
+    heads,
+    b.pages.map((p) => p.key),
+  );
+  if (placed !== pages) return `names ${placed} equal pages, not ${pages}`;
+  if (same(a.design, b.design) && changes.some((c) => c.op === 'setDesign')) return 'equal design';
+  return null;
+}
+
+/**
+ * Null when the list from `a` to `b` leads there without naming what it need not, and `a` to itself
+ * takes none.
+ */
 export function pairFault(seed: number, pool: Pool): string | null {
   const [a, b] = makePair(seed, pool);
   const before = canonicalSite(a);
@@ -223,6 +277,8 @@ export function pairFault(seed: number, pool: Pool): string | null {
   const made = applySiteChanges(a, changes);
   if (canonicalSite(made) !== canonicalSite(b)) return `pair ${seed}: another document`;
   if (canonicalSite(a) !== before) return `pair ${seed}: the input changed`;
+  const needless = needlessFault(a, b, changes);
+  if (needless) return `pair ${seed}: ${needless}`;
   if (diffSites(a, a).length > 0) return `pair ${seed}: changes from a document to itself`;
   if (diffSites(b, structuredClone(b)).length > 0) return `pair ${seed}: changes to an equal one`;
   return null;

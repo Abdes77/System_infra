@@ -127,6 +127,26 @@ describe('diffSites', () => {
     expect(ops(difference(doc, b))).toEqual(['moveSection']);
   });
 
+  it('moves what it names anyway and not an equal neighbour', () => {
+    const [home, about] = doc.pages as [SitePage, SitePage];
+    const say = (id: string, changed: string) =>
+      text(id, { en: id === changed ? 'new' : id, ar: id });
+    for (const id of ['a', 'b']) {
+      const changes = difference(doc, site(page('home', say('b', id), say('a', id)), about));
+      expect(changes).toMatchObject([
+        { op: 'moveSection', section: id },
+        { op: 'replaceText', section: id },
+      ]);
+    }
+    const title = { en: 'New' };
+    for (const pages of [
+      [about, { ...home, title }],
+      [{ ...about, title }, home],
+    ]) {
+      expect(ops(difference(doc, site(...pages)))).toEqual(['setPage']);
+    }
+  });
+
   it('says what a page, the design and the site say of themselves', () => {
     const [home, about] = doc.pages as [SitePage, SitePage];
     const b: SiteDoc = freeze({
