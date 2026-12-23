@@ -122,6 +122,7 @@ function survey(name: string, elements: readonly unknown[], budget: Budget): Sou
     }
     if (!hasValue) continue;
     budget.takeRow();
+    budget.takeTextRow();
     source.rows++;
   }
   budget.takeCells(source.rows * source.columns.list.length);

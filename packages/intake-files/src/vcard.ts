@@ -10,6 +10,7 @@ import { cutText, ownText } from './cells.ts';
 import { type Budget, ReadStop } from './limits.ts';
 import type { Notices } from './notices.ts';
 import { Pieces } from './pieces.ts';
+import { giveWay, Stretch } from './stretch.ts';
 import type { Cell, SourceTable } from './table.ts';
 import { type Decoded, decodeText } from './text.ts';
 
@@ -72,6 +73,53 @@ const SAMPLE = 65_536;
 const MOST_PARAMETERS = 100_000;
 /** What a charset that is not known is taken as, and ISO-8859-1 too. */
 const ANSI = 'windows-1252';
+
+/**
+ * The charsets a property may name, each as `iconv-lite` knows it, with their usual names as
+ * `knownCharset` spells them. It knows 418 names, and some are no charset: `UTF-7` and `hex` would hide a
+ * text from whoever looks at the bytes of the file before it is read.
+ */
+const CHARSETS = new Map<string, string>(
+  Object.entries({
+    utf8: 'utf8 csutf8',
+    utf16: 'utf16 csutf16',
+    utf16le: 'utf16le csutf16le',
+    utf16be: 'utf16be csutf16be',
+    // Read as Windows reads them, which differs in 32 control characters only.
+    [ANSI]:
+      'usascii ascii csascii ansix341968 iso646us us cp367 ibm367 ' +
+      'iso88591 latin1 l1 csisolatin1 isoir100 cp819 ibm819 cp28591 windows1252 win1252 cp1252',
+    iso88592: 'iso88592 latin2 l2 csisolatin2 isoir101 cp28592',
+    iso88593: 'iso88593 latin3 l3 csisolatin3 isoir109 cp28593',
+    iso88594: 'iso88594 latin4 l4 csisolatin4 isoir110 cp28594',
+    iso88595: 'iso88595 cyrillic csisolatincyrillic isoir144 cp28595',
+    iso88596: 'iso88596 arabic csisolatinarabic isoir127 ecma114 asmo708 cp28596',
+    iso88597: 'iso88597 greek greek8 csisolatingreek isoir126 ecma118 elot928 cp28597',
+    iso88598: 'iso88598 iso88598i iso88598e hebrew csisolatinhebrew isoir138 cp28598',
+    iso88599: 'iso88599 latin5 l5 csisolatin5 isoir148 cp28599',
+    iso885910: 'iso885910 latin6 l6 csisolatin6 isoir157 cp28600',
+    iso885911: 'iso885911 cp28601',
+    // There is no part 12.
+    iso885913: 'iso885913 latin7 l7 isoir179 cp28603',
+    iso885914: 'iso885914 latin8 l8 isoir199 cp28604',
+    iso885915: 'iso885915 latin9 l9 isoir203 cp28605',
+    iso885916: 'iso885916 latin10 l10 isoir226 cp28606',
+    ...Object.fromEntries(
+      [1250, 1251, 1253, 1254, 1255, 1256, 1257, 1258].map((n) => [
+        `windows${n}`,
+        `windows${n} win${n} cp${n}`,
+      ]),
+    ),
+    shiftjis: 'shiftjis sjis xsjis csshiftjis mskanji windows31j ms932 cp932 windows932',
+    eucjp: 'eucjp xeucjp cseucpkdfmtjapanese',
+    gbk: 'gbk xgbk',
+    cp936: 'cp936 ms936 windows936 gb2312 csgb2312 euccn gb231280 isoir58 chinese',
+    gb18030: 'gb18030',
+    big5: 'big5 csbig5 cnbig5 xxbig5 big5hkscs',
+    cp950: 'cp950 ms950 windows950',
+    euckr: 'euckr cseuckr ksc56011987 ksc5601 csksc56011987 isoir149 korean cp949 ms949 windows949',
+  }).flatMap(([codec, names]) => names.split(' ').map((name) => [name, codec] as const)),
+);
 
 const SPACE = 0x20;
 const TAB = 0x09;
@@ -149,15 +197,12 @@ function unquoted(text: string): Buffer {
   return out.subarray(0, n);
 }
 
-/** The name `iconv-lite` knows a charset by, or `null`. */
+/** The name `iconv-lite` knows a charset by, or `null` for one that is not read. */
 function knownCharset(charset: string): string | null {
   if (charset.length > 40) return null;
-  // As `iconv-lite` itself reads a name.
+  // `ISO_8859-1:1987` is a name of ISO-8859-1.
   const plain = charset.toLowerCase().replace(/:\d{4}$|[^0-9a-z]/g, '');
-  if (['iso88591', 'latin1', 'usascii', 'ascii'].includes(plain)) return ANSI;
-  // Looked up here, since `encodingExists` of a name that is none makes an error of some 10 us. The
-  // table is there once a codec was asked for (`Charsets`).
-  return Object.hasOwn(iconv.encodings ?? {}, plain) ? plain : null;
+  return CHARSETS.get(plain) ?? null;
 }
 
 /** What a property says before its colon. */
@@ -295,7 +340,6 @@ class Charsets {
 
   constructor(bytes: Uint8Array, { text, encoding }: Decoded, budget: Budget) {
     this.#budget = budget;
-    iconv.encodingExists('utf8');
     this.#isUnicode = encoding.startsWith('utf-16');
     this.#encoding = this.#isUnicode ? 'utf-8' : encoding;
     // Only text of ASCII alone has a character for each byte in UTF-8; it need not be held twice.
@@ -423,13 +467,13 @@ function* linesOf(text: string, start: number): Generator<[line: string, at: num
  * The table of a vCard file, `cards`, or `path` for an entry of a zip. Throws a `ReadStop`: `corrupt` when not one card is whole, or
  * a broken limit, at the card that passes it.
  */
-export function readVcard(
+export async function readVcard(
   bytes: Uint8Array,
   decoded: Decoded,
   budget: Budget,
   notices: Notices,
   path?: string,
-): SourceTable {
+): Promise<SourceTable> {
   const { maxCellChars } = budget.limits;
   budget.takeTable();
   budget.takeColumns(COLUMNS.length);
@@ -463,6 +507,7 @@ export function readVcard(
     whole++;
     // Counted though it may be empty: each card costs as much to read.
     budget.takeRow();
+    budget.takeTextRow();
     const { values } = done;
     const names = [values.get('first_name'), values.get('last_name')];
     done.set('full_name', names.filter(Boolean).join(' '));
@@ -481,7 +526,9 @@ export function readVcard(
 
   // White space may stand before the first card, also on its line (B4).
   const start = Math.max(charsets.view.search(/BEGIN:VCARD/i), 0);
+  const stretch = new Stretch();
   for (const [physical, at] of linesOf(charsets.view, start)) {
+    if (stretch.endsAt(at)) await giveWay();
     const text = physical.startsWith(MARK) ? physical.slice(MARK.length) : physical;
     budget.takeLine();
     const boundary = BOUNDARY_LETTERS.has(text.charAt(0))

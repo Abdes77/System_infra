@@ -59,6 +59,9 @@ const COUNTED = {
   longKeys: [50, 'too_many_cells', 'keys'],
   // Lines of vCard and CSV files, empty ones too.
   lines: [10_000_000, 'too_many_rows', 'lines'],
+  // Data rows of CSV, JSON and vCard files, over the whole read. A row that is kept has a cell, so
+  // `maxCells` ends a file of those first; this ends one of rows of which nothing is kept.
+  textRows: [5_000_000, 'too_many_rows', 'rows'],
   // Fields of CSV rows behind the last column of the header: they are parsed and become no cell.
   surplusFields: [10_000_000, 'too_many_cells', 'fields'],
   // Bytes of text files: those of a zip together are no more than the largest plain file has, since
@@ -171,6 +174,11 @@ export class Budget {
   /** Data rows of the current table, without its header. */
   takeRow(n = 1): void {
     this.#take('rows', n);
+  }
+
+  /** Data rows of text files, kept or not, counted over the whole read. */
+  takeTextRow(n = 1): void {
+    this.#take('textRows', n);
   }
 
   /** Further columns of the current table. */

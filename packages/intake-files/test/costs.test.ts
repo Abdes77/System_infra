@@ -152,6 +152,35 @@ describe('a zip over all it holds', () => {
     expect(await endOf(zip(0), { maxEntries: 1_998 })).toBe('too_many_entries (maxEntries)');
   });
 
+  // 34 CSV files with 8.5 million rows of `,"a"b` in 0.3 MB took 9 to 11 s, now 5 to 6 s.
+  it('is read up to 5,000,000 rows of its text files, those of which nothing is kept included', async () => {
+    const zip = zipped([
+      ['a.csv', 'sep=,\na\n1\n,x\n'],
+      ['b.json', '[{"a":1},{"a":2}]'],
+      ['c.vcf', 'BEGIN:VCARD\nFN:A\nEND:VCARD\nBEGIN:VCARD\nEND:VCARD\n'],
+    ]);
+    const readAfter = async (taken: number) => {
+      const budget = new Budget(effectiveLimits());
+      budget.takeTextRow(taken);
+      await readZip(await openArchive(zip, budget), budget, new Notices());
+      return budget.left.textRows;
+    };
+    expect(await readAfter(5_000_000 - 6)).toBe(0);
+    await expect(readAfter(5_000_000 - 5)).rejects.toMatchObject({
+      code: 'too_many_rows',
+      detail: 'rows',
+    });
+  });
+
+  it('is ended by maxCells and not by that number when its rows are kept', async () => {
+    const zip = zipped([['a.csv', 'a\n1\n2\n']]);
+    const budget = new Budget(effectiveLimits({ maxCells: 1 }));
+    budget.takeTextRow(5_000_000 - 1);
+    await expect(
+      readZip(await openArchive(zip, budget), budget, new Notices()),
+    ).rejects.toMatchObject({ code: 'too_many_cells', detail: 'maxCells' });
+  });
+
   // 50 entries of 4.9 million values in 0.5 MB took 10.6 s and raised the peak by 370 MB, now 0.4 s.
   it('is read up to maxCells values of JSON, those that become no cell included', async () => {
     const zip = zipped([

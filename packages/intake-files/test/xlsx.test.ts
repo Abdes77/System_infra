@@ -155,6 +155,8 @@ describe('a part', () => {
       `<worksheet>${' '.repeat(65_536 - 11 + shift)}${doctype}</worksheet>`,
     ]),
     ['the sheet, in small letters', SHEET, worksheet(HEAD, '', '<!doctype worksheet>')],
+    // No document type, so the parser takes it: only the look at the text before it refuses this.
+    ['a comment of the sheet', SHEET, worksheet(HEAD, '', `<!-- ${doctype} -->`)],
     ['the relationships', '_rels/.rels', `${doctype}<Relationships/>`],
   ])('with a DOCTYPE in %s refuses the workbook', async (_what, part, content) => {
     expect(await readFiles(files)).toEqual([[['a', 'b']]]);

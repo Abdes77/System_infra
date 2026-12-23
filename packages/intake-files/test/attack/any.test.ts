@@ -232,6 +232,17 @@ describe('text files in a zip', () => {
     });
   });
 
+  it('are refused before more than their beginning is unpacked', async () => {
+    const budget = new Budget(effectiveLimits());
+    const archived = await openArchive(zipOf(53), budget);
+    await expect(readZip(archived, budget, new Notices())).rejects.toMatchObject({
+      code: 'unpacked_too_large',
+      detail: 'text',
+    });
+    // A look takes 65,536 bytes and what comes with them in one piece; the whole is 53 MB.
+    expect(budget.limits.maxUnpackedBytes - budget.left.bytes).toBeLessThan(200_000);
+  });
+
   it('are refused by the size they declare, and skipped when they are a document', async () => {
     expect(await endOf(zipOf(53))).toBe('text');
     expect(await endOf(zipOf(53, '%PDF-1.7\n'))).toBe('encoding_guessed,entry_skipped');

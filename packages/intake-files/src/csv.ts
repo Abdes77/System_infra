@@ -7,6 +7,7 @@ import { cutText, ownText } from './cells.ts';
 import { type Budget, ReadStop } from './limits.ts';
 import { columnNames } from './names.ts';
 import type { Notices } from './notices.ts';
+import { giveWay, Stretch } from './stretch.ts';
 import type { Cell, SourceTable } from './table.ts';
 import type { Decoded } from './text.ts';
 
@@ -60,6 +61,8 @@ interface Piece {
   /** It ends inside a row, with the separator the next piece begins with. */
   intoRow: boolean;
 }
+/** A piece without text: here the reader may give way. */
+const PAUSE: Piece = { text: '', fromRow: false, intoRow: false };
 
 /**
  * Cuts the text at ends of fields into pieces `csv-parse` reads one by one, and refuses a row of
@@ -71,7 +74,8 @@ interface Piece {
  * each other one, relaxed or not. Rows without a value at the beginning of a piece are left out.
  *
  * Of a field that gives more than `longest` characters only so much is handed on that it still does.
- * Each line that ends outside quotes is taken from the `budget`.
+ * Each line that ends outside quotes is taken from the `budget`, and a stretch of them ends in a
+ * `PAUSE`, also when all of them are empty and give no piece.
  */
 export function* piecesOf(
   text: string,
@@ -92,6 +96,7 @@ export function* piecesOf(
   /** Where the field that ends at `at` begins, and behind its closing quote. */
   let field = 0;
   let closed = 0;
+  const stretch = new Stretch();
   /** The text from `start` to `end`, behind this field: a long field is always the last of a piece. */
   const upTo = (end: number) =>
     at - field > PIECE && at - field > 3 * (longest + 2)
@@ -143,6 +148,7 @@ export function* piecesOf(
     fields = 1;
     hasValue = false;
     at = next;
+    if (stretch.endsAt(at)) yield PAUSE;
   }
   if (start < text.length) yield { text: text.slice(start), fromRow, intoRow: false };
 }
@@ -170,7 +176,10 @@ const unquoted = (text: string, separator: string): string[][] =>
     .filter(Boolean)
     .map((line) => line.split(separator).map(ownText));
 
-/** The rows, without most of the empty ones. Only the rows of one piece are held at a time. */
+/**
+ * The rows, without most of the empty ones, and one without a field where the reader may give way.
+ * Only the rows of one piece are held at a time.
+ */
 export function* rowsOf(
   text: string,
   separator: string,
@@ -180,6 +189,10 @@ export function* rowsOf(
 ): Generator<string[]> {
   let begun: string[] = [];
   for (const piece of piecesOf(text, separator, maxColumns, longest, budget)) {
+    if (piece === PAUSE) {
+      yield [];
+      continue;
+    }
     const rows = piece.text.includes('"')
       ? parse(piece.text, {
           delimiter: separator,
@@ -196,16 +209,23 @@ export function* rowsOf(
   }
 }
 
+/** `row` with `null` up to `width` cells. */
+function padded(row: readonly Cell[], width: number): Cell[] {
+  const all = new Array<Cell>(width);
+  for (let i = 0; i < width; i++) all[i] = row[i] ?? null;
+  return all;
+}
+
 /**
  * The table of a CSV file, or `null` when no row of it has a value. `name` is the name of the
  * table before it is cut.
  */
-export function readCsv(
+export async function readCsv(
   { text: whole, encoding, guessed }: Decoded,
   name: string,
   budget: Budget,
   notices: Notices,
-): SourceTable | null {
+): Promise<SourceTable | null> {
   const { maxCellChars, maxColumns } = budget.limits;
   // Half a surrogate pair is `\uFFFD` to `csv-parse`, so as a separator it would be another one there.
   const all = wellFormed(whole);
@@ -224,6 +244,10 @@ export function readCsv(
   const rows: Cell[][] = [];
   const separator = said ?? findSeparator(text);
   for (const fields of rowsOf(text, separator, maxColumns, maxCellChars, budget)) {
+    if (!fields.length) {
+      await giveWay();
+      continue;
+    }
     // Counted for the empty rows too that the parser was given.
     if (header && fields.length > header.length)
       budget.takeSurplusFields(fields.length - header.length);
@@ -238,24 +262,29 @@ export function readCsv(
     }
     // Counted though it may be left out: each such row costs the parser as much as a kept one.
     budget.takeRow();
+    if (used) {
+      const wider = used - width;
+      if (wider > 0) {
+        budget.takeCells(wider * rows.length);
+        width += wider;
+      }
+      budget.takeCells(width);
+    }
+    // Behind the cells, so that a file of kept rows is ended by `maxCells`.
+    budget.takeTextRow();
     // Every value of the row was behind the last column.
     if (!used) continue;
-    const wider = used - width;
-    if (wider > 0) {
-      budget.takeCells(wider * rows.length);
-      width += wider;
-    }
-    budget.takeCells(width);
-    const row: Cell[] = [];
+    // Of its exact size: a row that grows by `push` takes 218 bytes for one cell, not 90.
+    const row = new Array<Cell>(width);
     for (let i = 0; i < width; i++) {
       const field = fields[i];
       // A `maxCellChars` of 0 or 1 may leave nothing of it, or of the row.
-      row.push(field ? short(field) || null : null);
+      row[i] = field ? short(field) || null : null;
     }
     if (row.some(Boolean)) rows.push(row);
   }
   if (!header) return null;
-  for (const row of rows) while (row.length < width) row.push(null);
+  for (const [i, row] of rows.entries()) if (row.length < width) rows[i] = padded(row, width);
 
   const given = header.slice(0, width);
   budget.takeNames(given);

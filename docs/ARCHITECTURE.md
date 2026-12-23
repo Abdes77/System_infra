@@ -1740,9 +1740,14 @@ archive entry is followed, and no formula is evaluated.
 
 The files of `src`: `read.ts` (`readSource`); `detect.ts` and `kind.ts` (the kind, from the bytes);
 `text.ts` (encoding); `csv.ts`, `xlsx.ts` with `xlsx-sheet.ts`, `xlsx-formats.ts` and `xml.ts`, `vcard.ts`,
-`json.ts` with `json-scan.ts`, `zip.ts` with `archive.ts`; `readers.ts` (kind to reader); `limits.ts` (the
-one budget of a read); `cells.ts`, `names.ts`, `notices.ts`; `table.ts` and `result.ts` (the types of the
-design, word for word).
+`json.ts` with `json-scan.ts` and `long-integers.ts`, `zip.ts` with `archive.ts`; `readers.ts` (kind to
+reader); `limits.ts` (the one budget of a read); `stretch.ts` (when a text reader gives way); `cells.ts`,
+`names.ts`, `notices.ts`, `pieces.ts`; `table.ts` and `result.ts` (the types of the design, word for word).
+
+A property of a vCard may name its own charset. Only those of a fixed list are used (`vcard.ts`: UTF-8, UTF-16,
+US-ASCII, ISO-8859-1 to -16, Windows-1250 to -1258, Shift_JIS, EUC-JP, GB2312, GBK, GB18030, Big5, EUC-KR,
+with their usual other names). Any other name, `UTF-7` and `hex` among them, counts as no name: the text is
+taken as UTF-8 when it is that, and is guessed with the notice `encoding_guessed` when it is not.
 
 ### Limits a caller may lower
 
@@ -1775,8 +1780,10 @@ caller cannot lower them (`src/limits.ts`; the reasons and readings are in the T
 | G11 | archive entries, the zip's own and those of each workbook opened; the values and keys of JSON add up over the entries too | 20,000 | `too_many_entries`; `entries` |
 | G12 | start elements of any name in workbooks | 40,000,000 | `too_many_cells`; `elements` |
 | G13 | steps of XML work besides (attributes, escapes, comments, `\r` line ends) | 80,000,000 | `too_many_cells`; `steps` |
-| G13 | bytes of CSV, JSON and vCard files together (only a zip can reach it) | 200,000,000 | `unpacked_too_large`; `text` |
+| G13 | bytes of CSV, JSON and vCard files together (only a zip can pass it: it is the size of the largest plain file) | 52,428,800 | `unpacked_too_large`; `text` |
 | G13 | lines of CSV and vCard, empty ones too | 10,000,000 | `too_many_rows`; `lines` |
+| G13 | data rows of CSV, JSON and vCard files, those of which nothing is kept too; a file of kept rows meets `maxCells` first | 5,000,000 | `too_many_rows`; `rows` |
+| G13 | fields of CSV rows behind the last column of the header | 10,000,000 | `too_many_cells`; `fields` |
 | G13 | vCard values decoded one by one | 4,000,000 | `too_many_cells`; `values` |
 | G13 | different JSON keys of over 10,000 characters | 50 | `too_many_cells`; `keys` |
 | G13 | characters of column and sheet names | 10,000,000 | `unpacked_too_large`; `names` |
@@ -1815,10 +1822,81 @@ read in a process of its own (not gated, heap not capped, the higher of two runs
 | json, 250,000 rows of 10 keys, 52.1 MB | 1.1 s | 367 MB |
 
 Measured in TIMPRS08: 250,000 rows of 20 mixed cells (xlsx, 27.6 MB) 13.5 s; 4.6 million ISO dates 12.7 s
-and +555 MB; 1.7 million cells of `1e300` (146 kB) +1,126 MB; 200 MB of two-column CSV in a zip +957 MB.
-A caller with less memory or time passes lower `limits`, or reads in a child process. NUL characters and
-lone surrogates stay in cells of JSON and workbooks as the file has them; whoever stores a bundle must
-handle them, since PostgreSQL text refuses NUL.
+and +555 MB; 1.7 million cells of `1e300` (146 kB) +1,126 MB. A caller with less memory or time passes
+lower `limits` (next part), or reads in a child process.
+
+### Limits for a server
+
+Pass these four together; the other members may stay at their defaults:
+
+| Member | Value |
+| --- | --- |
+| `maxBytes` | 26,214,400 (25 MB) |
+| `maxUnpackedBytes` | 104,857,600 (100 MB) |
+| `maxCells` | 500,000 |
+| `maxRows` | 100,000 |
+
+Lowering `maxCells` alone is not enough. None of the numbers under "Fixed limits" gets smaller with
+`limits`. A workbook that holds nothing but empty elements, a text file of nothing but empty lines, or
+rows whose values lie behind the header have no cells to count, and cost time all the same. What bounds
+all of these is how many bytes there are to read, so only `maxBytes` and, for a zip or a workbook,
+`maxUnpackedBytes` make them smaller. With `maxCells` 500,000 alone, a workbook of 39.9 million empty
+elements still took 4 to 5 s; with the four limits it is refused in 4 ms.
+
+Measured with the four limits (TIMPRS13b, Node 22, 4 CPUs, one read in a process of its own, the higher of
+two runs; the peak is what the read added; the longest stretch is the longest time in which nothing else of
+the process ran):
+
+| File | Time | Peak | Longest stretch |
+| --- | --- | --- | --- |
+| xlsx, 24 million empty elements, 0.8 MB | 2.7 s | +24 MB | 13 ms |
+| xlsx, 4.9 million empty cell elements, 0.2 MB | 1.6 s | +28 MB | 22 ms |
+| xlsx, 499,000 cells: numbers; shared texts; dates; own texts; dates with a time | 1.5; 1.7; 2.0; 2.4; 2.6 s | +47 to +91 MB | 53 ms |
+| json, one long integer beside 499,000 empty objects, 1.5 MB | 0.1 s | +48 MB | all of it |
+| json, 498,000 integers of over 40 digits, 23 MB | 0.7 s | +227 MB | all of it |
+| json, 199,000 different keys, 22 MB | 0.9 s | +135 MB | all of it |
+| csv, quoted fields behind the header, 25 MB | 3.7 s | +12 MB | 0.3 s |
+| vCard, one card of phones with 40 types each, 25 MB | 1.9 s | +13 MB | 0.3 s |
+| zip of two CSV files of such fields, 52 MB of text, 0.2 MB | 7.1 s | +141 MB | 0.4 s |
+| zip of 88 CSV files of short rows behind the header, 0.3 MB | 5.9 s | +56 MB | 60 ms |
+
+- A workbook costs 3 to 6 µs a cell.
+- The text files of a zip may be 52,428,800 bytes together, also when `maxBytes` is 25 MB. That is why the
+  slowest zip takes twice as long as the slowest plain file. A `maxUnpackedBytes` below that number lowers it.
+- The memory figures are for text within Latin-1. One character beyond it, such as `中` or `€`, makes the
+  whole text take 2 bytes a character while it is read: the same 24 MB of CSV took +63 MB without and
+  +108 MB with one in each cell, and a single JSON text of 25 MB +26 and +76 MB.
+
+**Other requests while a file is read.** CSV and vCard give way to the rest of the process every 10,000
+lines, or after 1,048,576 characters when the lines are long, and a zip before each entry. What comes before
+the first line, decoding the file and telling its kind, is one stretch of 0.2 to 0.3 s for 25 MB. JSON does not
+give way: the scan, `JSON.parse` and the tables made of it are one stretch, so the caller's `maxBytes` and
+`maxCells` are what bound it (0.9 s at most in the table above). A workbook gives way while its parts
+are unpacked. One whose parts are only stored, not compressed, does not: 499,000
+numbers in one were a stretch of 1.4 s. A server that cannot wait that long reads such files in a worker or a child
+process.
+
+### What the caller must do
+
+The reader hands on what a file says. These are left to whoever shows, stores or sends a bundle:
+
+- **Names.** The names of tables and columns, and the `detail` of a notice, come from the file: entry paths,
+  sheet names, headers, JSON keys. Only this is done to them: `\` in an entry path becomes `/`, the extension is
+  dropped, a long name is cut, an empty or repeated one is changed. So a table may be called
+  `../../etc/passwd` or `__proto__`, and a name may hold NUL, an escape character for a terminal or 10,000 characters. Never use one
+  as a path, as a key of a plain object (use a `Map`) or as a name in SQL, and never print one unescaped, in a page or in a log.
+- **Text that a spreadsheet would run.** A cell that begins with `=`, `+`, `-`, `@`, a tab or a carriage return is kept as it is.
+  Whoever writes it to a file for a spreadsheet makes it harmless there, as `neutralise` of
+  `packages/server/src/procedures/csv-import.ts` does for all six.
+- **NUL.** It stays in cells of a workbook, of JSON (`\u0000`) and of a vCard value in quoted-printable or
+  base64. PostgreSQL text refuses it. A CSV, JSON or vCard file with a NUL character as such is `unknown_format`.
+- **Half a surrogate pair.** CSV gives U+FFFD for it. JSON keeps it, in names too. A workbook gives U+FFFD in a text of up
+  to 1,000 characters and keeps it in a longer one. A vCard gives U+FFFD, but keeps it in a value that names UTF-16 as its charset. Use
+  `toWellFormed()` before such a text is stored or encoded.
+- **Hidden rows and columns** of a workbook, and hidden sheets, are read like any other, without a notice. Say so to
+  the person who sends the file, who may not know they are there.
+- **Numbers.** A number of a workbook passes through a double, as in Excel: `12345678901234567890` comes out as
+  `12345678901234567000`. JSON keeps all digits of an integer; a decimal passes through a double there too. CSV and vCard are text and keep everything.
 
 ### Tests
 

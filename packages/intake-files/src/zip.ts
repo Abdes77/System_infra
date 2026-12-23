@@ -9,6 +9,7 @@ import { Budget, ReadStop } from './limits.ts';
 import { MOST_DETAIL_CHARS, Notices } from './notices.ts';
 import { type Place, readFound } from './readers.ts';
 import type { ReadErrorCode } from './result.ts';
+import { giveWay } from './stretch.ts';
 import type { SourceTable } from './table.ts';
 import { decodeText } from './text.ts';
 
@@ -109,6 +110,8 @@ export async function readZip(
     // Kept apart, since an entry that fails halfway leaves no notice of its tables.
     const own = new Notices();
     let read: SourceTable[] | Skipped;
+    // Many short texts end no stretch of their own, and a stored one is not waited for.
+    await giveWay();
     try {
       read = await readEntry(archive, entry, budget, own);
     } catch (error) {

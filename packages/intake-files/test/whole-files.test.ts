@@ -50,13 +50,48 @@ describe('time and memory of', () => {
       5,
       100,
     ],
+    // Without the look at the number of fields each piece copies the row so far, for minutes.
+    [
+      '3 million commas in one row',
+      () => utf8(`a,b\n${','.repeat(3_000_000)}`),
+      'too_many_columns',
+      5,
+      100,
+    ],
+    // 1,023 MB when a row grew by `push`, which keeps room for 16 more cells; now 391 MB.
+    [
+      'a zip of 39 CSV files of one column',
+      () => {
+        const packed = repeatedly('a\n', '1\n'.repeat(5_000), 50);
+        return archive(Array.from({ length: 39 }, (_, i) => ({ name: `${i}.csv`, packed })));
+      },
+      'too_many_cells',
+      20,
+      650,
+    ],
+    // 517 MB when only the rows made short were filled up with `push`; now 263 MB.
+    [
+      'a zip of 9 CSV files whose second column gets a value in the last row',
+      () => {
+        const packed = repeatedly('sep=;\na;\n', '1\n'.repeat(1_000), 249, '1;1\n');
+        return archive(Array.from({ length: 9 }, (_, i) => ({ name: `${i}.csv`, packed })));
+      },
+      Array(9).fill('249001 x 2').join(),
+      20,
+      390,
+    ],
   ])(
     '%s',
     (_what, bytes, end, seconds, mb) => {
       const path = join(dir, 'input');
       writeFileSync(path, bytes());
       const script = fileURLToPath(new URL('./read-peak.ts', import.meta.url));
-      const run = spawnSync(process.execPath, [script, path], { encoding: 'utf8' });
+      const run = spawnSync(process.execPath, [script, path], {
+        encoding: 'utf8',
+        // A read that would not end fails here and does not hold up the run.
+        timeout: 30_000,
+      });
+      expect(run.signal).toBeNull();
       expect(run.stderr).toBe('');
       const read = JSON.parse(run.stdout) as { end: string; ms: number; raisedMb: number };
       expect(read.end).toBe(end);
