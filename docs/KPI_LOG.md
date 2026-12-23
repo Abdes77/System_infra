@@ -1771,3 +1771,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T13DS10a | K3 | list p95 65.6 ms; total 920.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | S066 | K5 | signup 6.42 s; provisioning 3.36 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | S081 | K6 | navigation p95 59.7 ms; shell 320.1 kB gzip | target met; visited p95 59.7 ms, hovered p95 42.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 86 ms, p95 2988 ms; queue empty after 46 s | target met; pnpm rehearse:upgrade |

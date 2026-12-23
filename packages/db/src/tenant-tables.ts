@@ -118,6 +118,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // expired); the ones that stay are closed or withheld again at read by the digest and the grounds.
   ai_conversations: { restore: 'keep' },
   ai_messages: { restore: 'keep' },
+  // T13B: a restore must not bring back a proposal of a removed conversation, and a confirmed one
+  // says what happened.
+  ai_proposals: { restore: 'keep' },
   // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
   design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },

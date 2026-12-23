@@ -89,6 +89,7 @@
   "SELECT, INSERT, UPDATE on tenant.signin_policy",
   "SELECT, INSERT, UPDATE, DELETE on tenant.ai_conversations",
   "SELECT, INSERT, UPDATE, DELETE on tenant.ai_messages",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.ai_proposals",
   "SELECT, INSERT, UPDATE on tenant.offline_settings",
   "SELECT, INSERT, UPDATE on tenant.offline_working_sets",
   "SELECT, INSERT, UPDATE on tenant.offline_devices",

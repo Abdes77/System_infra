@@ -312,6 +312,11 @@ export const FEATURES = [
     description:
       "The chat keeps each user's conversations for 90 days and shows records, tables and charts in answers; needs ai.chat; off unless granted",
   },
+  {
+    key: 'ai.actions',
+    description:
+      'The assistant proposes creating and updating records and starting workflows, which the user confirms; needs ai.history; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

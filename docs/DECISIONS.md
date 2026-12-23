@@ -6455,3 +6455,10 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13DS11: reuse existing support-session check (`ctx.session.supportStaffId`) for the `support_session` refusal of the stored-conversation procedures, beside `previewAsked` (added from T13DS03a, whose lines did not name it).
 - T13DS11: `docs/ARCHITECTURE.md` keeps T06C's bullet "The ten limit keys" as `main` has it (the merge of 23 December had changed it to "eleven") and gets an added sentence naming the eleventh (documents of a track only add lines, autobuild/CHAIN.md rule 4).
 - T13DS11: the documents say what the code does where the design differs: `ai.converse` has effect `spend`, grounds include the records behind `totals`, and the retention job writes nothing when nothing expired (the code is right).
+
+## Final build, track T13B
+
+- T13BS01: `tenant.ai_proposals` is `keep` in the restore manifest (a restore must not bring back a proposal of a removed conversation, and a confirmed one says what happened).
+- T13BS01: no check ties columns of `tenant.ai_proposals` to a kind (track TAS1 adds a kind with columns of its own and replaces the two named checks by an additive migration).
+- T13BS01: no erasure entry for `ai_proposals.user_id`, because this branch has no registry of tables with person columns; part 12's registry (T12I) must take `ai_proposals.user_id` when it comes.
+- T13BS01: the test row of `ai_proposals` is an already expired `create` proposal in a conversation of its own (like the expired conversation row of T13D, so the daily job's cascade reaches it too).
