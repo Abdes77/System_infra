@@ -364,3 +364,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 20:18 UTC: TAB1 14 of 17: S10 (09d8a15a6) passed to TAB2 and TAB3; the K1 self-test's 1,000 s recorded for the K1 work.
 - 2026-12-23 20:20 UTC: 169's guard: approve; every part of 169 is reviewed.
 - 2026-12-23 20:05 UTC: bundle 2 proven: K1 0 leaks of 2,914 (286 s), K2 19,423 of 19,423; pushed to 155's branch (e4080095f), 157, 162, 160 left the lane and close with it. MISTAKE of the chain session: 155 was taken out to change its deploy line and lost place 5; joined at the end, coordinator asked to put it back.
+- 2026-12-23 20:30 UTC: check-in: 26 of 26 places held, none free; orders read to 103. 168 holds main 4258035c0 and the two regenerated agent files (order 102; its local check did not finish in the time given, GitHub's checks decide); orders 100 to 102 passed to TUI01. 169 is second in the lane behind 122, its tests (2) and e2e still running.
