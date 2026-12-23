@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-T12G",
-  "branch": "claude/final-build-t12g",
+  "branch": "claude/final-build-t12g-a",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzi1Zf9fZ1H6g7rnJG",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmo3QR4ndL45odEYJs2",
   "requirements": {
     "Q12.73": "Data (re-scoped): platform/1204_handoff_staff_allowed.sql (platform_api.handoff_staff_allowed, boolean, definer, client and admin) with its platformApi() method; tenant/1220_audit_client_read.sql (SELECT on tenant.audit_log and tenant.audit_log_v2 for erp_client, still no UPDATE or DELETE); no grant, policy, reason or level anywhere",
     "Q12.77": "support.start takes the staff-change lock (shared form) and re-reads the caller's rights with editorRights inside its transaction; a banned caller or one without support.signin gets FORBIDDEN and no hand-off; start-lock.test.ts proves no unredeemed hand-off survives a racing disable or role change",

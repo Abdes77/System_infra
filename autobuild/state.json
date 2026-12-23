@@ -2,14 +2,14 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-19T02:16:18Z",
-  "runner": "01LiNewzi1Zf9fZ1H6g7rnJG",
+  "runner": "016VpDmo3QR4ndL45odEYJs2",
   "lean": true,
   "current": {
     "id": "T12GS06a",
     "phase": "build",
     "attempt": 1,
     "base": "80b85647c8a0ccf75c113354b8984135ca2874af",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-22T16:35:52Z"
   },
   "steps": {
@@ -101,7 +101,7 @@
     "T12GS06a",
     "T12GS07"
   ],
-  "watchdog": "trig_011nc6suo75Cda2Zhf1zvmsp",
+  "watchdog": null,
   "runner_started_at": "2026-12-19T02:16:22Z",
   "last_failure": {
     "id": "T12GS06",
@@ -111,5 +111,6 @@
     "log": null,
     "at": "2026-12-22T16:08:30Z"
   },
-  "reason": "owner order of 22 December 2026, 16:47 UTC (via chain B): pause until the owner resumes"
+  "reason": "owner order of 22 December 2026, 16:47 UTC (via chain B): pause until the owner resumes",
+  "taken_over_at": "2026-12-23T01:13:35Z"
 }
