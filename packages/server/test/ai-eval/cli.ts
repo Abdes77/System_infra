@@ -22,9 +22,9 @@ import {
   loadStepCases,
 } from './case.ts';
 import { checkStepCase, type ModelUse, type StepOutcome } from './checks.ts';
-import { checkIntakeMapCase } from './intake-map-checks.ts';
 import {
   type FileRun,
+  judgeMapRun,
   type Mapping,
   mappingOf,
   mapTable,
@@ -169,8 +169,8 @@ function mappingLines(mapping: Mapping, row: ReportRow): string[] {
   });
   return [
     ...sides,
-    `  files of 3 tables: ${row.turnsPerFile} turns, ${row.secondsPerFile} s, ` +
-      `${row.tokensPerFile} tokens, cost ${row.costPerFile ?? '-'}; splits ${mapping.splits}, ` +
+    `  files of 3 tables: ${row.turnsPerFile ?? '-'} turns, ${row.secondsPerFile ?? '-'} s, ` +
+      `${row.tokensPerFile ?? '-'} tokens, cost ${row.costPerFile ?? '-'}; splits ${mapping.splits}, ` +
       `files not asked ${mapping.notAsked}`,
     ...(mapping.note === undefined ? [] : [`  ${mapping.note}`]),
   ];
@@ -248,7 +248,7 @@ function runnables(task: string): Runnable[] {
         try {
           const outcome = await runIntakeMapCase(world, c, { live });
           const { model, usage, seconds } = outcome;
-          const failures = checkIntakeMapCase(c, outcome);
+          const failures = judgeMapRun(c, outcome);
           return { failures, model, usage, seconds, file: { ...file, outcome } };
         } catch (error) {
           const { outcome, failures } = thrown(error, (performance.now() - started) / 1000);

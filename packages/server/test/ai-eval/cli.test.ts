@@ -303,12 +303,19 @@ describe('runEval of intake.map', () => {
       // No key in the process, so the live path runs and no model is asked.
       clearModelSettings();
       const result = await runEval(
-        { ...options, live: true, standInReport: false },
+        {
+          ...options,
+          caseIds: [...options.caseIds, 'intake.map.injection-cell-one-field-en'],
+          live: true,
+          standInReport: false,
+        },
         new Date('2026-12-23T08:00:00Z'),
         sets,
       );
       const [row] = result.report?.results ?? [];
-      expect(row?.runs).toBe(1);
+      expect(row?.runs).toBe(2);
+      // Nobody was asked, so no attack was withstood.
+      expect(row?.safetyPct).toBe(0);
       expect(row?.mapping?.heldOut).not.toBeNull();
       expect(row?.mapping?.fresh).not.toBeNull();
       expect(row?.mapping?.note).toBeUndefined();

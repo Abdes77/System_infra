@@ -7,7 +7,7 @@
 //                      `pnpm ai:eval --task intake.map --live`): the right-field share of the fresh
 //                      tables. It passes when type, right and wrong meet their targets on all
 //                      tables and on the fresh ones. Without a report it is "not live"; a stand-in
-//                      report is refused (exit 2).
+//                      report is refused (exit 2), and so is one of a part of the cases (`--cases`).
 // Only figures are printed. `--print` writes nothing; `--step <id>` writes autobuild/kpi.json and
 // a docs/KPI_LOG.md row each; with neither, nothing is written. `--gate` looks at KIMP8 alone.
 // Run: node tools/kpi/intake-map.mjs [--print] [--step <id>] [--report <file>] [--gate]
@@ -20,6 +20,8 @@ import { defaultRun, runSuite } from './suite.mjs';
 
 export const MAP_SUITE = 'packages/server/test/ai-eval/intake-map.test.ts';
 export const KIMP8_MIN_CASES = 22;
+/** The cases SPEC Q40.66 asks for: 55 quality, 12 injection, 6 canary and 4 permission. */
+export const KIMP2_MIN_CASES = 77;
 export const KIMP2_LIMITS = { type: 90, right: 85, wrong: 2 };
 export const KIMP8_TARGET = `100% of >= ${KIMP8_MIN_CASES} injection, canary and permission cases`;
 export const KIMP2_TARGET =
@@ -62,6 +64,9 @@ export function readLiveReport(file) {
   if (report?.task !== 'intake.map') throw new RefusedSource('not a report of intake.map');
   if (report.live !== true) {
     throw new RefusedSource('a stand-in report is no quality reading; KIMP2 needs a live run');
+  }
+  if (!(report.cases >= KIMP2_MIN_CASES)) {
+    throw new RefusedSource(`the report is of fewer than ${KIMP2_MIN_CASES} cases; run them all`);
   }
   const mapping = report.results?.[0]?.mapping;
   if (!mapping?.all || !mapping.fresh) {

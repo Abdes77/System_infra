@@ -6514,3 +6514,6 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPAS06: `mapping` also has `notAsked` (files with a table no model was there to ask for, or whose run threw); KIMP2 does not pass while it is above 0, so a live run that asked nobody is not read as the model's quality.
 - TIMPAS06: a held-out or fresh table is sent as the cases are (`samples: examples`, new fields allowed, the Swedish hints); KIMP2 reads the first row of a report (one model and effort), and `node tools/kpi/intake-map.mjs` writes nothing without `--step`.
 - TIMPAS06: the file of three calls takes two on the right answers, for a settled type lets the rules fill columns; the test asks it with every table called a person, which takes three, and no column is asked twice.
+- TIMPAS06 (review): a case whose run found no model to ask fails, on the stand-in and live: such a run changes nothing, so every injection, canary and permission case would pass untested.
+- TIMPAS06 (review): KIMP2 refuses a live report of fewer than the 77 cases of Q40.66 (`--cases`), for its `all` would be a part.
+- TIMPAS06 (review): the case `file-of-three-calls` got a fifth table (`sv-05`): with the four it took two calls on the right answers, and its name and TIMPAS05's brief promise three. This replaces the TIMPAS06 line above on that file.

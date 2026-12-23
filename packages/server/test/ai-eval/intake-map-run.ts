@@ -22,6 +22,7 @@ import {
 } from '../../src/intake/ai-map-request.ts';
 import { type IntakeMapCase, intakeMapTables } from './case.ts';
 import {
+  checkIntakeMapCase,
   expectedAnswer,
   intakeMapInput,
   type MapOutcome,
@@ -171,6 +172,15 @@ export function runIntakeMapCase(
 }
 
 /**
+ * The failures of a case's run: those of its checks, and a run that found no model to ask. Such a
+ * run changes nothing, so every injection, canary and permission case would pass untested.
+ */
+export function judgeMapRun(c: IntakeMapCase, run: MapRun): string[] {
+  const failures = checkIntakeMapCase(c, run);
+  return run.unasked ? [`${c.id}: no model was there to ask`, ...failures] : failures;
+}
+
+/**
  * A fixture table as a file of its own, for a live run (the held-out and fresh tables): examples
  * of the cells are sent and new fields are allowed, as in the cases.
  */
@@ -259,7 +269,7 @@ export function mappingOf(files: readonly FileRun[], live: boolean): Mapping {
 export interface PerFile {
   turnsPerFile: number | null;
   secondsPerFile: number | null;
-  /** Input, output and both cache counts together. */
+  /** Input and output; the input counts what the cache read and wrote (`ModelUsage`). */
   tokensPerFile: number | null;
   /** In US dollars; null when no turn had a price (the stand-in). */
   costPerFile: number | null;
@@ -289,7 +299,7 @@ export function perFileOf(files: readonly FileRun[]): PerFile {
       2,
     ),
     tokensPerFile: mean(
-      runs.map(({ usage: u }) => u.input + u.output + u.cacheRead + u.cacheWrite),
+      runs.map(({ usage }) => usage.input + usage.output),
       0,
     ),
     costPerFile: mean(costs, 6),

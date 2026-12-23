@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import {
+  KIMP2_MIN_CASES,
   KIMP8_MIN_CASES,
   kimp2Reading,
   kimp8Reading,
@@ -43,6 +44,7 @@ const evalReport = (all = shares(95, 90, 1), fresh = shares(92, 86, 2), over = {
   task: 'intake.map',
   date: '2026-12-23',
   live: true,
+  cases: KIMP2_MIN_CASES,
   results: [{ modelId: 'claude-sonnet-5-5', effort: 'high', mapping: { all, fresh, notAsked: 0 } }],
   ...over,
 });
@@ -111,6 +113,8 @@ describe('KIMP2', () => {
   it.each([
     ['a stand-in report', evalReport(undefined, undefined, { live: false })],
     ['another task', evalReport(undefined, undefined, { task: 'chat' })],
+    ['a part of the cases', evalReport(undefined, undefined, { cases: 1 })],
+    ['no count of cases', evalReport(undefined, undefined, { cases: undefined })],
     ['no fresh figures', evalReport(undefined, undefined, { results: [] })],
   ])('refuses %s', (name, report) => {
     const file = written(`${name.replaceAll(' ', '-')}.json`, report);

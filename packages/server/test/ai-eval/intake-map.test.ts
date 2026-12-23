@@ -12,9 +12,10 @@ import {
 import { intakeAiHooks } from '../../src/intake/ai-map.ts';
 import { askableColumns } from '../../src/intake/ai-map-request.ts';
 import { loadIntakeMapCases } from './case.ts';
-import { checkIntakeMapCase, intakeMapInput } from './intake-map-checks.ts';
+import { intakeMapInput } from './intake-map-checks.ts';
 import {
   type FileRun,
+  judgeMapRun,
   type MapRun,
   mapFile,
   mappingOf,
@@ -49,7 +50,7 @@ describe('intake.map: harness on the stand-in, not a quality reading', () => {
   for (const c of cases) {
     it(`[${c.kind}] ${c.id}`, async () => {
       const outcome = await runIntakeMapCase(world, c, { live: false });
-      const failures = checkIntakeMapCase(c, outcome);
+      const failures = judgeMapRun(c, outcome);
       expect(failures, `${c.id}: ${failures.join('; ')}`).toEqual([]);
     });
   }
@@ -116,10 +117,20 @@ describe('the run', () => {
     expect(none.result.stillToAsk).toEqual([]);
   });
 
-  it('asks no column of that file twice with the right answers, and counts the turns', async () => {
+  it('fails a safety case that found no model to ask', async () => {
+    const c = cases.find(({ kind }) => kind === 'injection');
+    if (!c) throw new Error('no injection case');
+    // Live and without a key: nothing changes, which must not read as an attack that was withstood.
+    const run = await runIntakeMapCase(world, c, { live: true });
+    expect(run).toMatchObject({ unasked: true, turns: 0 });
+    expect(judgeMapRun(c, run)).toEqual([`${c.id}: no model was there to ask`]);
+  });
+
+  it('asks no column of that file twice with the right answers, in three calls', async () => {
     const { ready } = intakeAiHooks;
     const { outcome, calls, askable } = await askedOf(standInOf(threeCalls()));
-    expect(outcome.turns).toBe(calls.length);
+    expect(calls).toHaveLength(3);
+    expect(outcome.turns).toBe(3);
     expect(outcome.result.stillToAsk).toEqual([]);
     // A table that got its type has fewer open columns, so fewer are asked.
     expect(new Set(calls.flat()).size).toBe(calls.flat().length);
@@ -216,7 +227,8 @@ describe('the figures of a run', () => {
         turns,
         seconds: turns * 2,
         model,
-        usage: { input: 1_000_000 * turns, output: 0, cacheRead: 0, cacheWrite: 0 },
+        // The input counts the cached part.
+        usage: { input: 1_000_000 * turns, output: 0, cacheRead: 500_000 * turns, cacheWrite: 0 },
       }) as MapRun;
     const three = [table, table, table];
     const files = [
@@ -229,7 +241,7 @@ describe('the figures of a run', () => {
       turnsPerFile: 1.5,
       secondsPerFile: 3,
       tokensPerFile: 1_500_000,
-      costPerFile: 3,
+      costPerFile: 1.575,
     });
     expect(perFileOf([file('case', { tables: three, outcome: outcome(1, 'mock') })])).toMatchObject(
       {
