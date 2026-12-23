@@ -44,8 +44,8 @@ import {
 const CHOICES = ['todo', 'doing', 'done'];
 const PEOPLE = [A, B, null];
 
-/** Records of both tenants, with every field missing in some; those with `more` are the second's. */
-const recordAt = (i: number, more: Partial<TestRecord> = {}): TestRecord =>
+/** The record of a number, with every field missing in some. */
+const recordAt = (i: number): TestRecord =>
   record(
     {
       ...(i % 7 === 0 ? {} : { choice: CHOICES[i % 3] }),
@@ -53,7 +53,7 @@ const recordAt = (i: number, more: Partial<TestRecord> = {}): TestRecord =>
       ...(i % 11 === 0 ? {} : { number: i }),
       ...(i % 6 === 0 ? {} : { money: { amount: 100 + i, currency: i % 4 ? 'EUR' : 'USD' } }),
     },
-    { system: { owner_id: PEOPLE[i % 3 === 0 ? i % 2 : i % 5 === 1 ? 2 : (i + 1) % 2] }, ...more },
+    { system: { owner_id: PEOPLE[i % 3 === 0 ? i % 2 : i % 5 === 1 ? 2 : (i + 1) % 2] } },
   );
 
 /** Count, sum of the number and sum of the money per group, by hand, in the order of the store. */

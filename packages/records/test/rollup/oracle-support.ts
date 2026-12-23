@@ -6,8 +6,9 @@
 //
 // The comparison is exact. The generated numbers have at most 10 decimals: a stored sum keeps the
 // most decimals any record ever gave it, and an average can then differ from the live one in the last
-// digit of a JavaScript number, from 13 decimals on (docs/DECISIONS.md, TS9BS05 and
-// TS9BS07; records.md §6.7). That one known difference lies outside what is generated here.
+// digit of a JavaScript number: from 13 decimals on for averages of 10,000 to a million, the largest
+// here (docs/DECISIONS.md, TS9BS05 and TS9BS07; records.md §6.7). That one known difference lies
+// outside what is generated here; larger numbers would need fewer decimals.
 import { isDeepStrictEqual } from 'node:util';
 import { commitChange, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
