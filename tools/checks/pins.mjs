@@ -147,6 +147,12 @@ const allowedMajor = {
   // The sum a browser solves at the door of the websites, made and checked by packages/server/src/sites/door
   // and solved by its browser part (TWS18S02, design part 45 section 13; MIT, no dependencies).
   'altcha-lib': '2',
+  // Decode, shrink and encode foreign pictures again in the thread of packages/server/src/images
+  // (TWS18S03, design part 45 Q45.1804; Apache-2.0, WebAssembly, no native code).
+  '@jsquash/jpeg': '1',
+  '@jsquash/png': '3',
+  '@jsquash/resize': '2',
+  '@jsquash/webp': '1',
 };
 
 const errors = [];

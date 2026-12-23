@@ -17,7 +17,8 @@
     "./domain": "./src/domain.ts",
     "./portal": "./src/portal/index.ts",
     "./shutdown": "./src/shutdown.ts",
-    "./sites/door": "./src/sites/door/index.ts"
+    "./sites/door": "./src/sites/door/index.ts",
+    "./images": "./src/images/safe.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"
@@ -43,6 +44,10 @@
     "@erp/scheduling": "workspace:*",
     "@erp/workflow": "workspace:*",
     "file-type": "catalog:",
+    "@jsquash/jpeg": "catalog:",
+    "@jsquash/png": "catalog:",
+    "@jsquash/resize": "catalog:",
+    "@jsquash/webp": "catalog:",
     "@orpc/server": "catalog:",
     "ai": "catalog:",
     "altcha-lib": "catalog:",
