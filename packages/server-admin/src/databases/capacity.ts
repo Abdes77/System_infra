@@ -19,6 +19,15 @@ export const FULL_PERCENT = 90;
 export const SIZE_READ_LIMIT_MS = 2_000;
 /** Databases looked at at once: a process has 4 platform connections. */
 const AT_ONCE = 2;
+/**
+ * How long the look waits for the lock of a registry row while it holds others. Shorter than the 1 s
+ * after which PostgreSQL ends one party of a deadlock: a sign-up that found its candidate closed
+ * keeps that row and asks for the next one, in no order of ids, and it must never be the one ended.
+ */
+const LOCK_TIMEOUT = '500ms';
+/** A lock wait past LOCK_TIMEOUT and a deadlock: nothing was changed, so the look tries again. */
+const RETRIED = new Set<unknown>(['55P03', '40P01']);
+const LOCK_ATTEMPTS = 3;
 
 export type FullReason = 'tenants' | 'bytes';
 
@@ -149,7 +158,25 @@ async function closeWhenFull(
   region: string,
   tenants: number,
 ): Promise<(Fullness & { lastOpen: boolean }) | null> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await closeOnce(env, databaseId, region, tenants);
+    } catch (error) {
+      const code = (error as { code?: unknown } | null)?.code;
+      if (attempt >= LOCK_ATTEMPTS || !RETRIED.has(code)) throw error;
+    }
+  }
+}
+
+/** One attempt of `closeWhenFull`. */
+async function closeOnce(
+  env: CapacityOptions['env'],
+  databaseId: string,
+  region: string,
+  tenants: number,
+): Promise<(Fullness & { lastOpen: boolean }) | null> {
   return authDb('admin', env).transaction(async (tx) => {
+    await tx.query(`set local lock_timeout = '${LOCK_TIMEOUT}'`);
     const rows = await tx.query<
       SharedDatabaseState & {
         max_tenants: number;
@@ -236,6 +263,8 @@ export async function databaseCapacityTick(options: CapacityOptions): Promise<Ca
   let tried = 0;
   let next = 0;
   let started = 0;
+  /** Whether this call already said that the key ring does not parse. */
+  let keysSaid = false;
 
   const look = async (d: CapacityDatabase): Promise<void> => {
     try {
@@ -261,15 +290,24 @@ export async function databaseCapacityTick(options: CapacityOptions): Promise<Ca
       } else if (name === 'DbEnvError') {
         // The key ring does not parse: said once, and the database stays due.
         started--;
-        failure('keys', 'could not open the credentials of the registry', error);
+        if (!keysSaid) failure('keys', 'could not open the credentials of the registry', error);
+        keysSaid = true;
       } else {
+        const again = failedNow(d);
         failedIn.set(d.id, hour);
         summary.failed++;
         tried++;
         failure(`${d.id}:error`, `failed on database ${d.id}`, error);
+        // Its tenants are counted on the platform and its last size stands in its row, so a shared
+        // database that does not answer is judged all the same, once in the hour.
+        if (!again) await judge(d);
       }
       return;
     }
+    await judge(d);
+  };
+
+  const judge = async (d: CapacityDatabase): Promise<void> => {
     if (d.kind !== 'shared') return;
     try {
       const found = await closeWhenFull(env, d.id, d.region, tenants.get(d.id) ?? 0);

@@ -328,6 +328,53 @@ describe('the hourly capacity look', () => {
     expect(fullLines().filter((l) => !l.lastOpen)).toHaveLength(1);
   });
 
+  it('a sign-up that holds a row staff just closed and asks for the one the look holds is not ended: the look gives way and tries again', async () => {
+    const a = await database('a', { maxTenants: 1, tenants: 1 });
+    const b = await database('b');
+    const waiting = (count: number) =>
+      vi.waitFor(
+        async () => {
+          const [row] = await scratch.admin.query<{ n: number }>(
+            `select count(*)::int as n from pg_stat_activity
+              where datname = current_database() and wait_event_type = 'Lock'`,
+          );
+          expect(row?.n).toBe(count);
+        },
+        { timeout: 2_000, interval: 5 },
+      );
+    const tenantId = newId();
+    let signUp: Promise<unknown> = Promise.resolve();
+    let look: Promise<unknown> = Promise.resolve();
+    // Staff close b; the sign-up waits for b, then the look holds a and waits for b too.
+    await scratch.admin.transaction(async (tx) => {
+      await tx.query(`update platform.databases set accepts_new = false where id = $1`, [b]);
+      signUp = scratch.admin.query(
+        `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
+         values ($1::uuid, 'c', $2, 'active', $3, $4, $5)`,
+        [tenantId, `c-${tenantId.slice(-20)}`, region, b, plan],
+      );
+      signUp.catch(() => {});
+      await waiting(1);
+      look = tick({
+        size: async () => 1,
+        list: async () => [
+          { id: a, kind: 'shared', region, sizeMeasuredAt: null, touchedAt: null },
+        ],
+      });
+      await waiting(2);
+    });
+    await signUp;
+    await look;
+    const [placed] = await scratch.admin.query<{ database_id: string }>(
+      'select database_id from platform.tenants where id = $1::uuid',
+      [tenantId],
+    );
+    expect(placed?.database_id).toBe(a);
+    expect((await rowOf(a)).accepts_new).toBe(true);
+    expect(fullLines()).toMatchObject([{ databaseId: a, lastOpen: true }]);
+    expect(reported).toHaveLength(1);
+  });
+
   it('alert-last-open: 90 % and alone gives one condition; a second accepting one, below 90 %, or closed give none', async () => {
     for (const [key, value] of Object.entries(scratch.env)) vi.stubEnv(key, value);
     const only = await database('a', { maxTenants: 10, maxBytes: 1_000, tenants: 9 });
@@ -409,6 +456,32 @@ describe('the hourly capacity look', () => {
     expect(reported).toHaveLength(1);
   });
 
+  it('capacity-full-tenants: a shared database whose size read fails is still judged by its tenants, once in the hour', async () => {
+    const full = await database('a', { maxTenants: 10, tenants: 9 });
+    const last = await database('b', { maxTenants: 10, tenants: 9 });
+    await database('c');
+    const size = async (databaseId: string) => {
+      if (databaseId === full || databaseId === last) throw new Error('broken');
+      return 1;
+    };
+    await tick({ size, deadline: clock });
+    expect((await rowOf(full)).accepts_new).toBe(false);
+    expect((await rowOf(full)).size_measured_at).toBeNull();
+    await scratch.admin.query(
+      `update platform.databases set accepts_new = false where region = $1 and id <> $2`,
+      [region, last],
+    );
+    await tick({ size, deadline: clock });
+    await setCursor('');
+    await tick({ size });
+    await setCursor('');
+    await tick({ size });
+    expect(fullLines()).toMatchObject([
+      { databaseId: full, reason: 'tenants' },
+      { databaseId: last, reason: 'tenants', lastOpen: true },
+    ]);
+  });
+
   it('capacity-no-credential: three databases without an admin credential give one line and no report', async () => {
     const without = [
       await database('a', { url: null }),
@@ -442,6 +515,7 @@ describe('the hourly capacity look', () => {
     try {
       expect(await tick()).toMatchObject({ measured: 1, failed: 0, skipped: 0 });
       expect(reported).toEqual(['admin cron: databases.capacity failed']);
+      expect(lines.filter((l) => l.includes('could not open the credentials'))).toHaveLength(1);
       expect((await rowOf(named)).size_measured_at).not.toBeNull();
       expect(await cursor()).toBe('');
       env.DATABASE_SECRET_KEYS = ring;
