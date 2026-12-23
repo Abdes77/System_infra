@@ -135,6 +135,11 @@ export async function deleteTenant(
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Payment accounts (TWS9S02): they reference platform.tenants without a cascade.
+    await tx.query('delete from platform.payment_accounts where tenant_id = $1::uuid', [tenantId]);
+    await tx.query('delete from platform.payment_account_owners where tenant_id = $1::uuid', [
+      tenantId,
+    ]);
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [

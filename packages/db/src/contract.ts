@@ -605,6 +605,40 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * The tenant's payment account and the time of this look (`askedAt`, for `payment_account_set`:
+   * take it before asking the provider); null for a tenant that never had one.
+   */
+  payment_account_get(tenantId: string): Promise<PaymentAccount | null>;
+  /**
+   * The tenant an account belongs or ever belonged to, also after it was disconnected or replaced;
+   * null for an unknown one.
+   */
+  payment_account_find(accountId: string): Promise<string | null>;
+  /**
+   * Binds an account to the tenant and answers the tenant's row as it is afterwards. A tenant
+   * without an account, or with a `closed` one, gets this one in state `open`; another row stays
+   * as it is, so the answer may name another account than the one given. `ACCOUNT_TAKEN` when the
+   * account belongs or ever belonged to another tenant; `TENANT_NOT_FOUND` for an unknown or
+   * closed tenant.
+   */
+  payment_account_put(
+    tenantId: string,
+    provider: PaymentAccountProvider,
+    accountId: string,
+  ): Promise<PaymentAccountRow>;
+  /**
+   * Stores the state of the tenant's current account; true when it was stored. `closed` is stored
+   * whatever the time; another state only on an account that is not `closed`, and only when
+   * `askedAt` (of `payment_account_get`, never the caller's own clock) is not older than the
+   * stored `checkedAt`.
+   */
+  payment_account_set(
+    tenantId: string,
+    accountId: string,
+    state: PaymentAccountState,
+    askedAt: Date,
+  ): Promise<boolean>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -666,6 +700,26 @@ export interface ModuleSettingPresetRow {
 export interface ScheduleRouteTarget {
   tenantId: string;
   connectionId: string;
+}
+
+export type PaymentAccountProvider = 'stripe';
+/** What the tenant's payment account may do; `closed` is disconnected. */
+export type PaymentAccountState = 'open' | 'ready' | 'limited' | 'closed';
+/** The payment account of a tenant (`platform.payment_accounts`), as `payment_account_put` answers it. */
+export interface PaymentAccountRow {
+  provider: PaymentAccountProvider;
+  accountId: string;
+  state: PaymentAccountState;
+  /** When the stored state was asked for, by the platform database's clock. */
+  checkedAt: Date;
+  updatedAt: Date;
+}
+/** What `payment_account_get` answers. */
+export interface PaymentAccount extends PaymentAccountRow {
+  /** How many accounts the tenant ever had, this one included. */
+  accounts: number;
+  /** The platform database's time of this look, in whole milliseconds. */
+  askedAt: Date;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -792,6 +846,7 @@ export type PlatformErrorCode =
   | 'DOMAIN_NOT_FOUND'
   | 'UNKNOWN_PROVIDER'
   | 'ROUTE_TAKEN'
+  | 'ACCOUNT_TAKEN'
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'

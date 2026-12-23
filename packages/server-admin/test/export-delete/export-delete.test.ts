@@ -871,4 +871,57 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
   });
+
+  it('deletes the payment accounts of the tenant (TWS9S02), a replaced one too, and keeps those of B', async () => {
+    const subdomain = unique('xa');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    const account = (owner: string, label: string) => `${label}_${owner.replaceAll('-', '')}`;
+    const own = (owner: string, label: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.payment_account_owners (account_id, tenant_id)
+           values ($1, $2::uuid)`,
+          [account(owner, label), owner],
+        ),
+      );
+    const current = (owner: string, label: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.payment_accounts
+             (tenant_id, provider, account_id, state, checked_at)
+           values ($1::uuid, 'stripe', $2, 'ready', now())`,
+          [owner, account(owner, label)],
+        ),
+      );
+    await own(tenantId, 'old');
+    await own(tenantId, 'new');
+    await current(tenantId, 'new');
+    await own(b.tenantId, 'b');
+    await current(b.tenantId, 'b');
+    const accountsOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.payment_accounts x where x.tenant_id = $1::uuid
+           union all
+           select x::text from platform.payment_account_owners x where x.tenant_id = $1::uuid
+           order by 1`,
+          [b.tenantId],
+        ),
+      );
+    const before = await accountsOfB();
+    expect(before).toHaveLength(2);
+    await deleteTenant(tenantId);
+    for (const table of ['payment_accounts', 'payment_account_owners']) {
+      expect(
+        await platformCount(`platform.${table} where tenant_id = $1::uuid`, tenantId),
+        table,
+      ).toBe(0);
+    }
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await accountsOfB()).toEqual(before);
+  });
 });

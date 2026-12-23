@@ -1153,6 +1153,58 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Payment accounts (TWS9S02). The world plants for each tenant the account `paymentAccountId`,
+  // `ready`, in both tables. B's own id answers B's row (`payment_account_get`, tenancy.md §3), an
+  // id of B that names no tenant answers nothing.
+  payment_account_get: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  // The signed event of the provider names the account alone, so B's account answers B's tenant id
+  // and nothing else, like `inbox_route_find`; an id that is no account answers nothing.
+  payment_account_find: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', 'tenantId', ...FOREIGN],
+      },
+    ],
+    trusted: ['paymentAccountId'],
+  },
+  // With B's tenant id and A's account, or A's tenant id and B's account, the call is
+  // ACCOUNT_TAKEN and neither row moves; an id of B that names no tenant is TENANT_NOT_FOUND, and
+  // one in place of the account is refused by the table (23514).
+  payment_account_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'text', value: () => 'stripe' },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+    ],
+  },
+  // `closed` is the state that wins whatever the time, so it is the one an attack would use: with
+  // one id of B and one of A the answer is false and B's row stays `ready`.
+  payment_account_set: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      {
+        type: 'text',
+        value: (t) => t.paymentAccountId,
+        id: 'paymentAccountId',
+        swap: ['paymentAccountId', ...FOREIGN],
+      },
+      { type: 'text', value: () => 'closed' },
+      { type: 'timestamptz', value: () => later(0) },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and

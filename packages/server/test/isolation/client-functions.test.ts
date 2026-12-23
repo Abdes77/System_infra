@@ -208,6 +208,12 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the payment accounts of track TWS9 (migration 4530; pg_temp last), read, bound and
+  // set by the tenant id the server passes; found by the provider's account id alone.
+  payment_account_get: at('CF-8'),
+  payment_account_find: at('CF-8'),
+  payment_account_put: at('CF-8'),
+  payment_account_set: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),

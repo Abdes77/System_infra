@@ -145,6 +145,9 @@ export interface World {
   };
 }
 
+/** The payment account of a tenant: named after its id, without dashes, which no account id has. */
+const paymentAccountIdOf = (tenantId: string): string => `k1acct_${tenantId.replaceAll('-', '')}`;
+
 /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
 async function ensurePlan(): Promise<void> {
   const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
@@ -872,6 +875,15 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // The payment account of the tenant (TWS9S02), in both tables, named after the tenant id.
+    await c.query(
+      `with owned as (
+         insert into platform.payment_account_owners (account_id, tenant_id)
+         values ($1, $2::uuid) returning account_id, tenant_id)
+       insert into platform.payment_accounts (tenant_id, provider, account_id, state, checked_at)
+       select tenant_id, 'stripe', account_id, 'ready', now() from owned`,
+      [paymentAccountIdOf(seeded.tenantId), seeded.tenantId],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1255,6 +1267,7 @@ async function buildTenant(
     scheduleSlotId: schedule.slotId,
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    paymentAccountId: paymentAccountIdOf(seeded.tenantId),
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1325,6 +1338,7 @@ async function buildTenant(
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
+      ids.paymentAccountId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.
@@ -1770,6 +1784,14 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
+    'platform.payment_accounts': [
+      'x::text',
+      'platform.payment_accounts x where x.tenant_id = $1::uuid',
+    ],
+    'platform.payment_account_owners': [
+      'x::text',
+      'platform.payment_account_owners x where x.tenant_id = $1::uuid',
     ],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are

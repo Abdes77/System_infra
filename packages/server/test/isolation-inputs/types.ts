@@ -189,6 +189,11 @@ export interface TenantIds {
   scheduleSettingsVersion: number;
   /** A `calendly` connection of this tenant alone, its token sealed; no link made with it. */
   scheduleCalendlyConnectionId: string;
+  /**
+   * The payment account of the tenant (`platform.payment_accounts` and `payment_account_owners`,
+   * TWS9S02), state `ready`: `k1acct_<the tenant id without dashes>`.
+   */
+  paymentAccountId: string;
   /** The tenant's default legal entity (`tenant.legal_entities`), its name holding the sentinel. */
   entityId: string;
   /** Read again before every call: the `version` of `entityId`. */

@@ -65,6 +65,8 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.script_operations': { treatment: 'keep', reason: 'queued and finished script work is a record of what was done outside the tenant database' },
   'platform.oauth_states': { treatment: 'keep', reason: 'one-time states of OAuth flows in progress, ten minutes long; a restore must never bring a used state back' },
   'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
+  'platform.payment_accounts': { treatment: 'keep', reason: "the provider's account is an outside fact: a restore must not bring back a disconnected account or an old state" },
+  'platform.payment_account_owners': { treatment: 'keep', reason: "the provider's account is an outside fact: which tenant an account belongs to is settled for good, so late refunds and disputes still find it" },
   'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
 };
 

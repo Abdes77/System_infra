@@ -516,3 +516,56 @@ export const scheduleHookRoutes = platformSchema.table(
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * The payment account a tenant has now, and what it may do (track TWS9, migration 4530): reached
+ * by erp_client only through `platform_api.payment_account_*`.
+ */
+export const paymentAccounts = platformSchema.table(
+  'payment_accounts',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id),
+    provider: text('provider').notNull(),
+    accountId: text('account_id').notNull(),
+    state: text('state').notNull(),
+    checkedAt: at('checked_at').notNull(),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    unique('payment_accounts_account_id_key').on(t.accountId),
+    check('payment_accounts_provider_check', sql`${t.provider} in ('stripe')`),
+    check(
+      'payment_accounts_account_id_check',
+      sql`char_length(${t.accountId}) between 1 and 100 and ${t.accountId} ~ '^[A-Za-z0-9_]+$'`,
+    ),
+    check(
+      'payment_accounts_state_check',
+      sql`${t.state} in ('open', 'ready', 'limited', 'closed')`,
+    ),
+  ],
+);
+
+/**
+ * Every payment account a tenant ever had (migration 4530): an account belongs to one tenant for
+ * good, also after it was disconnected or replaced.
+ */
+export const paymentAccountOwners = platformSchema.table(
+  'payment_account_owners',
+  {
+    accountId: text('account_id').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'payment_account_owners_account_id_check',
+      sql`char_length(${t.accountId}) between 1 and 100 and ${t.accountId} ~ '^[A-Za-z0-9_]+$'`,
+    ),
+    index('payment_account_owners_tenant_idx').on(t.tenantId),
+  ],
+);
