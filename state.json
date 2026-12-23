@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T15:40:00.692Z",
+   "beat": "2026-12-23T15:40:36.923Z",
    "slots": 13,
    "read": 51
   },
@@ -640,6 +640,14 @@
    "chain": "a",
    "deploy": "tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step",
    "at": "2026-12-23T13:53:17.577Z"
+  },
+  {
+   "pr": 158,
+   "track": "T14F",
+   "branch": "claude/final-build-t14f",
+   "chain": "c",
+   "deploy": "nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field",
+   "at": "2026-12-23T15:40:36.923Z"
   }
  ],
  "laneHeadSince": "2026-12-23T14:34:11.673Z",
