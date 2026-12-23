@@ -316,3 +316,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 15:53 UTC: T11F takes points 1, 2, 4, 5 with its merge of main; KL5 stays missed (FINDINGS).
 - 2026-12-23 16:00 UTC: pull request 156: verify red on three other cases at the 5 s limit (slow runner, 2,579 s); repaired by cause, df589ba49, second review running; chains C and D told on the board; TVSP2 has the list of the next slowest cases.
 - 2026-12-23 16:01 UTC: T21C closed: pull request 157, 6ed8a38be, 19 of 19, verify 72,787, e2e 190, Fable looks done; in the lane. Open: KOF1 unmeasured, T21C-F2 (medium) before the enrolment screen. Its contract clause took permissions 5.6 (TAS8 told). TWS5 merged the design of order 41, 5 of 16.
+- 2026-12-23 16:05 UTC: second review of 156: approve; its low finding repaired in a local commit in bundle2, pushed with the merge of main when 156 is at the head (a push now would restart the checks).
