@@ -54,7 +54,7 @@ line gets the new hash (`pnpm contract:record`). Every review of permissions sea
 packages/server-admin for `getUserRoleIds(`, `rolesOf(`, `roleIdsOf(` and `heldRoleIds`: each place where a member's raw
 role ids decide something must leave portal roles out.
 
-One review on Fable of the whole track follows T20BS09 (`T20B-fable.md`), started by the track session; T20BS09b answers it.
+One review on Fable of the whole track follows T20BS09a (`T20B-fable.md`), started by the track session; T20BS09b answers it.
 
 ## Files
 

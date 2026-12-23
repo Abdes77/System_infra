@@ -25,7 +25,7 @@ configuration, policy and record store; `portal.config`, `portal.records.*` and 
 `manageMembers` give portal roles.
 
 Read first: design `docs/design/part-20.md` 2.9 to 2.17, 4.3 to 4.5 and 5; the clauses this track changed in
-`docs/contracts/configuration.md` (§5.12 and those that name `audience`), `permissions.md` (§1.5, "Portal roles", §2.1, §2.14) and
+`docs/contracts/configuration.md` (§5.13 "The portal audience" and those that name `audience`), `permissions.md` (§1.5, "Portal roles", §2.1, §2.14) and
 `tenancy.md` §9; `docs/THREAT_MODEL.md`, "Portal roles and data (track T20B)".
 
 ## What must be examined (design 5.4, T20B)
