@@ -1,0 +1,29 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-access-control-by-role?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page's sample. It says \"encoded\" for the URN of the organization only; the URN of the member is encoded too, as in the same kind of key on the page of the conversions.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "identityId": "2414183"
+  },
+  "request": {
+    "method": "PUT",
+    "url": "https://api.linkedin.com/rest/organizationAcls/(organization:urn%3Ali%3Aorganization%3A2414183,role:DIRECT_SPONSORED_CONTENT_POSTER,roleAssignee:urn%3Ali%3Aperson%3AaBcD_12)",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "organization": "urn:li:organization:2414183",
+      "role": "DIRECT_SPONSORED_CONTENT_POSTER",
+      "roleAssignee": "urn:li:person:aBcD_12",
+      "state": "REQUESTED"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

@@ -1532,6 +1532,22 @@ goods) needs the real `se` pack (T14S) or a test registry of its own.
 
 Worked example: `packages/country-packs/packs/se/` (the Sweden pack over the `eu` layer) and `packages/country-packs/test/packs/se.test.ts`.
 
+**In a workspace** (track T14K, `docs/ARCHITECTURE.md` section "Country packs in a workspace (track T14K)").
+A company gets the pack of its country only when `money.packs.apply` runs for it.
+
+- A new pack makes the companies of its country `not_applied`. A changed `version` makes applied companies
+  `outdated`. In both cases apply again, one company at a time. A newer version alone never stops invoicing.
+- `outdated` reads only the pack's own `version`. If you raise the version of a layer (such as `eu`), raise the
+  version of every pack that `extends` it too. No check notices if you forget.
+- To add an applier, write a module in `packages/server/src/packs/` that calls `definePackApplier` of
+  `./apply.ts`, and add its line to `packs/appliers.ts` (`import './tax.ts';`). Never import `./index.ts` there.
+  It writes only through `tx` and takes record types from `publishedSchemaIn(tx)` of `./schema.ts`. Set `areas`
+  if work must wait for the part: companies applied earlier are then refused until applied again.
+- Before work for a company, call `requirePack(ctx, entityId, area)` from `@erp/server`, before `commitChange`.
+- In server tests use `usePackRegistryForTests` with the fixture packs (`FIXTURE_PACKS` of
+  `@erp/country-packs/testing`; `useXa` of `packages/server/test/packs/support.ts` changes `XA`) and
+  `usePackAppliersForTests`. Put the real ones back with `null`.
+
 ## Read an exchange rate or a legal entity
 
 Track T14E (design `docs/design/part-14.md` section 10).
@@ -1563,6 +1579,30 @@ meanings of its contract are design `part-41.md` section 14.6. Work in this orde
 6. Run `pnpm test packages/ads-signals`, then `pnpm verify`.
 
 A changed default will reach every policy of TADP that does not set that parameter itself.
+
+## Move the LinkedIn wire to a new monthly version
+
+The package is `packages/ads-wire-linkedin` (`docs/ARCHITECTURE.md`, "LinkedIn ads wire"). LinkedIn
+releases a version each month and ends each about a year later; 202611 ends on 16 November 2027, after
+which its calls answer 426. Move some weeks before. Nothing here calls LinkedIn's API. In this order:
+
+1. Read the pages again with `?view=li-lms-<yyyy-mm>` of the new version: versioning, recent changes and
+   migrations first, then every `page` in `src/notes.ts` (`WIRE_NOTES`), error responses, rate limits,
+   the URN forms of the targeting facets, the supported currencies and the language codes. Write what
+   changed in `docs/research/advertising-wire-linkedin.md`.
+2. Fixtures first: change `test/fixtures/<operation>/` from the pages, with the new day in `read`, and the
+   header `LinkedIn-Version` in the build fixtures. Run the tests and see them fail.
+3. Change the constants `apiVersion` and `apiVersionSunset` in `src/constants.ts`, the view in
+   `src/notes.ts` (`VIEW`), and the tests that hold the old values (`test/surface.test.ts`,
+   `test/conformance.test.ts`, `test/restli.test.ts`).
+4. Change the code where the pages changed. Lists copied from pages are in `src/vendor/` and in
+   `src/manager.ts` (the currencies). `src/wire.ts` does not change with a vendor's version.
+5. Bring `WIRE_NOTES` up to date for each operation: `page`, `read`, `confirmed`, `note`. If a result grew,
+   `test/max-results.test.ts` gives the new `maxResults`.
+6. Run `pnpm test packages/ads-wire-linkedin` (it prints "KAD14 28 of 28"), then `pnpm verify`, and add a
+   line to `docs/DECISIONS.md`.
+7. The live check, with the owner's test account: `node tools/ads/live-linkedin.mjs` (TADL2 builds it;
+   `docs/HUMAN_TODO.md`, line 41-TADL-1).
 
 ## Move the Meta wire to a new API version
 
