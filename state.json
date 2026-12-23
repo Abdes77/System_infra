@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-23T00:48:32.981Z",
+   "beat": "2026-12-23T00:48:35.408Z",
    "slots": 20,
    "read": 22
   },
@@ -445,6 +445,12 @@
    "at": "2026-12-23T00:48:32.981Z",
    "session": "pending",
    "branch": "claude/final-build-tadt2"
+  },
+  "TADL2": {
+   "chain": "e",
+   "at": "2026-12-23T00:48:35.408Z",
+   "session": "pending",
+   "branch": "claude/final-build-tadl2"
   }
  },
  "holds": {
