@@ -332,3 +332,18 @@ it may add keys to the namespace `inbox` under a prefix of its own.
 
 Channels, AI settings, the test channel's console, the widget (TUI18); sending files; search in the inbox; a link from booking to lead; meetings per
 person; changing a booking's time; the notifications page; live typing signs.
+
+## 11. Borders with the other screen tracks (orders 96, 97, 100, 101; added 23 December 2026, 19:45 UTC)
+
+- **TUI01 (shell).** Its planned interface: `registerShellEntries({ key, place, labelKey, opens, feature, right, order, icon })` in a module's own
+  file under `packages/server/src/procedures/`; a page with an address is one file in `apps/client/src/screens/`; `MainAction` of `@erp/ui` is a page's main button.
+  None of it is in main yet: this track builds on today's shell and keeps in one place each what will move, so that each is a change of a
+  line or of a file's place at the closing merge, if TUI01 is in main by then: the route of `/settings/scheduling`, its entry, "Book a meeting".
+- **TUI09 (chain D: record timeline, logged calls and meetings, quotes, calendar).** It builds the calendar of **tasks and logged
+  meetings** in the group Sales. This track shows **bookings** (`schedule_booking`) on its own page "Meetings". Both only place the existing
+  block `calendar` in the template; neither changes that block. The blocks `form` and `detail` are restyled by TUI09 alone: this track uses
+  `detail` as it is and copies nothing of its look. The booking drawer is a part of the block `meetings`, not the block `form`.
+  In the template both add pages and entries: this track's object ids are `...003040` to `...003049` for pages, `...004040` to `...004049`
+  for menu entries and `...504000` to `...504999` for block nodes, so that they cannot meet.
+- **TUI18 (chain C).** The AI's state and drafts inside a conversation are here; the AI's settings, the channels and "connect the inbox" are there.
+- **TUI06 (chain C).** Touches none of this track's files. Its `convertMoney` goes into `figure`, `chart`, `board`, `list`.
