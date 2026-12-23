@@ -1,0 +1,63 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939020318721",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "Without a phone number and a portfolio both objects are left out: the page requires neither."
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "SEK",
+    "currencyDigits": 2,
+    "timeZone": "Europe/Stockholm",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "Ek Tandvård [mk87654321]",
+    "marker": "mk87654321",
+    "currency": "SEK",
+    "timeZone": "Europe/Stockholm",
+    "country": "SE",
+    "advertiser": {
+      "legalName": "Ek Tandvård AB",
+      "websiteUrl": "https://ek-tandvard.example",
+      "trade": "29030301",
+      "street": "Storgatan 1",
+      "city": "Stockholm",
+      "region": "",
+      "postalCode": "11122",
+      "phone": null
+    },
+    "identityId": null,
+    "billingId": null
+  },
+  "account": "7100000000000000001",
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/bc/advertiser/create/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken"],
+    "body": {
+      "bc_id": "7100000000000000001",
+      "advertiser_info": {
+        "name": "Ek Tandvård [mk87654321]",
+        "currency": "SEK",
+        "timezone": "Europe/Stockholm",
+        "type": "AUCTION"
+      },
+      "customer_info": {
+        "company": "Ek Tandvård AB",
+        "industry_id": "29030301",
+        "registered_area": "SE"
+      },
+      "qualification_info": {
+        "promotion_link": "https://ek-tandvard.example"
+      }
+    }
+  }
+}

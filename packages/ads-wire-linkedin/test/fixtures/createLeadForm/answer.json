@@ -1,0 +1,29 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page: 201 and the ID of the form in the header `x-restli-id`.",
+  "ctx": {},
+  "input": {
+    "name": "Quote [gh78]",
+    "marker": "gh78",
+    "headline": "Get a free quote",
+    "description": "We call you back within a day.",
+    "privacyUrl": "https://example.com/privacy",
+    "thankYouUrl": "https://example.com/thanks",
+    "fields": ["full_name", "email", "phone", "postal_code", "city", "message"],
+    "notify": null
+  },
+  "response": {
+    "status": 201,
+    "headers": {
+      "x-restli-id": "6755260984438374400"
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "6755260984438374400"
+    }
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting-schema?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Our campaign is a campaign group. The second window ends with the last day asked for.",
+  "ctx": {},
+  "input": {
+    "cursor": "2026-12-08",
+    "level": "campaign",
+    "from": "2026-12-01",
+    "to": "2026-12-10"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/adAnalytics?q=analytics&pivot=CAMPAIGN_GROUP&timeGranularity=DAILY&dateRange=(start:(year:2026,month:12,day:8),end:(year:2026,month:12,day:10))&accounts=List(urn%3Ali%3AsponsoredAccount%3A510000001)&fields=dateRange,pivotValues,costInLocalCurrency,impressions,clicks,oneClickLeads,conversionValueInLocalCurrency",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"],
+    "maxResponseBytes": 8388608
+  }
+}

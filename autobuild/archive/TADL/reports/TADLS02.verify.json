@@ -1,0 +1,28 @@
+{
+ "step": "TADLS02",
+ "at": "2026-12-22T00:59:47.400Z",
+ "exit": 0,
+ "seconds": 1245,
+ "files": 1411,
+ "tests": 50527,
+ "failedTests": 0,
+ "failedFiles": [],
+ "importsTest": "passed",
+ "hash": "5032b7b0d57762ca4a8c443ee1cf5c6e285172459e35a7388f3ba300579111ef",
+ "code": {
+  ".dependency-cruiser.cjs": "e91da382b446cd8f75ecaf099fb301130994e7ba955009c6662a9f982c68ef18",
+  "packages/ads-wire-linkedin/package.json": "cdf5c1483b11c1f35ed14404f59b68a4dc2c802bba7e615d5b45a54fb53c7cba",
+  "packages/ads-wire-linkedin/src/adapter.ts": "17e8d7ef68e7591b7222d07f6b1b8083bd52c7ce226109fdee2d7e3c367f15c7",
+  "packages/ads-wire-linkedin/src/constants.ts": "067ebc5dca429142997b9c6a3a92883c34df79a6cdd2df9c593d68105e99233a",
+  "packages/ads-wire-linkedin/src/index.ts": "ea39a0d9ea372f899b5265f8f52858ab8b5e9c8344f869c214511f329824b767",
+  "packages/ads-wire-linkedin/src/notes.ts": "b6319468240d87a7d3abd011bddab6da494b2eef0ae96d2750360792e3f1d130",
+  "packages/ads-wire-linkedin/src/wire.ts": "c8a2010cc9f43ae96cf7d0761c33f1a683dbcd4ac89e49c36532fb1b07d764b3",
+  "packages/ads-wire-linkedin/test/contract-copy.test.ts": "07e52aaa648907a332e0549c83909878c0f6f7f5ca929752f58c5f5d1dbeb0af",
+  "packages/ads-wire-linkedin/test/imports.test.ts": "dbcac2ccf38f4b9b41ec2dca07aa37624f4d8728511e189167f6ddc280463715",
+  "packages/ads-wire-linkedin/test/operations.ts": "c38da8eed54f976f22d57822e96bae8783ced5b40db5ba19194b96ed8689067e",
+  "packages/ads-wire-linkedin/test/surface.test.ts": "285302f06b8999b5b0988e7f331b37b46c5965d617cfa8692e95c3d8d4e9aa93",
+  "packages/ads-wire-linkedin/tsconfig.json": "8f6e85eeaa8025fe7b2f01763e03f32540d3e2869ae857490d685098460f4e3a",
+  "pnpm-lock.yaml": "b3f8024e9cd874d4d7e1eeffe2863d6c778247b83aefffda1d49bc0262913053",
+  "tools/checks/layout.mjs": "ddafa26304b72c2a285ce7ab76a35411b297b037c49f0e74f497fd5e869bd72c"
+ }
+}

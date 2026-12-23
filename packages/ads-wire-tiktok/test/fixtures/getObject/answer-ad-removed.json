@@ -1,0 +1,96 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843317378982914",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "A deleted ad is removed, not missing."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "kind": "ad",
+    "id": "7500000000000000001",
+    "parentId": "7400000000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "list": [
+          {
+            "ad_configuration": {
+              "call_to_action_id": "7600000000000000001"
+            },
+            "ad_name": "Offer",
+            "ad_text_list": [
+              {
+                "ad_text": "Made up"
+              }
+            ],
+            "adgroup_id": "7400000000000000001",
+            "adgroup_name": "Everyone",
+            "advertiser_id": "7000000000000000001",
+            "campaign_id": "7300000000000000001",
+            "campaign_name": "Winter",
+            "create_time": "2026-12-01 09:00:00",
+            "creative_list": [
+              {
+                "ad_material_id": "7700000000000000001",
+                "creative_info": {
+                  "ad_format": "SINGLE_VIDEO",
+                  "identity_authorized_bc_id": "0",
+                  "identity_id": "7200000000000000001",
+                  "identity_type": "TT_USER",
+                  "tiktok_item_id": "7800000000000000001"
+                },
+                "material_operation_status": "ENABLE"
+              }
+            ],
+            "landing_page_url_list": [
+              {
+                "landing_page_url": "https://example.com/offer"
+              }
+            ],
+            "modify_time": "2026-12-02 09:00:00",
+            "operation_status": "DISABLE",
+            "secondary_status": "AD_STATUS_DELETE",
+            "smart_plus_ad_id": "7500000000000000001"
+          }
+        ],
+        "page_info": {
+          "page": 1,
+          "page_size": 10,
+          "total_number": 1,
+          "total_page": 1
+        }
+      }
+    }
+  },
+  "value": {
+    "kind": "ad",
+    "id": "7500000000000000001",
+    "parentId": "7400000000000000001",
+    "name": "Offer",
+    "status": "removed",
+    "review": "unknown",
+    "reviewReasons": [],
+    "dailyMinor": null,
+    "lifetimeMinor": null,
+    "sharedBudgetId": null,
+    "endDay": null,
+    "finalUrl": "https://example.com/offer"
+  }
+}
