@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5949 requests (60/s over 110 s; A 1631, B 4318; latency p50 13048 ms, p95 14259 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 127 open request(s) in 1586 ms; jobs: 1786 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/4630_assistant_files.sql (release before: main at dac7efae568f)"
+    "detail": "0 failed of 6007 requests (60/s over 115 s; A 1328, B 4679; latency p50 16166 ms, p95 17358 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 127 open request(s) in 1683 ms; jobs: 1802 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/4630_assistant_files.sql (release before: main at dac7efae568f)"
   },
   "K5": {
     "value": 6.11,
