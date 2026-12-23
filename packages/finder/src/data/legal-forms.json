@@ -4,55 +4,55 @@
     "legalPersonAtEnd": "hb|kb",
     "soleTrader": "enskild firma|enskild näringsidkare|enskild näringsverksamhet",
     "soleTraderAtEnd": "",
-    "nobody": ""
+    "nobody": "under bildning|under bildande"
   },
   "FI": {
     "legalPerson": "oy|oyj|ab|abp|osakeyhtiö|aktiebolag|aktiebolaget|as oy|asunto oy|asunto-osakeyhtiö|kiinteistö oy|bostads ab|fastighets ab|osuuskunta|andelslag|andelslaget|säätiö|stiftelse|stiftelsen",
     "legalPersonAtEnd": "osk|anl|ry|r.y|rf|r.f|rekisteröity yhdistys|registrerad förening",
     "soleTrader": "toiminimi|tmi|t:mi|yksityinen elinkeinonharjoittaja|enskild firma|enskild näringsidkare",
     "soleTraderAtEnd": "",
-    "nobody": ""
+    "nobody": "under bildning|under bildande|perustettava|perustettavan"
   },
   "NO": {
     "legalPerson": "aksjeselskap|aksjeselskapet|allmennaksjeselskap|allmennaksjeselskapet|samvirkeforetak|samvirkeforetaket|samvirkeføretak|interkommunalt selskap|stiftelse|stiftelsen",
-    "legalPersonAtEnd": "as|a/s|a.s|asa|sa|ba|iks",
+    "legalPersonAtEnd": "as|a/s|a.s|asa|sa|iks",
     "soleTrader": "enkeltpersonforetak|enkeltpersonføretak|enkeltmannsforetak|enkeltmannsføretak|enk",
     "soleTraderAtEnd": "",
-    "nobody": ""
+    "nobody": "under stiftelse|under stifting"
   },
   "FR": {
     "legalPerson": "sarl|sàrl|eurl|sas|sasu|sci|snc|scp|scea|gaec|selarl|selas|société anonyme|societe anonyme|société par actions simplifiée|societe par actions simplifiee|société à responsabilité limitée|societe a responsabilite limitee|société en nom collectif|societe en nom collectif|société civile|societe civile|société civile immobilière|societe civile immobiliere",
     "legalPersonAtEnd": "sa|s.a|sca|scs|scm|scic|scop|earl|gie",
     "soleTrader": "auto-entrepreneur|auto entrepreneur|autoentrepreneur|micro-entreprise|micro entreprise|micro-entrepreneur|micro entrepreneur|entreprise individuelle|entrepreneur individuel|eirl",
     "soleTraderAtEnd": "ei|e.i",
-    "nobody": ""
+    "nobody": "en formation|en cours de formation|en cours de constitution|en cours de création|en cours d'immatriculation"
   },
   "IE": {
     "legalPerson": "",
     "legalPersonAtEnd": "ltd|limited|plc|public limited company|dac|designated activity company|clg|company limited by guarantee|uc|unlimited company|teoranta|cuideachta phoiblí theoranta|cuideachta ghníomhaíochta ainmnithe|cuideachta faoi theorainn ráthaíochta|cuideachta neamhtheoranta",
     "soleTrader": "sole trader|sole proprietor",
     "soleTraderAtEnd": "",
-    "nobody": "t/a|trading as"
+    "nobody": "t/a|t/as|trading as"
   },
   "GB": {
     "legalPerson": "",
     "legalPersonAtEnd": "ltd|limited|plc|public limited company|llp|limited liability partnership|cic|community interest company|scio|charitable incorporated organisation|cyf|cwmni cyfyngedig cyhoeddus",
     "soleTrader": "sole trader|sole proprietor",
     "soleTraderAtEnd": "",
-    "nobody": "t/a|trading as"
+    "nobody": "t/a|t/as|trading as"
   },
   "US": {
     "legalPerson": "",
     "legalPersonAtEnd": "inc|incorporated|corp|corporation|llc|limited liability company|pllc|ltd|limited",
     "soleTrader": "sole proprietor|sole proprietorship|sole trader",
     "soleTraderAtEnd": "",
-    "nobody": "t/a|trading as|dba|doing business as"
+    "nobody": "t/a|t/as|trading as|dba|doing business as"
   },
   "CA": {
     "legalPerson": "",
     "legalPersonAtEnd": "inc|incorporated|incorporée|incorporee|corp|corporation|ltd|limited|ltée|ltee|limitée|limitee|ulc|unlimited liability company|société par actions|societe par actions",
     "soleTrader": "sole proprietor|sole proprietorship|sole trader|entreprise individuelle|travailleur autonome",
     "soleTraderAtEnd": "",
-    "nobody": "t/a|trading as|dba|doing business as|o/a|operating as|responsabilité limitée|responsabilite limitee"
+    "nobody": "t/a|t/as|trading as|dba|doing business as|o/a|operating as|responsabilité limitée|responsabilite limitee"
   }
 }

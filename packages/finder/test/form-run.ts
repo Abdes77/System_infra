@@ -50,21 +50,21 @@ const NAMES: Record<Country, Record<LegalForm, string>> = {
       'Exempel Bygg AB|AB Exempel Bygg|Exempel Aktiebolag|Exempel Holding AB (publ)|Exempel & Son HB|Exempel Ek. för.|Handelsbolaget Exempel|Exempel, KB|Brf Exemplet|EXEMPEL AB.|Stiftelsen Exempel',
     sole_trader: 'Exempel Städ Enskild firma|Enskild firma Kim Exempel',
     unknown:
-      'Exempel Bygg|Exempel AB Bygg|Exempelab|ABexempel|Exempel.ab|Exempel-AB|A.B. Exempel|HB Exempel Hår|Exempel Oy|Exempel AS|Exempel Ltd|Enskild firma Exempel AB|Exempel & Co|Exempel AB i konkurs|AB||...',
+      'Exempel Bygg|Exempel AB Bygg|Exempelab|ABexempel|Exempel.ab|Exempel-AB|A.B. Exempel|HB Exempel Hår|Exempel Oy|Exempel AS|Exempel Ltd|Enskild firma Exempel AB|Exempel & Co|Exempel AB i konkurs|AB Exempel under bildning|Exempel Stiftelse (under bildande)|Kim Exempel Enskild firma AB|AB||...',
   },
   FI: {
     legal_person:
       'Esimerkki Oy|Oy Esimerkki Ab|Exempel Ab|Esimerkki Oyj|Asunto Oy Esimerkki|As. Oy Esimerkki|Osuuskunta Esimerkki|Esimerkki ry|Esimerkki r.y.|Esimerkin Säätiö|Kiinteistö Oy Esimerkki|(Esimerkki Oy)',
     sole_trader: 'Tmi Esimerkki|T:mi Esimerkki|Esimerkki Toiminimi|Parturi Esimerkki, tmi',
     unknown:
-      'Esimerkki|Esimerkki Oy Helsinki|Esimerkkioy|Esimerkki.oy|Esimerkki AS|Esimerkki Ky|Avoin yhtiö Esimerkki|Tmi Esimerkki Oy|Esimerkki HB|Ry Esimerkki|Oy',
+      'Esimerkki|Esimerkki Oy Helsinki|Esimerkkioy|Esimerkki.oy|Esimerkki AS|Esimerkki Ky|Avoin yhtiö Esimerkki|Tmi Esimerkki Oy|Esimerkki HB|Ry Esimerkki|Oy Esimerkki, perustettava|Perustettava Esimerkki Oy|Ab Exempel under bildning|Kim Esimerkki Tmi Oy|Oy',
   },
   NO: {
     legal_person:
-      'Eksempel AS|Eksempel A/S|Eksempel A.S.|Eksempel ASA|Eksempel SA|Nordic Trading AS|Stiftelsen Eksempel|Eksempel Aksjeselskap|EKSEMPEL as|Eksempel BA',
+      'Eksempel AS|Eksempel A/S|Eksempel A.S.|Eksempel ASA|Eksempel SA|Nordic Trading AS|Stiftelsen Eksempel|Eksempel Aksjeselskap|EKSEMPEL as|Eksempel A / S',
     sole_trader: 'Eksempel ENK|Enkeltpersonforetak Eksempel|Eksempel Enkeltpersonforetak',
     unknown:
-      'Eksempel|Hotell Ås|Tre-As|eksempel.as|AS Eksempel|Eksempel AS avd Oslo|Eksempelas|Eksempel ANS|Eksempel DA|Eksempel NUF|Eksempel AB|ENK Eksempel AS|Asa Eksempel|AS',
+      'Eksempel|Hotell Ås|Tre-As|eksempel.as|AS Eksempel|Eksempel AS avd Oslo|Eksempelas|Eksempel ANS|Eksempel DA|Eksempel NUF|Eksempel AB|ENK Eksempel AS|Asa Eksempel|Eksempel AS under stiftelse|Eksempel AS (under stiftelse)|Eksempel under stifting AS|Kim Eksempel ENK AS|Kim Eksempel, BA|AS',
   },
   FR: {
     legal_person:
@@ -72,7 +72,7 @@ const NAMES: Record<Country, Record<LegalForm, string>> = {
     sole_trader:
       'Exemple EI|Exemple E.I.|Exemple Auto-Entrepreneur|Micro-entreprise Exemple|Entreprise individuelle Exemple',
     unknown:
-      'Boulangerie Exemple|Exemple SARL Lyon|Exemplesarl|Sa Majesté Exemple|EI Exemple|Earl Grey Exemple|Exemple Ltd|Exemple AB|Auto-entrepreneur Exemple SARL|Association Exemple|Exemple.sas|Exemple & Fils|SAS',
+      'Boulangerie Exemple|Exemple SARL Lyon|Exemplesarl|Sa Majesté Exemple|EI Exemple|Earl Grey Exemple|Exemple Ltd|Exemple AB|Auto-entrepreneur Exemple SARL|Association Exemple|Exemple.sas|Exemple & Fils|SARL Exemple en formation|SAS Exemple, société en cours de formation|SARL Exemple (en cours d’immatriculation)|Kim Exemple Auto-entrepreneur SARL|SAS',
   },
   IE: {
     legal_person:
@@ -86,7 +86,7 @@ const NAMES: Record<Country, Record<LegalForm, string>> = {
       'Example Ltd|Example Ltd.|Example (UK) Limited|Example PLC|Example LLP|Example L.L.P.|Example Community Interest Company|Example CIC|Enghraifft Cyf|Example and Partners LLP',
     sole_trader: 'Example Sole Trader|Kim Example, sole trader',
     unknown:
-      'Example Plumbing|Example Ltd London|Limited Edition Example|Exampleltd|Example-Ltd|Example & Partners|Example and Co|Example & Co.|Example Partnership|Example LP|Example Limited Partnership|Partneriaeth Cyfyngedig|Enghraifft Partneriaeth Cyfyngedig|Example Inc|Example T/A Works|Kim Example t/a Works Ltd|Example Trading As Works Ltd|Sole Trader Example Ltd|Example Ltd LP',
+      'Example Plumbing|Example Ltd London|Limited Edition Example|Exampleltd|Example-Ltd|Example & Partners|Example and Co|Example & Co.|Example Partnership|Example LP|Example Limited Partnership|Partneriaeth Cyfyngedig|Enghraifft Partneriaeth Cyfyngedig|Example Inc|Example T/A Works|Kim Example t/a Works Ltd|Example Trading As Works Ltd|Sole Trader Example Ltd|Example Ltd LP|Kim Example T / A Works Ltd|Kim Example (t /a Works Ltd)|Kim Example T/As Works Ltd|Kim Example, sole trader, Works Ltd',
   },
   US: {
     legal_person:
@@ -234,6 +234,22 @@ export function registerFormTests(windowType: 'object' | 'undefined'): void {
       }
     });
 
+    it('says a legal person by the first digit only for groups that hold nobody else', () => {
+      for (const [says, groups] of Object.entries({
+        // 6: simple partnerships, which are their partners. 0: a telephone number.
+        unknown: '01346',
+        legal_person: '25789',
+      })) {
+        for (const first of groups) {
+          const ten = withCheck(`${first}59999123`);
+          for (const number of spellings(ten, '16')) {
+            expect(swedish('Exempel', number), number).toBe(says);
+            expect(swedish('Exempel AB', number), number).toBe('legal_person');
+          }
+        }
+      }
+    });
+
     it('says a sole trader by a personal number, in every spelling', () => {
       for (const ten of [PERSON, withCheck('701232123')]) {
         for (const number of ['18', '19', '20'].flatMap((century) => spellings(ten, century))) {
@@ -275,6 +291,7 @@ export function registerFormTests(windowType: 'object' | 'undefined'): void {
       expect(swedish('Exempel AB', PERSON)).toBe('unknown');
       expect(swedish('Exempel Enskild firma', FIRM)).toBe('unknown');
       expect(swedish('Exempel', FIRM, PERSON)).toBe('unknown');
+      expect(swedish('Kim Exempel Enskild firma AB', FIRM)).toBe('unknown');
       expect(swedish('Exempel AB', FIRM, wrong(PERSON))).toBe('legal_person');
       expect(swedish('Exempel Enskild firma', PERSON, PERSON)).toBe('sole_trader');
     });

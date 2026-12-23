@@ -19,6 +19,8 @@ const NORWAY: Record<string, Vote> = {
 const OUTER_SIGNS = /^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu;
 /** `s.a.r.l`, `d/b/a`: from three letters on, since `A.B. Berg` has the initials of a person. */
 const SPELLED_OUT = /^\p{L}(?:[./]\p{L}){2,}$/u;
+/** `T / A`: spaces around a stroke between two single letters. */
+const WIDE_STROKE = /(?<![^\s(])(\p{L}) ?\/ ?(?=\p{L}(?![\p{L}\p{M}\p{N}]))/gu;
 
 /**
  * The words of a name between spaces, commas and brackets. Not `wordsOf`, which would find the
@@ -26,6 +28,7 @@ const SPELLED_OUT = /^\p{L}(?:[./]\p{L}){2,}$/u;
  */
 function nameWords(name: string): string[] {
   return foldText(name)
+    .replace(WIDE_STROKE, '$1/')
     .split(/[\s,;()[\]"|]+/)
     .map((part) => part.replace(OUTER_SIGNS, ''))
     .filter((word) => word !== '')
@@ -48,6 +51,7 @@ function nameVotes(name: string, country: keyof typeof forms): Vote[] {
   const lists = forms[country];
   const words = nameWords(name);
   // `T/A` parts a trade name from the name of whoever trades: neither is the whole name of a firm.
+  // `AS under stiftelse`, `SARL en formation`: no legal person yet, those who found it answer.
   if (holds(words, lists.nobody, () => true)) return [];
   // An ending needs a name beside it.
   const atEnd = (start: number, end: number) => start > 0 && end === words.length;
@@ -56,6 +60,8 @@ function nameVotes(name: string, country: keyof typeof forms): Vote[] {
   const votes: Vote[] = [];
   if (holds(words, lists.legalPerson, atEdge) || holds(words, lists.legalPersonAtEnd, atEnd)) {
     votes.push('legal_person');
+    // Beside that ending the words for a sole trader contradict it in the middle too.
+    if (holds(words, lists.soleTrader, () => true)) votes.push('sole_trader');
   }
   if (holds(words, lists.soleTrader, atEdge) || holds(words, lists.soleTraderAtEnd, atEnd)) {
     votes.push('sole_trader');
@@ -67,6 +73,13 @@ function nameVotes(name: string, country: keyof typeof forms): Vote[] {
 const TEN = '(\\d{6}) ?[-\u2010\u2012\u2013\u2212]? ?(\\d{4})';
 const SWEDISH = new RegExp(`^(?:16|18|19|20)? ?${TEN}$`);
 const SWEDISH_VAT = new RegExp(`^se ?${TEN} ?[-\u2010\u2012\u2013\u2212]? ?01$`);
+
+/**
+ * The first digit is the group: 2 the state, 5 AB, 7 and 8 associations and foundations, 9 HB and
+ * KB. Not 6, simple partnerships of persons (they get such a number too), 1, estates, and 3,
+ * branches from abroad; 0 and 4 are no group, and ten digits that begin with 0 are a telephone.
+ */
+const LEGAL_GROUP = /^[25789]/;
 
 /** The Luhn check: every second digit from the first counts twice, by the sum of its digits. */
 function checks(ten: string): boolean {
@@ -85,7 +98,8 @@ function swedishVotes(number: string): Vote[] {
   const ten = `${match[1]}${match[2]}`;
   if (!checks(ten)) return [];
   // The third digit begins the month of a personal number, so it is 0 or 1 there.
-  return [Number(ten[2]) >= 2 ? 'legal_person' : 'sole_trader'];
+  if (Number(ten[2]) < 2) return ['sole_trader'];
+  return LEGAL_GROUP.test(ten) ? ['legal_person'] : [];
 }
 
 /** Votes for both forms, or none: `unknown`, which closes. */
