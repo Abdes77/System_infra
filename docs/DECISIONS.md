@@ -6440,3 +6440,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TADWS12 (review): letters that look like digits are read as figures where only a number can stand ("SO% off", "lO years"), and "🔟" is read as "ten", because such lines passed on Meta, which has no symbol rule for ad texts. Recorded by TADWS14.
 - TADWS12 (review): the ending behind an apostrophe ("it's") begins no word, because "It's even better" was refused as a number ("s even" read as "seven"). Recorded by TADWS14.
 - TADWS14: the architecture says in the dependency list that `server` imports `ads-text` by one word on its second line, and `docs/research/advertising-text-rules.md` stays as it is (no wording needed a correction).
+- TADW closing: the full `pnpm verify` on the merge of `main` 869ea4c4 ended with exit 0 in 1,245 s, over the 1,000 s limit on time alone; every test passed, no limit was raised (the owner's rule of 18 December 2026).

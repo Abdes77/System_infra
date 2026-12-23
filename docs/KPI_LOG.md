@@ -1752,3 +1752,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TADWS13 | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-23 | TADWS13 | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-23 | S081 | K6 | navigation p95 59.6 ms; shell 319.77 kB gzip | target met; visited p95 59.6 ms, hovered p95 58.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | manual | KAD9 | 95 % (KAD9a 100 % (167 of 167 texts inside the limits); KAD9b 95 % (57 of 60 briefs right at the first try, recorded answers); KAD9c 0 of 167 texts with an error given out (31 of the texts in injection and canary cases); 121 of 121 cases passed) | target met; recorded answers; the prompt was tuned against these 60 briefs, so this may flatter it; the live run TADW-1 is the independent figure |
+| 2026-12-23 | manual | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | manual | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | manual | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | S081 | K6 | navigation p95 58.9 ms; shell 319.77 kB gzip | target met; visited p95 58.9 ms, hovered p95 38.2 ms; browser test e2e/perf/navigation.spec.ts |
