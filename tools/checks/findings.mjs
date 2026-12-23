@@ -21,7 +21,7 @@
 //   --inventory      every test path in docs/security/inventory.md exists, and the file has one
 //                    table of at most 80 lines
 //
-// findings.json is an array of findings: `id` (F-01, F-02, ...), `title`, `severity` (critical,
+// findings.json is an array of findings: `id` (F-01, F-02, ... or F-<track id>-1), `title`, `severity` (critical,
 // high, medium, low), `boundary`, `where`, `fix`, `test`, `step` (accepted, open, S089, S090 or a
 // step id of the chain), `reason` (required when accepted or open), optional `closedBy`. An
 // `open` finding has a reason that contains `docs/HUMAN_TODO.md item <n.n>` and no `closedBy`;
@@ -54,7 +54,8 @@ export const HUMAN_TODO = 'docs/HUMAN_TODO.md';
 const TODO_ITEM = /docs\/HUMAN_TODO\.md item (\d+\.\d+)/;
 export const CONTRACT_CHANGE = 'needs owner-approved contract change';
 export const SPEC_ACCEPTS = 'accepted by the spec: ';
-const ID = /^F-\d{2,}$/;
+/** `F-01`, or with the track id in it (`F-TINB2-1`; autobuild/COORDINATION.md section 7). */
+const ID = /^F-(?:\d{2,}|T[A-Z0-9]{1,6}-\d+)$/;
 const FIELDS = ['id', 'title', 'severity', 'boundary', 'where', 'fix', 'test', 'step'];
 const ALLOWED = new Set([...FIELDS, 'reason', 'closedBy']);
 const LOCKED = ['id', 'step', 'severity', 'fix'];
@@ -87,7 +88,7 @@ export function findingProblems(f, index) {
   const out = [];
   for (const key of FIELDS) if (!isText(f[key])) out.push(`${at}: ${key} is missing or empty`);
   for (const key of Object.keys(f)) if (!ALLOWED.has(key)) out.push(`${at}: unknown field ${key}`);
-  if (isText(f.id) && !ID.test(f.id)) out.push(`${at}: id must look like F-01`);
+  if (isText(f.id) && !ID.test(f.id)) out.push(`${at}: id must look like F-01 or F-TINB2-1`);
   if (isText(f.severity) && !SEVERITIES.includes(f.severity)) {
     out.push(`${at}: severity must be one of ${SEVERITIES.join(', ')}`);
   }

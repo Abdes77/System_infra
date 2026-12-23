@@ -1,0 +1,1 @@
+does not run "pnpm db:migrate --generated"

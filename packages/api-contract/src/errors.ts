@@ -23,6 +23,7 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'TENANT_BUSY',
   'QUOTA_EXCEEDED',
+  'NETWORK_NOT_ALLOWED',
   'TENANT_MOVING',
   'SERVICE_UNAVAILABLE',
 ] as const;
@@ -133,6 +134,8 @@ export const ERRORS = {
   RATE_LIMITED: { status: 429, message: 'Too many requests', data: rateLimitedDataSchema },
   TENANT_BUSY: { status: 429, message: 'The workspace is busy', data: tenantBusyDataSchema },
   QUOTA_EXCEEDED: { status: 402, message: 'Quota used up', data: quotaExceededDataSchema },
+  /** The workspace may only be used from its own networks, and this request comes from another. */
+  NETWORK_NOT_ALLOWED: { status: 403, message: 'Not allowed from this network' },
   TENANT_MOVING: {
     status: 503,
     message: 'The workspace is being moved',

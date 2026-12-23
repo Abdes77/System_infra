@@ -1,8 +1,8 @@
 // Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split)
-// and of target `multi`.
+// and of the targets `multi` and `moved`.
 // Every node project of vitest.config.ts names this file; the work runs once per vitest process,
 // whichever project asks first, and every project is given the same counts.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { readdirSync, rmSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { lockedSql, psql, root, TEST_LOCKS } from './lib.mjs';
@@ -15,6 +15,35 @@ import {
 function run(cmd, args) {
   const r = spawnSync(cmd, args, { cwd: root, stdio: 'inherit' });
   if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed`);
+}
+
+/**
+ * Runs the commands at the same time and waits for all of them, also when one fails; each one's
+ * output is written as a whole, in the order given. Throws with the names of those that failed.
+ */
+export async function runTogether(commands) {
+  const ended = await Promise.all(
+    commands.map(
+      ([cmd, args]) =>
+        new Promise((done) => {
+          const child = spawn(cmd, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+          let output = '';
+          for (const stream of [child.stdout, child.stderr]) {
+            stream.setEncoding('utf8');
+            stream.on('data', (text) => {
+              output += text;
+            });
+          }
+          child.on('error', (error) => done({ code: null, output: `${output}${error.message}\n` }));
+          child.on('close', (code) => done({ code, output }));
+        }),
+    ),
+  );
+  for (const { output } of ended) process.stdout.write(output);
+  const failed = commands.filter((_, i) => ended[i].code !== 0);
+  if (failed.length > 0) {
+    throw new Error(`${failed.map(([cmd, args]) => `${cmd} ${args.join(' ')}`).join(', ')} failed`);
+  }
 }
 
 /** Removes the files of `dir` that `keep` does not spare and that were last written before `cutoff`. */
@@ -311,10 +340,20 @@ async function prepare() {
   pruneFakePdfs();
   run('node', ['tools/db/ensure.mjs']);
   const target = process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test';
-  run('pnpm', ['db:migrate', '--target', target]);
+  // Three targets at the same time: each has databases of its own, platform and tenant; the
+  // migrator's locks are advisory locks, which count per database, and the roles, all that the
+  // targets share, are there already (ensure.mjs).
+  //
   // Target `multi` (two tenant databases, design part 30, 2.8) is migrated here once per run,
   // so no test file migrates it (docs/DECISIONS.md, TS6AS05a).
-  run('pnpm', ['db:migrate', '--target', 'multi']);
+  //
+  // `moved` (tests that make generated tables, design part 33, 2.3) is ready before any file runs.
+  // Without the generated phase: each test runs it for its own tenants only.
+  await runTogether([
+    ['pnpm', ['db:migrate', '--target', target]],
+    ['pnpm', ['db:migrate', '--target', 'multi']],
+    ['pnpm', ['db:migrate', '--target', 'moved', '--no-generated']],
+  ]);
   setTestRecordDefaults(target);
   setTestLogsFlag(target);
   prepareMultiTarget();

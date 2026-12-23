@@ -25,7 +25,10 @@ import { features, passkeySetup, sessionsOf } from '../auth/passkey-support.ts';
 import { Jar, secondFactorSetup, totpCodes } from '../auth/second-factor-support.ts';
 import { type IdpMock, socialSetup } from '../auth/social-support.ts';
 import { cookieOf, get, post, unique } from '../auth/support.ts';
+import { removeSupportStaff, supportStaffMember } from '../support/staff-member.ts';
 import { type FencingRelay, fencingRelay } from './fencing-relay.ts';
+
+afterAll(removeSupportStaff);
 
 const relays: FencingRelay[] = [];
 let mock: IdpMock;
@@ -330,6 +333,8 @@ describe('the hand-off to a workspace (tenancy §6.3; review of the merge of mai
       );
     const ticket = async (): Promise<string> => {
       const token = randomBytes(32).toString('hex');
+      // A real staff member: the redeem asks whether they are still allowed (T12GS01).
+      const staffId = await supportStaffMember();
       await withConn('admin', 'platform', (c) =>
         c.query(
           `insert into platform.handoffs
@@ -340,7 +345,7 @@ describe('the hand-off to a workspace (tenancy §6.3; review of the merge of mai
             createHash('sha256').update(token).digest('hex'),
             userId,
             tenant.tenantId,
-            newId(),
+            staffId,
           ],
         ),
       );

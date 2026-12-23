@@ -72,6 +72,10 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
+   - (from T12G) Decide which plans hold the feature key `audit.log` (tenants' admins read and
+     export their audit log through the API; the page waits for the owner's mockups,
+     `autobuild/UI_DEFERRED.md` T12G), and how to give it to one customer meanwhile (an override in
+     the admin app). Confirm with `pnpm check`.
    - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
      `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
      `autobuild/UI_DEFERRED.md` are built: the emails link to `/inbox?n=<id>` and
@@ -211,9 +215,13 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    part 3, section 8). This waits for the AWS keys and your yes to spend; nothing else is needed from you.
    Claude, at go-live, with the stored key, creates the bucket in `eu-central-1`: private ("block all
    public access" on), versioning on, a lifecycle rule that deletes non-current versions after 30
-   days, and a CORS rule that allows `PUT` from the app's domains with the headers `content-type`,
+   days, and a CORS rule that allows `PUT` from any origin (`*`) with the headers `content-type`,
    `content-length`, `x-amz-checksum-sha256` and `if-none-match` (the last one because the upload
-   link is signed with `If-None-Match: *`; without it the browser's upload is refused).
+   link is signed with `If-None-Match: *`; without it the browser's upload is refused). Any origin,
+   not only the app's domains (amended for track TINB2): a visitor of the website chat uploads a
+   file from the customer's own website, whose address the bucket cannot know beforehand. Nothing
+   is opened by it: the signed upload link is the only way in, it carries no cookie, and it is
+   given only to a member who is signed in or to a visitor whose website the channel allows.
    - Confirm: the bucket shows "Bucket and objects not public"; `pnpm test:live files` passes (item 9.T03-1).
 2.12 (from T03) **An access key for that bucket.** Waits for the AWS keys. Claude, at go-live, with the
    stored key, creates a key that may only `PutObject`, `GetObject`, `DeleteObject`,
@@ -233,6 +241,16 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    018). Open a Cloudflare account, subscribe to Workers for Platforms (about $25 a month) and create the dispatch
    namespace `erp-scripts` (item 9.T19A-2 deploys into it). Yes to spend: owner.
    - Confirm: the dashboard lists the namespace `erp-scripts`.
+
+2.TS9A-1 (from TS9AS09, track TS9A) **A read replica for reports** (Neon, no new account): in each
+tenant database's Neon project, add a read replica (Branches, Add read replica). Put its pooled URL
+for `erp_client` into `REPORTING_TENANT_DATABASE_URL` (or `REPORTING_TENANT_DATABASE_URL_<ID>`) in the
+client project and on the worker host. Confirm with `pnpm db:reporting status` (`usable=yes`, lag a
+few seconds). Check in Neon's documentation that `pg_last_wal_replay_lsn()` answers on a replica; if
+not, the status says `lag=unknown` and exports still work, from the database itself. After a standby
+was promoted, the variable must be changed.
+   - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
+     (`docs/RUNBOOK.md`, "Reporting copy").
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -416,6 +434,12 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: after the redeploy, `/api/health` answers 200 and `GET /api/signin/options` on the platform address lists the methods you named.
 5.T15V-1 (from T15VS10, track T15V) **Variables of the VIES and access-point adapters**, in the client project and the worker's environment: `VIES_SOURCE` (`vies` in production by default, `fixture`, `off`), `VIES_URL` (only to point at a mirror); `EINVOICE_SOURCE` (empty gives `fixture` when `APP_ENV` is `development` or `test` and off otherwise, which T15S reads as "Peppol unavailable"; set `storecove` once the account of item 1.T15V-1 exists), `STORECOVE_URL` (empty: `https://api.storecove.com/api/v2`), `STORECOVE_API_KEY` (a secret: only in the hosting secrets, never in a file that is committed). Claude sets them at go-live with the stored hosting access; the key comes from the owner (item 1.T15V-1).
    - Confirm: after the redeploy `/api/health` answers 200; `EINVOICE_SOURCE` is `storecove` only once the key is set.
+
+5.TS9A-1 (from TS9AS09, track TS9A) **Variables of the reporting copy**, in the client project and on the
+worker host: `REPORTING_TENANT_DATABASE_URL[_<ID>]`, `REPORTING_MAX_LAG_SECONDS` (300),
+`REPORTING_STATEMENT_TIMEOUT_MS` (30000). All optional: without a URL every read runs on the database
+itself.
+   - Confirm: after the redeploy `/api/health` answers 200.
 
 ## 6. First migration, seed and first deployment
 
@@ -685,6 +709,29 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `pnpm test:live scripts`: it deploys a script that returns a constant, runs it, runs one that tries another
    host, and removes both. Skipped in the build because no Cloudflare account exists.
    - Confirm: the command passes, and the Workers Logs of the namespace show no console output of the scripts.
+9.TINB2-1 (from TINB2S02, track TINB2) **Check the Graph API version `v27.0` in `packages/server/src/inbox/meta/graph.ts` against Meta's changelog.**
+   The build could reach only npm and GitHub, so the version was kept from the owner's
+   customer-support repository. Open developers.facebook.com/docs/graph-api/changelog; when `v27.0`
+   is no longer available, or a newer one is wanted, change `DEFAULT_GRAPH_API_VERSION` there.
+   - Confirm: the version in the file is one Meta's changelog lists as available.
+9.TINB2-2 (from TINB2S03, track TINB2) **Live Meta connector check.** Needs a Meta app (developers.facebook.com,
+   My Apps, Create app, type Business) with the WhatsApp, Messenger and Instagram products added and
+   App Review passed for `whatsapp_business_messaging`, `whatsapp_business_management`,
+   `pages_messaging` and `instagram_manage_messages`; on its WhatsApp, API Setup page a test number,
+   its phone number ID and WhatsApp Business account ID, and a token (a system user token of
+   Business Settings, System users, with the app and the account assigned). Set
+   `META_LIVE_ACCESS_TOKEN`, `META_LIVE_PHONE_NUMBER_ID` and `META_LIVE_BUSINESS_ACCOUNT_ID`, then run
+   `pnpm test:live inbox-meta`: it reads the account's numbers (the test number must be one) and the
+   first page of its message templates through the outgoing-call gate. Skipped in the build because
+   no Meta app exists.
+   - Confirm: the command passes.
+   - Also missing before real traffic (added by TINB2S14): set on the server `META_APP_ID` (the app's id),
+     `META_APP_SECRET` (App settings, Basic) and `META_WEBHOOK_VERIFY_TOKEN` (a long random text you
+     choose), and in the app's webhook settings enter `https://<app host>/api/inbox/hooks/meta` with
+     that token (`docs/HOWTO.md`, "Connect a Meta channel"). Without them every Meta delivery is refused.
+     Which does what: without the secret every delivery is refused; without the verify token Meta's
+     check of the webhook address is refused; the app's id refuses nothing, it tells the platform's
+     own Messenger sends from a person's reply in Meta's app.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
@@ -772,6 +819,15 @@ Each needs an account from item 2. The commands run from a computer with the rep
 9.TS7A-9 (from TS7AS13) **The portal project and the switch-over.** When you create the hosting project `portal` ("Portals", item 1): tell Claude Code, which adds the target `portal` to the switch-over; until then a switch leaves the portal at the old database.
    - Confirm: the plan printed by `pnpm standby:switch --disaster` names `portal` among the hosting targets.
 
+9.TS9A-1 (from TS9AS09, track TS9A) On the hosted database: export 50,000 rows as CSV with the replica
+configured and confirm in Neon's monitoring that the reads ran on the replica's compute.
+   - Confirm: the monitoring of the replica shows the reads, and the log has no `reporting.fallback` line.
+9.TS9A-2 (from TS9AS09, track TS9A) On the first hosted run with the replica, check that `erp_client` can
+run `pg_control_system()` on both sides (the two `psql` commands are in `docs/RUNBOOK.md`, "Reporting
+copy"). When neither side can, the proof that the URL is a copy is the weaker one.
+   - Confirm: both commands print the same `system_identifier`, or both are refused and that is noted in
+     `docs/DECISIONS.md`.
+
 ## 10. CI workflow
 
 (from T01A) After a release that adds an online step, Claude Code runs `pnpm db:online` against
@@ -800,6 +856,7 @@ runs no online steps.
    raise the spending limit for Actions. The workflow now runs on pull requests and on pushes to
    `main` only, so far fewer runs are made than before.
    - Confirm: the checks `verify` and `e2e` of the newest pull request start and turn green.
+10.4 (from TS10A) **Generated migrations.** The workflow `generated-migrations` runs `pnpm db:migrate --generated` every hour with the migrator secret. While GitHub runs no jobs, run it by hand when the page 'Large record types' shows a type waiting for its table. Confirm: `pnpm db:typemoves status` lists no pending request.
 
 ## 11. Notes kept from the build
 
@@ -831,6 +888,8 @@ runs no online steps.
 
 11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
+11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; the screen comes with the owner's mockups. `access.tags` does not exist yet: it comes with the deferred builder screens (`autobuild/UI_DEFERRED.md`), so there is nothing to add to a plan for it now.
+
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per
    customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
@@ -850,6 +909,9 @@ runs no online steps.
 
 11.PREVIEW-1 (from the preview repair for main, 22 December 2026) **In a preview, new record types and fields hold no data until you publish them.** The builder's preview still shows your new and changed pages, menus and colours at once. A new field is shown at its place, empty and locked: it can be filled in, sorted and filtered by after you publish it. A new record type shows no records yet. A preview never shows or changes more than the person's current rights allow, whatever the draft says about roles. Nothing to do.
    - Confirm: you know that you publish first to try out a new record type, field or role.
+
+11.5 (from TWEMS06, track TWEM; Claude, no work for you) **After you give the website chat a new key, a visitor who opened the chat in that same moment may have to reload.** Such a page shows "reconnecting" and its messages fail, and are marked as failed, until the page is loaded again, the page restarts the chat, or 12 hours have passed. The browser cannot tell "ended" from "offline" there, and asking for a new session each time would flood the server. If it should end sooner: the server gives the refusal of the website chat a sign the page can read (finding F-TWEM-1), which changes what a stranger's website can learn and needs its own review.
+   - Confirm: nothing to do; you know that turning the key ends every visitor's conversation, and that a reload always helps.
 
 ## 12. Before the first paying customer
 
@@ -1036,6 +1098,11 @@ runs no online steps.
 - [ ] Autobuild could not build step T06CS11b "Acceptance: run the track's commands and record the readings": its builder reported BLOCKED again after a rescue. Two readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the "T06C: plan" commit). Left out because they depend on it: T06CS12. Brief: autobuild/steps/T06CS11b.md. Its partial work is saved as autobuild/failed/T06CS11b.patch (apply with "git apply").
    - Closed at the track's closing (owner, 18 December 2026: a step stopped only by timing is closed with a note): every target was met; the documents of T06CS12 were written and K3, K5, K6 and K7 were measured again against main (`docs/BUILD_REPORT.md`, "Final build, track T06C"). The paths above are now under `autobuild/archive/T06C/`.
 
+12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives.
+   - Confirm: the made-up value never shows; what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
+12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
+   - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
+
 ## Portals
 
 Track T20A (design `docs/design/part-20.md`, section 8; line 4 belongs to T20E). The provider details
@@ -1104,7 +1171,7 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 - **41-3** **Google, managed way:** open the manager account and verify it as an agency; spend the first 1,000 dollars on accounts made by hand; attach our payments profile to each new account by hand (at most 15 a week, 50 active accounts at first); after one year and three months of 5,000 dollars apply for **monthly invoicing**, which brings the hard limit. Ask whether we count as a "media agency", which would shut us out of consolidated billing. Usual time: first 1,000 dollars: weeks; invoicing: a year or more.
 - **41-4** **Meta:** business app, Business Verification, Tech Provider, App Review (`ads_management`, `ads_read`, `business_management`, `leads_retrieval`, `pages_show_list`, `pages_manage_ads`, `pages_manage_metadata`), full access tier; Login for Business configuration. Usual time: 2 to 8 weeks.
 - **41-5** **Meta, managed way:** take every chance to get a Meta representative and ask for the **2-Tier Business Manager** solution and a **credit line**. Until then: 5 accounts by API, more by hand, our card added by hand to each. Usual time: open; Meta decides.
-- **41-6** **Meta's data rule (A21), before the Meta binding is switched on:** have Meta or a lawyer confirm in writing: (1) each platform's figures steer only that platform; (2) money is moved between platforms only by what we allotted and by sales in the customer's CRM; (3) spending is added up for the budget and the invoice. Usual time: 1 to 4 weeks.
+- **41-6** **Meta's data rule (A21), before the Meta binding is switched on:** have Meta or a lawyer confirm in writing: (1) each platform's figures steer only that platform; (2) money is moved between platforms only by what we allotted and by sales in the customer's CRM; (3) spending is added up for the budget and the invoice; (4) our own figures of one customer (the leads and customers in its CRM, the money we allotted) may help to choose how another customer's advertising is run (part 44; without this point only the comparison of advertising versions across customers stays off). Usual time: 1 to 4 weeks.
 - **41-7** **Microsoft:** app registration, developer token; ask an account manager or the partner program for the **aggregator** role; apply for invoicing when we qualify (one year, 5,000 dollars a month). Until then one card for at most 20 accounts. Usual time: token: days; role: weeks, may be refused.
 - **41-8** **TikTok:** developer app with ads, reporting, leads, events and Business Center permissions; open a Business Center, have the company verified, get the **agency** type; a person with the finance manager right; put money in; ask for repeat protection on transfers to accounts; ask a TikTok sales representative for the approval to manage the new automatic ("Upgraded Smart+") campaigns through the interface, without which nothing can be launched there; TikTok's pages say this approval is given per advertising account, so ask whether it can be given once for all accounts of the Business Center. Each customer must also link its own TikTok account once: TikTok's pages say that accounts made since 15 January 2026 cannot advertise under a name and picture set by us. Usual time: 1 to 3 weeks.
 - **41-9** **LinkedIn:** app tied to the company page; Advertising API at the **Standard** level (Development cannot create accounts), Lead Sync, Conversions; refresh tokens; a payment method added by hand in Campaign Manager to each account; a person of ours who gets the role on customers' Pages. Usual time: 2 to 8 weeks per product.
@@ -1118,6 +1185,67 @@ The advertising module (`docs/REQUIREMENTS.md` section 16) can be built and test
 - **41-TADL-2** **LinkedIn: the version and the access rights** (belongs to the LinkedIn line **41-9**). The API version the wire uses, 202611, ends on 16 November 2027: move it before then (`docs/HOWTO.md`, "Move the LinkedIn wire to a new monthly version"). Ask for these access rights: `rw_ads`, `r_ads_reporting`, `rw_organization_admin`, `w_organization_social`, `rw_conversions` (its page also asks for `r_ads`), and `r_marketing_leadgen_automation` (a product to ask for separately). Usual time: with 41-9.
 - **TADF-1** **Try the Meta connection against the real Meta, once.** When: after the track TADF2 is merged and Meta has approved our app (41-4). Run `node tools/ads/live-meta.mjs` (TADF2 builds it). It spends nothing. It has to answer every operation that `docs/BUILD_REPORT.md` ("Final build, track TADF") lists as not confirmed, and the questions that follow, the money ones first. **Money:** (1) when an account gets its first spending limit, does Meta's count of what was already spent (`amount_spent`) start again from zero, which would let the account spend more than meant; (2) what is the smallest limit Meta accepts; (3) does Meta accept the limit written as text, such as "23.50"; (4) in which unit (cents or whole currency) does Meta report what was spent and the budgets. **Ads:** (5) are the 19 switches that turn off Meta's own changes to ads, known by name only, accepted (the group 2 names in `docs/research/advertising-wire-meta.md`); (6) is the switch that keeps people out of the shop (`destination_spec`) accepted when an ad is made; (7) does Meta add music to an ad without being asked; (8) does a single space work as an empty description; (9) is a city accepted without a radius; (10) do ads for leads and calls need the token of the customer's Page. **Reports:** (11) the filter names for campaigns and ad sets; (12) what the sales value holds when a time window is named; (13) what a campaign's end time (`stop_time`) shows. **Customers' Pages and leads:** (14) can both lists of Pages (given and waiting) be read in one request, what a waiting entry holds, whether the answer names our business (`id`) and each waiting entry its Page without being asked; (15) what a test lead looks like; (16) is the status of a lead form returned; (17) which rights (`tasks`) a newer kind of Page reports; (18) do results of leads need a dataset set up by hand. **Accounts:** (19) which user of our business still has to be given access to a new account or a customer's Page; (20) is error 3944 what Meta answers when we ask for a Page we already have. Not part of this check: whether a bid amount counts one click or 1,000 views shows only in a running ad, which costs money, so it is a separate check with a small budget, before any customer's bid is used.
 - **TADF-2** **Watch the end date of Meta's interface version.** We use version v27.0, for which Meta names no end date. When Meta names one, somebody reads Meta's list of changes and moves the connection to a newer version before that date (`docs/HOWTO.md`, "Move the Meta wire to a new API version").
+
+## Advertising: the TikTok wire (track TADT)
+
+The package `@erp/ads-wire-tiktok` turns our own advertising orders into requests for TikTok and reads TikTok's answers; it opens no connection itself. Its shapes come from TikTok's documentation (`docs/research/advertising-wire-tiktok.md`), and nothing was tried against TikTok.
+
+- **TADT-1** Ask a TikTok sales representative to allow managing Upgraded Smart+ campaigns through the API; TikTok's pages give the approval per advertising account, and without it nothing can be created on TikTok (the same request as in line 41-8).
+- **TADT-2** Have each customer link its own TikTok account to our Business Center, or ask TikTok to let us create Organization Accounts for customers by API (doc 1855027199571138, on request only), which would spare the customer this.
+- **TADT-3** Keep the Business Center prepaid: never switch on Balance Sharing or any Payment Portfolio (the balance of such an account cannot be read); the person who connects it is Admin and Finance Manager; ask TikTok for repeat protection on transfers.
+- **TADT-4** Make the Instant Forms in TikTok's editor, per advertising account; lead notifications are not switched on in the developer portal but by the call `/subscription/subscribe/` with our app secret, once per account or form library, which is not built yet.
+- **TADT-5** After track TADT2 is built and an approved TikTok advertising account is connected, run once `node tools/ads/live-tiktok.mjs` (TADT2 builds the command). It makes a stopped campaign, reads it back and removes it; nothing is spent. It confirms the shapes that TikTok's pages leave open.
+- TADT-5, every operation: which code TikTok answers when there is no money, no way to pay or an account quota is used up (its page of codes names none, so such an answer has the class its code has today, or `unknown`), and whether a message names the wrong field in a fixed form.
+- TADT-5, listAccounts: what `/advertiser/info/` answers for an account that a Business Center lists but the sign-in did not cover (today every such error but 40300 and 40301 ends the list), whether a Business Center still lists a deleted account, and what `total_page` is for an empty list.
+- TADT-5, listIdentities: what `can_push_video` and `available_status` hold for a custom identity (`CUSTOMIZED_USER`); the wire does not read them there.
+- TADT-5, listObjects: whether `budget_auto_adjust_strategy` comes with every campaign and ad group of `/smart_plus/…` that has a daily budget. The page lists the field, the rows of its example lack it; without it the wire says that the budget is not known, and the guard then raises nothing in that account.
+- TADT-5, getObject: whether an id that does not exist gives an empty list (read as "not there") or the error 40007, and what `total_page` is for an empty list.
+- TADT-5, findByMarker: whether the name filter finds a campaign by the marker alone, which stands in brackets at the end of its name, and how many seconds after a creation the lists show the new object.
+- TADT-5, createCampaign: what TikTok answers when the same `request_id` is sent twice (the wire expects 40050), whether the first campaign is then the only one, and for how long the number is remembered.
+- TADT-5, createCampaign: whether `budget_auto_adjust_strategy: 'UNSET'` is accepted from an account that TikTok has not approved for the raising budget, and whether the answer returns the field.
+- TADT-5, createCampaign: whether `special_industries` is refused or ignored for an advertiser registered outside the United States and Canada, and which smallest daily budget holds (50 or 20 US dollars).
+- TADT-5, createAdGroup: whether an ad group of a restricted category (`special_industries` on its campaign) may have the automatic targeting mode; the wire sends the manual mode with all adults and every gender, which TikTok's page for the older paths wants.
+- TADT-5, createAdGroup: what TikTok answers when the same `request_id` is sent twice (the wire expects 40050), and for how long the number is remembered.
+- TADT-5, findTargets: what a search for a place and for an interest answers when it finds nothing (an empty list and `null` are read as none).
+- TADT-5, createAd: whether an ad under a linked TikTok account is made with `call_to_action_list` alone (TikTok's guides require `call_to_action_id`, the id of a call-to-action portfolio, for which the contract has no member), and what `call_to_action_list` holds in the answer: an empty list means that TikTok ignored it.
+- TADT-5, createAd: whether `creative_auto_enhancement_strategy_list: []` switches the enhancements off in an account that TikTok approved for having them on by default, and whether the answer returns the field.
+- TADT-5, createAd: whether TikTok still takes a custom identity (`CUSTOMIZED_USER`) with TikTok as the placement (its page says no, for old accounts too).
+- TADT-5, uploadVideo: what the same video sent twice gives: the video that exists, or a new id each time (the page says both), and whether the same file name is then refused (40911).
+- TADT-5, videoState: whether a video that is still being worked on is missing from the answer or stands there without `displayable`, how long that lasts, and what the answer is when no video is left (an empty list and `null` are read as `running`).
+- TADT-5, setStatus: what the path for ads (`/smart_plus/ad/status/update/`) answers for an ad it could not change (its page has no `error_list`), whether an entry of `error_list` has a code and under which name, and what stopping a campaign that is stopped already answers.
+- TADT-5, setBudget: whether the path for ad groups answers more than an empty `data`, and whether it can answer code 0 without a change; that it takes the amount as a number (its example has text).
+- TADT-5, setEndDay: whether the answer states the new end at once, what is answered when the end was not changed, and whether an ad group whose end has passed runs again when the end moves on.
+- TADT-5, setBid: whether `conversion_bid_price` can be changed for an ad group with a lead form (the page does not name it), and what is answered for an ad group without a bid.
+- TADT-5, readFigures: whether the account level counts removed objects and Promote campaigns (compare its sum with the levels below and with TikTok Ads Manager), whether the figures of ads that were stopped or removed always come, whether `total_number` counts exactly the rows given, how TikTok writes amounts in a currency without decimals, and whether one person who sends a form on TikTok and one on the website counts in both `onsite_form` and `form`. Also whether a row without spending has `-` as its `spend`: every answer with such a row is refused.
+- TADT-5, listLeadForms: whether forms moved to a form library of a Business Center (`transfer_status` `TRANSFERRED`) still come under the ad account.
+- TADT-5, listLeads: what a region without leads answers (a file with the header row only, an empty file, or an error). The wire reads the first as no leads; the other two end the list with an error before the remaining regions are asked.
+- TADT-5, listLeads: which code and form the error for an expired file has (the page only says `file not exist`), and what an account without the admin role gets.
+- TADT-5, listLeads: what the zip above 10 MB holds; the wire reads one CSV and refuses anything beside it.
+- TADT-5, listLeads: whether `ad_id` in the file is our ad or one of its creatives; until then it must not be matched with our ads.
+- TADT-5, listLeads: a form whose CSV is between 8,388,608 bytes and 10 MB cannot come through the gate. Asking per `ad_id` would make the file smaller, but the contract has no field for it; decide with the first form of that size (with rows of about 200 bytes, some 42,000 leads).
+- TADT-5, listLeads: leads moved to a form library of a Business Center need `library_id`, which the contract does not have; find out whether any connected account has moved its forms.
+- TADT-5, listLeads: whether a quote in an answer is doubled in the file, as CSV asks. Send a test lead whose last answer begins with a quote, then two more leads: if the quote is left as it is, the rows after it could become part of that answer without an error.
+- TADT-5, leadHook: which signature header TikTok sends with a lead notification (`X-Open-Signature`, the one that is read, or `Tiktok-Signature`), the exact form of its value, and whether the body arrives already with escaped unicode. A test lead with a letter such as ä in an answer (`/page/lead/mock/create/`, doc 1739047132614722) settles it; until then a wrong reading refuses notifications, and polling (`listLeads`) brings every lead.
+- TADT-5, leadHook: whether the entry of a lead that lies in a form library has an `advertiser_id` of 0 or none (both are read as a lead of the form).
+- TADT-5, listConversions: what `/crm/list/` and `/offline/get/` answer for an account without event sets (an empty list and `null` are read as none; an answer without the list is an error).
+- TADT-5, createConversion: which code TikTok answers for a name that exists already.
+- TADT-5, sendResults: how old an event may be (no page names an age; results over 28 days old are not sent), whether 20001 (partially successful) ever comes and whether it then names the events, and whether an event named `won` in a CRM event set can be chosen for optimisation (its pages disagree on standard events there).
+- TADT-5, manager.createAccount: whether a new account starts with a monthly spending limit or with none (TikTok's pages disagree; read `budget_mode` and `budget` of the account in `/advertiser/balance/get/`), what Business Centers of type `NORMAL` and `SELF_SERVICE` do with `qualification_info`, and which code an exhausted quota has.
+- TADT-5, manager.findAccounts: how the keyword matches (whole words, parts, brackets), and how many seconds after its creation an account shows.
+- TADT-5, manager.readBalance: whether searching for the account id brings exactly that account, how soon a transfer shows in `account_balance`, whether a `NON_SHARED` portfolio still states the account's own balance, and what `total_page` is for an empty list.
+- TADT-5, manager.moveBalance: with the smallest amount TikTok takes, once in and once back: whether `request_id` is accepted as a decimal number of 31 bits, whether TikTok refuses or ignores it without its approval, whether a repeat answers 40050, how a `RECHARGE` names its two sides in `transaction_infos`, and the codes for too little money in the Business Center and for less than the smallest amount.
+- TADT-5, listObjects: whether `total_number` counts exactly the rows that the lists of campaigns, ad groups and ads give, on both paths. A list that ends with fewer rows is read as an error; if TikTok counts rows that it does not give, such an account could not be read.
+- TADT-5, createAdGroup: whether the answer gives back `targeting_spec`, `placements` and the goal exactly as they were sent. Anything else is read as unknown, and the ad group must then be read back.
+- TADT-5, createAd: whether the answer gives back the identity, the video ids, the landing address and the form exactly as they were sent. Anything else is read as unknown, and the ad must then be read back.
+- TADT-5, listLeads: whether `form_id` in the file is the `page_id` that was asked for. Until that is known the two are not compared, and a file of another form would not be noticed.
+- TADT-5, manager.findAccounts: whether `total_number` counts exactly the accounts that the list gives, with a keyword and without. A list that ends with fewer is read as an error.
+- TADT-5, readFigures: how TikTok writes spending with more than two decimals, and what `total_page` is for an empty report.
+- TADT-5, readFigures: whether the days of a report follow `timezone` or `display_timezone` of the account, where the two differ on days with a clock change.
+- TADT-5, createAd: the longest ad text the Smart+ path takes, and whether `/smart_plus/ad/create/` shares the limit of 150 a minute of `/ad/create/`.
+- TADT-5, createAd: how long a call-to-action portfolio stays valid and whether one made for a goal and language works for other ads (for TADT2).
+- TADT-5, leadHook: whether the app may be subscribed to several advertising accounts with one address.
+- TADT-5, setBudget: what the path for campaigns answers when the budget was not changed, and whether it then states the old amount.
+- TADT-5, setEndDay: whether an answer still states an end when the schedule type is `SCHEDULE_FROM_NOW`, where the end has no effect.
 
 ## Part 40: switching in (imports)
 
@@ -1142,6 +1270,30 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: both sentences are in the published notice.
 12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
+
+## Part 45: websites and the shared knowledge base
+
+From `docs/design/part-45.md`, section 17. Nothing is switched on before these are done; the build runs against stand-ins.
+
+12.TWS1-1 (**owner**, before the first site is online) **Buy a separate domain for the websites** (question C45-1), at least two years ahead, and set `SITES_DOMAIN` in the hosting projects `client`, `admin` and `site`.
+   - Confirm: the name is not the app's domain nor under it.
+12.TWS1-2 (Claude, after 12.TWS1-1) **Create the hosting project `site`** from `apps/site`, set `HOSTING_SITE_PROJECT_ID`, add the wildcard `*.<sites-domain>`: either the hosting company's nameservers, or its `_acme-challenge` delegation at the present ones; certificates then renew by themselves. Set `SITES_SIGNING_KEY` (32 random bytes) and no payment, model or connection key in this project.
+   - Confirm: an unknown name under the domain answers 404 and the certificate is valid; a site that is paused is gone within 90 seconds, also when it was open in the network's cache.
+12.TWS3-1 (**owner, with a lawyer**, before `sites.tracking` is switched on) **Have the consent question and the base privacy text read** in Swedish and English: two purposes, the four cookies of the design's section 7, how long things are kept. The company with the website answers for its visitors' data; the data-processing agreement names websites, forms, orders and visits.
+   - Confirm: the texts' version is noted as `wording` 1.
+12.TWS9-1 (**owner**, before `payments.tenant` is switched on) **Switch on Stripe Connect** in the Stripe account: fill in the platform profile; choose accounts whose fees and losses Stripe handles; add the webhook for connected accounts; set `STRIPE_CONNECT_SECRET_KEY` and `STRIPE_CONNECT_WEBHOOK_SECRET` in the project `client` only, never in `site`.
+   - Confirm: Claude runs `pnpm test:live payments` with a test account: pay, refund, dispute.
+12.TWS10-1 (**owner, with a lawyer**, before `sites.shop` is switched on) **Have the sales terms read** that a shop offers a company as a start: order with obligation to pay, the right of withdrawal and its button (required since 19 June 2026), delivery, complaints.
+   - Confirm: the text's version is noted.
+12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
+   - Confirm: the request is accepted; the `_psl` record stays.
+
+## Stored AI conversations (track T13D)
+
+From `docs/design/part-13.md`, section 8.
+
+12.T13D-1 (**owner, with the privacy notice**, before `ai.history` is switched on for a customer) Privacy notice and data-processing agreement: AI conversations are stored per user for 90 days by default (`ai.conversationDays`).
+   - Confirm: the line is in both published texts.
 
 ## Several databases (track TS6A)
 

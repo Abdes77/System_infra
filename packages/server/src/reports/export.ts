@@ -5,7 +5,8 @@
 // `report` with the row's language, time zone, variables and format: this file has no scope,
 // registry or notice code of its own. A PDF is rendered by `renderPdf` after every read has
 // ended (no transaction is open while it runs); a spreadsheet is written by `buildXlsx`. Nothing
-// here reads as the system.
+// here reads as the system. Like a server PDF, the file is built under the person's `export`
+// rules (`exportAccess`): a record they may read but not export is in no row and no figure.
 //
 // One export has 15 seconds from its start (design 2.25): the loader stops at the deadline
 // (`PrintDeadlineError`), the renderer gets the time left, and a build or a workbook that ends
@@ -19,7 +20,7 @@ import { buildXlsx } from '@erp/print/xlsx';
 import type { ScopeValue } from '@erp/records/expr';
 import { renderPdf } from '../adapters/pdf.ts';
 import { permissionsVersion } from '../context.ts';
-import { printAccess } from '../print/access.ts';
+import { exportAccess, printAccess } from '../print/access.ts';
 import { type BuildNotice, type BuiltPrint, buildPrint } from '../print/build.ts';
 import { PrintDeadlineError, PrintRenderError } from '../print/load.ts';
 import {
@@ -121,13 +122,21 @@ export async function exportReport(
   if (!features.includes(REPORT_PAGES_FEATURE)) throw new ReportExportError('report_feature_off');
 
   // As the row's person only: their roles now, their store.
-  const found = await printAccess(db, tenantId, row.userId, newId());
+  const requestId = newId();
+  const found = await printAccess(db, tenantId, row.userId, requestId);
   if (!found) throw new PrintRenderError('print_member_missing');
+  // The file is an export (design part 12, 2.14): rows, figures and totals come only from records
+  // whose type's `read` and `export` both hold for the person, as a server PDF does.
+  const exporting = exportAccess(db, found.access, {
+    userId: row.userId,
+    staffId: null,
+    requestId,
+  });
   const format: OutputFormat = row.format === 'xlsx' ? 'xlsx' : 'pdf';
   const built: BuiltPrint = await inLimits(() =>
     buildPrint({
-      access: { ...found.access, features },
-      store: found.store,
+      access: { ...found.access, features, policy: exporting.policy },
+      store: exporting.store,
       db,
       tenantId,
       userId: row.userId,

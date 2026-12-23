@@ -1,9 +1,11 @@
 # Fable reviews owed (one list for the whole build)
 
-The owner decided on 9 December 2026 (docs/DECISIONS.md) that Fable reviews wait for the very
+Until 22 December 2026: The owner decided on 9 December 2026 (docs/DECISIONS.md) that Fable reviews wait for the very
 end. Every review that would have run on Fable is listed here; the reviews the rules require
 before a merge were done on Opus at high effort by an agent that did not see the work. The Fable
 pass over this list runs only when the owner says so. Each track adds its lines at closing.
+
+**Changed on 22 December 2026** (the owner: "Fable should be used when it is required"): the reviews no longer wait for the end. `autobuild/COORDINATION.md` section 13 names the four kinds of review that are required on Fable; a line below of one of those kinds is still owed and is done now, as each account's Fable usage allows; every other line is closed as done on Opus. The keeper of main sorts the list once.
 
 | Track | Step | What Fable was to do | Commits / where |
 | --- | --- | --- | --- |
@@ -126,6 +128,7 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T19A | T19AS09 | independent review of the script tables (`tenant.script_invocations` protected with `tenant_id` first, no client reach to `platform.script*`, restore kinds; tenant isolation) done on Opus at high; Fable second look owed | commits: see step |
 | T19A | T19AS11 | independent review of the integration repairs in `packages/script-sdk/runtime/worker.mjs` (run serialisation per isolate) and `packages/script-sdk/runtime/core.mjs` (restore of fetch and console only while they are the run's own, a review fix) done on Opus at high; Fable second look owed | commits: see step |
 | TOAU | plan review | completeness and architecture critic of the plan (run on Opus at high; Fable reviews wait for the owner) | `autobuild/archive/TOAU/PLAN_REVIEW.md` |
+| TINB2 | plan review | completeness and architecture critic of the plan (run on Opus at high) | autobuild/archive/TINB2/PLAN_REVIEW.md |
 | TVSP | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/archive/TVSP/PLAN_REVIEW.md` |
 | TVSP | TVSPS04 | review of the shared test setup (`packages/db/src/testing.ts`, `tools/db/global-setup.mjs`, `tools/db/lib.mjs`, `vitest.config.ts`): no review passed its gate (the split test run timed out), so the step is "not reviewed"; a first review is owed, then the Fable look | `git log --oneline --grep '^TVSPS04'`: 7fa01cb1, 09e06ec4 |
 | TVSP | TVSPS05a | second look at the review of the changed isolation and permission test helpers (`packages/server/test/isolation/world.ts`, `packages/server/test/permissions/support.ts`, `packages/permissions/test/matrix/part-03.test.ts`, `packages/server/test/email/tenant-support.ts`; no product code; reviewed on Opus at high, K1 and K2 pass) | 8288033f, f95aecb4 |
@@ -251,6 +254,12 @@ pass over this list runs only when the owner says so. Each track adds its lines 
 | T20A | T20AS12 | second look at the independent review of the portal user procedures (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS12.review.md` |
 | T20A | T20AS14 | second look at the independent isolation review of the portal suite and K1 coverage (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS14.review.md` |
 | T20A | T20AS15 | the end-to-end Fable review of the portal sign-in and session flow (done on Opus at high) | `autobuild/archive/T20A/reports/T20AS15.review.md` |
+| TS9A | TS9AS01 | independent review of the reporting option of `getTenantDb` (a second pool into tenant data, the role rule, the one prologue, the read-only refusal, tenancy.md §4.1), which the spec gave to Fable at high; done on Opus at high by an agent that did not see the work; Fable second look owed | commits: `103a12062`, `75c5cc388` (review); done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | TS9AS02 | independent review (section 12, the read path into tenant data: the fallback, the recovery-conflict and connection reruns) done on Opus at high; Fable second look owed | commits: `f38868bfe`, `ff3eca600` (review); done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | TS9AS03 | independent review (section 12, records read on the reporting copy under the caller's policy: the CSV export) done on Opus at high; Fable second look owed | commits: `5e04a7e63`, `1a7f224e6` (review), built as TS9AS03a; done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | TS9AS05 | independent review (section 12, tenant isolation: the K1 cases of the reporting copy and any repair) done on Opus at high; Fable second look owed | commits: `9bbbbf464`, `d4f955134` (review); done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | TS9AS07 | whole-track second look (section 12, tenant isolation of the reporting copy, the combined diff), done on Opus at high | commits: `88fb9ed19`, `184be0ea3` (review); done on Fable at high after the merge, 23 December 2026: autobuild/archive/TS9A/reports/TS9AMERGE.review.md |
+| TS9A | plan review | completeness and architecture critic of the plan (run on Opus at high) | autobuild/archive/TS9A/PLAN_REVIEW.md; final on Opus (order 14) |
 
 ## Track T06A: live updates (the change feed)
 
@@ -275,15 +284,15 @@ code).
 | T09D | plan review | completeness and architecture critic of the plan (run on Opus at high; no Fable in chain B) | `autobuild/archive/T09D/PLAN_REVIEW.md` |
 | T21A | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/PLAN_REVIEW.md` (archived to `autobuild/archive/T21A/`) |
 | T11A | merge of main (T06A) | independent review of the merged write path and tenancy contract (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT06A.review.md` |
-| T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/reports/T20AM5.review.md` |
+| T20A | merge of main (5) | second look at the independent frozen-contract review of the merged `docs/contracts/tenancy.md` and its rewritten record line (done on Opus at high) | `autobuild/archive/T20A/reports/T20AM5.review.md` |
 | T20E | plan review | completeness and architecture critic of the plan (run on Opus at high) | `autobuild/archive/T20E/PLAN_REVIEW.md` |
 | T20E | T20ES01 | independent review of migration 2002, the six portal-domain functions, `domain_request` and the two frozen files (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
 | T20E | T20ES02 | independent review of the custom-host resolution, the host-bound portal session read and tenancy §6.4 (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
 | T20E | T20ES03a | independent review of `portalDomains.*`, the hosting project split and session removal on remove and activation (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
 | T20E | T20ES03b | independent review of the job's portal path, expiry and 48-hour deactivation with session removal (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
 | T20E | T20ES04 | independent security review of the track, migration 2003 (`provision_tenant` with the hostname lock) and tenancy §3 (done on Opus at high) | `autobuild/archive/T20E/FABLE_OWED.md` |
-| T20E | T20EM1 | independent review of the merge of main: migration 2004 and the merged frozen files (done on Opus at high) | `autobuild/reports/T20EM1.review.md` |
-| T20E | T20EM3 | independent review of the third merge of main (T06C): the merged `docs/contracts/tenancy.md` and its record lines (done on Opus at high) | `autobuild/reports/T20EM3.review.md` |
+| T20E | T20EM1 | independent review of the merge of main: migration 2004 and the merged frozen files (done on Opus at high) | `autobuild/archive/T20E/reports/T20EM1.review.md` |
+| T20E | T20EM3 | independent review of the third merge of main (T06C): the merged `docs/contracts/tenancy.md` and its record lines (done on Opus at high) | `autobuild/archive/T20E/reports/T20EM3.review.md` |
 | T11A | merge of main (T20A) | independent review of portal-users outbox count and tenancy merge (isolation, frozen contract) done on Opus at high; Fable second look owed | `autobuild/archive/T11A/reports/T11AmergeT20A.review.md` |
 | T13C | plan review | completeness and architecture critic of the plan (run on Opus at high, owner rule) | `autobuild/archive/T13C/PLAN_REVIEW.md` |
 | T13E | plan review | completeness and architecture critic of the plan (run on Opus at high; chain B, no Fable) | `autobuild/archive/T13E/PLAN_REVIEW.md` |
@@ -291,6 +300,7 @@ code).
 | T13E | T13ES03 | independent isolation and permissions review of `aiBuilder.propose` (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES03'` |
 | T13E | T13ES07 | independent review of the hardening pass, kind filter and procedure end to end (spec: Fable; done on Opus at high by a fresh agent) | `git log --oneline --grep '^T13ES07'` |
 | T13E | merge of main (453109cf9) | independent review of the merge on the builder help path (permissions, monthly AI quota added to `aiBuilder.propose`), done on Opus at high; Fable second look owed | `autobuild/archive/T13E/reports/T13EmergeMain.review.md` |
+| T13D | plan review | completeness and architecture critic of the plan (run on Opus at high, chain B: no Fable) | `autobuild/archive/T13D/PLAN_REVIEW.md` |
 
 ## T05
 
@@ -328,6 +338,10 @@ code).
 | T06C | merge of main (T06B) | independent review of the billing-stage merge in the portal API and the limits (trial offer limits applied; fix: `limits.measure` reads the billing-aware allowance) and the merged frozen `docs/contracts/tenancy.md` and `platform-api.test.ts` with one record line rewritten; reviewed on Opus at high, approved | 3f743bda, review 979a6c44d |
 - T15J plan review: completeness and architecture critic of the plan (was fable high, ran on opus high; autobuild/CHAIN_C.md difference 4) — commits: af5f6f0bf
 - T18P plan review: completeness and architecture critic, run on opus high instead of fable — no commits (plan)
+- TADT TADTS03b: independent review of `accountOf`, which keeps one tenant away from another tenant's account, and of the credential placeholder (was fable high, ran on opus high) — commits: f7bc3a9b7, review commit of TADTS03b
+- TADT TADTS06: independent review of campaign creation: stopped explicitly, a budget that cannot raise itself, one creation per request id, end days across clock changes (spending) (was fable high, ran on opus high) — commits: 4e2acffd, review commit of TADTS06
+- TADT TADTS07: independent review of ad group creation: end day, bid, targeting that TikTok would silently ignore, restricted categories (spending) (was fable high, ran on opus high) — commits: 628ef282, review commit of TADTS07
+- TADT TADTS09: independent review of the changes: a stop TikTok did not make must never read as success (was fable high, ran on opus high) — commits: 6b2faa22, review commit of TADTS09
 - T13F plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — no commits (plan); `autobuild/archive/T13F/FABLE_OWED.md`
 - T13F T13FS02b: second look at the AI step's runner (rendering as the principal, model input, injection frame; independent review done on opus high) — commits: 59ac122cd, 47dad7dc1, 5614e5096, 30515c96d
 | T14E | T14ES01 | independent review of the three tenant tables and the revoked DELETE (tenant isolation, frozen clause; done on Opus at high) | `git log --oneline --grep '^T14ES01'`: 22a1163ce, 84069bec5 |
@@ -341,6 +355,12 @@ code).
 | T14E | T14ES09 | independent review of the store option `moneyCounts` (record store, hidden fields; done on Opus at high) | `git log --oneline --grep '^T14ES09'`: 65b98917a, a9e7b21e5 |
 | T14E | T14ES10 | independent review of totals in one currency: `convert`, `convertedTotals`, K2 case 2 (permissions; done on Opus at high) | `git log --oneline --grep '^T14ES10'`: 3085942bf, 4a7507a03 |
 | T14E | T14ES12 | independent review of the hardening of the whole money path, K1 cases 3 to 9, K2 cases 1 and 2, threat model (done on Opus at high) | `git log --oneline --grep '^T14ES12'`: 00d320eaa, 3e0eaceed |
+| T12F | plan review | completeness and architecture critic of the plan (step 4 of `autobuild/CHAIN.md`), done on Opus at high | autobuild/archive/T12F/PLAN_REVIEW.md, 0524c3ff |
+| T12F | T12FS02 | independent review of the address and range functions (trusted header, IPv6, mapped addresses), done on Opus at high | `git log --oneline --grep '^T12FS02'`: d9515c5f7, ecc2ae4d2 |
+| T12F | T12FS03 | independent review of the check on requests (sign-in and tenant isolation), done on Opus at high | `git log --oneline --grep '^T12FS03'`: bbc41ac75, f75c19dc4 |
+| T12F | T12FS04 | independent review of session creation, the hand-off and tenancy §6.2 (sign-in, frozen contract), done on Opus at high | `git log --oneline --grep '^T12FS04'`: a3c9fd471, 678bddfbd |
+| T12F | T12FS05 | independent review of `signin.networkGet`, `signin.networkSet` and the K1 cases (permissions and isolation), done on Opus at high | `git log --oneline --grep '^T12FS05'`: f58dd42f7, a8c5d1b5c, 72e3ec6a (the PAUSE commit) |
+| T12F | T12FS06 | independent review of the hardening (sign-in), done on Opus at high | `git log --oneline --grep '^T12FS06'`: 2d9cf7725, 3897a5017 |
 | TADL | TADLS04 | second look at the address helpers, the credential placeholder and `accountOf` (review done on Opus at high) | `git log --oneline --grep '^TADLS04'`: c104bd50c, 115e16ce4 |
 | TADL | TADLS07 | second look at targeting (who is reached with a customer's money) (review done on Opus at high) | `git log --oneline --grep '^TADLS07'`: f224d03fe, 5faa9b052 |
 | TADL | TADLS07b | second look at `createCampaign`, `createAdGroup` and the bids (money: budget, end, bid) (review done on Opus at high) | `git log --oneline --grep '^TADLS07b'`: 4634822d2, c6857122c |
@@ -363,3 +383,57 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 | TADF | TADFS11 (review) | independent review of results: nothing plain of e-mail or phone leaves | 6953f99b2, 84d0d05eb |
 | TADF | TADFS12 (review) | independent review of the manager operations: no permanent value from an input; the finished entry | 38da1269c, 8320cde0e |
 | TADF | TADFS13 (review) | independent review of the harden step over the whole package | f978908f2, 2ab12899f |
+- TADT TADTS11b: independent review of the signature check of TikTok's lead notification (the only thing between an open address and the CRM) (was fable high, ran on opus high) — commits: 07e27148, review commit of TADTS11b
+- TADT TADTS12: independent review of personal data: no plain e-mail or phone number in a request, an error or a refusal; consent respected (was fable high, ran on opus high) — commits: e300313c, review commit of TADTS12
+- TADT TADTS13: independent review of moving money: direction and amount, a lost answer never sent again, the right account credited (was fable high, ran on opus high) — commits: 927da9b5, review commit of TADTS13
+| part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
+| T12D | plan review | completeness and architecture critic of the plan (run on Opus) | `autobuild/PLAN_REVIEW.md` (archive: `autobuild/archive/T12D/PLAN_REVIEW.md`) |
+| T12D | T12DS01 | independent review of the field tags, the computed-tag union and the configuration.md §2.3/§3.6 and records.md §3.1 change; done on Opus at high, Fable second look owed | the commits titled `T12DS01:` |
+| T12D | T12DS02 | independent permissions review of expandTagRules, the fail-closed rule for unexpanded roles and the coverIssues change; done on Opus at high, Fable second look owed | the commits titled `T12DS02:` |
+| T12D | T12DS02a | independent permissions review: every path from a stored role to a policy expands tags; the expansion cache never crosses tenants, versions or role sets; done on Opus at high, Fable second look owed | the commits titled `T12DS02a:` |
+| T12D | T12DS03 | independent permissions review of named actions in the policy (export defaulting to read, union, read-only, intersection, service rewrite, actionPolicy); done on Opus at high, Fable second look owed | the commits titled `T12DS03:` |
+| T12D | T12DS03a | independent review of the role shape check, the access.rules gate and roleVarsUsed for named actions; done on Opus at high, Fable second look owed | the commits titled `T12DS03a:` |
+| T12D | T12DS03b | independent review of store.allows, the export listing, the CSV export and the server print paths with their related records; done on Opus at high, Fable second look owed | the commits titled `T12DS03b:` |
+| T12D | T12DS03c | independent review that the resolved export answer never says more than the server would, and the configuration.md §5.8 change; done on Opus at high, Fable second look owed | the commits titled `T12DS03c:` |
+| T12D | T12DS04 | independent review of covers on every rule shape (equal conditions only, tags, named actions, via, role variables); done on Opus at high, Fable second look owed | the commits titled `T12DS04:` |
+| T12D | T12DS05 | independent review of the delegation and last-admin checks on members.setRoles, invite and remove (removal counts, concurrent demotion, support sessions); done on Opus at high, Fable second look owed | the commits titled `T12DS05:` |
+| T12D | T12DS06 | independent review that no order of draft operations or tag change publishes a role wider than the publisher, and of last_admin on publish (rollback, support sessions, staff API); done on Opus at high, Fable second look owed | the commits titled `T12DS06:` |
+| T12D | T12DS07a | independent review of the delegation matrix and its reference model; done on Opus at high, Fable second look owed | the commits titled `T12DS07a:` |
+| T12D | T12DS07b | independent review of the tags and actions matrices and their reference models; done on Opus at high, Fable second look owed | the commits titled `T12DS07b:` |
+| T12D | T12DS08 | independent isolation review of access.explain (another tenant's user and record, what the admin cannot see); done on Opus at high, Fable second look owed | the commits titled `T12DS08:` |
+| T12D | T12DS10 | second look at any permission or isolation repair made while integrating; done on Opus at high, Fable second look owed | the commits titled `T12DS10:` |
+| T12D | T12DS09 | independent review of the hardening pass (design 5.4 for T12D); done on Opus at high, Fable second look owed | the commits titled `T12DS09:` |
+| T12D | merge of main (21 December 2026) | independent review of the merge: report exports under `export`, `print.outputAttach` needs `export`, permissions.md §3.11; done on Opus at high, Fable second look owed | `c4b798c4c` and the commit after it; `autobuild/reports/T12DmergeMain.review.md` (archive: `autobuild/archive/T12D/reports/`) |
+| T12D | T12DS06 (second review) | independent review of the exception for a record type the publish itself creates (`newTypeIds`, `neverHeld`, `typesWrittenByOthers`); done on Opus at high, Fable second look owed | `autobuild/reports/T12DS06second.review.md` (archive: `autobuild/archive/T12D/reports/`) |
+| T12D | T12DS06a | independent permissions review of the preview policy limited by the live roles (configuration.md §8.3, a security fix to the permission model); done on Opus at high, Fable second look owed | the commits titled `T12DS06a:` |
+| T12D | preview repair for main (handed to chain B) | independent permissions review of previews answering with the published configuration (configuration.md §8.3); done on Opus at high, Fable second look owed | `autobuild/handoff/preview-main/previewmain.review.md` |
+| T12D | second merge of main (22 December 2026) | independent review of the merge that puts main's preview repair in the place of T12DS06a's, with tag expansion and `export` fed in; done on Opus at high, Fable second look owed | `83ee01ae5` and the commit after it; `autobuild/reports/T12DmergeMain2.review.md` |
+| T12D | T12DS09 (review) | the last changes of `packages/server/src/procedures/members.ts` (roles after a removal, a refused removal) were written by the step's reviewer and are judged by name in the closing merge review, on Opus at high; Fable second look owed | the commit titled `T12DS09: review` |
+| T12D | third merge of main (22 December 2026) | independent review of the merge (builder help, moved edit rules) and, by name, of the last changes of `procedures/members.ts`; done on Opus at high, Fable second look owed | the merge commit; `autobuild/reports/T12DmergeMain3.review.md` |
+| T12D | role writes beside a removal (third merge review) | independent review of `auth/left-roles.ts`, the invitation hook of `auth/instance.ts` and `procedures/members.ts`; done on Opus at high, Fable second look owed | the commit after the third merge; `autobuild/reports/T12Dleftroles.review.md` |
+| T12D | role, unit and group clearing (last review) | the two repairs of units and groups after a removal were written by the last reviewer (Opus at high); Fable second look owed | the commit titled `T12D: units and groups follow the membership rule`; `autobuild/reports/T12Dleftroles2.review.md` |
+
+## T09F
+
+- T09FS01 (review): what a user is given of a data source, who may edit one, and the changed clauses of `docs/contracts/configuration.md` (permissions, frozen contract); run on opus at high. Commits: 51ba20336, fad90f271.
+- T09FS03 (review): `dataSources.rows`: roles, the preview rule, the cache (permissions and isolation); run on opus at high. Commits: a83c4601b, e4ca1e581.
+- T09FS06 (review): the match branch of the job `records.import`, which writes records for a person (permissions); run on opus at high. Commits: 1c0df51ff, 89c6063d0.
+- T09FS08 (review): the firing that runs an import as its owner, exactly once (permissions); run on opus at high. Commits: b197c94e1, 1b96c4b48.
+- T09FS09 (review; the spec's harden step T09FS10): the procedure, the cache, the firing and the match read end to end; run on opus at high. Commits: e483fca7c, 2f3786d55, 79f09567b.
+- T09F plan review: the completeness and architecture critic of the plan; run on opus at high. Commits: f9e7b9bee (the plan as committed).
+- T09F first merge of main (review): the preview rule of configuration.md §8.3 applied to data sources (permissions, frozen contract); run on opus at high. Commits: 51220d571, 22a820f0a.
+| TINB2 | TINB2S01 | independent review of the widget-session and template tables and the connector-call source (tenant isolation) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S01:'`: 562503ac |
+| TINB2 | TINB2S15a | independent review of the route functions (shut tenants, channel-checked release, command_id index) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S15a:'`: eb288bd1 |
+| TINB2 | TINB2S15b | independent review of the uniform refusals of the inbox hooks and the poll's route_taken rule done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S15b:'`: 001fd76e |
+| TINB2 | TINB2S16 | independent review of the mailbox ownership proof (route claim only after a verification message) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S16:'`: a66248d4 |
+| TINB2 | TINB2S02 | review of the Meta signature, handshake and error classes (META_APP_SECRET) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S02:'`: 6c3ebed1 |
+| TINB2 | TINB2S03 | independent review of the Meta connectors and the callConnector error detail and byte answers (outgoing-call gate, secrets) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S03:'`: 76ea2c55 |
+| TINB2 | TINB2S04 | review of the WhatsApp adapter and the connector transport in the shared inbox.send job done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S04:'`: 9d8c257c |
+| TINB2 | TINB2S06 | independent review of the Meta webhook route (signature before anything, per-entry tenant mapping, signals) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S06:'`: 617eccd7 |
+| TINB2 | TINB2S08a | independent review of the records.md attachment clauses and the system-file writer done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S08a:'`: 4c12a68e |
+| TINB2 | TINB2S09 | independent review of widget tokens, origins and sessions (visitor credential, tenant binding) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S09:'`: 2a7e741f |
+| TINB2 | TINB2S18 | independent review of the widget routes (F-08 exemption, CORS, limits, signed uploads, token refusals) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S18:'`: 516bbf6c |
+| TINB2 | TINB2S10 | independent review of the channel procedures (connections of the same tenant, account proof before the claim, templates, rotateKey) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S10:'`: 1fd66061 |
+| TINB2 | TINB2S12 | independent whole-track isolation review (design 6, must-close items 1 to 3) done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12:'`: 5a202a54 |
+| TINB2 | TINB2S12 review | review of the whole-track isolation review's repairs done on Opus at high; Fable second look owed | `git log --oneline --grep '^TINB2S12'`: 5a202a54 (and this review's commit, made by the orchestrator) |
+| TINB2 | whole track | DONE on Fable at high, 22 December 2026: one independent review of the merge, its repairs and the isolation surface of every step above (two rounds, PASS); it is the second look owed in the TINB2 rows about tenant isolation and permissions | `autobuild/archive/TINB2/reports/TINB2.merge.review.md` |
