@@ -95,6 +95,8 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
 | rehearse:restore | `pnpm rehearse:restore` | pass | 7.1 | dump, restore as a copy, compare row counts, export and delete one tenant (R52) |
 | rehearse:recovery | `pnpm rehearse:recovery` | pass | 12.7 | track T01C, run again after merging `main` with T00: nightly copy to the `file` store, restore into a second database, row counts of all 42 tables equal, the API answers from the copy, health turns 503 once the database is gone |
+| kpi:k1 | `pnpm kpi:k1` | fail | 240 | reading of `docs/acceptance/suites.json` of 2026-12-23T10:15:20Z (row added by TKNW2S10): ended by the runner's 240 s limit before it printed a reading; run directly afterwards with `--gate` it passed, 0 leaks of 2,548 cases (TKNW2-09-5; "Final build, track TKNW2") |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1 and KX2 (track T13C), the stand-in: reading of `docs/acceptance/suites.json` of 2026-12-22T06:30:20Z (main's entry, which had no row; added by TKNW2S10) |
 | kpi:k1 | `pnpm kpi:k1` | pass | 12.3 | K1 |
 | kpi:k2 | `pnpm kpi:k2` | pass | 5.5 | K2 |
 | kpi:k3 | `pnpm kpi:k3` | pass | 32 | K3: exits 0 and records a reading (list p95 26.9 ms, grouped total 722.2 ms); both targets are met since track T01B |
@@ -4438,3 +4440,39 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track TKNW2
+
+Track TKNW2 builds the business facts in AI replies and the industry playbooks of design part 37: the fact look-up of every automation (`lookUpFactsTool`), the package `@erp/knowledge/playbooks`, one tenant table (migration 3710) and one platform table with its definer function (3711), a generation run by the staff worker, four staff procedures (`staff.playbooks.*`), three tenant procedures (`knowledge.playbook.*`, feature `knowledge.playbooks`, off) and the reply engine reading both. Description: `docs/ARCHITECTURE.md`, "Knowledge in AI answers and industry playbooks (track TKNW2)"; how to use it: `docs/HOWTO.md`, "Publish a playbook".
+
+Steps: TKNW2S01 look-up and facts in replies; TKNW2S02 tables; TKNW2S03 documents; TKNW2S05 research call; TKNW2S05b generation in the staff worker; TKNW2S06 staff procedures; TKNW2S07 tenant overrides; TKNW2S08 attack cases; TKNW2S09 acceptance; TKNW2S10 documents (the id TKNW2S04 is unused).
+
+Readings of TKNW2S09, taken from `docs/KPI_LOG.md`, `autobuild/kpi.json` and `autobuild/reports/TKNW2S09.review.md` (the step's own report was written before its gates ran):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks of 2,548 cases, run directly (tables 97 of 97, procedures 228 of 228, jobs 49 of 49). Under the accept runner the suite was once ended by its 240 s limit before it printed a reading; the limit was not raised (TKNW2-09-5) | 0 leaks | met |
+| K2 | 13,003 of 13,003 | 100 % | met |
+| K3 | four readings of the grouped total: 829.7, 819, 1,033.9 and 781.2 ms; the third, in the build gate, **missed the target**; the last, in the review gate, met it. List p95 at most 70.1 ms. Against the merge base `6befe96f`: medians 855.7 and 821.4 ms, ratio 1.042 (limit 1.05), not worse than `main`. The cause of the one miss was not found (TKNW2-09-3) | grouped 1,000 ms, list 300 ms | missed once, met in the other three |
+| K4 | the last run lost 0 of 5,113 requests, `3710` and `3711` applied under load. One request was lost in one run of the gates of TKNW2S02 (of 5,109) and one in a run of TKNW2S09 (of 5,115); the run after each lost none. The cause is not established (TKNW2-02-1, TKNW2-09-5) | 0 lost of at least 5,000 | met in the last run; lost one in two earlier runs |
+| K5 | signup 6.7 s, provisioning 3.34 s | 60 s, 5 s | met |
+| K6 | navigation p95 73.7 ms, shell 319.76 kB gzip (compared with `main`'s recorded rows, not with `main` run again) | 150 ms, 350 kB | met |
+| K7 | 69 of 69 | 100 % | met |
+| KK4 | the needed fact reaches the prompt in 24 of 24 (scripted model) | at least 90 % | met |
+| KK5 | 3 of 3 fixture documents pass; 0 money figures outside price norms (scripted model) | all, 0 | met |
+| Browser suite | 190 passed, no new browser test; 2,103.6 s in the last run, over the 2,100 s planning cap of `autobuild/CHAIN.md` and under the runner's 2,400 s (TKNW2-09-4) | 0 new tests | met; over the planning cap |
+
+Open notes (`autobuild/FINDINGS.md`):
+
+- TKNW2-06-1: `staff.playbooks.list` answers up to 50 whole documents; a screen needs a list without them.
+- TKNW2-07-1: no limit on the size of a workspace's whole effective playbook in the prompt.
+- TKNW2-08-1: the reply guard and `looksLikeInstruction`, both on `main` before, miss amounts and instructions written with invisible or full-width characters.
+- TKNW2-08-2: the reply guard does not know signs such as ¥ or ₹, or kr.
+- TKNW2-08-3: `looksLikeInstruction` misses an instruction whose words are parted by invisible characters.
+- TKNW2-08-4: the playbook rules cost up to about half a second per read for a workspace with every section filled.
+
+Reviews: TKNW2S01 to TKNW2S09 (the steps above) were each reviewed by an agent that did not see the work, on Opus at `high` (`autobuild/reports/TKNW2S*.review.md`); the whole track was reviewed on Fable at `high` (`autobuild/reports/TKNW2-fable.review.md`), so no row is owed in `autobuild/FABLE_OWED.md`. They repaired three medium findings in the playbook rules (F-3710 to F-3712, all closed). No leak between tenants and no missing permission check was found.
+
+Deviations from the track's spec: the generation runs in the staff worker's own runner loop instead of a staff job (a job runs inside a tenant and is cut at 20 s); a workspace's segment comes from the inbox setting `playbook.trade` instead of a `segment` row among the overrides.
+
+Not verified: no live model call and no live web search were made, so no playbook has been researched by the real model and it is not confirmed that the provider accepts the strict schema of `submit_playbook` (`docs/HUMAN_TODO.md` 9.TKNW2-1). No screen exists (`autobuild/UI_DEFERRED.md`).
