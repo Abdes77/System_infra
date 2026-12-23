@@ -1198,7 +1198,8 @@ describe('the phase on the test target', () => {
       );
       const log: string[] = [];
       const result = await migrate({
-        target: 'test',
+        // The databases this run's rows are in (`pnpm test:split` has its own).
+        target: process.env.ERP_TEST_ENV === 'split' ? 'split' : 'test',
         generatedTenantIds: [tenantId],
         log: (line) => log.push(line),
         retryPauseMs: 50,
