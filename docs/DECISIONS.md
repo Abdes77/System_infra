@@ -6466,6 +6466,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 
 - TWS9S16: `strangerKey` keeps its own HMAC of the visitor's address. `countDoor` hashes the whole key before its table, but the key reaches whatever stands in `countStranger`, and the address is then in it nowhere. Its key of the day starts a sender's count anew at midnight UTC, which a window of 60 seconds hardly notices.
 - TWS9S16: a process counts at most 10 requests of one sender at once, at all tenants together, and answers the next with 429 without asking the door. The door lets 100 statements wait in a process and counts them per key only in `openDoor`, so one sender with many tenants' addresses could otherwise take every place and leave the others with 503.
+- TWS9S16 (review): for those 10 at once an IPv6 sender is its /48, as in the door's own counters: one rented server can hold a /48, and ten of its /64 networks would take all 100 places. The rule of 60 in 60 seconds still counts by /64.
 - TWS9S16: a payment prepared before now opens its address with the seams as shipped; none can be prepared, since no address of a site is known until TWS1 (Q45.904). The test that expected 429 from the shipped seams now says this.
 
 ## Final build, track TWS7

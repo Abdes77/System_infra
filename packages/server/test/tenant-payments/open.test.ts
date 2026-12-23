@@ -705,6 +705,31 @@ describe('strangers', () => {
     expect(rig.sent).toEqual([]);
   });
 
+  it('take those 10 turns together from all networks of one IPv6 /48', async () => {
+    let held = 0;
+    let go = () => {};
+    const gate = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    setPaymentSeamsForTests({
+      ...testSeams,
+      countStranger: async () => {
+        held += 1;
+        await gate;
+        return { allowed: true, retryAfter: null };
+      },
+    });
+    const guess = 'A'.repeat(43);
+    const first = Array.from({ length: 10 }, (_, i) => from(`2001:db8:7:${i + 1}::1`, guess));
+    await vi.waitFor(() => expect(held).toBe(10));
+    expect((await from('2001:db8:7:ff::1', guess)).status).toBe(429);
+    expect(held).toBe(10);
+    const neighbour = from('2001:db8:8:1::1', guess);
+    await vi.waitFor(() => expect(held).toBe(11));
+    go();
+    for (const res of await Promise.all([...first, neighbour])) expect(res.status).toBe(404);
+  });
+
   // With the seams as shipped strangers are counted by the door's table (stranger.test.ts); what no
   // address opens to is a payment to a site, since no address of one is known (Q45.904).
   it('with the seams as shipped no payment starts: no address of a site is known', async () => {

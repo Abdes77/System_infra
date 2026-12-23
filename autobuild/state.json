@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": {
-    "id": "TWS9S16",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f8453656208dd7aca0f16efdd5ce1701d2b552d5",
-    "issued": false,
-    "issued_at": "2026-12-23T18:27:28Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -153,11 +144,15 @@
       "attempts": 0
     },
     "TWS9S16": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pnpm test packages/server/test/tenant-payments packages/server/test/sites tools/kpi/test/payments.test.ts"
-      ]
+      ],
+      "done_at": "2026-12-23T19:23:38Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
@@ -183,5 +178,6 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z"
+  "runner_started_at": "2026-12-23T04:38:35Z",
+  "reason": "after TWS9S16: the repair of the unstable test in notices.test.ts goes into the TWS9S14 brief"
 }

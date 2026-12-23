@@ -33,6 +33,14 @@ const STRANGER_RULE: WindowRule = { window: 60, max: 60 };
  */
 const COUNTING_AT_ONCE = 10;
 const counting = new Map<string, number>();
+/**
+ * Who counts as one there: an IPv6 sender by the /48 around its /64, because one rented server can
+ * hold a whole /48 and would take ten turns with each of its networks. Kept in memory only.
+ */
+function turnsOf(request: Request): string {
+  const address = addressKey(clientIp(request) ?? '');
+  return address.endsWith('::/64') ? address.split(':', 3).join(':') : address;
+}
 /** The label the key of the senders is derived under; the UTC day follows. */
 const STRANGER_KEY_INFO = 'erp.pay_stranger/v1';
 
@@ -57,8 +65,7 @@ async function refusedSender(
 ): Promise<Pick<PayPage, 'why' | 'status' | 'retryAfter'> | null> {
   try {
     const key = strangerKey(tenantId, request);
-    // The last part of the key is the sender, the same at every tenant.
-    const sender = key.slice(key.lastIndexOf(':') + 1);
+    const sender = turnsOf(request);
     const inHand = counting.get(sender) ?? 0;
     if (inHand >= COUNTING_AT_ONCE) return { why: 'busy', status: 429, retryAfter: RETRY_SECONDS };
     counting.set(sender, inHand + 1);

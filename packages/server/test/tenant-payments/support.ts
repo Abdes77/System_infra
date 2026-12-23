@@ -44,7 +44,7 @@ export const SITE_HOSTS: ReadonlySet<string> = new Set([
   '127.0.0.1',
   '[::1]',
 ]);
-/** What TWS18 and TWS1 will give: everybody is let through, and the hosts above are active. */
+/** In place of the shipped seams: everybody is let through, and the hosts above are active. */
 export const testSeams: { countStranger: CountStranger; isActiveSiteAddress: IsActiveSiteAddress } =
   {
     countStranger: async () => ({ allowed: true, retryAfter: null }),
