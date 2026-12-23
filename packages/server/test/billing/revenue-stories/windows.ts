@@ -74,12 +74,15 @@ const WS02: WindowStory = {
 // WS03. The unit is a company, so its rows count although it signed up long before `seenAt`.
 // Goal days 12 November to 11 December (H = 30).
 //   28 October to 28 November, 31 days: 12 to 27 November are 16: 6681 × 16 / 31 = 3448.258.
-//   28 November to 28 December, 30 days: 28 November to 11 December are 14: 7235 × 14 / 30 = 3376.333.
+//   28 November to 28 December, 30 days (it ends later in the day than it began, which is no day more):
+//   28 November to 11 December are 14: 7235 × 14 / 30 = 3376.333.
 //   20 November, from the morning to the evening: a period has at least one day, 1 of 1: 118.
+//   28 August to 28 September was over long before the goal's first day: 0 days, never less than 0.
 // 3448.258 + 3376.333 + 118 = 6942.591 → 6943. (Each rounded by itself would add up to 6942.)
 const WS03: WindowStory = {
   id: 'WS03',
-  title: 'a company: a period that began before seenAt, the next one, and one within a day',
+  title:
+    'a company: a period over before seenAt, one that began before it, the next, one within a day',
   unit: { unit: NORTH, seenAt: '2025-11-12T16:45:00.000Z' },
   afterHours: 720,
   currency: 'EUR',
@@ -96,7 +99,7 @@ const WS03: WindowStory = {
       'ws03_2',
       'EUR',
       '2025-11-28T09:10:00.000Z',
-      [['il_ws03_2', 7235, { from: '2025-11-28T08:09:00.000Z', to: '2025-12-28T08:09:00.000Z' }]],
+      [['il_ws03_2', 7235, { from: '2025-11-28T08:09:00.000Z', to: '2025-12-28T19:40:00.000Z' }]],
     ),
     ...paid(
       { tenantId: NORTH, userId: ANNA, signedUpAt: '2025-06-28T08:00:00.000Z' },
@@ -104,6 +107,13 @@ const WS03: WindowStory = {
       'EUR',
       '2025-11-20T19:00:00.000Z',
       [['il_ws03_3', 118, { from: '2025-11-20T09:00:00.000Z', to: '2025-11-20T18:00:00.000Z' }]],
+    ),
+    ...paid(
+      { tenantId: NORTH, userId: ANNA, signedUpAt: '2025-06-28T08:00:00.000Z' },
+      'ws03_4',
+      'EUR',
+      '2025-08-28T09:10:00.000Z',
+      [['il_ws03_4', 6140, { from: '2025-08-28T08:09:00.000Z', to: '2025-09-28T08:09:00.000Z' }]],
     ),
   ],
   rates: {},
@@ -169,12 +179,14 @@ const WS05: WindowStory = {
 // WS06. 1776 hours are 74 days, 60 and a trial of 14: 1 August to 13 October (31 + 30 + 13).
 // The trial's invoice of 0 has no row.
 //   15 August to 15 September: 31 of 31 days: 3490.
-//   15 September to 15 October, 30 days: to 13 October 16 + 13 = 29: 4985 × 29 / 30 = 4818.833.
+//   15 September to 15 October, 30 days: to 13 October 16 + 13 = 29: 4995 × 29 / 30 = 4828.5.
 //   14 October to 14 November begins on the day after the goal's last: 0 days.
-// 3490 + 4818.833 = 8308.833 → 8309.
+//   14 November to 14 December begins a month after it: 0 days too, never less than 0.
+// 3490 + 4828.5 = 8318.5, a half exactly: away from zero gives 8319 (to even would give 8318).
 const WS06: WindowStory = {
   id: 'WS06',
-  title: '74 days: a trial, a whole month, a month cut by a day, and one that begins after the end',
+  title:
+    '74 days: a trial, a whole month, a month cut by a day, two after the end; the sum is a half',
   unit: { unit: `user:${ANNA}`, seenAt: '2025-08-01T10:02:00.000Z' },
   afterHours: 1776,
   currency: 'EUR',
@@ -191,7 +203,7 @@ const WS06: WindowStory = {
       'ws06_2',
       'EUR',
       '2025-09-15T12:47:00.000Z',
-      [['il_ws06_2', 4985, { from: '2025-09-15T11:45:00.000Z', to: '2025-10-15T11:45:00.000Z' }]],
+      [['il_ws06_2', 4995, { from: '2025-09-15T11:45:00.000Z', to: '2025-10-15T11:45:00.000Z' }]],
     ),
     ...paid(
       { tenantId: NORTH, userId: ANNA, signedUpAt: '2025-08-01T10:40:00.000Z' },
@@ -200,15 +212,23 @@ const WS06: WindowStory = {
       '2025-10-14T01:16:00.000Z',
       [['il_ws06_3', 2110, { from: '2025-10-14T00:15:00.000Z', to: '2025-11-14T00:15:00.000Z' }]],
     ),
+    ...paid(
+      { tenantId: NORTH, userId: ANNA, signedUpAt: '2025-08-01T10:40:00.000Z' },
+      'ws06_4',
+      'EUR',
+      '2025-11-14T01:16:00.000Z',
+      [['il_ws06_4', 4995, { from: '2025-11-14T00:15:00.000Z', to: '2025-12-14T00:15:00.000Z' }]],
+    ),
   ],
   rates: {},
-  value: 8309,
+  value: 8319,
 };
 
 // WS07. 350 hours are 14 days and a part that does not count: 3 to 16 December, though `seenAt` is close to
-// midnight. SOUTH signed up in July, before the person was seen: its 8900 do not count. NORTH signed up at
-// the very moment of `seenAt`, which counts, and was deleted since (no tenant): 5 December to 5 January are
-// 31 days, 5 to 16 December are 12: 5285 × 12 / 31 = 2045.806 → 2046.
+// midnight. SOUTH signed up in July, before the person was seen: its 8900 US cents do not count, so that there
+// is no rate for them does not matter. NORTH signed up at the very moment of `seenAt`, which counts, and was
+// deleted since (no tenant): 5 December to 5 January are 31 days, though the hours between the two ends are
+// 30 days and a bit; 5 to 16 December are 12: 5285 × 12 / 31 = 2045.806 → 2046.
 // The 6120 are of a company of another person.
 const WS07: WindowStory = {
   id: 'WS07',
@@ -220,7 +240,7 @@ const WS07: WindowStory = {
     ...paid(
       { tenantId: SOUTH, userId: ANNA, signedUpAt: '2025-07-10T07:30:00.000Z' },
       'ws07_1',
-      'EUR',
+      'USD',
       '2025-12-10T08:32:00.000Z',
       [['il_ws07_1', 8900, { from: '2025-12-10T07:31:00.000Z', to: '2026-01-10T07:31:00.000Z' }]],
     ),
@@ -228,8 +248,8 @@ const WS07: WindowStory = {
       { tenantId: null, userId: ANNA, signedUpAt: '2025-12-03T23:40:00.000Z' },
       'ws07_2',
       'EUR',
-      '2025-12-05T15:12:00.000Z',
-      [['il_ws07_2', 5285, { from: '2025-12-05T14:11:00.000Z', to: '2026-01-05T14:11:00.000Z' }]],
+      '2025-12-05T23:42:00.000Z',
+      [['il_ws07_2', 5285, { from: '2025-12-05T23:11:00.000Z', to: '2026-01-05T00:30:00.000Z' }]],
     ),
     ...paid(
       { tenantId: SOUTH, userId: BO, signedUpAt: '2025-12-04T09:00:00.000Z' },
@@ -245,10 +265,12 @@ const WS07: WindowStory = {
 
 // WS08. Goal days 3 March to 1 April (H = 30), goal in SEK; each row at the rates of its own day.
 //   USD, 5 March to 5 April, 31 days: 5 March to 1 April are 27 + 1 = 28: 12345 × 28 / 31 = 11150.32258 USD
-//   cents; both rates are per EUR, so × 10.6735 / 1.1602: 102579.700.
+//   cents. The card failed at first: it was paid on 9 March, and the rates of that day are taken, not those
+//   of the period's first day. Both are per EUR, so × 10.7212 / 1.1561: 103403.545.
 //   EUR, 23 March to 23 April, 31 days: 23 March to 1 April are 9 + 1 = 10: 4986 × 10 / 31 = 1608.38710;
 //   × 10.8125 = 17390.685.
-// 102579.700 + 17390.685 = 119970.386 → 119970. (Each rounded by itself would add up to 119971.)
+// 103403.545 + 17390.685 = 120794.231 → 120794. (Each rounded by itself would add up to 120795; the rates
+// of 5 March would give 119970.)
 const WS08: WindowStory = {
   id: 'WS08',
   title: 'two currencies at the rates of two days, one through the euro (USD to SEK)',
@@ -260,7 +282,7 @@ const WS08: WindowStory = {
       { tenantId: NORTH, userId: ANNA, signedUpAt: '2026-03-03T12:25:00.000Z' },
       'ws08_1',
       'USD',
-      '2026-03-05T18:41:00.000Z',
+      '2026-03-09T18:41:00.000Z',
       [['il_ws08_1', 12345, { from: '2026-03-05T17:40:00.000Z', to: '2026-04-05T17:40:00.000Z' }]],
     ),
     ...paid(
@@ -273,9 +295,10 @@ const WS08: WindowStory = {
   ],
   rates: {
     '2026-03-05': { SEK: '10.6735', USD: '1.1602' },
+    '2026-03-09': { SEK: '10.7212', USD: '1.1561' },
     '2026-03-23': { SEK: '10.8125', USD: '1.1544' },
   },
-  value: 119970,
+  value: 120794,
 };
 
 // WS09. Nobody paid: no row at all is 0, not null, and asks for no rate (M12).
@@ -290,11 +313,12 @@ const WS09: WindowStory = {
   value: 0,
 };
 
-// WS10. Goal days 29 December to 26 February (H = 60). The ECB has no rate for Kuwaiti dinars: the currency
-// is not among those of the day, so the value is null, although the row in EUR could be counted.
+// WS10. Goal days 29 December to 26 February (H = 60). The latest stored day, 29 December, has no rate
+// for Icelandic krónur. An older one, 23 December, has, but only the latest day is asked (M11): the value is
+// null, although the row in EUR could be counted.
 const WS10: WindowStory = {
   id: 'WS10',
-  title: 'a currency without a rate',
+  title: 'a currency the latest stored day has no rate for, though an older day has',
   unit: { unit: `user:${ANNA}`, seenAt: '2025-12-29T20:00:00.000Z' },
   afterHours: 1440,
   currency: 'EUR',
@@ -302,7 +326,7 @@ const WS10: WindowStory = {
     ...paid(
       { tenantId: NORTH, userId: ANNA, signedUpAt: '2025-12-29T21:00:00.000Z' },
       'ws10_1',
-      'KWD',
+      'ISK',
       '2025-12-29T23:20:14.000Z',
       [['il_ws10_1', 6790, { from: '2025-12-29T22:15:00.000Z', to: '2026-01-29T22:15:00.000Z' }]],
     ),
@@ -314,7 +338,10 @@ const WS10: WindowStory = {
       [['il_ws10_2', 3190, { from: '2026-01-07T08:44:00.000Z', to: '2026-02-07T08:44:00.000Z' }]],
     ),
   ],
-  rates: { '2025-12-29': { GBP: '0.8724', USD: '1.1766' } },
+  rates: {
+    '2025-12-23': { GBP: '0.8731', ISK: '147.9', USD: '1.178' },
+    '2025-12-29': { GBP: '0.8724', USD: '1.1766' },
+  },
   value: null,
 };
 

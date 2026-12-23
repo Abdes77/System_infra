@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import type Stripe from 'stripe';
 import { describe, expect, it } from 'vitest';
 import { MONEY_STORIES } from './revenue-stories/invoices.ts';
-import type { MoneyStory, RevenueRow } from './revenue-stories/shapes.ts';
+import type { MoneyStory, OwnedRow, RevenueRow, WindowStory } from './revenue-stories/shapes.ts';
 import { WINDOW_STORIES } from './revenue-stories/windows.ts';
 
 const numbered = (prefix: string, count: number) =>
@@ -49,6 +49,9 @@ describe('the 28 money stories', () => {
   it('hold the kinds of invoice and return the rules speak of', () => {
     const some = (test: (s: MoneyStory) => boolean) => MONEY_STORIES.some(test);
     expect(some((s) => s.invoice.total_excluding_tax === null)).toBe(true);
+    const netUnnamed = (s: MoneyStory) => s.invoice.total_excluding_tax === null;
+    expect(some((s) => netUnnamed(s) && s.lines.some((l) => inclusive(l) > 0))).toBe(true);
+    expect(some((s) => netUnnamed(s) && s.lines.some((l) => exclusive(l) > 0))).toBe(true);
     expect(some((s) => s.invoice.parent === null)).toBe(true);
     expect(some((s) => s.invoice.total < 0)).toBe(true);
     expect(some((s) => s.invoice.total === 0)).toBe(true);
@@ -172,6 +175,36 @@ describe('the 12 window stories', () => {
     expect(values.filter((v) => v === 0)).toHaveLength(3);
     const units = WINDOW_STORIES.map((s) => s.unit.unit.startsWith('user:'));
     expect(new Set(units)).toEqual(new Set([true, false]));
+  });
+
+  it('hold the periods, payments and rates that are easy to get wrong', () => {
+    const day = (time: string) => time.slice(0, 10);
+    const daysLater = (from: string, to: string) =>
+      (Date.parse(day(to)) - Date.parse(day(from))) / 86_400_000;
+    const some = (test: (s: WindowStory, r: OwnedRow) => boolean) =>
+      WINDOW_STORIES.some((s) => s.value !== null && s.value > 0 && s.rows.some((r) => test(s, r)));
+    // A period over long before the goal begins, and one that begins long after it ends.
+    expect(some((s, r) => daysLater(r.periodTo, s.unit.seenAt) > 1)).toBe(true);
+    expect(some((s, r) => daysLater(s.unit.seenAt, r.periodFrom) > s.afterHours / 24 + 1)).toBe(
+      true,
+    );
+    // The two ends of a period at another time of the day, either way.
+    expect(some((_, r) => r.periodTo.slice(11) < r.periodFrom.slice(11))).toBe(true);
+    expect(
+      some(
+        (_, r) =>
+          daysLater(r.periodFrom, r.periodTo) > 1 && r.periodTo.slice(11) > r.periodFrom.slice(11),
+      ),
+    ).toBe(true);
+    // Paid on another day than the period begins, and both days have rates.
+    expect(
+      some(
+        (s, r) =>
+          day(r.paidAt) !== day(r.periodFrom) &&
+          s.rates[day(r.paidAt)]?.[r.currency] !== undefined &&
+          s.rates[day(r.periodFrom)]?.[r.currency] !== undefined,
+      ),
+    ).toBe(true);
   });
 
   it.each(WINDOW_STORIES)('$id: the rows, times and rates are well formed ($title)', (s) => {

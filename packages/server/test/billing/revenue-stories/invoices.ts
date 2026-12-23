@@ -113,7 +113,8 @@ const MS02: MoneyStory = {
 
 // MS03. Inclusive tax is inside the amount and comes off the weight.
 // 5900 holds 5900 × 19 / 119 = 942.02 → 942: w = 4958. 2375 holds 2375 × 7 / 107 = 155.37 → 155: w = 2220.
-// total = 5900 + 2375 = 8275; net = 8275 − 942 − 155 = 7178 = W; all paid, so N = 7178 = W.
+// total = 5900 + 2375 = 8275. `total_excluding_tax` is null, so net = total − every tax, also one that is
+// inside the price: 8275 − 942 − 155 = 7178 = W; all paid, so N = 7178 = W.
 // (With the amounts as weights the first line would get 5118.)
 const P03: Period = { from: '2025-07-08T06:40:00.000Z', to: '2025-08-08T06:40:00.000Z' };
 const I03: InvoiceInput = {
@@ -137,14 +138,14 @@ const I03: InvoiceInput = {
     },
   ],
   total: 8275,
-  net: 7178,
+  net: null,
   taxes: [942, 155],
   paid: 8275,
   paidAt: '2025-07-08T07:44:19.000Z',
 };
 const MS03: MoneyStory = {
   id: 'MS03',
-  title: 'two lines with inclusive tax at two rates',
+  title: 'two lines with inclusive tax at two rates, and total_excluding_tax is null',
   invoice: invoiceOf(I03),
   lines: linesOf(I03),
   returns: [],
@@ -774,9 +775,11 @@ const MS17: MoneyStory = {
 // is 5/9 of W: −12355 / 9 = −1372.78, down (towards minus infinity) −1373 rest 2; 14430 / 9 = 1603 rest 3;
 // 20560 / 9 = 2284 rest 4. Down: 2514; 1 left, to the third line: −1373, 1603, 2285.
 // (Cutting −1372.78 off to −1372 would leave nothing to give out.)
-// Refund of 1006, no tax in it: 2/9 of W: −4942 / 9 = −549.11, down −550 rest 8; 5772 / 9 = 641 rest 3;
-// 8224 / 9 = 913 rest 7. Down: 1004; 2 left, to the first (8) and the third (7): −549, 641, 914.
-// Written with the other sign: +549, −641, −914; together −1006.
+// Refund of 2012, no tax in it: 4/9 of W: −9884 / 9 = −1098.22, down −1099 rest 7; 11544 / 9 = 1282 rest 6;
+// 16448 / 9 = 1827 rest 5. Down: 2010; 2 left, to the first (7) and the second (6): −1098, 1283, 1827.
+// Written with the other sign: +1098, −1283, −1827; together −2012.
+// (Shared over the invoice's rows instead of the weights, against M9: 2012 / 2515 = 4/5 of −1373, 1603 and
+// 2285 is −1098.4, 1282.4 and 1828, which gives −1098, 1282, 1828.)
 const R18: Period = { from: '2026-02-19T15:35:00.000Z', to: '2026-03-07T15:35:00.000Z' };
 const P18: Period = { from: '2026-03-07T15:35:00.000Z', to: '2026-04-07T15:35:00.000Z' };
 const I18: InvoiceInput = {
@@ -798,7 +801,7 @@ const MS18: MoneyStory = {
   title: 'a line below 0 takes part in the sharing-out, and its row of a refund is above 0',
   invoice: invoiceOf(I18),
   lines: linesOf(I18),
-  returns: [{ source: 'refund', id: 're_ms18', amount: 1006, sum: -1006 }],
+  returns: [{ source: 'refund', id: 're_ms18', amount: 2012, sum: -2012 }],
   sum: 2515,
   rows: [
     ...rowsOf(
@@ -826,9 +829,9 @@ const MS18: MoneyStory = {
         paidAt: '2026-03-07T16:36:55.000Z',
       },
       [
-        ['il_ms18_a', 549, R18],
-        ['il_ms18_c', -641, R18],
-        ['il_ms18_b', -914, P18],
+        ['il_ms18_a', 1098, R18],
+        ['il_ms18_c', -1283, R18],
+        ['il_ms18_b', -1827, P18],
       ],
     ),
   ],

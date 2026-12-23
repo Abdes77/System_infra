@@ -1,23 +1,18 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:34:31Z",
   "runner": "016VpDmkzSGCBLeHyPxxnwRJ",
   "lean": true,
-  "current": {
-    "id": "TAB2S01a",
-    "phase": "review",
-    "attempt": 1,
-    "base": "0dff2e30b8b51e5d4dee55a1476bfc07aa386b36",
-    "issued": false,
-    "issued_at": "2026-12-23T07:34:37Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB2S01a": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T07:55:31Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB2S02a": {
       "status": "todo",
@@ -144,5 +139,6 @@
     "TAB2S12"
   ],
   "watchdog": "trig_017kEhjSUNMVsYhFvgoRUF8T",
-  "runner_started_at": "2026-12-23T07:34:35Z"
+  "runner_started_at": "2026-12-23T07:34:35Z",
+  "reason": "plan corrections after TAB7"
 }
