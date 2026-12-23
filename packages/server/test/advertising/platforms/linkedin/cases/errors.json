@@ -1,0 +1,3361 @@
+{
+  "about": "What each error of LinkedIn means and what follows (Q41.1590, Q41.1596, Q41.1597, Q41.1599; Q41.1155 of TADS). given.answer is what LinkedIn sends: status, code, message and the header retry-after, null where there is none; given.error is how the wire must read it. given.operations is a list where one line holds for several operations. expect.verdict is what `onError` answers (null: the core's own rule); expect.change the state of the change afterwards (`unfinished`: tried again later, neither applied nor ended); expect.resent whether the same request may leave again. The error of a class LinkedIn's wire never gives has no answer.",
+  "cases": [
+    {
+      "id": "errors-1",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at createAdGroup",
+      "given": {
+        "operation": "createAdGroup",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "plan_limit"
+        }
+      }
+    },
+    {
+      "id": "errors-2",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at setBudget",
+      "given": {
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "plan_limit"
+        }
+      }
+    },
+    {
+      "id": "errors-3",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at listAccounts is no limit of the plan",
+      "given": {
+        "operation": "listAccounts",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-4",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at getAccount is no limit of the plan",
+      "given": {
+        "operation": "getAccount",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-5",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at listIdentities is no limit of the plan",
+      "given": {
+        "operation": "listIdentities",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-6",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at listObjects is no limit of the plan",
+      "given": {
+        "operation": "listObjects",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-7",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at getObject is no limit of the plan",
+      "given": {
+        "operation": "getObject",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-8",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at findByMarker is no limit of the plan",
+      "given": {
+        "operation": "findByMarker",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-9",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at findTargets is no limit of the plan",
+      "given": {
+        "operation": "findTargets",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-10",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at readFigures is no limit of the plan",
+      "given": {
+        "operation": "readFigures",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-11",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at createCampaign is no limit of the plan",
+      "given": {
+        "operation": "createCampaign",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-12",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at createAd is no limit of the plan",
+      "given": {
+        "operation": "createAd",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-13",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at setStatus is no limit of the plan",
+      "given": {
+        "operation": "setStatus",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-14",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at setEndDay is no limit of the plan",
+      "given": {
+        "operation": "setEndDay",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-15",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at setBid is no limit of the plan",
+      "given": {
+        "operation": "setBid",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-16",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at uploadImage is no limit of the plan",
+      "given": {
+        "operation": "uploadImage",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-17",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at startImageUpload is no limit of the plan",
+      "given": {
+        "operation": "startImageUpload",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-18",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at listLeadForms is no limit of the plan",
+      "given": {
+        "operation": "listLeadForms",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-19",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at createLeadForm is no limit of the plan",
+      "given": {
+        "operation": "createLeadForm",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-20",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at listLeads is no limit of the plan",
+      "given": {
+        "operation": "listLeads",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-21",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at listConversions is no limit of the plan",
+      "given": {
+        "operation": "listConversions",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-22",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at createConversion is no limit of the plan",
+      "given": {
+        "operation": "createConversion",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-23",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at sendResults is no limit of the plan",
+      "given": {
+        "operation": "sendResults",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-24",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at readState is no limit of the plan",
+      "given": {
+        "operation": "readState",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-25",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at setRun is no limit of the plan",
+      "given": {
+        "operation": "setRun",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-26",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at deleteDraft is no limit of the plan",
+      "given": {
+        "operation": "deleteDraft",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-27",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at setGroupTotal is no limit of the plan",
+      "given": {
+        "operation": "setGroupTotal",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-28",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at imageState is no limit of the plan",
+      "given": {
+        "operation": "imageState",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-29",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at tieConversion is no limit of the plan",
+      "given": {
+        "operation": "tieConversion",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-30",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "FIELD_VALUE_TOO_LOW at pageNames is no limit of the plan",
+      "given": {
+        "operation": "pageNames",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-31",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "CONDITIONAL_VALUE_TOO_LOW is a limit of the plan nowhere",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 400,
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-32",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "401 for a missing right at listLeads says nothing about the account",
+      "given": {
+        "operation": "listLeads",
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "The member doesn't have lead access permission.",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        }
+      }
+    },
+    {
+      "id": "errors-33",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "401 for a missing right at listLeadForms says nothing about the account",
+      "given": {
+        "operation": "listLeadForms",
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "The member doesn't have lead access permission.",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        }
+      }
+    },
+    {
+      "id": "errors-34",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "401 for a missing right at createLeadForm says nothing about the account",
+      "given": {
+        "operation": "createLeadForm",
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "The member doesn't have lead access permission.",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        }
+      }
+    },
+    {
+      "id": "errors-35",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "401 for a missing right at listConversions says nothing about the account",
+      "given": {
+        "operation": "listConversions",
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "Member is not authorized to use this conversion rule",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        }
+      }
+    },
+    {
+      "id": "errors-36",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "401 for a missing right at createConversion says nothing about the account",
+      "given": {
+        "operation": "createConversion",
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "Member is not authorized to use this conversion rule",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        }
+      }
+    },
+    {
+      "id": "errors-37",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "401 for a missing right at sendResults says nothing about the account",
+      "given": {
+        "operation": "sendResults",
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "Member is not authorized to use this conversion rule",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        }
+      }
+    },
+    {
+      "id": "errors-38",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "401 for a missing right at tieConversion says nothing about the account",
+      "given": {
+        "operation": "tieConversion",
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "Member is not authorized to use this conversion rule",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        }
+      }
+    },
+    {
+      "id": "errors-39",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "403 at the same seven",
+      "given": {
+        "operations": [
+          "listLeads",
+          "listLeadForms",
+          "createLeadForm",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "tieConversion"
+        ],
+        "answer": {
+          "status": 403,
+          "code": "ACCESS_DENIED",
+          "message": "Not enough permissions to access the account",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "ACCESS_DENIED",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        }
+      }
+    },
+    {
+      "id": "errors-40",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "permission at every other operation counts as before",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 403,
+          "code": "ACCESS_DENIED",
+          "message": "Not enough permissions to access the account",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "ACCESS_DENIED",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-41",
+      "step": "TADL2S06a",
+      "from": "Q41.1597",
+      "title": "a token that is not valid counts at the seven too",
+      "given": {
+        "operations": [
+          "listLeads",
+          "listLeadForms",
+          "createLeadForm",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "tieConversion"
+        ],
+        "answer": {
+          "status": 401,
+          "code": "INVALID_ACCESS_TOKEN",
+          "message": "Invalid access token",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "auth",
+          "code": "INVALID_ACCESS_TOKEN",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-42",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "any other code: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-43",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "a start that is too early: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 400,
+          "code": "DATE_TOO_EARLY",
+          "message": "/Campaign/runSchedule/start value 1797847200000 must be no earlier than 1797847201250",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "DATE_TOO_EARLY",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-44",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "an active one under a draft group: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 400,
+          "code": "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS",
+          "message": "Only draft campaigns are allowed in draft campaign groups",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-45",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "the version has ended: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 426,
+          "code": "NONEXISTENT_VERSION",
+          "message": "Requested version 20261100 is not active",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "426",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-46",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "it is not there: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "message": "Not found",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "notFound",
+          "code": "NOT_FOUND",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-47",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "too many requests: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 429,
+          "code": "TOO_MANY_REQUESTS",
+          "message": "Too many requests",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "rate",
+          "code": "TOO_MANY_REQUESTS",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-48",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "no way to pay: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 400,
+          "code": "BILLING_HOLD",
+          "message": "The account is on BILLING_HOLD",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "billing",
+          "code": "BILLING_HOLD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-49",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "it changed meanwhile: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 409,
+          "code": "CONFLICT",
+          "message": "Conflict",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "conflict",
+          "code": "CONFLICT",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-50",
+      "step": "TADL2S06a",
+      "from": "Q41.1587",
+      "title": "LinkedIn's own fault: no verdict at any operation",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": {
+          "status": 503,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "transient",
+          "code": "503",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-51",
+      "step": "TADL2S06a",
+      "from": "Q41.1599",
+      "title": "the advertising rules: LinkedIn's wire gives this class to no answer, a rejected ad shows in its review",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": null,
+        "error": {
+          "class": "policy",
+          "code": "REJECTED",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-52",
+      "step": "TADL2S06a",
+      "from": "Q41.1599",
+      "title": "an answer that cannot be read: no verdict",
+      "given": {
+        "operations": [
+          "listAccounts",
+          "getAccount",
+          "listIdentities",
+          "listObjects",
+          "getObject",
+          "findByMarker",
+          "findTargets",
+          "readFigures",
+          "createCampaign",
+          "createAdGroup",
+          "createAd",
+          "setStatus",
+          "setBudget",
+          "setEndDay",
+          "setBid",
+          "uploadImage",
+          "startImageUpload",
+          "listLeadForms",
+          "createLeadForm",
+          "listLeads",
+          "listConversions",
+          "createConversion",
+          "sendResults",
+          "readState",
+          "setRun",
+          "deleteDraft",
+          "setGroupTotal",
+          "imageState",
+          "tieConversion",
+          "pageNames"
+        ],
+        "answer": null,
+        "error": {
+          "class": "unknown",
+          "code": "unreadable",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-53",
+      "step": "TADL2S06a",
+      "from": "Q41.1596",
+      "title": "a draft that LinkedIn will not delete",
+      "given": {
+        "operation": "deleteDraft",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_REQUEST",
+          "message": "Only a draft can be deleted",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_REQUEST",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null
+      }
+    },
+    {
+      "id": "errors-54",
+      "step": "TADL2S10",
+      "from": "Q41.1597",
+      "title": "the tie at creation answers a 5xx: the LinkedIn campaign is made all the same",
+      "given": {
+        "change": "create_ad_group",
+        "operation": "tieConversion",
+        "facts": {
+          "conversions": ["qualified", "won"]
+        },
+        "answer": {
+          "status": 503,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "transient",
+          "code": "503",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null,
+        "change": "applied",
+        "sends": ["create_ad_group", "tie:<qualified>", "tie:<won>"],
+        "objectsMade": 1,
+        "tiedLaterBy": "callWire"
+      }
+    },
+    {
+      "id": "errors-55",
+      "step": "TADL2S10",
+      "from": "Q41.1597",
+      "title": "the tie at creation answers a 408: the LinkedIn campaign is made all the same",
+      "given": {
+        "change": "create_ad_group",
+        "operation": "tieConversion",
+        "facts": {
+          "conversions": ["qualified", "won"]
+        },
+        "answer": {
+          "status": 408,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "transient",
+          "code": "408",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null,
+        "change": "applied",
+        "sends": ["create_ad_group", "tie:<qualified>", "tie:<won>"],
+        "objectsMade": 1,
+        "tiedLaterBy": "callWire"
+      }
+    },
+    {
+      "id": "errors-56",
+      "step": "TADL2S10",
+      "from": "Q41.1597",
+      "title": "the tie at creation answers a 401 without the right: the LinkedIn campaign is made all the same",
+      "given": {
+        "change": "create_ad_group",
+        "operation": "tieConversion",
+        "facts": {
+          "conversions": ["qualified", "won"]
+        },
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "Member is not authorized to use this conversion rule",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        },
+        "change": "applied",
+        "sends": ["create_ad_group", "tie:<qualified>", "tie:<won>"],
+        "objectsMade": 1,
+        "tiedLaterBy": "callWire"
+      }
+    },
+    {
+      "id": "errors-57",
+      "step": "TADL2S10",
+      "from": "Q41.1597",
+      "title": "the tie at creation answers a 404: the LinkedIn campaign is made all the same",
+      "given": {
+        "change": "create_ad_group",
+        "operation": "tieConversion",
+        "facts": {
+          "conversions": ["qualified", "won"]
+        },
+        "answer": {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "message": "Not found",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "notFound",
+          "code": "NOT_FOUND",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null,
+        "change": "applied",
+        "sends": ["create_ad_group", "tie:<qualified>", "tie:<won>"],
+        "objectsMade": 1,
+        "tiedLaterBy": "callWire"
+      }
+    },
+    {
+      "id": "errors-58",
+      "step": "TADL2S10",
+      "from": "Q41.1597",
+      "title": "the tie at creation answers a 400: the LinkedIn campaign is made all the same",
+      "given": {
+        "change": "create_ad_group",
+        "operation": "tieConversion",
+        "facts": {
+          "conversions": ["qualified", "won"]
+        },
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null,
+        "change": "applied",
+        "sends": ["create_ad_group", "tie:<qualified>", "tie:<won>"],
+        "objectsMade": 1,
+        "tiedLaterBy": "callWire"
+      }
+    },
+    {
+      "id": "errors-59",
+      "step": "TADL2S10",
+      "from": "Q41.1597",
+      "title": "the tie at creation answers a 409: the LinkedIn campaign is made all the same",
+      "given": {
+        "change": "create_ad_group",
+        "operation": "tieConversion",
+        "facts": {
+          "conversions": ["qualified", "won"]
+        },
+        "answer": {
+          "status": 409,
+          "code": "CONFLICT",
+          "message": "Conflict",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "conflict",
+          "code": "CONFLICT",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": null,
+        "change": "applied",
+        "sends": ["create_ad_group", "tie:<qualified>", "tie:<won>"],
+        "objectsMade": 1,
+        "tiedLaterBy": "callWire"
+      }
+    },
+    {
+      "id": "errors-60",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "a budget below LinkedIn's smallest at creation is a limit of the plan, not our mistake",
+      "given": {
+        "change": "create_ad_group",
+        "operation": "createAdGroup",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "plan_limit"
+        },
+        "change": "failed",
+        "code": "FIELD_VALUE_TOO_LOW",
+        "alarms": [],
+        "countsForBreaker": false,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-61",
+      "step": "TADL2S11",
+      "from": "Q41.1587",
+      "title": "a raise to a budget LinkedIn finds too low ends and pauses nothing",
+      "given": {
+        "change": "set_budget",
+        "fromMinor": 500,
+        "toMinor": 700,
+        "operation": "setBudget",
+        "basis": "plan",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "plan_limit"
+        },
+        "change": "failed",
+        "code": "FIELD_VALUE_TOO_LOW",
+        "pauses": 0,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-62",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget on the basis plan answered with FIELD_VALUE_TOO_LOW: the campaign is paused instead",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "plan",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "FIELD_VALUE_TOO_LOW",
+        "pauses": 1,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-63",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget on the basis staff answered with FIELD_VALUE_TOO_LOW: the campaign is paused instead",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "FIELD_VALUE_TOO_LOW",
+        "pauses": 1,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-64",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget on the basis runner answered with FIELD_VALUE_TOO_LOW: the campaign is paused instead",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "runner",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "FIELD_VALUE_TOO_LOW",
+        "pauses": 1,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-65",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget on the basis policy answered with FIELD_VALUE_TOO_LOW: the campaign is paused instead",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "policy",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "FIELD_VALUE_TOO_LOW",
+        "pauses": 1,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-66",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget on the basis plan answered with CONDITIONAL_VALUE_TOO_LOW: the campaign is paused instead",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "plan",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "CONDITIONAL_VALUE_TOO_LOW",
+        "pauses": 1,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-67",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget on the basis staff answered with CONDITIONAL_VALUE_TOO_LOW: the campaign is paused instead",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "CONDITIONAL_VALUE_TOO_LOW",
+        "pauses": 1,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-68",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget on the basis runner answered with CONDITIONAL_VALUE_TOO_LOW: the campaign is paused instead",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "runner",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "CONDITIONAL_VALUE_TOO_LOW",
+        "pauses": 1,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-69",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget on the basis policy answered with CONDITIONAL_VALUE_TOO_LOW: the campaign is paused instead",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "policy",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "CONDITIONAL_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "CONDITIONAL_VALUE_TOO_LOW",
+        "pauses": 1,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-70",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a higher budget with the same code pauses nothing",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 500,
+        "toMinor": 700,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "pauses": 0
+      }
+    },
+    {
+      "id": "errors-71",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget refused with another code pauses nothing by this rule",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "pauses": 0
+      }
+    },
+    {
+      "id": "errors-72",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a lower budget whose answer is lost is read back, not paused",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 503,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "transient",
+          "code": "503",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "unknown",
+        "pauses": 0
+      }
+    },
+    {
+      "id": "errors-73",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a bid refused with the same code pauses nothing",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_bid",
+        "fromMinor": 600,
+        "toMinor": 100,
+        "basis": "staff",
+        "operation": "setBid",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "pauses": 0
+      }
+    },
+    {
+      "id": "errors-74",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "the same refusal at google is treated as before",
+      "given": {
+        "platform": "google",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "pauses": 0,
+        "asBefore": true
+      }
+    },
+    {
+      "id": "errors-75",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "the same refusal at meta is treated as before",
+      "given": {
+        "platform": "meta",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "pauses": 0,
+        "asBefore": true
+      }
+    },
+    {
+      "id": "errors-76",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "the same refusal at microsoft is treated as before",
+      "given": {
+        "platform": "microsoft",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "pauses": 0,
+        "asBefore": true
+      }
+    },
+    {
+      "id": "errors-77",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "the same refusal at tiktok is treated as before",
+      "given": {
+        "platform": "tiktok",
+        "change": "set_budget",
+        "fromMinor": 2000,
+        "toMinor": 500,
+        "basis": "staff",
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "FIELD_VALUE_TOO_LOW",
+          "message": "/Campaign/dailyBudget/amount value 5.00 cannot be lower than 10.00",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "FIELD_VALUE_TOO_LOW",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "pauses": 0,
+        "asBefore": true
+      }
+    },
+    {
+      "id": "errors-78",
+      "step": "TADL2S08",
+      "from": "Q41.1589",
+      "title": "a pause refused with invalid, the group is read as paused: confirmed",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_status paused",
+        "object": "group",
+        "operation": "setStatus",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        },
+        "readBack": {
+          "status": "paused",
+          "word": "PAUSED"
+        }
+      },
+      "expect": {
+        "change": "applied",
+        "readBacks": 1,
+        "resent": false,
+        "row": "paused"
+      }
+    },
+    {
+      "id": "errors-79",
+      "step": "TADL2S08",
+      "from": "Q41.1589",
+      "title": "a pause refused with invalid, the group is a draft: confirmed",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_status paused",
+        "object": "group",
+        "operation": "setStatus",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        },
+        "readBack": {
+          "status": "paused",
+          "word": "DRAFT"
+        }
+      },
+      "expect": {
+        "change": "applied",
+        "readBacks": 1,
+        "resent": false,
+        "row": "paused"
+      }
+    },
+    {
+      "id": "errors-80",
+      "step": "TADL2S08",
+      "from": "Q41.1589",
+      "title": "a pause refused with invalid, the group is read as active: it is tried again without an end",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_status paused",
+        "object": "group",
+        "operation": "setStatus",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        },
+        "readBack": {
+          "status": "active",
+          "word": "ACTIVE"
+        }
+      },
+      "expect": {
+        "change": "unfinished",
+        "readBacks": 1,
+        "resent": true,
+        "row": "active"
+      }
+    },
+    {
+      "id": "errors-81",
+      "step": "TADL2S08",
+      "from": "Q41.1589",
+      "title": "a pause refused with another class is not read back by this rule",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_status paused",
+        "object": "group",
+        "operation": "setStatus",
+        "answer": {
+          "status": 403,
+          "code": "ACCESS_DENIED",
+          "message": "Not enough permissions to access the account",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "ACCESS_DENIED",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        },
+        "readBack": null
+      },
+      "expect": {
+        "change": "unfinished",
+        "readBacks": 0,
+        "resent": true,
+        "row": "active"
+      }
+    },
+    {
+      "id": "errors-82",
+      "step": "TADL2S08",
+      "from": "Q41.1589",
+      "title": "switching on refused with invalid is not read back by this rule",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_status active",
+        "object": "group",
+        "operation": "setStatus",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        },
+        "readBack": null
+      },
+      "expect": {
+        "change": "failed",
+        "readBacks": 0,
+        "resent": false,
+        "row": "paused"
+      }
+    },
+    {
+      "id": "errors-83",
+      "step": "TADL2S08",
+      "from": "Q41.1589",
+      "title": "a pause refused with invalid at Meta is treated as before",
+      "given": {
+        "platform": "meta",
+        "change": "set_status paused",
+        "object": "group",
+        "operation": "setStatus",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        },
+        "readBack": null
+      },
+      "expect": {
+        "change": "unfinished",
+        "readBacks": 0,
+        "resent": true,
+        "asBefore": true
+      }
+    },
+    {
+      "id": "errors-84",
+      "step": "TADL2S08",
+      "from": "Q41.1589",
+      "title": "an ad in review cannot be paused: the change ends, and nobody asks again before the review does",
+      "given": {
+        "platform": "linkedin",
+        "change": "set_status paused",
+        "object": "ad",
+        "operation": "setStatus",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        },
+        "review": "pending",
+        "readBack": null
+      },
+      "expect": {
+        "change": "failed",
+        "resent": false,
+        "askedAgainWhen": "review is not pending"
+      }
+    },
+    {
+      "id": "errors-85",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "auth: the change waits for the tenant",
+      "given": {
+        "operation": "setBudget",
+        "times": 1,
+        "answer": {
+          "status": 401,
+          "code": "INVALID_ACCESS_TOKEN",
+          "message": "Invalid access token",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "auth",
+          "code": "INVALID_ACCESS_TOKEN",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "waiting",
+        "reason": "account",
+        "account": "active"
+      }
+    },
+    {
+      "id": "errors-86",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "auth twice within 10 minutes: the access is lost",
+      "given": {
+        "operation": "setBudget",
+        "times": 2,
+        "withinMinutes": 9,
+        "answer": {
+          "status": 401,
+          "code": "INVALID_ACCESS_TOKEN",
+          "message": "Invalid access token",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "auth",
+          "code": "INVALID_ACCESS_TOKEN",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "waiting",
+        "reason": "account",
+        "account": "lost_access"
+      }
+    },
+    {
+      "id": "errors-87",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "permission twice within 10 minutes at an operation that is not one of the seven: the access is lost",
+      "given": {
+        "operation": "setStatus",
+        "times": 2,
+        "withinMinutes": 9,
+        "answer": {
+          "status": 403,
+          "code": "ACCESS_DENIED",
+          "message": "Not enough permissions to access the account",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "ACCESS_DENIED",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "waiting",
+        "reason": "account",
+        "account": "lost_access"
+      }
+    },
+    {
+      "id": "errors-88",
+      "step": "TADL2S14",
+      "from": "Q41.1597",
+      "title": "auth twice within 10 minutes at one of the seven counts as well",
+      "given": {
+        "operation": "listLeads",
+        "times": 2,
+        "withinMinutes": 9,
+        "answer": {
+          "status": 401,
+          "code": "INVALID_ACCESS_TOKEN",
+          "message": "Invalid access token",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "auth",
+          "code": "INVALID_ACCESS_TOKEN",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "account": "lost_access"
+      }
+    },
+    {
+      "id": "errors-89",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "rate with a time: again after it",
+      "given": {
+        "operation": "setBudget",
+        "answer": {
+          "status": 429,
+          "code": "TOO_MANY_REQUESTS",
+          "message": "Too many requests",
+          "retryAfter": 60
+        },
+        "error": {
+          "class": "rate",
+          "code": "TOO_MANY_REQUESTS",
+          "outcome": "not_applied",
+          "retryAfterMs": 60000
+        }
+      },
+      "expect": {
+        "change": "ready",
+        "againAfterMs": 60000,
+        "pausesStillLeave": true,
+        "resent": true
+      }
+    },
+    {
+      "id": "errors-90",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "rate without a time: the door doubles its own wait",
+      "given": {
+        "operation": "setBudget",
+        "answer": {
+          "status": 429,
+          "code": "TOO_MANY_REQUESTS",
+          "message": "Too many requests",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "rate",
+          "code": "TOO_MANY_REQUESTS",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "ready",
+        "againAfterMs": "the door's own",
+        "pausesStillLeave": true,
+        "resent": true
+      }
+    },
+    {
+      "id": "errors-91",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "quota of a day: again at the next hour, at most 24 times",
+      "given": {
+        "operation": "setBudget",
+        "now": "2026-12-21T10:00:00.000Z",
+        "answer": {
+          "status": 429,
+          "code": "TOO_MANY_REQUESTS",
+          "message": "Resource level throttle DAILY limit is reached",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "quota",
+          "code": "TOO_MANY_REQUESTS",
+          "outcome": "not_applied",
+          "retryAfterMs": 50400000
+        },
+        "why": "The wire says 14 hours, until midnight UTC (50,400,000 ms); the core asks at the next hour."
+      },
+      "expect": {
+        "change": "ready",
+        "againAt": "2026-12-21T11:00:00.000Z",
+        "most": 24,
+        "resent": true
+      }
+    },
+    {
+      "id": "errors-92",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "transient at a create: in doubt, looked for by its marker",
+      "given": {
+        "operation": "createCampaign",
+        "answer": {
+          "status": 503,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "transient",
+          "code": "503",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "unknown",
+        "readBack": "marker",
+        "counted": true
+      }
+    },
+    {
+      "id": "errors-93",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "a timeout at a budget: in doubt, read back by its value",
+      "given": {
+        "operation": "setBudget",
+        "answer": {
+          "status": 408,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "transient",
+          "code": "408",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "unknown",
+        "readBack": "value",
+        "counted": true
+      }
+    },
+    {
+      "id": "errors-94",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "an answer to a create that names no id: in doubt, looked for by its marker",
+      "given": {
+        "operation": "createCampaign",
+        "answer": {
+          "status": 201,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "unknown",
+          "code": "unreadable",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "unknown",
+        "readBack": "marker",
+        "counted": true
+      }
+    },
+    {
+      "id": "errors-95",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "billing: what raises waits, pauses go on",
+      "given": {
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "BILLING_HOLD",
+          "message": "The account is on BILLING_HOLD",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "billing",
+          "code": "BILLING_HOLD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "waiting",
+        "raisingWaits": true,
+        "pausesStillLeave": true,
+        "alarms": ["billing"]
+      }
+    },
+    {
+      "id": "errors-96",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "policy is never sent again unchanged",
+      "given": {
+        "operation": "createAd",
+        "answer": null,
+        "error": {
+          "class": "policy",
+          "code": "REJECTED",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "resent": false,
+        "object": "rejected"
+      }
+    },
+    {
+      "id": "errors-97",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "invalid at a create is our mistake",
+      "given": {
+        "operation": "createCampaign",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "alarms": ["our_mistake"],
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-98",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "notFound at a change: it is gone at LinkedIn",
+      "given": {
+        "operation": "setBudget",
+        "answer": {
+          "status": 404,
+          "code": "NOT_FOUND",
+          "message": "Not found",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "notFound",
+          "code": "NOT_FOUND",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "code": "gone_at_platform",
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-99",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "conflict at a create: read back by its marker at once",
+      "given": {
+        "operation": "createAdGroup",
+        "answer": {
+          "status": 409,
+          "code": "CONFLICT",
+          "message": "Conflict",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "conflict",
+          "code": "CONFLICT",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "unknown",
+        "readBack": "marker",
+        "atOnce": true
+      }
+    },
+    {
+      "id": "errors-100",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "the version has ended: what raises is stopped by the breaker",
+      "given": {
+        "operation": "setStatus",
+        "answer": {
+          "status": 426,
+          "code": "NONEXISTENT_VERSION",
+          "message": "Requested version 20261100 is not active",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "426",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "change": "failed",
+        "countsForBreaker": true,
+        "afterBreaker": {
+          "raising": "stopped",
+          "lowering": "let through"
+        }
+      }
+    },
+    {
+      "id": "errors-101",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "no code of LinkedIn is a limit of one object",
+      "given": {
+        "codes": [
+          "TOO_MANY_REQUESTS",
+          "FIELD_VALUE_TOO_LOW",
+          "CONDITIONAL_VALUE_TOO_LOW",
+          "DATE_TOO_EARLY",
+          "BILLING_HOLD",
+          "INVALID_VALUE_FOR_FIELD",
+          "ONLY_DRAFT_CAMPAIGNS_ALLOWED_IN_DRAFT_CAMPAIGN_GROUPS",
+          "NONEXISTENT_VERSION",
+          "401",
+          "426",
+          "429",
+          "503"
+        ]
+      },
+      "expect": {
+        "perObjectRate": null
+      }
+    },
+    {
+      "id": "errors-102",
+      "step": "TADL2S14",
+      "from": "Q41.1597",
+      "title": "ten polls for leads in a row with a 401 for the right to leads",
+      "given": {
+        "operation": "listLeads",
+        "times": 10,
+        "everyMinutes": 10,
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "The member doesn't have lead access permission.",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        },
+        "account": "active",
+        "pausesStillLeave": true
+      }
+    },
+    {
+      "id": "errors-103",
+      "step": "TADL2S14",
+      "from": "Q41.1597",
+      "title": "ten ties in a row within 9 minutes with a 401",
+      "given": {
+        "operation": "tieConversion",
+        "times": 10,
+        "withinMinutes": 9,
+        "answer": {
+          "status": 401,
+          "code": null,
+          "message": "Member is not authorized to use this conversion rule",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "permission",
+          "code": "401",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "verdict": {
+          "kind": "not_the_account"
+        },
+        "account": "active",
+        "pausesStillLeave": true
+      }
+    },
+    {
+      "id": "errors-104",
+      "step": "TADL2S14",
+      "from": "Q41.1599",
+      "title": "LinkedIn's own message reaches staff only",
+      "given": {
+        "operation": "setBudget",
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "needle-7c1 in the message",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "foundIn": ["ads_changes, for staff"],
+        "notFoundIn": ["tenant procedure", "notification", "log"]
+      }
+    },
+    {
+      "id": "errors-105",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "the answer to a batch of results is lost: unsure, never sent again",
+      "given": {
+        "operation": "sendResults",
+        "results": 3,
+        "answer": {
+          "status": 503,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "transient",
+          "code": "503",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "results": "unsure",
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-106",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "LinkedIn refuses the whole batch and names no entry",
+      "given": {
+        "operation": "sendResults",
+        "results": 3,
+        "answer": {
+          "status": 400,
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "message": "The value is not allowed",
+          "retryAfter": null
+        },
+        "error": {
+          "class": "invalid",
+          "code": "INVALID_VALUE_FOR_FIELD",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "answered": 3,
+        "resent": false
+      }
+    },
+    {
+      "id": "errors-107",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "the wire itself refuses every result of a batch: nothing leaves and each has its answer",
+      "given": {
+        "operation": "sendResults",
+        "results": 3,
+        "brokenResults": 3,
+        "answer": null,
+        "error": {
+          "class": "invalid",
+          "code": "the code of the wire",
+          "outcome": "not_applied",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "sent": 0,
+        "answered": 3
+      }
+    },
+    {
+      "id": "errors-108",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "the same id of a lead at two times is two leads",
+      "given": {
+        "operation": "listLeads",
+        "leads": [
+          {
+            "id": "lead-1",
+            "at": "2026-12-20T10:00:00.000Z"
+          },
+          {
+            "id": "lead-1",
+            "at": "2026-12-20T11:00:00.000Z"
+          }
+        ],
+        "reads": 2
+      },
+      "expect": {
+        "stored": 2
+      }
+    },
+    {
+      "id": "errors-109",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "the same id at the same time read twice is one lead",
+      "given": {
+        "operation": "listLeads",
+        "leads": [
+          {
+            "id": "lead-1",
+            "at": "2026-12-20T10:00:00.000Z"
+          }
+        ],
+        "reads": 2
+      },
+      "expect": {
+        "stored": 1
+      }
+    },
+    {
+      "id": "errors-110",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "a tie before the first result that fails with a 5xx: the pair stays untied and is tied before a later result",
+      "given": {
+        "operation": "tieConversion",
+        "answer": {
+          "status": 503,
+          "code": null,
+          "message": null,
+          "retryAfter": null
+        },
+        "error": {
+          "class": "transient",
+          "code": "503",
+          "outcome": "unknown",
+          "retryAfterMs": null
+        }
+      },
+      "expect": {
+        "pairTied": false,
+        "tiedAgain": true
+      }
+    }
+  ]
+}

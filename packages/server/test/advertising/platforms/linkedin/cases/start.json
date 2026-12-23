@@ -1,0 +1,7377 @@
+{
+  "about": "What a start sends (Q41.1588, Q41.1589; money). Three kinds: `group`, `ad_group` (a LinkedIn campaign alone) and `end_day` (a new end day that starts one again). given.group and given.adGroup are LinkedIn's own words, null: gone. given.under is the kept list under the group, given.row our mirror row of the LinkedIn campaign; a case that does not name them has one LinkedIn campaign, ours, equal on both sides (2,000 minor units a day, last day 2027-01-31), whose status follows its word. `word` in a row of given.under is for the simulated LinkedIn; the binding keeps only id, status, dailyMinor and endDay, and a draft is read as `paused`. expect.steps are the requests after the three reads; expect.refused the code, or null. The cases of the exception in the core have given.base, the id of the case whose given holds, and given.set, what is different in it, by path.",
+  "cases": [
+    {
+      "id": "start-1",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": ["open_group", "start"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-2",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-3",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-4",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-5",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "start-6",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-7",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-8",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-9",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-10",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group DRAFT, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-11",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": ["open_group", "start"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-12",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-13",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-14",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-15",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "start-16",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-17",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-18",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-19",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-20",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PAUSED, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-21",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": ["start"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-22",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-23",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-24",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-25",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "start-26",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-27",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-28",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-29",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-30",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ACTIVE, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-31",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-32",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-33",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-34",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-35",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-36",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-37",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-38",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-39",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-40",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group ARCHIVED, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": "ARCHIVED",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-41",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-42",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-43",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-44",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-45",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-46",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-47",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-48",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-49",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-50",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group CANCELED, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": "CANCELED",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-51",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-52",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-53",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-54",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-55",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-56",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-57",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-58",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-59",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-60",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group PENDING_DELETION, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": "PENDING_DELETION",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-61",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-62",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-63",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-64",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-65",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-66",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-67",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-68",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-69",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-70",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group REMOVED, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": "REMOVED",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-71",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-72",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-73",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-74",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-75",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-76",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-77",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-78",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-79",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-80",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group NEW_WORD, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": "NEW_WORD",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-81",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-82",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-83",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-84",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-85",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-86",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-87",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-88",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-89",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-90",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "a group: group gone, LinkedIn campaign gone",
+      "given": {
+        "start": "group",
+        "group": null,
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-91",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-92",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-93",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-94",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-95",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-96",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-97",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-98",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-99",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-100",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group DRAFT, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": "DRAFT",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-101",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-102",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-103",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-104",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-105",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-106",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-107",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-108",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-109",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-110",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PAUSED, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": "PAUSED",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-111",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": ["set_status"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-112",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": ["set_status"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-113",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-114",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-115",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "start-116",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-117",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-118",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-119",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-120",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ACTIVE, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-121",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-122",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-123",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-124",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-125",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-126",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-127",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-128",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-129",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-130",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group ARCHIVED, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": "ARCHIVED",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-131",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-132",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-133",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-134",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-135",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-136",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-137",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-138",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-139",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-140",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group CANCELED, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": "CANCELED",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-141",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-142",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-143",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-144",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-145",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-146",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-147",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-148",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-149",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-150",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group PENDING_DELETION, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": "PENDING_DELETION",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-151",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-152",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-153",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-154",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-155",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-156",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-157",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-158",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-159",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-160",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group REMOVED, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": "REMOVED",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-161",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-162",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-163",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-164",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-165",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-166",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-167",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-168",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-169",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-170",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group NEW_WORD, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": "NEW_WORD",
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-171",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "DRAFT"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-172",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "PAUSED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-173",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "ACTIVE"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-174",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "ARCHIVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-175",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "COMPLETED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-176",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign CANCELED",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "CANCELED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-177",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign PENDING_DELETION",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "PENDING_DELETION"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-178",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign REMOVED",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "REMOVED"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-179",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": "NEW_WORD"
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-180",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: group gone, LinkedIn campaign gone",
+      "given": {
+        "start": "ad_group",
+        "group": null,
+        "adGroup": null
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-181",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: one LinkedIn campaign, ours, equal on both sides",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": ["open_group", "start"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-182",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: none under the group",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": []
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-183",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: only a removed one, not ours",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "CANCELED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-184",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: our own is listed as removed",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "removed",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PENDING_DELETION"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-185",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: a second one that is removed does not count",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            },
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "CANCELED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": ["open_group", "start"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-186",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: a second one that says DRAFT",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-187",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: a second one that says PAUSED",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-188",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: a second one that says ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-189",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: a second one that says ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "ARCHIVED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-190",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: a second one that says COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-191",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: a second one that says NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "NEW_WORD"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-192",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: the only one is another than that of our row",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-193",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: our row says that it is not ours",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": false,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-194",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: another budget, one minor unit more",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2001,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-195",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: another budget, lower",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 1999,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-196",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: its budget at LinkedIn cannot be read",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": null,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-197",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: our row has no budget",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": null,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-198",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: no budget on either side",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": null,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": null,
+          "endDay": "2027-01-31"
+        },
+        "why": "What cannot be read counts as different, also when both are null."
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-199",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: another end day",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-02-28",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-200",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: its end day at LinkedIn cannot be read",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": null,
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-201",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: no end day on either side",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": null,
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": null
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-202",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: an end day that is over, equal on both sides",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "start-203",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: an end day that is today: the last day runs in full",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-21",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-21"
+        }
+      },
+      "expect": {
+        "steps": ["open_group", "start"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-204",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: an end day that is over at LinkedIn only",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        },
+        "why": "It is different first; only an equal one can be over."
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-205",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: there are more pages",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-206",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "the first start: an empty page with more behind it",
+      "given": {
+        "start": "group",
+        "group": "DRAFT",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": []
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-207",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: one LinkedIn campaign, ours, equal on both sides",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": ["set_status"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-208",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: none under the group",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": []
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-209",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: only a removed one, not ours",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "CANCELED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-210",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: our own is listed as removed",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "removed",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PENDING_DELETION"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-211",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: a second one that is removed does not count",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            },
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "CANCELED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": ["set_status"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-212",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: a second one that says DRAFT",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-213",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: a second one that says PAUSED",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-214",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: a second one that says ACTIVE",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-215",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: a second one that says ARCHIVED",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "ARCHIVED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-216",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: a second one that says COMPLETED",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-217",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: a second one that says NEW_WORD",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "NEW_WORD"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-218",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: the only one is another than that of our row",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-219",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: our row says that it is not ours",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": false,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-220",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: another budget, one minor unit more",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2001,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-221",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: another budget, lower",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 1999,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-222",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: its budget at LinkedIn cannot be read",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": null,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-223",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: our row has no budget",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": null,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-224",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: no budget on either side",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": null,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": null,
+          "endDay": "2027-01-31"
+        },
+        "why": "What cannot be read counts as different, also when both are null."
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-225",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: another end day",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-02-28",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-226",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: its end day at LinkedIn cannot be read",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": null,
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-227",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: no end day on either side",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": null,
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": null
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-228",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: an end day that is over, equal on both sides",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "start-229",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: an end day that is today: the last day runs in full",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-21",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-21"
+        }
+      },
+      "expect": {
+        "steps": ["set_status"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-230",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: an end day that is over at LinkedIn only",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        },
+        "why": "It is different first; only an equal one can be over."
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-231",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: there are more pages",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-232",
+      "step": "TADL2S06a",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone: an empty page with more behind it",
+      "given": {
+        "start": "ad_group",
+        "group": "ACTIVE",
+        "adGroup": "PAUSED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": []
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-233",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: one LinkedIn campaign, ours, equal on both sides",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": ["set_run"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-234",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: none under the group",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": []
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-235",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: only a removed one, not ours",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "CANCELED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-236",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: our own is listed as removed",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "removed",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "PENDING_DELETION"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-237",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: a second one that is removed does not count",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            },
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "CANCELED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": ["set_run"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-238",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: a second one that says DRAFT",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-239",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: a second one that says PAUSED",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-240",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: a second one that says ACTIVE",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-241",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: a second one that says ARCHIVED",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "ARCHIVED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-242",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: a second one that says COMPLETED",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-243",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: a second one that says NEW_WORD",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "NEW_WORD"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-244",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: the only one is another than that of our row",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-245",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: our row says that it is not ours",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": false,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-246",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: another budget, one minor unit more",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2001,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-247",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: another budget, lower",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 1999,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-248",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: its budget at LinkedIn cannot be read",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": null,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-249",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: our row has no budget",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": null,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-250",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: no budget on either side",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": null,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": null,
+          "endDay": "2026-12-20"
+        },
+        "why": "What cannot be read counts as different, also when both are null."
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-251",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: another end day",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-02-28",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        },
+        "why": "The end day is what changes, so only this part of point 3 is left out."
+      },
+      "expect": {
+        "steps": ["set_run"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-252",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: its end day at LinkedIn cannot be read",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": null,
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": ["set_run"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-253",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: no end day on either side",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": null,
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": null
+        }
+      },
+      "expect": {
+        "steps": ["set_run"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-254",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: an end day that is over, equal on both sides",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": ["set_run"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-255",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: an end day that is today: the last day runs in full",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-21",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-21"
+        }
+      },
+      "expect": {
+        "steps": ["set_run"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-256",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: an end day that is over at LinkedIn only",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": ["set_run"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-257",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: there are more pages",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-258",
+      "step": "TADL2S06a",
+      "from": "Q41.1591",
+      "title": "an end day that starts again: an empty page with more behind it",
+      "given": {
+        "start": "end_day",
+        "group": "ACTIVE",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": []
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-259",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "the empty group LinkedIn makes in every new account costs nothing",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": 0,
+        "lifetimeLeftMinor": 0,
+        "changedOutside": false
+      }
+    },
+    {
+      "id": "start-260",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a group that is not ours with only removed LinkedIn campaigns costs nothing",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": ["removed"]
+        },
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": 0,
+        "lifetimeLeftMinor": 0,
+        "changedOutside": false
+      }
+    },
+    {
+      "id": "start-261",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "our own group without a LinkedIn campaign is unknown, never 0",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": true,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-262",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a group that is not ours after a list that broke off is unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": false,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-263",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a group that is not ours and was never read is unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": null,
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-264",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a group that is not ours with one active LinkedIn campaign is no empty group",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": ["active"]
+        },
+        "creates": []
+      },
+      "expect": {
+        "costless": false
+      }
+    },
+    {
+      "id": "start-265",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a group that is not ours with one paused LinkedIn campaign is no empty group",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": ["paused"]
+        },
+        "creates": []
+      },
+      "expect": {
+        "costless": false
+      }
+    },
+    {
+      "id": "start-266",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is ready since the read was asked for: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "ready",
+            "at": "2026-12-21T09:00:01.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-267",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is waiting since the read was asked for: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "waiting",
+            "at": "2026-12-21T09:00:01.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-268",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is sending since the read was asked for: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "sending",
+            "at": "2026-12-21T09:00:01.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-269",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is unknown since the read was asked for: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "unknown",
+            "at": "2026-12-21T09:00:01.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-270",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is applied since the read was asked for: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "applied",
+            "at": "2026-12-21T09:00:01.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-271",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that failed since does not count",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "failed",
+            "at": "2026-12-21T09:00:01.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "dailyMinor": 0,
+        "lifetimeLeftMinor": 0,
+        "changedOutside": false
+      }
+    },
+    {
+      "id": "start-272",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create applied between asking for the read and its answer: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "answeredAt": "2026-12-21T09:00:09.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "applied",
+            "at": "2026-12-21T09:00:05.000Z"
+          }
+        ],
+        "why": "The list may have been written before the LinkedIn campaign was there."
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-273",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create applied before the read was asked for, and removed since, does not count",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": ["removed"]
+        },
+        "creates": [
+          {
+            "state": "applied",
+            "at": "2026-12-21T08:59:59.000Z"
+          }
+        ]
+      },
+      "expect": {
+        "dailyMinor": 0,
+        "lifetimeLeftMinor": 0,
+        "changedOutside": false
+      }
+    },
+    {
+      "id": "start-274",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "our group is made, a read finds it empty, the LinkedIn campaign is made, and a start over the limit is asked for",
+      "given": {
+        "start": "group",
+        "guardInput": "history",
+        "history": [
+          "create_campaign applied",
+          "structure read: the group is empty",
+          "create_ad_group applied, 2,000 minor units a day",
+          "set_status active"
+        ],
+        "monthLimitMinor": 30000,
+        "today": "2026-12-01",
+        "endDay": "2026-12-31",
+        "why": "31 days at 2,000 are 62,000 and at twice the budget 124,000 minor units: over 30,000 either way."
+      },
+      "expect": {
+        "change": "refused",
+        "sent": []
+      }
+    },
+    {
+      "id": "start-275",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a campaign of google without a budget that is not ours stays unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "google",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-276",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a campaign of meta without a budget that is not ours stays unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "meta",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-277",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a campaign of microsoft without a budget that is not ours stays unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "microsoft",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-278",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a campaign of tiktok without a budget that is not ours stays unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "tiktok",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": []
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-279",
+      "step": "TADL2S08",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone is judged with its group's item and its real budget",
+      "given": {
+        "start": "ad_group",
+        "guardInput": "alone",
+        "dailyMinor": 2000,
+        "monthLimitMinor": 1000000,
+        "today": "2026-12-01"
+      },
+      "expect": {
+        "item": "group",
+        "dailyMinor": 2000,
+        "change": "allowed"
+      }
+    },
+    {
+      "id": "start-280",
+      "step": "TADL2S08",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone over the limit is refused, although its group runs",
+      "given": {
+        "start": "ad_group",
+        "guardInput": "alone",
+        "dailyMinor": 2000,
+        "monthLimitMinor": 1000,
+        "today": "2026-12-01"
+      },
+      "expect": {
+        "item": "group",
+        "dailyMinor": 2000,
+        "change": "refused",
+        "sent": []
+      }
+    },
+    {
+      "id": "start-281",
+      "step": "TADL2S08",
+      "from": "Q41.1588",
+      "title": "an ad that is switched on stays an item without cost",
+      "given": {
+        "start": "ad",
+        "guardInput": "alone",
+        "dailyMinor": 2000,
+        "monthLimitMinor": 1000000,
+        "today": "2026-12-01"
+      },
+      "expect": {
+        "item": "ad",
+        "dailyMinor": 0,
+        "change": "allowed"
+      }
+    },
+    {
+      "id": "start-282",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: every line of it holds",
+      "given": {
+        "start": "group",
+        "exception": true,
+        "platform": "linkedin",
+        "now": "2026-12-21T10:00:00.000Z",
+        "action": {
+          "kind": "set_status",
+          "object": "campaign",
+          "status": "active"
+        },
+        "facts": {
+          "campaignRow": {
+            "externalId": "610000001",
+            "ours": true
+          },
+          "adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "paused",
+              "ours": true,
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            }
+          ]
+        },
+        "step": {
+          "key": "open_group",
+          "operation": "setStatus",
+          "sameObjectAsInTheWire": true,
+          "input": {
+            "kind": "campaign",
+            "id": "610000001",
+            "parentId": null,
+            "status": "active"
+          }
+        },
+        "done": {
+          "inThisRun": true,
+          "order": ["state_group", "under", "state_run"],
+          "state_group": {
+            "at": "2026-12-21T09:59:50.000Z",
+            "id": "610000001",
+            "word": "DRAFT"
+          },
+          "under": {
+            "at": "2026-12-21T09:59:52.000Z",
+            "complete": true,
+            "rows": [
+              {
+                "id": "140000001",
+                "status": "paused",
+                "dailyMinor": 2000,
+                "endDay": "2027-01-31"
+              }
+            ]
+          },
+          "state_run": {
+            "at": "2026-12-21T09:59:54.000Z",
+            "id": "140000001",
+            "word": "DRAFT"
+          }
+        },
+        "then": {
+          "key": "start",
+          "object": "140000001"
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": false
+      }
+    },
+    {
+      "id": "start-283",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: a group that says PAUSED holds too",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.word": "PAUSED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": false
+      }
+    },
+    {
+      "id": "start-284",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: a read exactly 60 seconds old holds",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.at": "2026-12-21T09:59:00.000Z"
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": false
+      }
+    },
+    {
+      "id": "start-285",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: a second LinkedIn campaign that is removed does not count",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            },
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": false
+      }
+    },
+    {
+      "id": "start-286",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the same step at google",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "platform": "google"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-287",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the same step at meta",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "platform": "meta"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-288",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the same step at microsoft",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "platform": "microsoft"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-289",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the same step at tiktok",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "platform": "tiktok"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-290",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the action is for a LinkedIn campaign",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "action.object": "ad_group"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-291",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the action is for an ad",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "action.object": "ad"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-292",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the action is an end day",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "action.kind": "set_end_day"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-293",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the action is a budget",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "action.kind": "set_budget"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-294",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the action pauses",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "action.status": "paused"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-295",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: another key",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "step.key": "open_group_2"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-296",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: another operation: setRun",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "step.operation": "setRun"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-297",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: another operation: setGroupTotal",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "step.operation": "setGroupTotal"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-298",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: an operation that only looks like setStatus of the wire",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "step.sameObjectAsInTheWire": false
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-299",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the input is for a LinkedIn campaign",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "step.input.kind": "ad_group"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-300",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the input names another group",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "step.input.id": "610000002"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-301",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group of our row has another id",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.campaignRow.externalId": "610000002"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-302",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: state_group is missing",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.order": ["under", "state_run"]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-303",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: state_group is 60,001 ms old",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.at": "2026-12-21T09:58:59.999Z"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-304",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: under is missing",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.order": ["state_group", "state_run"]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-305",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: under is 60,001 ms old",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.at": "2026-12-21T09:58:59.999Z"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-306",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: state_run is missing",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.order": ["state_group", "under"]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-307",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: state_run is 60,001 ms old",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.at": "2026-12-21T09:58:59.999Z"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-308",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the reads are those of an earlier run",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.inThisRun": false
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-309",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the reads stand in another order",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.order": ["under", "state_group", "state_run"]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-310",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: another entry stands between the reads and the step",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.order": ["state_group", "under", "state_run", "image_ready"]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-311",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: state_group is of another group",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.id": "610000002"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-312",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group says ACTIVE",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.word": "ACTIVE"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-313",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group says ARCHIVED",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.word": "ARCHIVED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-314",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group says CANCELED",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.word": "CANCELED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-315",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group says PENDING_DELETION",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.word": "PENDING_DELETION"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-316",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group says REMOVED",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.word": "REMOVED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-317",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group says NEW_WORD",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.word": "NEW_WORD"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-318",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group is gone",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_group.word": null
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-319",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: under is not complete",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.complete": false
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-320",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: under is empty",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": []
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-321",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: under has two that are not removed",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-322",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: under has another one than our row",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-323",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the one under the group is removed",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "removed",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-324",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: its budget cannot be read",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": null,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-325",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: its budget is another",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2001,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-326",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: its end day cannot be read",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": null
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-327",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: its end day is another",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-02-28"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-328",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: our row has no budget",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "paused",
+              "ours": true,
+              "dailyMinor": null,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-329",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: our row has no end day",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "paused",
+              "ours": true,
+              "dailyMinor": 2000,
+              "endDay": null
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-330",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: neither side has a budget",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": null,
+              "endDay": "2027-01-31"
+            }
+          ],
+          "facts.adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "paused",
+              "ours": true,
+              "dailyMinor": null,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-331",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: neither side has an end day",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.under.rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": null
+            }
+          ],
+          "facts.adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "paused",
+              "ours": true,
+              "dailyMinor": 2000,
+              "endDay": null
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-332",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: our rows hold two LinkedIn campaigns that are not removed",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "paused",
+              "ours": true,
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            },
+            {
+              "externalId": "140000002",
+              "status": "paused",
+              "ours": true,
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-333",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: our rows hold no LinkedIn campaign",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.adGroupRows": []
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-334",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: our row of the LinkedIn campaign is removed",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "removed",
+              "ours": true,
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-335",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the group is not ours",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.campaignRow.ours": false
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-336",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign is not ours",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "paused",
+              "ours": false,
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-337",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: state_run is of another LinkedIn campaign",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.id": "140000002"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-338",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign says PAUSED",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": "PAUSED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-339",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign says ACTIVE",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": "ACTIVE"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-340",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign says ARCHIVED",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": "ARCHIVED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-341",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign says COMPLETED",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": "COMPLETED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-342",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign says CANCELED",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": "CANCELED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-343",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign says PENDING_DELETION",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": "PENDING_DELETION"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-344",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign says REMOVED",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": "REMOVED"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-345",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign says NEW_WORD",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": "NEW_WORD"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-346",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the LinkedIn campaign is gone",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "done.state_run.word": null
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
+    },
+    {
+      "id": "start-347",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: after open_group a start of another LinkedIn campaign",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "then.object": "140000002"
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": true,
+        "sentAfterOpenGroup": 0
+      }
+    },
+    {
+      "id": "start-348",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: after open_group another step than start",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "then.key": "set_budget"
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": true,
+        "sentAfterOpenGroup": 0
+      }
+    },
+    {
+      "id": "start-349",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: after open_group a second open_group",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "then.key": "open_group"
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": true,
+        "sentAfterOpenGroup": 0
+      }
+    },
+    {
+      "id": "start-350",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: after open_group the binding says that the change is finished",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "then": null
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": true,
+        "sentAfterOpenGroup": 0,
+        "notEnded": "applied"
+      }
+    }
+  ]
+}

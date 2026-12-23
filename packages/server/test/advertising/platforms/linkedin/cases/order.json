@@ -1,0 +1,3005 @@
+{
+  "about": "What the binding sends for each kind of change, in this order (Q41.1587). given.action is the change; given.facts what our own rows say; given.linkedin what LinkedIn's own words are; given.done the steps recorded before this run; given.answers what LinkedIn answers when it is not plain success. What a case does not name is ordinary: the row is ours, the group holds one LinkedIn campaign with 2,000 minor units a day and the last day 2027-01-31, the account has a Page. expect.steps are the requests that leave from here on, each key once although a waiting read is asked again; expect.inputs holds, by key, the members of the input that decide what a request does; objectIds are roles. A part of a key in < > is a name that only the run knows: our id of the row, the id of the rule, the hash of a place. A read has nothing to clear up after a lost answer, so its `after` is `repeat` also where the table of the spec names `value` for the whole change.",
+  "cases": [
+    {
+      "id": "order-1",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "a group is made, and nothing else",
+      "given": {
+        "action": {
+          "kind": "create_campaign"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "create_campaign",
+            "operation": "createCampaign",
+            "after": "marker",
+            "raises": false,
+            "objectIds": []
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_campaign": {
+            "status": "paused"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-2",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "a LinkedIn campaign whose place and target were never looked up, with both rules there",
+      "given": {
+        "action": {
+          "kind": "create_ad_group"
+        },
+        "facts": {
+          "placesKnown": 0,
+          "placesAsked": 1,
+          "targetsKnown": 0,
+          "targetsAsked": 1,
+          "conversions": ["qualified", "won"]
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "place:<1>",
+            "operation": "findTargets",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": []
+          },
+          {
+            "key": "target:<1>",
+            "operation": "findTargets",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": []
+          },
+          {
+            "key": "create_ad_group",
+            "operation": "createAdGroup",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["group", "page"]
+          },
+          {
+            "key": "tie:<qualified>",
+            "operation": "tieConversion",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group", "rule"]
+          },
+          {
+            "key": "tie:<won>",
+            "operation": "tieConversion",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group", "rule"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad_group": {
+            "status": "paused"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-3",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "a LinkedIn campaign whose place is known, with one rule",
+      "given": {
+        "action": {
+          "kind": "create_ad_group"
+        },
+        "facts": {
+          "placesKnown": 1,
+          "placesAsked": 1,
+          "targetsKnown": 0,
+          "targetsAsked": 0,
+          "conversions": ["qualified"]
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "create_ad_group",
+            "operation": "createAdGroup",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["group", "page"]
+          },
+          {
+            "key": "tie:<qualified>",
+            "operation": "tieConversion",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group", "rule"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad_group": {
+            "status": "paused"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-4",
+      "step": "TADL2S10",
+      "from": "Q41.1597",
+      "title": "without the member facts.conversions no rule is tied",
+      "given": {
+        "action": {
+          "kind": "create_ad_group"
+        },
+        "facts": {
+          "placesKnown": 1,
+          "placesAsked": 1,
+          "targetsKnown": 0,
+          "targetsAsked": 0,
+          "conversions": null
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "create_ad_group",
+            "operation": "createAdGroup",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["group", "page"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad_group": {
+            "status": "paused"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-5",
+      "step": "TADL2S10",
+      "from": "Q41.1597",
+      "title": "killed after the LinkedIn campaign was made and one of two rules tied: only the other tie leaves",
+      "given": {
+        "action": {
+          "kind": "create_ad_group"
+        },
+        "facts": {
+          "placesKnown": 1,
+          "placesAsked": 1,
+          "targetsKnown": 0,
+          "targetsAsked": 0,
+          "conversions": ["qualified", "won"]
+        },
+        "done": ["create_ad_group", "tie:<qualified>"]
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "tie:<won>",
+            "operation": "tieConversion",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group", "rule"]
+          }
+        ],
+        "end": "applied"
+      }
+    },
+    {
+      "id": "order-6",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "a LinkedIn campaign without a Page",
+      "given": {
+        "action": {
+          "kind": "create_ad_group"
+        },
+        "facts": {
+          "page": null
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "no_page"
+        }
+      }
+    },
+    {
+      "id": "order-7",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "an ad with a new picture",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-8",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "an ad with a new picture and a lead form",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": true
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image", "form"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-9",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "a picture that is known skips the three steps",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": true,
+          "leadForm": false
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-10",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "a picture that is known for another Page of the account goes up again",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false,
+          "pictureKnownForPage": "another"
+        },
+        "why": "The Page owns the picture, so its id stands in the key of the asset."
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-11",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "an ad without a Page",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false,
+          "page": null
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "no_page"
+        }
+      }
+    },
+    {
+      "id": "order-12",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "an ad with two pictures",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 2,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "one_text_only"
+        }
+      }
+    },
+    {
+      "id": "order-13",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "an ad with two texts",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 2,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "one_text_only"
+        }
+      }
+    },
+    {
+      "id": "order-14",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "an ad with two headlines",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 2,
+          "pictureKnown": false,
+          "leadForm": false
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "one_text_only"
+        }
+      }
+    },
+    {
+      "id": "order-15",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "killed between start and put: the address is gone, so the picture is started again",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "done": ["image_start:1"]
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:2",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:2",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-16",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "killed four times between start and put: the fifth start still leaves",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "done": ["image_start:1", "image_start:2", "image_start:3", "image_start:4"]
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:5",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:5",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-17",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "killed five times between start and put: no sixth start",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "done": [
+          "image_start:1",
+          "image_start:2",
+          "image_start:3",
+          "image_start:4",
+          "image_start:5"
+        ]
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "image_failed"
+        }
+      }
+    },
+    {
+      "id": "order-18",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "killed after the picture went up: the address is not needed any more",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "done": ["image_start:1", "image_put:1"]
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-19",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "the address names another picture than the start did",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "answers": {
+          "image_start:1": {
+            "image": "C4E10AQExampleImage",
+            "addressNames": "C4E10AQOtherImage"
+          }
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          }
+        ],
+        "end": {
+          "failed": "image_failed"
+        }
+      }
+    },
+    {
+      "id": "order-20",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "the picture waits twice and is then ready",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "answers": {
+          "image_ready": ["waiting", "waiting", "ready"]
+        },
+        "why": "Asked at 0, 5 and 10 seconds; the waiting answers are not recorded."
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-21",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "the picture still waits after 10 minutes",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "answers": {
+          "image_ready": "waiting"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          }
+        ],
+        "end": {
+          "failed": "not_confirmed"
+        }
+      }
+    },
+    {
+      "id": "order-22",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "how long the state of a picture is waited for",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "state": "waiting",
+        "why": "Counted from the instant in done of image_put to ctx.now: 5 s during the first 30 s, then 30 s, and no more after 600 s. The two instants at which the rule changes, 30,000 and 600,000 ms, are left open by the spec and not asked."
+      },
+      "expect": {
+        "waits": [
+          {
+            "sincePutMs": 0,
+            "waitMs": 5000
+          },
+          {
+            "sincePutMs": 5000,
+            "waitMs": 5000
+          },
+          {
+            "sincePutMs": 29999,
+            "waitMs": 5000
+          },
+          {
+            "sincePutMs": 30001,
+            "waitMs": 30000
+          },
+          {
+            "sincePutMs": 599999,
+            "waitMs": 30000
+          },
+          {
+            "sincePutMs": 600001,
+            "waitMs": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "order-23",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "LinkedIn cannot process the picture",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "answers": {
+          "image_ready": "failed"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          }
+        ],
+        "end": {
+          "failed": "not_confirmed"
+        }
+      }
+    },
+    {
+      "id": "order-24",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "a picture of 262,145 bytes, one over what the gate sends without being asked",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false,
+          "bytes": 262145
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-25",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "a picture of 6,291,456 bytes, the most",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false,
+          "bytes": 6291456
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-26",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "a picture of 6,291,457 bytes",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false,
+          "bytes": 6291457
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "media_too_large"
+        }
+      }
+    },
+    {
+      "id": "order-27",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "the upload is answered with a redirect to another host",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "answers": {
+          "image_put:1": {
+            "status": 302,
+            "location": "https://upload.example.net/take"
+          }
+        },
+        "why": "The redirect is not followed. The next run has no address any more, so it starts the picture again."
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_start:2",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:2",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "hostsHeard": ["api.linkedin.com", "www.linkedin.com"],
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-28",
+      "step": "TADL2S10",
+      "from": "Q41.1594",
+      "title": "the address of an upload is written down nowhere",
+      "given": {
+        "action": {
+          "kind": "create_ad"
+        },
+        "facts": {
+          "pictures": 1,
+          "texts": 1,
+          "headlines": 1,
+          "pictureKnown": false,
+          "leadForm": false
+        },
+        "answers": {
+          "image_start:1": {
+            "secretInAddress": "ut=only-for-this-upload"
+          }
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "image_start:1",
+            "operation": "startImageUpload",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["page"]
+          },
+          {
+            "key": "image_put:1",
+            "operation": "uploadImage",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "image_ready",
+            "operation": "imageState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["image"]
+          },
+          {
+            "key": "create_ad",
+            "operation": "createAd",
+            "after": "marker",
+            "raises": false,
+            "objectIds": ["ad_group", "page", "image"]
+          }
+        ],
+        "end": "applied",
+        "secretFoundIn": [],
+        "lookedIn": ["ads_changes", "ads_assets", "ads_objects", "audit", "outbox", "log", "error"],
+        "inputs": {
+          "create_ad": {
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-29",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "a lead form names the account only",
+      "given": {
+        "action": {
+          "kind": "create_lead_form"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "create_lead_form",
+            "operation": "createLeadForm",
+            "after": "marker",
+            "raises": false,
+            "objectIds": []
+          }
+        ],
+        "end": "applied"
+      }
+    },
+    {
+      "id": "order-30",
+      "step": "TADL2S11",
+      "from": "Q41.1588",
+      "title": "the first start",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "active"
+        },
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "open_group",
+            "operation": "setStatus",
+            "after": "value",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "start",
+            "operation": "setStatus",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "state_run": {
+            "kind": "ad_group"
+          },
+          "open_group": {
+            "kind": "campaign",
+            "status": "active"
+          },
+          "start": {
+            "kind": "ad_group",
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-31",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "the group was opened before, the LinkedIn campaign is still a draft",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "active"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "start",
+            "operation": "setStatus",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "state_run": {
+            "kind": "ad_group"
+          },
+          "start": {
+            "kind": "ad_group",
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-32",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "going on after a pause",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "active"
+        },
+        "linkedin": {
+          "group": "PAUSED",
+          "adGroup": "ACTIVE"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "resume",
+            "operation": "setStatus",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "state_run": {
+            "kind": "ad_group"
+          },
+          "resume": {
+            "kind": "campaign",
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-33",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "it is already so",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "active"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "state_run": {
+            "kind": "ad_group"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-34",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "the group is gone",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "active"
+        },
+        "linkedin": {
+          "group": null,
+          "adGroup": "DRAFT"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": {
+          "failed": "changed_outside"
+        },
+        "inputs": {
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "state_run": {
+            "kind": "ad_group"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-35",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "the LinkedIn campaign ran out",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "active"
+        },
+        "linkedin": {
+          "group": "PAUSED",
+          "adGroup": "COMPLETED"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": {
+          "failed": "end_day_over"
+        },
+        "inputs": {
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "state_run": {
+            "kind": "ad_group"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-36",
+      "step": "TADL2S11",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "active"
+        },
+        "facts": {
+          "groupRow": "active"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "PAUSED"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "state_run": {
+            "kind": "ad_group"
+          },
+          "set_status": {
+            "kind": "ad_group",
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-37",
+      "step": "TADL2S11",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone that is already active",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "active"
+        },
+        "facts": {
+          "groupRow": "active"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "state_run": {
+            "kind": "ad_group"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-38",
+      "step": "TADL2S11",
+      "from": "Q41.1588",
+      "title": "a LinkedIn campaign alone while our row says that its group is paused",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "active"
+        },
+        "facts": {
+          "groupRow": "paused"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "PAUSED"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "changed_outside"
+        }
+      }
+    },
+    {
+      "id": "order-39",
+      "step": "TADL2S11",
+      "from": "Q41.1587",
+      "title": "an ad is switched on",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad",
+          "status": "active"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_status": {
+            "kind": "ad",
+            "status": "active"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-40",
+      "step": "TADL2S11",
+      "from": "Q41.1587",
+      "title": "a group is paused without a read in front of it",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "paused"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_status": {
+            "kind": "campaign",
+            "status": "paused"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-41",
+      "step": "TADL2S11",
+      "from": "Q41.1587",
+      "title": "a LinkedIn campaign is paused without a read in front of it",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "paused"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_status": {
+            "kind": "ad_group",
+            "status": "paused"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-42",
+      "step": "TADL2S11",
+      "from": "Q41.1587",
+      "title": "an ad is paused without a read in front of it",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad",
+          "status": "paused"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_status": {
+            "kind": "ad",
+            "status": "paused"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-43",
+      "step": "TADL2S11",
+      "from": "Q41.1590",
+      "title": "a group with two LinkedIn campaigns can be paused",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "paused"
+        },
+        "facts": {
+          "adGroupRows": 2
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_status": {
+            "kind": "campaign",
+            "status": "paused"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-44",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a group that is a draft is removed",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "delete",
+            "operation": "deleteDraft",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "delete": {
+            "kind": "campaign"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-45",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a group that is a draft and empty is removed",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": null
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "delete",
+            "operation": "deleteDraft",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "delete": {
+            "kind": "campaign"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-46",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a group that ran is removed",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "PAUSED",
+          "adGroup": "ACTIVE"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "set_status": {
+            "kind": "campaign",
+            "status": "removed"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-47",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "before a group goes, the list under it is read to its end",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "answers": {
+          "under": {
+            "pages": 2,
+            "notOursOnPage": null
+          }
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under:2",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "delete",
+            "operation": "deleteDraft",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "under:2": {
+            "kind": "ad_group"
+          },
+          "delete": {
+            "kind": "campaign"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-48",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a LinkedIn campaign that is not ours on the first page",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "answers": {
+          "under": {
+            "pages": 1,
+            "notOursOnPage": 1
+          }
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": {
+          "failed": "changed_outside"
+        },
+        "inputs": {
+          "state": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-49",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a LinkedIn campaign that is not ours on the second page",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "PAUSED",
+          "adGroup": "PAUSED"
+        },
+        "answers": {
+          "under": {
+            "pages": 2,
+            "notOursOnPage": 2
+          }
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under:2",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          }
+        ],
+        "end": {
+          "failed": "changed_outside"
+        },
+        "inputs": {
+          "state": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "under:2": {
+            "kind": "ad_group"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-50",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a LinkedIn campaign that is a draft is removed",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "delete",
+            "operation": "deleteDraft",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "ad_group"
+          },
+          "delete": {
+            "kind": "ad_group"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-51",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a LinkedIn campaign that ran is removed",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "ad_group"
+          },
+          "set_status": {
+            "kind": "ad_group",
+            "status": "removed"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-52",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "an ad under a draft is removed: the word is that of its LinkedIn campaign",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "delete",
+            "operation": "deleteDraft",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "ad_group"
+          },
+          "delete": {
+            "kind": "ad"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-53",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "an ad under a LinkedIn campaign that ran is removed",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "ad_group"
+          },
+          "set_status": {
+            "kind": "ad",
+            "status": "removed"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-54",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "a draft that somebody deleted meanwhile counts as removed",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "answers": {
+          "delete": {
+            "status": 404
+          }
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "delete",
+            "operation": "deleteDraft",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "ad_group"
+          },
+          "delete": {
+            "kind": "ad_group"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-55",
+      "step": "TADL2S11",
+      "from": "Q41.1596",
+      "title": "one that is gone when it is set to removed counts as removed",
+      "given": {
+        "action": {
+          "kind": "set_status",
+          "object": "ad_group",
+          "status": "removed"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "PAUSED"
+        },
+        "answers": {
+          "set_status": {
+            "status": 404
+          }
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "set_status",
+            "operation": "setStatus",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state": {
+            "kind": "ad_group"
+          },
+          "set_status": {
+            "kind": "ad_group",
+            "status": "removed"
+          }
+        }
+      }
+    },
+    {
+      "id": "order-56",
+      "step": "TADL2S11",
+      "from": "Q41.1587",
+      "title": "a higher daily budget stands on the LinkedIn campaign",
+      "given": {
+        "action": {
+          "kind": "set_budget",
+          "fromMinor": 2000,
+          "toMinor": 2500
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_budget",
+            "operation": "setBudget",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_budget": {
+            "kind": "ad_group",
+            "dailyMinor": 2500
+          }
+        }
+      }
+    },
+    {
+      "id": "order-57",
+      "step": "TADL2S11",
+      "from": "Q41.1587",
+      "title": "a lower daily budget is listed as raising too",
+      "given": {
+        "action": {
+          "kind": "set_budget",
+          "fromMinor": 2000,
+          "toMinor": 1500
+        },
+        "why": "What an operation can do decides, not its direction; the guard judges the direction."
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_budget",
+            "operation": "setBudget",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_budget": {
+            "kind": "ad_group",
+            "dailyMinor": 1500
+          }
+        }
+      }
+    },
+    {
+      "id": "order-58",
+      "step": "TADL2S11",
+      "from": "Q41.1590",
+      "title": "a budget with two LinkedIn campaigns in the group",
+      "given": {
+        "action": {
+          "kind": "set_budget",
+          "fromMinor": 2000,
+          "toMinor": 1500
+        },
+        "facts": {
+          "adGroupRows": 2
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "budget_unclear"
+        }
+      }
+    },
+    {
+      "id": "order-59",
+      "step": "TADL2S11",
+      "from": "Q41.1590",
+      "title": "an end day with two LinkedIn campaigns in the group",
+      "given": {
+        "action": {
+          "kind": "set_end_day",
+          "endDay": "2027-02-28"
+        },
+        "facts": {
+          "adGroupRows": 2
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "budget_unclear"
+        }
+      }
+    },
+    {
+      "id": "order-60",
+      "step": "TADL2S11",
+      "from": "Q41.1590",
+      "title": "a second LinkedIn campaign that is removed does not count",
+      "given": {
+        "action": {
+          "kind": "set_budget",
+          "fromMinor": 2000,
+          "toMinor": 1500
+        },
+        "facts": {
+          "adGroupRows": 1,
+          "removedAdGroupRows": 1
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_budget",
+            "operation": "setBudget",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_budget": {
+            "kind": "ad_group",
+            "dailyMinor": 1500
+          }
+        }
+      }
+    },
+    {
+      "id": "order-61",
+      "step": "TADL2S11",
+      "from": "Q41.1591",
+      "title": "a new end day of one that runs",
+      "given": {
+        "action": {
+          "kind": "set_end_day",
+          "endDay": "2027-02-28"
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "set_run:<ad_group>",
+            "operation": "setRun",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state_run": {
+            "kind": "ad_group"
+          },
+          "set_run:<ad_group>": {
+            "endDay": "2027-02-28",
+            "startAgain": false
+          }
+        }
+      }
+    },
+    {
+      "id": "order-62",
+      "step": "TADL2S11",
+      "from": "Q41.1591",
+      "title": "a new end day of one that ran out",
+      "given": {
+        "action": {
+          "kind": "set_end_day",
+          "endDay": "2027-02-28"
+        },
+        "facts": {
+          "groupRow": "active",
+          "pausedBy": null
+        },
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "COMPLETED"
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "state_run",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          },
+          {
+            "key": "state_group",
+            "operation": "readState",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "under",
+            "operation": "listObjects",
+            "after": "repeat",
+            "raises": false,
+            "objectIds": ["group"]
+          },
+          {
+            "key": "set_run:<ad_group>",
+            "operation": "setRun",
+            "after": "value",
+            "raises": true,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "state_run": {
+            "kind": "ad_group"
+          },
+          "state_group": {
+            "kind": "campaign"
+          },
+          "under": {
+            "kind": "ad_group"
+          },
+          "set_run:<ad_group>": {
+            "endDay": "2027-02-28",
+            "startAgain": true
+          }
+        }
+      }
+    },
+    {
+      "id": "order-63",
+      "step": "TADL2S11",
+      "from": "Q41.1592",
+      "title": "a bid on the LinkedIn campaign",
+      "given": {
+        "action": {
+          "kind": "set_bid",
+          "goal": "leads",
+          "bid": {
+            "strategy": "max_conversions",
+            "targetMinor": null,
+            "maxClickMinor": null
+          }
+        }
+      },
+      "expect": {
+        "steps": [
+          {
+            "key": "set_bid",
+            "operation": "setBid",
+            "after": "value",
+            "raises": false,
+            "objectIds": ["ad_group"]
+          }
+        ],
+        "end": "applied",
+        "inputs": {
+          "set_bid": {
+            "kind": "ad_group",
+            "bid": {
+              "strategy": "max_conversions",
+              "targetMinor": null,
+              "maxClickMinor": null
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "order-64",
+      "step": "TADL2S11",
+      "from": "Q41.1592",
+      "title": "a bid the goal does not allow",
+      "given": {
+        "action": {
+          "kind": "set_bid",
+          "goal": "visits",
+          "bid": {
+            "strategy": "target_cost",
+            "targetMinor": 500,
+            "maxClickMinor": null
+          }
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "bid_not_for_goal"
+        }
+      }
+    },
+    {
+      "id": "order-65",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "the cap of an account",
+      "given": {
+        "action": {
+          "kind": "set_account_cap",
+          "moreMinor": 10000
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "not_supported"
+        }
+      }
+    },
+    {
+      "id": "order-66",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "keywords",
+      "given": {
+        "action": {
+          "kind": "create_keywords",
+          "keywords": ["roof repair"]
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "not_supported"
+        }
+      }
+    },
+    {
+      "id": "order-67",
+      "step": "TADL2S10",
+      "from": "Q41.1587",
+      "title": "negative keywords",
+      "given": {
+        "action": {
+          "kind": "add_negative_keywords",
+          "texts": ["free"]
+        }
+      },
+      "expect": {
+        "steps": [],
+        "end": {
+          "failed": "not_supported"
+        }
+      }
+    },
+    {
+      "id": "order-68",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "a pair of LinkedIn campaign and rule that is not tied is tied before its first result, once",
+      "given": {
+        "batches": [
+          {
+            "kind": "qualified",
+            "results": 1
+          },
+          {
+            "kind": "qualified",
+            "results": 1
+          }
+        ],
+        "tied": false
+      },
+      "expect": {
+        "calls": ["tieConversion", "sendResults", "sendResults"],
+        "answered": 2
+      }
+    },
+    {
+      "id": "order-69",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "a pair that was tied when the LinkedIn campaign was made is not tied again",
+      "given": {
+        "batches": [
+          {
+            "kind": "won",
+            "results": 1
+          }
+        ],
+        "tied": true
+      },
+      "expect": {
+        "calls": ["sendResults"],
+        "answered": 1
+      }
+    },
+    {
+      "id": "order-70",
+      "step": "TADL2S15",
+      "from": "Q41.1597",
+      "title": "301 results of one kind leave in two requests",
+      "given": {
+        "batches": [
+          {
+            "kind": "qualified",
+            "results": 301
+          }
+        ],
+        "tied": true,
+        "why": "300 is the most the wire takes: 300 and 1."
+      },
+      "expect": {
+        "calls": ["sendResults", "sendResults"],
+        "answered": 301,
+        "perRequest": [300, 1]
+      }
+    }
+  ]
+}

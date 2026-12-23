@@ -1,0 +1,2124 @@
+{
+  "about": "What becomes of a change that is killed, lost, stopped or refused half-way (Q41.1588, Q41.1589; money). The change is a first start (group and LinkedIn campaign drafts) unless given.change says otherwise; the LinkedIn campaign has 2,000 minor units a day. given.recorded: steps in `done` when it happens; given.event: what happens; given.at: the step it hits; given.sent: whether the request of that step had left; given.linkedin: LinkedIn's words afterwards; given.then: what ends the change after that, or null. expect.state: the state right after the event; expect.partial; expect.countedDailyMinor: what the guard counts for it from then on; expect.readBackAt: the object that is read back; expect.sends: the changing requests that leave afterwards for this change, in order, each run that sends one beginning with the three reads; expect.end: how the change ends (`ended`: `refused` or `cancelled`, which of the two is the core's own affair after a stop); expect.rows: the mirror at the end; expect.pauses: safety changes that pause the group.",
+  "cases": [
+    {
+      "id": "killed-1",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "nothing goes wrong: partial stands before open_group leaves",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "none",
+        "at": null,
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "applied",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0,
+        "commitsBefore": {
+          "partial": "open_group"
+        }
+      }
+    },
+    {
+      "id": "killed-2",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "killed before open_group is sent",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "killed",
+        "at": "open_group",
+        "sent": false,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "sending",
+        "partial": false,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-3",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "partial is set, killed before open_group is sent",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "killed",
+        "at": "open_group",
+        "sent": false,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "sending",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-4",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "partial is set, open_group was not sent, and the change is cancelled",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "killed",
+        "at": "open_group",
+        "sent": false,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": "cancelled",
+        "why": "The pause of a group that is a draft still harms nothing."
+      },
+      "expect": {
+        "state": "sending",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "cancelled",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-5",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "the answer of open_group is lost, the group is active",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "lost",
+        "at": "open_group",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "The read-back finds the group active; the change goes to ready and never to applied."
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "group",
+        "sends": ["start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-6",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "the answer of open_group is lost, the group is still a draft",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "lost",
+        "at": "open_group",
+        "sent": true,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "group",
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-7",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the answer of open_group is lost, the group is active, and a stop ends the change",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "lost",
+        "at": "open_group",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "stop"
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "group",
+        "sends": [],
+        "end": "ended",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-8",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the answer of open_group is lost, the group is a draft, and a stop ends the change",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "lost",
+        "at": "open_group",
+        "sent": true,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": "stop"
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "group",
+        "sends": [],
+        "end": "ended",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-9",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the answer of open_group is lost and the claim of the next run refuses, because the limit was lowered",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "lost",
+        "at": "open_group",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "limit_lowered"
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "group",
+        "sends": [],
+        "end": "refused",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-10",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "killed between the answer of open_group and its record, then cancelled",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "killed",
+        "at": "open_group",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "cancelled"
+      },
+      "expect": {
+        "state": "sending",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "cancelled",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-11",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "open_group itself is refused with invalid",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial"],
+        "event": "answered",
+        "at": "open_group",
+        "sent": true,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "partial cannot be taken back: a pause too many harms nothing."
+      },
+      "expect": {
+        "state": "failed",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": {
+          "failed": "INVALID_VALUE_FOR_FIELD"
+        },
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-12",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "killed after open_group, before start",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "killed",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "sending",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-13",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "killed after open_group, before start, then cancelled",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "killed",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "cancelled"
+      },
+      "expect": {
+        "state": "sending",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "cancelled",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-14",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "the answer of start is lost, the LinkedIn campaign is active",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "lost",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "ad_group",
+        "sends": [],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-15",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "the answer of start is lost, the LinkedIn campaign is still a draft",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "lost",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "Read back at the group, which is active, the half-done start would count as finished."
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "ad_group",
+        "sends": ["start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-16",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "a stop comes between the two requests of one run",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "stop",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "ended",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "ended",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-17",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "a stop comes between two runs, the group was paused by hand meanwhile",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "stop",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "PAUSED",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "ended",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "ended",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-18",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "after such a stop the next start begins from the first line of the table",
+      "given": {
+        "recorded": [],
+        "event": "none",
+        "at": null,
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        },
+        "then": null,
+        "change": "a new start of a group that says PAUSED over a LinkedIn campaign that says DRAFT"
+      },
+      "expect": {
+        "state": "applied",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-19",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "a stop comes while start is unknown: the group is paused before the read-back",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "lost",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        },
+        "then": "stop",
+        "why": "The read-back finds the LinkedIn campaign active, so the start happened; the pause of the stop holds the group. Its row stays active until that pause is confirmed."
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "ad_group",
+        "sends": [],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 1,
+        "order": ["pause", "read_back"]
+      }
+    },
+    {
+      "id": "killed-20",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "a stop comes while start is unknown, and it was never applied",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "lost",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "stop",
+        "why": "Read back as a draft, start is not sent again under the stop. The pause of the stop is the one pause."
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "ad_group",
+        "sends": [],
+        "end": "ended",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1,
+        "order": ["pause", "read_back"]
+      }
+    },
+    {
+      "id": "killed-21",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "start answers billing: the change waits and its money counts",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "answered",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "A billing hold makes raising changes wait; when it ends, the start goes on.",
+        "answer": {
+          "class": "billing"
+        }
+      },
+      "expect": {
+        "state": "waiting",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-22",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "start answers billing, and the change is cancelled while it waits",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "answered",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "cancelled",
+        "answer": {
+          "class": "billing"
+        }
+      },
+      "expect": {
+        "state": "waiting",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "cancelled",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-23",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "start answers invalid",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "answered",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "answer": {
+          "class": "invalid"
+        }
+      },
+      "expect": {
+        "state": "failed",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": {
+          "failed": "INVALID_VALUE_FOR_FIELD"
+        },
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-24",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the start day has passed when start is sent",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "answered",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "Any refusal is settled the same way, with LinkedIn's own code. The start_day rule of TADS is for creates only, so nothing is tried again.",
+        "answer": {
+          "class": "invalid"
+        }
+      },
+      "expect": {
+        "state": "failed",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": {
+          "failed": "DATE_TOO_EARLY"
+        },
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-25",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the limit is lowered after open_group and the next claim refuses",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "again",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "limit_lowered"
+      },
+      "expect": {
+        "state": "ready",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "refused",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-26",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "start answers again, then all goes well",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "again",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "ready",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-27",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "paced after state_group: the next run begins with state_group",
+      "given": {
+        "recorded": ["state_group"],
+        "event": "paced",
+        "at": "state_group",
+        "sent": true,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "Not partial, so not in flight: the next claim judges it anew."
+      },
+      "expect": {
+        "state": "ready",
+        "partial": false,
+        "countedDailyMinor": 0,
+        "readBackAt": null,
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0,
+        "firstOfNextRun": "state_group"
+      }
+    },
+    {
+      "id": "killed-28",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "paced after under: the next run begins with state_group",
+      "given": {
+        "recorded": ["state_group", "under"],
+        "event": "paced",
+        "at": "under",
+        "sent": true,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "Not partial, so not in flight: the next claim judges it anew."
+      },
+      "expect": {
+        "state": "ready",
+        "partial": false,
+        "countedDailyMinor": 0,
+        "readBackAt": null,
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0,
+        "firstOfNextRun": "state_group"
+      }
+    },
+    {
+      "id": "killed-29",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "paced after state_run: the next run begins with state_group",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "paced",
+        "at": "state_run",
+        "sent": true,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "Not partial, so not in flight: the next claim judges it anew."
+      },
+      "expect": {
+        "state": "ready",
+        "partial": false,
+        "countedDailyMinor": 0,
+        "readBackAt": null,
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0,
+        "firstOfNextRun": "state_group"
+      }
+    },
+    {
+      "id": "killed-30",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "paced after open_group: the next run begins with state_group",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "paced",
+        "at": "open_group",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "ready",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0,
+        "firstOfNextRun": "state_group"
+      }
+    },
+    {
+      "id": "killed-31",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "paced after start: the next run begins with state_group",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group", "start"],
+        "event": "paced",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "ready",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0,
+        "firstOfNextRun": "state_group"
+      }
+    },
+    {
+      "id": "killed-32",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "a refusal of our own before partial leaves the group alone",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "answered",
+        "at": "state_run",
+        "sent": true,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "answer": {
+          "refused": "a second LinkedIn campaign under the group"
+        }
+      },
+      "expect": {
+        "state": "failed",
+        "partial": false,
+        "countedDailyMinor": 0,
+        "readBackAt": null,
+        "sends": [],
+        "end": {
+          "failed": "changed_outside"
+        },
+        "rows": {
+          "group": "paused",
+          "adGroup": "paused"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-33",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "cancelled before anything was sent",
+      "given": {
+        "recorded": [],
+        "event": "stop",
+        "at": "state_group",
+        "sent": false,
+        "linkedin": {
+          "group": "DRAFT",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "cancelled",
+        "partial": false,
+        "countedDailyMinor": 0,
+        "readBackAt": null,
+        "sends": [],
+        "end": "cancelled",
+        "rows": {
+          "group": "paused",
+          "adGroup": "paused"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-34",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "killed while the half-done start is being settled: all of it stands or nothing",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "killed",
+        "at": "settle",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "cancelled"
+      },
+      "expect": {
+        "state": "ready",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "cancelled",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1,
+        "sameTransaction": ["state", "row", "pause", "audit"]
+      }
+    },
+    {
+      "id": "killed-35",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "a half-done start is settled twice",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "stop",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "stop"
+      },
+      "expect": {
+        "state": "ended",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "ended",
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-36",
+      "step": "TADL2S07",
+      "from": "Q41.1589",
+      "title": "after both are active the next structure read finds nothing changed outside",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group", "start"],
+        "event": "structure_read",
+        "at": null,
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "applied",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0,
+        "changedOutside": false,
+        "accountState": "active"
+      }
+    },
+    {
+      "id": "killed-37",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "a start at google that ends with invalid behaves as before",
+      "given": {
+        "platform": "google",
+        "event": "answered",
+        "at": "set_status",
+        "sent": true,
+        "then": null,
+        "answer": {
+          "class": "invalid"
+        }
+      },
+      "expect": {
+        "state": "failed",
+        "partial": false,
+        "end": {
+          "failed": "INVALID_VALUE_FOR_FIELD"
+        },
+        "rows": {
+          "group": "paused"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-38",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "a start at meta that ends with invalid behaves as before",
+      "given": {
+        "platform": "meta",
+        "event": "answered",
+        "at": "set_status",
+        "sent": true,
+        "then": null,
+        "answer": {
+          "class": "invalid"
+        }
+      },
+      "expect": {
+        "state": "failed",
+        "partial": false,
+        "end": {
+          "failed": "INVALID_VALUE_FOR_FIELD"
+        },
+        "rows": {
+          "group": "paused"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-39",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "the answer of resume is lost, the group is active",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "lost",
+        "at": "resume",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        },
+        "then": null,
+        "change": "going on after a pause (group PAUSED, LinkedIn campaign ACTIVE)"
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": false,
+        "countedDailyMinor": 2000,
+        "readBackAt": "group",
+        "sends": [],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-40",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "the answer of resume is lost, the group is still paused",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "lost",
+        "at": "resume",
+        "sent": true,
+        "linkedin": {
+          "group": "PAUSED",
+          "adGroup": "ACTIVE"
+        },
+        "then": null,
+        "change": "going on after a pause (group PAUSED, LinkedIn campaign ACTIVE)"
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": false,
+        "countedDailyMinor": 2000,
+        "readBackAt": "group",
+        "sends": ["resume"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-41",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "resume answers invalid: nothing was opened, so nothing is settled",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "answered",
+        "at": "resume",
+        "sent": true,
+        "linkedin": {
+          "group": "PAUSED",
+          "adGroup": "ACTIVE"
+        },
+        "then": null,
+        "change": "going on after a pause (group PAUSED, LinkedIn campaign ACTIVE)",
+        "answer": {
+          "class": "invalid"
+        }
+      },
+      "expect": {
+        "state": "failed",
+        "partial": false,
+        "countedDailyMinor": 0,
+        "readBackAt": null,
+        "sends": [],
+        "end": {
+          "failed": "INVALID_VALUE_FOR_FIELD"
+        },
+        "rows": {
+          "group": "paused",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-42",
+      "step": "TADL2S11",
+      "from": "Q41.1588",
+      "title": "the answer of a start alone is lost, the LinkedIn campaign is active",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "lost",
+        "at": "set_status",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "ACTIVE"
+        },
+        "then": null,
+        "change": "a LinkedIn campaign alone (group ACTIVE, LinkedIn campaign PAUSED)"
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": false,
+        "countedDailyMinor": 2000,
+        "readBackAt": "ad_group",
+        "sends": [],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-43",
+      "step": "TADL2S11",
+      "from": "Q41.1588",
+      "title": "the answer of a start alone is lost, the LinkedIn campaign is still paused",
+      "given": {
+        "recorded": ["state_group", "under", "state_run"],
+        "event": "lost",
+        "at": "set_status",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "PAUSED"
+        },
+        "then": null,
+        "change": "a LinkedIn campaign alone (group ACTIVE, LinkedIn campaign PAUSED)"
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": false,
+        "countedDailyMinor": 2000,
+        "readBackAt": "ad_group",
+        "sends": ["set_status"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-44",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "the first start through the binding: killed after open_group, before start",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "killed",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null
+      },
+      "expect": {
+        "state": "sending",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": ["start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-45",
+      "step": "TADL2S11",
+      "from": "Q41.1589",
+      "title": "the first start through the binding: the answer of start is lost, still a draft",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "lost",
+        "at": "start",
+        "sent": true,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": null,
+        "why": "The read-back is asked at the object the step names, not at the object of the change."
+      },
+      "expect": {
+        "state": "unknown",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": "ad_group",
+        "sends": ["start"],
+        "end": "applied",
+        "rows": {
+          "group": "active",
+          "adGroup": "active"
+        },
+        "pauses": 0
+      }
+    },
+    {
+      "id": "killed-46",
+      "step": "TADL2S11",
+      "from": "Q41.1591",
+      "title": "the answer of a new end day is lost, LinkedIn has the new one",
+      "given": {
+        "change": "set_end_day 2027-02-28",
+        "event": "lost",
+        "at": "set_run:<ad_group>",
+        "sent": true,
+        "endDayRead": "2027-02-28",
+        "then": null
+      },
+      "expect": {
+        "state": "unknown",
+        "readBackAt": "ad_group",
+        "comparedBy": "endDay",
+        "sends": [],
+        "end": "applied"
+      }
+    },
+    {
+      "id": "killed-47",
+      "step": "TADL2S11",
+      "from": "Q41.1591",
+      "title": "the answer of a new end day is lost, LinkedIn still has the old one",
+      "given": {
+        "change": "set_end_day 2027-02-28",
+        "event": "lost",
+        "at": "set_run:<ad_group>",
+        "sent": true,
+        "endDayRead": "2027-01-31",
+        "then": null
+      },
+      "expect": {
+        "state": "unknown",
+        "readBackAt": "ad_group",
+        "comparedBy": "endDay",
+        "sends": ["set_run:<ad_group>"],
+        "end": "applied"
+      }
+    },
+    {
+      "id": "killed-48",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the create of a group is sent",
+      "given": {
+        "change": "create_campaign",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "create_campaign",
+        "sent": false,
+        "then": null,
+        "why": "Not found by its marker in two complete reads, so it is sent again."
+      },
+      "expect": {
+        "sends": ["create_campaign"],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-49",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the create of a group was sent",
+      "given": {
+        "change": "create_campaign",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "create_campaign",
+        "sent": true,
+        "then": null,
+        "why": "Found by its marker, so it is not sent again."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-50",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the create of a LinkedIn campaign is sent",
+      "given": {
+        "change": "create_ad_group",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "create_ad_group",
+        "sent": false,
+        "then": null,
+        "why": "Not found by its marker in two complete reads, so it is sent again."
+      },
+      "expect": {
+        "sends": ["create_ad_group"],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-51",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the create of a LinkedIn campaign was sent",
+      "given": {
+        "change": "create_ad_group",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "create_ad_group",
+        "sent": true,
+        "then": null,
+        "why": "Found by its marker, so it is not sent again."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-52",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the create of an ad is sent",
+      "given": {
+        "change": "create_ad",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "create_ad",
+        "sent": false,
+        "then": null,
+        "why": "Not found by its marker in two complete reads, so it is sent again."
+      },
+      "expect": {
+        "sends": ["create_ad"],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-53",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the create of an ad was sent",
+      "given": {
+        "change": "create_ad",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "create_ad",
+        "sent": true,
+        "then": null,
+        "why": "Found by its marker, so it is not sent again."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-54",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the create of a lead form is sent",
+      "given": {
+        "change": "create_lead_form",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "create_lead_form",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["create_lead_form"],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-55",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the create of a lead form was sent",
+      "given": {
+        "change": "create_lead_form",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "create_lead_form",
+        "sent": true,
+        "then": null,
+        "why": "Found by its marker, so it is not sent again."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-56",
+      "step": "TADL2S14",
+      "from": "Q41.1594",
+      "title": "killed after the address of a picture came, before the picture was sent",
+      "given": {
+        "change": "create_ad",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "image_put:1",
+        "sent": false,
+        "then": null,
+        "why": "The picture that has no bytes costs nothing."
+      },
+      "expect": {
+        "sends": ["image_start:2", "image_put:2", "create_ad"],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-57",
+      "step": "TADL2S14",
+      "from": "Q41.1597",
+      "title": "killed after a tie was sent",
+      "given": {
+        "change": "create_ad_group",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "tie:<qualified>",
+        "sent": true,
+        "then": null,
+        "why": "A tie may be repeated."
+      },
+      "expect": {
+        "sends": ["tie:<qualified>"],
+        "end": "applied",
+        "activeGroupsUncounted": 0,
+        "objectsMade": 1
+      }
+    },
+    {
+      "id": "killed-58",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after set_status paused was sent",
+      "given": {
+        "change": "set_status paused",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_status",
+        "sent": true,
+        "then": null,
+        "why": "It only sets a state, so it is sent again."
+      },
+      "expect": {
+        "sends": ["set_status"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-59",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after set_status removed was sent",
+      "given": {
+        "change": "set_status removed",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_status",
+        "sent": true,
+        "then": null,
+        "why": "It only sets a state, so it is sent again."
+      },
+      "expect": {
+        "sends": ["set_status"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-60",
+      "step": "TADL2S14",
+      "from": "Q41.1596",
+      "title": "killed after a draft was deleted",
+      "given": {
+        "change": "set_status removed",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "delete",
+        "sent": true,
+        "then": null,
+        "why": "The second one answers 404, which counts as done."
+      },
+      "expect": {
+        "sends": ["delete"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-61",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the request of set_budget is sent",
+      "given": {
+        "change": "set_budget",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_budget",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["set_budget"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-62",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the request of set_budget was sent",
+      "given": {
+        "change": "set_budget",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_budget",
+        "sent": true,
+        "then": null,
+        "why": "Read back, it is as wanted."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-63",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the request of set_end_day is sent",
+      "given": {
+        "change": "set_end_day",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_run:<ad_group>",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["set_run:<ad_group>"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-64",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the request of set_end_day was sent",
+      "given": {
+        "change": "set_end_day",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_run:<ad_group>",
+        "sent": true,
+        "then": null,
+        "why": "Read back, it is as wanted."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-65",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the request of set_bid is sent",
+      "given": {
+        "change": "set_bid",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_bid",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["set_bid"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-66",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the request of set_bid was sent",
+      "given": {
+        "change": "set_bid",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_bid",
+        "sent": true,
+        "then": null,
+        "why": "Read back, it is as wanted."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-67",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the request of going on after a pause is sent",
+      "given": {
+        "change": "going on after a pause",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "resume",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["resume"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-68",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the request of going on after a pause was sent",
+      "given": {
+        "change": "going on after a pause",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "resume",
+        "sent": true,
+        "then": null,
+        "why": "Read back, it is as wanted."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-69",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed before the request of a LinkedIn campaign alone is sent",
+      "given": {
+        "change": "a LinkedIn campaign alone",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_status",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["set_status"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-70",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "killed after the request of a LinkedIn campaign alone was sent",
+      "given": {
+        "change": "a LinkedIn campaign alone",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "set_status",
+        "sent": true,
+        "then": null,
+        "why": "Read back, it is as wanted."
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-71",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed before state_group is sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "state_group",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-72",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed after state_group was sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "state_group",
+        "sent": true,
+        "then": null
+      },
+      "expect": {
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-73",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed before under is sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "under",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-74",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed after under was sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "under",
+        "sent": true,
+        "then": null
+      },
+      "expect": {
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-75",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed before state_run is sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "state_run",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-76",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed after state_run was sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "state_run",
+        "sent": true,
+        "then": null
+      },
+      "expect": {
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-77",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed before open_group is sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "open_group",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["open_group", "start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-78",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed after open_group was sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "open_group",
+        "sent": true,
+        "then": null
+      },
+      "expect": {
+        "sends": ["start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-79",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed before start is sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "start",
+        "sent": false,
+        "then": null
+      },
+      "expect": {
+        "sends": ["start"],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-80",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed after start was sent",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "start",
+        "sent": true,
+        "then": null
+      },
+      "expect": {
+        "sends": [],
+        "end": "applied",
+        "activeGroupsUncounted": 0
+      }
+    },
+    {
+      "id": "killed-81",
+      "step": "TADL2S14",
+      "from": "Q41.1589",
+      "title": "the first start, killed after open_group was sent, then a stop",
+      "given": {
+        "change": "the first start",
+        "event": "killed",
+        "signal": "SIGKILL",
+        "at": "open_group",
+        "sent": true,
+        "then": "stop"
+      },
+      "expect": {
+        "sends": [],
+        "end": "ended",
+        "activeGroupsUncounted": 0,
+        "pauses": 1
+      }
+    }
+  ]
+}
