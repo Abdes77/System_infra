@@ -66,7 +66,10 @@ const SYSTEM: Record<string, string[]> = {
     ...withCurrency((MONEY.rt_invoice ?? []).slice(0, 6)),
     ...OPERATIONAL,
   ],
-  rt_invoice_line: [...withCurrency(['net_amount', 'net_base']), 'tax_category', 'tax_rate'],
+  rt_invoice_line: [
+    ...withCurrency(['net_amount', 'net_base']),
+    ...['tax_category', 'tax_rate', 'posted_tax_code'],
+  ],
   rt_invoice_tax: [
     ...['invoice_id', 'tax_code', 'category', 'rate', 'exemption_code', 'exemption_text'],
     ...withCurrency(MONEY.rt_invoice_tax ?? []),

@@ -31,6 +31,7 @@ import {
   formulaMode,
   planFormula,
   plansOf,
+  postingRule,
 } from '@erp/records/formula/server';
 import {
   type AccessPolicy,
@@ -151,7 +152,8 @@ const whole = (code: 'invalid_setting', formula: string): CheckIssue => ({
  */
 export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): FormulaCheckAnswer {
   const { typeId, formula, purpose, fieldType } = input;
-  if (!schema.types.some((t) => t.id === typeId)) throw new NotFoundError('unknown record type');
+  const type = schema.types.find((t) => t.id === typeId);
+  if (!type) throw new NotFoundError('unknown record type');
   let expect: FType | undefined;
   if (purpose === 'computed' && fieldType !== undefined) {
     // Design 2.20: a computed field's type is its result type, one of six.
@@ -177,10 +179,13 @@ export function formulaCheck(schema: SchemaView, input: FormulaCheckInput): Form
     for (const typePlans of plansOf(schema).types.values()) {
       for (const [fieldId, c] of typePlans.computed) modes.set(fieldId, c.mode);
     }
-    const readsReadField = [...fieldsRead(plan)].some((id) => modes.get(id) === 'read');
+    const reads = [...fieldsRead(plan)];
+    const posting = postingRule(type, reads);
+    const readsReadField = posting.readsLater || reads.some((id) => modes.get(id) === 'read');
     const mode = formulaMode(plan, {
       ...(input.stored === undefined ? {} : { stored: input.stored }),
       readsReadField,
+      neverStored: posting.neverStored,
     });
     if (mode === null)
       return { ok: false, resultType: plan.type, issues: [whole('invalid_setting', formula)] };

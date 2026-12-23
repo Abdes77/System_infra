@@ -1172,35 +1172,31 @@
       }
     },
     {
-      "id": "T18LS04",
-      "title": "Typed-table registry of the ledger, its database refusals in the store, records.md",
+      "id": "T18LS04b",
+      "title": "System reads inside a transaction (`systemReads` in `@erp/records/system`)",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The record store and a frozen clause; a missing system flag would let a user write legal data: opus, reviewed independently.",
-      "depends_on": [
-        "T18LS02"
-      ],
+      "why": "Reads without a policy inside a change, and two frozen clauses: opus, reviewed independently (line in autobuild/FABLE_OWED.md).",
+      "depends_on": [],
       "covers": [
-        "Q18.22",
-        "Q18.36"
+        "Q18.25",
+        "Q18.26",
+        "Q18.28"
       ],
       "checks": [
-        "node autobuild/steps/t18l-checks.mjs needs documents.registry documents.store",
-        "node autobuild/steps/t18l-checks.mjs verified T18LS04",
-        "grep -q '^- T18LS04:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS04:\"; exit 1; }",
-        "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'records.md' | grep -qF 'T18LS04' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS04 for records.md\"; exit 1; }",
+        "node autobuild/steps/t18l-checks.mjs verified T18LS04b",
+        "grep -q '^- T18LS04b:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS04b:\"; exit 1; }",
+        "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'records.md' | grep -qF 'T18LS04b' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS04b for records.md\"; exit 1; }",
+        "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'permissions.md' | grep -qF 'T18LS04b' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS04b for permissions.md\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/records",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/records packages/permissions/test/contract",
           "timeout_s": 1800
         },
+        "for t in 'system read 1:' 'system read 2:' 'system read 3:' 'system read 4:' 'system read 5:' 'system read 6:' 'system read 7:'; do grep -qF \"$t\" packages/records/test/documents/system-read.test.ts || { echo \"packages/records/test/documents/system-read.test.ts has no title $t\"; exit 1; }; done",
         {
           "cmd": "node autobuild/steps/t18l-checks.mjs alone pnpm test:contract packages/records",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node autobuild/steps/t18l-checks.mjs alone pnpm test:contract:indexed packages/records",
           "timeout_s": 900
         }
       ],
@@ -1237,7 +1233,6 @@
         "docs/RUNBOOK.md",
         "docs/THREAT_MODEL.md",
         "docs/contracts/configuration.md",
-        "docs/contracts/permissions.md",
         "docs/contracts/tenancy.md",
         "tools/accept",
         "tools/ai",
@@ -1307,32 +1302,35 @@
       }
     },
     {
-      "id": "T18LS04b",
-      "title": "System reads inside a transaction (`systemReads` in `@erp/records/system`)",
+      "id": "T18LS04",
+      "title": "Typed-table registry of the ledger, its database refusals in the store, records.md",
       "milestone": "M2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Reads without a policy inside a change, and two frozen clauses: opus, reviewed independently (line in autobuild/FABLE_OWED.md).",
-      "depends_on": [],
+      "why": "The record store and a frozen clause; a missing system flag would let a user write legal data: opus, reviewed independently.",
+      "depends_on": [
+        "T18LS02"
+      ],
       "covers": [
-        "Q18.25",
-        "Q18.26",
-        "Q18.28"
+        "Q18.22",
+        "Q18.36"
       ],
       "checks": [
-        "node autobuild/steps/t18l-checks.mjs needs documents.system",
-        "node autobuild/steps/t18l-checks.mjs verified T18LS04b",
-        "grep -q '^- T18LS04b:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS04b:\"; exit 1; }",
-        "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'records.md' | grep -qF 'T18LS04b' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS04b for records.md\"; exit 1; }",
-        "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'permissions.md' | grep -qF 'T18LS04b' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS04b for permissions.md\"; exit 1; }",
+        "node autobuild/steps/t18l-checks.mjs needs documents.registry documents.store",
+        "node autobuild/steps/t18l-checks.mjs verified T18LS04",
+        "grep -q '^- T18LS04:' docs/DECISIONS.md || { echo \"docs/DECISIONS.md has no line - T18LS04:\"; exit 1; }",
+        "grep '^- CONTRACT ' docs/DECISIONS.md | grep -F 'records.md' | grep -qF 'T18LS04' || { echo \"docs/DECISIONS.md has no - CONTRACT line of T18LS04 for records.md\"; exit 1; }",
         {
-          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/records packages/permissions/test/contract",
+          "cmd": "node autobuild/steps/t18l-checks.mjs beside packages/records",
           "timeout_s": 1800
         },
-        "for t in 'system read 1:' 'system read 2:' 'system read 3:' 'system read 4:' 'system read 5:' 'system read 6:' 'system read 7:'; do grep -qF \"$t\" packages/records/test/documents/system-read.test.ts || { echo \"packages/records/test/documents/system-read.test.ts has no title $t\"; exit 1; }; done",
         {
           "cmd": "node autobuild/steps/t18l-checks.mjs alone pnpm test:contract packages/records",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/t18l-checks.mjs alone pnpm test:contract:indexed packages/records",
           "timeout_s": 900
         }
       ],
@@ -1369,6 +1367,7 @@
         "docs/RUNBOOK.md",
         "docs/THREAT_MODEL.md",
         "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
         "docs/contracts/tenancy.md",
         "tools/accept",
         "tools/ai",

@@ -16,8 +16,10 @@ export {
   type NumberPattern,
   PATTERN_DIGITS_DEFAULT,
   PATTERN_MAX,
+  type PatternEntity,
   type PatternPart,
   parsePattern,
+  patternNeedsEntity,
   patternPeriod,
 } from './model/pattern.ts';
 export { afterRemove, afterSave, type WriteChanges } from './store/after-write.ts';
@@ -32,6 +34,13 @@ export {
   type HeldFile,
 } from './store/attachments.ts';
 export {
+  type AuditDetailInput,
+  auditDetailsFor,
+  EVERY_TYPE,
+  RECORD_AUDIT_KIND,
+} from './store/audit-detail.ts';
+export {
+  applyDefaults,
   type ComputedChange,
   computeJobValues,
   FieldNotReadyError,
@@ -66,6 +75,7 @@ export {
   writeComputed,
 } from './store/computed.ts';
 export { countLiveByType, type LiveCount } from './store/counts.ts';
+export { type DocumentStatus, documentStatus } from './store/document-state.ts';
 export { filterIssue } from './store/filter-check.ts';
 export {
   COUNT_CAP,

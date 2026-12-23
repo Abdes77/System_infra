@@ -27,6 +27,7 @@ import {
   sessionProof,
   trialWasRefused,
 } from '../auth/index.ts';
+import { afterSpent } from '../auth/unavailable.ts';
 import { BillingError, createCheckout, PLAN_KEY } from '../billing/index.ts';
 import { deployMode, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
@@ -227,20 +228,24 @@ export const signup = {
     if (!found) throw errors.NOT_FOUND();
     if ((await checkSignupCode(found.id, input.code.trim())) !== 'ok') return { ok: false };
 
-    // The address is proven: the trial starts unless the abuse rules of 0643 refuse it.
-    if (await platform.signup_mark_trial(found.id, clientAddressHash(context.headers))) {
-      await platform.funnel_track(found.id, null, 'trial_started');
-      try {
-        await provision(found.id, { auth: context.auth });
-      } catch (error) {
-        // `signup.status` finishes it (`resumeProvision`); the trial itself stands.
-        console.error(`signup: provisioning trial ${found.id} failed`, scrubError(error));
+    // The code is used up from here on: a database connection lost now is a 500, not the 503 that
+    // asks for the same call again (design part 31, 2.10); no code is accepted a second time.
+    return afterSpent('signup.verify', async () => {
+      // The address is proven: the trial starts unless the abuse rules of 0643 refuse it.
+      if (await platform.signup_mark_trial(found.id, clientAddressHash(context.headers))) {
+        await platform.funnel_track(found.id, null, 'trial_started');
+        try {
+          await provision(found.id, { auth: context.auth });
+        } catch (error) {
+          // `signup.status` finishes it (`resumeProvision`); the trial itself stands.
+          console.error(`signup: provisioning trial ${found.id} failed`, scrubError(error));
+        }
+      } else {
+        await platform.funnel_track(found.id, null, 'trial_refused');
+        await noteTrialRefused(found.id);
       }
-    } else {
-      await platform.funnel_track(found.id, null, 'trial_refused');
-      await noteTrialRefused(found.id);
-    }
-    return { ok: true };
+      return { ok: true };
+    });
   }),
 
   status: impl.signup.status.handler(async ({ input, context, errors }) => {

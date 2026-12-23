@@ -15,7 +15,7 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 | 7 | T18LS02 | opus, high | after T15D's guards, and T14K | T14K documents.guards | `tenant_fn.document_guard`, `document_line_guard`, `tenant.period_locks`; `tenant.country_pack_entities` |
 | 8 | T18LS03 | opus, high | after T15D's guards | documents.guards | the same guards |
 | 9 | T18LS04 | opus, high | after T15D's registry and store rules | documents.registry documents.store | `TYPED_TABLES`, `mapAll`; `dropSystem`, `document_posted` |
-| 10 | T18LS04b | opus, high | after T15D's system writes | documents.system | `lockDocument`, `readChildren`, `insertSystemRows`, `writeSystemColumns` |
+| 9a | T18LS04b | opus, high | free (moved before T18LS04 on 23 December: `systemReader` is exported already, `documents.ts` was read for its style only) | none of its own | `lockDocument`, `readChildren`, `insertSystemRows`, `writeSystemColumns` |
 | 11 | T18LS06 | opus, high | after T15D's numbers, T14F, T14N | T14F T14N documents.registry documents.store documents.numbers | field type `legalEntity`; `{FY}`, `raiseCounter`; registry; `takePostingNumber`, `at: 'post'` |
 | 12 | T18LS17 | sonnet, medium | after the steps before it | T12D | `TypeRule.actions` |
 | 13 | T18LS07b | opus, high | after the steps before it | T14K documents.system | pack seams; `insertSystemRows` |
@@ -77,14 +77,16 @@ everything that depends on it with it. So the orchestrator stops the run **befor
 | T18LS13 | T12D | T12D's branch (finished); merge it together with T14K if both can go in at once |
 | T18LS12a | `documents.guards` | T15D |
 | T18LS03 | `documents.registry`, `documents.store` | T15D |
-| T18LS04 | `documents.system` | T15D |
-| T18LS04b | T14F, T14N, `documents.numbers` | T15D, which merges T14F and T14N itself |
+| T18LS04b | `documents.registry`, `documents.store` (T18LS04 follows it now) | T15D |
+| T18LS04 | `documents.system`, `documents.numbers` as well | T15D; T14F and T14N came with dd8c54001 |
 | T18LS07b | `finance.periods` | T15D (likely there long before) |
 | T18LS23 | `closed.T15D`, `closed.T14N`, `closed.T14F` | their closed branches, or `main` |
 | T18LS21 | everything, and the last state of `main` | so that the readings are of what ships |
 
 **After the registry of T15D is merged, T18LS04 is the next step**: from then on a record type on a table outside the registry is refused. Nothing of this track
 publishes one before T18LS06, so nothing turns red in between.
+
+T18LS04b publishes no record type and may stand before it (23 December).
 
 **To swap two steps** (a need arrives later than another): with `current` null and the run paused, move the step in the `steps` list of `autobuild/plan.json`. No step may stand before one it
 names in `depends_on`. Then `node autobuild/ab.mjs validate`, `node autobuild/ab.mjs replan`, `resume`. `replan` refuses while a step is in progress and leaves a paused run paused.

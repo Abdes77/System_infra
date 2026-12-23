@@ -28,8 +28,8 @@ import type { ConfigLimits } from './limits.ts';
 /** The format every document is written in; older ones are migrated when read (§11). */
 export const CONFIG_SCHEMA_VERSION = 2;
 /**
- * `workflow` since part 8 (§1.2, §2.10) and `view` since part 9 (§2.11): format 2 gained each kind
- * without a new version.
+ * `workflow` since part 8 (§1.2, §2.10), `view` (§2.11) and `data_source` (§2.12) since part 9:
+ * format 2 gained each kind without a new version.
  */
 export const OBJECT_KINDS = [
   'record_type',
@@ -40,6 +40,7 @@ export const OBJECT_KINDS = [
   'theme',
   'workflow',
   'view',
+  'data_source',
 ] as const;
 export type ObjectKind = (typeof OBJECT_KINDS)[number];
 
@@ -211,7 +212,10 @@ export interface BlockNode {
   type: string;
   /** The version of the block type the settings were written for. */
   v: number;
-  /** Opaque: kept as it is, never read, compared or migrated by `@erp/config`. */
+  /**
+   * Opaque: never compared or migrated by `@erp/config`; `resolveConfig` only removes the parts
+   * that name a field hidden from the user (configuration.md §5.9).
+   */
   settings: JsonObject;
   /** Event name to action. */
   on?: Record<string, Action>;
@@ -319,6 +323,63 @@ export interface ViewBody {
   roles?: string[];
 }
 
+/** Part 9 (§2.12): the types a param of a data source may have. */
+export const DATA_SOURCE_PARAM_TYPES = ['text', 'number', 'boolean', 'date'] as const;
+/** The types a column of a data source may have. */
+export const DATA_SOURCE_COLUMN_TYPES = ['text', 'number', 'boolean', 'date', 'datetime'] as const;
+/** At most this many params in a data source. */
+export const DATA_SOURCE_PARAMS_MAX = 10;
+/** At most this many columns in a data source. */
+export const DATA_SOURCE_COLUMNS_MAX = 50;
+/** At most this many characters in the `pointer` of the rows and in the `from` of a column. */
+export const DATA_SOURCE_PATH_MAX = 200;
+/** The `input` of a data source is at most this many bytes as JSON. */
+export const DATA_SOURCE_INPUT_MAX_BYTES = 16_384;
+/** The longest time rows may be kept, in seconds. */
+export const DATA_SOURCE_CACHE_MAX = 3_600;
+/** How long rows are kept, in seconds, when `cacheSeconds` is absent. */
+export const DATA_SOURCE_CACHE_DEFAULT = 60;
+/** A value the reader gives; `{{param:<name>}}` in `input` stands for it. */
+export interface DataSourceParam {
+  /** `KEY_PATTERN`; different in each param. */
+  name: string;
+  type: (typeof DATA_SOURCE_PARAM_TYPES)[number];
+  required?: boolean;
+}
+export interface DataSourceColumn {
+  /** `KEY_PATTERN`. */
+  key: string;
+  name: LocalizedText;
+  type: (typeof DATA_SOURCE_COLUMN_TYPES)[number];
+  /** Where the value stands: a JSON pointer inside a row (`json`), the name of a header (`csv`). */
+  from: string;
+}
+/** How rows are read from the answer: the list at a JSON pointer, or the lines of a CSV file. */
+export type DataSourceRows = { format: 'json'; pointer: string } | { format: 'csv' };
+/**
+ * Part 9 (§2.12, design 2.39): rows of an outside system through a connection. The connection is
+ * named by its key, so a template can carry a data source and each tenant makes the connection.
+ */
+export interface DataSourceBody {
+  name: LocalizedText;
+  kind: 'connector';
+  /** The key of a connection of the tenant. */
+  connectionKey: string;
+  /** An operation of that connection's connector. */
+  operation: string;
+  /** What the operation is called with; its texts may hold `{{param:<name>}}`. */
+  input: JsonObject;
+  /** 0 to 10. */
+  params: DataSourceParam[];
+  rows: DataSourceRows;
+  /** 1 to 50. */
+  columns: DataSourceColumn[];
+  /** 0 to 3,600; absent: `DATA_SOURCE_CACHE_DEFAULT`. */
+  cacheSeconds?: number;
+  /** Limited to these roles; absent: for everyone. */
+  roles?: string[];
+}
+
 export interface ObjectBodies {
   record_type: RecordTypeBody;
   field: FieldBody;
@@ -328,6 +389,7 @@ export interface ObjectBodies {
   theme: ThemeBody;
   workflow: WorkflowBody;
   view: ViewBody;
+  data_source: DataSourceBody;
 }
 export type ObjectBody = ObjectBodies[ObjectKind];
 
@@ -499,6 +561,8 @@ export const CONFIG_ISSUE_CODES = [
   'trigger_needs_type',
   // a live view (§4.2, part 9); `message` says which rule
   'invalid_view',
+  // a live data source (§4.2, part 9); `message` says which rule
+  'invalid_data_source',
   // a patch entry that does not apply to the object live below it (§3.2, §4.2)
   'stale_patch',
   // operations and store inputs (§6, §7, §9, §10)
@@ -533,6 +597,13 @@ export const VIEW_ISSUE_MESSAGES = [
   'group_without_measure',
 ] as const;
 export type ViewIssueMessage = (typeof VIEW_ISSUE_MESSAGES)[number];
+/** The `message` of an `invalid_data_source` (§4.2, part 9), in the order the rules are checked. */
+export const DATA_SOURCE_ISSUE_MESSAGES = [
+  'param_unknown',
+  'pointer_invalid',
+  'duplicate_column',
+] as const;
+export type DataSourceIssueMessage = (typeof DATA_SOURCE_ISSUE_MESSAGES)[number];
 /** The same shape as `ValidationIssue` of `@erp/db`; the stores pass them on in a `ValidationError`. */
 export interface ConfigIssue {
   path: string;
@@ -626,6 +697,18 @@ export interface ResolvedView {
   thenBy?: ViewGroupBy;
   measures?: ViewMeasure[];
 }
+/**
+ * Part 9 (§5.12, design 2.39): a data source kept for one user. It never holds the connection, the
+ * operation, the input, how the rows are read (`rows`, a column's `from`), how long they are kept
+ * or the roles; the server reads those from the published body when it is asked for rows.
+ */
+export interface ResolvedDataSource {
+  id: string;
+  key: string;
+  name: LocalizedText;
+  params: DataSourceParam[];
+  columns: Omit<DataSourceColumn, 'from'>[];
+}
 /** What one user sees; the only form of a configuration the server sends to the browser. */
 export interface ResolvedConfig {
   recordTypes: ResolvedRecordType[];
@@ -645,6 +728,11 @@ export interface ResolvedConfig {
    * then id; absent when none is kept.
    */
   views?: ResolvedView[];
+  /**
+   * §5.12: the data sources kept for this user (`datasources.core` on, a held role when it has
+   * `roles`), by key, then id; absent when none is kept.
+   */
+  dataSources?: ResolvedDataSource[];
 }
 
 // ---------- draft operations (configuration.md §6) ----------

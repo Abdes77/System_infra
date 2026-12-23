@@ -20,6 +20,7 @@ import {
   type SchemaView,
   SYSTEM_FIELDS,
   schemaIssues,
+  typedTable,
   withComputedTags,
 } from '@erp/records/model';
 import {
@@ -29,6 +30,8 @@ import {
   type ConfigIssueCode,
   type ConfigObject,
   type ConfigStack,
+  type DataSourceBody,
+  type DataSourceIssueMessage,
   type EffectiveConfig,
   type FieldBody,
   type LiveObject,
@@ -42,6 +45,7 @@ import {
   VIEW_ISSUE_MESSAGES,
   type ViewIssueMessage,
 } from '../contract.ts';
+import { isJsonPointer, paramNames } from '../data-source.ts';
 import { applyPatch } from '../merge.ts';
 import { workflowFormulaIssues } from '../workflow-check.ts';
 import { documentIssues, parseConfigDoc } from './document.ts';
@@ -275,6 +279,16 @@ export function changeIssues(before: ConfigStack, after: ConfigStack): ConfigIss
 /** The scope of a rule check: the result of a check never depends on it (§4.2). */
 const CHECK_SCOPE: Scope = { user: { id: null }, now: '1970-01-01T00:00:00.000Z' };
 
+/**
+ * Whether an entry is a live record type on a table whose types only a template brings (`mapAll`,
+ * records.md §1.5): the module's code relies on the template's fields and rules there.
+ */
+const onTemplateTable = (entry: ConfigObject): boolean =>
+  isLive(entry) &&
+  entry.kind === 'record_type' &&
+  entry.body.table !== undefined &&
+  typedTable(entry.body.table)?.mapAll === true;
+
 function entryIssues(docs: ReadDoc[], issues: IssueList): void {
   const below = new Map<string, Placed>();
   const names: string[] = [];
@@ -293,6 +307,9 @@ function entryIssues(docs: ReadDoc[], issues: IssueList): void {
       }
       const reserved = entry.key.startsWith(TENANT_KEY_PREFIX);
       if (!tenant ? reserved : !base && !reserved) issues.add(path, 'reserved_key');
+      if (tenant && !l && !isPatchEntry(entry) && onTemplateTable(entry)) {
+        issues.add(path, 'invalid_storage');
+      }
     }
     lay(below, doc, (entry) => {
       // A patch entry over an object of another kind is `kind_changed` above, not stale.
@@ -538,6 +555,32 @@ function viewRules(live: LiveObject[], schema: SchemaView, issues: IssueList): v
   }
 }
 
+/**
+ * §4.2 (part 9): the first rule the body of a data source breaks, in the order of
+ * `DATA_SOURCE_ISSUE_MESSAGES`; undefined for a sound one.
+ */
+function dataSourceIssue(body: DataSourceBody): DataSourceIssueMessage | undefined {
+  const { input, params, rows, columns } = body;
+  const names = new Set(params.map((p) => p.name));
+  for (const name of paramNames(input)) if (!names.has(name)) return 'param_unknown';
+  const pointersOk =
+    rows.format === 'json'
+      ? isJsonPointer(rows.pointer) && columns.every((c) => isJsonPointer(c.from))
+      : columns.every((c) => c.from !== '');
+  if (!pointersOk) return 'pointer_invalid';
+  if (new Set(columns.map((c) => c.key)).size !== columns.length) return 'duplicate_column';
+  return undefined;
+}
+
+/** Part 9 (§4.2): what is wrong with each live data source, patched ones included. */
+function dataSourceRules(live: LiveObject[], issues: IssueList): void {
+  for (const o of live) {
+    if (o.kind !== 'data_source') continue;
+    const message = dataSourceIssue(o.body);
+    if (message !== undefined) issues.add(`objects.${o.id}`, 'invalid_data_source', message);
+  }
+}
+
 /** configuration.md §4.2: what is wrong with a stack; empty for a sound one. */
 export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   const docs = readDocs(stack);
@@ -553,5 +596,6 @@ export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   conditionRules(live, schema, issues);
   workflowRules(live, schema, issues);
   viewRules(live, schema, issues);
+  dataSourceRules(live, issues);
   return issues.toArray();
 }

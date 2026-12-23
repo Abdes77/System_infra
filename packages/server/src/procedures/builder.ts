@@ -54,6 +54,7 @@ import { impl } from './base.ts';
 export {
   ACCESS_RULES_FEATURE,
   addsFormula,
+  DATA_SOURCES_FEATURE,
   FORMULAS_FEATURE,
   featureIssue,
   forbiddenOp,

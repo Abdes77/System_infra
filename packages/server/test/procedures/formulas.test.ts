@@ -13,6 +13,8 @@ import { setUserRoles } from '@erp/permissions/server';
 import { failComputed, reconcileComputed } from '@erp/records';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { readTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import { invoiceSchema, typeByKey } from '../../../records/test/documents/support.ts';
+import { formulaCheck } from '../../src/procedures/formulas.ts';
 import { testApp } from '../../src/testing.ts';
 import { defaultSchemaOf } from '../../src/usage-sweep.ts';
 import { overrideFeatures } from '../permissions/support.ts';
@@ -582,5 +584,37 @@ describe('with records.formulas', () => {
       const again = await call<Failure>(admin, 'formulas.retry', { fieldId: DOUBLE });
       expect(again.status).toBe(422);
     });
+  });
+});
+
+describe('formulaCheck on a document type', () => {
+  // The same answer as publishing gives (records.md §3.2; docs/design/part-15.md D3).
+  const schema = invoiceSchema();
+  const check = (key: string, formula: string, stored?: boolean) => {
+    const { ok, mode, issues } = formulaCheck(schema, {
+      typeId: typeByKey(schema, key).id,
+      formula,
+      purpose: 'computed',
+      stored,
+    });
+    return [ok, mode, issues.map((i) => i.code)];
+  };
+
+  it('says read for what still changes after posting and refuses a stored formula', () => {
+    expect(check('invoice', 'ISBLANK(paid_amount)')).toEqual([true, 'read', []]);
+    expect(check('invoice', 'ISBLANK(updated_at)')).toEqual([true, 'read', []]);
+    expect(check('invoice', 'ISBLANK(net_total)')).toEqual([true, 'save', []]);
+    expect(check('invoice_line', 'ISBLANK(updated_at)')).toEqual([true, 'save', []]);
+    expect(check('invoice', 'customer.name', true)).toEqual([
+      false,
+      undefined,
+      ['invalid_setting'],
+    ]);
+    expect(check('invoice_line', 'invoice.note', true)).toEqual([
+      false,
+      undefined,
+      ['invalid_setting'],
+    ]);
+    expect(check('company', 'SUM(invoice.open_amount)', true)).toEqual([true, 'job', []]);
   });
 });

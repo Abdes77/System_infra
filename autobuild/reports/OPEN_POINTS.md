@@ -30,3 +30,5 @@ Written by the orchestrator from each closed step's report and review; read by T
 - `document_line_guard`, `document_guard` (a draft) and `period_guard` let a row change `tenant_id` when the statement changes `app.tenant_id`. T15D confirmed it (23 December, 18:46 UTC) and repairs all three in its migration 1515, built with its step T15DS07. After that merge: run the attack tests again; `1804` stays, it does no harm beside 1515. Until then the ledger relies on its own refusal in 1804 for lines and accounts.
 - To check when 1515 is merged: a draft or posted `rt_ledger_entry` moved to another tenant is refused.
 - `ledger_balances_guard` asks for trigger depth 2; it relies on the app roles having no TEMP right (0095).
+- T18LS03 (review): for `erp_admin` the guarantee holds for its own statements, not for a restore or `purge_tenant` (they run as the owner; documented design). To be said in the ledger's documentation (T18LS26).
+- T18LS03 (review): the mark `posted` on a line is tied to the entry's state only when the entry is posted: T18LS09 sets both in one transaction.

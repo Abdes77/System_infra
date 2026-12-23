@@ -1,11 +1,12 @@
 // `money` (docs/design/part-14.md 4.3 and P10): the money context every member reads, the legal
-// entities admins manage, the tenant's currencies, its manual rates and the country packs of its
-// entities. The request path has already checked each procedure's feature (`core` for
-// `money.context`, `money.entities` for `money.entities.*`, `money.currencies` for
-// `money.currencies.*` and `money.rates.*`, `money.packs` for `money.packs.*`; else NOT_FOUND) and,
-// for the admin procedures, the grant `customize` (else FORBIDDEN) from its `meta`. The handlers
-// only map: the rules live in `../money/entities.ts`, `../money/currencies.ts`,
-// `../money/manual-rates.ts` and `../packs/`, and what those refuse becomes the contract's code
+// entities admins manage, the tenant's currencies, its manual rates, the country packs of its
+// entities and the number counters. The request path has already checked each procedure's feature
+// (`core` for `money.context`, `money.entities` for `money.entities.*`, `money.currencies` for
+// `money.currencies.*` and `money.rates.*`, `money.packs` for `money.packs.*`, `money.numbering`
+// for `money.numbering.*`; else NOT_FOUND) and, for the admin procedures, the grant `customize`
+// (else FORBIDDEN) from its `meta`. The handlers only map: the rules live in
+// `../money/entities.ts`, `../money/currencies.ts`, `../money/manual-rates.ts`,
+// `../money/numbering.ts` and `../packs/`, and what those refuse becomes the contract's code
 // (`VALIDATION` with issues, `CONFLICT` with `reason`, `NOT_FOUND`), as `org.*` does.
 // `money.context` answers the fields of `MoneyContext` only: never a tax number or an address.
 import type { schemas } from '@erp/api-contract';
@@ -34,6 +35,12 @@ import {
   removeRate,
   setRate,
 } from '../money/manual-rates.ts';
+import {
+  listCounters,
+  MoneyNumberFieldNotFound,
+  type NumberingContext,
+  raiseCounter,
+} from '../money/numbering.ts';
 import { ratesTable } from '../money/rates-table.ts';
 import { applyPack, packRegistry, packStatus } from '../packs/index.ts';
 import { impl } from './base.ts';
@@ -118,13 +125,23 @@ function callContext(context: RequestContext): MoneyCallContext {
   };
 }
 
+/** `callContext` with what the caller may see, which the counters are judged by. */
+function numberingContext(context: RequestContext): NumberingContext {
+  const { schema, policy, store } = tenantContext(context);
+  return { ...callContext(context), schema, policy, store };
+}
+
 /** Runs a handler and raises the contract error for what the entity functions refused. */
 async function mapped<T>(errors: unknown, run: () => Promise<T>): Promise<T> {
   const raise = errors as Raise;
   try {
     return await run();
   } catch (error) {
-    if (error instanceof MoneyEntityNotFound || error instanceof MoneyRateNotFound) {
+    if (
+      error instanceof MoneyEntityNotFound ||
+      error instanceof MoneyRateNotFound ||
+      error instanceof MoneyNumberFieldNotFound
+    ) {
       throw raise.NOT_FOUND?.();
     }
     if (error instanceof MoneyEntityConflict) {
@@ -238,6 +255,16 @@ export const money = {
 
     apply: impl.money.packs.apply.handler(({ input, context, errors }) =>
       mapped(errors, () => applyPack(callContext(context), input)),
+    ),
+  },
+
+  numbering: {
+    list: impl.money.numbering.list.handler(({ input, context, errors }) =>
+      mapped(errors, () => listCounters(numberingContext(context), input ?? {})),
+    ),
+
+    setNext: impl.money.numbering.setNext.handler(({ input, context, errors }) =>
+      mapped(errors, () => raiseCounter(numberingContext(context), input)),
     ),
   },
 };
