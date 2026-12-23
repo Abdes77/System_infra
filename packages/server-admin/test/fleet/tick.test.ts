@@ -358,7 +358,9 @@ describe('the admin cron route', () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     const tick = vi.fn(async (_budgetMs: number) => SUMMARY);
     const started = Date.now();
-    const res = await call(createAdminApp({ fleetTick: tick, rolloutTick: false }));
+    const res = await call(
+      createAdminApp({ fleetTick: tick, rolloutTick: false, capacityTick: false }),
+    );
     const spent = Date.now() - started;
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -375,7 +377,9 @@ describe('the admin cron route', () => {
   it('with the seam false no tick runs and fleet is null; a failed tick answers null too', async () => {
     vi.stubEnv('CRON_SECRET', SECRET);
     vi.spyOn(console, 'error').mockImplementation(() => {});
-    const off = await call(createAdminApp({ fleetTick: false, rolloutTick: false }));
+    const off = await call(
+      createAdminApp({ fleetTick: false, rolloutTick: false, capacityTick: false }),
+    );
     expect(await off.json()).toEqual({
       drain: { ran: false, jobs: 0, failed: 0 },
       fleet: null,
@@ -383,6 +387,7 @@ describe('the admin cron route', () => {
     });
     const failing = await call(
       createAdminApp({
+        capacityTick: false,
         reportError: () => {},
         rolloutTick: false,
         fleetTick: async () => {

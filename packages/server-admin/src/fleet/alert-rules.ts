@@ -1,11 +1,14 @@
 // The five alert rules of track T11D (docs/design/part-11.md section 2.21, Q11.44,
-// autobuild/steps/T11D-contract.md section 6) and the `rules` part of the fleet tick.
+// autobuild/steps/T11D-contract.md section 6), `database_last_open` of track TS6C
+// (autobuild/SPEC.md Q30.43) and the `rules` part of the fleet tick.
 //
 //   tenant_bad        warning, tenant     900 s   an active tenant's snapshot is `bad`
 //   worker_down       critical, database   60 s   a worker kind seen in 24 hours, not in 5 minutes
 //   jobs_failing      warning, platform   300 s   20 or more open job failures over all databases
 //   isolation_defect  critical, database  300 s   the newest isolation check names a defect
 //   credits_pending   info, platform     3600 s   a computed month not applied 6 days after its end
+//   database_last_open warning, database  300 s   the last shared database of a region that takes
+//                                                 new tenants is 90 % full
 //
 // The rules read platform tables only (`tenant_health` joined to the active tenants,
 // `isolation_checks`, `uptime_months`) and, through the staff process's queue opener (as
@@ -23,6 +26,13 @@ import { authDb, type DatabaseEntry, listDatabases } from '@erp/db';
 import { dispatchConfigured, type Queue, queueDatabases, type WorkerKind } from '@erp/db/queue';
 import { isAsleep, readSleepNote, type ServingKind, type SleepNote } from '@erp/jobs';
 import { pendingCreditMonths } from '../credits/run.ts';
+import {
+  fullness,
+  isLastOpen,
+  type SharedDatabaseState,
+  takesNewTenants,
+  tenantsPerDatabase,
+} from '../databases/capacity.ts';
 import { jobsQueueOf } from '../procedures/jobs.ts';
 import {
   type AlertCondition,
@@ -384,6 +394,52 @@ export const CREDITS_PENDING_RULE: AlertRule = defineAlertRule({
   },
 });
 
+export const DATABASE_LAST_OPEN_RULE: AlertRule = defineAlertRule({
+  code: 'database_last_open',
+  severity: 'warning',
+  subjectKind: 'database',
+  everySeconds: 300,
+  params: { databaseId: 'databaseId', reason: ['tenants', 'bytes'], percent: 'count' },
+  async evaluate(ctx) {
+    const db = authDb('admin');
+    const shared = await db.query<
+      SharedDatabaseState & {
+        region: string;
+        max_tenants: number;
+        max_bytes: number | string;
+        size_bytes: number | string | null;
+      }
+    >(
+      `select id, region, state, accepts_new, max_tenants, max_bytes, size_bytes
+         from platform.databases where kind = 'shared' order by id`,
+    );
+    const tenants = await tenantsPerDatabase(db);
+    const out: AlertCondition[] = [];
+    for (const row of shared) {
+      if (ctx.databaseIds !== undefined && !ctx.databaseIds.includes(row.id)) continue;
+      const region = shared.filter((other) => other.region === row.region);
+      if (!takesNewTenants(row) || !isLastOpen(region, row.id)) continue;
+      const full = fullness({
+        tenants: tenants.get(row.id) ?? 0,
+        maxTenants: Number(row.max_tenants),
+        bytes: row.size_bytes === null ? null : Number(row.size_bytes),
+        maxBytes: Number(row.max_bytes),
+      });
+      if (!full || !fitsDatabaseId(row.id)) continue;
+      out.push({
+        key: `database_last_open:${row.id}`,
+        subjectId: row.id,
+        params: {
+          databaseId: row.id,
+          reason: full.reason,
+          percent: Math.floor((full.value * 100) / full.limit),
+        },
+      });
+    }
+    return out;
+  },
+});
+
 /** The rules of this track, in the order the part evaluates them. */
 export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   TENANT_BAD_RULE,
@@ -391,6 +447,7 @@ export const FLEET_RULES: readonly AlertRule[] = Object.freeze([
   JOBS_FAILING_RULE,
   ISOLATION_DEFECT_RULE,
   CREDITS_PENDING_RULE,
+  DATABASE_LAST_OPEN_RULE,
 ]);
 
 /** Seams of the `rules` part (contract section 3); the product passes none. */
