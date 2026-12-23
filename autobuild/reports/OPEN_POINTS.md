@@ -11,3 +11,6 @@ Written by the orchestrator from each closed step's report and review; read by T
 - T18LS07a: `vat_role` follows design D17 literally: a VAT settlement account of kind `asset` with a tax code counts as `purchase_base`.
 - T18LS07a: `LedgerNotInstalled` has no API answer yet; T18LS14 maps it to `NOT_FOUND`.
 - T18LS07a: hidden account fields `active` and `pack` must answer `ledger_fields_hidden` in `checkEntryFor` (added to the brief of T18LS09).
+- T18LS04a: a formula corpus test keeps an old copy of the option id pattern (review, minor).
+- T18LS04a: dotted option ids in CSV and in printing were checked by reading only, not by a test.
+- T18LS04a: an assertion for a dotted id in `apps/admin/test/upgrade-choices.test.ts` (`option:a.b/label/en`) was not added: `apps` was protected in that step.

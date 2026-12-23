@@ -219,7 +219,7 @@ async function manualCandidates(db: TenantDb, q: Required<RateQuery>): Promise<R
 // ---------- the query ----------
 
 /** A real calendar day `YYYY-MM-DD` (checked in UTC). */
-function isRealDay(value: unknown): value is string {
+export function isRealDay(value: unknown): value is string {
   if (typeof value !== 'string' || !DAY_FORM.test(value)) return false;
   const time = Date.parse(`${value}T00:00:00.000Z`);
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
