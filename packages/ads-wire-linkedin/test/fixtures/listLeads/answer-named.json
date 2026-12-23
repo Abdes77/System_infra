@@ -1,0 +1,177 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: `name` in an answer. The schema page has it, the samples do not. The names are those of our own forms.",
+  "ctx": {},
+  "input": {
+    "cursor": null,
+    "formId": null,
+    "from": "2026-12-20T00:00:00.000Z"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "owner": {
+            "sponsoredAccount": "urn:li:sponsoredAccount:510000001"
+          },
+          "versionedLeadGenFormUrn": "urn:li:versionedLeadGenForm:(urn:li:leadGenForm:6755260984438374400,2)",
+          "testLead": false,
+          "leadType": "SPONSORED",
+          "id": "aaaabbbb-0000-cccc-1111-dddd2222eeee-6",
+          "submittedAt": 1797760800000,
+          "formResponse": {
+            "answers": [
+              {
+                "questionId": 10549,
+                "answerDetails": {
+                  "textQuestionAnswer": {
+                    "answer": "Example"
+                  }
+                },
+                "name": "last_name"
+              },
+              {
+                "questionId": 10550,
+                "answerDetails": {
+                  "textQuestionAnswer": {
+                    "answer": "pat@example.com"
+                  }
+                },
+                "name": "email"
+              },
+              {
+                "questionId": 10548,
+                "answerDetails": {
+                  "textQuestionAnswer": {
+                    "answer": "Pat"
+                  }
+                },
+                "name": "first_name"
+              },
+              {
+                "questionId": 10551,
+                "answerDetails": {
+                  "textQuestionAnswer": {
+                    "answer": "+16505550100"
+                  }
+                },
+                "name": "phone"
+              },
+              {
+                "questionId": 10552,
+                "answerDetails": {
+                  "textQuestionAnswer": {
+                    "answer": "94043"
+                  }
+                },
+                "name": "postal_code"
+              },
+              {
+                "questionId": 10553,
+                "answerDetails": {
+                  "textQuestionAnswer": {
+                    "answer": "Mountain View"
+                  }
+                },
+                "name": "city"
+              },
+              {
+                "questionId": 10554,
+                "answerDetails": {
+                  "textQuestionAnswer": {
+                    "answer": "Please call"
+                  }
+                },
+                "name": "message"
+              },
+              {
+                "questionId": 10555,
+                "answerDetails": {
+                  "textQuestionAnswer": {
+                    "answer": "Roof"
+                  }
+                },
+                "name": "Custom question 0"
+              }
+            ],
+            "consentResponses": [
+              {
+                "accepted": true,
+                "consentId": 4
+              }
+            ]
+          },
+          "submitter": "urn:li:person:aBcD_12",
+          "leadMetadata": {
+            "sponsoredLeadMetadata": {
+              "campaign": "urn:li:sponsoredCampaign:140000001"
+            }
+          },
+          "associatedEntity": {
+            "associatedCreative": "urn:li:sponsoredCreative:120000001"
+          }
+        }
+      ],
+      "paging": {
+        "start": 0,
+        "count": 100,
+        "total": 1,
+        "links": []
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "aaaabbbb-0000-cccc-1111-dddd2222eeee-6",
+          "formId": "6755260984438374400",
+          "at": "2026-12-20T10:00:00.000Z",
+          "campaignId": null,
+          "adGroupId": "140000001",
+          "adId": "120000001",
+          "fields": [
+            {
+              "name": "full_name",
+              "value": "Pat Example"
+            },
+            {
+              "name": "email",
+              "value": "pat@example.com"
+            },
+            {
+              "name": "phone",
+              "value": "+16505550100"
+            },
+            {
+              "name": "postal_code",
+              "value": "94043"
+            },
+            {
+              "name": "city",
+              "value": "Mountain View"
+            },
+            {
+              "name": "message",
+              "value": "Please call"
+            },
+            {
+              "name": "question_10555",
+              "value": "Roof"
+            }
+          ],
+          "clickId": null,
+          "test": false
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "`metadata` comes only when `fields` names it, and only on the read of one creative.",
+  "ctx": {},
+  "input": { "kind": "ad", "id": "120000001", "parentId": "140000001" },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/adAccounts/510000001/creatives/urn%3Ali%3AsponsoredCreative%3A120000001?fields=id,name,campaign,intendedStatus,review,servingHoldReasons,metadata",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"],
+    "maxResponseBytes": 8388608
+  }
+}

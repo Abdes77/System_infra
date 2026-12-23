@@ -255,6 +255,7 @@ async function cron(run: Run): Promise<{ drain: { ran: boolean }; fleet: FleetTi
   const app = createAdminApp({
     getStaffSession: async () => null,
     fleetTick: (budgetMs) => tick({ budgetMs }),
+    rolloutTick: false,
     cronDrainSeams: {
       now: run.now,
       workerIds: run.workerIds,

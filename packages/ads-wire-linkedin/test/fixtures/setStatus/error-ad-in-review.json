@@ -1,0 +1,35 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-creatives?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the body. The page says only that pausing an ad in review is a 400; TRANSITION_NOT_ALLOWED and its text stand in its table of errors, without a link to that case.",
+  "ctx": {},
+  "input": {
+    "kind": "ad",
+    "id": "120000001",
+    "parentId": "140000001",
+    "status": "paused"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "intendedStatus transition is not allowed from ACTIVE to PAUSED",
+      "status": 400,
+      "code": "TRANSITION_NOT_ALLOWED"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "TRANSITION_NOT_ALLOWED",
+      "message": "intendedStatus transition is not allowed from ACTIVE to PAUSED",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

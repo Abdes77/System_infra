@@ -137,17 +137,19 @@ describe('the classification of the contract', () => {
       comments.list print.templates print.preview print.emailPreview print.outputGet
       print.outputList print.outputDownload inbox.settings.get
       inbox.channels.list inbox.conversations.list inbox.conversations.get inbox.messages.list
-      inbox.leads.list inbox.leads.timeline billing.plans billing.preview records.computed
-      formulas.check formulas.functions formulas.plans formulas.status offline.policy
-      offline.devices offline.devicesAll settings.module.get design.settingsGet
-      schedule.settings.get schedule.slots schedule.bookings.upcoming inbox.ai.settings.get
-      knowledge.sources.list knowledge.items.list knowledge.search changes.since
-      portalSettings.get portalUsers.list signin.policyGet signin.account
-      signin.devices`.split(/\s+/);
+      inbox.leads.list inbox.leads.timeline records.importStatus limits.status billing.plans
+      billing.preview records.computed formulas.check formulas.functions formulas.plans
+      formulas.status offline.policy offline.devices offline.devicesAll settings.module.get
+      design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
+      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+      changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+      signin.devices money.context money.entities.list money.currencies.list
+      money.rates.list money.rates.table`.split(/\s+/);
     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
     // 4.3), and a crawl of a website (it reads pages and asks the model).
     const spends = [
       'ai.ask',
+      'aiBuilder.propose',
       'billing.change',
       'billing.checkout',
       'knowledge.sources.add',

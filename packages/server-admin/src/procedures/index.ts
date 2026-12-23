@@ -6,6 +6,13 @@ import type { Router } from '@orpc/server';
 import { auditList } from './audit.ts';
 import { type AdminContext, impl } from './base.ts';
 import { billingPoliciesList, billingPoliciesSave } from './billing-policies.ts';
+import {
+  changeSetsApply,
+  changeSetsCreate,
+  changeSetsGet,
+  changeSetsList,
+  changeSetsPreview,
+} from './change-sets.ts';
 import { connectorTypesList } from './connector-types.ts';
 import {
   creditsApply,
@@ -31,6 +38,7 @@ import {
   isolationRun,
 } from './fleet.ts';
 import { jobsDiscard, jobsFailures, jobsOverview, jobsRetry } from './jobs.ts';
+import { limitsReport } from './limits.ts';
 import {
   overridesGet,
   overridesSetFeature,
@@ -41,6 +49,17 @@ import {
 } from './overrides.ts';
 import { plansGet, plansList, plansSave, plansSetFeature, plansSetLimit } from './plans.ts';
 import { recordStorageTenant } from './record-storage.ts';
+import {
+  rolloutsCancel,
+  rolloutsCreate,
+  rolloutsGet,
+  rolloutsList,
+  rolloutsPause,
+  rolloutsResume,
+  rolloutsRollback,
+  rolloutsStart,
+  rolloutsTargets,
+} from './rollouts.ts';
 import {
   settingPresetsAssign,
   settingPresetsList,
@@ -66,6 +85,7 @@ import {
   templatesPublish,
   templatesVersions,
 } from './templates.ts';
+import { templatesAiPropose } from './templates-ai.ts';
 import {
   tenantConfigDraftApply,
   tenantConfigDraftDiscard,
@@ -123,6 +143,7 @@ export const implemented: Tree = {
     draftApply: templatesDraftApply,
     publish: templatesPublish,
     versions: templatesVersions,
+    aiPropose: templatesAiPropose,
   },
   upgrades: {
     candidates: upgradesCandidates,
@@ -150,6 +171,7 @@ export const implemented: Tree = {
   signin: { authenticatorRemove: signinAuthenticatorRemove },
   audit: { list: auditList },
   usage: { daily: usageDaily },
+  limits: { report: limitsReport },
   recordStorage: { tenant: recordStorageTenant },
   emailOps: {
     domains: emailOpsDomains,
@@ -198,6 +220,24 @@ export const implemented: Tree = {
   alerts: { list: alertsList, acknowledge: alertsAcknowledge },
   isolation: { checks: isolationChecks, run: isolationRun },
   design: { platformGet: designPlatformGet, platformSet: designPlatformSet },
+  rollouts: {
+    create: rolloutsCreate,
+    list: rolloutsList,
+    get: rolloutsGet,
+    targets: rolloutsTargets,
+    start: rolloutsStart,
+    pause: rolloutsPause,
+    resume: rolloutsResume,
+    cancel: rolloutsCancel,
+    rollback: rolloutsRollback,
+  },
+  changeSets: {
+    create: changeSetsCreate,
+    list: changeSetsList,
+    get: changeSetsGet,
+    preview: changeSetsPreview,
+    apply: changeSetsApply,
+  },
 };
 
 type Implementer = {

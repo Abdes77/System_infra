@@ -1,0 +1,21 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/guides/lead-ads/quickstart/webhooks-integration",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The guide shows the answer with success as text.",
+  "input": {
+    "identityId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": "true"
+    }
+  },
+  "value": {
+    "ok": true
+  }
+}

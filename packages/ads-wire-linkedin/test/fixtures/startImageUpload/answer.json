@@ -1,0 +1,30 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "200 with the address and the image.",
+  "ctx": {},
+  "input": {
+    "name": "roof.jpg"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "value": {
+        "uploadUrlExpiresAt": 1797847200000,
+        "uploadUrl": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example",
+        "image": "urn:li:image:C4E10AQExampleImage"
+      }
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "id": "C4E10AQExampleImage",
+      "uploadUrl": "https://www.linkedin.com/dms-uploads/C4E10AQExampleImage/uploaded-image/0?ca=vector_ads&cn=uploads&sync=0&v=beta&ut=example"
+    }
+  }
+}

@@ -7,6 +7,7 @@ const root = process.argv[2] ?? join(dirname(fileURLToPath(import.meta.url)), '.
 const expected = {
   apps: ['client', 'admin', 'portal', 'worker'],
   packages: [
+    'ads-signals',
     'ui',
     'i18n',
     'db',
@@ -41,6 +42,9 @@ const expected = {
     'knowledge',
     'ledger',
     'intake',
+    'ads-wire-linkedin',
+    'ads-wire-meta',
+    'ads-wire-tiktok',
   ],
 };
 

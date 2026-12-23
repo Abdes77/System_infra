@@ -2,10 +2,12 @@
 // beside this one and is listed in `registerServerJobs()`. Every entry of `outboxHandlers`
 // (`../cron.ts`) becomes the job `on.<key>` on queue `interactive`, called with the argument of
 // docs/contracts/tenancy.md §5.4, so a handler written before or after the queue runs unchanged.
+import { takeTenantWorkOver } from '@erp/db';
 import { configureJobs, registerOutboxHandlers } from '@erp/jobs';
 import { outboxHandlers } from '../cron.ts';
 import { registerInboxJobs } from '../inbox/jobs.ts';
 import { registerKnowledgeJobs } from '../knowledge/jobs.ts';
+import { over } from '../limits/mode.ts';
 import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
@@ -18,6 +20,7 @@ import { registerFormulaRecomputeJob } from './formula-recompute.ts';
 import { registerFormulaReconcileJob } from './formula-reconcile.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerLifecycleSweepJob } from './lifecycle-sweep.ts';
+import { registerLimitsMeasureJob } from './limits-measure.ts';
 import { registerNotificationsCleanupJob } from './notifications-cleanup.ts';
 import { registerNotificationsDeliverJob } from './notifications-deliver.ts';
 import { registerNotificationsDigestJob } from './notifications-digest.ts';
@@ -25,6 +28,8 @@ import { registerPrintOutputsCleanupJob } from './print-outputs-cleanup.ts';
 import { registerPrintRenderJob } from './print-render.ts';
 import { registerRecordJobs } from './record-jobs.ts';
 import { registerRecordCountsJob } from './records-counts.ts';
+import { registerRecordsImportJob } from './records-import.ts';
+import { registerRecordsImportSweepJob } from './records-import-sweep.ts';
 import { registerRecordIndexFillJob } from './records-index-fill.ts';
 import { registerReportsExportJobs } from './reports-export.ts';
 
@@ -42,19 +47,31 @@ export function withholdJobMessage(_text: string): string {
 }
 
 /**
- * Registers the product's jobs in this process and sets the scrubber of failure messages and the
- * one error reporter. Safe to call again: a key of
+ * After each job run: what the tenant's cap on database work counted in observe since the last
+ * time is added for the tenant and today as `over.db.concurrent` (design part 6, 2.9 and 2.10).
+ */
+export async function overAfterRun(tenantId: string): Promise<void> {
+  const count = takeTenantWorkOver(tenantId);
+  if (count > 0) await over({ tenantId }, 'db.concurrent', count);
+}
+
+/**
+ * Registers the product's jobs in this process and sets the scrubber of failure messages, the
+ * one error reporter and the hook after each run (`overAfterRun`). Safe to call again: a key of
  * `outboxHandlers` registered before with the same function is skipped, and one added since is
  * registered. A job defined here later is defined only when
  * `jobByName(name)` does not know it yet, so this stays true.
  */
 export function registerServerJobs(): void {
-  configureJobs({ scrub: withholdJobMessage, report: reportError });
+  configureJobs({ scrub: withholdJobMessage, report: reportError, afterRun: overAfterRun });
   registerInvitationEmailJob();
   registerBillingNoticeJob();
   registerRecordCountsJob();
+  registerLimitsMeasureJob();
   registerRecordIndexFillJob();
   registerRecordJobs();
+  registerRecordsImportJob();
+  registerRecordsImportSweepJob();
   registerFileJobs();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();

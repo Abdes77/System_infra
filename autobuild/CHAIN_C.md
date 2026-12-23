@@ -1,5 +1,11 @@
 # Chain C
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 A third Claude account runs "chain C" (started 20 December 2026). It builds accounting tracks that
 no chain owns: chain A's scope leaves accounting out (`autobuild/CHAIN.md`, "Scope from 17 December
 2026"), and chain B runs only the tracks listed in its `autobuild/CHAIN_B.md`. The owner paused
@@ -74,7 +80,10 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
 
 - **Check-in.** A scheduled task fires into the chain session every hour, at minute 25
   (`trig_01DczM2QaYRAv4Mcvy4o1aCU`). On a check-in:
-  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
+  `git fetch origin`; first the four commands of section 8 of
+  `autobuild/COORDINATION.md` (when this chain is not on the board yet: `git merge origin/main`
+  and its section "Joining" before them); then
+  read each running track (its branch head, `autobuild/state.json`, its
   session with `list_sessions` and `get_session`). A track with no commit for three hours, or
   idle with a failed last turn, gets one message asking it to continue from `autobuild/CHAIN.md`
   and this file. If its session is dead, start a new session on the same branch with the same
@@ -137,6 +146,35 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
   touch. So the two tracks start now from T14C's head 977cca56 (which holds `main` f4d6a384)
   and not at the merge. If pull request 93 should change before it merges, they get the change
   with `main` at their closing, like every track.
+- 21 December 2026 (pull requests checked side by side): GitHub's checks take 35 minutes and
+  each merge sent the next pull request back for a merge of main and another 35 minutes. From
+  now on the next branch in line merges the head of the pull request before it (which holds
+  main) and its checks run at the same time. The merges stay strictly in order, one after the
+  other. "Contains the current main" is then read as: a trial merge of `origin/main` into the
+  head changes no file (`git merge-tree --write-tree <head> origin/main` gives the head's own
+  tree), so the merge commit GitHub makes has exactly the tree its checks ran on; and the
+  pull request's diff against main holds only its own work. If a pull request ahead changes,
+  those behind merge again.
+
+- 22 December 2026 (a moving main): chain B merges into main about every 40 minutes and
+  GitHub's checks take 35 to 40, so a pull request of chain C can lose its place again and
+  again. Chain B itself merged T20E on the checks of the head before a tooling-only move of
+  main (its log, 01:40). Chain C's rule from now on: a pull request merges when `verify` and
+  `e2e` are green on its head and that head holds the current main, as before; or, when main
+  moved during those checks, if all of this holds: GitHub's run on the head was green and the
+  head held main when the run started; main's later commits change no file the pull request
+  changes outside the shared documents and no package that a package changed by the pull
+  request imports; `git merge-tree --write-tree <head> origin/main` has no conflict; and on
+  that merged tree typecheck, lint, check, the tests of the packages the pull request changes
+  and the two `--reviewed` checks exit 0 here. Otherwise "main moved, merge again". T14E
+  (tenant tables, permissions, the API contract) gets no such shortcut when main's later
+  commits touch `packages/db`, `packages/server`, `packages/api-contract`, `packages/records`,
+  `packages/permissions` or a frozen file.
+- 22 December 2026 (`autobuild/COORDINATION.md`): main has it since pull request 101 (01:34).
+  It is a proposal that "starts when the owner tells each chain to join"; chain B's log says
+  it goes on as before. Nobody has told this conversation to join, so chain C keeps this
+  file's rules, claims nothing on the board and joins no lane. If the person in the
+  conversation says "join", the steps are under "Joining" there.
 
 ## Check-ins the chain session created
 
@@ -145,14 +183,16 @@ check-in it created itself).
 
 | Track | Session | Check-ins of the chain session |
 | --- | --- | --- |
-| T18P | session_01Mqro96ybBgnXV7xn7Xji7U | trig_011N2b7UomFhGSf7SnworQ38 (:03), trig_019ScsGutH4PCchPJeqoeij1 (:23) |
-| T17P | session_01Mqro98jjZ5dGeqCbmXrUDm | trig_01QRYu7BAVvU4pFadTMGeoQW (:03), trig_018TcZwYt9kpqubQVnicQnQz (:23) |
+| T18P | session_01Mqro96ybBgnXV7xn7Xji7U | none: merged (trig_011N2b7UomFhGSf7SnworQ38 and trig_019ScsGutH4PCchPJeqoeij1 are switched off) |
+| T17P | session_01Mqro98jjZ5dGeqCbmXrUDm | none: merged (trig_01QRYu7BAVvU4pFadTMGeoQW and trig_018TcZwYt9kpqubQVnicQnQz are switched off) |
 | T16V | session_01Mqro95WG6mK6Q29cgAFhbb | none: merged 21 December 2026, check-in deleted |
 | T15J | session_01Mqro971MqhCLrdtRk62Cnb | none: merged 21 December 2026, check-ins deleted |
 | T15P | session_01Mqro951rogCHmjbbaViqK8 | none (its own, :43) |
 | T14E | session_01Mqro98JgfL8kDtVgL3SSt3 | trig_0116zngr1CudUvkVxwhS4uD5 (:08) |
-| T14C | session_01Mqro95bMwMqaJbJQehBHb5 | trig_01CfdgafYbUA8FXHX8U1C4dD (:08) |
+| T14C | session_01Mqro95bMwMqaJbJQehBHb5 | none: merged (trig_01CfdgafYbUA8FXHX8U1C4dD is switched off) |
 | T15V | session_01Mqro967382VoTuHUdQwP4f | none: merged (trig_01UoAJp5fHWcpAzwWCuLzKPE is switched off; its deletion was refused to the chain session on 21 December) |
+| T14S | session_01Mqro96FsCVaPfDYzkSxWz3 | none: merged 22 December 2026 (its own check-in is its own to remove) |
+| T14U | session_01Mqro98R6t2eCzGyTmAwkbH | none: merged 21 December 2026 (its own check-in is its own to remove) |
 
 ## Where chain C is
 
@@ -312,5 +352,208 @@ check-in it created itself).
   1,547 tests of the package pass, nothing deleted outside its archive): pull request 93 is
   open. If its `verify` is red on the 4,000 rules case it gets its one re-run, as 91 did.
   When it is merged, T14S and T14U start.
+- 21 December 2026, 14:12 UTC: T14S (the Sweden pack and the EU layer) and T14U (the United
+  States pack) are started, each in a session of its own, from 4786b90a of
+  `claude/keen-brahmagupta-qnntx5` (main f4d6a384, T14C's head 977cca56 and this file), on
+  `claude/final-build-t14s` and `claude/final-build-t14u`. Running now: T14E, T17P, T18P, T14S,
+  T14U and the second repair session; waiting on GitHub: pull requests 93 (T14C) and 92.
+- 21 December 2026, 14:25 UTC: T18P reported ready at d83bb9aa (12 of 12 steps; e2e 190
+  passed; verify 47,782 passed and 1 failed, main's `tools/db/prune-test-tenants.test.ts`
+  case (d) under load, whose time grows with the test tenants of the local database). It
+  passed the chain session's checks (new package `packages/ledger` only, no migration, nothing
+  deleted, the cp437 table in `THIRD_PARTY.md`). It was told to rebuild its local test
+  database and run the full verify once more, and to wait for the head of pull request 92.
+  Order of merges: 93 (T14C), 92 (repairs, merges T14C's head before its push), then T18P
+  (merges 92's head).
+- 21 December 2026, 14:45 UTC: main's `verify` and `migrate` on f4d6a384 are green (its `e2e`
+  still runs). T18P ran the full verify again on a rebuilt local database: exit 0 in 1,041 s,
+  47,783 passed (head bfd33ce6, documents only). Pull request 93 (T14C, head 977cca56), run
+  50818324542: `e2e` green; `verify` red on one test T14C does not touch,
+  `packages/server/test/inbox/ai/kpi.test.ts` KINB9 (p95 of 20 conversations 8,215 ms against
+  8,000 ms; the reading holds a fixed 5 s debounce wait, and was 7,374 and 7,418 ms in the
+  runs of pull requests 92 and 91, so the measured part went from 2.4 to 3.2 s on this
+  runner; test phase 1,801 s). The 4,000 rules case passed in this run. The one re-run of the
+  failed job is used. That test is inbox work of chain A (TINB3; TINB2 and TINB4 are half
+  built on its branches), so chain C does not repair it; it is a finding for the owner: the
+  short form of KINB9 in `pnpm test` measures wall time beside the whole suite with 0.6 s of
+  room.
+- 21 December 2026, 14:57 UTC: repair 4 is on pull request 92 (head d6b2a22b): the 4,000
+  rules file is in `ALONE_FILES`, the test file unchanged, 20 of 20 in `node-alone` at 2.6 to
+  3.6 s, about 3.4 s added at the end of the run, reviewed by an agent that saw only the diff.
+  The head holds T14C's head 977cca56 and main f4d6a384. The session's one whole test phase
+  had two failures in other files (`packages/server/test/isolation/print.test.ts` case 8,
+  which also fails alone on the unchanged branch there, and
+  `packages/server/test/signup/signup-code.test.ts` "refuses an expired code", 5 of 5 alone);
+  both are in `autobuild/FINDINGS.md` on that branch and not repaired. T18P was sent the head
+  to merge.
+- 21 December 2026, 15:02 UTC: T18P merged pull request 92's head (head 5adb1401; quick
+  checks exit 0, 821 tests of the package, nothing deleted): pull request 94 is open. Three
+  pull requests now run GitHub's checks side by side and merge in this order: 93 (T14C), 92
+  (repairs), 94 (T18P). Nothing can start from T18P alone (T18L also needs T15D, T12D, T14K
+  and T14S).
+- 21 December 2026, 15:07 UTC: main's run on f4d6a384 (T15V) is green in all four jobs,
+  `deploy` included: the hosted test now runs T15J and T15V. Pull request 93's one re-run of
+  `verify` was green (`e2e` green on the first run): T14C is merged into main as 6fbbbfe6 and
+  answered "done"; its check-in is switched off. Main's tree is exactly the tree of T14C's
+  head, and a trial merge of main into the heads of pull requests 92 (d6b2a22b) and 94
+  (5adb1401) changes no file, so neither merges again; their checks, running since 14:55 and
+  15:00, stand. T14K still waits for T14E.
+- 21 December 2026, 15:37 UTC: pull request 92 was green on d6b2a22b in both jobs and is
+  merged into main as 00e3c455 (the two repair sessions answered "done"). Main's tree is the
+  tree of that head, and a trial merge into pull request 94's head changes nothing. Pull
+  request 94 (T18P, head 5adb1401), run 50828318755: `e2e` green; `verify` red on three tests
+  outside `packages/ledger`, all of them reading the wall clock on a slow runner (test phase
+  1,812 s): `packages/db/test/tx-limit.test.ts` (a transaction meant to be in time took 340 ms
+  against 300 ms), `packages/jobs/test/tenant-drain.test.ts` TK4 (p95 wait 3,527 ms against
+  3,000 ms) and `tools/domains/test/backfill.test.ts` (5 s). The 4,000 rules file ran alone in
+  2.3 s there, and KINB9 read 7,757 ms. The one re-run of the failed job is used. A third
+  repair session (session_01Mqro96KnLYH2Y3F4TKCPSQ, branch `claude/chain-c-test-repairs-2`
+  from main 00e3c455) takes those three by cause, measured first, by the rules of
+  `docs/HOWTO.md`, with an independent review. If pull request 94's re-run is red again on
+  tests it does not touch, it gets one comment and waits for a new head.
+- 21 December 2026, 16:06 UTC: main's run on 6fbbbfe6 (T14C) is green in all four jobs,
+  `deploy` included. Pull request 94's one re-run of `verify` was green (`e2e` green on the
+  first run), a trial merge of main 00e3c455 into its head changed nothing and its diff
+  against main was T18P's own work: T18P is merged into main as 0fac0569 and answered "done";
+  its two extra check-ins are switched off. In main from chain C: T16V, T15J, T15V, T14C, T18P
+  and the four test repairs. Running: T14E (step 13 of 15), T17P (step 8 of 9), T14S, T14U and
+  the third repair session. Held: T15P (draft pull request 90). No accounting track can start
+  from what is in main now: T14F and T14K wait for T14E, T15K for T14E, T14K and T14S, and
+  T15I, T18L and what follows them for chain B's T12D as well.
+- 21 December 2026, 16:48 UTC: main's run on 00e3c455 (the repairs) is green in all four
+  jobs, `deploy` included. T17P reported ready at 947ce42e (9 of 9 steps; verify exit 0 in
+  1,161 s, 49,272 passed; e2e 190 passed; main 00e3c455 merged) and passed the chain session's
+  checks (new package `packages/purchasing` only, no migration, nothing deleted). Main had
+  moved to 0fac0569 (T18P), so it merges main with the quick checks and reports its head; its
+  pull request is opened then. Nothing is ahead of it.
+- 21 December 2026, 16:52 UTC: T17P merged main 0fac0569 (head 213bee63, quick checks exit
+  0, 614 tests of the package, "Deploy: nothing"): pull request 95 is open, alone in line. The
+  third repair session's branch, when it is ready, merges 95's head if 95 is still open.
+- 21 December 2026, 17:27 UTC: main's run on 0fac0569 (T18P) is green in all four jobs,
+  `deploy` included. Pull request 95 (T17P, head 213bee63) was green in `verify` and `e2e` on
+  its first run and held main: T17P is merged into main as c05e9732 and answered "done"; its
+  two extra check-ins are switched off. In main from chain C: T16V, T15J, T15V, T14C, T18P,
+  T17P and the four test repairs. Running: T14E (acceptance step), T14S, T14U and the third
+  repair session. Held: T15P (draft pull request 90). T17O still needs T15I (chain B's T12D).
+- 21 December 2026, 17:56 UTC: the third repair session finished (branch
+  `claude/chain-c-test-repairs-2`, head 0accf21d, main c05e9732 merged): `tx-limit.test.ts`
+  reads the deadline through fake timers in the one case; `backfill.test.ts` walks only its own
+  tenants (a mock of `sweep_tenants` that keeps the real query, with an assertion);
+  `tenant-drain.test.ts` (TK4, a true speed measurement) goes into `ALONE_FILES`, which adds
+  about 33 s at the end of every run. Each was measured first, shown to still catch its fault,
+  and reviewed by an agent that saw only the diff. Read by the chain session; pull request 96
+  is open, alone in line. Its whole test phase had one failure, the known
+  `tools/db/prune-test-tenants.test.ts` (120 s on a full local database).
+- 21 December 2026, 18:30 UTC (check-in): main's run on c05e9732 (T17P) is green in all four
+  jobs, `deploy` included. Pull request 96: `verify` green, `e2e` running. T14E's acceptance
+  step (T14ES13b) passed every suite of the track (verify exit 0 in 1,226 s, e2e 190, a11y 29,
+  K1 to K7) and was blocked by the build tool on one item: `node tools/accept/run.mjs --check`
+  wants entries in `docs/acceptance/suites.json` for five suites of other tracks
+  (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`,
+  `kpi:ai`) that main's own file does not hold either (checked by the chain session on main
+  c05e9732). The track goes on with its documents step (T14ES14a) and its closing, and will
+  report that item and K6's shell reading (11.04 kB over main's reading of 18 December) as not
+  met. No message was needed.
+- 21 December 2026, 18:31 UTC: pull request 96 (test repairs 2, head 0accf21d) was green in
+  `verify` and `e2e` on its first run and held main: merged into main as 70e8fbfc; the third
+  repair session is answered "done". No chain C pull request is open but the held draft 90
+  (T15P). Running: T14E (documents step, then closing), T14S, T14U.
+- 21 December 2026, 20:40 UTC: main's run on 70e8fbfc is green in all four jobs, `deploy`
+  included. T14U reported "ready" on head 1eeac209 (9 of 9 steps, `pnpm verify` exit 0 in
+  1,572 s with 50,165 passed, e2e 190, KC3 71 of 71): it holds main 70e8fbfc, deletes nothing,
+  has no migration, and changes outside `packages/country-packs` only documents and run
+  records; typecheck, lint, check, the two `--reviewed` checks and the package's 1,618 tests
+  exit 0 here. The shipped-registry test of T14C ("ships no pack yet") became "ships the US
+  pack", which the work needs (`PACKS` is no longer empty). `Deploy: nothing`. Pull request 97
+  is open. Its facts are from memory (no public source could be read) and wait for a US
+  accountant (`docs/HUMAN_TODO.md`). T14S edits the same `PACKS` line: it merges second and
+  keeps both entries. Running: T14E (documents step), T14S (step 6).
+- 21 December 2026, 21:11 UTC: pull request 97 (T14U, head 1eeac209) was green in `verify` and
+  `e2e` on its first run and held main: merged into main as 94e5a6a5; T14U is answered "done".
+  T14S is told to merge main at its closing and keep `us`, `eu` and `se` in `PACKS`. No chain C
+  pull request is open but the held draft 90 (T15P). Running: T14E (documents step), T14S.
+- 21 December 2026, 21:25 UTC (check-in): chain B is running again. Its branch
+  `claude/final-build-b` says (commits 2b9929a0 and 417ff5e7, 21:16 and 21:21): "OWNER: resume
+  everything at full speed, ahead of the planned 24 Dec end of the pause"; its ten tracks resume,
+  T12D among them (which T15I and T18L wait for), and it re-gates T06C (pull request 71). Chain
+  B runs only its own tracks (the list at the top of its `autobuild/CHAIN_B.md`); none is a
+  track of chain C. What changes for chain C: main will move between a "ready" and a merge
+  more often, so "main moved, merge again" and the `MERGE_LOCK` reading before each merge
+  matter again. Main's run on 94e5a6a5 (T14U) is in progress. T14E finished its build (run
+  archived 21:03) and is in its closing merge of main; T14S is in its acceptance step.
+- 21 December 2026, 22:35 UTC: main's run on 94e5a6a5 (T14U) is green in all four jobs,
+  `deploy` included. T14S reported "ready" on head 8873bfe2 (9 of 9 steps, `pnpm verify` exit 0
+  in 1,367 s with 50,743 passed, e2e 190, KC2 510 of 510): it holds main 94e5a6a5, keeps `eu`,
+  `se` and `us` in `PACKS` and T14U's tests unchanged, deletes nothing, has no migration, and
+  changes outside `packages/country-packs` only documents; typecheck, lint, check, the two
+  `--reviewed` checks and the package's 2,196 tests exit 0 here. `Deploy: nothing`. Pull
+  request 100 is open. Its facts from memory wait for a Swedish accountant (`docs/HUMAN_TODO.md`
+  9.T14S-1 to 8). Running: T14E (closing merge of main).
+- 21 December 2026, 22:55 UTC: T14E reported "ready" on head 0c5f6e16 (14 of 16 steps;
+  `pnpm verify` exit 0 in 1,385 s with 50,520 passed, e2e 190, K1 to K7 run), holding main
+  70e8fbfc and not 94e5a6a5. Answered "main moved, merge again": by the side-by-side rule it
+  merges the head of pull request 100 (T14S, 8873bfe2). Read by the chain session on
+  0c5f6e16: migrations 1410 to 1412 only create tables, each key starts with `tenant_id` and
+  each table is protected (`tenant.legal_entities` also has DELETE revoked); nothing deleted;
+  no assertion of main removed (the table count goes from 48 to 51 restore tables, the
+  rehearsal test gains step 1415); `closureMove` is main's version; the two money feature keys
+  start off; eleven steps have an independent review on Opus recorded in
+  `autobuild/FABLE_OWED.md`. Deploy: CI runs `pnpm db:migrate`; the online step
+  `1415_money_default_entity` is run by hand afterwards like every online step
+  (`docs/HUMAN_TODO.md` 6.7), and until then `money.context` answers `defaultEntityId: null`
+  with USD, so nothing stops: no reason to hold the pull request. Sent back for one repair:
+  `AWAITING_SECTION_10` in `packages/api-contract/test/contract.test.ts` still excuses six
+  `money.*` procedures from section 10 of `docs/ARCHITECTURE.md`; the track adds the six rows
+  and empties the list before the pull request. Open for the pull request's body: the blocked
+  acceptance item (five suites of other tracks unrecorded on main too) and K6's shell reading.
+- 21 December 2026, 22:50 UTC: chain B merged its T06C (tenant limits, pull request 71, 192
+  files) at 22:44; main is 25c73fd5. Pull request 100 (T14S, head 8873bfe2 on 94e5a6a5) no
+  longer holds main: T14S is told "main moved, merge again" (documents only). T14E had come
+  back "ready" on 5086d71a (merge of T14S's head, section 10 repair done: `AWAITING_SECTION_10`
+  empty, two rows in ARCHITECTURE section 10, a diff-only reviewer approved) and is told to
+  merge main 25c73fd5 directly: T06C meets it in the frozen files (`tools/contract-frozen.json`,
+  `docs/contracts/tenancy.md`), `packages/db`, `packages/api-contract` and `packages/server`.
+  For that merge it keeps both tracks' work, records the frozen merge, makes its `money.*`
+  procedures meet T06C's limit rules and its `quota-sites` check, has the resolution reviewed
+  by an agent that sees only the merge, and runs K1, K2 and one full `pnpm verify`.
+- 21 December 2026, 23:25 UTC: T14S merged main 25c73fd5 without a conflict (head 47f60186,
+  quick checks exit 0). GitHub's `verify` on pull request 100 is red on that head, and not by
+  T14S: the nine cases of `packages/server/test/limits/import-start.test.ts` (T06C's file) fail,
+  nothing else (51,006 passed), and main's own `verify` on 25c73fd5 fails on the same nine.
+  Chain B's log (23:17) names the cause (a test setup that never grants `records.csv`, so the
+  result depends on file order) and says T06C pushes the repair as an urgent pull request.
+  One comment on pull request 100 says so; no re-run (it would fail the same way) and no
+  repair by chain C (chain B's file, its repair is on the way). Main is red, so nothing of
+  chain C merges until that repair is in main; then T14S and T14E merge main once more.
+  T14E goes on with its merge of 25c73fd5 and counts failures of that one file as main's.
+- 21 December 2026, 23:25 UTC (check-in): main is still 25c73fd5 and red. Chain B's repair is
+  open as pull request 103 ("T06C: fix the import tests that turned main red"); its pull
+  requests 99 (T20E) and 102 (T11E) wait behind it. T14E's merge of main is running; T14S
+  waits. Also open, not chain C's and not touched: pull request 101, "Coordination of the
+  build chains: one board, one lane into main (proposed)" (`autobuild/COORDINATION.md`, a
+  board on the branch `claude/coord`, chain B proposed as keeper of main). Its own text says
+  nothing is switched on by its merge and that the owner tells each chain's conversation to
+  join; until the person in this conversation says so, chain C keeps the rules of this file.
+- 22 December 2026, 02:15 UTC: the account's 5-hour usage limit stopped the chain session
+  from about 23:40 to 02:08 UTC (two check-ins waited). Meanwhile chain B merged pull requests
+  103 (the repair of the red import tests), 102 (T11E), 101 (the coordination proposal) and 99
+  (T20E); main is f5a3aaa6, `verify` green, `e2e` running. T14E had reported "ready" on
+  827e731d (main 25c73fd5: five conflicts resolved, a merge-only reviewer approved, full
+  `pnpm verify` exit 0 in 1,322 s with 51,441 passed, K1 0 leaks of 2,403, K2 13,003 of
+  13,003); the chain session's quick checks on that head exit 0, but main had moved before
+  its pull request could be opened. Both tracks are told to merge main f5a3aaa6 now: T14S
+  (documents only), T14E (a real merge again, with a reviewer and a full verify).
+- 22 December 2026, 02:58 UTC: T14S merged main f5a3aaa6 (head 66f1989b, no conflict);
+  GitHub's `verify` and `e2e` were green on it. Main moved twice meanwhile: pull request 104
+  (the plan of part 41, documents and specs) before the push, and chain B's T13F (pull request
+  106, the AI step in workflows) at 02:52. Chain B had a merge lock of its own for T13F (three
+  rounds without landing), so chain C waited the four minutes until it landed instead of
+  moving main under it. Then the rule for a moving main was applied to pull request 100:
+  main's later commits share only documents with it and change `packages/server`,
+  `packages/workflow`, `packages/i18n`, `packages/config` and `packages/api-contract`, none
+  of which `packages/country-packs` imports (it imports `@erp/money` and `@erp/tax`); the
+  trial merge had no conflict (tree 14c3a7a7); on that tree typecheck, lint, check, the two
+  `--reviewed` checks and the package's 2,196 tests exit 0 here. Merged into main as 691aa9ae,
+  whose tree is that tree. T14S is answered "done". Running: T14E (merge of main f5a3aaa6).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.

@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.facebook.com/docs/graph-api/guides/error-handling/",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Code 4 is the app's own limit; the page calls it temporary and names no wait. The text of the message stands on the error reference of the Marketing API. No page names the HTTP status.",
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Application request limit reached",
+        "type": "OAuthException",
+        "code": 4,
+        "fbtrace_id": "Aexample15"
+      }
+    }
+  },
+  "error": {
+    "class": "rate",
+    "code": "4",
+    "message": "Application request limit reached",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

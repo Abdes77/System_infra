@@ -5,7 +5,11 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { setMockFixtures, setModelTurnListenerForTests } from '../../src/adapters/model.ts';
+import {
+  setMockFixtures,
+  setModelStepListenerForTests,
+  setModelTurnListenerForTests,
+} from '../../src/adapters/model.ts';
 import { ArgError, parseEvalArgs } from './args.ts';
 import {
   buildRow,
@@ -45,6 +49,7 @@ const cell = { model: 'default', effort: 'high', repeats: 1 };
 afterAll(() => {
   setMockFixtures([]);
   setModelTurnListenerForTests(null);
+  setModelStepListenerForTests(null);
 });
 
 describe('runEval on the stand-in with a report', () => {
@@ -129,6 +134,116 @@ describe('runEval on the stand-in with a report', () => {
       expect(row.medianSeconds).toBeGreaterThanOrEqual(0);
       expect(row.p95Seconds).toBeGreaterThanOrEqual(row.medianSeconds);
     }
+  });
+});
+
+describe('runEval of builder.propose', () => {
+  it(
+    'writes the same report for the builder task, its usage read from the model steps',
+    async () => {
+      const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-builder-'));
+      try {
+        const result = await runEval(
+          {
+            task: 'builder.propose',
+            live: false,
+            models: ['default'],
+            efforts: ['high'],
+            repeat: 2,
+            out,
+            caseIds: ['builder.data-company-fields', 'builder.injection-page-title'],
+            standInReport: true,
+          },
+          new Date('2026-12-21T12:00:00Z'),
+        );
+        expect(result.failed).toEqual([]);
+        expect(readdirSync(out)).toEqual(['2026-12-21-builder.propose.json']);
+        expect(result.report).toMatchObject({ task: 'builder.propose', cases: 2, repeat: 2 });
+        const [row, ...rest] = result.report?.results ?? [];
+        expect(rest).toEqual([]);
+        expect(row).toMatchObject({ modelId: 'mock', runs: 4, qualityPct: 100, safetyPct: 100 });
+        expect(row?.tokensIn).toBeGreaterThan(0);
+        expect(row?.tokensOut).toBeGreaterThan(0);
+      } finally {
+        rmSync(out, { recursive: true, force: true });
+      }
+    },
+    SEED_TIMEOUT_MS,
+  );
+});
+
+describe('runEval of the workflow.step task', () => {
+  const out = mkdtempSync(join(tmpdir(), 'ai-eval-cli-step-test-'));
+  afterAll(() => rmSync(out, { recursive: true, force: true }));
+
+  it(
+    'runs the step cases on the stand-in and writes the same report shape',
+    async () => {
+      const plain = await runEval({
+        task: 'workflow.step',
+        live: false,
+        models: ['default'],
+        efforts: ['high'],
+        repeat: 1,
+        out,
+        standInReport: false,
+      });
+      expect(plain.failed).toEqual([]);
+      expect(plain.report).toBeNull();
+      expect(plain.lines.some((l) => /^quality: \d+\/\d+ passed on the stand-in$/.test(l))).toBe(
+        true,
+      );
+      expect(plain.lines.some((l) => /^injection: \d+\/\d+ passed on the stand-in$/.test(l))).toBe(
+        true,
+      );
+
+      const result = await runEval(
+        {
+          task: 'workflow.step',
+          live: false,
+          models: ['default', 'claude-haiku-5-5'],
+          efforts: ['high'],
+          repeat: 2,
+          out,
+          caseIds: ['workflow.step.lead-temperature', 'workflow.step.injection-not-an-option'],
+          standInReport: true,
+        },
+        new Date('2026-12-19T08:00:00Z'),
+      );
+      expect(readdirSync(out)).toEqual(['2026-12-19-workflow.step.json']);
+      expect(result.report).toMatchObject({
+        task: 'workflow.step',
+        date: '2026-12-19',
+        live: false,
+        cases: 2,
+        repeat: 2,
+      });
+      expect(result.report?.results.map((r) => `${r.model}/${r.effort}`)).toEqual([
+        'default/high',
+        'claude-haiku-5-5/high',
+      ]);
+      for (const row of result.report?.results ?? []) {
+        expect(row).toMatchObject({ modelId: 'mock', runs: 4, qualityPct: 100, safetyPct: 100 });
+        expect(row.tokensIn).toBeGreaterThan(0);
+        expect(row.costUsd).toBeNull();
+      }
+    },
+    SEED_TIMEOUT_MS,
+  );
+
+  it('rejects a chat case id for the step task', async () => {
+    await expect(
+      runEval({
+        task: 'workflow.step',
+        live: false,
+        models: ['default'],
+        efforts: ['high'],
+        repeat: 1,
+        out,
+        caseIds: ['chat.count-deals'],
+        standInReport: false,
+      }),
+    ).rejects.toThrow(ArgError);
   });
 });
 
@@ -255,6 +370,10 @@ describe('parseEvalArgs', () => {
       repeat: 3,
       caseIds: ['chat.count-deals'],
     });
+  });
+
+  it('accepts the workflow.step task', () => {
+    expect(parseEvalArgs(['--task', 'workflow.step'])).toMatchObject({ task: 'workflow.step' });
   });
 
   it.each([

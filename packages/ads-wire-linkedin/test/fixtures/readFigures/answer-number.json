@@ -1,0 +1,38 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/ads-reporting-schema?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: the page calls the amounts BigDecimal and its samples write them as text. Here they are JSON numbers, which must not lose a digit either. The last window.",
+  "ctx": {},
+  "input": {
+    "cursor": "2026-12-16",
+    "level": "account",
+    "from": "2026-11-15",
+    "to": "2026-12-20"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyText": "{\"elements\":[{\"pivotValues\":[\"urn:li:sponsoredAccount:510000001\"],\"dateRange\":{\"start\":{\"year\":2026,\"month\":12,\"day\":20},\"end\":{\"year\":2026,\"month\":12,\"day\":20}},\"costInLocalCurrency\":90071992547.00000000001,\"conversionValueInLocalCurrency\":12.999,\"impressions\":54494,\"clicks\":177}]}"
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "day": "2026-12-20",
+          "level": "account",
+          "id": "510000001",
+          "spendMinor": 9007199254701,
+          "impressions": 54494,
+          "clicks": 177,
+          "leads": 0,
+          "valueMinor": 1299
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

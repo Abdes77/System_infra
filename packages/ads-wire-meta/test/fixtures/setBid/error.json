@@ -1,0 +1,38 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/error-reference",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "Number and text stand on the page, without saying whether it is a code or a subcode; its own example has such a number as code. No page names the HTTP status.",
+  "input": {
+    "kind": "ad_group",
+    "id": "5001",
+    "bid": {
+      "strategy": "max_clicks",
+      "targetMinor": null,
+      "maxClickMinor": 300
+    }
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "type": "OAuthException",
+        "message": "You need to set your bid to automatic for the chosen optimization. Remove any billing or bid info or change your optimization.",
+        "code": 1885204,
+        "is_transient": false,
+        "fbtrace_id": "Aexample29"
+      }
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "1885204",
+    "message": "You need to set your bid to automatic for the chosen optimization. Remove any billing or bid info or change your optimization.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}
