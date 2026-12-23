@@ -57,7 +57,7 @@
       "name": "Start of the app (signup), and K6 (navigation, shell size) and K7 (configuration fixtures)",
       "target": "at their targets, not worse than at the branch start",
       "how": "pnpm kpi:k5 --gate, pnpm kpi:k6 --gate, pnpm kpi:k7 --gate",
-      "step": "TAS10S09"
+      "step": "TAS10S09b"
     }
   ],
   "milestones": [
@@ -966,15 +966,132 @@
       ]
     },
     {
-      "id": "TAS10S09",
+      "id": "TAS10S09a",
+      "title": "Repair: the start of the app back to its size",
+      "milestone": "M3",
+      "kind": "optimize",
+      "model": "opus",
+      "effort": "high",
+      "why": "The acceptance read a shell of 321.51 kB against 319.71 at the branch start. The planner found the cause and a way that reads 313.82; what is left is judgment about how the client's build cuts its files, which every page of the app loads, so opus at high, reviewed by opus at high. The gate compares with 319.71 itself, without an allowance, and proves that AnswerScreen is still a lazy chunk, so the growth cannot be hidden. The gate asks for the report line \"Verify: exit 0\" (CHAIN_C.md, difference 8).",
+      "depends_on": [
+        "TAS10S08"
+      ],
+      "covers": [
+        "Q46.187"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS10S09a.md || { echo 'the report has no line \"Verify: exit 0\"'; exit 1; }",
+        "grep -qE '^(- )?Own growth: ' autobuild/reports/TAS10S09a.md || { echo 'the report has no line \"Own growth:\"'; exit 1; }",
+        "grep -qE '^- TAS10S09a: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S09a'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "rm -rf apps/client/dist && mkdir -p .tmp && { pnpm bundle:report >.tmp/tas10-s09a-bundle.txt 2>&1 || { tail -n 40 .tmp/tas10-s09a-bundle.txt; exit 1; }; } && node -e 'const r=JSON.parse(require(\"fs\").readFileSync(\"apps/client/dist/bundle-report.json\",\"utf8\"));const has=(l)=>l.some((f)=>/\\/AnswerScreen-[^/]*\\.js$/.test(f.file));const bad=[];if(!(r.shellKb<=319.71))bad.push(\"the shell is \"+r.shellKb+\" kB gzip, the branch start was 319.71\");if(r.parserInShell!==false)bad.push(\"the formula parser is in the shell\");if(has(r.shell))bad.push(\"AnswerScreen is in the shell\");if(!has(r.lazy))bad.push(\"AnswerScreen is no lazy chunk of the build: its size would be hidden, not gone\");if(!r.lazy.some((f)=>/\\/builder-[^/]*\\.js$/.test(f.file)))bad.push(\"the builder is no lazy chunk\");if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(\"shell \"+r.shellKb+\" kB gzip in \"+r.shell.length+\" files, lazy \"+r.lazyKb+\" kB\")'",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/tas10-s09a.json .tmp/tas10-s09a.txt; pnpm exec vitest run packages/runtime/test packages/blocks/test apps/client/test tools/bundle/test tools/kpi/test/k6.test.ts --reporter=default --reporter=json --outputFile.json=.tmp/tas10-s09a.json >.tmp/tas10-s09a.txt 2>&1; test -s .tmp/tas10-s09a.json || { tail -n 60 .tmp/tas10-s09a.txt; exit 1; }; node -e 'const j=JSON.parse(require(\"fs\").readFileSync(process.argv[1],\"utf8\"));const t=j.testResults.flatMap((f)=>f.assertionResults);const bad=t.filter((x)=>x.status===\"failed\"||x.status===\"todo\").map((x)=>x.fullName+\": \"+x.status+\" \"+((x.failureMessages||[])[0]||\"\").slice(0,300));if(j.success!==true)bad.push(\"the run did not succeed\");for(const a of process.argv.slice(2)){const i=a.lastIndexOf(\"=\");const d=a.slice(0,i),n=Number(a.slice(i+1));const m=t.filter((x)=>x.ancestorTitles.includes(d));const p=m.filter((x)=>x.status===\"passed\").length;if(p<n)bad.push(\"describe \\\"\"+d+\"\\\": \"+p+\" passing tests, at least \"+n+\" expected\");if(p!==m.length)bad.push(\"describe \\\"\"+d+\"\\\": \"+(m.length-p)+\" tests failed or skipped\")}if(bad.length){console.error(bad.join(\"\\n\"));process.exit(1)}console.log(t.length+\" tests, none failed\")' .tmp/tas10-s09a.json 'AnswerScreen=35' 'text block, showing only=7' 'tabs block, showing only=4' 'refused settings, showing only=2'",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:pwa",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp; pnpm test:perf >.tmp/tas10-s09a-perf.txt 2>&1 || { tail -n 60 .tmp/tas10-s09a-perf.txt; exit 1; }; node -e 'const fs=require(\"fs\");import(process.cwd()+\"/tools/kpi/k6.mjs\").then((k)=>{const r=k.parseResult(fs.readFileSync(\".tmp/tas10-s09a-perf.txt\",\"utf8\"));if(!r)throw new Error(\"no line K6_NAV_RESULT\");const ms=Math.max(r.visited.p95Ms,r.hovered.p95Ms);console.log(\"navigation p95 \"+ms+\" ms\");if(!(ms<=k.NAV_P95_MAX_MS))process.exit(1)}).catch((e)=>{console.error(e.message);process.exit(1)})'",
+          "timeout_s": 1200
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true,
+      "protect": [
+        "packages/api-contract-admin",
+        "packages/builder",
+        "packages/blocks-staff",
+        "packages/db",
+        "packages/jobs",
+        "packages/permissions",
+        "packages/records",
+        "packages/server-admin",
+        "packages/ui",
+        "packages/workflow",
+        "packages/knowledge",
+        "packages/print",
+        "e2e",
+        "templates",
+        "contracts",
+        "tools",
+        ".github",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "CLAUDE.md",
+        "package.json",
+        "pnpm-workspace.yaml",
+        "pnpm-lock.yaml",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "turbo.json",
+        "biome.json",
+        "tsconfig.base.json",
+        ".dependency-cruiser.cjs",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "docs/HUMAN_TODO.md",
+        "docs/security",
+        "docs/ARCHITECTURE.md",
+        "docs/BLOCKS.md",
+        "docs/HOWTO.md",
+        "docs/acceptance",
+        "apps/admin",
+        "apps/portal",
+        "apps/worker",
+        "apps/client/src",
+        "apps/client/test",
+        "apps/client/server",
+        "apps/client/public",
+        "apps/client/index.html",
+        "apps/client/package.json",
+        "apps/client/tailwind.ts",
+        "apps/client/tsconfig.json",
+        "apps/client/vercel.json",
+        "packages/server",
+        "packages/config",
+        "packages/api-contract",
+        "packages/i18n",
+        "packages/runtime",
+        "packages/blocks/test"
+      ]
+    },
+    {
+      "id": "TAS10S09b",
       "title": "Acceptance",
       "milestone": "M3",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs fixed commands and copies readings; code is protected and the gate itself runs every suite as a check of its own, cheap ones first, so a rerun repeats one suite. Sonnet at medium without a review. The full pnpm verify is one of those checks and must exit 0 (skip_verify only keeps the runner from running it a second time against 1,000 s; the suite of accept:run stops at the same 1,000 s, verify takes 1,000 to 1,600 s here).",
+      "why": "Runs fixed commands and copies readings; code is protected and the gate itself runs every suite as a check of its own, cheap ones first, so a rerun repeats one suite. Sonnet at medium without a review. The full pnpm verify is one of those checks and must exit 0 (skip_verify only keeps the runner from running it a second time against 1,000 s; the suite of accept:run stops at the same 1,000 s, verify takes 1,000 to 1,600 s here). It takes the place of TAS10S09 after the repair of the app's shell in TAS10S09a: the same checks under the new id, and the review of TAS10S09a in the first one.",
       "depends_on": [
-        "TAS10S08"
+        "TAS10S09a"
       ],
       "covers": [
         "Q46.180",
@@ -987,12 +1104,12 @@
         "Q46.187"
       ],
       "checks": [
-        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS10S01\",\"TAS10S02a\",\"TAS10S02b\",\"TAS10S03\",\"TAS10S04\",\"TAS10S05\",\"TAS10S06\",\"TAS10S07\",\"TAS10S08\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
+        "node -e 'const s=JSON.parse(require(\"fs\").readFileSync(\"autobuild/state.json\",\"utf8\"));const bad=[\"TAS10S01\",\"TAS10S02a\",\"TAS10S02b\",\"TAS10S03\",\"TAS10S04\",\"TAS10S05\",\"TAS10S06\",\"TAS10S07\",\"TAS10S08\",\"TAS10S09a\"].filter((i)=>s.steps?.[i]?.review!==\"applied\");if(bad.length){console.error(\"review not applied: \"+bad.join(\", \"));process.exit(1)}'",
         "grep -qE '^Verdict: ships' autobuild/reports/TAS10S08.review.md || { echo 'the independent review does not say \"Verdict: ships\"'; exit 1; }",
-        "grep -qF 'Before (branch start):' autobuild/reports/TAS10S09.md || { echo 'the report has no line \"Before (branch start):\"'; exit 1; }",
-        "grep -qF 'Deploy: nothing' autobuild/reports/TAS10S09.md || { echo 'the report has no line \"Deploy: nothing\"'; exit 1; }",
-        "grep -qF 'For the closing merge:' autobuild/reports/TAS10S09.md || { echo 'the report has no line \"For the closing merge:\"'; exit 1; }",
-        "grep -qE '^- TAS10S09: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S09'; exit 1; }",
+        "grep -qF 'Before (branch start):' autobuild/reports/TAS10S09b.md || { echo 'the report has no line \"Before (branch start):\"'; exit 1; }",
+        "grep -qF 'Deploy: nothing' autobuild/reports/TAS10S09b.md || { echo 'the report has no line \"Deploy: nothing\"'; exit 1; }",
+        "grep -qF 'For the closing merge:' autobuild/reports/TAS10S09b.md || { echo 'the report has no line \"For the closing merge:\"'; exit 1; }",
+        "grep -qE '^- TAS10S09b: ' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TAS10S09b'; exit 1; }",
         "for k in KTAS10A KTAS10B; do node tools/checks/kpi-log.mjs $k || exit 1; done",
         {
           "cmd": "git fetch -q --unshallow origin 2>/dev/null || true; node tools/checks/frozen.mjs --reviewed",
@@ -1105,7 +1222,7 @@
       "effort": "medium",
       "why": "Added sections whose content the brief lists, so sonnet at medium; whether each sentence is true of the code is judgment no word check proves, so an opus review at high. It can touch documents only, so typecheck, lint and a full verify would prove nothing: check and the one test that reads ARCHITECTURE run.",
       "depends_on": [
-        "TAS10S09"
+        "TAS10S09b"
       ],
       "covers": [
         "Q46.188"

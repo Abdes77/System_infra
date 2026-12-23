@@ -80,11 +80,22 @@
     },
     "TAS10S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TAS10S10": {
       "status": "todo",
       "attempts": 0
+    },
+    "TAS10S09a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TAS10S09b": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -97,9 +108,18 @@
     "TAS10S06",
     "TAS10S07",
     "TAS10S08",
-    "TAS10S09",
+    "TAS10S09a",
+    "TAS10S09b",
     "TAS10S10"
   ],
   "watchdog": "trig_01FDK2ZCvfzFZ52G2kd4za9E",
-  "runner_started_at": "2026-12-23T02:33:45Z"
+  "runner_started_at": "2026-12-23T02:33:45Z",
+  "last_failure": {
+    "id": "TAS10S09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TAS10S09.md) says:\nTAS10S09 \"Acceptance\". Every target number of the KPI commands is met and every command exited 0, but one reading is not\n\"unchanged\": the app's shell is 321.51 kB gzip against 319.71 kB at the branch start (+1.80 kB). The spec's KPI is \"the start\nof the app unchanged\" and this brief says to compare the shell's size exactly, so I report it as a missed target. I repaired\nnothing. All other work of the step is done and written down below.\n\n## The missed reading\n\n- Command: `pnpm kpi:k6 --gate` (exit 0; its own limits, shell <= 350 kB and navigation <= 150 ms, are met).\n- Before 319.71 kB, after 321.51 kB. The difference is this track's, not the machine's: a copy of the branch start\n  (`git archive dac7efae5`, in the scratch folder, removed afterwards) with `pnpm bundle:report` on this machine gives\n  319.71 kB exactly.\n- By chunk (gzip bytes, head minus base): `src` -23,781, `OpenPageProvider` +25,213 (new in the shell), `show-only` +159,\n  `id` +139, `index` +34, `page-data` +23, `org-deps` +13, `model` +3; net +1,803. By the sizes, one chunk of the base\n  (`src-UpK_KEyC`, 29,001) is now two (`OpenPageProvider` 25,213 and `src-peEgA6u` 5,220, together +1,432), probably because\n  the ",
+    "log": null,
+    "at": "2026-12-23T15:22:31Z"
+  }
 }
