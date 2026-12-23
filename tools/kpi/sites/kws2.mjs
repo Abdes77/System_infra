@@ -18,7 +18,7 @@
 //
 // `--frame`: only the frame, the header, menu and footer around the sections: the showcase's page
 // without a section and the pages of the example sites without theirs. Records nothing.
-import { loadSite, running, startBrowser, startServer } from './lib.mjs';
+import { builtScript, loadSite, running, startBrowser, startServer } from './lib.mjs';
 
 export const kpi = {
   id: 'KWS2',
@@ -210,7 +210,8 @@ export async function measureSite(site, { root, frame = false }) {
   const start = performance.now();
   return running(async (defer) => {
     const browser = await startBrowser(defer);
-    const server = await startServer(defer, { root, site, browser });
+    const script = await builtScript(root);
+    const server = await startServer(defer, { root, site, browser, script });
     const jobs = [];
     const add = async (group, given) => {
       const pages = await server.add(given);

@@ -4,6 +4,7 @@
 // HTML, style sheet and script of a page together at most 60 kB.
 import { isMain, repoRoot } from '../lib.mjs';
 import {
+  builtScript,
   loadSite,
   runLighthouse,
   running,
@@ -31,7 +32,8 @@ export function speedLine({ site, language }, { score, lcpMs, picture }) {
 async function main(defer) {
   const site = await loadSite(repoRoot);
   const browser = await startBrowser(defer);
-  const server = await startServer(defer, { root: repoRoot, site, browser });
+  const script = await builtScript(repoRoot);
+  const server = await startServer(defer, { root: repoRoot, site, browser, script });
   const fronts = [];
   for (const { key, doc } of site.EXAMPLE_SITES) {
     const pages = await server.add({ key, doc });

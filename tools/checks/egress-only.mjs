@@ -12,6 +12,11 @@
 // list or a browser package. `node:module` (createRequire) and `process.getBuiltinModule` would
 // load any of these past the import rules, so server code may use neither; elsewhere a call with
 // a mail client's name as its argument (`createRequire(import.meta.url)('nodemailer')`) fails.
+// The browser code of a public site is no server code: it asks our own address, and the headers of
+// its pages let it reach nothing else. Exactly these places of packages/site are left out:
+// src/client/**, src/parts/<key>/client.ts, src/parts/chat/browser.ts and src/parts/chat/browser/**
+// (the check `site-script` holds what they may import). Because nothing here reads them, server code
+// may not import from them either: a `fetch` there would run on the server.
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import {
@@ -84,8 +89,19 @@ function readAllow() {
 
 // ---- which file is what ----
 
+const SITE_BROWSER =
+  /^packages\/site\/src\/(client\/.*|parts\/[^/]+\/client\.ts|parts\/chat\/browser\.ts|parts\/chat\/browser\/.*)$/;
+
+/** True for a relative import of a file in a browser place of a site, with or without its ending. */
+function reachesIntoSiteBrowser(rel, spec) {
+  if (!spec.startsWith('.')) return false;
+  const target = posix.normalize(posix.join(posix.dirname(rel), spec)).replace(/\.js$/, '.ts');
+  return [target, `${target}.ts`, `${target}/index.ts`].some((file) => SITE_BROWSER.test(file));
+}
+
 /** Server code the network rules read. */
 function inServerScope(rel) {
+  if (SITE_BROWSER.test(rel)) return false;
   const [top, name, sub] = rel.split('/');
   if (top === 'packages') return sub === 'src' && !BROWSER_PACKAGES.has(name);
   if (top === 'apps') return name === 'worker' || sub === 'server' || sub === 'api';
@@ -333,6 +349,8 @@ function networkCalls(rel, text, code, bare) {
   for (const imp of importsOf(code)) {
     if (reachesIntoEgress(rel, imp.spec)) {
       at(imp.index, `relative import into ${EGRESS_SRC} ('${imp.spec}'); import @erp/egress`);
+    } else if (!imp.typeOnly && reachesIntoSiteBrowser(rel, imp.spec)) {
+      at(imp.index, `${imp.how} of ${imp.spec}, browser code of a site, in server code`);
     } else if (!imp.typeOnly && bannedModule(imp.spec)) {
       at(imp.index, `${imp.how} of ${imp.spec} (calls go through @erp/egress)`);
     }
