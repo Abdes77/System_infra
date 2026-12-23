@@ -121,6 +121,7 @@
     "@better-auth/passkey": "catalog:",
     "@better-auth/stripe": "catalog:",
     "@biomejs/biome": "catalog:",
+    "@duckdb/node-api": "catalog:",
     "@orpc/openapi": "catalog:",
     "@orpc/zod": "catalog:",
     "@playwright/test": "catalog:",
