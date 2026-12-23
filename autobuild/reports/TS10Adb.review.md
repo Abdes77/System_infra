@@ -1,5 +1,31 @@
 VERDICT: APPROVED WITH FINDINGS
 
+## Third look
+
+Third look at commit 7a938ee89 ("TS10AS19: Repair the two findings of the database reviewer's second look"). N1 and N2 are repaired; no MUST; one new SHOULD, small, which follows from a remark of mine in N1 and can wait for TS10B. Probes `p11_metlock.ts`, `p12_release.ts`, `p12b_release.ts` run again and one new one, `p13_parity.ts`, on new copies of the template `erp_tpl_01daad3fd3932644`; the diff of `apply.ts` and `migrate.ts` read. No test file of the repository was run.
+
+- N1, repaired. `p11_metlock.ts` part 1, tenant A holding only a snapshot: `{"applied":["g_2d636a_create_1","g_747f84_create_1"],"failed":[{"name":"g_a80b68_index_2","error":"ddl_failed"}]}`; B's two tables are made, the index is built once A's transaction ends. Part 3, one index of A and four of B: one wait (`1551 ms`, before `3049 ms`), then four lines "index builds left for the next run: one of this database gave up waiting". A build given up is not counted as success: it is in `failed`, nothing is in `applied` for it, the column row stays `requested` and the platform row `pending=true`. Part 2 (a tenant's own lock) is as before.
+- N2, repaired. `p12b_release.ts` (the real `migrate()` arriving while the phase holds the lock and then builds an index), two runs: `release: migrate() of the files ended after 1086 ms, 0 applied`, the phase `3 applied, 0 failed`. `p12_release.ts` still answers `40P01`: that probe waits with a bare `pg_advisory_lock` statement of its own, which is what the runner no longer does; nothing in `packages` or `tools` outside tests waits that way on `erp:migrate:<schema>` now.
+- A release that waits for ever or loses its place: not found. The runner waited without a limit before too. The try-lock is no queue, but there is at most one release (its GitHub group) and one hourly job (its group, 15 minutes at most) at a time, so a release waits for one hourly run at most.
+- The changed case of `apply.test.ts` ("a lock on the placements table …") is not weaker: it now has the exact result when parity alone meets the lock, and the item alone in `failed` when an item was asked; the following run is asserted to make the table.
+- The builder's second limit is true and follows from the repair I asked for: PostgreSQL gives the same 55P03 for a build that waits for a lock on the tenant's own generated table, so a tenant that holds such a lock for all the tries, and sorts first, puts off every index build of its database by one run. Tables and columns are not affected. Not a finding.
+
+### T1 (SHOULD, can wait for TS10B). Parity now leaves out a tenant whose item met a lock, also where parity would not have waited
+
+`packages/db/src/generated/apply.ts`, `parityDatabase` (`if (metLock.has(tenantId)) … continue`). This is what my second look named as a cost ("Parity also visits again a tenant that already met a lock"); the cure costs more than the wait it saves. Proof (`p13_parity.ts`): a session of A holds `for update` on the placement row of a new type of A; A has an older generated table, B has one; the records table gains a column.
+
+```
+{"applied":["g_747f84_parity_2"],"failed":[{"name":"g_83722b","error":"ddl_failed"}]}
+migrate: generated parity of …00001 waits for the next run: it met a lock
+  new system column on A's existing table: false; on B's: true
+  parity's own statements on that table, with the row lock still held: none waits
+next run, lock gone: {"applied":["g_83722b_create_1","g_365cb5_parity_2"],"failed":[]} | column on A's table: true
+```
+
+In a release that adds a system column, the tables of a tenant that held any lock on one of its items during the phase stay without it until the next run, while `pnpm db:migrate` exits 0; the tenant harms only itself, and it is not left out for good unless it holds a lock at every run. Repair: visit the tenant in parity again and stop at its first lock timeout, as the loop already does (one more wait at most), or skip only when the lock was on a table. Test first: the probe, expecting the column on A's existing table. No generated table exists before TS10B, so it can be done there.
+
+Clean-up: `rev_database_a` and `rev_database_b` are dropped, no probe file is in the repository, and only this section and the verdict line of this file were changed.
+
 ## Second look
 
 Second look at commit 211785d3b ("TS10AS17: Repair the findings of the independent database review"), the head of `claude/final-build-ts10a`. M1 is repaired and no MUST remains. Two new SHOULD, both opened by the repairs; neither can be reached before a track writes plans. The first review is below, unchanged.

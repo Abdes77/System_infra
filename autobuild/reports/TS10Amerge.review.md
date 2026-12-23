@@ -2,6 +2,201 @@ VERDICT: APPROVED WITH FINDINGS
 
 # TS10A, second merge of main (6befe96f): independent review of permissions and tenant isolation
 
+## Second look (23 December 2026, commit 49942416a, TS10AS18)
+
+Same reviewer, same rules: nothing in the repository changed, single test files only, no
+`pnpm verify`. Read: `git show 49942416a` and `autobuild/reports/TS10AS18.md` (its claims were
+tested, not taken). No MUST. Findings 1, 3, 4 and 5 are repaired. Finding 2 stays as main has it,
+by decision of the chain session. One new SHOULD (N1). The frozen files
+`docs/contracts/configuration.md` (819fb9a2…) and
+`packages/config/test/contract/resolve-cases.json` (7dd62a8d…) are as at the first review.
+`docs/contracts/tenancy.md` has changed since (ba5a9073…, equal to `tools/contract-frozen.json`):
+one paragraph, §8.4, by TS10AS17 (211785d3b), whose record line names the other reviewer's
+`autobuild/reports/TS10Adb.review.md`; it is not judged here and it does not touch what the first
+review confirmed (both sides of the merge kept).
+
+### Each finding
+
+| Finding | State | How it was checked |
+| --- | --- | --- |
+| 1, print titles | Repaired: no print answer gives a title that `config.resolved` does not give the caller | The title probe again (below); `packages/server/test/print/template.test.ts`, `build.test.ts` and `packages/server/test/procedures/print.test.ts` pass |
+| 2, `strictProblems` | Unchanged, by decision | See "What a member sees through `strictProblems`" |
+| 3, `claimDue` of a scoped queue | Repaired | The jobs probe again: a queue opened for A, `claimDue({ tenantIds: [B] })` returns `[]`, B's pointer keeps `tries=0` |
+| 4, an unknown claim shape | Repaired; a text-reading check, with the limit its report names | `scope-shape2.ts`: the two shapes of the first review throw `QueueScopeError`; no statement of pg-boss that is not a claim is refused |
+| 5, assertions that prove nothing | Repaired for the two key assertions and the hand-written claim; the hashes are now described as what they are | The wrong copy "keys not read" fails 55 of the 112 cases of the two files, 7 of them in the API file (0 before) |
+
+### 1. Print titles
+
+Probe `/tmp/claude-0/s/820769409203/scratchpad/rev-permissions/zz-probe-permissions-title.test.ts`
+(the three templates of the first review and two new ones), output `out-title2.json`:
+
+```
+limited: "print.templates answer (listTemplates)": [ '40: ""', '41: ""', '43: ""', '44: ""', '42: "Plain"' ]
+         "answer names the hidden field": []
+admin:   "print.templates answer (listTemplates)": [ '43: "Delivery note"', '44: "Packing list"',
+           '42: "Plain"', '40: "Slip {= x_secret }"', '41: "Slip 0190f420-…0011"' ]
+```
+
+Is an empty title right for a caller who may print the template? It is safe, and the caller can
+still print: the body is the stored one, hidden values are blank, strict mode is as before. It is
+more than the rule needs, see N1.
+
+Other ways the stored title, or a name made from it, could reach someone who may not read the
+field: none found. `titleOfPage` is the only reader of a page title in `packages/server/src`
+(`grep -rn "page\.title\|pickText(.*title" packages/server/src`: `print/template.ts:70` alone for
+pages). It feeds `print.templates`, the `title` of `print.preview` and the `<title>` of its HTML,
+`print.outputGet` and `print.outputList`, the stem of the download name, and the title inside a
+document or a report file made by a job (the job builds as the person, `printAccess`, so its
+`config.pages` are the person's cleaned pages). No title is stored: the output row, the audit
+row, the event and the job input hold ids only, and the notifications `report.ready` and
+`report.failed` use catalog texts. An e-mail's subject is the template's `subject` setting,
+resolved through the person's store, never the page title. The setting `fileName` of
+`print.document` is read by no code. Two things stay as they were, and are right: the body of a
+template is the stored page, so static text an author typed into a block (a label, a report
+block's own `title`) is printed as typed; and a file made before this commit keeps the title it
+was built with inside its bytes (no such title exists in the repository, and the branch has not
+shipped).
+
+Who may see a title and now loses it:
+
+- An admin (a role that reads every field): nobody. `H` is empty, the pages are not cleaned, all
+  five titles of the probe are given.
+- A page editor's or a publisher's preview: the title comes from the cleaned pages of the preview
+  stack, so a draft title is shown as before unless the preview drops the page (§8.3), which is
+  the same rule as for the published version.
+- A copy of a configuration that `resolveConfig` did not return (the read-only stage view, a
+  test's own): `pagesAsStored` falls back to its `pages`, so both sides read the same pages.
+- An output made before the change: the list computes the title from the configuration of now,
+  as before; only a caller for whom the page is dropped sees `''` where the stored title stood.
+- A caller for whom the page is dropped for another reason than its title: yes, see N1.
+
+### N1. SHOULD (new): a caller loses a title that names nothing hidden, when the page is dropped for its root
+
+Where: `packages/server/src/print/template.ts:69` to `:71` (`titleOfPage` reads `config.pages`).
+A page is dropped from `config.resolved` not only for its title: also when its root block names
+a field of `H` where no array element can go, and a formula counts by key, also a key shared
+with a field the caller may read (the fail-closed rule recorded at TS10AS15's review, with the
+reason "only the browser's copy loses that part"). Since TS10AS18 that is no longer only the
+browser's copy: the title of such a template is empty in every print answer, for a caller who
+may read the title and every field the template means. Two such templates cannot be told apart
+in `print.templates`. No leak; nothing is gained by anybody.
+
+Proof: the probe above. The limited role reads the item's `x_name`; a type it may not read has a
+field with the same key; templates 43 and 44 have the plain titles "Delivery note" and "Packing
+list" and the root setting `fileName: { en: 'Note {= x_name }' }` (a setting of
+`print.document`, `packages/print/src/blocks/settings/document.ts:34`). The limited caller gets
+`'43: ""'` and `'44: ""'`; the admin gets both titles. The same holds for a report page whose
+root is a report block naming a hidden field: its file has no title and the download is named
+`document.pdf`. No template in the repository is in this case today, which is why it is a SHOULD.
+
+Smallest repair: what the first review proposed. Keep for each result, beside the stored pages,
+the title of each page cleaned with the caller's `H` alone (`prune` of `body.title`; empty when
+it is `GONE`), and let `titleOfPage` read that. A title that names a hidden field stays empty; a
+page dropped for its root keeps its harmless title. Test that should fail first, in
+`packages/server/test/print/template.test.ts`: a template with a plain title whose root setting
+holds a formula with a key shared with a field hidden from the viewer: `listTemplates(viewerConfig, …)`
+gives the plain title; the cases of TS10AS18 (a title that names the field: `''`) keep passing.
+If the stricter rule is wanted instead, the DECISIONS line of TS10AS18 should say that it also
+empties titles for a key shared with a readable field.
+
+### 3 and 4. The queue
+
+Jobs probe (`zz-probe-permissions-jobs.test.ts`, output `out-jobs.json`), all results of the first
+review unchanged, and now:
+
+```
+"8b queue scoped to A, claimDue({tenantIds:[B]}) returned": [],
+"8c queue scoped to A, claimDue({tenantIds:[]})": 0,
+"8c2 malformed claimDue": { "notuuid": "TypeError: claimDue: tenantIds are UUIDs", "string": "TypeError…", "nulls": "TypeError…" },
+"8c3 due after the calls above": [ "A:tries=0", "B:tries=0" ],
+"8c4 queue scoped to A, claimDue() returned": [ "A" ],
+"8c5 queue scoped to A, claimDue({B in capitals, B})": 0,
+"8c6 unscoped queue, claimDue({tenantIds:[B]}) returned": [ "B" ],
+"9 other statements of a scoped queue": { "send": "ran", "fetch": "ran", "complete": "ran", "stats": "ran",
+   "liveWorker": "ran", "failures.openCounts": "ran", "supervise": "ran" }
+```
+
+- A widening call is narrowed without an error (`narrowScope`: the call's tenants that the queue
+  also has), as `supervise` and `fetch` already did. That is safe for every caller: the only
+  callers of `claimDue` are `dispatchOnce` (drain, worker, the test harness), which treats the
+  answer as the list it claimed; a narrowed call claims less, never more, and an unscoped queue
+  (every production queue) claims exactly as before: `narrowScope(null, null)` is `null`, the
+  statement gets the same two parameters. A malformed list is refused before the statement.
+- Can `QueueScopeError` stop an unscoped production worker? No. `scopeClaimStatement` runs only
+  inside `scopedExecutor`, which is made only for a queue opened with `tenantIds` or a `fetch`
+  that names them; production opens no queue with them and passes none (first review, "Jobs").
+- Can it stop a statement that is not a claim? Not one that exists:
+  `pnpm exec tsx /tmp/claude-0/s/820769409203/scratchpad/rev-permissions/scope-shape2.ts` built 563
+  statements from every other builder of pg-boss 12.41.0's `plans.js` (several argument sets,
+  with and without the value `active` among the parameters): none refused, none changed. All 480
+  variants of its claim (6 policies, 4 group limits, 2 batch sizes, 5 option sets, with and
+  without SKIP LOCKED) are scoped inside `next`. On a real scoped queue send, fetch, complete,
+  fail and retry, the dead letter, stats, supervise and this package's own statements ran (probe
+  line 9, and the loops of `work`). This package's own `set state = $2` (`jobs.failures`) takes
+  `open`, `retried` or `discarded`, never `active`.
+- What the check still does not see, beyond the limit its report names (a claim through a
+  database function): a state given as a parameter after a subquery that has its own `WHERE`,
+  and a value put together in SQL (`'act' || 'ive'`, `lower($1)`); the probe shows three such
+  shapes returned unchanged. pg-boss builds nothing like them, and the drain and worker cases of
+  `tenant-scope.test.ts` would show an unscoped claim whatever its text. Not counted as a finding.
+
+### 5. The assertions
+
+The existing tests against wrong copies of `resolve.ts`, made again from the source of this commit
+(`mut/resolve2.*.ts`), files `config-resolved-pages.test.ts` and `part-ts10a-pages.test.ts` (112
+cases, all pass on the unchanged copy):
+
+| Wrong rule | Failed now | Failed at the first review |
+| --- | --- | --- |
+| keys in formulas not read | 55 (7 in the API file) | 0 in the API file; the grid's key assertion was empty |
+| preview: hidden taken from the draft stack only | 0 | 0 |
+| preview: a draft type counts as new whatever the published stack knows | 0 | 0 |
+
+The key assertions now fail on wrong code (`expected … not to match /\bamount\b/`, `not to
+contain 'x_secret_price'`), and the admin's side must hold the formula. The two preview rules are
+still caught only by `packages/config/test/resolve-preview.test.ts`, as the first review said;
+that was not part of finding 5's repair and is no new finding. The claim cases of
+`tenant-scope.test.ts` now take pg-boss's own statements. The comment of `access-rules.test.ts`
+says what the hashes pin.
+
+On the head: `packages/jobs/test/tenant-scope.test.ts`, `packages/server/test/print/template.test.ts`,
+`packages/server/test/print/build.test.ts` and `packages/server/test/procedures/print.test.ts`:
+4 files, 88 passed.
+
+### What a member sees through `strictProblems` (for the line in FINDINGS)
+
+Ids only. `print.preview` of a template whose root has `legal: true` answers `strictProblems`:
+a sorted list of strings, each once, each the id of a field the template uses and the caller may
+not read (hidden by a field rule, or of a record type the caller's policy does not let them
+read), or the name of a system field of such a type (`createdAt`, `ownerId`) when the template
+sorts or groups by it. "Uses" covers a printed field, a list column, a filter operand, a sort
+key, a grouping, a measure, a field read by a formula, each step of a reference path and an
+image field; a field reached through something that is no reference is listed too. The answer
+holds no label, name or key of such a field, no record type, no value, and nothing per record:
+the HTML beside it prints those fields empty (heading `''`, value blank), and the notice
+`print:notice.hidden` gives a count. Who can get it: any member of a tenant with
+`print.templates` whose roles reach the template's page, for a record of the template's type that
+their own store returns; not only the author. So a member learns that fields with those ids
+exist and that the template reads them, and nothing else. For a template that is not `legal` the
+list is empty. (`packages/server/src/procedures/print.ts`, the `strictProblems` line of
+`print.preview`; `UsedFields.hidden` in `packages/server/src/print/load.ts`; `hiddenFor` in
+`packages/server/src/workflows/publish-check.ts`.)
+
+### Probe files of the second look
+
+Each probe file put next to the tests was deleted again; `git status` shows only the builder's
+files (`packages/db/src/generated/apply.ts`, `packages/db/src/migrate.ts`, their tests,
+`docs/DECISIONS.md`, `autobuild/state.json`), none of them touched by this review. The jobs
+probe purged its two test tenants and dropped its scratch queue.
+
+---
+
+# First review (22 December 2026, head 416ce601), unchanged
+
+VERDICT: APPROVED WITH FINDINGS
+
+# TS10A, second merge of main (6befe96f): independent review of permissions and tenant isolation
+
 Reviewer: an independent Claude session that did not see the work (docs/REQUIREMENTS.md section 12).
 Head reviewed: 416ce601 on `claude/final-build-ts10a`, against main 6befe96f. Date: 22 December 2026.
 Scope: the pages of `config.resolved` (TS10AS15), the preview rule of main's 08cd4e27 as merged,
