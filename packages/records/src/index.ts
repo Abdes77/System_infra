@@ -122,7 +122,7 @@ export {
   withoutNumberedRequired,
 } from './store/numbering.ts';
 export { checkOrgUnitValues, fillDefaultOrgUnit } from './store/org-units.ts';
-export { mayWrite } from './store/rights.ts';
+export { checkWrite, type DryWrite, mayWrite } from './store/rights.ts';
 export {
   matchesQuery,
   QUERY_WORDS_MAX,

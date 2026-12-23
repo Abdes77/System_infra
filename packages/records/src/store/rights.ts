@@ -3,9 +3,24 @@
 // stored. Added for procedures that change state kept beside a record and must hold the caller's
 // update right on it (TINB3S08: a member's takeover, release and drafts of an inbox conversation),
 // so they need not write the record to learn the answer, nor decide the policy a second way.
-import { NotFoundError, type RecordStoreDeps, type RecordTypeDef } from '../contract.ts';
-import { writeAccessOrNull } from './access.ts';
-import { readAccessOrNull, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
+// `checkWrite` (T13BS02A) answers the same for a whole create or update, its values included.
+import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
+import { newId } from '@erp/db/id';
+import {
+  NotFoundError,
+  type RecordRow,
+  type RecordStoreDeps,
+  type RecordTypeDef,
+  type Values,
+  type ValuesPatch,
+} from '../contract.ts';
+import { effectivePolicy } from '../formula/classify.ts';
+import { validateValues } from '../model/values.ts';
+import { dropLocked, type WriteAccess, writeAccessOrNull } from './access.ts';
+import { applyDefaults, dropComputed } from './computed.ts';
+import { get, readAccessOrNull, type StoreContext, tableOf, typeOf, UUID } from './get.ts';
+import { dropNumbered, withoutNumberedRequired } from './numbering.ts';
+import { checkOrgUnitValues } from './org-units.ts';
 
 /**
  * True when the store of `deps` would let its caller `action` (`update` or `delete`) the record
@@ -54,4 +69,102 @@ export async function mayWrite(
     );
     return rows.length > 0;
   });
+}
+
+/** A create or an update as the store would be asked for it. */
+export type DryWrite =
+  | { action: 'create'; typeId: string; values: ValuesPatch }
+  | { action: 'update'; typeId: string; id: string; values: ValuesPatch };
+
+/**
+ * The sent values split as the store takes them: `sent` holds the keys the caller may set, the
+ * others are issues. The store drops a value the caller may not set; here it is refused, so that
+ * what is checked equals what is written. Unknown and hidden keys take one path, in the order in
+ * which they were sent, so neither the issue nor its place tells a hidden field from none.
+ */
+function settable(type: RecordTypeDef, access: WriteAccess, values: Record<string, unknown>) {
+  const fieldIds = new Set(type.fields.map((f) => f.id));
+  const shown = access.values(values as Values);
+  const free = dropComputed(type, dropNumbered(type, dropLocked(values, access.locked)));
+  const sent: Record<string, unknown> = {};
+  const issues: ValidationIssue[] = [];
+  for (const [key, value] of Object.entries(values)) {
+    if (!fieldIds.has(key) || !Object.hasOwn(shown, key)) {
+      issues.push({ path: key, code: 'unknown_field' });
+    } else if (!Object.hasOwn(free, key)) {
+      issues.push({ path: key, code: 'read_only_field' });
+    } else {
+      sent[key] = value;
+    }
+  }
+  return { sent, issues };
+}
+
+/**
+ * What the store of `deps` would refuse `write` for, without writing: it throws what `create` and
+ * `update` throw, in their order (`NotFoundError`, `ForbiddenError`, one `ValidationError` with
+ * every issue of the values), and opens only short reads. The policy is the effective one, as in
+ * `createRecordStore`, so a computed field that reads a hidden field is hidden here too.
+ *
+ * `values`: the sent keys only, normalised (a default the store will add is not in it; a key sent
+ * without a value is `null`, so it still counts as sent when the values are given to `create`).
+ * `row`: the stored record of an update, as the caller sees it; `null` for a create.
+ *
+ * What is decided on the written row stays with the real write: the create condition, the update
+ * condition on the new row, the rules of the type, unique values, files and the version.
+ */
+export async function checkWrite(
+  deps: RecordStoreDeps,
+  write: DryWrite,
+): Promise<{ values: ValuesPatch; row: RecordRow | null }> {
+  const policy = effectivePolicy(deps.policy, deps.schema);
+  const ctx: StoreContext = {
+    db: deps.db,
+    schema: deps.schema,
+    policy,
+    actor: deps.actor,
+    now: deps.now ?? (() => new Date()),
+    ...(deps.actorOrgUnitId !== undefined ? { actorOrgUnitId: deps.actorOrgUnitId } : {}),
+  };
+  const type = typeOf(ctx, write.typeId);
+  const access = writeAccessOrNull(ctx, type, write.action);
+  let row: RecordRow | null = null;
+  if (write.action === 'update') {
+    // A record the caller may not read does not exist for them, on an unreadable type too.
+    row = readAccessOrNull(ctx, type) ? await get(ctx, type.id, write.id) : null;
+    if (!row) throw new NotFoundError('record not found');
+    if (!(await mayWrite({ ...deps, policy }, type.id, write.id, 'update'))) {
+      throw new ForbiddenError();
+    }
+  }
+  if (!access) throw new ForbiddenError();
+  // As `create` sees the type: a numbered field is never required of the caller.
+  const asked = write.action === 'create' ? withoutNumberedRequired(type) : type;
+  if (
+    write.action === 'create' &&
+    asked.fields.some((f) => f.required && access.locked.has(f.id))
+  ) {
+    throw new ForbiddenError();
+  }
+
+  const given: unknown = write.values;
+  if (given === null || typeof given !== 'object' || Array.isArray(given)) {
+    throw new ValidationError([{ path: 'values', code: 'invalid_type' }]);
+  }
+  if (write.action === 'update' && Object.keys(given).length === 0) {
+    throw new ValidationError([{ path: 'values', code: 'required' }]);
+  }
+  const { sent, issues } = settable(type, access, given as Record<string, unknown>);
+  // The defaults fill the fields without a sent value first: a required one is not missing.
+  const full = write.action === 'create' ? applyDefaults(ctx, type, sent, { id: newId() }) : sent;
+  const result = validateValues(asked, full, write.action);
+  issues.push(...result.issues);
+  if (issues.length > 0) throw new ValidationError(issues);
+  // Each org unit given must be a live unit of this tenant; one that stays is kept.
+  if (type.fields.some((f) => f.type === 'orgUnit' && Object.hasOwn(result.values, f.id))) {
+    await ctx.db.read((tx) => checkOrgUnitValues(tx, type, result.values, row?.values));
+  }
+  const values: ValuesPatch = {};
+  for (const key of Object.keys(sent)) values[key] = result.values[key] ?? null;
+  return { values, row };
 }

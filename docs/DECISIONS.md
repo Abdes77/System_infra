@@ -6462,3 +6462,8 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13BS01: no check ties columns of `tenant.ai_proposals` to a kind (track TAS1 adds a kind with columns of its own and replaces the two named checks by an additive migration).
 - T13BS01: no erasure entry for `ai_proposals.user_id`, because this branch has no registry of tables with person columns; part 12's registry (T12I) must take `ai_proposals.user_id` when it comes.
 - T13BS01: the test row of `ai_proposals` is an already expired `create` proposal in a conversation of its own (like the expired conversation row of T13D, so the daily job's cascade reaches it too).
+- T13BS02A: `checkWrite` applies `effectivePolicy` to the policy it is given, as `createRecordStore` does (a computed field that reads a hidden field is hidden; with the raw policy the answer would name it and show its value).
+- T13BS02A: `checkWrite` also runs the store's own `checkOrgUnitValues` after `validateValues` (`create` and `update` refuse an unknown or archived org unit in the same validation step, and it only reads).
+- T13BS02A: a key sent to a create without a value comes back as `null`, though `validateValues` leaves it out (dropped, the store would fill in the field's default when the answer is written, which the caller did not propose).
+- T13BS02A: `values` that is `null` or absent is `invalid_type` in `checkWrite`, where the store reads it as no values (the brief: no plain object is refused).
+- T13BS02A: a default of the configuration that is not valid for its field is reported under that field's id, a hidden field included, exactly as `create` reports it (leaving it out would pass a create the store refuses).
