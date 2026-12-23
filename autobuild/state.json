@@ -55,8 +55,12 @@
       "review": "none"
     },
     "TAB2S05d": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:55:02Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB2S05e": {
       "status": "todo",

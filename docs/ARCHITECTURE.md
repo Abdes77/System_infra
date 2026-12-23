@@ -6212,7 +6212,7 @@ and an hourly isolation check. It all lives in `packages/server-admin/src/fleet/
 tenant record.
 
 **The tick.** `runFleetTick(options)` (`fleet/tick.ts`) runs its parts in this order: `isolation`,
-`rules`, `credits`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
+`rules`, `credits`, `revenue`, `health`, `sweep` (`defaultFleetParts()`). `budgetMs` is the whole budget; no
 unit of work (a part, a page, a rule) starts with less than `FLEET_STOP_MARGIN_MS` (2 s) left, and
 a part checks the time it needs before it claims its slot, so a claimed slot is never skipped. A
 part that throws is reported by a code only and the tick goes on. The answer is `{ parts,
@@ -6228,7 +6228,7 @@ stops its ticks before its jobs.
 (`update … where cursor is not distinct from <value read>` or `insert … on conflict do nothing`),
 so two processes never take the same slot or page; an unreadable cursor starts afresh. The names
 are `<prefix>.<part>` (default prefix `fleet`): `fleet.isolation`, `fleet.isolation.running` (the
-lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.health`, `fleet.sweep`. A part that leaves
+lease), `fleet.rule.<code>`, `fleet.credits`, `fleet.revenue`, `fleet.health`, `fleet.sweep`. A part that leaves
 work because the budget ran short reports `detail.stopped = 'budget'`.
 
 **Health.** `healthPart` refreshes every 15 minutes (`HEALTH_EVERY_SECONDS`) in pages of 100
@@ -6294,6 +6294,21 @@ setting or tenant on a pooled connection. `isolation.run` runs the same check on
 processes never run the day at once; this replaces the old statement that no cron calls the credits
 run (track T11C: the run is now called by this tick, `pnpm credits:run` stays for a manual run).
 `sweepPart` deletes `isolation_checks` rows older than 90 days once a day.
+
+**The daily reading of revenue** (track TAB2, `packages/server-admin/src/revenue/daily.ts`).
+`revenuePart` goes once a day over the events `REVENUE_EVENTS` of Stripe, newest first, and gives
+each to `revenueOfEvent`, as the webhook does, so what the webhook missed is stored a day later. A
+pass begins 3 days back, or an hour before the last finished pass began, or at the oldest event
+that is still open, whichever is earliest, and never more than 30 days back (as long as Stripe keeps
+an event); the first pass ever reads 30 days. An event is open when it failed, when no company has
+its subscription, or while a refund is under way; when it is 30 days old it is reported once (type
+and code) and given up. The unit of work is one event: none starts with less than
+`REVENUE_MIN_LEFT_MS` (7 s) left, and the cursor `fleet.revenue` (the pass, its counts and the
+lease) moves after each, so a pass goes on across ticks, days and killed processes. At its end
+`user_id` is taken off the rows paid more than 400 days ago. `detail` holds `read`, `added`, `open`,
+`givenUp`, `cleared`, `done`, and `gap` (days that nobody read) when a worker was away for more than
+30 days. Without a Stripe key, and without `STRIPE_MOCK_URL` in a local environment, the part
+answers `skipped: 'no_stripe'` and claims nothing.
 
 **What the screens will call (deferred).** `fleet.overview`, `fleet.health`, `alerts.list`,
 `alerts.acknowledge`, `isolation.checks`, `isolation.run` and `tenants.list` with `health`; the

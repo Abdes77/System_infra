@@ -9,18 +9,20 @@
 //
 // This file holds the frame and the parts `credits` (the daily call of `runMonthlyCredits`) and
 // `sweep` (the daily delete of `isolation_checks` rows older than 90 days). `health` lives in
-// `health.ts` (T11DS02), `rules` in `alert-rules.ts` and `isolation` in `isolation.ts` (T11DS03b).
+// `health.ts` (T11DS02), `rules` in `alert-rules.ts` and `isolation` in `isolation.ts` (T11DS03b),
+// `revenue` (the daily reading from Stripe) in `../revenue/daily.ts` (TAB2S05d).
 import { authDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { reportableError, throttledReport, type WorkerHandle } from '@erp/jobs';
 import { reportError } from '@erp/server';
 import { runMonthlyCredits } from '../credits/run.ts';
+import { revenuePart } from '../revenue/index.ts';
 import { rulesPart } from './alert-rules.ts';
 import { type CursorDbOption, claimSlot, readCursor, updateCursor } from './cursors.ts';
 import { healthPart } from './health.ts';
 import { isolationPart } from './isolation.ts';
 
-export type FleetPartName = 'isolation' | 'rules' | 'credits' | 'health' | 'sweep';
+export type FleetPartName = 'isolation' | 'rules' | 'credits' | 'revenue' | 'health' | 'sweep';
 
 export interface FleetContext {
   /** Every "is it due" decision uses this clock. */
@@ -232,7 +234,7 @@ export function sweepPart(deps: CursorDbOption = {}): FleetPart {
 
 /** The parts of a product tick, in their order. */
 export function defaultFleetParts(): FleetPart[] {
-  return [isolationPart(), rulesPart(), creditsPart(), healthPart(), sweepPart()];
+  return [isolationPart(), rulesPart(), creditsPart(), revenuePart(), healthPart(), sweepPart()];
 }
 
 const reportFleetError = (error: unknown, info: { requestId: string }) =>

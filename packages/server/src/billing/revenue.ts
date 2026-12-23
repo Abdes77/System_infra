@@ -46,7 +46,7 @@ export const REVENUE_EVENTS: readonly string[] = [
 export const EVENT_STRIPE_MS = 5000;
 
 /** `revenue_put` takes at most this many rows. */
-const BATCH = 500;
+export const REVENUE_BATCH = 500;
 const PAGE = 100;
 const DAY_SECONDS = 86_400;
 
@@ -128,8 +128,8 @@ async function unlessMissing(
 async function putRows(platform: PlatformApi, rows: RevenueRowInput[]): Promise<RevenueResult> {
   let added = 0;
   let unknown = 0;
-  for (let at = 0; at < rows.length; at += BATCH) {
-    const put = await platform.revenue_put(rows.slice(at, at + BATCH));
+  for (let at = 0; at < rows.length; at += REVENUE_BATCH) {
+    const put = await platform.revenue_put(rows.slice(at, at + REVENUE_BATCH));
     added += put.added;
     unknown += put.unknown;
   }
