@@ -425,18 +425,19 @@ describe('finance.vat', () => {
 });
 
 describe('every procedure', () => {
-  it('an unknown and a malformed id are the same NOT_FOUND', async () => {
-    const { entityId, id } = await seededRegistration(on);
-    const inputs = inputsFor({ entityId, id });
-    for (const [path, input] of Object.entries(inputs)) {
+  // A case for each procedure that takes an id: `finance.vat.history` alone takes none.
+  it.each(PATHS.filter((path) => path !== 'finance.vat.history'))(
+    'an unknown and a malformed id are the same NOT_FOUND: %s',
+    async (path) => {
+      const inputs: Record<string, object> = inputsFor(await seededRegistration(on));
+      const input = inputs[path] ?? {};
       const member = 'id' in input ? 'id' : 'legalEntityId';
-      if (path === 'finance.vat.history') continue;
       for (const wrong of [newId(), 'x', '', `${newId()}\u0000`, 'x'.repeat(200)]) {
         await refused(path, { ...input, [member]: wrong }, 404, { code: 'NOT_FOUND' });
       }
       await refused(path, { ...input, [member]: 'x'.repeat(201) }, 400, {});
-    }
-  });
+    },
+  );
 
   it('refuses a member `rate`, wherever it is added (Q15.38)', async () => {
     const inputs = inputsFor(await seededRegistration(on));
