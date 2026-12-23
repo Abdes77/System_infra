@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T15:03:48.044Z",
+   "beat": "2026-12-23T15:09:28.783Z",
    "slots": 27,
    "read": 49
   },
@@ -582,6 +582,15 @@
    "chain": "c",
    "deploy": "tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step",
    "at": "2026-12-23T02:19:29.149Z"
+  },
+  {
+   "pr": 156,
+   "what": "repair of main: walks over every procedure in slices under the time limit (tests only)",
+   "branch": "claude/final-build-hosting-split-a",
+   "chain": "a",
+   "deploy": "nothing",
+   "at": "2026-12-23T15:09:28.783Z",
+   "repair": true
   },
   {
    "pr": 122,
