@@ -4,15 +4,7 @@
   "started_at": "2026-12-17T20:41:11Z",
   "runner": "016VpDmmYUaty63GoAJrArpd",
   "lean": true,
-  "current": {
-    "id": "TS6AS12",
-    "phase": "build",
-    "attempt": 2,
-    "base": "6a1c1516b54642c8e8fcd4eea5f8350b6bd2f872",
-    "issued": false,
-    "issued_at": "2026-12-18T17:55:28Z",
-    "idle": 0
-  },
+  "current": null,
   "steps": {
     "TS6AS01": {
       "status": "done",
@@ -122,8 +114,12 @@
       "review": "applied"
     },
     "TS6AS12": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T02:49:18Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TS6AS13": {
       "status": "todo",
@@ -158,13 +154,5 @@
   ],
   "watchdog": "trig_01GEmooSeNtKv1ofAj7M6RpH",
   "runner_started_at": "2026-12-17T20:41:17Z",
-  "last_failure": {
-    "id": "TS6AS12",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only hosting,registry,test:split,kpi:k1,kpi:k2,kpi:k4,frozen:reviewed,e2e-gate:reviewed,test:e2e --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only hosting,registry,test:split,kpi:k1,kpi:k2,kpi:k4,frozen:reviewed,e2e-gate:reviewed,test:e2e --strict\n\npass       1952.1 s  test:e2e\nfail        725.4 s  test:split\npass         84.9 s  kpi:k1\npass           44 s  kpi:k2\npass        178.8 s  kpi:k4\npass          0.2 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\npass         26.5 s  hosting\npass         16.6 s  registry\naccept: not passed: test:split\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/TS6AS12.build.1.log",
-    "at": "2026-12-18T17:55:28Z"
-  },
   "taken_over_at": "2026-12-22T16:16:06Z"
 }
