@@ -236,6 +236,9 @@ const TIKTOK_CALLS: Readonly<Record<string, ReadonlySet<string>>> = {
     crm/create/ event/track/`),
 };
 
+/** Text that begins like JSON is read for its members, so it has not been compared as an id. */
+const isPlainId = (id: unknown): boolean => typeof id === 'string' && /^[^\s[{]+$/.test(id);
+
 /**
  * An ad without the centers that may stand in it: with each video, beside the TikTok account it is
  * shown under (`create-ad.ts` of `@erp/ads-wire-tiktok`). A center anywhere else stays.
@@ -246,9 +249,8 @@ function withoutCenters(request: WireRequest): WireRequest {
   for (const video of videos) {
     const info = Object(Object(video).creative_info) as Record<string, unknown>;
     const { identity_type: type, identity_id: id, identity_authorized_bc_id: center } = info;
-    // Text that begins like JSON is read for its members, so it would not be compared as an id.
-    if (type !== 'BC_AUTH_TT' || typeof id !== 'string' || !/^[^\s[{]+$/.test(id)) continue;
-    if (typeof center === 'string') delete info.identity_authorized_bc_id;
+    if (type !== 'BC_AUTH_TT' || !isPlainId(id) || !isPlainId(center)) continue;
+    delete info.identity_authorized_bc_id;
   }
   return { ...request, body: JSON.stringify(body) };
 }
@@ -264,6 +266,8 @@ function tiktok({ request, path, query }: Asked): boolean {
   if (TIKTOK_CALLS[request.method]?.has(call) !== true) return false;
   const rest = call === 'smart_plus/ad/create/' ? withoutCenters(request) : request;
   if (named('tiktok', rest).ids.some(({ role }) => role === 'manager')) return false;
+  // As an object, or as its text, a center has no id that was held against the row.
+  if (/identity_authorized_bc_id/i.test(bodyText(rest.body) ?? '')) return false;
   if (request.method === 'POST') return query.length === 0;
   if (request.body !== undefined) return false;
   const only = (member: string, values: RegExp): boolean =>

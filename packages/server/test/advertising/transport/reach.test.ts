@@ -690,6 +690,13 @@ describe('TikTok', () => {
         { creative_list: [video({ ...linked, bc_id: center })] },
         { creative_list: [video({ ...linked, identity_authorized_bc_id: [center] })] },
         { creative_list: [video({ ...linked, identity_authorized_bc_id: 99999 })] },
+        // A center as an object or in a text of JSON, whose members nobody compares with the row.
+        { creative_list: [video({ ...linked, identity_authorized_bc_id: { x: '88888' } })] },
+        { creative_list: [video({ ...linked, identity_authorized_bc_id: [{ x: '88888' }] })] },
+        { ...fine, ad_configuration: { identity_authorized_bc_id: { x: '88888' } } },
+        { creative_list: [video({ ...linked, identity_authorized_bc_id: '{"x":"88888"}' })] },
+        { creative_list: [video({ ...linked, identity_authorized_bc_id: `["${center}"]` })] },
+        { creative_list: [video({ ...linked, identity_authorized_bc_id: '[{"x":88888}]' })] },
         // Not beside a linked account that has been compared.
         { creative_list: [video({ ...linked, identity_type: 'TT_USER' })] },
         { creative_list: [video(alone)] },
