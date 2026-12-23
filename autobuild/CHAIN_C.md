@@ -986,5 +986,15 @@ check-in it created itself).
   11 tracks plus the head and wakes nothing parked (T15U first, then T15K's turn comes with
   178) until a head of the lane starts without a track being parked. Chain D confirmed the
   legalEntity line in its intake set-up (order 149).
+- 23 December 2026, 23:30 UTC: **T15P is in main** (pull request 90 merged at 23:25, main
+  2caa447f5; verify and e2e green on 2f5e9b5a; one code conflict in
+  apps/client/server/index.ts, independently reviewed). Its session is archived. **Pull request
+  165 (TSI0) is at the head**; its session was woken and runs its merge of main (it started at
+  the first ask: chain D found two of its own parked tracks woken by their check-ins, order
+  156, which was the missing place). Chain A's request for TUI17 (orders 154, 155): a mark
+  "sender not confirmed" on email messages whose `sender_proven` is false; passed on, built
+  against an optional field until chain A's bundle is in main. Parked and to wake: T15U (when
+  chain C is under twelve working tracks without the head needing a place), T15K (when 178 is
+  in main).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
