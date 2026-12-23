@@ -2,7 +2,7 @@
 // others get: the default roles of a sign-on connection, the map of the directory's groups and a token
 // of the directory feed (second merge of main into T12E). A lesser admin, who manages members and holds
 // little else, hands out nothing through them that `members.setRoles` would refuse, and takes nothing
-// away from somebody greater. And what `members.*` promises since T12D holds for the people of a
+// away from somebody greater, by a token of their own either. And what `members.*` promises since T12D holds for the people of a
 // directory and of single sign-on: a refused removal changes nothing, and what an unfinished removal
 // left behind is not given back.
 import type { ConfigObject } from '@erp/config';
@@ -15,13 +15,18 @@ import {
 } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { samlTestCredentials } from '../../../../tools/idp-mock/saml.mjs';
-import { findOrCreateUser, invitedHere, isMember } from '../../src/auth/index.ts';
+import {
+  addOrganizationMember,
+  findOrCreateUser,
+  invitedHere,
+  isMember,
+} from '../../src/auth/index.ts';
 import { recomputeMembers, removeAccess, saveDirectoryMap } from '../../src/scim/mapping.ts';
 import { createScimToken } from '../../src/scim/tokens.ts';
 import { saveSsoConnection } from '../../src/sso/connections.ts';
 import { ensureMembership } from '../../src/sso/membership.ts';
 import { testApp } from '../../src/testing.ts';
-import { crmWorkspace, DEAL, ROLE_IDS } from '../procedures/support.ts';
+import { answer, crmWorkspace, DEAL, ROLE_IDS } from '../procedures/support.ts';
 import { seedPlan, unique } from '../request-path/support.ts';
 import { rows, sql, verifyDomain } from '../sso/support.ts';
 import {
@@ -155,20 +160,63 @@ describe("the map of the directory's groups", () => {
 });
 
 describe('a token of the directory feed', () => {
+  const tokens = async () =>
+    (await call<{ tokens: object[] }>(w, 'signin.scimTokens')).data.tokens.length;
+
   it('its holder says who is in the groups, so a lesser admin makes none while the map gives more than theirs', async () => {
     const g = await group(w);
-    const tokens = async () =>
-      (await call<{ tokens: object[] }>(w, 'signin.scimTokens')).data.tokens.length;
     const before = await tokens();
     await map(roleEntry(g.id, ADMIN), roleEntry(g.id, VIEWER));
     const refused = await lesser('signin.scimTokenCreate', { name: 'mine' });
     expect(issuesOf(refused)).toContain(exceeds(ADMIN)[0]);
     expect(await tokens()).toBe(before);
-    await map(roleEntry(g.id, READER));
-    const made = await lesser('signin.scimTokenCreate', { name: 'mine' });
-    expect(made.status, JSON.stringify(made.data)).toBe(200);
-    expect(await tokens()).toBe(before + 1);
     await map();
+  });
+
+  it('its holder can take what anybody holds, so a lesser admin makes none while somebody holds more than theirs', async () => {
+    // What `members.remove` refuses the lesser admin, a token of their own would do: it deactivates
+    // the person, or names them as a user of the directory while the map decides roles.
+    const boss = await findOrCreateUser(`${unique('boss')}@${w.domain}`);
+    await addOrganizationMember(w.tenantId, boss);
+    await setUserRoles(w.db, actor, boss, [ADMIN]);
+    expect(issuesOf(await lesser('members.remove', { userId: boss }))).toEqual(exceeds(ADMIN));
+    const g = await group(w);
+    const before = await tokens();
+    // The map gives nothing, then only what they cover: refused all the same.
+    for (const entries of [[], [roleEntry(g.id, READER)]]) {
+      await map(...entries);
+      const refused = await lesser('signin.scimTokenCreate', { name: 'mine' });
+      expect(refused.status, JSON.stringify(entries)).toBe(422);
+      expect(issuesOf(refused), JSON.stringify(entries)).toContain(exceeds(ADMIN)[0]);
+    }
+    expect(await tokens()).toBe(before);
+    expect(await getUserRoleIds(w.db, boss)).toEqual([ADMIN]);
+    expect(await isMember(w.tenantId, boss)).toBe(true);
+    // Whoever covers every role that is held may.
+    const made = await call<{ id: string }>(w, 'signin.scimTokenCreate', { name: 'theirs' });
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    expect((await call(w, 'signin.scimTokenRevoke', { id: made.data.id })).status).toBe(200);
+    await map();
+  });
+
+  it('a lesser admin makes one where nobody holds more than they cover', async () => {
+    const b = await crmWorkspace(await seedPlan(['core', 'signin.scim']), [
+      role(LESSER, 'x_lesser', true),
+      role(READER, 'x_reader', false),
+    ]);
+    const create = () =>
+      answer<{ id: string; token: string }>(
+        app.as(b.mover.session, b.host).call('signin.scimTokenCreate', { name: 'mine' }),
+      );
+    await setUserRoles(b.db, actor, b.mover.userId, [LESSER]);
+    const held = Object.values(b.members);
+    for (const { userId } of held.slice(1)) await setUserRoles(b.db, actor, userId, [READER]);
+    // One member still holds a role of the template.
+    expect((await create()).status).toBe(422);
+    await setUserRoles(b.db, actor, held[0]?.userId as string, []);
+    const made = await create();
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    expect(made.data.token).toMatch(/^[\w-]{64}$/);
   });
 });
 

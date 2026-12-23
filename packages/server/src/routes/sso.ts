@@ -3,10 +3,13 @@
 //
 // - `GET /api/sso/start?connection=<id>&next=<path>`: to the identity provider of an active
 //   connection of this tenant (else 404), with the state cookie (../sso/state.ts).
-// - `GET /api/sso/oidc/callback` and `POST /api/sso/saml/acs` (a form the provider's page posts, at
-//   most 256 KB: ../app.ts): the provider's answer. The person is signed in and goes to `next`,
+// - `GET /api/sso/oidc/callback/<id>` and `POST /api/sso/saml/acs` (a form the provider's page posts,
+//   at most 256 KB: ../app.ts): the provider's answer. The person is signed in and goes to `next`,
 //   or, when their address belongs to an existing person or the directory names one by it, to
-//   `/sso-confirm?id=<link id>` (with `&next=` unless it is `/`) after a code was mailed.
+//   `/sso-confirm?id=<link id>` (with `&next=` unless it is `/`) after a code was mailed. The
+//   OpenID Connect address names its connection: an answer that comes to another connection's
+//   address than the one this browser began with is refused before any provider is asked, so the
+//   code of one provider never reaches the token endpoint of another (../sso/oidc.ts).
 // - `POST /api/sso/confirm { id, code, next? }` (JSON, called by that page): links the identity and
 //   signs the person in: 200 `{ next }`; a refusal is `{ code }`, 400 for a wrong code, else 403.
 // - `GET /api/sso/saml/metadata/<id>`: our metadata for a draft or active SAML connection of this
@@ -174,18 +177,28 @@ async function complete(
   return c.redirect(next);
 }
 
-/** The provider's answer (its query or its form) to a sign-in this browser began here. */
+/**
+ * The provider's answer (its query or its form) to a sign-in this browser began here. `addressed`:
+ * the connection the address of the answer names (OpenID Connect), which must be the one of the
+ * browser's cookie.
+ */
 async function answered(
   c: Ctx,
   tenant: TenantInfo,
   name: SsoProtocolName,
   input: URLSearchParams,
   auth: ClientAuth | undefined,
+  addressed?: string,
 ): Promise<Response> {
   clearSsoState(c, name);
   try {
     const began = readSsoState(c.req.header('cookie'), tenant.host, name);
     if (!began) throw new SsoRefused(name === 'saml' ? 'saml_unsolicited' : 'sso_state_invalid');
+    // Before the connection is read and anything is sent anywhere: a provider sent the browser to the
+    // address of one connection, and the code beside it is that connection's alone.
+    if (addressed !== undefined && addressed !== began.connectionId) {
+      throw new SsoRefused('sso_state_invalid');
+    }
     const connection = await getConnection(getTenantDb(tenant.id), began.connectionId);
     if (connection && connection.protocol !== name) throw new SsoRefused('sso_state_invalid');
     // The answer belongs to the connection as it was at the start: its provider, its keys.
@@ -247,8 +260,11 @@ export const ssoRoute: RouteModule = {
     });
 
     app.get(
-      OIDC_CALLBACK_PATH,
-      signingIn((c, tenant) => answered(c, tenant, 'oidc', new URL(c.req.url).searchParams, auth)),
+      `${OIDC_CALLBACK_PATH}/:connectionId`,
+      signingIn((c, tenant) => {
+        const answer = new URL(c.req.url).searchParams;
+        return answered(c, tenant, 'oidc', answer, auth, c.req.param('connectionId') ?? '');
+      }),
     );
 
     app.post(

@@ -1017,6 +1017,7 @@ the database of the request's own tenant.
 | Boundary | Threat | Control | Proof |
 | --- | --- | --- | --- |
 | OpenID Connect start and callback (T12E) | a forged, foreign, replayed or expired answer; a stolen code; an issuer that stands for every directory (Microsoft's `common`); an open redirect through `next` | the signed ten-minute cookie binds `state`, `nonce` and the PKCE verifier to this browser, host, connection and version; the library checks issuer, audience, nonce, expiry and signature; the discovery document must name one issuer; `safeNext` | `packages/server/test/sso/sso-takeover.test.ts`, `packages/server/test/sso/oidc-flow.test.ts`, `packages/server/test/sso/sso-library-facts.test.ts` |
+| Two OpenID Connect connections of one workspace: the mix-up attack (T12E, review of the second merge of main) | a member who manages members adds a connection whose provider is their own, sends somebody's browser to its start and on to the honest provider; the honest provider's code comes back while the cookie names the attacker's connection, is sent to the attacker's token endpoint, and the attacker redeems it in a sign-in of their own: a session as that person | every connection has a redirect address of its own, `/api/sso/oidc/callback/<connection id>`; an answer that comes to another connection's address than the cookie's is refused (`sso_state_invalid`) before any provider is asked; the address without an id is 404. It rests on the provider sending a code to a registered address only | `packages/server/test/sso/mix-up.test.ts` |
 | SAML start, assertion consumer service and metadata (T12E) | an unsigned, wrapped, expired, replayed or unsolicited answer; one for another audience or recipient; a signature on SHA-1, or on the response alone; an answer that keeps the process busy | the assertion we read carries its own signature by a certificate of the connection; audience, `Recipient`, `InResponseTo` and validity (60 s of skew) are read from the signed bytes; one use per assertion (`tenant.sso_replay`, in the transaction of the sign-in); SHA-1 refused; at most 4,000 tags, 256 KB and ten certificates | `packages/server/test/sso/sso-takeover.test.ts`, `packages/server/test/sso/saml-flow.test.ts`, `packages/server/test/sso/harden.test.ts` |
 | `POST /api/sso/saml/acs` without the origin check (T12E) | a page of another site posts a form: sign-in of the visitor as somebody else, or a change in their name | exactly this method and path are exempt, for the identity provider's page posts from its own origin; in place of the check: the signed cookie of a sign-in this browser began here, its relay state, and an assertion that names that request; the route reads no session and changes nothing else | `packages/server/test/sso/saml-flow.test.ts` |
 | The link code (T12E) | a company's identity provider takes over the account of an existing person by naming their address; guessing the code; a code used for another subject, connection or workspace, or after the subject was linked | six digits mailed to the address, ten minutes, five tries counted by the statement that reads them, five codes an hour per address, stored as a hash bound to the link; the address must still be of a verified domain; a code never moves an existing identity, and a change of the identity provider deletes the codes | `packages/server/test/sso/identity.test.ts`, `packages/server/test/sso/sso-takeover.test.ts`, `packages/server/test/sso/harden.test.ts` |
@@ -1048,10 +1049,18 @@ Residual risks, admitted:
   them can sign in there as any of its people whose address is in the verified domains and who
   confirmed the link, and can remove every member, the only owner included. They reach no other
   workspace and no global account.
-- **Whoever may manage members and makes a directory token can remove any member with it**, one with
-  greater roles too: only the roles the map gives are judged when the token is made. Every token and
-  removal is in the audit log, and an admin who sees the token can revoke it. Org units and user groups
-  of the map are not judged either, as when they are given by hand (finding T12D-F4).
+- **Whoever holds a directory token can remove any member with it**, or take their roles by naming
+  them as a user of the directory while the map decides roles. So a token is made only by a member
+  who covers every role the map gives and every role anybody of the workspace holds then
+  (`exceeds_own_rights`; review of the second merge of main). That is asked when the token is made
+  and not again: a token outlives its maker's roles and membership, and nothing revokes it when they
+  are demoted or removed. Every token and removal is in the audit log, the list names who made each
+  token, and an admin revokes it. Org units and user groups of the map are not judged, as when they
+  are given by hand (finding T12D-F4).
+- **A link to the start of a connection signs the browser that follows it in as whoever that
+  connection's provider names** (the start is a plain `GET`, as a provider's own page needs it): with a
+  connection of their own, a member who manages members can put somebody's browser into a session of
+  an account they made. It gives them nothing of that person's.
 - **The directory may take the last member who manages members**, or the role from them: neither it nor a
   map asks `last_admin`, which holds for `members.*` and publishing. Staff can give the role back.
 - **A member an administrator removes by hand comes back at their next single sign-on** while the

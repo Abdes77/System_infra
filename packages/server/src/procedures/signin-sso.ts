@@ -23,12 +23,16 @@
 // Nobody hands out this way what they do not hold (the delegation rule of `members.*`, 2.13;
 // `../delegation.ts`), `exceeds_own_rights` at `roleIds.<role id>`: the default roles of a connection
 // saved with roles or active; every role a new map gives or takes; and, for a token, every role the
-// map gives, since whoever holds the token says who is in the groups.
+// map gives, since whoever holds the token says who is in the groups, and every role anybody of the
+// workspace holds, since whoever holds the token can take each of them (it deactivates its holder,
+// or names them as a user of the directory while the map decides roles). So a lesser admin strips
+// and removes nobody greater through a token of their own, as `members.remove` refuses it.
 import { ValidationError, type ValidationIssue } from '@erp/db';
 import { assertFreshSignIn, SIGNIN_FRESH_SECONDS } from '../auth/index.ts';
 import { coverageOf } from '../delegation.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
 import {
+  heldRoles,
   listDirectoryGroups,
   type MapEntry,
   readDirectoryMap,
@@ -246,7 +250,11 @@ export const signinCompany = {
       const t = freshContext(context);
       const map = await readDirectoryMap(t.db);
       const given = map.filter((e) => e.targetKind === 'role').map((e) => e.targetId);
-      (await coverage(t))({ given: [...new Set(given)].filter((id) => isRole(t, id)) });
+      // What the token's holder can give (the map) and take (whatever anybody holds).
+      (await coverage(t))({
+        given: [...new Set(given)].filter((id) => isRole(t, id)),
+        taken: await heldRoles(t.db),
+      });
       return createScimToken(t.db, t.actor, input.name);
     }),
   ),

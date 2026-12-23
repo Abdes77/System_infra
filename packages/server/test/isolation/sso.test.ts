@@ -47,9 +47,12 @@ import {
   getFrom,
   IDP,
   location,
+  noCallbackYet,
+  oidcCallbackOf,
   type Provider,
   postAcs,
   postConfirm,
+  registerClient,
   rows,
   sessionCookie,
   setCookieOf,
@@ -262,7 +265,7 @@ async function oidcClient(t: Tenant) {
   const { issuer = '' } = await provider.askJson('POST', `${IDP}/control/oidc-client`, {
     issuer: 'acme',
     ...client,
-    redirectUris: [`https://${t.ids.host}/api/sso/oidc/callback`],
+    redirectUris: [noCallbackYet(t.ids.host)],
   });
   return { issuer, ...client };
 }
@@ -274,11 +277,14 @@ async function company(t: Tenant, idp: Idp): Promise<Company> {
   const at = { tenantId: t.ids.tenantId, host: t.ids.host };
   const domain = `corp.${t.sentinel}.example.com`;
   await verifyDomain(at, domain);
+  const client = await oidcClient(t);
   const oidc = await save(t, {
     protocol: 'oidc',
     name: `${t.sentinel} company oidc`,
-    oidc: await oidcClient(t),
+    oidc: client,
   });
+  // The connection's own redirect address, known once it is saved.
+  await registerClient(provider, client, [oidcCallbackOf(t.ids.host, oidc)]);
   const saml = await save(t, {
     protocol: 'saml',
     name: `${t.sentinel} company saml`,

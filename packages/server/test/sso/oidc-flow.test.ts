@@ -1,6 +1,6 @@
 // T12ES07b: a person signs in to a workspace through its OpenID Connect connection
-// (docs/design/part-12.md 2.16, 2.18, 4.3, 5.4): the routes `/api/sso/start`, `/api/sso/oidc/callback`
-// and `/api/sso/confirm`, the state cookie and `sso` of `GET /api/signin/options`. The real library,
+// (docs/design/part-12.md 2.16, 2.18, 4.3, 5.4): the routes `/api/sso/start`,
+// `/api/sso/oidc/callback/<connection id>` and `/api/sso/confirm`, the state cookie and `sso` of `GET /api/signin/options`. The real library,
 // the real gate and one HTTPS stand-in named `idp.test`; one `testApp`. Workspaces: `a` and `b` hold
 // `signin.sso`, `strict` also a policy that requires a second factor, `n` does not hold the key.
 import { getTenantDb, setTenantWorkLimit } from '@erp/db';
@@ -27,8 +27,11 @@ import {
   getFrom,
   IDP,
   location,
+  noCallbackYet,
+  oidcCallbackOf,
   type Provider,
   postConfirm,
+  registerClient,
   rows,
   sessionCookie,
   setCookieOf,
@@ -84,8 +87,10 @@ const person = (over: Partial<Person> = {}): Person => ({
 
 // ---------- the workspace ----------
 
-const connect = (t: Tenant, over: Partial<SaveSsoConnection> = {}): Promise<SsoConnection> =>
-  saveSsoConnection(
+/** The redirect addresses the stand-in's client has: one per connection saved here. */
+const redirects: string[] = [];
+async function connect(t: Tenant, over: Partial<SaveSsoConnection> = {}): Promise<SsoConnection> {
+  const saved = await saveSsoConnection(
     getTenantDb(t.tenantId),
     actor,
     {
@@ -97,6 +102,12 @@ const connect = (t: Tenant, over: Partial<SaveSsoConnection> = {}): Promise<SsoC
     },
     (ids) => [...ids],
   );
+  if (saved.protocol === 'oidc') {
+    redirects.push(oidcCallbackOf(t.host, saved));
+    await registerClient(provider, { clientId: CLIENT_ID, clientSecret: SECRET }, redirects);
+  }
+  return saved;
+}
 const change = (t: Tenant, c: SsoConnection, over: Partial<SaveSsoConnection>) =>
   saveSsoConnection(
     getTenantDb(t.tenantId),
@@ -168,7 +179,8 @@ beforeAll(async () => {
     issuer: 'acme',
     clientId: CLIENT_ID,
     clientSecret: SECRET,
-    redirectUris: [a, b, strict].map((t) => `https://${t.host}/api/sso/oidc/callback`),
+    // Each connection's own address follows when it is saved (`connect`).
+    redirectUris: [noCallbackYet(a.host)],
   });
   expect(client.status).toBe(200);
   await Promise.all([a, b, strict].map((t) => verifyDomain(t, DOMAIN)));
@@ -196,7 +208,7 @@ describe('signing in', () => {
       client_id: CLIENT_ID,
       response_type: 'code',
       scope: 'openid email profile',
-      redirect_uri: `https://${a.host}/api/sso/oidc/callback`,
+      redirect_uri: oidcCallbackOf(a.host, acme),
       code_challenge: expect.stringMatching(/^[\w-]{43}$/),
       code_challenge_method: 'S256',
       state: expect.stringMatching(/^[\w-]{43}$/),
@@ -458,6 +470,8 @@ describe('refusals', () => {
     const own = readSsoState(cookie, a.host);
     if (!own) throw new Error('no state');
     const to = new URL(`${at}/oauth2/v2.0/authorize${url.search}`);
+    // The answer comes to the address of that connection, as its own start would have asked for.
+    to.searchParams.set('redirect_uri', oidcCallbackOf(a.host, c));
     const theirs = encodeSsoState({ ...own, connectionId: c.id, version: c.version });
     const path = await authorize(to);
     await refused('sso_provider_unavailable', () =>
@@ -535,7 +549,7 @@ describe('refusals', () => {
       state: url.searchParams.get('state') ?? '',
     });
     await refused('sso_response_invalid', () =>
-      get(a.host, `/api/sso/oidc/callback?${query}`, cookie),
+      get(a.host, `/api/sso/oidc/callback/${acme.id}?${query}`, cookie),
     );
   });
 
@@ -610,7 +624,10 @@ describe('refusals', () => {
 
 describe('where the routes exist', () => {
   const everywhere404 = async (host: string, connection: string, headers = {}) => {
-    for (const path of [`/api/sso/start?connection=${connection}`, '/api/sso/oidc/callback?x=1']) {
+    for (const path of [
+      `/api/sso/start?connection=${connection}`,
+      `/api/sso/oidc/callback/${connection}?x=1`,
+    ]) {
       const res = await get(host, path, '', headers);
       expect(res.status, path).toBe(404);
       expect(res.headers.getSetCookie()).toEqual([]);

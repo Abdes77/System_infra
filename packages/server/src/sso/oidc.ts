@@ -10,12 +10,20 @@ import type { SsoClaims, SsoContext, SsoProtocol } from './protocol.ts';
 import { SsoRefused } from './refusal.ts';
 import { openClientSecret } from './secrets.ts';
 
-/** Where the provider sends the browser back to (`connectionView` lists it for every host). */
+/**
+ * Where the provider sends the browser back to: this path and the connection's id (`connectionView`
+ * lists it for every host). Each connection has an address of its own, so that a code one provider
+ * gave is never sent to another connection's token endpoint (the mix-up attack, RFC 9700 section
+ * 4.4): the route refuses an answer whose address names another connection than the browser's cookie.
+ * A provider's own `iss` beside the code is not enough: most send none.
+ */
 export const OIDC_CALLBACK_PATH = '/api/sso/oidc/callback';
 
 const SCOPE = 'openid email profile';
 
-const callbackUrl = (ctx: SsoContext): string => `${ctx.origin}${OIDC_CALLBACK_PATH}`;
+/** The redirect address of a connection on the host of `ctx`. */
+export const oidcCallbackUrl = (ctx: SsoContext, connectionId: string): string =>
+  `${ctx.origin}${OIDC_CALLBACK_PATH}/${connectionId}`;
 
 /** Runs a step of the library; what it throws is the refusal's cause. */
 async function step<T>(
@@ -85,7 +93,7 @@ export const oidcProtocol: SsoProtocol = {
     const codeVerifier = client.randomPKCECodeVerifier();
     const url = await step('sso_provider_unavailable', async () => {
       const to = client.buildAuthorizationUrl(config, {
-        redirect_uri: callbackUrl(ctx),
+        redirect_uri: oidcCallbackUrl(ctx, connection.id),
         scope: SCOPE,
         code_challenge: await client.calculatePKCECodeChallenge(codeVerifier),
         code_challenge_method: 'S256',
@@ -105,7 +113,7 @@ export const oidcProtocol: SsoProtocol = {
       throw new SsoRefused('sso_state_invalid');
     }
     const config = await configurationOf(connection, ctx.tenantId);
-    const answer = new URL(callbackUrl(ctx));
+    const answer = new URL(oidcCallbackUrl(ctx, connection.id));
     answer.search = input.toString();
     const token = await step('sso_response_invalid', async () => {
       const tokens = await client.authorizationCodeGrant(config, answer, {

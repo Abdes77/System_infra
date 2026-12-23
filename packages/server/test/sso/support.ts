@@ -8,6 +8,7 @@ import { createTestEgress } from '@erp/egress/testing';
 import { expect } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
 import type { SsoConnection } from '../../src/sso/connections.ts';
+import { OIDC_CALLBACK_PATH } from '../../src/sso/oidc.ts';
 import { SAML_ACS_PATH } from '../../src/sso/saml.ts';
 import { readSsoState, SSO_SAML_COOKIE, SSO_STATE_COOKIE } from '../../src/sso/state.ts';
 import type { testApp } from '../../src/testing.ts';
@@ -58,6 +59,36 @@ export async function startProvider(resolve: Record<string, string[]> = {}) {
   return { egress, ask, askJson, close: () => mock.close() };
 }
 export type Provider = Awaited<ReturnType<typeof startProvider>>;
+
+/** Where the provider sends the browser back to for a connection: every connection has its own address. */
+export const oidcCallbackOf = (host: string, connection: Pick<SsoConnection, 'id'>): string =>
+  `https://${host}${OIDC_CALLBACK_PATH}/${connection.id}`;
+
+/**
+ * What a client is registered with before its connection is saved (the stand-in wants an address):
+ * one no connection has, and which the product answers 404.
+ */
+export const noCallbackYet = (host: string): string => `https://${host}${OIDC_CALLBACK_PATH}`;
+
+/**
+ * Registers `redirectUris` for a client of the stand-in's issuer `issuer`, in place of those it had:
+ * a connection's address is known once it is saved, so a test registers the client, saves the
+ * connection and then tells the stand-in its address, as an administrator does at the vendor.
+ */
+export async function registerClient(
+  provider: Pick<Provider, 'askJson'>,
+  client: { clientId: string; clientSecret: string },
+  redirectUris: readonly string[],
+  issuer = 'acme',
+): Promise<void> {
+  const { clientId, clientSecret } = client;
+  await provider.askJson('POST', `${IDP}/control/oidc-client`, {
+    issuer,
+    clientId,
+    clientSecret,
+    redirectUris,
+  });
+}
 
 // ---------- the workspace ----------
 

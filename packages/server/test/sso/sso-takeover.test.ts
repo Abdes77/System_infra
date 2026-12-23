@@ -35,9 +35,12 @@ import {
   getFrom,
   IDP,
   location,
+  noCallbackYet,
+  oidcCallbackOf,
   type Provider,
   postAcs,
   postConfirm,
+  registerClient,
   rows,
   sessionCookie,
   setCookieOf,
@@ -197,7 +200,7 @@ beforeAll(async () => {
     const { issuer = '' } = await provider.askJson('POST', `${IDP}/control/oidc-client`, {
       issuer: 'acme',
       ...client,
-      redirectUris: [`https://${t.host}/api/sso/oidc/callback`],
+      redirectUris: [noCallbackYet(t.host)],
     });
     const save = (input: Pick<SaveSsoConnection, 'protocol' | 'oidc' | 'saml'>) =>
       saveSsoConnection(
@@ -211,13 +214,10 @@ beforeAll(async () => {
       ssoUrl: idp.ssoUrl ?? '',
       certificates: [idp.certificate ?? ''],
     };
-    return {
-      ...t,
-      domain,
-      admin,
-      oidc: await save({ protocol: 'oidc', oidc: { issuer, ...client } }),
-      saml: await save({ protocol: 'saml', saml }),
-    };
+    const oidc = await save({ protocol: 'oidc', oidc: { issuer, ...client } });
+    // The connection's own redirect address, known once it is saved.
+    await registerClient(provider, client, [oidcCallbackOf(t.host, oidc)]);
+    return { ...t, domain, admin, oidc, saml: await save({ protocol: 'saml', saml }) };
   };
   [a, b] = await Promise.all([workspace(), workspace()]);
 }, 180_000);
@@ -432,7 +432,7 @@ describe('an OpenID Connect callback', () => {
     await refused(
       who,
       'sso_response_invalid',
-      () => callback(a.host, `/api/sso/oidc/callback?${query}`, cookie),
+      () => callback(a.host, `/api/sso/oidc/callback/${a.oidc.id}?${query}`, cookie),
       atProvider,
     );
   });

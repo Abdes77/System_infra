@@ -26,8 +26,11 @@ import {
   getFrom,
   IDP,
   location,
+  noCallbackYet,
+  oidcCallbackOf,
   type Provider,
   postAcs,
+  registerClient,
   rows,
   sessionCookie,
   setCookieOf,
@@ -204,7 +207,7 @@ beforeAll(async () => {
     issuer: 'acme',
     clientId: 'client-1',
     clientSecret: 'the-client-secret',
-    redirectUris: [`https://${a.host}/api/sso/oidc/callback`],
+    redirectUris: [noCallbackYet(a.host)],
   });
   expect(client.status).toBe(200);
   const made = await provider.askJson('POST', `${IDP}/control/saml-idp`, { name: 'acme' });
@@ -229,6 +232,8 @@ beforeAll(async () => {
     { ...common, protocol: 'oidc', name: 'Acme OIDC', oidc: settings.oidc },
     roles,
   );
+  // The connection's own redirect address, known once it is saved.
+  await registerClient(provider, settings.oidc, [oidcCallbackOf(a.host, oidc)]);
   saml = await saveSsoConnection(
     db,
     actor,
@@ -335,7 +340,7 @@ describe("from outside the workspace's networks", () => {
     const plan = await seedPlan(['core', 'signin.sso']);
     const b = await crmWorkspace(plan);
     await setNetworkPolicy(b.tenantId, [net.range]);
-    const res = await getFrom(app, b.host, '/api/sso/oidc/callback', from(net.outside));
+    const res = await getFrom(app, b.host, `/api/sso/oidc/callback/${oidc.id}`, from(net.outside));
     expect(location(res)).toBe('/login?error=sso_state_invalid');
   });
 });

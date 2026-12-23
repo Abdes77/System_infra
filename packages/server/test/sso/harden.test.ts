@@ -37,10 +37,13 @@ import {
   getFrom,
   IDP,
   location,
+  noCallbackYet,
+  oidcCallbackOf,
   type Provider,
   pem,
   postAcs,
   postConfirm,
+  registerClient,
   rows,
   sessionCookie,
   setCookieOf,
@@ -72,13 +75,16 @@ const person = (email = `${unique('p')}@${domain}`): Person => ({ sub: unique('s
 
 // ---------- the identity provider ----------
 
-/** A new client of the issuer `name`. */
+/** The clients made here, by id: the issuer that knows them and their secret. */
+const clients = new Map<string, { name: string; clientSecret: string }>();
+/** A new client of the issuer `name`; the address of its connection follows once that is saved. */
 async function client(name = 'acme', given?: { clientId: string; clientSecret: string }) {
   const known = given ?? { clientId: unique('client'), clientSecret: unique('secret') };
+  clients.set(known.clientId, { name, clientSecret: known.clientSecret });
   const { issuer = '' } = await provider.askJson('POST', `${IDP}/control/oidc-client`, {
     issuer: name,
     ...known,
-    redirectUris: [`https://${a.host}/api/sso/oidc/callback`],
+    redirectUris: [noCallbackYet(a.host)],
   });
   return { issuer, ...known };
 }
@@ -93,8 +99,22 @@ async function samlProvider(name = 'acme') {
 
 // ---------- the connection ----------
 
-const save = (input: SaveSsoConnection) =>
-  saveSsoConnection(getTenantDb(a.tenantId), actor, input, (ids) => [...ids]);
+async function save(input: SaveSsoConnection) {
+  const saved = await saveSsoConnection(getTenantDb(a.tenantId), actor, input, (ids) => [...ids]);
+  // Every connection has a redirect address of its own, known once it is saved.
+  const clientId = saved.oidc?.clientId ?? '';
+  const made = clients.get(clientId);
+  if (made) {
+    const { name, clientSecret } = made;
+    await registerClient(
+      provider,
+      { clientId, clientSecret },
+      [oidcCallbackOf(a.host, saved)],
+      name,
+    );
+  }
+  return saved;
+}
 async function connect(protocol: Protocol, over: Partial<SaveSsoConnection> = {}) {
   const settings = protocol === 'oidc' ? { oidc: await client() } : { saml: await samlProvider() };
   return save({ protocol, name: `Acme ${protocol}`, status: 'active', ...settings, ...over });

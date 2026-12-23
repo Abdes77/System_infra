@@ -845,9 +845,11 @@ copy"). When neither side can, the proof that the URL is a copy is the weaker on
    Microsoft Entra ID and Okta tenant (free developer tenants) before selling them: `pnpm test:live sso`; also sign in
    once by hand through each and run `node tools/idp-mock/directory.mjs` against a test tenant's `/api/scim/v2` from
    the vendor's provisioning page. In each vendor's console register a web application (confidential, authorization code
-   flow) with the redirect address `https://app.vanyretechnologies.com/api/sso/oidc/callback` (set `LIVE_APP_DOMAIN`
-   if the platform's domain is another); for the sign-in by hand add the redirect address of the test workspace,
-   `https://<workspace host>/api/sso/oidc/callback`, too.
+   flow) with the redirect address
+   `https://app.vanyretechnologies.com/api/sso/oidc/callback/0190f300-0000-7000-8000-0000000550e1` (set
+   `LIVE_APP_DOMAIN` if the platform's domain is another; the last part is the fixed connection id of the check:
+   every connection has a redirect address of its own); for the sign-in by hand add the redirect address the saved
+   connection of the test workspace shows, `https://<workspace host>/api/sso/oidc/callback/<connection id>`, too.
    - Entra ID (https://entra.microsoft.com, App registrations > New registration): `SSO_LIVE_ENTRA_ISSUER` is
      `https://login.microsoftonline.com/<Directory (tenant) ID>/v2.0` (never `common` or `organizations`, which are
      refused), `SSO_LIVE_ENTRA_CLIENT_ID` the Application (client) ID, `SSO_LIVE_ENTRA_CLIENT_SECRET` the value of a

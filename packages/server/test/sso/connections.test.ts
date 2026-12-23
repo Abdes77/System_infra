@@ -292,7 +292,8 @@ describe('saving and listing', () => {
       jit: false,
       defaultRoleIds: [ROLE_IDS.viewer, ROLE_IDS.sales].sort(),
       version: 1,
-      callbackUrls: hosts.map((h) => `https://${h}/api/sso/oidc/callback`),
+      // One address per connection (the mix-up attack, ../../src/sso/oidc.ts).
+      callbackUrls: hosts.map((h) => `https://${h}/api/sso/oidc/callback/${c.id}`),
       metadataUrls: [],
     });
     const s = await saved(a, saml());

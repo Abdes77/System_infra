@@ -217,7 +217,8 @@ export async function activeHosts(tenantId: string): Promise<string[]> {
 
 /** A connection as a tenant admin sees it: whether there is a client secret, never the secret. */
 export function connectionView(c: SsoConnection, hosts: readonly string[]) {
-  const callback = c.protocol === 'oidc' ? '/api/sso/oidc/callback' : '/api/sso/saml/acs';
+  // OpenID Connect: an address per connection (./oidc.ts, the mix-up attack).
+  const callback = c.protocol === 'oidc' ? `/api/sso/oidc/callback/${c.id}` : '/api/sso/saml/acs';
   return {
     id: c.id,
     protocol: c.protocol,

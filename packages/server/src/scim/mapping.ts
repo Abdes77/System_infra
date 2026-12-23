@@ -589,6 +589,22 @@ async function managedRoles(tx: TenantReadTx): Promise<string[]> {
 }
 
 /**
+ * Every role somebody of the tenant holds now, managed by the directory or not. Whoever holds a token
+ * of the directory feed can take each of them: by deactivating its holder, or by naming them as a
+ * user of the directory while the map decides roles (`signin.scimTokenCreate`).
+ */
+export function heldRoles(db: TenantDb): Promise<string[]> {
+  return db.read(async (tx) => {
+    const rows = await tx.query<{ id: string }>(
+      `select distinct role_id::text as id from tenant.user_roles
+        where tenant_id = $1::uuid order by 1`,
+      [tx.tenantId],
+    );
+    return rows.map((r) => r.id);
+  });
+}
+
+/**
  * Replaces the whole map and answers it as stored; one that is stored already writes nothing.
  * `checkRoleTargets` throws for a role that may not be given, `checkChange` for a change of roles the
  * caller may not make; it is asked under the lock of the map, of what is stored then. Throws `ValidationError`: `too_many`

@@ -381,7 +381,7 @@ describe('a later way in cannot be forgotten', () => {
     await grantTenantFeature(w.tenantId, 'signin.sso');
     const signOn = (from: string) =>
       Promise.all([
-        get('/api/sso/oidc/callback?code=c&state=s', null, from),
+        get(`/api/sso/oidc/callback/${newId()}?code=c&state=s`, null, from),
         ...['/api/sso/saml/acs', '/api/sso/confirm'].map((path) =>
           app.fetch(
             new Request(`https://${w.host}${path}`, {

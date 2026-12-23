@@ -31,8 +31,11 @@ import {
   getFrom,
   IDP,
   location,
+  noCallbackYet,
+  oidcCallbackOf,
   type Provider,
   postConfirm,
+  registerClient,
   rows,
   sessionCookie,
   setCookieOf,
@@ -208,7 +211,7 @@ beforeAll(async () => {
   await provider.askJson('POST', `${IDP}/control/oidc-client`, {
     issuer: 'acme',
     ...client,
-    redirectUris: [`https://${w.host}/api/sso/oidc/callback`],
+    redirectUris: [noCallbackYet(w.host)],
   });
   connection = await admin<SsoConnection>('signin.ssoSave', {
     protocol: 'oidc',
@@ -218,6 +221,8 @@ beforeAll(async () => {
     // For people a sign-on adds; those of the directory never get it.
     defaultRoleIds: [viewer],
   });
+  // As the administrator does at the vendor: the redirect address the saved connection shows.
+  await registerClient(provider, client, [oidcCallbackOf(w.host, connection)]);
   token = await admin('signin.scimTokenCreate', { name: 'Entra ID' });
   const names = { name: { en: 'North' }, code: null };
   unit = (await admin<{ id: string }>('org.unitSave', { parentId: null, kind: 'branch', ...names }))

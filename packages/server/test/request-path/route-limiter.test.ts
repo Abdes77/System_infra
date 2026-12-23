@@ -1,6 +1,7 @@
 // The per-address limits in memory in front of the open routes (`middleware/route-limiter.ts`).
 // The two `createMemoryRateLimiter` cases are ported from the owner's repository
 // (`packages/observability/src/observability.test.ts`, see THIRD_PARTY.md).
+import { newId } from '@erp/db/id';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { refusalHooks } from '../../src/inbox/refusal.ts';
 import {
@@ -298,7 +299,7 @@ describe('the default app mounts OPEN_ROUTE_LIMITS', () => {
       const app = testApp();
       const from = (path: string, host: string, method = 'GET') =>
         send(app, path, { address: '203.0.113.51', host, method });
-      const paths = ['/api/sso/start', '/api/sso/oidc/callback', '/api/sso/confirm'];
+      const paths = ['/api/sso/start', `/api/sso/oidc/callback/${newId()}`, '/api/sso/confirm'];
       for (let i = 0; i < 60; i += 1) {
         const path = paths[i % 3] as string;
         // No such workspace: the routes answer 404, and are counted together.
