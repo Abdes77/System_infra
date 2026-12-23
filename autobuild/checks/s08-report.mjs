@@ -8,7 +8,8 @@
 //   `met` exactly when <s> is at most 850 (a run of 1,000 s or more says `missed, over the 1,000 s
 //   limit`);
 // - `test:split: <s> s of 960 s, met|missed | log .tmp/tvsp2/s08-split.log` and `test:legacy: <s> s of
-//   250 s, met|missed`, the verdict as the seconds say;
+//   250 s, met|missed`, the verdict as the seconds say; `kpi:k1: <s> s of 240 s, …` and
+//   `kpi:k1:selftest: <s> s of 300 s, …` the same (the suites' own limits, never raised);
 // - six `under-load: …: 20/20 passed, …` lines (KVSP3), each the last line of a log
 //   `.tmp/tvsp2/s08-load-*.log`.
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -58,7 +59,7 @@ for (const c of rows) {
   const s = Number(/: (\d+(?:\.\d+)?) s/.exec(c[3] ?? '')?.[1]);
   if (s >= 1000 && !/over the 1,000 s limit/.test(c[3])) bad.push(`KVSP1 row ${c[3]}: say "missed, over the 1,000 s limit"`);
 }
-for (const [id, limit] of [['test:split', 960], ['test:legacy', 250]]) {
+for (const [id, limit] of [['test:split', 960], ['test:legacy', 250], ['kpi:k1', 240], ['kpi:k1:selftest', 300]]) {
   const m = new RegExp(`^${id}: (\\d+(?:\\.\\d+)?) s of ${limit} s, (met|missed)`, 'm').exec(lines.join('\n'));
   if (!m) bad.push(`no line "${id}: <s> s of ${limit} s, met|missed"`);
   else if ((m[2] === 'met') !== Number(m[1]) <= limit) bad.push(`${id}: ${m[1]} s is "${m[2]}" of ${limit} s`);

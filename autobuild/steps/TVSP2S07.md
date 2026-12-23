@@ -5,7 +5,7 @@
 Two whole `pnpm verify` runs in a row, each started on a clean test database, the first cold
 (`TURBO_FORCE=true`) and the second warm, end in **at most 850 s** on this 4-CPU container (KPI
 KVSP1's target; QVSP2.3 and QVSP2.5 of `autobuild/SPEC.md`), never by doing less. The steps
-before repaired main's red tests, the test databases and the layout; this step takes the slowest files
+before repaired main's red tests, the test databases, the layout, K1 and the known flaky tests; this step takes the slowest files
 that are left (TVSP2S05b's `Slowest files:` as TVSP2S06's last run shows them), largest first. The suite
 grew by two thirds since the target was set: when 850 s cannot be reached by cause, the reading says so
 and the target stays. If the target is already met, take the final pair
@@ -64,7 +64,7 @@ justify goes under `For the chain session:` as well.
 
 - `autobuild/steps/TVSP2S05.md` (the sections named above)
 - `autobuild/reports/TVSP2S05b.md` (`Causes:`, `Limits:`, `Slowest files:`), `TVSP2S05.md` (`Not
-  repaired`), `TVSP2S06.md` (levers, `Run` lines, `test:split:`); then only the files you repair
+  repaired`), `TVSP2S06.md` (levers, `Run` lines, `test:split:`), `TVSP2S06c.md` (`Import`); then only the files you repair
 
 ## Owns
 

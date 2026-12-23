@@ -40,6 +40,11 @@ Added to the track (`autobuild/plan.json`, QVSP2.9 and QVSP2.10):
 - `apps/client/server/index.ts` is main's version again: main repaired the test TVSP2S03 changed it for,
   and joined with main's code the change kept the hosted client function from starting.
 
+Added on 23 December 2026, when chain A took the track over (steps TVSP2S06b and TVSP2S06c):
+
+- QVSP2.11: What slows or fails the other tracks: pnpm kpi:k1 (2,510 isolation cases) within the unchanged 240 s of its suite, naming a planted leak by no fewer cases than before; the flaky tests with a known cause (TSCH attack 10, config-conversion 0400/0401, the lock on the feed tables, billing-policies, isolation-probe) repaired by cause; imports nobody uses (the JSON Schemas in middleware/rpc.ts, react-email) taken out where measured to gain, with identical behaviour and an independent review.
+  This includes the flaky isolation cases it names, which the next paragraph had left out.
+
 Not this track's: `tools/autobuild/coord.test.ts` (pull request 115) and the isolation case that
 fails now and then by an assertion (chain A names it).
 

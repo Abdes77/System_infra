@@ -69,13 +69,27 @@ There are about 1,520 files now; measure again.
 6. **The global setup** (`tools/db/global-setup.mjs`): its time before the first test (the
    `global setup: ok in <s> s` line); same work, same guard and cutoffs, nothing left running after
    the run (the gate checks), advisory locks kept (`TEST_LOCKS`).
+   **New work here: a cure for a grown test database.** Runs bloat a local `erp_test` (nearly all empty
+   index space, which deleting old rows does not give back): at 1.8 GB a verify took 1,591 to
+   1,789 s, after `vacuumdb --full --analyze -d erp_test` (6 s, 151 MB left) about 1,150 s; at 355 MB
+   it made no difference. The setup compacts such a database itself. Choose the way (`vacuum full`,
+   `reindex`, only the bloated tables) and the size threshold by measurement. Conditions: only the run's
+   local test databases, behind `assertLocalTestDatabases`; never while another connection or run uses
+   the database (look in `pg_stat_activity` under the delete lock of `TEST_LOCKS`, not waiting for it; a
+   short `lock_timeout`, so it never queues in front of another run's case); a run that starts meanwhile
+   waits in its setup, not in its cases; at most 20 s in all; a refusal or failure is logged and the
+   run goes on; every connection closed. Cases in `tools/db/global-setup.test.ts`: compacts above the
+   threshold; leaves alone a small database, one in use, one that is not local; a failure does not
+   stop the setup. Report `Bloat: <mb> MB -> <mb> MB in <s> s; <probe> <s> s -> <s> s; setup on a clean
+   database <s> s -> <s> s` (probe: `packages/server/test/connectors/leak.test.ts` on a database you
+   bloated; at most 0.5 s more on a clean one). This is no whole run.
 
 Invariants: every test file runs in exactly one project with its old environment and setup;
 `vitest-projects.test.ts` and `verify-no-browser.test.ts` keep every case (adapt, never narrow); no
 timeout, retry, skip or exclusion added; `pnpm test`, `test:split`, `test:legacy`, `test:contract`
 and `test:collect` keep working (the gate runs `pnpm test:collect packages apps tools`); keep the
 names `SlowFirstSequencer` and `workersFor`, and keep the isolation lists and the detector above
-them in `vitest.config.ts`: from TVSP2S07 on, `autobuild/checks/layout-frozen.mjs` holds the part
+them in `vitest.config.ts`: from TVSP2S06b on, `autobuild/checks/layout-frozen.mjs` holds the part
 from `SlowFirstSequencer`/`workersFor` to the end of the file, `tools/verify*.mjs` and
 `tools/db/global-setup.mjs`/`lib.mjs` to this step's committed version. No package script but `test`
 and `verify` changes. Run `node autobuild/checks/clean-db.mjs` last, before your report.
@@ -132,7 +146,7 @@ frozen contract files, `tools/accept/`, `.github/`, `autobuild/checks/`.
 - No prune, delete, setup or vitest process outlives a run (the gate's `pgrep` check).
 - `node autobuild/checks/s06-report.mjs` passes: the `Run` lines above matched with their logs (at
   most 8 logs, at least 2 passed runs), `CPU before:` and `CPU after:` (CPU idle and worker
-  occupancy), the `Lever …` lines, `Changed product files:`, `Changed sensitive files:`,
+  occupancy), the `Lever …` lines, `Bloat:`, `Changed product files:`, `Changed sensitive files:`,
   `For the chain session:`.
 - `docs/DECISIONS.md` ends with your `- TVSP2S06:` lines; you ran `node autobuild/checks/clean-db.mjs` last.
 
@@ -148,4 +162,4 @@ shards, test:split, the selftest or the harness; the gate runs them after you. R
 
 ## Out of scope
 
-- A single test's own cost (TVSP2S05c, TVSP2S07); the checks and the licence check; the CI workflow.
+- The workers of K1's own run (TVSP2S06b); a single test's own cost (TVSP2S05c, TVSP2S07); the checks and the licence check; the CI workflow.

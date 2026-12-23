@@ -14,7 +14,7 @@ may fail with "no row for suite views-resolve", so run `pnpm accept:run --only v
 **Write:**
 - `docs/BUILD_REPORT.md`: a new last section `## Final build, track TVSP2`, modelled on the
   section `## Final build, track TVSP` there: a table `| Requirement | Result | Evidence |` with one
-  row per requirement `QVSP2.1` to `QVSP2.10` of `autobuild/plan.json` (rows start `| QVSP2.<n> |`).
+  row per requirement `QVSP2.1` to `QVSP2.11` of `autobuild/plan.json` (rows start `| QVSP2.<n> |`).
   QVSP2.5's row gives the three readings of TVSP2S08 against 850 s and reads **partly**: "on
   GitHub's runner under 1,000 s and not slower than main's last verify job" is read on the pull
   request's verify job at the closing. Then the KPI readings (KVSP1 to KVSP3, target, reading,
@@ -29,15 +29,17 @@ may fail with "no row for suite views-resolve", so run `pnpm accept:run --only v
   (billing)\"."); and one line `Owed reviews:` naming every file listed in the
   `Changed sensitive files:` lines of the reports TVSP2S03 to TVSP2S07 (rescue steps included) with
   its step, or exactly `Owed reviews: none` (TVSP2S04 already wrote the client entry's
-  `autobuild/FABLE_OWED.md` line; the track session copies the rest at the closing).
+  `autobuild/FABLE_OWED.md` line, TVSP2S06c's report proposes the one of `rpc.ts`; the track session
+  copies the rest at the closing).
 - Only if the test layout or the verify tooling differs from the merged main (any of
   `vitest.config.ts`, `tools/verify.mjs`, `tools/verify-run.mjs`, `tools/db/global-setup.mjs`,
-  `tools/db/lib.mjs`, `tools/db/prune-test-tenants.mjs`, `tools/test/under-load.mjs`,
+  `tools/db/lib.mjs`, `tools/db/prune-test-tenants.mjs`, `tools/test/under-load.mjs`, `tools/kpi/k1.mjs`,
   `package.json`, `turbo.json`, `packages/*/src/testing.ts`; list them with
   `git diff --name-only $(node autobuild/checks/base.mjs) -- <those paths>`):
   - `docs/ARCHITECTURE.md`: a new last section
     `## pnpm verify under its limit, second pass (track TVSP2)`: what changed and why, naming each
-    changed file of that list, the clean-up of old rows and the split-mode repairs; say that the section `## pnpm verify under its limit (track TVSP)`
+    changed file of that list, the clean-up of old rows, the cure of a grown test
+    database, K1's workers and the split-mode repairs; say that the section `## pnpm verify under its limit (track TVSP)`
     still describes the rest (do not edit it);
   - `docs/HOWTO.md`: a new section `## Keep pnpm verify under its limit: second pass (track TVSP2)`:
     the 1,000 s limit (never raised) and the 850 s room this track aimed for; measuring on a clean

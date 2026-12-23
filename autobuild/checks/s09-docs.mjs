@@ -51,6 +51,7 @@ const LAYOUT = [
   'tools/db/lib.mjs',
   'tools/db/prune-test-tenants.mjs',
   'tools/test/under-load.mjs',
+  'tools/kpi/k1.mjs',
   'package.json',
   'turbo.json',
   'packages/*/src/testing.ts',

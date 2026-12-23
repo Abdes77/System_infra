@@ -13,9 +13,15 @@
 // - `tools/test/count-baseline.json`: written by exactly one step, TVSP2S05b. Before that step it is
 //   TVSP2S01's; after it, that step's, or the one of the last commit
 //   `TVSP2: count baseline refreshed after merge of main …` (autobuild/checks/baseline-refresh.mjs).
-// One exception, open only while its step runs and guarded again once that step is done:
+// Exceptions, open only while its step runs and guarded again once that step is done:
 // - `packages/db/test/contract/sql-isolation.test.ts` (TVSP2S05d), with its hash (and no other) in
 //   `tools/contract-frozen.json`.
+// Two more of the same kind, one file and one step each (OPEN_FILES, replanned 23 December 2026):
+// - `tools/kpi/k1.mjs` (TVSP2S06b: the workers of K1's own run);
+// - `packages/server/src/middleware/rpc.ts` (TVSP2S06c: path and meta without the JSON Schemas).
+//   Before its step such a file is the merged main's; once the step is done, the track's change of it
+//   (its added and removed lines) stays exactly that step's, also when a later merge of main brings
+//   other lines of main into the file.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { changedSince, planBase, stepCommits, stepPhase } from './base.mjs';
@@ -24,6 +30,11 @@ const git = (args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1
 
 export const CONTRACT_TEST = 'packages/db/test/contract/sql-isolation.test.ts';
 export const CONTRACT_STEP = 'TVSP2S05d';
+/** Guarded files that exactly one step may change, and that step. */
+export const OPEN_FILES = {
+  'tools/kpi/k1.mjs': 'TVSP2S06b',
+  'packages/server/src/middleware/rpc.ts': 'TVSP2S06c',
+};
 const MANIFEST = 'tools/contract-frozen.json';
 const BASELINE = 'tools/test/count-baseline.json';
 const BASELINE_STEP = 'TVSP2S05b';
@@ -85,8 +96,28 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const at = (rev) => rev.slice(0, 12);
   for (const f of changedSince(base, ['tools/test/count.mjs', 'tools/test/count.test.ts']))
     problems.push(`${f} changed since the merged main (${at(base)})`);
-  for (const f of changedSince(base, [...FROZEN, ...LIMITS, ...SENSITIVE, ...NOT_PRODUCT, `!${CONTRACT_TEST}`]))
+  for (const f of changedSince(base, [...FROZEN, ...LIMITS, ...SENSITIVE, ...NOT_PRODUCT, `!${CONTRACT_TEST}`, ...Object.keys(OPEN_FILES).map((f) => `!${f}`)]))
     problems.push(`${f} changed since the merged main (${at(base)})`);
+
+  // The files one step may change: the lines the track added and removed, against the main it had merged.
+  const ownLines = (from, to, f) => {
+    const d = git(['diff', '-U0', from, ...(to ? [to] : []), '--', f]);
+    const body = d.indexOf('\n@@');
+    return body < 0 ? d : d.slice(body).split('\n').filter((l) => /^[+-]/.test(l)).join('\n');
+  };
+  for (const [f, step] of Object.entries(OPEN_FILES)) {
+    const phase = stepPhase(step);
+    if (phase === 'open') continue;
+    const now = ownLines(base, null, f);
+    if (phase === 'before') {
+      if (now) problems.push(`${f} changed since the merged main (${at(base)}); only ${step} may change it`);
+      continue;
+    }
+    const commit = stepCommits(step)[0];
+    if (!commit) problems.push(`${f}: no commit of ${step} found`);
+    else if (now !== ownLines(git(['merge-base', commit, base]).trim(), commit, f))
+      problems.push(`${f}: the track's change of it is not the one of ${step} (${at(commit)}), which was reviewed there`);
+  }
 
   // These checks: planning commits only.
   const own = git(['log', '--no-merges', '--extended-regexp', '--format=%h %s', '--grep=^TVSP2S[0-9]+[a-z]*: ', `${base}..HEAD`, '--', 'autobuild/checks'])
@@ -125,6 +156,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.exit(1);
   }
   console.log(
-    `guards ok against the merged main ${at(base)}: count tool, limits, CI, contracts, sensitive sources; baseline (${BASELINE_STEP} ${writer}), sql-isolation (${CONTRACT_STEP} ${contract})`,
+    `guards ok against the merged main ${at(base)}: count tool, limits, CI, contracts, sensitive sources; baseline (${BASELINE_STEP} ${writer}), sql-isolation (${CONTRACT_STEP} ${contract}), ${Object.entries(OPEN_FILES).map(([f, step]) => `${f.split('/').at(-1)} (${step} ${stepPhase(step)})`).join(', ')}`,
   );
 }

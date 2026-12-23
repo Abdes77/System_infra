@@ -24,7 +24,11 @@ numbers and repair nothing (the chain session decides).
    `.tmp/tvsp2/s08-load-<n>.log`: the three commands of this step's checks in `autobuild/plan.json`, and the
    three of TVSP2S03's (implies; request-path superuser with `--limit-ms 70000`, main's own limit for it;
    tenant-restore cli with `--limit-ms 90000`).
-4. GitHub (`gh api`, REST only): main's latest completed `ci` run and its `verify` job, per phase,
+4. `pnpm accept:run --only kpi:k1 --strict` once (the suite's own 240 s) and `node
+   tools/kpi/k1-selftest.mjs` once, timed, into `.tmp/tvsp2/s08-k1-self.log`: five runs of the suite, so it
+   cannot fit the 300 s its suite has since it held 343 cases; its verdict against 300 s is a reading,
+   its result is not (every planted leak must be found).
+5. GitHub (`gh api`, REST only): main's latest completed `ci` run and its `verify` job, per phase,
    read as TVSP2S01 did. This branch gets a GitHub run only on its pull request, at the closing.
 The rest (the verify self-test, check:selftest, the frozen and browser-gate
 reviews, the vitest-based acceptance suites, K1/K2, test:e2e and its floor) is the gate's.
@@ -33,10 +37,11 @@ reviews, the vitest-based acceptance suites, K1/K2, test:e2e and its floor) is t
 - `autobuild/reports/TVSP2S08.md`: `Verify run 1: <s> s | log .tmp/tvsp2/s08-verify-1.log | cold`,
   then runs 2 and 3 the same with `| warm` (`<s>` as each log's `verify: ok in <s> s` says), the
   compare line, `test:split: <s> s of 960 s, met|missed | log .tmp/tvsp2/s08-split.log`,
-  `test:legacy: <s> s of 250 s, met|missed | log .tmp/tvsp2/s08-legacy.log`, the six `under-load:`
+  `test:legacy: <s> s of 250 s, met|missed | log .tmp/tvsp2/s08-legacy.log`,
+  `kpi:k1: <s> s of 240 s, met|missed`, `kpi:k1:selftest: <s> s of 300 s, met|missed`, the six `under-load:`
   summaries as printed, `GitHub:`, `Changed product files: none`,
   `Changed sensitive files: none`, `For the chain session:` (timings and flakes outside the track,
-  or `none`).
+  a missed self-test limit with its cause, or `none`).
 - `docs/KPI_LOG.md`, in the section `## Track TVSP2`: three `KVSP1` rows of step `TVSP2S08` whose
   reading is exactly `run <n>: <s> s (cold|warm), met` or `…, missed` (`met` when at most 850 s; `missed, over the
   1,000 s limit` from 1,000 s;
@@ -89,7 +94,8 @@ The paths under `protect` for this step in `autobuild/plan.json`: all code (`pac
 - The gate's long checks then pass: the whole verify once more under its unchanged 1,000 s
   (`node autobuild/checks/whole-verify.mjs`: one command when your slowest run was at most 950 s, else the
   same phases and tests in the parts of `autobuild/verify-split.mjs`), the count compare, split in three
-  shards, legacy in two, the verify self-test, the acceptance suites, K1/K2, test:e2e with `--floor`,
+  shards, legacy in two, the verify self-test, the acceptance suites, `kpi:k1` within its 240 s, the
+  K1 self-test, K1/K2, test:e2e with `--floor`,
   three of the harness runs. Allow about three hours.
 
 ## Out of scope
