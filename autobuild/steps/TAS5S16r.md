@@ -1,4 +1,4 @@
-# TAS5S16 · Acceptance
+# TAS5S16r · Acceptance
 
 ## Outcome
 
@@ -8,9 +8,9 @@ repaired.
 ## Read
 
 - `autobuild/SPEC.md`: "KPIs of this track"
-- the checks of TAS5S16 in `autobuild/plan.json`: `node -e 'for(const c of JSON.parse(require("fs").readFileSync("autobuild/plan.json")).steps.find((s)=>s.id==="TAS5S16").checks)console.log(c.cmd??c)'`
+- the checks of TAS5S16r in `autobuild/plan.json`: `node -e 'for(const c of JSON.parse(require("fs").readFileSync("autobuild/plan.json")).steps.find((s)=>s.id==="TAS5S16r").checks)console.log(c.cmd??c)'`
 - `docs/KPI_LOG.md` lines 1 to 8 (the form of a row)
-- `autobuild/reports/TAS5S01.md` to `TAS5S14.md` (with `TAS5S06a.md`): only the lines `STATUS`, `Deviations:`, `UI deferred:`, `Rows for TAS8:`, `For the chain session:`; `TAS5S14.review.md`: the line `Verdict:`
+- `autobuild/reports/TAS5S01.md` to `TAS5S14r.md` (with `TAS5S06a.md`): only the lines `STATUS`, `Deviations:`, `UI deferred:`, `Rows for TAS8:`, `For the chain session:`; `TAS5S14r.review.md`: the line `Verdict:`
 
 ## Owns
 
@@ -22,13 +22,13 @@ repaired.
 
 ## Interfaces
 
-1. Run `SHARE_KPI=1 pnpm test packages/server/test/share/generated.test.ts packages/server/test/share/time.test.ts` and `ERP_SLOW_TESTS=1 pnpm test packages/server/test/share/kill.slow.test.ts` (about 5 minutes, in the background). Copy the three lines `TAS5 KPI viewers:`, `TAS5 KPI time:`, `TAS5 KAS15:` into the report and, if `docs/KPI_LOG.md` has no row of this step yet, into rows with the ids `KTAS5A` (viewers), `KTAS5B` (the two times) and `KAS15`, step `TAS5S16`, "target met" or "target missed; why". They are not written to `autobuild/kpi.json`.
+1. Run `SHARE_KPI=1 pnpm test packages/server/test/share/generated.test.ts packages/server/test/share/time.test.ts` and `ERP_SLOW_TESTS=1 pnpm test packages/server/test/share/kill.slow.test.ts` (about 5 minutes, in the background). Copy the three lines `TAS5 KPI viewers:`, `TAS5 KPI time:`, `TAS5 KAS15:` into the report and, if `docs/KPI_LOG.md` has no row of this step yet, into rows with the ids `KTAS5A` (viewers), `KTAS5B` (the two times) and `KAS15`, step `TAS5S16r`, "target met" or "target missed; why". They are not written to `autobuild/kpi.json`.
 2. Do **not** run `pnpm accept:run`, `pnpm verify`, `pnpm kpi:k1`, `pnpm kpi:k2`, `pnpm kpi:k4` or `pnpm test:e2e`: the gate runs each as a check of its own after you, on this code, cheap ones first (up to two and a half hours).
-3. Write in `docs/DECISIONS.md` under `## Final build, track TAS5`: `- TAS5S16: the full `pnpm verify` is a check of its own that must exit 0, and K1, K2 and K4 run as `pnpm kpi:<k> --gate`, in place of the suites `verify` and `kpi:*` of `pnpm accept:run` the spec names: those stop at 1,000 s and 240 to 340 s while verify takes longer on this machine; no suite limit is raised, no test left out and no new suite added (KAS15 and the viewers run as checks of this track).`
+3. Write in `docs/DECISIONS.md` under `## Final build, track TAS5`: `- TAS5S16r: the full `pnpm verify` is a check of its own that must exit 0, and K1, K2 and K4 run as `pnpm kpi:<k> --gate`, in place of the suites `verify` and `kpi:*` of `pnpm accept:run` the spec names: those stop at 1,000 s and 240 to 340 s while verify takes longer on this machine; no suite limit is raised, no test left out and no new suite added (KAS15 and the viewers run as checks of this track).`
 4. The report also has:
    - `Deploy:` with the migration `tenant/4640_shared_screens.sql` and the check behind it: `git diff --name-only origin/main...HEAD` shows no other migration of this track, no variable in `.env.example` that the app reads (`SHARE_KPI` is for tests only), no start-up check. (TAS10 is merged into this branch: name what is TAS10's.)
    - `Deleted files:` with the output of `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild'`, which must be empty.
-   - `Not verified:` the page `/shared/<id>`, the hosted renderer, a real mail; each will be an item of `docs/HUMAN_TODO.md` (TAS5S17 writes them).
+   - `Not verified:` the page `/shared/<id>`, the hosted renderer, a real mail; each will be an item of `docs/HUMAN_TODO.md` (TAS5S17r writes them).
    - `For the closing merge:` the review's verdict and the model it ran on (with `opus`, its row in `autobuild/FABLE_OWED.md`); the four rows for `packages/server/src/assistant/rules/screens.ts` when TAS8 is in `main` (`share` and `sharedRevoke` `always`, `sharedList` and `sharedGet` `read`) and whether they are there; clause numbers 5.5 and 5.6 of `docs/contracts/permissions.md`, which other tracks bring (a merge keeps the order 5.5, 5.6, 5.7, then `pnpm contract:record`); and the files in which a conflict is expected, "keep both sides, keys in the order of `features.ts`": `packages/config/src/features.ts`, both contract and procedure index files, `packages/api-contract/test/contract.test.ts`, `packages/server/src/testing.ts`, `packages/server/test/billing/support.ts`, `packages/server/test/billing-stage/matrix.test.ts`, `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/DECISIONS.md`.
 
 **A reading that misses its target or a command that fails means `STATUS: BLOCKED`** at once, with the command and its last 30 lines: you may repair nothing here (what the session then does stands in `autobuild/SPEC.md`, "When the acceptance is red"). The same when a second attempt of this step finds that the gate failed on a suite.

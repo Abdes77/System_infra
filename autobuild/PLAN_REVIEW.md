@@ -51,3 +51,8 @@ Step ids: the review step the spec's outline and design 5.4 speak of (S07 there)
 ## Which model reviewed TAS5S14
 
 (The track session adds the line here.)
+
+## Corrections during the build
+
+- TAS5S02 (23 December 2026): the plan put the moved Markdown reader into `@erp/print`; `packages/blocks/test/standard.test.ts` allows a block's folder no import of that package. The brief was wrong, not the test: the reader goes to `@erp/config`. The test is unchanged.
+- Replan after TAS5S04 (23 December 2026): TAS5S02's second attempt was finished and verified, but the gate refused it and blocked the step with everything behind it. Cause, by the orchestrator: the correction above had put `packages/blocks/package.json` and `pnpm-lock.yaml` under `protect` while the first attempt's edits of them were still in the tree, and the same correction told the builder to undo them. No check was changed for it. The tool keeps a blocked or skipped step closed, so the twelve steps come back under their id with an `r` (TAS5S02r, TAS5S03r, TAS5S07r to TAS5S14r, TAS5S16r, TAS5S17r); TAS5S02r starts from the saved patch and is checked and reviewed in full.

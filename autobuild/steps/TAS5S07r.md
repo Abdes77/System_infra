@@ -1,4 +1,4 @@
-# TAS5S07 · The send job: each address once, whatever dies
+# TAS5S07r · The send job: each address once, whatever dies
 
 ## Outcome
 
@@ -8,7 +8,7 @@ after the sender lost a right, left, took the share back, or it expired.
 
 ## Read
 
-- `packages/server/src/share/store.ts`, `share/copy.ts`, `reports/may-export.ts`, `packages/server/src/emails/screen-share.tsx`, `tenantMemberByEmail` in `packages/server/src/auth/members.ts`, the two kinds in `notifications/kinds.ts` (TAS5S03, S04, S06)
+- `packages/server/src/share/store.ts`, `share/copy.ts`, `reports/may-export.ts`, `packages/server/src/emails/screen-share.tsx`, `tenantMemberByEmail` in `packages/server/src/auth/members.ts`, the two kinds in `notifications/kinds.ts` (TAS5S03r, S04, S06)
 - `packages/server/src/adapters/email.ts` (`EmailMessage` with `messageId`, `signal`, `keyTaken`; `EmailResult`, `EmailSendError` with `keyConflict`: TAS5S06a), `packages/server/src/email/tenant-mail.ts` lines 1 to 20 and `sendOrRefuse`
 - `packages/jobs/src/run.ts` lines 198 to 361 (20 s a run; `ctx.commit` records the event done; a feature that is off ends the job; `again`), `packages/db/src/queue.ts` lines 152 to 200, `docs/HOWTO.md` "Add a job" (line 583)
 - `packages/server/src/jobs/reports-export.ts` lines 84 to 235 (claim in a change of its own; the last attempt), `packages/server/src/reports/export.ts` lines 118 to 128 (features, access), `packages/server/src/jobs/tenant-link.ts`
@@ -22,7 +22,7 @@ after the sender lost a right, left, took the share back, or it expired.
 
 ## Do not change
 
-- The mail path (`adapters/email.ts`, `adapters/email-provider.ts`, `email/tenant-mail.ts`), `packages/jobs/**`, `packages/server/src/jobs/index.ts`: **the job is not registered here**, TAS5S12 does it with the real `cut`.
+- The mail path (`adapters/email.ts`, `adapters/email-provider.ts`, `email/tenant-mail.ts`), `packages/jobs/**`, `packages/server/src/jobs/index.ts`: **the job is not registered here**, TAS5S12r does it with the real `cut`.
 
 ## Interfaces
 
@@ -34,7 +34,7 @@ export function shareSendRun(ctx: JobContext, deps: SendDeps): Promise<JobResult
 export function defineScreensShareSend(deps: SendDeps): void;   // job SCREENS_SHARE_SEND_JOB, queue 'bulk', feature 'assistant.share'
 ```
 
-`cut` is the one seam: what knows the shape of a checked screen comes with another track. Tests pass their own; `src` holds no default and no stand-in, and until TAS5S12 no process defines the job. Queue `bulk`: two at a time a worker and one a tenant, as `pdf`, but five attempts instead of three (a DECISIONS line). Payload `{ shareId }`, nothing else.
+`cut` is the one seam: what knows the shape of a checked screen comes with another track. Tests pass their own; `src` holds no default and no stand-in, and until TAS5S12r no process defines the job. Queue `bulk`: two at a time a worker and one a tenant, as `pdf`, but five attempts instead of three (a DECISIONS line). Payload `{ shareId }`, nothing else.
 
 **A run:**
 
@@ -46,7 +46,7 @@ export function defineScreensShareSend(deps: SendDeps): void;   // job SCREENS_S
 6. All final: ends `done`.
 
 - **Ending** is one function, in one `ctx.commit`, for all six: every `queued` recipient `cancelled`, state and code, `sent_at`, **`note` null**, audit `screen.share_finished` `{ shareId, state, code, sent, notSent }`, and the notification in the same change (`screens.share.not_sent` when any is not `sent`; subject `{ shareId, sent, notSent }`, `dedupeKey` `share:<id>`).
-- A recipient at `sending` when steps 1 to 4 end the share is **never sent again**: what allowed it is gone. While its lease runs, wait (`again`). Then one exported helper, which TAS5S08 uses too, reads the row of its key in `tenant.email_messages`: that status, else `unconfirmed`.
+- A recipient at `sending` when steps 1 to 4 end the share is **never sent again**: what allowed it is gone. While its lease runs, wait (`again`). Then one exported helper, which TAS5S08r uses too, reads the row of its key in `tenant.email_messages`: that status, else `unconfirmed`.
 
 **Two times, not one.** `claimedAt` is the first claim and never moves (the 23-hour rule). `leaseId` and `leaseUntil` say which run may act now.
 
@@ -65,7 +65,7 @@ export function defineScreensShareSend(deps: SendDeps): void;   // job SCREENS_S
 | after the row, before the record | `sending`, row there | `sendEmail` answers from the row |
 | after the record | final | the next address |
 
-- **The feature switched off between asking and sending**: `@erp/jobs` ends the job without calling us; the row stays `queued`, nothing is sent, also not when the feature comes back. TAS5S08 closes such rows. Do not add a check here.
+- **The feature switched off between asking and sending**: `@erp/jobs` ends the job without calling us; the row stays `queued`, nothing is sent, also not when the feature comes back. TAS5S08r closes such rows. Do not add a check here.
 
 ## Done when
 
@@ -85,6 +85,6 @@ export function defineScreensShareSend(deps: SendDeps): void;   // job SCREENS_S
 - **Track TAS10 (the shape of a screen, checking and cutting it) is not on this branch**: `packages/server/src/assistant/`, `packages/api-contract/src/schemas/screen.ts` and the feature `assistant.screens` do not exist here; do not import, imitate or create them. A screen is a JSON value `{ format: 1, title, root }` whose `root` is a `BlockNode` of `@erp/config`.
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
-- Each choice this brief leaves to you: one line `- TAS5S07: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- Each choice this brief leaves to you: one line `- TAS5S07r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
 - PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

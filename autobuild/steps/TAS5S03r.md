@@ -1,4 +1,4 @@
-# TAS5S03 · A screen as a PDF, and the right to export
+# TAS5S03r · A screen as a PDF, and the right to export
 
 ## Outcome
 
@@ -8,7 +8,7 @@ workspace may make such a copy. Nothing is stored and nothing is sent.
 
 ## Read
 
-- `packages/server/src/print/build.ts` (`BuildPrintInput`: `page` came with TAS5S02), `packages/print/src/report/screen.ts` (TAS5S02)
+- `packages/server/src/print/build.ts` (`BuildPrintInput`: `page` came with TAS5S02r), `packages/print/src/report/screen.ts` (TAS5S02r)
 - `packages/server/src/reports/export.ts` lines 85 to 172 (the pattern for limits, the deadline and the renderer), `packages/server/src/adapters/pdf.ts` lines 15 to 45 and 82 to 101
 - the settings of the eight blocks, to read only (the server may not import `@erp/blocks`): `packages/blocks/src/blocks/{figure,chart,list,board,calendar,detail,text,tabs}/settings.ts`, and `form/settings.ts` lines 14 to 60 (sections, `recordId`)
 - `packages/print/src/report/settings/{list,chart,export}.ts`; `packages/config/src/contract.ts` lines 587 to 594 (`ResolvedPage`)
@@ -66,7 +66,7 @@ There is no type of a checked screen on this branch yet; `ScreenTree` is structu
 
 ## Out of scope
 
-- Checking or cutting a screen for a person, mail, jobs. A 12-block timing (TAS5S13).
+- Checking or cutting a screen for a person, mail, jobs. A 12-block timing (TAS5S13r).
 
 ## Rules for this step
 
@@ -75,6 +75,6 @@ There is no type of a checked screen on this branch yet; `ScreenTree` is structu
 - **Track TAS10 (the shape of a screen, checking and cutting it) is not on this branch**: `packages/server/src/assistant/`, `packages/api-contract/src/schemas/screen.ts` and the feature `assistant.screens` do not exist here; do not import, imitate or create them. A screen is a JSON value `{ format: 1, title, root }` whose `root` is a `BlockNode` of `@erp/config`.
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
-- Each choice this brief leaves to you: one line `- TAS5S03: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- Each choice this brief leaves to you: one line `- TAS5S03r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
 - PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

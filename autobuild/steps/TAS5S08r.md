@@ -1,4 +1,4 @@
-# TAS5S08 · The daily job: expired shares, old addresses, rows that hang
+# TAS5S08r · The daily job: expired shares, old addresses, rows that hang
 
 ## Outcome
 
@@ -31,7 +31,7 @@ says "waiting" for ever.
   3. state `queued` and created more than 24 hours ago: each `sending` recipient is settled with the helper of `send.ts` (the row of its key in `tenant.email_messages`: a sent status is `sent`, another that one, no row `unconfirmed`), each `queued` one becomes `cancelled`; state `failed`, code `timeout`, `sent_at`, `note` null; the sender gets `screens.share.not_sent` (none is made while the feature is off: `notify` sees to it).
 - Every change is guarded by what the rule read (`state = 'queued'`, `for update`), so a send job working at the same moment either finds its recipient taken away before the claim, or has claimed it, and rule 3 leaves a share alone while any `leaseUntil` lies less than one hour back.
 - One `ctx.commit`, action `screen.share_expired`, audit and event with the three counts and nothing else.
-- `packages/server/test/isolation-jobs/screens-shared.ts` holds the entry of this job (events: the queued topic with an empty payload), as `print.outputs.cleanup` has. TAS5S12 adds the send job to the same file.
+- `packages/server/test/isolation-jobs/screens-shared.ts` holds the entry of this job (events: the queued topic with an empty payload), as `print.outputs.cleanup` has. TAS5S12r adds the send job to the same file.
 
 ## Done when
 
@@ -50,6 +50,6 @@ says "waiting" for ever.
 - **Track TAS10 (the shape of a screen, checking and cutting it) is not on this branch**: `packages/server/src/assistant/`, `packages/api-contract/src/schemas/screen.ts` and the feature `assistant.screens` do not exist here; do not import, imitate or create them. A screen is a JSON value `{ format: 1, title, root }` whose `root` is a `BlockNode` of `@erp/config`.
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
-- Each choice this brief leaves to you: one line `- TAS5S08: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- Each choice this brief leaves to you: one line `- TAS5S08r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
 - PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

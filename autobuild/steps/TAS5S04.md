@@ -27,7 +27,7 @@ wrote, taking back at once, and "opened" noted once a day and person. No procedu
 
 ```ts
 export const SHARE_LIMITS = { perDay: 50, emails: 5, title: 120, note: 500, linkDays: 90, copyDays: 30, addressDays: 30 } as const;
-export const SCREENS_SHARE_SEND_JOB = 'screens.share.send';        // the job itself: TAS5S07
+export const SCREENS_SHARE_SEND_JOB = 'screens.share.send';        // the job itself: TAS5S07r
 export type ShareKind = 'link' | 'copy';
 export type ShareState = 'ready' | 'queued' | 'done' | 'rights_changed' | 'failed';
 export type RecipientState = 'queued' | 'sending' | 'sent' | 'held' | 'limited' | 'suppressed' | 'paused' | 'invalid'
@@ -49,7 +49,7 @@ export function shareAddresses(emails: readonly string[]): { addresses: string[]
 export function addressFacts(tenantId: string, addresses: readonly string[]): { addresses: number; domains: string[]; hashes: string[] };
 ```
 
-- **`screen` is stored as given.** Whoever calls `createShare` has checked it for the sender (TAS5S10). Say so in the comment; do not pretend to check here.
+- **`screen` is stored as given.** Whoever calls `createShare` has checked it for the sender (TAS5S10r). Say so in the comment; do not pretend to check here.
 - **`createShare`**: one `commitChange`, action `screen.share`. In `validate`, in this order: `pg_advisory_xact_lock(hashtextextended('screens.share:<tenant>:<owner>', 0))`; `claimCommand` with the object `{ kind: 'shared_screen', id: '<kind>:<link|email>' }`; a replay ends the change with nothing written and answers the first share's id, kind and state; then, for a command the log does not know, read `shared_screens` by `(tenant_id, command_id)`: the log forgets after 14 days, the row lives up to 90. The row of the same owner, kind and way (state `ready` is a link without mail, any other state had mail) is answered as a replay, any other is `key_reused`, so the unique index is never what refuses; only then count the owner's rows with `created_at` since the start of the UTC day: 50 or more is `ValidationError` `{ path: 'screen', code: 'share_day' }`. So the 50th sent twice still answers, and two at once cannot both be the 50th. `completeCommand` stores the share's id (as `typeId` too, with a comment: a share has no record type). The same `commandId` by another person, kind or way is `key_reused`.
 - With addresses: state `queued`, each recipient `queued`, and `jobEvent(SCREENS_SHARE_SEND_JOB, { shareId })`. Without: `ready`. `expires_at`: 90 days for a link, 30 for a copy. Events: topic `screen.share`, payload `{ shareId }`. **Outbox payloads carry ids only**: no address, title, note or screen.
 - **Audit** of `screen.share`: `{ shareId, kind, typeIds, addresses, domains, hashes }` (`addressFacts`: domains lower case, sorted, once each; hashes by `addressHash`, as the e-mail log). Never an address, the title, the note, a length of them, or anything of the screen.

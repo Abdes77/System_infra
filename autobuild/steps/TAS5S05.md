@@ -43,7 +43,7 @@ sharedRevoke: effect 'change', input { id: string (≤ 100) } -> { id; revokedAt
 - `sharedList` reads the caller's own rows only (`owner_id`), newest first, `(tenant_id, owner_id, created_at desc, id)`; a cursor from anywhere else is `VALIDATION` `{ path: 'cursor', code: 'invalid_cursor' }`.
 - `sharedRevoke`: another person's, another tenant's and an unknown id are all `NOT_FOUND`; the owner may take back an expired one (nothing happens). A support session (`actor.staffId`) and a preview (`isPreviewRequest`) are `FORBIDDEN` for `sharedRevoke`; for the list a support session is `FORBIDDEN` too: it holds addresses.
 - Without `assistant.share`: `NOT_FOUND`, as everywhere. Both work without any other feature, so that a share can always be taken back.
-- K1: seed for each tenant through `createShare` a link of the owner (`sharedScreenId`) and a second link (`spareSharedScreenId`, the one the valid `sharedRevoke` takes back), both without addresses (a queued one would wait for a job that does not exist before TAS5S12); the sentinel stands in the title, the note and a text of the screen. Both ids go into `ownIds`. Entries: `screens.sharedList` (no swap), `screens.sharedRevoke` (swap `spareSharedScreenId`).
+- K1: seed for each tenant through `createShare` a link of the owner (`sharedScreenId`) and a second link (`spareSharedScreenId`, the one the valid `sharedRevoke` takes back), both without addresses (a queued one would wait for a job that does not exist before TAS5S12r); the sentinel stands in the title, the note and a text of the screen. Both ids go into `ownIds`. Entries: `screens.sharedList` (no swap), `screens.sharedRevoke` (swap `spareSharedScreenId`).
 
 ## Done when
 

@@ -1,4 +1,4 @@
-# TAS5S13 · 5,000 pairs of screen and viewer, and the two times
+# TAS5S13r · 5,000 pairs of screen and viewer, and the two times
 
 ## Outcome
 
@@ -7,7 +7,7 @@ that cuts, and the two readings of the spec: how long opening takes and how long
 
 ## Read
 
-- `packages/server/src/share/open.ts` (`openShared`, TAS5S11), `packages/server/src/share/copy.ts` (TAS5S03)
+- `packages/server/src/share/open.ts` (`openShared`, TAS5S11r), `packages/server/src/share/copy.ts` (TAS5S03r)
 - from TAS10, compare before use: `packages/server/test/assistant/screens-gen.ts` (`generateScreens(seed: number, from: number, count: number): GeneratedScreen[]`, with `role`, `features`, `input` and `planted.markers`; `REFERENCE_PATHS`), `packages/server/test/assistant/screens-support.ts` (`contextOf(role)`, `WORLD_ROLES`, `SEEN`, `READABLE`), and `describe('generated screens')`, `describe('the judge notices')` in `screens.test.ts` (how parts of 200 add up)
 - `packages/server/test/comments/kpi.test.ts` lines 1 to 45 (a time judged only with a variable), `packages/server/test/reports/kpi.test.ts` lines 1 to 40
 - `docs/HOWTO.md` lines 870 to 877 and 990 to 1000 (tests beside the whole suite)
@@ -28,7 +28,7 @@ that cuts, and the two readings of the spec: how long opening takes and how long
 - The last test prints exactly `TAS5 KPI viewers: pairs=5000 types=0 fields=0 texts=0 values=0` with the counted numbers (stop at exactly 5,000).
 - `describe('the judge of the viewers notices')`: with a wrong cut made in the test from the real one (`dropText` left out; a hidden column kept; an unreadable record's id kept), the named number is above 0 for 200 pairs.
 - **What runs when.** All 5,000 pairs run always, also in `pnpm verify`: they take seconds. The times follow `packages/server/test/comments/kpi.test.ts`: `pnpm verify` runs a short form (200 deals, 20 calls, one copy) that prints and judges nothing; `SHARE_KPI=1` runs the full one and judges. Both files together stay under 20 s in `pnpm verify`; if the pairs take longer than 15 s there, a short form of at least 500 pairs over all six roles runs without the variable, prints `pairs=<n>`, and the report says so.
-- **Times**, on `crmWorkspace()` with 2,000 deals: `sharedGet` through `testApp()` as `viewer`, a screen of 12 blocks, 200 calls after 10 to warm up; and `makeScreenCopy` of 12 blocks (4 figures, 3 charts, 3 lists, a board, a text) with the stand-in renderer, 5 times, the slowest counts. Prints `TAS5 KPI time: shared_get_p95=<n>ms copy_12=<n>ms blocks=12`; with `SHARE_KPI=1` it fails above **100 ms** and **15,000 ms**. The hosted renderer's own time is a live check (TAS5S17).
+- **Times**, on `crmWorkspace()` with 2,000 deals: `sharedGet` through `testApp()` as `viewer`, a screen of 12 blocks, 200 calls after 10 to warm up; and `makeScreenCopy` of 12 blocks (4 figures, 3 charts, 3 lists, a board, a text) with the stand-in renderer, 5 times, the slowest counts. Prints `TAS5 KPI time: shared_get_p95=<n>ms copy_12=<n>ms blocks=12`; with `SHARE_KPI=1` it fails above **100 ms** and **15,000 ms**. The hosted renderer's own time is a live check (TAS5S17r).
 
 ## Done when
 
@@ -47,6 +47,6 @@ that cuts, and the two readings of the spec: how long opening takes and how long
 - **TAS10's files are its own** (`packages/server/src/assistant/screen*.ts`, `schemas/screen.ts`, `contract/screens.ts`, `procedures/screens.ts`, `packages/server/test/assistant/**`, `packages/runtime/**`): used, never changed. Where a name differs from this brief, the code wins and the report says so.
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
-- Each choice this brief leaves to you: one line `- TAS5S13: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- Each choice this brief leaves to you: one line `- TAS5S13r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
 - PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

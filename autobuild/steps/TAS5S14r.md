@@ -1,4 +1,4 @@
-# TAS5S14 · Independent review: what of one person's screen reaches another?
+# TAS5S14r · Independent review: what of one person's screen reaches another?
 
 ## Outcome
 
@@ -11,12 +11,12 @@ this track, say so in the first line under `STATUS`.
 - `docs/design/part-46.md`: D14, D15, D16; cases 4, 12, 13, 18 of section 5.2; clause 5.7 in section 6
 - `packages/server/src/share/*.ts`, `packages/server/src/procedures/screens-shared.ts`, `packages/server/src/jobs/screens-share-expire.ts`, `packages/server/src/reports/may-export.ts`, `packages/server/src/emails/screen-share.tsx`, `tenantMemberByEmail` in `packages/server/src/auth/members.ts`, `keyTaken` in `packages/server/src/email/tenant-mail.ts`, `packages/api-contract/src/contract/screens-shared.ts`, `packages/db/migrations/tenant/4640_shared_screens.sql`
 - what it stands on: `trimScreen` and `checkScreen` in `packages/server/src/assistant/screens.ts`, `SCREEN_REFS` in `screen-refs.ts`; `buildPrint` with `page` in `packages/server/src/print/build.ts`
-- then, not before you have your own answers: `packages/server/test/share/**` and the section "Deviations" of `autobuild/reports/TAS5S01.md` to `TAS5S13.md`
+- then, not before you have your own answers: `packages/server/test/share/**` and the section "Deviations" of `autobuild/reports/TAS5S01.md` to `TAS5S13r.md`
 
 ## Owns
 
 - Repairs in this track's files, each with its case in `packages/server/test/share/`
-- For each real fault: an entry in `docs/security/findings.json` and `docs/security/findings.lock.json` (next free `F-<nn>`, `step` `TAS5S14`, `closedBy` the test file, which names the id), then `node tools/checks/findings.mjs --report --write` (`docs/HOWTO.md` lines 342 to 355). Nothing found: no entry.
+- For each real fault: an entry in `docs/security/findings.json` and `docs/security/findings.lock.json` (next free `F-<nn>`, `step` `TAS5S14r`, `closedBy` the test file, which names the id), then `node tools/checks/findings.mjs --report --write` (`docs/HOWTO.md` lines 342 to 355). Nothing found: no entry.
 
 ## Do not change
 
@@ -41,16 +41,16 @@ Your report answers each question on one line that starts `Q<n>: holds` or `Q<n>
 
 - You answer **Q1 to Q5, Q9 and Q10**, yourself, before you read the builder's report. Q6 to Q8 (once each, limits, the mail) stay with the builder; look there only when something in your questions leads there.
 - Read, in place of the list above: D15, D16, cases 4, 12, 18 and clause 5.7 in `docs/design/part-46.md`; `packages/server/src/share/open.ts`, `store.ts`, `cut.ts`, `page.ts`, `copy.ts` and the function `shareSendRun` in `send.ts` (steps 1 to 4); `procedures/screens-shared.ts`; `trimScreen` in `assistant/screens.ts`; `buildReport` in `print/build.ts`; `packages/server/test/share/viewers.ts` (can that proof fail?).
-- The track's own commits: `git log --oneline -E --grep='^TAS5S[0-9]+a?: '`. The merge of TAS10 (`git log --merges --oneline`, the one just before the commits of TAS5S10) is not this track's work: TAS10 has a review of its own, in `autobuild/archive/TAS10/reports/TAS10S08.review.md`.
+- The track's own commits: `git log --oneline -E --grep='^TAS5S[0-9]+a?: '`. The merge of TAS10 (`git log --merges --oneline`, the one just before the commits of TAS5S10r) is not this track's work: TAS10 has a review of its own, in `autobuild/archive/TAS10/reports/TAS10S08.review.md`.
 - Try to break `sharedGet`, the cut with `dropText` and the copy; repair what you find with a case and a finding entry as above.
-- `autobuild/reports/TAS5S14.review.md` has the seven answers (`Q<n>: ...`), one line `Reviewed on: fable` or `Reviewed on: opus` (what `review.model` of TAS5S14 in `autobuild/plan.json` says: `node -p 'JSON.parse(require("fs").readFileSync("autobuild/plan.json")).steps.find((s)=>s.id==="TAS5S14").review.model'`), and one line `Verdict: ships` or `Verdict: does not ship, because ...`. The second only for a fault you could not repair: the gate runs after you, passes only with `Verdict: ships`, and hands the step to a fresh reviewer otherwise.
-- **On Opus** you also add one row at the end of the table in `autobuild/FABLE_OWED.md` (this brief names that file; rule 11 does not cover it): `| TAS5 | TAS5S14 | independent review (permissions): who may open a shared screen and what the PDF holds, Q1 to Q5, Q9, Q10; done on Opus at high | <the commits of the command above> |`.
+- `autobuild/reports/TAS5S14r.review.md` has the seven answers (`Q<n>: ...`), one line `Reviewed on: fable` or `Reviewed on: opus` (what `review.model` of TAS5S14r in `autobuild/plan.json` says: `node -p 'JSON.parse(require("fs").readFileSync("autobuild/plan.json")).steps.find((s)=>s.id==="TAS5S14r").review.model'`), and one line `Verdict: ships` or `Verdict: does not ship, because ...`. The second only for a fault you could not repair: the gate runs after you, passes only with `Verdict: ships`, and hands the step to a fresh reviewer otherwise.
+- **On Opus** you also add one row at the end of the table in `autobuild/FABLE_OWED.md` (this brief names that file; rule 11 does not cover it): `| TAS5 | TAS5S14r | independent review (permissions): who may open a shared screen and what the PDF holds, Q1 to Q5, Q9, Q10; done on Opus at high | <the commits of the command above> |`.
 
 ## Done when
 
-- `node tools/checks/findings.mjs --closed TAS5S14`, `--schema` and `--report` pass; the ten answers and `Findings:` are in the report; the reviewer's lines above are in the review.
+- `node tools/checks/findings.mjs --closed TAS5S14r`, `--schema` and `--report` pass; the ten answers and `Findings:` are in the report; the reviewer's lines above are in the review.
 - **If you changed anything under `packages/`**: `SHARE_KPI=1 pnpm test packages/server/test/share`, `ERP_SLOW_TESTS=1 pnpm test packages/server/test/share/kill.slow.test.ts`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` pass and `pnpm verify` exits 0 (last section).
-- **If you changed nothing there**, run none of them: the gates before ran them on this very code. Write the line `Verify: no code changed since TAS5S13` in place of the other; the gate compares the tree with that step's last commit.
+- **If you changed nothing there**, run none of them: the gates before ran them on this very code. Write the line `Verify: no code changed since TAS5S13r` in place of the other; the gate compares the tree with that step's last commit.
 
 ## Out of scope
 
@@ -63,6 +63,6 @@ Your report answers each question on one line that starts `Q<n>: holds` or `Q<n>
 - **TAS10's files are its own** (`packages/server/src/assistant/screen*.ts`, `schemas/screen.ts`, `contract/screens.ts`, `procedures/screens.ts`, `packages/server/test/assistant/**`, `packages/runtime/**`): used, never changed. Where a name differs from this brief, the code wins and the report says so.
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
-- Each choice this brief leaves to you: one line `- TAS5S14: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
-- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Only if you changed something under `packages/`: after the step's own tests one full `pnpm verify` to its end (about 30 minutes, in the background with the output in a file; do not stop it before 60) and the line `Verify: exit 0 in <s> s` in your report. If you changed nothing there: `Verify: no code changed since TAS5S13`.
+- Each choice this brief leaves to you: one line `- TAS5S14r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Only if you changed something under `packages/`: after the step's own tests one full `pnpm verify` to its end (about 30 minutes, in the background with the output in a file; do not stop it before 60) and the line `Verify: exit 0 in <s> s` in your report. If you changed nothing there: `Verify: no code changed since TAS5S13r`.
 - **Reviewer:** the same for your own changes, with your own `Verify:` line; the gate asks for it when the tree has changes of yours under `packages/`.

@@ -1,4 +1,4 @@
-# TAS5S09 · KAS15: 200 shares, 500 addresses, the worker killed five times
+# TAS5S09r · KAS15: 200 shares, 500 addresses, the worker killed five times
 
 ## Outcome
 
@@ -8,7 +8,7 @@ in the job are repaired here, each with a fast test beside it.
 
 ## Read
 
-- `packages/server/src/share/send.ts`, `store.ts`, `packages/server/src/jobs/screens-share-expire.ts` and their tests (TAS5S04, S07, S08); the section "Deviations" of `autobuild/reports/TAS5S01.md` to `TAS5S08.md`
+- `packages/server/src/share/send.ts`, `store.ts`, `packages/server/src/jobs/screens-share-expire.ts` and their tests (TAS5S04, S07, S08); the section "Deviations" of `autobuild/reports/TAS5S01.md` to `TAS5S08r.md`
 - `packages/jobs/test/fixtures/worker-child.ts` (whole), `packages/jobs/test/worker.test.ts` (how a child is started, killed and waited for), `packages/db/src/testing.ts` lines 520 to 607 (`scratchQueue` and its options)
 - `tools/kpi/jobs.mjs` lines 1 to 30 (when a kill counts), `packages/server/src/adapters/email-provider.ts` lines 200 to 330 (the Resend driver reads `globalThis.fetch` at each call), `packages/server/test/email/resend-stub.ts` (a local server in its place)
 - `docs/HOWTO.md` lines 990 to 1000 (tests that run beside the suite), `vitest.config.ts` lines 40 to 48 (`*.slow.test.ts` needs `ERP_SLOW_TESTS=1`)
@@ -40,12 +40,12 @@ in the job are repaired here, each with a fast test beside it.
 
 - `ERP_SLOW_TESTS=1 pnpm test packages/server/test/share/kill.slow.test.ts` passes twice in a row and prints the line: `describe('KAS15')`, at least 2 tests. (The spec names the command without the variable; then no test is collected. Say it in the report.) At most 5 minutes a run on this machine; the timeouts of these tests are written in the file.
 - `pnpm test packages/server/test/share packages/server/test/isolation/jobs.test.ts` passes.
-- The report has `Plan changes needed:` with the briefs TAS5S10 to S17 that no longer match the code, or "none", a line `Kills:` with the state each one hit, and a line `Through 409:` with the two numbers.
+- The report has `Plan changes needed:` with the briefs TAS5S10r to S17 that no longer match the code, or "none", a line `Kills:` with the state each one hit, and a line `Through 409:` with the two numbers.
 - `pnpm verify` exits 0 (last section).
 
 ## Out of scope
 
-- The registered job with the real cut: TAS5S12 runs this file again with it.
+- The registered job with the real cut: TAS5S12r runs this file again with it.
 
 ## Rules for this step
 
@@ -54,6 +54,6 @@ in the job are repaired here, each with a fast test beside it.
 - **Track TAS10 (the shape of a screen, checking and cutting it) is not on this branch**: `packages/server/src/assistant/`, `packages/api-contract/src/schemas/screen.ts` and the feature `assistant.screens` do not exist here; do not import, imitate or create them. A screen is a JSON value `{ format: 1, title, root }` whose `root` is a `BlockNode` of `@erp/config`.
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
-- Each choice this brief leaves to you: one line `- TAS5S09: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- Each choice this brief leaves to you: one line `- TAS5S09r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
 - PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

@@ -1,4 +1,4 @@
-# TAS5S12 · Wired together: the job with the real cut, from the press to the PDF
+# TAS5S12r · Wired together: the job with the real cut, from the press to the PDF
 
 ## Outcome
 
@@ -9,7 +9,7 @@ copy holds what the sender may see at the moment of sending, not at the moment o
 
 - `packages/server/src/share/send.ts` (`CutForSender`, `defineScreensShareSend`), `copy.ts`, `page.ts`, `open.ts`; `packages/server/src/jobs/index.ts`
 - `packages/server/src/assistant/screens.ts` (`trimScreen`, from TAS10), `packages/server/test/assistant/fixtures/screens/every-block.json` and `screens-support.ts` (the world that file belongs to)
-- `packages/server/test/isolation-jobs/reports.ts` (a job that makes a PDF), `packages/server/test/isolation-jobs/screens-shared.ts` (TAS5S08), `packages/server/test/isolation/world.ts` (where TAS5S05 seeds shares), `packages/server/test/share/fixtures/share-worker.ts` (TAS5S09)
+- `packages/server/test/isolation-jobs/reports.ts` (a job that makes a PDF), `packages/server/test/isolation-jobs/screens-shared.ts` (TAS5S08r), `packages/server/test/isolation/world.ts` (where TAS5S05 seeds shares), `packages/server/test/share/fixtures/share-worker.ts` (TAS5S09r)
 - `docs/design/part-46.md`, case 13 of section 5.2
 
 ## Owns
@@ -48,6 +48,6 @@ copy holds what the sender may see at the moment of sending, not at the moment o
 - **TAS10's files are its own** (`packages/server/src/assistant/screen*.ts`, `schemas/screen.ts`, `contract/screens.ts`, `procedures/screens.ts`, `packages/server/test/assistant/**`, `packages/runtime/**`): used, never changed. Where a name differs from this brief, the code wins and the report says so.
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
-- Each choice this brief leaves to you: one line `- TAS5S12: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- Each choice this brief leaves to you: one line `- TAS5S12r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
 - PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

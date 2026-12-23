@@ -1,4 +1,4 @@
-# TAS5S11 · Procedure screens.sharedGet, and clause 5.7
+# TAS5S11r · Procedure screens.sharedGet, and clause 5.7
 
 ## Outcome
 
@@ -8,7 +8,7 @@ Everybody else gets the same `NOT_FOUND`. The rule becomes clause 5.7 of the per
 
 ## Read
 
-- `packages/server/src/assistant/screens.ts` (`trimScreen`; from TAS10, merged with TAS5S10), `packages/server/src/share/store.ts` (`openableShare`, `noteOpen`), `packages/server/src/procedures/screens-shared.ts`
+- `packages/server/src/assistant/screens.ts` (`trimScreen`; from TAS10, merged with TAS5S10r), `packages/server/src/share/store.ts` (`openableShare`, `noteOpen`), `packages/server/src/procedures/screens-shared.ts`
 - `docs/design/part-46.md`: D15, D16, cases 4, 12 and 18 of section 5.2, and the text of clause 5.7 in section 6
 - `docs/contracts/permissions.md` section 5 (lines 71 to 79); `docs/HOWTO.md` "How to change a frozen contract" (line 356)
 - `packages/server/src/notifications/people.ts` (`listPeople`: names, never an e-mail address)
@@ -22,14 +22,14 @@ Everybody else gets the same `NOT_FOUND`. The rule becomes clause 5.7 of the per
 
 ## Do not change
 
-- TAS10's files (as TAS5S10), any other clause, any file under `test/contract`.
+- TAS10's files (as TAS5S10r), any other clause, any file under `test/contract`.
 
 ## Interfaces
 
 ```ts
 sharedGet: effect 'read', input { id: string (≤ 100) }
   -> { title: string; owner: { id: string; name: string }; mine: boolean; screen: ScreenDoc | null; removed: number; expiresAt: string }
-// share/open.ts: everything between the row and the answer; the 5,000 viewers of TAS5S13 call this same function
+// share/open.ts: everything between the row and the answer; the 5,000 viewers of TAS5S13r call this same function
 export function openShared(ctx: ScreenContext, screen: Json, mine: boolean): Promise<{ screen: ScreenDoc | null; removed: number }>;
 ```
 
@@ -39,7 +39,7 @@ export function openShared(ctx: ScreenContext, screen: Json, mine: boolean): Pro
 - The feature `assistant.screens` off: `NOT_FOUND`. A support session may open like the member it acts for. In a preview the context is the preview's, which never allows more than the person's own.
 - `noteOpen` for everybody but the owner, after the answer is made; a failure of it is logged by code and does not spoil the answer. In the read-only stage of an unpaid workspace a `read` still answers.
 - `owner.name` through `listPeople`; no name is `''`, never the address.
-- **Clause**, after the last clause of section 5, numbered 5.7 also when 5.5 and 5.6 are not on this branch (they come from other tracks; say so in the record line), word for word: "- **5.7** A shared screen holds references. Its viewer gets only blocks and fields their own policy allows, read through their own store, and no title, caption, text or typed filter value written for the sender." Then `pnpm contract:record`; fill in clause, reason and `review: autobuild/reports/TAS5S11.review.md`.
+- **Clause**, after the last clause of section 5, numbered 5.7 also when 5.5 and 5.6 are not on this branch (they come from other tracks; say so in the record line), word for word: "- **5.7** A shared screen holds references. Its viewer gets only blocks and fields their own policy allows, read through their own store, and no title, caption, text or typed filter value written for the sender." Then `pnpm contract:record`; fill in clause, reason and `review: autobuild/reports/TAS5S11r.review.md`.
 - **For the reviewer**: this step changes a frozen file. Your report must hold the full path `docs/contracts/permissions.md`.
 
 ## Done when
@@ -64,6 +64,6 @@ export function openShared(ctx: ScreenContext, screen: Json, mine: boolean): Pro
 - **TAS10's files are its own** (`packages/server/src/assistant/screen*.ts`, `schemas/screen.ts`, `contract/screens.ts`, `procedures/screens.ts`, `packages/server/test/assistant/**`, `packages/runtime/**`): used, never changed. Where a name differs from this brief, the code wins and the report says so.
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
-- Each choice this brief leaves to you: one line `- TAS5S11: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
+- Each choice this brief leaves to you: one line `- TAS5S11r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
 - PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

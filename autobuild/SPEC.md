@@ -49,34 +49,34 @@ With `assistant.share` on: a shared link opens in the app and shows what the vie
 
 ## Independent review
 
-Step TAS5S14 (the outline's S07): one person's screen reaches another person, a change to permissions, so its review before the merge belongs on Fable at high
+Step TAS5S14r (the outline's S07): one person's screen reaches another person, a change to permissions, so its review before the merge belongs on Fable at high
 (`autobuild/COORDINATION.md` section 13). The plan names Opus at high and `models` holds no `fable`, so a missed moment is safe and no build, retry or rescue ever lands on Fable.
 **The track session** switches Fable on for this one review:
 
-1. When the builder of TAS5S14 has finished: `node autobuild/ab.mjs pause "TAS5S14: Fable usage"`, then `gate --wait 540` until it answers. On `fail`: `resume`, `next`, and do the same at the
+1. When the builder of TAS5S14r has finished: `node autobuild/ab.mjs pause "TAS5S14r: Fable usage"`, then `gate --wait 540` until it answers. On `fail`: `resume`, `next`, and do the same at the
    next build gate. On `pass` the build is committed and no review is issued.
 2. Read `usageScopes.*.utilization` of the newest `rate_limit_event` of this session (`list_events`, kind `rate_limit_event`). **No figure, or one that cannot be read, means Opus.**
-3. Under 0.70: in `autobuild/plan.json` add `"fable"` to `models` and set `review` of TAS5S14 to `{ "model": "fable", "effort": "high" }`. At 0.70 or more: change nothing. No `replan`: it refuses
+3. Under 0.70: in `autobuild/plan.json` add `"fable"` to `models` and set `review` of TAS5S14r to `{ "model": "fable", "effort": "high" }`. At 0.70 or more: change nothing. No `replan`: it refuses
    while a step is open.
 4. `resume`, `next`: the review is issued on the model named.
 5. **Fable refuses** (usage limit, overload, API error) and wrote nothing: `pause`; `gate --wait 540` until it answers `fail` (after `no_work` twice); set `models` and `review` back to Opus; `resume`;
    `next` issues the review on Opus. Do not edit the plan before that `fail`: the edit would be undone. The merge does not wait for Fable.
 6. When the reviewer has finished: `pause` before its gate, then the gate. On `pass`: set `models` and `review` back to Opus, add a line to `autobuild/PLAN_REVIEW.md` which model reviewed, `resume`,
-   `next`. So TAS5S16 and TAS5S17 cannot reach Fable. On `fail`: Opus again as in 5, unless the usage is still under 0.70.
+   `next`. So TAS5S16r and TAS5S17r cannot reach Fable. On `fail`: Opus again as in 5, unless the usage is still under 0.70.
 
-The review report has the line `Reviewed on: fable` or `Reviewed on: opus`. After `opus` the gates of TAS5S14 and TAS5S16 demand the row `| TAS5 | TAS5S14 | ...` in `autobuild/FABLE_OWED.md`, which the
+The review report has the line `Reviewed on: fable` or `Reviewed on: opus`. After `opus` the gates of TAS5S14r and TAS5S16r demand the row `| TAS5 | TAS5S14r | ...` in `autobuild/FABLE_OWED.md`, which the
 reviewer writes. "The strongest model" in `autobuild/ORCHESTRATOR.md` (rescue, replan, corrections) means Opus at high in this track.
 
 ## When TAS10 is merged
 
-After TAS5S09. That step is of kind `integrate`, so its gate issues nothing and the tree is clean: `pause`, merge TAS10's branch **with its run archived** (`autobuild/archive/TAS10/`, its review TAS10S08 with `Verdict: ships`), keep both sides in the shared lists (keys in the order
-`assistant.screens`, `assistant.share`; `screens: { ...screens, ...sharedScreens }` in both index files), `pnpm install`, commit, push, `resume`. Correct the briefs TAS5S10 to S13 first where TAS5S09
-or the merged code says they no longer match, then `replan` when a step changed. The first check of TAS5S10 stops the step without the merge.
+After TAS5S09r. That step is of kind `integrate`, so its gate issues nothing and the tree is clean: `pause`, merge TAS10's branch **with its run archived** (`autobuild/archive/TAS10/`, its review TAS10S08 with `Verdict: ships`), keep both sides in the shared lists (keys in the order
+`assistant.screens`, `assistant.share`; `screens: { ...screens, ...sharedScreens }` in both index files), `pnpm install`, commit, push, `resume`. Correct the briefs TAS5S10r to S13 first where TAS5S09r
+or the merged code says they no longer match, then `replan` when a step changed. The first check of TAS5S10r stops the step without the merge.
 
 ## When the acceptance is red
 
-TAS5S16 repairs nothing and answers `BLOCKED`. The track session replans, it does not block the step: TAS5S16a (repair; build and review Opus at high; owns the files of the red suite; checks: that suite
-and the static phases) and TAS5S16b (the brief and checks of TAS5S16 with the new id), and TAS5S17 depends on TAS5S16b.
+TAS5S16r repairs nothing and answers `BLOCKED`. The track session replans, it does not block the step: TAS5S16a (repair; build and review Opus at high; owns the files of the red suite; checks: that suite
+and the static phases) and TAS5S16b (the brief and checks of TAS5S16r with the new id), and TAS5S17r depends on TAS5S16b.
 
 ## Frozen clauses changed
 
@@ -102,5 +102,5 @@ Links that open without the app; sharing by chat or telephone; sharing the assis
 
 ## Steps
 
-`autobuild/plan.json` is the plan; the first outline of this spec is replaced by it (`autobuild/PLAN_REVIEW.md` says which step became which). TAS5S01 to S09 need no file of TAS10, TAS5S10 to S14 do. The path
+`autobuild/plan.json` is the plan; the first outline of this spec is replaced by it (`autobuild/PLAN_REVIEW.md` says which step became which). TAS5S01 to S09 need no file of TAS10, TAS5S10r to S14 do. The path
 `/shared/<id>` (Q46.103) is built on the server only; the page waits for the owner's mock-ups (`autobuild/UI_DEFERRED.md`).
