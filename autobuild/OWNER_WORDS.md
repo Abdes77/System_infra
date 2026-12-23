@@ -235,3 +235,15 @@ My reading (mine): (1) the marketplace and auctions between companies are wanted
 "I want to also add a module that permits you to post on all of your channels, you can use AI to automatiquely generate posts for you by checking which kind of post you want it to be, and then you select which of your connected channels to post on for example facebook and linkedin"
 
 My reading (mine): a new module for a company's own (unpaid) posts on its social channels. The user ticks the kind of post wanted, the AI writes it, the user selects which connected channels it goes to (for example Facebook and LinkedIn), and it is posted on all of them. Not said and asked: whether the AI may also post by itself on a schedule; where pictures come from; whether comments on posts come back into the inbox; which channels first.
+
+## Message 29 (verbatim) — answers on the posting module
+Questions put: (1) can the AI also post by itself: A only when the user asks and approves each post, B the same plus an automatic mode ("three posts a week") under the rule for automations; (2) pictures and videos: A only the company's own, B the AI also makes new pictures; (3) do comments and replies on a post come back into the inbox and replies go back; (4) channels first: Facebook, Instagram, LinkedIn and Google Business Profile, then TikTok, X and YouTube; and whether a post can be planned ahead on a calendar.
+
+"1B
+2B
+3yes
+4 add linkedin too
+The post can be planned ahead on a calendar but not necessarly its an option"
+
+My reading (mine): the user can ask for a post and approve it, and there is also an automatic mode where the AI writes and publishes on the rhythm the company set; the AI may make new pictures as well as use the company's own; comments and replies come into the inbox and answers go back; LinkedIn is in the first group (it already was: Facebook, Instagram, LinkedIn, Google Business Profile); planning a post for a later time is possible but optional, posting at once is the simple way.
+
