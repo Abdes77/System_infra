@@ -1,0 +1,48 @@
+# TADF2S09b · [after TADR] The order of requests: European names and bids, and every state
+
+Brief to be corrected from TADF2S05.
+
+## Outcome
+
+An ad set shown in Europe is made only after both names stand in the account and were read back; no bid of unknown meaning leaves; and no state of any change makes a raising request come early.
+
+## Read
+
+- `autobuild/steps/TADF2-common.md`; `docs/DECISIONS.md`, "TADF2: names that differ from the specs"
+- `node autobuild/steps/tadf2-checks.mjs req Q41.1508 Q41.1545 Q41.1547 Q41.1549 Q41.1554`
+- `packages/server/src/advertising/platforms/meta/{steps,countries,names,raising}.ts`, `live.json`
+- `packages/server/test/advertising/platforms/meta/cases/{order.ts,order.json}`, `order.test.ts`
+
+## Owns
+
+- `P/steps.ts`, `P/index.ts`, `P/europe.ts`, `P/bids.ts`
+- `PT/order.test.ts`, `PT/europe.test.ts`, `PT/bids.test.ts`, `PT/states.test.ts`
+
+## Do not change
+
+- `PT/cases/**`; `P/cap.ts`, `P/countries.ts`, `P/names.ts`, `P/person.ts`, `P/pages.ts`.
+
+## Settled
+
+- `dsa_read:1`, `dsa_set` (`raises: false`), `dsa_check`; `dsa_read:<n>` again when the last read is 60 seconds old or more by `ctx.now`. The journal keeps only `{ state }`; the names live in the closures of `keep` and `expect`, built from `facts`.
+- A bid with an amount in `create_campaign`, `create_ad_group` or `set_bid` is refused before anything of the change is sent, so no campaign is left behind without its ad sets. `nextStep` takes the points of `live.json` as an argument with the file as default.
+- `bid_no_way_back` needs to know whether the campaign has a cap now. No read of the wire shows it: use the fact TADF2S05 named; if there is none, every amount on a campaign that was made without one by our journal is refused.
+- Categories go to the campaign and to **every** ad set, from `facts.campaign`.
+
+## Done when
+
+- `order.json` runs in full but for the cases of the limit (S10); `OPEN` names only those
+- a person changes the names between read and set; the answer to `dsa_set` is lost; a name of 512 and 513 characters; no name stands in any `keep`, error or log line (searched for in all outputs)
+- `states.test.ts`: every action kind with 2,000 generated states of `done` (seeded): `assertOrder` never throws, the same state gives the same step, the walk ends, a raising request is the last; `metaInstagram` is never returned; a planted early raise is found
+- `T` passes, and `node autobuild/steps/tadf2-checks.mjs tests` with the four test files
+- `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S09b` pass
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
+- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`
+
+## Out of scope
+
+- The limit and its check before a start (S10).
+
+## Review
+
+By an agent that did not see the work. Make the binding overwrite a name a person wrote, and make it send a bid with an amount.

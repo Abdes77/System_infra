@@ -1,0 +1,42 @@
+# TADF2S20 · [after TADR] Repairs of both reviews
+
+Brief to be corrected from TADF2S05.
+
+## Outcome
+
+Every finding of S18 and S19 is repaired with a test that failed before, or answered with the reason why it is none.
+
+## Read
+
+- `autobuild/steps/TADF2-common.md`; `autobuild/reports/TADF2S18.md`, `autobuild/reports/TADF2S19.md`
+- the files the findings name
+
+## Owns
+
+- `P/**`, `PT/**`, `packages/ads-wire-meta/src/dsa.ts`, `packages/ads-wire-meta/src/instagram.ts`, `packages/ads-wire-meta/test/**`
+- `packages/server/src/advertising/changes/order.ts`, `packages/server/src/advertising/changes/claim.ts`, `packages/server/src/advertising/plans/launch.ts`, `packages/server/src/advertising/plans/end-days.ts`,
+  `packages/server/src/advertising/core/facts.ts` (only lines this track added), `packages/server/test/advertising/**`
+- `tools/ads/live-meta.mjs`, `tools/ads/live/meta/*.mjs`, `tools/test/ads-live-meta.test.ts`
+- `autobuild/kpi.json`, `docs/KPI_LOG.md`
+
+## Settled
+
+- The frozen cases (`PT/cases/**`) change only when a finding says that a case is wrong; then the report names it under `Cases changed:` with the clause of the spec.
+- A finding in another track's code: its case is written down for the chain session, not repaired.
+
+## Done when
+
+- each finding by its number: repaired (the test and that it failed before) or answered
+- `node tools/kpi/ads-bindings.mjs --platform meta` with `--only KAD26 --gate`, `--only KAD27 --gate`, `--only KAD28 --gate`, `--only KAD29 --gate` pass; `T` and `pnpm test packages/ads-wire-meta` pass
+- a change in `changes/` or `plans/`: `node tools/kpi/ads-server.mjs --only KAD2 --gate` and `--only KAD3 --gate` in full, named in the report
+- `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S20` pass
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
+- the report has `Verify: exit 0`, `Findings:`, `Cases changed:`, `For other tracks:`
+
+## Out of scope
+
+- Anything no finding names.
+
+## Review
+
+By an agent that did not see the work, and that reads the two reviews first.
