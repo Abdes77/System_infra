@@ -1289,8 +1289,11 @@ async function applyDatabase(
       const placements = await tableExistsIn(sql, 'tenant', 'record_type_placements');
       if (registry) {
         if (!placements) {
-          // Not migrated that far: no generated table can stand there, so only a move is missed.
-          if (rows.length > 0) notReached(id, rows, 'it has no placements table', s, result);
+          // Not migrated that far, or not the tenants' database: with a move of one of them, made
+          // or pending, something was missed; without any, no generated table can stand there.
+          const missed =
+            rows.length > 0 || (await parityTenants(platform, s, ids, tenantIds)).length > 0;
+          if (missed) notReached(id, rows, 'it has no placements table', s, result);
           return;
         }
         // Another database than the tenant's holds no placement of it, which would end the request.

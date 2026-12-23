@@ -510,6 +510,17 @@ describe('a database that is not reached', () => {
         `migrate: generated ${there.item} failed: ${NOT_REACHED}: database empty: it has no placements table`,
       );
       expect(await platformRow(there)).toEqual(PENDING);
+      // A move that was made: its table was not compared, so a credential that names an empty
+      // database is an item too, with the id.
+      await on(first).unsafe(
+        `update platform.record_type_moves set ddl_pending = false, state = 'created'
+          where tenant_id = $1`,
+        [there.tenantId],
+      );
+      expect((await phase()).result).toEqual({
+        applied: [],
+        failed: [{ name: 'empty', error: NOT_REACHED }],
+      });
       const [row] = await on(blank).unsafe(`select to_regnamespace('meta') is null as untouched`);
       expect(row?.untouched).toBe(true);
     },
