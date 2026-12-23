@@ -1,0 +1,1260 @@
+diff --git a/packages/intake-files/src/cells.ts b/packages/intake-files/src/cells.ts
+index 61f6f3501..b5c7a40fa 100644
+--- a/packages/intake-files/src/cells.ts
++++ b/packages/intake-files/src/cells.ts
+@@ -26,9 +26,12 @@ export function jsonNumberText(source: string): string | null {
+   return /^-?\d+$/.test(source) && !Number.isSafeInteger(value) ? source : numberText(value);
+ }
+ 
+-/** At most `max` UTF-16 units of a text, never ending in half a surrogate pair. */
++/**
++ * At most `max` UTF-16 units of a text, never ending in half a surrogate pair. A cut text is a copy,
++ * since a slice would keep the whole of a long one in memory.
++ */
+ export function cutText(text: string, max: number): string {
+   if (text.length <= max) return text;
+   const splits = /^[\uD800-\uDBFF][\uDC00-\uDFFF]$/.test(text.slice(Math.max(max - 1, 0), max + 1));
+-  return text.slice(0, splits ? max - 1 : max);
++  return Buffer.from(text.slice(0, splits ? max - 1 : max), 'utf16le').toString('utf16le');
+ }
+diff --git a/packages/intake-files/src/csv.ts b/packages/intake-files/src/csv.ts
+new file mode 100644
+index 000000000..95b99b482
+--- /dev/null
++++ b/packages/intake-files/src/csv.ts
+@@ -0,0 +1,202 @@
++// CSV text into one table. `papaparse` finds the separator and `csv-parse` reads the rows; what is
++// written here cuts the text into small pieces first, because `csv-parse` says nothing of a row
++// before it has built all of it: 50 MB of commas are one row of 50 million fields.
++import { parse } from 'csv-parse/sync';
++import Papa from 'papaparse';
++import { cutText } from './cells.ts';
++import { type Budget, ReadStop } from './limits.ts';
++import { columnNames } from './names.ts';
++import type { Notices } from './notices.ts';
++import type { Cell, SourceTable } from './table.ts';
++import type { Decoded } from './text.ts';
++
++const SEPARATORS = [',', ';', '\t', '|'];
++/** For a file of one column, whose commas are text. No text holds a NUL (`text.ts`). */
++const NO_SEPARATOR = '\0';
++/** The separator is looked for in so many characters, and there in the first rows. */
++const SAMPLE = 65_536;
++const SAMPLE_ROWS = 10;
++/**
++ * A piece ends with the first row or field that ends behind so many characters. It is small because
++ * `csv-parse` copies as much as its longest field for each field with a loose quote (`"a"b`).
++ */
++const PIECE = 1_024;
++
++const QUOTE = 0x22;
++const LF = 0x0a;
++const CR = 0x0d;
++
++/** The separator that splits the first rows most evenly. */
++function findSeparator(text: string): string {
++  let sample = text.slice(0, SAMPLE).replace(/\r\n?/g, '\n');
++  // A row cut off by the sample has too few fields.
++  if (text.length > SAMPLE && sample.includes('\n'))
++    sample = sample.slice(0, sample.lastIndexOf('\n'));
++  const options = { newline: '\n', preview: SAMPLE_ROWS, skipEmptyLines: true } as const;
++  const { meta, errors } = Papa.parse(sample, { ...options, delimitersToGuess: SEPARATORS });
++  if (!errors.some((error) => error.code === 'UndetectableDelimiter')) return meta.delimiter;
++  // `papaparse` wants two fields a row on average, which one short row among pairs prevents.
++  let best = NO_SEPARATOR;
++  let most = 0;
++  for (const delimiter of SEPARATORS) {
++    const [header, ...rows] = Papa.parse<string[]>(sample, { ...options, delimiter }).data;
++    const even = rows.filter((row) => row.length === header?.length).length;
++    if (header && header.length > 1 && even * 2 > rows.length && even > most) {
++      best = delimiter;
++      most = even;
++    }
++  }
++  return best;
++}
++
++interface Piece {
++  text: string;
++  /** It goes on with the row the last piece ended in, and begins with the separator there. */
++  fromRow: boolean;
++  /** It ends inside a row, with the separator the next piece begins with. */
++  intoRow: boolean;
++}
++
++/**
++ * Cuts the text at ends of fields into pieces `csv-parse` reads one by one, and refuses a row of
++ * more than `maxColumns` fields where it passes them. It follows the quotes as `csv-parse` does: a
++ * quote opens a field only as its first character, `""` inside is a quote, and any other quote
++ * closes it, also when more text follows. A field left open by the end of the text is closed.
++ *
++ * The rows of a piece have the same number of fields, since `csv-parse` makes an error of 15 us for
++ * each other one, relaxed or not. Rows without a value at the beginning of a piece are left out.
++ */
++export function* piecesOf(text: string, separator: string, maxColumns: number): Generator<Piece> {
++  const comma = separator.charCodeAt(0);
++  let start = 0;
++  let fromRow = false;
++  let rowStart = 0;
++  let fields = 1;
++  let fieldsBefore = 1;
++  let hasValue = false;
++  let open = false;
++  let at = 0;
++  while (at < text.length) {
++    const field = at;
++    if (text.charCodeAt(at) === QUOTE) {
++      at = text.indexOf('"', at + 1);
++      while (at >= 0 && text.charCodeAt(at + 1) === QUOTE) at = text.indexOf('"', at + 2);
++      open = at < 0;
++      at = open ? text.length : at + 1;
++    }
++    let c = text.charCodeAt(at);
++    while (at < text.length && c !== comma && c !== LF && c !== CR) c = text.charCodeAt(++at);
++    if (at > field && !(at === field + 2 && text.startsWith('""', field))) hasValue = true;
++    if (at === text.length) break;
++
++    if (c === comma) {
++      if (++fields > maxColumns) throw new ReadStop('too_many_columns', 'maxColumns');
++      if (at - Math.max(start, rowStart) >= PIECE) {
++        yield { text: text.slice(start, at + 1), fromRow, intoRow: true };
++        start = at;
++        fromRow = true;
++      }
++      at++;
++      continue;
++    }
++
++    const next = at + (c === CR && text.charCodeAt(at + 1) === LF ? 2 : 1);
++    if (rowStart > start && fields !== fieldsBefore) {
++      yield { text: text.slice(start, rowStart), fromRow, intoRow: false };
++      start = rowStart;
++    }
++    if (rowStart === start && !fromRow && !hasValue) start = next;
++    else if (fromRow || next - start >= PIECE) {
++      yield { text: text.slice(start, next), fromRow, intoRow: false };
++      start = next;
++      fromRow = false;
++    }
++    rowStart = next;
++    fieldsBefore = fields;
++    fields = 1;
++    hasValue = false;
++    at = next;
++  }
++  if (start < text.length)
++    yield { text: text.slice(start) + (open ? '"' : ''), fromRow, intoRow: false };
++}
++
++/** The rows, without most of the empty ones. Only the rows of one piece are held at a time. */
++export function* rowsOf(text: string, separator: string, maxColumns: number): Generator<string[]> {
++  let begun: string[] = [];
++  for (const piece of piecesOf(text, separator, maxColumns)) {
++    const rows = parse(piece.text, {
++      delimiter: separator,
++      record_delimiter: ['\r\n', '\n', '\r'],
++      relax_quotes: true,
++      relax_column_count: true,
++      skip_empty_lines: true,
++    });
++    // A separator at an edge of the piece gives one empty field too many there.
++    if (piece.fromRow) rows[0] = [...begun, ...(rows[0]?.slice(1) ?? [])];
++    begun = piece.intoRow ? (rows.pop()?.slice(0, -1) ?? []) : [];
++    yield* rows;
++  }
++}
++
++/**
++ * The table of a CSV file, or `null` when no row of it has a value. `name` is the name of the
++ * table before it is cut.
++ */
++export function readCsv(
++  { text: whole, encoding, guessed }: Decoded,
++  name: string,
++  budget: Budget,
++  notices: Notices,
++): SourceTable | null {
++  const { maxCellChars, maxColumns } = budget.limits;
++  const [line, said] = /^sep=([^"\r\n])(?:\r\n?|\n|$)/i.exec(whole) ?? [];
++  const text = line ? whole.slice(line.length) : whole;
++  let cuts = 0;
++  const short = (value: string): string => {
++    if (value.length > maxCellChars) cuts++;
++    return cutText(value, maxCellChars);
++  };
++
++  let header: string[] | undefined;
++  /** The columns with a name or a value so far; the ones behind them are dropped. */
++  let width = 0;
++  let ragged = 0;
++  const rows: Cell[][] = [];
++  for (const fields of rowsOf(text, said ?? findSeparator(text), maxColumns)) {
++    if (!fields.some(Boolean)) continue;
++    if (header && fields.length !== header.length) ragged++;
++    const used = fields.slice(0, header?.length).findLastIndex(Boolean) + 1;
++    if (!header) {
++      budget.takeTable();
++      header = fields.map(short);
++      width = used;
++      continue;
++    }
++    // Every value of the row was behind the last column.
++    if (!used) continue;
++    const wider = used - width;
++    if (wider > 0) {
++      budget.takeCells(wider * rows.length);
++      width += wider;
++    }
++    budget.takeRow();
++    budget.takeCells(width);
++    const row: Cell[] = [];
++    for (let i = 0; i < width; i++) {
++      const field = fields[i];
++      row.push(field ? short(field) : null);
++    }
++    rows.push(row);
++  }
++  if (!header) return null;
++  for (const row of rows) while (row.length < width) row.push(null);
++
++  const { names, changed } = columnNames(header.slice(0, width));
++  const table: SourceTable = { name: short(name), columns: names, rows };
++  if (guessed) notices.add('encoding_guessed', { table, detail: encoding });
++  if (changed) notices.add('header_renamed', { table, count: changed });
++  if (cuts) notices.add('cell_cut', { table, count: cuts });
++  if (ragged) notices.add('ragged_rows', { table, count: ragged });
++  return table;
++}
+diff --git a/packages/intake-files/src/detect.ts b/packages/intake-files/src/detect.ts
+new file mode 100644
+index 000000000..93936a8e7
+--- /dev/null
++++ b/packages/intake-files/src/detect.ts
+@@ -0,0 +1,117 @@
++// The kind of a file, from its bytes (TIMPR-DETAILS.md, B). What is decoded, parsed or listed to
++// decide is handed on, so that it is done once.
++import { fileTypeFromBuffer } from 'file-type';
++import { type Archive, openArchive } from './archive.ts';
++import { scanJson } from './json-scan.ts';
++import type { Budget } from './limits.ts';
++import type { ReadErrorCode } from './result.ts';
++import { type Decoded, decodeText } from './text.ts';
++
++export type Detected =
++  | { kind: 'csv' | 'vcard'; text: Decoded }
++  /**
++   * `json` is missing when the text is meant as JSON and cannot be read: the file is `corrupt`. An
++   * integer a double cannot hold is in the value as `JSON.rawJSON`, which keeps its digits.
++   */
++  | { kind: 'json'; text: Decoded; json?: { value: unknown } }
++  | { kind: 'xlsx' | 'zip'; archive: Archive };
++
++/** More of a part of an archive is not needed to know what it says. */
++const LOOK = 1_000_000;
++/** The longest signature `file-type` needs is far shorter. */
++const HEAD = 4_100;
++
++const WORKBOOK =
++  /["']application\/vnd\.(?:openxmlformats-officedocument\.spreadsheetml\.sheet|ms-excel\.sheet\.macroEnabled)\.main\+xml["']/i;
++/** What the part `mimetype` says in an OpenDocument file, its forerunner and an EPUB. */
++const DOCUMENT = /^application\/(?:vnd\.oasis\.opendocument|vnd\.sun\.xml|epub\+zip)/i;
++const PROGRAMS = ['META-INF/MANIFEST.MF', 'AndroidManifest.xml'];
++const PRINTED = /^(?:%PDF-|%!PS|\{\\rtf)/;
++const MARKUP = /^<[a-z!?]/i;
++
++/** The first entry of an archive, or the end record of one without entries. */
++const isArchive = (bytes: Uint8Array): boolean =>
++  bytes[0] === 0x50 &&
++  bytes[1] === 0x4b &&
++  ((bytes[2] === 3 && bytes[3] === 4) || (bytes[2] === 5 && bytes[3] === 6));
++
++/** The kind is said by the content of the parts, since a folder may have any name. */
++async function kindOfArchive(archive: Archive): Promise<'xlsx' | 'zip' | ReadErrorCode> {
++  if (!archive.entries.length) return 'empty';
++  const textOf = async (part: string): Promise<string | undefined> => {
++    const entry = archive.entries.find(({ name }) => name === part);
++    return entry && (decodeText(await archive.unpack(entry, LOOK))?.text ?? '');
++  };
++  const types = await textOf('[Content_Types].xml');
++  if (types !== undefined) return WORKBOOK.test(types) ? 'xlsx' : 'unknown_format';
++  const isOther =
++    archive.entries.some(({ name }) => PROGRAMS.includes(name)) ||
++    DOCUMENT.test((await textOf('mimetype')) ?? '');
++  return isOther ? 'unknown_format' : 'zip';
++}
++
++/** Whether a compound file has a stream `EncryptedPackage`: a workbook with a password. */
++function isEncryptedPackage(bytes: Uint8Array): boolean {
++  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
++  const name = Buffer.from('EncryptedPackage\0', 'utf16le');
++  // An entry of the directory: 128 bytes at a multiple of 128, the name first, its length at 64.
++  for (let at = file.indexOf(name); at >= 0; at = file.indexOf(name, at + 1))
++    if (at % 128 === 0 && at + 66 <= file.length && file.readUInt16LE(at + 64) === name.length)
++      return true;
++  return false;
++}
++
++/** The value, or why there is none: the text is no JSON, or more than 1,000 levels deep. */
++function parseJson(text: string, budget: Budget): { value: unknown } | 'invalid' | 'deep' {
++  const scan = scanJson(text, budget.limits);
++  if (typeof scan === 'string') return scan;
++  // Both are in Node 22 and not yet in the types of ES2023.
++  const { rawJSON } = JSON as unknown as { rawJSON(source: string): unknown };
++  const keepDigits = (_key: string, value: unknown, context?: { source?: string }): unknown => {
++    const source = context?.source;
++    const loses = typeof value === 'number' && !Number.isSafeInteger(value);
++    return loses && source && /^-?\d+$/.test(source) ? rawJSON(source) : value;
++  };
++  try {
++    return { value: scan.longIntegers ? JSON.parse(text, keepDigits) : JSON.parse(text) };
++  } catch {
++    return 'invalid';
++  }
++}
++
++function detectText(text: Decoded, fileName: string, budget: Budget): Detected | ReadErrorCode {
++  const body = text.text.trimStart();
++  if (PRINTED.test(text.text) || MARKUP.test(body)) return 'unknown_format';
++  if (/^BEGIN:VCARD/i.test(body)) return { kind: 'vcard', text };
++  const isNamedJson = /\.json$/i.test(fileName);
++  const looksLikeJson = body.startsWith('{') || body.startsWith('[');
++  if (looksLikeJson || isNamedJson) {
++    const json = parseJson(body, budget);
++    if (typeof json === 'object') return { kind: 'json', text, json };
++    if (json === 'deep' || (looksLikeJson && isNamedJson)) return { kind: 'json', text };
++  }
++  return { kind: 'csv', text };
++}
++
++/**
++ * The kind of a file with what was read to know it, or the code that ends the read. The name is a
++ * hint between text formats only. Throws a `ReadStop` for a broken limit and an `EntryFault` for an
++ * archive that cannot be read.
++ */
++export async function detect(
++  bytes: Uint8Array,
++  fileName: string | undefined,
++  budget: Budget,
++): Promise<Detected | ReadErrorCode> {
++  if (!bytes.length) return 'empty';
++  if (isArchive(bytes)) {
++    const archive = await openArchive(bytes, budget);
++    const kind = await kindOfArchive(archive);
++    return kind === 'xlsx' || kind === 'zip' ? { kind, archive } : kind;
++  }
++  const text = decodeText(bytes);
++  if (text) return detectText(text, fileName ?? '', budget);
++  // Asked last: to `file-type` the text `BMI;Name` is a picture.
++  const type = await fileTypeFromBuffer(bytes.subarray(0, HEAD)).catch(() => undefined);
++  return type?.ext === 'cfb' && isEncryptedPackage(bytes) ? 'encrypted' : 'unknown_format';
++}
+diff --git a/packages/intake-files/src/json-scan.ts b/packages/intake-files/src/json-scan.ts
+new file mode 100644
+index 000000000..10b68b1f0
+--- /dev/null
++++ b/packages/intake-files/src/json-scan.ts
+@@ -0,0 +1,138 @@
++// Looks through JSON before `JSON.parse` may see it: 17 million `{}` in 50 MB would cost it 16 s and
++// 1.6 GB, and a deep value the stack. One pass without recursion (TIMPR-DETAILS.md, E5 and G6).
++import { ReadStop } from './limits.ts';
++import type { ReadLimits } from './result.ts';
++
++const MAX_DEPTH = 1_000;
++const KEYS_PER_TABLE = 50;
++/** A double holds every integer of so many digits exactly. */
++const EXACT_DIGITS = 15;
++
++const QUOTE = 0x22;
++const COMMA = 0x2c;
++const MINUS = 0x2d;
++const COLON = 0x3a;
++const OPEN_ARRAY = 0x5b;
++const BACKSLASH = 0x5c;
++const CLOSE_ARRAY = 0x5d;
++const OPEN_OBJECT = 0x7b;
++const CLOSE_OBJECT = 0x7d;
++
++const isSpace = (c: number) => c === 0x20 || c === 0x0a || c === 0x0d || c === 0x09;
++const isDigit = (c: number) => c >= 0x30 && c <= 0x39;
++/** `+`, `-`, `.`, `E` and `e`, which make a number no plain integer unless a `-` comes first. */
++const isNumberSign = (c: number) =>
++  c === 0x2b || c === MINUS || c === 0x2e || c === 0x45 || c === 0x65;
++
++/** Behind the closing quote of the string that opens at `at`, or -1. */
++function stringEnd(text: string, at: number): number {
++  for (let i = at + 1; i < text.length; i++) {
++    const c = text.charCodeAt(i);
++    if (c === QUOTE) return i + 1;
++    if (c === BACKSLASH) i++;
++    else if (c < 0x20) return -1;
++  }
++  return -1;
++}
++
++/** Behind the number that begins at `at`, and whether it is an integer of too many digits. */
++function numberEnd(text: string, at: number): { end: number; long: boolean } {
++  const digits = text.charCodeAt(at) === MINUS ? at + 1 : at;
++  let end = digits;
++  while (isDigit(text.charCodeAt(end))) end++;
++  const whole = end;
++  while (isDigit(text.charCodeAt(end)) || isNumberSign(text.charCodeAt(end))) end++;
++  return { end, long: end === whole && whole - digits > EXACT_DIGITS };
++}
++
++/** What may come next: a value; a value, key or end just after an opening; a key; a comma or end. */
++type Due = 'value' | 'first' | 'key' | 'next';
++
++/**
++ * `invalid`: no JSON. `deep`: more than 1,000 levels, found before the rest is looked at. Else the
++ * text may go to `JSON.parse`, which alone judges the escapes and the form of a number, and
++ * `longIntegers` says whether a double would change an integer in it.
++ *
++ * Throws a `ReadStop` for more than `maxRows` elements in the top array or in an array directly
++ * under a key of the top object, for more top-level keys than 50 times `maxTables`, and for more
++ * than `maxCells` values below these. An empty object as a row counts as one value.
++ */
++export function scanJson(
++  text: string,
++  limits: Readonly<ReadLimits>,
++): 'invalid' | 'deep' | { longIntegers: boolean } {
++  /** For each open level whether it is an object; level 0 is the document. */
++  const isObject = new Uint8Array(MAX_DEPTH + 1);
++  let depth = 0;
++  let due: Due = 'value';
++  let longIntegers = false;
++  let rows = 0;
++  let keys = 0;
++  let values = 0;
++  const takeValue = () => {
++    if (++values > limits.maxCells) throw new ReadStop('too_many_cells', 'maxCells');
++  };
++  /** The level whose elements are rows. */
++  const rowLevel = () => (isObject[1] ? 2 : 1);
++
++  let at = 0;
++  while (at < text.length) {
++    const c = text.charCodeAt(at);
++    if (isSpace(c)) {
++      at++;
++      continue;
++    }
++    if (due === 'first' || due === 'next') {
++      if (depth > 0 && c === (isObject[depth] ? CLOSE_OBJECT : CLOSE_ARRAY)) {
++        const emptyObject = due === 'first' && isObject[depth];
++        if (emptyObject && depth === rowLevel() + 1 && !isObject[depth - 1]) takeValue();
++        depth--;
++        due = 'next';
++        at++;
++        continue;
++      }
++      if (due === 'next') {
++        if (depth === 0 || c !== COMMA) return 'invalid';
++        at++;
++      }
++      due = isObject[depth] ? 'key' : 'value';
++      continue;
++    }
++    if (due === 'key') {
++      if (c !== QUOTE) return 'invalid';
++      at = stringEnd(text, at);
++      if (at < 0) return 'invalid';
++      while (isSpace(text.charCodeAt(at))) at++;
++      if (text.charCodeAt(at) !== COLON) return 'invalid';
++      at++;
++      if (depth === 1 && ++keys > limits.maxTables * KEYS_PER_TABLE)
++        throw new ReadStop('too_many_tables', 'maxTables');
++      due = 'value';
++      continue;
++    }
++
++    if (depth > 0 && depth === rowLevel() && !isObject[depth]) {
++      if (++rows > limits.maxRows) throw new ReadStop('too_many_rows', 'maxRows');
++    } else if (depth > 1) takeValue();
++    due = 'next';
++    if (c === OPEN_OBJECT || c === OPEN_ARRAY) {
++      if (++depth > MAX_DEPTH) return 'deep';
++      isObject[depth] = c === OPEN_OBJECT ? 1 : 0;
++      if (depth === 2 && isObject[1]) rows = 0;
++      due = 'first';
++      at++;
++    } else if (c === QUOTE) {
++      at = stringEnd(text, at);
++      if (at < 0) return 'invalid';
++    } else if (isDigit(c) || c === MINUS) {
++      const { end, long } = numberEnd(text, at);
++      longIntegers ||= long;
++      at = end;
++    } else {
++      const word = ['true', 'false', 'null'].find((w) => text.startsWith(w, at));
++      if (!word) return 'invalid';
++      at += word.length;
++    }
++  }
++  return due === 'next' && depth === 0 ? { longIntegers } : 'invalid';
++}
+diff --git a/packages/intake-files/src/kind.ts b/packages/intake-files/src/kind.ts
+index da65e654d..a7a55d464 100644
+--- a/packages/intake-files/src/kind.ts
++++ b/packages/intake-files/src/kind.ts
+@@ -1,14 +1,18 @@
++import { detect } from './detect.ts';
++import { Budget, effectiveLimits } from './limits.ts';
++import { failure } from './read.ts';
+ import type { ReadErrorCode } from './result.ts';
+ import type { SourceBundle } from './table.ts';
+ 
+-/**
+- * The kind of a file from its bytes, or the error code that ends the read. The name is a hint
+- * between text formats only. Internal: not exported by the package. No format is recognised
+- * before TIMPRS03b, so every input is `unknown_format`.
+- */
++/** The kind of a file alone, or the code that ends its read. Internal: the cases ask it. */
+ export async function kindOf(
+-  _bytes: Uint8Array,
+-  _fileName?: string,
++  bytes: Uint8Array,
++  fileName?: string,
+ ): Promise<SourceBundle['kind'] | ReadErrorCode> {
+-  return 'unknown_format';
++  try {
++    const found = await detect(bytes, fileName, new Budget(effectiveLimits()));
++    return typeof found === 'string' ? found : found.kind;
++  } catch (error) {
++    return failure(error).code;
++  }
+ }
+diff --git a/packages/intake-files/src/read.ts b/packages/intake-files/src/read.ts
+index 1724506d4..b37f14ddd 100644
+--- a/packages/intake-files/src/read.ts
++++ b/packages/intake-files/src/read.ts
+@@ -1,11 +1,15 @@
+ import { EntryFault } from './archive.ts';
++import { readCsv } from './csv.ts';
++import { detect } from './detect.ts';
+ import { Budget, effectiveLimits, ReadStop } from './limits.ts';
++import { nameTables } from './names.ts';
++import { Notices } from './notices.ts';
+ import type { ReadLimits, ReadResult } from './result.ts';
+ 
+ /**
+  * Reads a file into tables of text cells. Never throws for bad input: every failure is a
+- * `ReadErrorCode`. No format has a reader before TIMPRS03b, so every input within `maxBytes` is
+- * `unknown_format`.
++ * `ReadErrorCode`. A workbook, a vCard, a JSON file and an archive are recognised but have no
++ * reader before TIMPRS04 to TIMPRS06: until then they are `unknown_format`.
+  */
+ export async function readSource(input: {
+   bytes: Uint8Array;
+@@ -13,16 +17,32 @@ export async function readSource(input: {
+   limits?: Partial<ReadLimits>;
+ }): Promise<ReadResult> {
+   try {
++    const { bytes, fileName } = input;
+     const budget = new Budget(effectiveLimits(input.limits));
+-    budget.checkFile(input.bytes.length);
+-    return { ok: false, code: 'unknown_format' };
++    budget.checkFile(bytes.length);
++    const found = await detect(bytes, fileName, budget);
++    if (typeof found === 'string') return { ok: false, code: found };
++    if (found.kind !== 'csv') return { ok: false, code: 'unknown_format' };
++    const notices = new Notices();
++    const table = readCsv(found.text, tableName(fileName), budget, notices);
++    if (!table) return { ok: false, code: 'empty' };
++    const tables = [table];
++    nameTables(tables);
++    return { ok: true, bundle: { kind: found.kind, tables }, notices: notices.list() };
+   } catch (error) {
+     return failure(error);
+   }
+ }
+ 
++/** The file name without its folder and last extension; empty when there is none. */
++function tableName(fileName = ''): string {
++  const name = fileName.slice(Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\')) + 1);
++  const dot = name.lastIndexOf('.');
++  return dot < 0 ? name : name.slice(0, dot);
++}
++
+ /** Whatever else a reader or a package throws means that the file is not what it seemed. */
+-function failure(error: unknown): ReadResult {
++export function failure(error: unknown): ReadResult & { ok: false } {
+   if (error instanceof ReadStop)
+     return { ok: false, code: error.code, ...(error.detail && { detail: error.detail }) };
+   return { ok: false, code: error instanceof EntryFault ? error.code : 'corrupt' };
+diff --git a/packages/intake-files/src/text.ts b/packages/intake-files/src/text.ts
+new file mode 100644
+index 000000000..69eb0fca2
+--- /dev/null
++++ b/packages/intake-files/src/text.ts
+@@ -0,0 +1,82 @@
++// Bytes to text (TIMPR-DETAILS.md, B3 and C1), for every format that is text.
++import { isUtf8 } from 'node:buffer';
++import chardet from 'chardet';
++import iconv from 'iconv-lite';
++
++export interface Decoded {
++  /** Without its byte order mark. */
++  readonly text: string;
++  /** In lower case, such as `windows-1252`. */
++  readonly encoding: string;
++  /** No byte order mark said it. */
++  readonly guessed: boolean;
++}
++
++/** An encoding is guessed from this many bytes at most. */
++const SAMPLE = 65_536;
++/** Of them, the ones before the first byte beyond ASCII. */
++const BEFORE = 4_096;
++/** Of western Windows; taken when nothing better is known. */
++const ANSI = 'windows-1252';
++
++const MARKS: [mark: number[], encoding: string][] = [
++  [[0xef, 0xbb, 0xbf], 'utf-8'],
++  [[0xff, 0xfe], 'utf-16le'],
++  [[0xfe, 0xff], 'utf-16be'],
++];
++
++const isPrintable = (byte: number | undefined) => byte !== undefined && byte >= 0x20 && byte < 0x7f;
++
++/**
++ * UTF-16 by its NUL bytes: each letter, separator and row end of ASCII has one, always on the same
++ * side. Text of single bytes with a stray NUL has more pairs of two ASCII letters than NULs.
++ */
++function utf16Order(bytes: Uint8Array): 'utf-16le' | 'utf-16be' | null {
++  let first = 0;
++  let second = 0;
++  let letters = 0;
++  for (let i = 0; i + 1 < Math.min(bytes.length, SAMPLE); i += 2) {
++    if (bytes[i] === 0) first++;
++    if (bytes[i + 1] === 0) second++;
++    if (isPrintable(bytes[i]) && isPrintable(bytes[i + 1])) letters++;
++  }
++  // The other side may hold a few, since characters such as U+0100 and U+4E00 have a NUL there.
++  if (second > letters && second > 4 * first) return 'utf-16le';
++  if (first > letters && first > 4 * second) return 'utf-16be';
++  return null;
++}
++
++function guess(bytes: Uint8Array): string | null {
++  // No text but UTF-16 holds a NUL, so whatever else has one needs no decoding to be refused.
++  if (bytes.includes(0)) return utf16Order(bytes);
++  if (isUtf8(bytes)) return 'utf-8';
++  const beyond = Math.max(bytes.findIndex((byte) => byte >= 0x80) - BEFORE, 0);
++  const name = chardet.detect(bytes.subarray(beyond, beyond + SAMPLE))?.toLowerCase();
++  // It may name one that bytes beyond ASCII without a NUL cannot be, mostly for a few characters.
++  if (!name || /^(?:ascii|utf-16|utf-32)/.test(name) || !iconv.encodingExists(name)) return ANSI;
++  // ISO-8859-1 differs only in 32 bytes, control characters there and `€` or `“` in Windows.
++  return name === 'iso-8859-1' ? ANSI : name;
++}
++
++/** At most 1 % control characters; tab, row ends and form feed are none. */
++function readable(text: string): boolean {
++  let controls = 0;
++  for (let i = 0; i < text.length; i++) {
++    const c = text.charCodeAt(i);
++    if (c === 0) return false;
++    if (c < 0x20 ? c !== 9 && c !== 10 && c !== 12 && c !== 13 : c >= 0x7f && c < 0xa0) controls++;
++  }
++  return controls * 100 <= text.length;
++}
++
++/** The text of a file, or `null` when its bytes are none. */
++export function decodeText(bytes: Uint8Array): Decoded | null {
++  const marked = MARKS.find(([mark]) => mark.every((byte, i) => bytes[i] === byte))?.[1];
++  const encoding = marked ?? guess(bytes);
++  if (!encoding) return null;
++  const text = iconv.decode(
++    Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
++    encoding,
++  );
++  return readable(text) ? { text, encoding, guessed: !marked } : null;
++}
+diff --git a/packages/intake-files/test/csv.test.ts b/packages/intake-files/test/csv.test.ts
+new file mode 100644
+index 000000000..e001aaf94
+--- /dev/null
++++ b/packages/intake-files/test/csv.test.ts
+@@ -0,0 +1,185 @@
++// @vitest-environment node
++import { setFlagsFromString } from 'node:v8';
++import { runInNewContext } from 'node:vm';
++import { parse } from 'csv-parse/sync';
++import { describe, expect, it } from 'vitest';
++import { cutText } from '../src/cells.ts';
++import { piecesOf, rowsOf } from '../src/csv.ts';
++import { type ReadLimits, readSource } from '../src/index.ts';
++import { describeCases } from './cases/describe.ts';
++import { lines, utf8 } from './make/bytes.ts';
++import { random } from './random.ts';
++
++describeCases('csv');
++
++const read = async (text: string, limits: Partial<ReadLimits> = {}, fileName = 't.csv') => {
++  const result = await readSource({ bytes: utf8(text), fileName, limits });
++  if (!result.ok) return `${result.code} (${result.detail})`;
++  const { columns, rows } = result.bundle.tables[0] ?? { columns: [], rows: [] };
++  return { columns, rows, notices: result.notices.filter((n) => n.code !== 'encoding_guessed') };
++};
++
++/** The whole text put to `csv-parse` at once; an open quote, which it refuses, is closed. */
++function parsedWhole(text: string): string[][] {
++  const options = {
++    delimiter: ',',
++    record_delimiter: ['\r\n', '\n', '\r'],
++    relax_quotes: true,
++    relax_column_count: true,
++  };
++  try {
++    return parse(text, options);
++  } catch (error) {
++    if ((error as { code?: string }).code !== 'CSV_QUOTE_NOT_CLOSED') throw error;
++    return parse(`${text}"`, options);
++  }
++}
++const withValue = (rows: Iterable<string[]>) => [...rows].filter((row) => row.some(Boolean));
++const ENDLESS = Number.POSITIVE_INFINITY;
++
++describe('the scan and the parser agree', () => {
++  it.each([
++    ['a quote inside a field', 'a"b,c\nd"\n'],
++    ['text behind a closing quote', '"a"b,c\n"a" ,"b""c"d"\n'],
++    ['a row end behind such text', '"a"b\nc"\n"d\ne"\n'],
++    ['a separator behind such text', '"a"b,"c,d"e,f\n'],
++    ['only quotes', '"","""","""""",""""""""\n'],
++    ['a quote behind a space', ' "a,b"\n'],
++    ['row ends in quotes', '"a\r\nb\rc\nd"\r"e"\r\nf\n'],
++    ['an open quote', 'a,"b\nc,d'],
++    ['an open quote behind a doubled one', 'a,"b""'],
++    ['a quote as the last character', 'a,"'],
++    ['a separator as the last character', 'a,"b",'],
++    ['a byte order mark inside', 'a,\uFEFF"b,c"\n'],
++  ])('on %s', (_what, text) => {
++    for (const before of ['', 'x,y\n'.repeat(300), `${'z'.repeat(1_100)},`])
++      expect(withValue(rowsOf(before + text, ',', ENDLESS))).toEqual(
++        withValue(parsedWhole(before + text)),
++      );
++  });
++
++  it('on 4,000 texts of quotes, separators and row ends, in fields and in the widest row', () => {
++    const { pick, upTo } = random(11);
++    const tokens = ['"', '""', ',', '\r', '\n', '\r\n', 'a', 'é', ' ', '"a"', ',,', '"x\ny"', ''];
++    let inPieces = 0;
++    for (let i = 0; i < 4_000; i++) {
++      const long = 'x'.repeat(upTo(500));
++      const text = Array.from({ length: upTo(100) }, () => pick([...tokens, long])).join('');
++      const whole = parsedWhole(text);
++      expect(withValue(rowsOf(text, ',', ENDLESS)), `text ${i}`).toEqual(withValue(whole));
++      const widest = whole.reduce((most, row) => Math.max(most, row.length), 1);
++      expect(() => [...piecesOf(text, ',', widest)], `text ${i}`).not.toThrow();
++      if (widest > 1)
++        expect(() => [...piecesOf(text, ',', widest - 1)], `text ${i}`).toThrow('too_many_columns');
++      if ([...piecesOf(text, ',', ENDLESS)].length > 2) inPieces++;
++    }
++    expect(inPieces).toBeGreaterThan(1_000);
++  });
++
++  it('and the parser never gets much more than one field at a time', () => {
++    const row = `${'"a"b,'.repeat(400)}${'x'.repeat(5_000)},c\n`;
++    const pieces = [...piecesOf(row.repeat(20), ',', ENDLESS)];
++    expect(Math.max(...pieces.map(({ text }) => text.length))).toBeLessThan(7_000);
++  });
++
++  it('and a row too long is refused before it is parsed', () => {
++    const pieces = piecesOf(`a,b\n${','.repeat(1_000_000)}`, ',', 500);
++    expect(() => pieces.next()).toThrow('too_many_columns');
++  });
++});
++
++describe('the separator', () => {
++  it.each([
++    ['a decimal comma in every row', 'Item;Price\nPen;1,50\nInk;2,50\n', ['Item', 'Price']],
++    ['a short row among pairs', 'mail,name\na@x,Ada\nb@x\nc@x,Cy\n', ['mail', 'name']],
++    ['a header alone', 'a|b', ['a', 'b']],
++    ['separators in quotes', '"a,b,c";d\n"1,2,3";4\n', ['a,b,c', 'd']],
++    ['a long cell of commas', `a;b\n1;${'x,'.repeat(40_000)}\n`, ['a', 'b']],
++    ['a first line in capitals', 'SEP=|\na,1|b\n', ['a,1', 'b']],
++    ['another one in the first line', 'sep=^\r\na^b\r\n', ['a', 'b']],
++  ])('is found with %s', async (_what, text, columns) => {
++    expect(await read(text)).toMatchObject({ columns });
++  });
++
++  it('is not found in one column with commas, which are kept', async () => {
++    const rows = [['Lovelace, Ada'], ['Turing, Alan']];
++    expect(await read('Name\nLovelace, Ada\nTuring, Alan\n')).toEqual({
++      columns: ['Name'],
++      rows,
++      notices: [],
++    });
++  });
++
++  it('is found in rows that end in different ways', async () => {
++    expect(await read('a;b\r1;2\n3;4\r\n5;6')).toMatchObject({ rows: { length: 3 } });
++  });
++});
++
++describe('the table', () => {
++  it('leaves a row out whose values all lie behind the last column, and counts it', async () => {
++    expect(await read('a,b\n1,2\n,,x\n')).toEqual({
++      columns: ['a', 'b'],
++      rows: [['1', '2']],
++      notices: [{ table: 't', code: 'ragged_rows', count: 1 }],
++    });
++  });
++
++  it('gives a column that gets its first value late to all rows', async () => {
++    expect(await read('a,,\n1,,\n2,x,\n')).toMatchObject({
++      columns: ['a', 'column_2'],
++      rows: [
++        ['1', null],
++        ['2', 'x'],
++      ],
++    });
++  });
++
++  it('counts cells by the columns that are kept, also for the rows before', async () => {
++    const text = 'a,,\n1,,\n2,,\n3,x,\n';
++    expect(await read(text, { maxCells: 6 })).toMatchObject({ rows: { length: 3 } });
++    expect(await read(text, { maxCells: 5 })).toBe('too_many_cells (maxCells)');
++    expect(await read('a,,\n1,,\n2,,\n', { maxCells: 2 })).toMatchObject({ rows: { length: 2 } });
++  });
++
++  it('does not count empty rows', async () => {
++    const text = lines('a,b', ...Array(5_000).fill(',,'), '1,2', '', '"",""');
++    expect(await read(text, { maxRows: 1 })).toEqual({
++      columns: ['a', 'b'],
++      rows: [['1', '2']],
++      notices: [],
++    });
++  });
++
++  it('counts the fields of an empty row and of one before the header', async () => {
++    expect(await read(`${','.repeat(500)}\na\n`)).toBe('too_many_columns (maxColumns)');
++    expect(await read('a,b\n"","",""\n', { maxColumns: 2 })).toBe('too_many_columns (maxColumns)');
++  });
++
++  it.each([
++    ['C:\\exports\\clients.csv', 'clients'],
++    ['a.b/clients', 'clients'],
++    ['.csv', 'table'],
++    ['exports/', 'table'],
++    ['', 'table'],
++  ])('is named after the file %j', async (fileName, name) => {
++    const result = await readSource({ bytes: utf8('a\n'), fileName });
++    expect(result).toMatchObject({ bundle: { tables: [{ name }] } });
++  });
++});
++
++it('a cut text does not keep the long one in memory', () => {
++  setFlagsFromString('--expose_gc');
++  const collect = runInNewContext('gc') as () => void;
++  const used = () => {
++    collect();
++    const { heapUsed, external } = process.memoryUsage();
++    return (heapUsed + external) / 1e6;
++  };
++  const before = used();
++  const cuts = Array.from({ length: 20 }, () =>
++    cutText(Buffer.alloc(5_000_000, 'x').toString('latin1'), 1_000),
++  );
++  // 100 MB when each cut held its text.
++  expect(used() - before).toBeLessThan(30);
++  expect(cuts.every((cut) => cut.length === 1_000)).toBe(true);
++});
+diff --git a/packages/intake-files/test/json-scan.test.ts b/packages/intake-files/test/json-scan.test.ts
+new file mode 100644
+index 000000000..797172159
+--- /dev/null
++++ b/packages/intake-files/test/json-scan.test.ts
+@@ -0,0 +1,139 @@
++// @vitest-environment node
++import { describe, expect, it } from 'vitest';
++import { scanJson } from '../src/json-scan.ts';
++import { effectiveLimits, ReadStop } from '../src/limits.ts';
++import type { ReadLimits } from '../src/result.ts';
++import { random } from './random.ts';
++
++const scan = (text: string, limits: Partial<ReadLimits> = {}) => {
++  try {
++    const found = scanJson(text, effectiveLimits(limits));
++    return typeof found === 'string' ? found : found.longIntegers ? 'long' : 'ok';
++  } catch (error) {
++    if (error instanceof ReadStop) return `${error.code} (${error.detail})`;
++    throw error;
++  }
++};
++const parses = (text: string): boolean => {
++  try {
++    JSON.parse(text);
++    return true;
++  } catch {
++    return false;
++  }
++};
++
++describe('scanJson', () => {
++  it('does not take what is inside a string for structure', () => {
++    const limits = { maxRows: 1, maxCells: 1, maxTables: 1 };
++    for (const value of ['],[', '},{', '\\"],[\\"', '\\\\', '\\\\\\"[', '\\u0022,', '1,2,3'])
++      for (const text of [`[{"a":"${value}"}]`, `[{"${value}":1}]`]) {
++        expect(parses(text), text).toBe(true);
++        expect(scan(text, limits), text).toBe('ok');
++      }
++    // The escaped quote does not end the string.
++    expect(scan('["a\\"]')).toBe('invalid');
++    expect(scan('["a\\')).toBe('invalid');
++  });
++
++  it.each([
++    ['arrays', '[', ']', ''],
++    ['objects', '{"a":', '}', '1'],
++  ])('allows 1,000 levels of %s and no more', (_what, open, close, inner) => {
++    const nested = (n: number) => open.repeat(n) + inner + close.repeat(n);
++    expect(scan(nested(1_000))).toBe('ok');
++    expect(scan(nested(1_001))).toBe('deep');
++    // Known before the end is seen, and closed levels do not count.
++    expect(scan(open.repeat(1_001))).toBe('deep');
++    expect(scan(`[${Array(2_000).fill(nested(5)).join(',')}]`)).toBe('ok');
++  });
++
++  it.each<[string, string, Partial<ReadLimits>, string]>([
++    ['elements of the top array', '[1,{},[]]', { maxRows: 3 }, 'too_many_rows (maxRows)'],
++    ['elements under a key', '{"a":[1,2,3]}', { maxRows: 3 }, 'too_many_rows (maxRows)'],
++    ['each list alone', '{"a":[1,2],"b":[3,4]}', { maxRows: 2 }, 'too_many_rows (maxRows)'],
++    ['values in a row', '[{"a":1,"b":{"c":2}}]', { maxCells: 3 }, 'too_many_cells (maxCells)'],
++    ['values in a list', '[{"a":[1,[],{}]}]', { maxCells: 4 }, 'too_many_cells (maxCells)'],
++    ['empty rows', '[{},{}]', { maxCells: 2 }, 'too_many_cells (maxCells)'],
++    ['empty rows under a key', '{"a":[{},{}]}', { maxCells: 2 }, 'too_many_cells (maxCells)'],
++    ['all lists', '{"a":[{"x":1}],"b":[{"x":1}]}', { maxCells: 2 }, 'too_many_cells (maxCells)'],
++    ['no table', '{"a":{"x":[1,2]}}', { maxCells: 3 }, 'too_many_cells (maxCells)'],
++  ])('counts %s', (_what, text, limits, refusal) => {
++    expect(scan(text, limits)).toBe('ok');
++    const lower = Object.fromEntries(Object.entries(limits).map(([k, v]) => [k, v - 1]));
++    expect(scan(text, lower)).toBe(refusal);
++  });
++
++  it('allows 50 top-level keys for each table', () => {
++    const keys = (n: number) => `{${Array.from({ length: n }, (_, i) => `"${i}":{"a":1}`)}}`;
++    expect(scan(keys(100), { maxTables: 2 })).toBe('ok');
++    expect(scan(keys(101), { maxTables: 2 })).toBe('too_many_tables (maxTables)');
++  });
++
++  it('stops at the limit, not at the end', () => {
++    expect(scan('[1,2,3,and no JSON', { maxRows: 2 })).toBe('too_many_rows (maxRows)');
++  });
++
++  it.each([
++    ['999999999999999', 'ok'],
++    ['1000000000000000', 'long'],
++    ['-9007199254740993', 'long'],
++    ['1234567890.1234567890', 'ok'],
++    ['12345678901234567890e2', 'ok'],
++    ['"1234567890123456789"', 'ok'],
++  ])('says whether an integer has more than 15 digits: %s', (value, answer) => {
++    expect(scan(`[{"a":${value}}]`)).toBe(answer);
++    expect(scan(value)).toBe(answer);
++  });
++
++  it.each([
++    '',
++    ' ',
++    '[',
++    '[1',
++    '[1,]',
++    '[,1]',
++    '[1 2]',
++    '[1]]',
++    '[1],[2]',
++    '[}',
++    '{"a"}',
++    '{"a":}',
++    '{"a":1,}',
++    '{a:1}',
++    '{"a":1 "b":2}',
++    '[nul]',
++    '[Name];City',
++    '["a\nb"]',
++  ])('refuses %j', (text) => {
++    expect(parses(text)).toBe(false);
++    expect(scan(text)).toBe('invalid');
++  });
++
++  it('accepts whatever JSON.parse accepts', () => {
++    const { pick, upTo } = random(5);
++    const tokens = [
++      '[',
++      ']',
++      '{',
++      '}',
++      ',',
++      ':',
++      '"a"',
++      '"\\""',
++      '1',
++      '-2.5e+3',
++      'null',
++      ' ',
++      '\n',
++    ];
++    let valid = 0;
++    for (let i = 0; i < 40_000; i++) {
++      const text = Array.from({ length: 1 + upTo(7) }, () => pick(tokens)).join('');
++      if (!parses(text)) continue;
++      valid++;
++      expect(scan(text), text).toBe('ok');
++    }
++    expect(valid).toBeGreaterThan(1_000);
++  });
++});
+diff --git a/packages/intake-files/test/kind.test.ts b/packages/intake-files/test/kind.test.ts
+new file mode 100644
+index 000000000..8c88bf977
+--- /dev/null
++++ b/packages/intake-files/test/kind.test.ts
+@@ -0,0 +1,106 @@
++// @vitest-environment node
++import { describe, expect, it } from 'vitest';
++import { detect } from '../src/detect.ts';
++import { kindOf } from '../src/kind.ts';
++import { Budget, effectiveLimits } from '../src/limits.ts';
++import { describeCases } from './cases/describe.ts';
++import { zipped } from './make/archive.ts';
++import { utf8, utf16 } from './make/bytes.ts';
++import { compound } from './make/compound.ts';
++
++describeCases('kind');
++
++const types = (type: string, quote = '"') =>
++  `<Types><Override PartName="/xl/workbook.xml" ContentType=${quote}application/${type}${quote}/></Types>`;
++const SHEET = 'vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml';
++
++describe('the kind of an archive', () => {
++  it.each([
++    ['a workbook', types(SHEET), 'xlsx'],
++    ['a workbook with macros', types('vnd.ms-excel.sheet.macroEnabled.main+xml'), 'xlsx'],
++    ['a type in single quotes', types(SHEET, "'"), 'xlsx'],
++    ['types in UTF-16', utf16(`\uFEFF${types(SHEET)}`, 'le'), 'xlsx'],
++    ['a template', types('vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml')],
++    ['a binary workbook', types('vnd.ms-excel.sheet.binary.macroEnabled.main')],
++    // A text file may hold a workbook as a part.
++    ['a workbook inside', types('vnd.openxmlformats-officedocument.spreadsheetml.sheet')],
++    ['no text', Uint8Array.of(0, 1, 2)],
++  ])('is said by the types of its parts: %s', async (_what, content, kind = 'unknown_format') => {
++    expect(await kindOf(zipped([['[Content_Types].xml', content]]))).toBe(kind);
++  });
++
++  it('is zip when a file only has the name `mimetype`', async () => {
++    expect(await kindOf(zipped([['mimetype', 'text/csv']]))).toBe('zip');
++  });
++
++  it('is corrupt when it cannot be listed or a part it needs cannot be read', async () => {
++    expect(await kindOf(Uint8Array.of(0x50, 0x4b, 3, 4))).toBe('corrupt');
++    const bytes = zipped([['[Content_Types].xml', types(SHEET)]], 0);
++    const at = Buffer.from(bytes).indexOf('spreadsheetml');
++    bytes[at] = 0x53;
++    expect(await kindOf(bytes)).toBe('corrupt');
++  });
++});
++
++describe('a compound file', () => {
++  it('is encrypted only when a stream, not a text in it, has the name', async () => {
++    const data = new Uint8Array(4_096);
++    data.set(utf16('EncryptedPackage\0', 'le'), 128);
++    expect(await kindOf(compound([['Workbook', data]]))).toBe('unknown_format');
++    expect(await kindOf(compound([['EncryptedPackage', data]]))).toBe('encrypted');
++  });
++});
++
++describe('text', () => {
++  it.each([
++    ['%PDF in the middle', 'a,%PDF-\n', 'x.csv', 'csv'],
++    ['`{` that only looks like JSON', '{name},city\n', 'x.csv', 'csv'],
++    ['a table named like JSON', 'a,b\n1,2\n', 'x.json', 'csv'],
++    ['a name in capitals', '[{"a":1},', 'X.JSON', 'json'],
++    ['a `.json` that is not the extension', '[{"a":1},', 'x.json.txt', 'csv'],
++    ['white space alone', ' \n', 'x.txt', 'csv'],
++  ])('%s', async (_what, text, name, kind) => {
++    expect(await kindOf(utf8(text), name)).toBe(kind);
++  });
++
++  it('with more than 1 % control characters is none', async () => {
++    expect(await kindOf(utf8(`${'x'.repeat(99)}\x01`))).toBe('csv');
++    expect(await kindOf(utf8(`${'x'.repeat(98)}\x01`))).toBe('unknown_format');
++  });
++});
++
++describe('detect', () => {
++  const of = (text: string, name?: string, limits = {}) =>
++    detect(utf8(text), name, new Budget(effectiveLimits(limits)));
++  const text = (whole: string) => ({ text: whole, encoding: 'utf-8', guessed: true });
++
++  it('hands on the text it decoded', async () => {
++    expect(await of('a,b')).toEqual({ kind: 'csv', text: text('a,b') });
++  });
++
++  it('hands on the value it parsed, a long integer with all its digits', async () => {
++    const source = '[{"id":9007199254740993,"n":1.5,"__proto__":{"ids":[-12345678901234567890]}}]';
++    const found = await of(source);
++    if (typeof found !== 'object' || found.kind !== 'json') throw new Error('no JSON');
++    expect(JSON.stringify(found.json?.value)).toBe(source);
++    expect(await of('[1]')).toEqual({ kind: 'json', text: text('[1]'), json: { value: [1] } });
++  });
++
++  it('hands on no value of JSON that cannot be read', async () => {
++    expect(await of('[1,', 'x.json')).toEqual({ kind: 'json', text: text('[1,') });
++    const deep = '['.repeat(1_001);
++    expect(await of(deep, 'x.csv')).toEqual({ kind: 'json', text: text(deep) });
++  });
++
++  it('hands on the archive it listed', async () => {
++    const found = await detect(zipped([['a.csv', 'a']]), undefined, new Budget(effectiveLimits()));
++    if (typeof found !== 'object' || found.kind !== 'zip') throw new Error('no archive');
++    expect(found.archive.entries.map((entry) => entry.name)).toEqual(['a.csv']);
++  });
++
++  it('refuses JSON over a limit before it is parsed', async () => {
++    await expect(of('[1,2,3', 'x.csv', { maxRows: 2 })).rejects.toMatchObject({
++      code: 'too_many_rows',
++    });
++  });
++});
+diff --git a/packages/intake-files/test/random.ts b/packages/intake-files/test/random.ts
+new file mode 100644
+index 000000000..2632041f7
+--- /dev/null
++++ b/packages/intake-files/test/random.ts
+@@ -0,0 +1,10 @@
++/** Numbers without a pattern, the same for a seed on every run, so that a failure can be repeated. */
++export function random(seed: number) {
++  let state = seed;
++  /** A whole number from 0 to `most`. */
++  const upTo = (most: number): number => {
++    state = (Math.imul(state, 1_103_515_245) + 12_345) >>> 0;
++    return (state >>> 8) % (most + 1);
++  };
++  return { upTo, pick: <T>(list: readonly T[]): T => list[upTo(list.length - 1)] as T };
++}
+diff --git a/packages/intake-files/test/read.test.ts b/packages/intake-files/test/read.test.ts
+index 432fcf0a9..c7f2e3a16 100644
+--- a/packages/intake-files/test/read.test.ts
++++ b/packages/intake-files/test/read.test.ts
+@@ -1,24 +1,35 @@
+ // @vitest-environment node
+ import { describe, expect, it } from 'vitest';
+ import { DEFAULT_READ_LIMITS, readSource } from '../src/index.ts';
+-import { kindOf } from '../src/kind.ts';
+ 
+ const text = (s: string) => new TextEncoder().encode(s);
+-const inputs: [string, Uint8Array, string?][] = [
+-  ['no bytes', new Uint8Array()],
+-  ['binary bytes', Uint8Array.from({ length: 4096 }, (_, i) => (i * 167) % 256), 'x.bin'],
+-  ['a CSV', text('a,b\n1,2\n'), 'clients.csv'],
+-  ['a JSON file', text('[{"a":1}]'), 'clients.json'],
+-  ['a vCard', text('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:A\r\nEND:VCARD\r\n'), 'a.vcf'],
+-  ['the start of a zip', Uint8Array.of(0x50, 0x4b, 3, 4), 'a.xlsx'],
+-];
+ 
+-describe('readSource before the first reader', () => {
+-  it.each(inputs)('answers unknown_format to %s', async (_name, bytes, fileName) => {
+-    const answer = { ok: false, code: 'unknown_format' };
+-    expect(await readSource({ bytes })).toEqual(answer);
+-    expect(await readSource({ bytes, fileName, limits: { maxRows: 1 } })).toEqual(answer);
+-    expect(await kindOf(bytes, fileName)).toBe('unknown_format');
++describe('readSource', () => {
++  it('reads a CSV file', async () => {
++    expect(await readSource({ bytes: text('a,b\n1,\n'), fileName: 'clients.csv' })).toEqual({
++      ok: true,
++      bundle: {
++        kind: 'csv',
++        tables: [{ name: 'clients', columns: ['a', 'b'], rows: [['1', null]] }],
++      },
++      notices: [{ table: 'clients', code: 'encoding_guessed', detail: 'utf-8' }],
++    });
++  });
++
++  it.each<[string, Uint8Array, string]>([
++    ['no bytes', new Uint8Array(), 'empty'],
++    [
++      'binary bytes',
++      Uint8Array.from({ length: 4096 }, (_, i) => (i * 167) % 256),
++      'unknown_format',
++    ],
++    ['the start of a zip', Uint8Array.of(0x50, 0x4b, 3, 4), 'corrupt'],
++    // Known, but without a reader before TIMPRS05.
++    ['a JSON file', text('[{"a":1}]'), 'unknown_format'],
++    ['a vCard', text('BEGIN:VCARD\r\nVERSION:3.0\r\nFN:A\r\nEND:VCARD\r\n'), 'unknown_format'],
++  ])('refuses %s, whatever the name', async (_what, bytes, code) => {
++    for (const fileName of [undefined, 'a.csv', 'a.xlsx'])
++      expect(await readSource({ bytes, fileName })).toEqual({ ok: false, code });
+   });
+ });
+ 
+diff --git a/packages/intake-files/test/text.test.ts b/packages/intake-files/test/text.test.ts
+new file mode 100644
+index 000000000..918e943c0
+--- /dev/null
++++ b/packages/intake-files/test/text.test.ts
+@@ -0,0 +1,64 @@
++// @vitest-environment node
++import iconv from 'iconv-lite';
++import { describe, expect, it } from 'vitest';
++import { decodeText } from '../src/text.ts';
++import { cp1252, joined, repeated, utf8, utf8Marked, utf16 } from './make/bytes.ts';
++
++const GERMAN = 'Name;Ort\r\nJürgen Müller;Köln\r\nZoë Çelik;Zürich\r\n';
++const RUSSIAN = 'Имя;Город\r\nИван Петров;Москва\r\nАнна;Казань\r\n';
++const CHINESE = '姓名,城市\r\n王小明,北京\r\n李雷,上海\r\n';
++
++describe('decodeText', () => {
++  it.each([
++    ['utf-8', utf8Marked(GERMAN)],
++    ['utf-16le', utf16(`\uFEFF${GERMAN}`, 'le')],
++    ['utf-16be', utf16(`\uFEFF${GERMAN}`, 'be')],
++  ])('believes a byte order mark: %s', (encoding, bytes) => {
++    expect(decodeText(bytes)).toEqual({ text: GERMAN, encoding, guessed: false });
++  });
++
++  it.each([
++    ['utf-8', 'Name,City\r\n', utf8('Name,City\r\n')],
++    ['utf-8', GERMAN, utf8(GERMAN)],
++    ['utf-16le', GERMAN, utf16(GERMAN, 'le')],
++    ['utf-16be', GERMAN, utf16(GERMAN, 'be')],
++    // Valid UTF-8 by its bytes, but text has no NUL.
++    ['utf-16le', 'Name,City\r\n', utf16('Name,City\r\n', 'le')],
++    // Few NULs: only the separators and row ends are ASCII.
++    ['utf-16le', RUSSIAN, utf16(RUSSIAN, 'le')],
++    ['utf-16be', CHINESE, utf16(CHINESE, 'be')],
++    ['windows-1252', GERMAN, cp1252(GERMAN)],
++    ['windows-1252', 'Name;Price\r\nPen;5 €\r\n', cp1252('Name;Price\r\nPen;5 €\r\n')],
++    // Too few characters for `chardet`, which names ASCII and UTF-32.
++    ['windows-1252', 'Name\r\nJosé\r\n', cp1252('Name\r\nJosé\r\n')],
++    ['windows-1252', 'é', cp1252('é')],
++    ['windows-1251', RUSSIAN, iconv.encode(RUSSIAN, 'windows-1251')],
++    ['gb18030', CHINESE, iconv.encode(CHINESE, 'gb18030')],
++  ])('guesses %s of %j', (encoding, text, bytes) => {
++    expect(decodeText(bytes)).toEqual({ text, encoding, guessed: true });
++  });
++
++  it('finds the first bytes beyond ASCII behind 10 MB', () => {
++    const bytes = joined(repeated('Ada,London\r\n', 850_000), cp1252('Jürgen Müller,Köln\r\n'));
++    const decoded = decodeText(bytes);
++    expect(decoded?.encoding).toBe('windows-1252');
++    expect(decoded?.text.endsWith('Jürgen Müller,Köln\r\n')).toBe(true);
++  });
++
++  it('reads a UTF-8 file cut off inside a character', () => {
++    const cut = utf8(`${GERMAN}Zoë`);
++    expect(decodeText(cut.subarray(0, -1))).toMatchObject({
++      encoding: 'utf-8',
++      text: `${GERMAN}Zo\uFFFD`,
++    });
++  });
++
++  it.each([
++    ['a NUL in text', utf8('Name,City\r\nAda,Lon\0don\r\n')],
++    ['a NUL behind a mark', utf8Marked('a\0b')],
++    ['NULs on both sides', Uint8Array.from({ length: 64 }, (_, i) => (i % 4 < 2 ? 0 : 0x41))],
++    ['C1 control characters', utf8('\x81\x8d')],
++  ])('is null for %s', (_what, bytes) => {
++    expect(decodeText(bytes)).toBeNull();
++  });
++});
