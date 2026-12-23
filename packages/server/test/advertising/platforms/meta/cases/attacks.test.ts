@@ -192,6 +192,8 @@ describe('the cases there are', () => {
     for (const under of ['one_manager', 'one_sign_in']) {
       has(`createAdGroup.foreign_place.${under}`);
       has(`setDsaDefaults.foreign_names.${under}`);
+      // The door looks at the `fields` of a managed account alone (Q41.1552, 3).
+      has(`getAccount.account_in_request_through_business.${under}`);
       for (const name of ['listObjects', 'listLeadForms', 'listLeads', 'listConversions']) {
         has(`${name}.list_with_foreign.${under}`);
       }
@@ -202,6 +204,8 @@ describe('the cases there are', () => {
     for (const name of ['findAccounts', 'identityState']) {
       has(`manager.${name}.list_with_foreign.one_manager`);
     }
+    // Its request names our business alone, so no other test asks for the Page.
+    has('manager.identityState.foreign_page.one_manager');
   });
 });
 

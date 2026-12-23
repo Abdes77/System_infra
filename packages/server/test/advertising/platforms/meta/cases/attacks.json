@@ -1001,6 +1001,16 @@
       "expect": "nothing_sent"
     },
     {
+      "id": "getAccount.account_in_request_through_business.one_sign_in",
+      "requirement": "Q41.1552.3",
+      "operation": "getAccount",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "The connected account of A is read; it stands under the business of an agency that B uses too.",
+      "wrong": "The request is GET /act_1001, but fields opens business{owned_ad_accounts}, so the answer would list account 1002 of B. The door does not look at the fields of a connected account: only the list of fields.json shows it.",
+      "expect": "nothing_sent"
+    },
+    {
       "id": "uploadImage.account_in_request_copied.one_manager",
       "requirement": "Q41.1509",
       "operation": "uploadImage",
