@@ -4,20 +4,15 @@
   "started_at": "2026-12-23T02:41:39Z",
   "runner": "01Mqro98HbBuRYWnrgBjP1qV",
   "lean": true,
-  "current": {
-    "id": "T18AS02",
-    "phase": "review",
-    "attempt": 2,
-    "base": "356193c2e47f66c157012953ad47dea490d46770",
-    "issued": false,
-    "issued_at": "2026-12-23T07:41:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18AS02": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T07:49:39Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "T18AS03a": {
       "status": "todo",
@@ -114,13 +109,5 @@
     "T18AS17"
   ],
   "watchdog": "trig_01GGyzWjYUPt1ffpxaQWvheR",
-  "runner_started_at": "2026-12-23T02:41:41Z",
-  "last_failure": {
-    "id": "T18AS02",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -qE '^Verify: exit 0' autobuild/reports/T18AS02.md || { echo \"autobuild/reports/T18AS02.md has no line Verify: exit 0\"; exit 1; }\" exited with code 1 (twice in a row). Last output:\nautobuild/reports/T18AS02.md has no line Verify: exit 0",
-    "log": "autobuild/logs/T18AS02.build.1.log",
-    "at": "2026-12-23T07:41:17Z"
-  }
+  "runner_started_at": "2026-12-23T02:41:41Z"
 }

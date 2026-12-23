@@ -5,13 +5,18 @@
 import { z } from 'zod';
 import { jsonObjectSchema } from './config.ts';
 
-/** A calendar day `YYYY-MM-DD` that exists: parsed as UTC and written back it is the same text. */
+/**
+ * A calendar day `YYYY-MM-DD` that exists: parsed as UTC and written back it is the same text. The
+ * year 0000 passes that test but is no date in PostgreSQL, so it is refused by name.
+ */
 const day = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .refine((text) => {
     const at = new Date(`${text}T00:00:00Z`);
-    return !Number.isNaN(at.getTime()) && at.toISOString().startsWith(text);
+    return (
+      !text.startsWith('0000') && !Number.isNaN(at.getTime()) && at.toISOString().startsWith(text)
+    );
   }, 'not a calendar day');
 
 /** An id a caller sends; answered ids are plain strings. */
@@ -66,7 +71,13 @@ export const ledgerPostingRetryInputSchema = z.strictObject({
 
 export const ledgerPostingSkipInputSchema = z.strictObject({
   id: sentId,
-  reason: z.string().trim().min(1).max(500),
+  /** Kept in `jsonb`, which stores neither a NUL character nor half of a surrogate pair. */
+  reason: z
+    .string()
+    .trim()
+    .min(1)
+    .max(500)
+    .refine((text) => !text.includes('\u0000') && !/\p{Cs}/u.test(text), 'not storable text'),
 });
 
 export const ledgerReconcileInputSchema = z.strictObject({

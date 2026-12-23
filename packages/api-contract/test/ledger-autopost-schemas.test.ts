@@ -97,6 +97,7 @@ describe('ledger autopost schemas', () => {
         '13 decimals': { id: ID, rate: `1.${'1'.repeat(13)}` },
         date: { id: ID, date: '2027-02-30' },
         'month 13': { id: ID, date: '2027-13-01' },
+        'the year 0000': { id: ID, date: '0000-01-01' },
       },
     );
   });
@@ -109,6 +110,8 @@ describe('ledger autopost schemas', () => {
         '501 characters': { id: ID, reason: 'r'.repeat(501) },
         blank: { id: ID, reason: '   ' },
         'no reason': { id: ID },
+        'a NUL character': { id: ID, reason: 'by\u0000hand' },
+        'half of a surrogate pair': { id: ID, reason: 'by hand \ud83d' },
         id: { id: 'x', reason: 'booked by hand' },
         'unknown member': { id: ID, reason: 'booked by hand', by: ID },
       },
@@ -119,6 +122,8 @@ describe('ledger autopost schemas', () => {
         reason: '  by hand  ',
       }).reason,
     ).toBe('by hand');
+    const emoji = { id: ID, reason: 'by hand \u{1f600}' };
+    expect(schemas.ledgerPostingSkipInputSchema.parse(emoji)).toEqual(emoji);
   });
 
   it('checks reconcile', () => {
