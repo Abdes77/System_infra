@@ -1,0 +1,72 @@
+[
+  {
+    "en": "homeowners",
+    "es": "propietarios de casa",
+    "shownBy": ["homeowners", "house owners", "propietarios de casa", "dueños de casa"]
+  },
+  {
+    "en": "renters",
+    "es": "inquilinos",
+    "shownBy": ["renters", "tenants", "inquilinos"]
+  },
+  {
+    "en": "landlords",
+    "es": "arrendadores",
+    "shownBy": ["landlords", "arrendadores", "caseros"]
+  },
+  {
+    "en": "property managers",
+    "es": "administradores de propiedades",
+    "shownBy": ["property managers", "administradores de propiedades"]
+  },
+  {
+    "en": "small businesses",
+    "es": "pequeños negocios",
+    "shownBy": ["small businesses", "local businesses", "pequeños negocios", "pequeñas empresas"]
+  },
+  {
+    "en": "contractors",
+    "es": "contratistas",
+    "shownBy": ["contractors", "builders", "contratistas", "constructores"]
+  },
+  {
+    "en": "offices",
+    "es": "oficinas",
+    "shownBy": ["offices", "oficinas"]
+  },
+  {
+    "en": "restaurants",
+    "es": "restaurantes",
+    "shownBy": ["restaurants", "restaurantes"]
+  },
+  {
+    "en": "families",
+    "es": "familias",
+    "shownBy": ["families", "familias"]
+  },
+  {
+    "en": "seniors",
+    "es": "adultos mayores",
+    "shownBy": ["seniors", "older adults", "adultos mayores"]
+  },
+  {
+    "en": "students",
+    "es": "estudiantes",
+    "shownBy": ["students", "estudiantes"]
+  },
+  {
+    "en": "car owners",
+    "es": "dueños de autos",
+    "shownBy": ["car owners", "vehicle owners", "dueños de autos", "conductores"]
+  },
+  {
+    "en": "pet owners",
+    "es": "dueños de mascotas",
+    "shownBy": ["pet owners", "dog owners", "dueños de mascotas"]
+  },
+  {
+    "en": "couples",
+    "es": "parejas",
+    "shownBy": ["couples", "brides", "parejas", "novias"]
+  }
+]

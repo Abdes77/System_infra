@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T23:27:56Z",
   "runner": "01Mqro95zoatiakKpgN4z3La",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADAS04c",
+    "phase": "review",
+    "attempt": 1,
+    "base": "427b00d260fced70f39c6c2c11890ddf415c80fb",
+    "issued": false,
+    "issued_at": "2026-12-23T22:46:18Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADAS02a": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TADAS04c": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADAS10a": {
       "status": "todo",
