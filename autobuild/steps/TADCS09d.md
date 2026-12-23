@@ -1,8 +1,9 @@
 # TADCS09d · From a sale to a row
 
-- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: read docs/DECISIONS.md,
-  "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS:
-  BLOCKED` with the exact text, never a stand-in.
+- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. It may be built beside TADCS10b; they own no file in
+  common but `docs/DECISIONS.md`. **Written before that merge**: read docs/DECISIONS.md, "TADC: names that differ from the
+  spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS: BLOCKED` with the exact text, never
+  a stand-in.
 - Requirements: Q41.1705, Q41.1706, Q41.1708, Q41.1709. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1705 Q41.1706
   Q41.1708 Q41.1709`
 
@@ -13,8 +14,9 @@ it is looked at, and a sale without a lead is looked at again and then counted.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.2 4.5 4.6 4.7 4.8 4.13` (of
-  `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.2 4.5 4.6 4.7 4.8 4.13 4.27 4.28 4.29
+  4.35 4.36` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
+  4)
 - with `req`: Q41.1705, Q41.1706, Q41.1708, Q41.1709
 - `packages/server/src/advertising/results/{moment,cursor,match,people,binding,role,rules,consent}.ts`
 - `packages/db/src/change-feed.ts` lines 1 to 110; `packages/server/src/advertising/{jobs,core/clock,core/alarm}.ts`;
@@ -45,6 +47,7 @@ it is looked at, and a sale without a lead is looked at again and then counted.
   the kind `results_scan`; begin takes, done moves later by `nextScan` (`scan_wait_s`). At most 20 reads of the feed a run. A
   run: settings row (first run: `started_at`, epoch, cursor at the horizon), binding (`bindingFits`, else `findSale` again;
   none: alarm `results_unbound` once a day, cursor stays), role (`roleFits`, else `roleFor`; asked again between two pages),
+  **`lead_shape` compared (default 35)**, import windows copied when there is a page to judge (default 28, `copyImports`),
   people up to date; while `people_done` is false no sale is judged and the cursor stays.
 - A page: ids of the sale type from `readChanges`, `getMany`, `resultMoments` with the whole history, `personAround` and
   `originFor`, all **before** the transaction; then one `commitChange`: the rows, links, looks, counts and the cursor together.
@@ -58,9 +61,12 @@ it is looked at, and a sale without a lead is looked at again and then counted.
   7 (no `qualified` row after a `won` one). **A `won` row whose sale has a `qualified` row copies that row's origin, platform
   and account**, not its own match.
 - Looks: `no_address`, `no_lead`, `ambiguous`, `no_origin`, `no_time`: again once a day for 14 days, then counted in `unmatched`
-  by month and reason. A look whose sale is no longer won or good goes.
-- Gap: alarm `results_gap`, cursor and epoch to now, `pass_cursor` set; the full pass goes on over many runs by `afterPass`
-  through `resultLister`; a list the store refuses, or the cut at 10,000, is said in the alarm.
+  by month and reason. **Per sale** (default 36): whichever look is due, both kinds are judged and written in one transaction,
+  `qualified` first. A look whose sale is no longer won or good goes.
+- Gap: `onGap` of TADCS09b in one transaction (cursor, epoch, **people emptied**, `pass_cursor`), alarm `results_gap`; no sale
+  is judged and the pass does not begin before `people_done`; then it goes on over many runs by `afterPass` through
+  `resultLister`. A pass with the cause `binding` runs the same way; a list the store refuses, or the cut at 10,000, is said in
+  the alarm.
 - A sale that already has its rows is handed to `onChanged(row, sale)`, one function that TADCS13b fills: here it only keeps
   `counts` right.
 - **Verify again once merged**: `readLeadTarget`, `adsAlarm`, `ads_due_begin` and `ads_due_done`, `dueLimit`.
@@ -72,13 +78,15 @@ it is looked at, and a sale without a lead is looked at again and then counted.
 - overflow, one huge transaction, a raised epoch, 14 days without a run, a full pass over three runs
 - qualified, then won; won at once; an import; two leads of one person; a look that finds its origin on the ninth day; a look
   for `qualified` after `won`
+- a lead that said no with only a phone and got an e-mail inside the gap; an import whose row is swept, the sale edited on day
+  35; a sale of 120 days won in the gap; a new lead type; the look of `won` due first
 - a scan of a tenant without changes needs at most 10 statements (counted); the job of tenant A sees nothing of tenant B
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/scan.test.ts`, `pnpm kpi:k1 --gate`, `node autobuild/steps/tadc-checks.mjs attacks
   TADCS09d`, `node autobuild/steps/tadc-checks.mjs scope TADCS09d`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS09d` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

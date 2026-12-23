@@ -42,7 +42,8 @@ most once and none disappears without a word, as fixed cases in the normal tests
   states: counted twice 0; `untied` 0; not taken and not `unsure`, `refused`, `skipped`, `waiting` or in `unmatched`: 0. An
   `unsure` must have a cause of default 11; a stop around a tie never gives one.
 - The daily healing: a hint that was lost is put again (`rehint(db, now)` exists here and is proven; TADCS13a calls it).
-- Mend a seam at its cause, in the file that has it, with a case. Read the milestone's diff for a rule that stands twice.
+- Mend a seam at its cause, in the file that has it, with a case. Read all of `results/` once for doubled helpers, a rule that
+  stands in two files, an export nobody uses, and mend it.
 - `Plan changes needed:` for TADCS13a to 18, or "none".
 
 ## Done when
@@ -52,9 +53,9 @@ most once and none disappears without a word, as fixed cases in the normal tests
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results`, `node autobuild/steps/tadc-checks.mjs attacks TADCS12c`, `node
   autobuild/steps/tadc-checks.mjs scope TADCS12c`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS12c` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`, `Plan changes needed:`, `Seams:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, `Plan changes needed:`, `Seams:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the
+  track session (section 1), never by you**
 
 ## Out of scope
 

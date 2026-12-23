@@ -2,29 +2,25 @@
 
 Written by the planning agent on 23 December 2026, on `main` of `3d3529be0`. When texts disagree: the merged code wins; then section
 4 of this file; then `autobuild/SPEC.md`; then `docs/design/part-41.md`. Read only the parts your brief names: `node
-autobuild/steps/tadc-checks.mjs part 1 2 3 4.7 5.rules` prints sections 1 to 3, default 7 of section 4 and the block `rules` of
+autobuild/steps/tadc-checks.mjs part 1 2 3 4.7 5.payload` prints sections 1 to 3, default 7 of section 4 and the block `rules` of
 section 5. Requirements: `node autobuild/steps/tadc-checks.mjs req Q41.1710 …`, not the whole spec.
 
 ## 1. The gate, and what you run
 
-- `pg_ctlcluster 16 main start` first. The gate runs the step's own checks, `node tools/verify.mjs --only typecheck`, `--only lint`,
-  `--only check`, and asks for the proof of **one full `pnpm verify` with exit 0**, free step or not.
-- In the main checkout you make it yourself, **once, last**, when every other "Done when" item holds:
-  `mkdir -p .tmp; nohup node autobuild/steps/tadc-checks.mjs save <step id> > .tmp/save.log 2>&1 &`. It takes 17 to 32 minutes: wait
-  in calls of under ten minutes and do not end your turn while it runs. It writes `autobuild/reports/<step id>.verify.json` (never
-  edit it) and prints `Verify: exit 0 in <s> s (…)`: copy that line into your report. A later change of code makes it void.
-- **Below `/home/user/wt/`** (see `git rev-parse --show-toplevel`) another step is built beside yours: do not run `save`, a KPI or a
-  full verify, leave your work uncommitted and write no line `Verify:`. The track session does it (section 6).
-- A full run has the container to itself. First `pgrep -af "[v]itest|[v]erify.mjs"`; wait until what runs has ended.
-- A failing test of this track is mended at its cause. One this track does not touch: run that file alone; when it passes alone, add
-  a line at the end of `autobuild/FINDINGS.md` (id `TADC-F<n>`: file, test, how many runs, that it passes alone), say it in the
-  report, run `save` again. **A step never closes on a red run.** Never raise a limit, loosen, skip or remove a test, or add a retry.
+- `pg_ctlcluster 16 main start` first. You run the step's own checks and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only
+  check`; each must exit 0. Then you write the report **without a line `Verify:`** and end.
+- **No builder and no reviewer runs the full `pnpm verify` or `save`, in the main checkout or in a worktree. This wins over builder rule 7,
+  over rule 4 for reviewers and over the sentence on `pnpm verify` in your prompt.** The track session makes the full run after you have
+  ended (section 6), because an agent that waits half an hour costs its whole context again. The gate asks for its record.
+- When the full run was red, you get its log: a failing test of this track is mended at its cause. One this track does not touch: run
+  that file alone; when it passes alone, add a line at the end of `autobuild/FINDINGS.md` (id `TADC-F<n>`: file, test, how many runs,
+  that it passes alone) and say it in the report. **A step never closes on a red run.** Never raise a limit, loosen, skip or remove a
+  test, or add a retry.
 - The report has, each at the start of a line with text behind it or below it: `Rule 14:` (what existing code was used or looked
   for), `Provides:` (exported names with signatures), `Deviations:` (or "none"), and `Also changed:` for every file that "Owns" does
   not name, with the reason.
-- **A reviewer does not run the full `pnpm verify`** (this wins over rule 4 for reviewers): the step's own checks and the three
-  `--only` phases. When it changed code, its report has the line `Changed after the full run:` with every changed file by its path;
-  the next step's full run covers them.
+- **A reviewer** that changed code writes the line `Changed after the full run:` with every changed file by its path; the next full run
+  covers them. The attack cases, the oracle and `planted.json` are changed by nobody but the builder and the reviewer of TADCS02a and 02b.
 
 ## 2. A free step
 
@@ -57,8 +53,10 @@ functions, tests. Unmerged branches (`origin/claude/final-build-…`) may be rea
   template by what `packages/server/test/schedule/support.ts` exports. A file cleans what it made, counts only its own rows, and no
   test takes 5 s. One that counts across tenants or moves days works in a database made with `createFromScratchTemplate`.
 - **Attack cases** are frozen (`attacks/*.json`, step TADCS02a). A test runs a case as `resultAttack('<id>')`, that literal form. Find
-  yours: `grep -n '"step": "<step id>"' packages/server/test/advertising/results/attacks/*.json`. One your step cannot run yet: a line
-  `Moved case: <id> to <later step>: <why>` in the report. One that is wrong: `STATUS: BLOCKED` with the reason.
+  yours: `grep -n '"step": "<step id>"' packages/server/test/advertising/results/attacks/*.json`. The gate runs the test files that name them
+  and compares which cases were really served: a comment or a skipped test does not count. One your step cannot run yet: a line
+  `Moved case: <id> to <later step>: <why>` in the report, to a step with a star (`tadc-checks.mjs steps`). One that is wrong:
+  `STATUS: BLOCKED` with the reason.
 - **Existing code first** (builder rules 14 and 15): the brief names what `main` has; nothing here is a port. The report says it.
 - A choice of yours: one line `- <step id>: …` at the end of `docs/DECISIONS.md` under `## Final build, track TADC` (add the heading
   once). In a worktree: in the report under `Lines for docs/DECISIONS.md:`. Size: about 770 lines without tests; much more with a
@@ -81,12 +79,19 @@ this is what is built: each time the strictest reading. The step named in bracke
    Else a certain refusal would be shown as a doubt, which KAD5 forbids. [13a]
 4. **Several people say no with one address** (1701, 1707, 1710). The key of `ads_result_denied` is `(tenant_id, key_hash,
    origin_id)`, not `(tenant_id, key_hash)`: with one row the second "no" would be lost when the first is taken back. [03]
-5. **The feed cursor that stands still** (1705, 1706). While the people table is filled, or nothing is bound, the cursor stays; "no run
-   for 13 days" would not see that the feed (14 days) has run out. `checked_at` is therefore the instant up to which the feed was
-   read, and a gap is `now - checked_at` over 13 days. [03, 09b]
+5. **The feed cursor that stands still, and what a gap costs** (1705, 1706, 1707). While the people table is filled, or nothing is bound,
+   the cursor stays; "no run for 13 days" would not see that the feed (14 days) has run out. `checked_at` is therefore the instant up to
+   which the feed was read, and a gap is `now - checked_at` over 13 days. **Every gap (`expired`, `epoch`, `above`, `stuck`) also sets
+   `people_done` false and `people_cursor` null, in the transaction that moves the cursor**: a changed lead was in the missed part too (one that
+   said no with only a phone and got an e-mail meanwhile). No sale is judged, no result is claimed and the full pass does not begin
+   until the people table is full again. [03, 09b, 09c, 09d, 12a]
 6. **Columns the rules need** (1701): in `ads_result_settings` `pass_cursor jsonb` (the full pass takes many runs), `scan_wait_s int`
-   (the doubling wait), `daily_at timestamptz` (what runs once a day); in `ads_results` `looks smallint` (waits of 1, 6, 24 hours).
-   Each is empty or 0 at first. [03]
+   (the doubling wait), `daily_at timestamptz` and `daily_cursor jsonb` (what runs once a day, in slices), `alarmed jsonb` (code and account
+   to day: "at most once a day" hangs on nobody else), `lead_shape jsonb` (default 35); in `ads_results` `looks smallint` (waits that do not
+   count as attempts), `made_up boolean` (default 29), `claim_id uuid` (an attempt taken back would let a late record of an older claim
+   match again), `correction_at timestamptz`, `correction_attempt smallint`, `correction_sending_at timestamptz` (a correction is found, repeated
+   and healed like a send); in `ads_result_targets` `missing_since timestamptz` (the first complete list without our name),
+   `chosen_at timestamptz` (staff decided, `new` included: default 22) and `error jsonb` (class, code). Each is empty, false or 0 at first. [03]
 7. **Which results a won sale gets** (1705, 1706, 1709). Never qualified by its `history`: both, the `qualified` one second before,
    with the origin of `won`; this made-up instant is not held against `started_at`. Qualified after `started_at` by a person: both,
    with the real instant. Qualified before `started_at`, or by a file import, or no rule: only `won`. **Once a `won` row exists, no
@@ -104,14 +109,18 @@ this is what is built: each time the strictest reading. The step named in bracke
     would hold less, for a row in question; each counted by the run beforehand. `skipped` for `account_gone`, `account_moved`,
     `target_gone`, `after_won` is right when the oracle says the result may not leave. [16a]
 12. **Which country a phone has** (1710). Protected is also a number whose calling code belongs to a protected country, even when the
-    library names another territory (`+44` Jersey) or finds the number invalid; `00` counts as `+`. [04a]
+    library names another territory (`+44` Jersey) or finds the number invalid; `00` counts as `+`. [04]
 13. **A match that cannot be finished** (1706, 1713). Past 3 rounds or 50 leads the row is `skipped`, `ambiguous` in the claim too: a
     "no" may stand behind it. In question: `unsure`. [09a, 12a]
 14. **The consent job runs without the feature** (1707 names `advertising.results`). With results switched off for a month, a "no" given
-    then would be lost when its lead is deleted. Feature `core`; without a row in `ads_result_settings` it does nothing. [09c]
+    then would be lost when its lead is deleted. Feature `core`; without a row in `ads_result_settings` it does nothing. It finds the role
+    itself (`roleFor`): with a role that fits, "not found" means gone; **without one it asks again every hour, alarm `results_unbound`, and is
+    never done**. [09c]
 15. **An account connected again** (1714, 1715, 1717). It is a new row of ours with the same `external_id`: it takes over the targets of
     the closed row, before any is looked for or made; the names differ by our account id, so a second target would count a result
-    again. [10b]
+    again. **The takeover also calls `noteAsset` for each target with the new account and puts its route again**, and a tie or send at LinkedIn
+    looks the platform's id of the old ad group up among the new account's objects: else the door answers `wrong_account` and all results
+    end as moved. [10b, 12a]
 16. **The share for bidding** (1715). Both numbers go by `won_at` in the 30 days before the end of a day, `sent` by `sent_at` up to it. So
     each of the last 14 days is computed from the rows, and nothing has to be kept. [10a, 11]
 17. **`no_match_key`** (1716) is called `no_identifier` by the wires of Meta and LinkedIn: both mean `skipped`, `no_id`. [05a]
@@ -124,7 +133,7 @@ this is what is built: each time the strictest reading. The step named in bracke
 21. **The name of a target for both kinds** (1715 names only the two others): `Leads and customers <marker>`. [10a]
 22. **When a foreign target matters** (1715, "one in the list or several"). Only when the platform refuses to make ours (`conflict`, a name
     that is taken): with an empty list the next number, else `choose`. A connected Google account with conversion actions of its own
-    gets ours beside them; read otherwise, staff would have to act for nearly every connected account. [10a, 10b]
+    gets ours beside them. Exception: default 32. Where staff choose, `choices` also holds `{ id: 'new' }`: make ours. [10a, 10b]
 23. **What `won` waits for** (1709, 1710). `skipped` for consent is an end, but the daily question can make the `qualified` row `ready`
     again; then `won` waits again. Both are asked in the same transaction of the daily slice. [11]
 24. **The people cursor goes by id** (1707: "by `created_at` and id"). TADI's table has no index on `created_at`; ids of `newId()` begin with
@@ -133,7 +142,7 @@ this is what is built: each time the strictest reading. The step named in bracke
     replaces Q41.1715's "a new rule for a newer ad group" and "the oldest rule newer than the ad group". The one ready rule of the
     kind serves all; LinkedIn's campaign is **our ad group**, and each pair (rule, ad group) is tied by the binding's extra
     `tieConversion { adGroupId, conversionId }` **before the first result of that pair is sent**, also when LinkedIn or the binding may have
-    tied it already: a tie may be repeated. An origin without an ad group has no pair and is sent. A new rule is made only when
+    tied it already: a tie may be repeated. An origin without an ad group has no pair: default 33. A new rule is made only when
     the old one is gone; at most one a day and 20 per account and kind, then alarm `results_target`: a second net. [03, 10a, 10b, 12a]
 26. **What a tie leaves behind** (25). Table `ads_result_ties`, one row per rule and ad group: `tying`, `tied`, `refused`. A lost answer, any
     `unknown` or a kill leaves it `tying`: the same tie is sent again after 5 minutes, 1, 6, then every 24 hours; nothing is in doubt,
@@ -141,6 +150,37 @@ this is what is built: each time the strictest reading. The step named in bracke
     alarm `results_target`. Only `tied` lets a result go; till then it is `waiting`, `target`, and ends `too_old`. (TADL2 counts such a
     refusal as done for the advertisement; for a result it is not: LinkedIn would take it and not count it.) No `tieConversion` in the
     binding (TADL2 not merged): LinkedIn's results wait, the other platforms go on. [10a, 10b, 12a]
+27. **The full pass** (1705: "stops at the age limit"). A sale made 120 days ago can be won inside the gap, so the age of the record ends
+    nothing. The pass lists by `createdAt`, newest first, up to 10,000, and passes over a record whose `updatedAt` is before `since`, the
+    `checked_at` from before the gap, without reading its history. At the cut the alarm says so. `pass_cursor` holds cause, `since`, cursor,
+    count. [09b, 09d]
+28. **Imports are remembered** (1705). `packages/server/src/jobs/records-import-sweep.ts` deletes a row of `tenant.imports` 30 days after its end;
+    an imported old customer edited on day 35 would then look won by hand. `ads_result_imports` keeps the window: import id, type,
+    `imported_by`, `began_at`, `ended_at`; copied once a day under the feature `core` and by a scan before it judges a page; kept as long
+    as the settings row, those that ended before `started_at` left out. [03, 09d, 13a]
+29. **Won again before anything was sent** (1709, 1718). While `first_sent_at` is null, a sale that is won again takes `won_at` and `ready_at`
+    anew from its history, and, without a `qualified` row, its origin too; a made-up `qualified` row (`made_up`) that was not sent moves with it.
+    A sale that is good again keeps its instant: `qualified` is the **first** time by definition. Once `first_sent_at` is set nothing moves. [12a, 13b]
+30. **Who can say no** (1706, 1707: only leads). A "no" on an origin of the person record or of the sale itself counts too, never as the origin of
+    the result. The people table and the consent job take every bound type (lead, person, sale). An origin on a type the bound role
+    cannot read is a gap that is said: documents and `41-TADC-1`. [09a, 09c, 17b]
+31. **A platform that is down** (1716: `transient` and `billing` counted, 8 attempts). A long outage would refuse good results. Class `billing`: `waiting`,
+    `billing`, not counted. `transient` with `not_applied`: again after 1, 1, 6, 12, then every 24 hours, not counted, until `too_old`. The 8
+    attempts stay for answers about the entry itself. [05a, 12b]
+32. **A connected Google account and `qualified`** (1715). That target is primary: it would steer the customer's own bidding. The wire's list shows only
+    upload conversions (`type = UPLOAD_CLICKS`), so an empty list proves nothing about others. In a connected account kind `qualified` always goes to
+    `choose`; staff pick one or `new`. `won` and managed accounts follow default 22. Until then its `won` waits (`order`). [10a, 10b]
+33. **The ad group we do not know yet** (LinkedIn; 25). TADI fills our ids in for a week. While the origin names an ad group at the platform that is not
+    ours yet (`adGroupUnknown`) and is younger than 7 days: `waiting`, `target`. Afterwards, and when it names none at all, it is sent untied. [09a, 10a,
+    10b, 12a, 08]
+34. **A "no" that was taken back** (1710). The daily slice also takes `denied` rows that are young enough and whose `denied_by` origin says `granted` now; `mayLeave`
+    is asked for **all** leads; both kinds of a sale in one transaction. [13a]
+35. **A new binding** (1703, 1726). It sets `pass_cursor` to the start with the cause `binding` (nothing is passed over by `updatedAt`). `lead_shape`, the lead type and
+    fields the people table was filled with, is compared at each run; another one sets `people_done` false and `people_cursor` null. [09d, 14a]
+36. **A look is taken per sale** (1706, 1709). Whichever look is due, both kinds are judged and written in one transaction, `qualified` first; else `won` would
+    be written alone and close the door to `qualified` (default 7). [09d]
+37. **Countries of the person** (1710: "the origin's country"). `originCountries` are those of all origins of all leads that count for a "no": one protected
+    protects. "No country" goes by the chosen origin alone. [02b, 04]
 
 ## 5. What steps give each other
 
@@ -153,7 +193,7 @@ Types stand in the file of the step that owns it. A step that needs another shap
 export type ResultPlatform = Exclude<AdsPlatform, 'amazon'>;
 export type ResultKind = 'qualified' | 'won';
 
-// countries.ts, consent.ts (TADCS04a)
+// countries.ts, consent.ts (TADCS04)
 export const PROTECTED_COUNTRIES: readonly string[]; // 39
 export function isProtectedCountry(code: string): boolean;
 export function isProtectedPhone(text: string): boolean;
@@ -163,7 +203,10 @@ export interface LeaveInput {
   consent: 'granted' | 'denied' | 'unknown';
   /** The origin that says no: of any lead that counts for a "no", or of a kept no. */
   deniedBy: string | null;
+  /** Of the chosen origin; null: "no country" (default 37). */
   originCountry: string | null;
+  /** Of all origins of all leads that count for a "no". */
+  originCountries: readonly string[];
   /** Every phone number of the person as it is stored. */
   phones: readonly string[];
   firmCountries: readonly string[];
@@ -175,7 +218,7 @@ export type Leave =
   | { leaves: false; reason: 'denied' | 'consent_missing'; deniedBy: string | null };
 export function mayLeave(input: LeaveInput): Leave;
 
-// value.ts, payload.ts, rules.ts (TADCS04b)
+// value.ts, payload.ts, rules.ts (TADCS04)
 export interface MoneyValue { valueMinor: number; currency: string }
 export function resultValue(input: { kind: ResultKind; amount: MoneyValue | null; accountCurrency: string; rate: Rate | null }): MoneyValue | null;
 export interface SentWith { clickId: string | null; leadId: boolean; hashes: boolean; consent: 'granted' | 'unknown'; rule: string }
@@ -188,18 +231,20 @@ export const RESULT_RULES: Readonly<Record<ResultPlatform, ResultRule>>;
 export function tooOld(platform: ResultPlatform, input: { at: string; originAt: string; now: string }): boolean;
 export function mayRepeat(platform: ResultPlatform, input: { maybeTakenAt: string; now: string; sentWith: SentWith; sameTarget: boolean; sameAccount: boolean }): boolean;
 export function readyAt(platform: ResultPlatform, input: { at: string; originAt: string; waitMinutesAfterClick: number | null; targetMadeAt: string | null }): string;
-export type WaitReason = 'billing' | 'account' | 'target' | 'order';
+export type WaitReason = 'billing' | 'account' | 'target' | 'order' | 'transient';
 export function nextLook(reason: WaitReason, looks: number, now: string): string;
+/** `attempt`: how many counted claims the row had, this one included: 1 → 5 minutes, 2 → 1 hour, 3 → 6, then 12. */
 export function doubtUntil(attempt: number, now: string): string;
 
 // answers.ts (TADCS05a)
 export type SendOutcome =
   | { kind: 'ok'; value: SendResultsOutput } | { kind: 'error'; error: WireError }
   | { kind: 'not_sent'; reason: string; retryAfterMs: number | null } | { kind: 'lost'; code: string } | { kind: 'build_threw' };
-export interface SentRow { key: string; attempt: number; maybeTakenBefore: string | null; repeatAllowed: boolean; batchSize: number | null }
+/** `attempt` as in `doubtUntil`: counted claims, never doubts alone; `looks`: waits that did not count. */
+export interface SentRow { key: string; attempt: number; looks: number; maybeTakenBefore: string | null; repeatAllowed: boolean; batchSize: number | null }
 export interface RowAnswer {
   key: string; state: 'sent' | 'ready' | 'doubt' | 'unsure' | 'refused' | 'skipped' | 'waiting';
-  reason: string | null; readyAt: string | null; counted: boolean; takenCleared: boolean; batchSize: number | null;
+  reason: string | null; readyAt: string | null; counted: boolean; looks: number; takenCleared: boolean; batchSize: number | null;
   error: { class: string; code: string; field: string | null } | null;
 }
 export interface BatchAnswer { rows: RowAnswer[]; askTarget: boolean; noteRateMs: number | null; alarms: string[] }
@@ -228,6 +273,8 @@ export function keyHash(tenantId: string, key: PersonKey): string;
 export interface OriginFacts {
   id: string; typeId: string; recordId: string; source: string; at: string; landedAt: string | null;
   platform: string | null; accountId: string | null; campaignId: string | null; adGroupId: string | null; adId: string | null;
+  /** The platform named an ad group that is not among our objects yet (default 33). */
+  adGroupUnknown: boolean;
   platformLeadId: string | null; clickIds: Readonly<Record<string, string>>; country: string | null; consent: 'granted' | 'denied' | 'unknown';
 }
 /** Filled by TADI's `originsForResults` after the merge (TADCS09c); by tests before. */
@@ -238,27 +285,40 @@ export type OriginsOf = (typeId: string, recordId: string) => Promise<readonly O
 
 ## 6. For the track session (this wins over `autobuild/ORCHESTRATOR.md`)
 
-- **Models.** The plan names `fable` so that the three reviews can be written as the spec wants them. The script would therefore also
-  give the third and fourth attempt of a **build**, and a third try of a review, to Fable: start those on `opus`, effort `high`, whatever is
-  printed (Fable builds nothing). The three Fable reviews are TADCS06, TADCS12b and TADCS14b, `high`. While the account's Fable usage
-  of the week is 70 % or more, or Fable is refused: `opus` at `high`, and the reviewer adds the line `| TADC | <step> | <what> | <commits> |`
-  to `autobuild/FABLE_OWED.md`. The gate of these steps runs `tadc-checks.mjs reviewer <step>` for it.
-- **The pause.** After TADCS00: `node autobuild/ab.mjs pause "waits for TADG, TADB, TADI"`. TADCS05b waits for TADG and TADB in `main`,
-  everything after it for TADI. When TADI comes first, move TADCS05b behind the step that is next and `replan`. Merge `origin/main`
-  before you resume.
-- **Steps side by side** (free half): TADCS02a with 02b; then **TADCS03 alone** (the only migration); then 04a, 04b, 05a, 06, 09b, 10a in
-  any pairs; 09a after 03 and 06; TADCS00 alone. At most two agents at a time.
-  1. `git worktree add --detach /home/user/wt/<step id> HEAD`, `pnpm install --frozen-lockfile` there; one builder in each, with the prompt
-     `ab.mjs` prints and that root. It leaves its work uncommitted and makes no full run.
-  2. Both done: a third worktree `/home/user/wt/joined`; apply both diffs (`git -C <wt> add -AN .`, `git -C <wt> diff --binary HEAD -- .
-     ':!autobuild'`), copy both reports into its `autobuild/reports/`.
-  3. There, with nothing beside it: `node autobuild/steps/tadc-checks.mjs save <first id> <second id>`: one full `pnpm verify`; it writes a record
-     for each step, bound to that step's own files, and the line `Verify:` into both reports. Red: back to that step's builder.
-  4. In the main checkout, in the order of the plan: `next` prints the step's build (it deletes an old report first); apply that step's
-     diff, copy its report and its `.verify.json`, add its lines to `docs/DECISIONS.md`, `gate`, review, `gate`.
-- **A step of kind `integrate`** stops the script: put the sentences of its `Plan changes needed:` into the later briefs, `replan`.
-- **`tieConversion`** has to be a name of TADS's `callWire` before TADCS10b is built (asked of TADS by TADL2's spec; not in its plan on 23
-  December 2026). TADCS01 says whether it is; the gate of TADCS10b runs `needs tie-call`. Missing: tell the chain session at once and build
-  TADCS09c and 09d meanwhile. TADL2 itself need not be in `main`: the simulated binding has the extra.
-- **At closing.** `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` prints nothing; the message
-  "ready" has `Deploy: migrations 4160 and 4161 run; no variable is needed; nothing runs until advertising.results is on`.
+- **Models.** From the second attempt on, every build runs on `opus`, effort `high`, whatever is printed. `models` in the plan has no `fable`, so the
+  script never starts Fable by itself.
+- **Four Fable reviews**, effort `high`, started by you although the plan prints `opus`: TADCS06, TADCS12b, TADCS14b, and the late one below. The brief
+  has the question and the files. While the account's Fable usage of the week is 70 % or more, or Fable is refused: `opus` at `high`, and the
+  reviewer adds `| TADC | <step> | <what> | <commits> |` to `autobuild/FABLE_OWED.md`. The gate runs `tadc-checks.mjs reviewer <step>`.
+- **The late review**, after TADCS17a is done and before TADCS17b: `node autobuild/steps/tadc-checks.mjs since-review` prints `correct.ts` and the files the three
+  reviews named that changed after them, with the commits to compare. One Fable review reads only that: can a correction or a later mend send
+  what a first send may not? It writes `autobuild/reports/late.review.md` (`Reviewed on:`, `At commit:`), owed line `| TADC | late | …`. Nothing printed: no
+  review, the report says so. It mends like any review; its changes are covered by TADCS17b's full run. TADCS17b's gate runs `late-review`.
+- **The full run is yours.** When a builder (or all of a batch) has ended with `STATUS: DONE`: with nothing beside it (`pgrep -af "[v]itest|[v]erify.mjs"`),
+  `mkdir -p .tmp; nohup node autobuild/steps/tadc-checks.mjs save <id> [<id>…] > .tmp/save.log 2>&1 &`, 17 to 32 minutes. It writes a record for each step, bound
+  to that step's own files, and the line `Verify:` into each report. Then `gate`. Red: the log goes back to that step's builder. No step starts
+  whose review cannot also end before the usage limit.
+- **Side by side**, at most two agents at a time, in worktrees (`git worktree add --detach /home/user/wt/<id> HEAD`, `pnpm install --frozen-lockfile`), each with the
+  prompt `ab.mjs` prints and that root; the work stays uncommitted. A batch is joined in `/home/user/wt/joined`: apply the diffs (`git -C <wt> add -AN .`, `git -C <wt> diff
+  --binary HEAD -- . ':!autobuild'`), copy the reports into its `autobuild/reports/`, one `save` for all ids. Then in the main checkout, in the order of the plan:
+  `next` prints the step (it deletes an old report first); apply that step's diff, copy its report and its `.verify.json`, add its lines to `docs/DECISIONS.md`,
+  `gate`, review, `gate`. **TADCS02a is committed there before TADCS02b is issued**, and both before TADCS03: `protect` guards only paths that exist when a
+  step is issued.
+
+  | Batch | Steps | Full run |
+  | --- | --- | --- |
+  | 1 | TADCS02a beside 02b; when both have ended TADCS03, alone (the only migration) | one for the three |
+  | 2 | TADCS04, 05a, 06, 09b, 10a: 04 first, then 05a (apply 04's diff in its worktree and commit it there, detached, so that its own diff is its own); 06, 09b, 10a beside them in any pairs | one for the five |
+  | 3 | TADCS09a, the last free step; then the pause | its own |
+  | later | TADCS07 alone; 08 beside 09c; 09d beside 10b; the rest one after the other | one a batch |
+
+- **The pause.** After TADCS09a: `node autobuild/ab.mjs pause "waits for TADG, TADB, TADI"`. TADCS05b waits for TADG and TADB in `main`, everything after it for
+  TADI. When TADI comes first, move TADCS05b behind the step that is next and `replan`. Merge `origin/main` before you resume.
+- **Before you resume** compare the paths and names under `NEEDS` in `tadc-checks.mjs` with `origin/main` and correct them there, with a DECISIONS line: they were
+  written from plans, and builders may not change that file.
+- **`tieConversion`** has to be a name of TADS's `callWire` before TADCS10b is built (asked of the chain session; not in TADS's plan on 23 December 2026).
+  TADCS01 says whether it is; the gate of TADCS10b runs `needs tie-call`. Missing: tell the chain session at once and build 08, 09c and 09d
+  meanwhile. TADL2 itself need not be in `main`: the simulated binding has the extra.
+- **A step of kind `integrate`** stops the script: put the sentences of its `Plan changes needed:` into the later briefs, `replan`. The same for TADCS09a.
+- **At closing.** `git diff --name-status --diff-filter=D origin/main...HEAD -- . ':!autobuild/archive'` prints nothing; the message "ready" has `Deploy:
+  migrations 4160 and 4161 run; no variable is needed; nothing runs until advertising.results is on`.

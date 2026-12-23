@@ -36,29 +36,42 @@ case with the answer that must follow, before any code. Later steps run the case
   attempt, expect, step }] }`; `id` is `<group>-<n>`; `given`, `attempt`, `expect` are lists of single facts, concrete (tenants
   T1 and T2, platform, ids, instants, consent, country), so that a builder can set them up without asking. `expect` can be
   checked: state, reason, rows, requests, alarm.
-- At least 90 cases; every half sentence of the eight points at least one, and one for each default 1 to 26 of TADC-common.md
+- At least 110 cases; every half sentence of the eight points at least one, and one for each default 1 to 37 of TADC-common.md
   section 4 that an attacker or a chance could meet: the person record deleted and the sale edited afterwards; two origins that
   say no with one address, one taken back; `qualified` found after `won` was sent; an account connected again with a result in
   doubt; consent given while `won` waits; a feed that ran out while the people table was filled; a tenant restored; a "no" given
   while the feature was off; a `+44` number of Jersey; at LinkedIn an ad group made after the rule, a tie whose answer is lost,
   one that is refused, two workers that tie one pair, a result that would go out before its tie.
+- **By name, from the review of the plan** (each at the step in brackets): the feed ran out while a lead that had said no with
+  only a phone was given an e-mail: people table filled anew before any sale is judged (09d) and nothing claimed while the feed
+  has a gap (12a); an imported old sale edited 35 days later (09d); won, lost and won again before anything was sent, with
+  another advertisement between (13b); consent taken back when no role fits, the lead deleted after the role is mended (09c); a
+  "no" on the person record's own website origin (09a, 09c); a sale made 120 days ago and won inside a gap (09b, 09d); an
+  account connected again, through the real door, at Google and at LinkedIn (10b); a platform that is down for 12 hours and one
+  that has no payment for two days (05a); a connected Google account with a conversion of the customer's own that no list shows
+  (10a, 10b); an ad group at LinkedIn that is not ours yet, on day 2 and day 8 (10a, 12a); a "no" that the same origin takes
+  back, with a second lead that still says no (13a); a new binding and a new lead type (09d, 14a); the look of `won` due before
+  the one of `qualified` (09d); two leads, one with a protected country, the newer one without (04); a late record of an older
+  claim (12b); a foreign target that has our exact name (10a says take, 10b refuses it by its route).
 - `step` is the **first** step that can really run the case, one of those with a star; each of them but TADCS15 gets at least
-  one. What a pure function decides goes to the free steps (04a consent and country, 04b payload, age, repeats, 05a answers, 06
-  shape and role, 09a the person, 09b instants and cursor, 10a targets and share); what needs a scan, a claim or a platform to
-  the later ones. A case with two sides (rule and whole way) is two cases.
+  one. What a pure function decides goes to the free steps (04 consent, country, payload, age, repeats, 05a answers, 06 shape
+  and role, 09a the person, 09b instants and cursor, 10a targets and share); what needs a scan, a claim or a platform to the
+  later ones. A case with two sides (rule and whole way) is two cases.
 - `cases.ts` exports `resultAttack(id): ResultAttack` (an unknown id throws), `readAttacks(folders?)` over `attacks/` and
-  `attacks-added/` (TADCS15 fills that one), and the types. An id that stands twice throws.
+  `attacks-added/` (TADCS15 fills that one), and the types. An id that stands twice throws. When `TADC_ATTACK_LOG` is set,
+  `resultAttack` appends each id it serves as a line to that file: the gate compares it after the run.
 
 ## Done when
 
 - `cases.test.ts`: ids unique and well formed, each group there, every member filled, `resultAttack` throws for an unknown id
+  and writes the log only when it is asked to
 - the report lists per point of Q41.1728 and per default the ids of its cases, and under `Left out:` what was left out and why
 - these pass: `node autobuild/steps/tadc-checks.mjs free`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/attacks/cases.test.ts`, `node autobuild/steps/tadc-checks.mjs attacks --complete`,
   `node autobuild/steps/tadc-checks.mjs scope TADCS02a`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, **in the main checkout only** (section
-  1; not below `/home/user/wt/`), `node autobuild/steps/tadc-checks.mjs save TADCS02a` ends with exit 0 (the full `pnpm verify`)
-  and the report has its line `Verify: exit 0 in <s> s`; the report also has `Rule 14:`, `Provides:`, `Deviations:`, `Left out:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, `Left out:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section
+  1), never by you**
 
 ## Out of scope
 

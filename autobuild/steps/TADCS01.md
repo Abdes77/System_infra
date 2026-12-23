@@ -65,7 +65,8 @@ says something else has its corrected sentence, ready for the track session to p
   9. Where the countries a campaign ran in stand (plan or mirror), for `campaignCountries`; none found: null, which means
      protected.
   10. `readLeadTarget`: type and the fields for e-mail and phone; the options of the tool that switches platforms; the function
-      for the billing stage; `dueLimit`.
+      for the billing stage; `dueLimit`; the mark that tells a managed from a connected account (default 32); how an origin
+      shows an ad group that is not among our objects yet (default 33).
 - `main` may have changed what the free half stands on: its tests run here again; a seam is mended in our own files.
 - `Plan changes needed:` names brief, wrong sentence, right sentence, also where a step grows or shrinks. **Do not edit briefs
   or the plan.** Another name that is missing while nothing does the same: `STATUS: BLOCKED` with the exact text, never a
@@ -79,9 +80,9 @@ says something else has its corrected sentence, ready for the track session to p
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadk tadh tads tadi consent-event`, `node
   autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results`, `node autobuild/steps/tadc-checks.mjs scope
   TADCS01`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS01` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report also
-  has `Rule 14:`, `Provides:`, `Deviations:`, `Names:`, `Behaviours:`, `Plan changes needed:`, `For the chain session:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, `Names:`, `Behaviours:`, `Plan changes needed:`, `For the chain session:`, and no line `Verify:`: **the full
+  `pnpm verify` is made after you by the track session (section 1), never by you**
 
 ## Out of scope
 

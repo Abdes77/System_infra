@@ -1,7 +1,7 @@
 # TADCS05a · Reading an answer
 
 - Mark: **free**: it uses only what `main` had on 23 December 2026, and leaves it green alone (section 2). It may be built
-  beside one of TADCS04a, 04b, 06, 09b, 10a; they own no file in common but `docs/DECISIONS.md` (from a worktree your lines
+  beside one of TADCS06, 09b, 10a, after TADCS04; they own no file in common but `docs/DECISIONS.md` (from a worktree your lines
   stand in the report).
 - Requirements: Q41.1716. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1716`
 
@@ -11,9 +11,9 @@ Every answer to a send has exactly one meaning for each row of the batch, and no
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.10 4.17 4.18 4.20 5.wire-shape
-  5.answers` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
-  4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.10 4.17 4.18 4.20 4.31 5.wire-shape
+  5.value 5.answers` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its
+  section 4)
 - with `req`: Q41.1716, Q41.1713 (the paragraph on `maybe_taken`), Q41.1717
 - autobuild/SPEC.md "What the five wires do with results" (the table and the paragraph below it)
 - `packages/ads-wire-{meta,linkedin,tiktok}/test/fixtures/sendResults/{answer,error}*.json` (`value`, `error` or `expected` is
@@ -38,7 +38,9 @@ Every answer to a send has exactly one meaning for each row of the batch, and no
 ## Interfaces and what is settled
 
 - The signatures of section 5. `rows` are the rows that were sent, in order; `repeatAllowed` is what `mayRepeat` says now; the
-  caller stores the answer. The table is data where it can be: classes, and codes per platform.
+  caller stores the answer. The table is data where it can be: classes, and codes per platform. Waits come from `rules.ts`
+  (`doubtUntil(attempt)`, `nextLook('transient' | 'billing', looks)`): `attempt` is the number of counted claims with this one,
+  not of doubts.
 - **In this order.** (1) Entries are matched by `key`; another number of entries, a key that is not ours or stands twice:
   `doubt` for the batch. (2) Entries the wire itself refused before sending (known by their codes: `too_old`, `in_future`,
   `no_match_key`, `no_identifier`, `not_supported`, `no_consent` and the rest, listed per wire) are set aside; when the others
@@ -48,7 +50,9 @@ Every answer to a send has exactly one meaning for each row of the batch, and no
 - **A row that stays in question** is `doubt` wherever the table says `ready`, and `unsure` wherever it says `refused` or
   `skipped`.
 - Not counted (`counted: false`): `not_sent`, `paced`, `rate`, `quota`, a switch, `not_processed` and `batch_rejected` beside a
-  named entry, a halving. At 8 counted attempts `refused`, `gave_up`, alarm; in question `unsure`.
+  named entry, a halving, **and a platform that is down** (default 31): class `billing` is `waiting`, `billing`; `transient`
+  with `not_applied` is `ready` after `nextLook('transient', looks)`; both raise `looks` and end only by `too_old`. At 8 counted
+  attempts `refused`, `gave_up`, alarm; in question `unsure`.
 - **Halving** (class `invalid`, `policy`, `conflict` of a request, or `build_threw`): `batchSize` is half of the number sent, at
   least 1, due at once, for rows with `not_applied` or `repeatAllowed`; the others `unsure`. In a batch of one: `not_applied`:
   first `askTarget`, and with `targetThere: true` `refused` with alarm `our_mistake`; `unknown`: `doubt`, and `unsure` when no
@@ -67,14 +71,13 @@ Every answer to a send has exactly one meaning for each row of the batch, and no
 - `answers-expected.json` names every `answer*` and `error*` fixture of the three wires with the expected state per entry; a
   fixture without an entry fails the test
 - a generated table (every class, outcome, batch of 1, 2 and 200, in question or not, repeat allowed or not): no row in question
-  ever ends `ready`, `refused` or `skipped`, and no `unknown` clears a doubt
+  ever ends `ready`, `refused` or `skipped`, and no `unknown` clears a doubt; 40 `transient` answers in a row never refuse a row
 - these pass: `node autobuild/steps/tadc-checks.mjs free`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/answers.test.ts`, `node autobuild/steps/tadc-checks.mjs attacks TADCS05a`, `node
   autobuild/steps/tadc-checks.mjs scope TADCS05a`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, **in the main checkout only** (section
-  1; not below `/home/user/wt/`), `node autobuild/steps/tadc-checks.mjs save TADCS05a` ends with exit 0 (the full `pnpm verify`)
-  and the report has its line `Verify: exit 0 in <s> s`; the report also has `Rule 14:`, `Provides:`, `Deviations:`, `Lines of
-  the table:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, `Lines of the table:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session
+  (section 1), never by you**
 
 ## Out of scope
 

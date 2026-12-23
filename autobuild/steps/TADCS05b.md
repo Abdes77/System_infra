@@ -11,7 +11,7 @@ The reading of an answer is proven with the recorded answers of all five wires, 
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.17 4.18 4.20 5.answers` (of
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.17 4.18 4.20 4.31 5.answers` (of
   `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1716
 - `packages/server/src/advertising/results/answers.ts`, `packages/server/test/advertising/results/answers.test.ts`,
@@ -52,9 +52,9 @@ The reading of an answer is proven with the recorded answers of all five wires, 
 - every code the two wires refuse with by themselves is known to the table
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadg tadb`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/answers.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS05b`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS05b` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

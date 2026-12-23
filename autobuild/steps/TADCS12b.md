@@ -12,8 +12,9 @@ twice, and nothing else in the product can send a result.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.3 4.8 4.10 4.18 4.20 4.25 5.answers` (of
-  `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.3 4.6 4.8 4.10 4.18 4.20 4.25 4.31
+  5.answers` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
+  4)
 - with `req`: Q41.1716, Q41.1717, Q41.1713 (the paragraphs on `maybe_taken`), Q41.1714 point 4
 - `packages/server/src/advertising/results/{claim,look,account,answers,rules,targets,ties,order,payload}.ts`
 - `packages/server/src/advertising/core/{send,alarm}.ts`, `jobs.ts`; `packages/server/test/advertising/sim/results.ts`
@@ -48,8 +49,8 @@ twice, and nothing else in the product can send a result.
 - `record.ts`, one transaction: `readAnswer` with `repeatAllowed` from `mayRepeat`; `askTarget`: the complete list is read first
   (no transaction), then `readAnswer` again with `targetThere`; the rows, `attempt` taken back where it does not count (default
   10), `batch_size`, `error` as class, code, field; `wakeWon`; `markGone`. **`maybe_taken` is cleared only by a certain "no",
-  and only when it was null before this send.** A record that comes late (the row is no longer `sending` with this `attempt`)
-  writes nothing.
+  and only when it was null before this send.** A record that comes late (the row no longer has this `claim_id`: an `attempt`
+  taken back could match again) writes nothing.
 - The account's route is asked again after the answer: gone meanwhile: the rows keep their state, alarm `results_wrong_account`.
 - `noteRate` with `noteRateMs` as TADS does it; never for Google's "too new". Alarms after the commit.
 - `doubt`: again after 5 minutes, 1, 6 and 12 hours, with the same key, time, value, target and kinds of ids; it would hold
@@ -64,15 +65,16 @@ twice, and nothing else in the product can send a result.
 - `send.test.ts` at all five simulated platforms: the whole way from a sale to what the platform counted, both kinds; at
   LinkedIn `untied` stays empty
 - per platform: an answer lost, 200 rows with one bad one, a request refused as a whole, a target gone, a sign-in expired, a
-  rate, the switch off; the counts of the simulator and our states agree
+  rate, the switch off, **12 hours of `transient` and two days of `billing`: every row is sent afterwards**; the counts of the
+  simulator and our states agree
 - a repeat after 39 and 41 hours; hashes only at Microsoft; LinkedIn once
 - a late record changes nothing; no log line, audit row, alarm or payload holds a value of the person or a hash
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi tadg tadb`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/send.test.ts packages/server/test/advertising/results/send-imports.test.ts`, `pnpm
   kpi:k1 --gate`, `node autobuild/steps/tadc-checks.mjs attacks TADCS12b`, `node autobuild/steps/tadc-checks.mjs scope TADCS12b`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS12b` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 
@@ -80,9 +82,9 @@ twice, and nothing else in the product can send a result.
 
 ## Review
 
-By an agent that did not see the work, **on Fable at high effort** (section 6; on Opus with its line in
-`autobuild/FABLE_OWED.md` when usage is short). You get the question, the files and the attack cases, not the whole diff. The
-report starts with `Reviewed on: fable` (or `opus`).
+By an agent that did not see the work, **on Fable at high effort** (the plan prints opus; section 6 says when it is Opus, with
+its line in `autobuild/FABLE_OWED.md`). You get the question, the files and the attack cases, not the whole diff. The report
+starts with `Reviewed on: fable` (or `opus`).
 
 **First the requirements nobody re-read after their last change** (autobuild/SPEC.md, with the defaults of TADC-common.md
 section 4 beside them): Q41.1705, Q41.1706, Q41.1707 (the kept "no"), Q41.1709 (`won` follows its `qualified`), Q41.1710,

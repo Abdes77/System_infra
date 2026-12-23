@@ -1,8 +1,8 @@
 # TADCS06 · Which record means "won", and which role reads
 
 - Mark: **free**: it uses only what `main` had on 23 December 2026, and leaves it green alone (section 2). It may be built
-  beside one of TADCS04a, 04b, 05a, 09b, 10a; they own no file in common but `docs/DECISIONS.md` (from a worktree your lines
-  stand in the report).
+  beside one of TADCS04, 05a, 09b, 10a; they own no file in common but `docs/DECISIONS.md` (from a worktree your lines stand in
+  the report).
 - Requirements: Q41.1703, Q41.1704. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1703 Q41.1704`
 
 ## Outcome
@@ -72,9 +72,9 @@ how the person is found, and which role may read them; a store cut to exactly th
 - these pass: `node autobuild/steps/tadc-checks.mjs free`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/binding.test.ts packages/server/test/advertising/results/role.test.ts`, `node
   autobuild/steps/tadc-checks.mjs attacks TADCS06`, `node autobuild/steps/tadc-checks.mjs scope TADCS06`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, **in the main checkout only** (section
-  1; not below `/home/user/wt/`), `node autobuild/steps/tadc-checks.mjs save TADCS06` ends with exit 0 (the full `pnpm verify`)
-  and the report has its line `Verify: exit 0 in <s> s`; the report also has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 
@@ -82,9 +82,9 @@ how the person is found, and which role may read them; a store cut to exactly th
 
 ## Review
 
-By an agent that did not see the work, **on Fable at high effort** (section 6; on Opus with its line in
-`autobuild/FABLE_OWED.md` when usage is short). You get the question, the files and the attack cases, not the whole diff. The
-report starts with `Reviewed on: fable` (or `opus`).
+By an agent that did not see the work, **on Fable at high effort** (the plan prints opus; section 6 says when it is Opus, with
+its line in `autobuild/FABLE_OWED.md`). You get the question, the files and the attack cases, not the whole diff. The report
+starts with `Reviewed on: fable` (or `opus`).
 
 The question: can this read a record or field that the tenant's own configuration gives to no role without grants, or a type it
 was not bound to? Files: `binding.ts`, `role.ts`, and what they call. Build a role that passes `roleFits` and yet shows the

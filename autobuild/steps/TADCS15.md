@@ -48,8 +48,8 @@ attacks were tried, and each defect is mended where it arises.
   tenant; the feature granted twice in a day; a published configuration that changes the lead type; a clock that jumps.
 - Read what leaves the process: every log line, event, audit row, alarm and error of a run with a person of known data, searched
   for the data in five spellings and for every hash.
-- A defect is mended at its cause, never in the check; the report names each under `Defects:` with file, cause, case. Protected
-  files stay.
+- A defect is mended at its cause, never in the check; the report names each under `Defects:` with file, cause, case. The frozen
+  files (attack cases, oracle, `planted.json`) stay as they are.
 
 ## Done when
 
@@ -60,9 +60,9 @@ attacks were tried, and each defect is mended where it arises.
   packages/server/test/advertising/results packages/server/test/isolation`, `node autobuild/steps/tadc-checks.mjs attacks
   --all`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `node autobuild/steps/tadc-checks.mjs attacks TADCS15`, `node
   autobuild/steps/tadc-checks.mjs scope TADCS15`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS15` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report also
-  has `Rule 14:`, `Provides:`, `Deviations:`, `Defects:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, `Defects:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1),
+  never by you**
 
 ## Out of scope
 

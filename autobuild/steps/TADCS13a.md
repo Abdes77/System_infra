@@ -12,8 +12,8 @@ where their data went, and the sale does not get a second result for it.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.1 4.2 4.3 4.4 4.23` (of
-  `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.1 4.2 4.3 4.4 4.6 4.23 4.28 4.30 4.34`
+  (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1719, Q41.1720, Q41.1707 (what never takes a "no" away)
 - `packages/server/src/advertising/results/{claim,look,record,people-table,looks,targets,ties,bidding,settings}.ts`
 - `packages/server/src/jobs/record-jobs.ts` lines 55 to 90 (the payload of `record.deleted`); TADI's job `origins.clean`
@@ -48,10 +48,11 @@ where their data went, and the sale does not get a second result for it.
 - Job `advertising.results-clean` on `record.deleted` (queue `bulk`, **feature `core`**). It may run late or twice, and before
   or after TADI's clean: the claim's second look already stops a deleted record. The audit row holds the list without a person.
 - `keep.ts`, job `advertising.results-daily` (queue `bulk`, feature `core`, slices of 1,000 rows and 4 seconds), once a day per
-  tenant with a settings row (`daily_at`): erased rows 25 months after `won_at`; looks past `until`; people rows whose origin is
-  gone; ties of a target that is `gone`; `tidyTargets`; and, only with the feature: `compareDaily`, `noteBidding` per account,
-  `rehint`, the `consent_missing` rows young enough asked again, `qualified` and `won` of a sale together (default 23), the ids
-  of campaign, ad group and ad copied again for 8 days.
+  tenant with a settings row (`daily_at`; `daily_cursor` holds how far it is): `copyImports` (default 28); erased rows 25 months
+  after `won_at`; looks past `until`; people rows whose origin is gone; ties of a target that is `gone`; `tidyTargets`; and,
+  only with the feature: `compareDaily`, `noteBidding` per account, `rehint`, the `consent_missing` rows young enough asked
+  again, **and the `denied` ones whose `denied_by` origin says `granted` now, by `mayLeave` over all leads** (default 34),
+  `qualified` and `won` of a sale together (default 23), the ids of campaign, ad group and ad copied again for 8 days.
 - **Verify again once merged**: who calls `eraseOrigins`; that nothing brings a record back but a tenant restore.
 
 ## Done when
@@ -61,13 +62,14 @@ where their data went, and the sale does not get a second result for it.
 - **after a person or lead was erased the sale is edited, lost, won again and scanned: no new row, no request**; a deleted sale
   brought back by a restore: none
 - the returned list names every place that got something, a correction included, and holds no person
-- `keep.test.ts`: 25 months and a day; 5,000 rows in slices; a day run twice
+- `keep.test.ts`: 25 months and a day; 5,000 rows in slices, killed between two; a day run twice; with the feature off imports
+  are still copied; a "no" taken back by its origin, with and without a second lead that still says no
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/erase.test.ts packages/server/test/advertising/results/keep.test.ts`, `pnpm kpi:k1
   --gate`, `node autobuild/steps/tadc-checks.mjs attacks TADCS13a`, `node autobuild/steps/tadc-checks.mjs scope TADCS13a`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS13a` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

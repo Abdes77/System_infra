@@ -7,12 +7,17 @@
 // needs <what>...        tadk tadh tads tadi tadg tadb consent-event tie-call are in origin/main and in this checkout
 // scope <step>           the uncommitted files are those under "Owns" of the brief; others only when the report names them
 // tests <path>...        vitest runs these files or folders: each exists and ran, nothing failed, nothing skipped
-// attacks <step> | --complete | --all   the attack cases, run as resultAttack('<id>')
+// attacks <step> | --free | --all   runs the test files that name these cases as resultAttack('<id>') and compares which cases were served
+// attacks --complete     the set itself: groups, size, and a step for each case that runs `attacks`
 // report <step> <label>...  the step report has text under each label
-// save <step> [<step>...]   one full `pnpm verify` to its end, recorded for each step with a hash of that step's code; with
-//                        several steps (a joined worktree) it also writes the line `Verify:` into their reports
+// save <step> [<step>...]   (track session) one full `pnpm verify` to its end, recorded for each step with a hash of that step's code,
+//                        and the line `Verify:` written into each report
 // verified <step>        that record says exit 0 and is of the step's code as it is now (or as the reviewer left it)
 // reviewer <step>        after the review: it ran on Fable, or on Opus with its line in autobuild/FABLE_OWED.md
+// since-review           what changed after the three Fable reviews in the files they named, and correct.ts (a list, no gate)
+// late-review            the late Fable review was made when that list is not empty, and nothing in it changed afterwards
+// kpi <name>             KAD5 KAD5-planted KAD36 KAD36-planted KAD37 KAD38: a record on the same results/, simulator, migrations and
+//                        KPI tool counts, else it is measured now and recorded
 // clean                  no file outside autobuild/archive was deleted since origin/main
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -27,9 +32,21 @@ const SRC = `${ADS}/results`;
 const TESTS = 'packages/server/test/advertising/results';
 const CASE_FOLDERS = [`${TESTS}/attacks`, `${TESTS}/attacks-added`];
 const GROUPS = ['consent', 'twice', 'wrong-place', 'leaks', 'shape', 'same-person', 'erasure', 'lying-platform'];
-const MIN_CASES = 90;
+const MIN_CASES = 110;
 const ADDED_CASES = 12;
 const LAST_ATTACK_STEP = 'TADCS15';
+/** Written before the code: changed by nobody but the builder and the reviewer of the step that made them. */
+const FROZEN = [
+  ['TADCS02a', new RegExp(`^${TESTS}/attacks/`)],
+  ['TADCS02b', new RegExp(`^${TESTS}/(oracle\\.ts$|oracle\\.test\\.ts$|oracle/|planted\\.json$)`)],
+];
+/** The files each Fable review was asked about; the same names as in the briefs. */
+const FABLE = {
+  TADCS06: [`${SRC}/binding.ts`, `${SRC}/role.ts`],
+  TADCS12b: [...['claim', 'look', 'account', 'send', 'record', 'payload', 'match', 'scan', 'order', 'targets', 'ties', 'bidding'].map((f) => `${SRC}/${f}.ts`),
+    'packages/db/migrations/tenant/4160_ads_results.sql', 'packages/db/migrations/platform/4161_ads_results.sql'],
+  TADCS14b: ['packages/api-contract-admin/src/advertising/results.ts', 'packages/server-admin/src/procedures/advertising/results.ts', `${SRC}/staff.ts`, `${SRC}/targets.ts`],
+};
 /** `pnpm verify` takes 1,000 s and more here; one phase alone never takes this long. */
 const SHORTEST_FULL_RUN_S = 600;
 const STEP = /^TADCS\d\d[a-z]?$/;
@@ -108,15 +125,26 @@ const NEEDS = {
   tadb: [['packages/ads-wire-microsoft/src/index.ts', '']],
 };
 
+const KPIS = Object.fromEntries(['KAD5', 'KAD36'].flatMap((k) => [[k, `node tools/kpi/ads-results.mjs --only ${k} --gate`], [`${k}-planted`, `node tools/kpi/ads-results.mjs --only ${k} --plant all --gate`]])
+  .concat(['KAD37', 'KAD38'].map((k) => [k, `node tools/kpi/ads-results.mjs --only ${k} --gate`])));
+
+/** Per Fable step: the commit of its review and which of its files changed afterwards. */
+const changedSinceReviews = () => Object.fromEntries(Object.entries(FABLE).map(([id, files]) => {
+  const seen = git('log', '-1', '--format=%H', `--grep=^${id}: review`).trim() || git('log', '-1', '--format=%H', `--grep=^${id}:`).trim();
+  return [id, { seen, files: seen ? lines(git('diff', '--name-only', '--no-renames', seen, 'HEAD', '--', ...files)) : [] }];
+}));
+
 const cases = () => CASE_FOLDERS.flatMap(walk).filter((f) => f.endsWith('.json')).map(json).filter(Boolean)
   .flatMap((x) => (x.cases ?? []).map((c) => ({ ...c, group: x.group })));
+/** Steps whose gate asks for its own attack cases. */
+const starred = () => new Set(steps().filter((s) => cmds(s).some((c) => c.endsWith(`attacks ${s.id}`))).map((s) => s.id));
 /** Cases a report handed on: `Moved case: <id> to <step>: <why>`. The last report wins. */
 const moved = () => {
   const to = new Map();
   for (const { id } of steps()) {
     for (const m of reportOf(id).matchAll(/^[-*\s]*Moved case: (\S+) to (TADCS\w+): \S/gm)) {
-      const later = place(m[2]) > place(id) && place(m[2]) <= place(LAST_ATTACK_STEP);
-      need(later, `${id} moves case ${m[1]} to ${m[2]}, which is no later step up to ${LAST_ATTACK_STEP}`);
+      const later = place(m[2]) > place(id) && place(m[2]) <= place(LAST_ATTACK_STEP) && starred().has(m[2]);
+      need(later, `${id} moves case ${m[1]} to ${m[2]}, which is no later step up to ${LAST_ATTACK_STEP} whose gate runs "attacks"`);
       if (later) to.set(m[1], m[2]);
     }
   }
@@ -148,7 +176,7 @@ const commands = {
   },
 
   steps() {
-    for (const s of steps()) console.log(`${s.id}${cmds(s).some((c) => c.includes(`attacks ${s.id}`)) ? ' *' : ''} ${s.title}`);
+    for (const s of steps()) console.log(`${s.id}${starred().has(s.id) ? ' *' : ''} ${s.title}`);
   },
 
   free() {
@@ -195,6 +223,8 @@ const commands = {
     need(owns.length > 0, `the brief of ${step} names no path under "Owns"`);
     const said = also(step);
     for (const f of uncommitted()) {
+      const frozen = FROZEN.find(([, re]) => re.test(f));
+      if (frozen) { need(frozen[0] === step, `${f} is frozen: only ${frozen[0]} may change it`); continue; }
       if (/^autobuild\/(reports|failed|logs)\/|^autobuild\/(state|kpi)\.json$|^docs\/KPI_LOG\.md$/.test(f)) continue;
       if (ONLY_ADDED.includes(f)) { need(git('diff', '--numstat', 'HEAD', '--', f).split('\t')[1] === '0', `${f}: only new lines at its end`); continue; }
       if (fits(f, owns)) continue;
@@ -224,11 +254,7 @@ const commands = {
     const ids = new Set(all.map((c) => c.id));
     need(all.length > 0, `no attack case in ${CASE_FOLDERS[0]}`);
     need(ids.size === all.length, 'an id of an attack case stands twice');
-    const roots = ['packages/server/test', 'packages/db/test', 'packages/permissions/test', 'packages/server-admin/test', 'packages/api-contract-admin/test', 'tools/test', 'tools/kpi'];
-    const run = new Set(roots.flatMap(walk).filter((f) => /\.ts$/.test(f) && !CASE_FOLDERS.some((d) => f.startsWith(`${d}/`)))
-      .flatMap((f) => [...read(f).matchAll(/resultAttack\(\s*'([^']+)'/g)].map((m) => m[1])));
-    for (const id of run) need(ids.has(id), `resultAttack('${id}') names no case`);
-    const asks = new Set(steps().filter((s) => cmds(s).some((c) => c.includes(`attacks ${s.id}`))).map((s) => s.id));
+    const asks = starred();
     if (which === '--complete') {
       need(all.length >= MIN_CASES, `${all.length} attack cases, at least ${MIN_CASES} are asked for`);
       for (const g of GROUPS) need(all.some((c) => c.group === g), `the group ${g} has no case`);
@@ -240,9 +266,27 @@ const commands = {
       const added = walk(CASE_FOLDERS[1]).filter((f) => f.endsWith('.json')).flatMap((f) => json(f)?.cases ?? []);
       need(added.length >= ADDED_CASES, `${added.length} cases in ${CASE_FOLDERS[1]}, at least ${ADDED_CASES} are asked for`);
     }
-    need(which === '--all' || place(which) >= 0, `attacks <step>|--complete|--all: "${which}"`);
+    need(['--all', '--free'].includes(which) || asks.has(which), `attacks <step>|--free|--all|--complete: "${which}"`);
+    const free = new Set(steps().filter((s) => s.title.startsWith('[free]')).map((s) => s.id));
     const to = moved();
-    for (const c of all) if (which === '--all' || (to.get(c.id) ?? c.step) === which) need(run.has(c.id), `attack case ${c.id} is run by no test`);
+    const stepOf = (c) => to.get(c.id) ?? c.step;
+    const wanted = all.filter((c) => which === '--all' || (which === '--free' ? free.has(stepOf(c)) : stepOf(c) === which)).map((c) => c.id);
+    // Code only: a call in a comment is no call. Whether it really runs is seen below.
+    const roots = ['packages/server/test', 'packages/db/test', 'packages/permissions/test', 'packages/server-admin/test', 'packages/api-contract-admin/test', 'tools/test', 'tools/kpi/test'];
+    const calls = new Map(roots.flatMap(walk).filter((f) => f.endsWith('.test.ts') && !CASE_FOLDERS.some((d) => f.startsWith(`${d}/`)))
+      .map((f) => [f, [...bare(read(f)).matchAll(/resultAttack\(\s*'([^']+)'/g)].map((m) => m[1])]));
+    for (const [f, named] of calls) for (const id of named) need(ids.has(id), `${f}: resultAttack('${id}') names no case`);
+    const files = [...calls].filter(([, named]) => named.some((id) => wanted.includes(id))).map(([f]) => f);
+    for (const id of wanted) need([...calls.values()].some((named) => named.includes(id)), `attack case ${id} is run by no test`);
+    if (bad.length || files.length === 0) return;
+    const log = join(process.cwd(), '.tmp', `tadc-attacks-${process.pid}.txt`);
+    mkdirSync('.tmp', { recursive: true });
+    rmSync(log, { force: true });
+    const r = spawnSync('pnpm', ['exec', 'vitest', 'run', ...files], { stdio: 'inherit', env: { ...process.env, TADC_ATTACK_LOG: log } });
+    need(r.status === 0, `the tests of the attack cases ended with ${r.status}`);
+    const served = new Set(lines(read(log)));
+    rmSync(log, { force: true });
+    for (const id of wanted) need(served.has(id), `attack case ${id} was never served: its test is skipped or never reached`);
   },
 
   report(step, ...labels) {
@@ -259,7 +303,7 @@ const commands = {
   save(...ids) {
     if (ids.length === 0 || !ids.every((id) => STEP.test(id) && place(id) >= 0)) throw new Error('save <step id> [<step id>...]');
     const many = ids.length > 1;
-    if (many) for (const id of ids) need(reportOf(id) !== '', `autobuild/reports/${id}.md is missing: copy the builder's report here first`);
+    for (const id of ids) need(/^STATUS: DONE/.test(reportOf(id)), `autobuild/reports/${id}.md is missing or not DONE: the builder writes it first`);
     const hashes = () => Object.fromEntries(uncommitted().filter(isCode).map((f) => [f, existsSync(f) ? sum(f) : null]));
     const before = hashes();
     const codeOf = (id) => (many ? Object.fromEntries(Object.entries(before).filter(([f]) => fits(f, ownsOf(id)) || also(id).includes(f))) : before);
@@ -285,7 +329,7 @@ const commands = {
       if (!same) break;
       const code = codeOf(id);
       writeFileSync(`autobuild/reports/${id}.verify.json`, `${JSON.stringify({ step: id, joined: ids, at: new Date(at).toISOString(), head, exit: r.status, seconds, files: j?.testResults?.length ?? 0, tests: j?.numTotalTests ?? 0, failedTests: j?.numFailedTests ?? null, failedFiles: failed, hash: hashOf(code), code }, null, 1)}\n`);
-      if (many && bad.length === 0) writeFileSync(`autobuild/reports/${id}.md`, `${reportOf(id).split('\n').filter((l) => !plain(l).startsWith('Verify:')).join('\n').trimEnd()}\n\n${line}\n`);
+      if (bad.length === 0) writeFileSync(`autobuild/reports/${id}.md`, `${reportOf(id).split('\n').filter((l) => !plain(l).startsWith('Verify:')).join('\n').trimEnd()}\n\n${line}\n`);
     }
     if (bad.length === 0) console.log(line);
   },
@@ -316,6 +360,46 @@ const commands = {
     if (model === 'opus') need(read('autobuild/FABLE_OWED.md').split('\n').some((l) => l.startsWith(`| TADC | ${step} |`)), `autobuild/FABLE_OWED.md has no line "| TADC | ${step} | ..."`);
   },
 
+  'since-review'() {
+    const out = changedSinceReviews();
+    for (const [id, x] of Object.entries(out)) console.log(`${id}: ${x.seen ? `reviewed at ${x.seen.slice(0, 9)}; ${x.files.length ? `read git diff ${x.seen.slice(0, 9)} HEAD -- ${x.files.join(' ')}` : 'nothing changed since'}` : 'not reviewed yet'}`);
+    if (existsSync(`${SRC}/correct.ts`)) console.log(`${SRC}/correct.ts: read by no Fable review yet`);
+  },
+
+  'late-review'() {
+    const file = 'autobuild/reports/late.review.md';
+    const todo = existsSync(`${SRC}/correct.ts`) || Object.values(changedSinceReviews()).some((x) => x.files.length > 0);
+    if (!todo) { console.log('late-review: nothing to read'); return; }
+    const model = /^[\s>#*_`-]*Reviewed on:[\s*_`]*(\w+)/m.exec(read(file))?.[1]?.toLowerCase();
+    need(model === 'fable' || model === 'opus', `${file} has no line "Reviewed on: fable" or "Reviewed on: opus" (TADC-common.md section 6)`);
+    if (model === 'opus') need(read('autobuild/FABLE_OWED.md').split('\n').some((l) => l.startsWith('| TADC | late |')), 'autobuild/FABLE_OWED.md has no line "| TADC | late | ..."');
+    const at = /^[\s>#*_`-]*At commit:[\s*_`]*([0-9a-f]{7,40})/m.exec(read(file))?.[1];
+    need(at, `${file} has no line "At commit: <the commit it read>"`);
+    if (!at) return;
+    const files = [...new Set([...Object.values(FABLE).flat(), `${SRC}/correct.ts`])].filter((f) => existsSync(f));
+    for (const f of lines(git('diff', '--name-only', '--no-renames', at, '--', ...files))) need(read(file).includes(f), `${f} changed after the late review, which does not name it as its own change`);
+  },
+
+  kpi(name) {
+    if (!Object.hasOwn(KPIS, name ?? '')) throw new Error(`kpi ${Object.keys(KPIS).join('|')}`);
+    const file = `autobuild/reports/kpi/${name}.json`;
+    const own = `tools/kpi/ads-results-${name.split('-')[0].toLowerCase()}.ts`;
+    const hash = () => hashOf([SRC, 'packages/server/test/advertising/sim', `${TESTS}/oracle`].flatMap(walk)
+      .concat([`${TESTS}/oracle.ts`, `${TESTS}/planted.json`, `${ADS}/jobs.ts`, 'tools/kpi/ads-results.mjs', 'tools/kpi/ads-results-run.ts', own],
+        walk('packages/db/migrations').filter((f) => /\/416\d_/.test(f))).filter((f) => existsSync(f)).sort().map((f) => [f, sum(f)]));
+    const before = hash();
+    const old = existsSync(file) ? json(file) : null;
+    if (old?.name === name && old.exit === 0 && old.hash === before) { console.log(`${name}: exit 0 in ${old.seconds} s, recorded ${old.at} on the same code`); return; }
+    const at = Date.now();
+    const r = spawnSync('sh', ['-c', KPIS[name]], { stdio: 'inherit' });
+    const seconds = Math.round((Date.now() - at) / 1000);
+    need(r.status === 0, `${KPIS[name]} ended with ${r.status} after ${seconds} s`);
+    need(hash() === before, 'code changed while it ran: measure again');
+    if (bad.length) return;
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, `${JSON.stringify({ name, at: new Date(at).toISOString(), exit: 0, seconds, hash: before }, null, 1)}\n`);
+  },
+
   clean() {
     const gone = git('diff', '--name-status', '--diff-filter=D', 'origin/main...HEAD', '--', '.', ':!autobuild/archive').trim();
     need(gone === '', `files deleted since origin/main:\n${gone}`);
@@ -332,4 +416,4 @@ if (bad.length) {
   console.error(`tadc-checks ${name}: FAILED\n- ${bad.join('\n- ')}`);
   process.exit(1);
 }
-if (!['req', 'part', 'steps'].includes(name)) console.log(`tadc-checks ${name}: ok`);
+if (!['req', 'part', 'steps', 'since-review'].includes(name)) console.log(`tadc-checks ${name}: ok`);

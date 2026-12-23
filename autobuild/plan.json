@@ -8,12 +8,11 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzk7KuY3ACGs8oSmMk",
   "requirements": {
-    "Q41.1701": "The tenant tables: results, links, people, looks, kept \"no\", settings, targets (and ties at LinkedIn); one result of each kind per sale",
+    "Q41.1701": "The tenant tables: results, links, people, looks, kept \"no\", settings, targets (and ties at LinkedIn, import windows); one result of each kind per sale",
     "Q41.1702": "Platform side: the switch, the due kinds, the alarm codes, the two settings for bidding",
     "Q41.1703": "The sale type, the options \"good\" and \"won\", the person and the value are found by shape, never guessed",
     "Q41.1704": "Records are read as a role without grants, checked before every run, through a store cut to three types",
@@ -186,10 +185,7 @@
         "autobuild/steps/tadc-checks.mjs",
         "autobuild/steps/TADC-common.md",
         "autobuild/specs",
-        "autobuild/SPEC.md",
-        "packages/server/test/advertising/results/oracle.ts",
-        "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "autobuild/SPEC.md"
       ],
       "review": {
         "model": "opus",
@@ -264,7 +260,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Eight tenant tables whose keys decide whether a result is sent twice or a \"no\" is lost; isolation and restore lists must be complete, and an applied migration is expensive to correct.",
+      "why": "Nine tenant tables whose keys decide whether a result is sent twice or a \"no\" is lost; isolation and restore lists must be complete, and an applied migration is expensive to correct.",
       "depends_on": [],
       "covers": [
         "Q41.1701"
@@ -323,7 +319,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -332,19 +329,23 @@
       "skip_verify": true
     },
     {
-      "id": "TADCS04a",
-      "title": "[free] Consent and protected countries",
+      "id": "TADCS04",
+      "title": "[free] What may leave, with what, and when",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Two pure functions against a frozen oracle with every combination; the reviewer is stronger and asks how a person's data could get past them.",
+      "why": "Pure functions with fixed signatures, tables in the spec and a frozen oracle with every combination; the reviewer is stronger and looks for every way a person's data gets into a request.",
       "depends_on": [
         "TADCS02a",
         "TADCS02b"
       ],
       "covers": [
-        "Q41.1710"
+        "Q41.1710",
+        "Q41.1711",
+        "Q41.1712",
+        "Q41.1713",
+        "Q41.1717"
       ],
       "checks": [
         {
@@ -356,7 +357,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/consent.test.ts packages/server/test/advertising/results/countries.test.ts",
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/consent.test.ts packages/server/test/advertising/results/countries.test.ts packages/server/test/advertising/results/payload.test.ts packages/server/test/advertising/results/value.test.ts packages/server/test/advertising/results/rules.test.ts",
           "timeout_s": 1800
         },
         {
@@ -364,19 +365,19 @@
           "timeout_s": 300
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS04a",
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS04",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS04",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS04a",
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS04 'Rule 14:' 'Provides:' 'Deviations:'",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS04a 'Rule 14:' 'Provides:' 'Deviations:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS04a",
+          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS04",
           "timeout_s": 120
         },
         {
@@ -400,79 +401,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
-      "id": "TADCS04b",
-      "title": "[free] Value, payload, ages and second sends",
-      "milestone": "M1",
-      "kind": "build",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Pure functions with fixed signatures, tables in the spec and a frozen oracle; the reviewer looks for every way a person's data gets into a request.",
-      "depends_on": [
-        "TADCS02a",
-        "TADCS02b"
-      ],
-      "covers": [
-        "Q41.1711",
-        "Q41.1712",
-        "Q41.1717",
-        "Q41.1713"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs free",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/payload.test.ts packages/server/test/advertising/results/value.test.ts packages/server/test/advertising/results/rules.test.ts",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS04b",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS04b",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS04b 'Rule 14:' 'Provides:' 'Deviations:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS04b",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "protect": [
-        "autobuild/steps/tadc-checks.mjs",
-        "autobuild/steps/TADC-common.md",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "packages/server/test/advertising/results/attacks",
-        "packages/server/test/advertising/results/oracle.ts",
-        "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -490,7 +420,8 @@
       "why": "One pure function against one table of the spec, proven with the answer fixtures of the wires in main; opus reviews, because a wrong line sends a result twice.",
       "depends_on": [
         "TADCS02a",
-        "TADCS02b"
+        "TADCS02b",
+        "TADCS04"
       ],
       "covers": [
         "Q41.1716"
@@ -506,7 +437,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS05a",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS05a",
@@ -541,7 +472,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -575,7 +507,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS06",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS06",
@@ -614,10 +546,11 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true
@@ -631,7 +564,8 @@
       "effort": "medium",
       "why": "Pure functions over history entries and feed reads whose shapes are in main, each rule named in the brief; opus reviews, because a wrong instant makes an old customer look new.",
       "depends_on": [
-        "TADCS02a"
+        "TADCS02a",
+        "TADCS02b"
       ],
       "covers": [
         "Q41.1705",
@@ -648,7 +582,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09b",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS09b",
@@ -683,7 +617,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -700,7 +635,8 @@
       "effort": "medium",
       "why": "Pure decisions with their tables in the spec and the defaults, without I/O; opus reviews, because a second target makes a platform count a customer again.",
       "depends_on": [
-        "TADCS02a"
+        "TADCS02a",
+        "TADCS02b"
       ],
       "covers": [
         "Q41.1715"
@@ -716,7 +652,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS10a",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS10a",
@@ -751,7 +687,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -761,16 +698,21 @@
     },
     {
       "id": "TADCS09a",
-      "title": "[free] The people around a sale, and the \"no\" that stays",
+      "title": "[free] The people around a sale, the \"no\" that stays, and the free half as one chain",
       "milestone": "M1",
-      "kind": "build",
+      "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Decides which lead a sale belongs to and finds a \"no\" of the same person behind another address; it reads records as the bound role and writes the hashes: access, database and a rule that must not guess.",
+      "why": "Decides which lead a sale belongs to and finds a \"no\" of the same person behind another address; it reads records as the bound role and writes the hashes: access, database and a rule that must not guess. As the last free step it also runs all free pieces as one chain, which is where their seams show.",
       "depends_on": [
         "TADCS02a",
+        "TADCS02b",
         "TADCS03",
-        "TADCS06"
+        "TADCS04",
+        "TADCS05a",
+        "TADCS06",
+        "TADCS09b",
+        "TADCS10a"
       ],
       "covers": [
         "Q41.1706",
@@ -783,19 +725,23 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results/people-table.test.ts packages/server/test/advertising/results/match.test.ts",
+          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs attacks --free",
           "timeout_s": 1800
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09a",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS09a",
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS09a 'Rule 14:' 'Provides:' 'Deviations:'",
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS09a 'Rule 14:' 'Provides:' 'Deviations:' 'Seams:' 'Plan changes needed:'",
           "timeout_s": 120
         },
         {
@@ -823,80 +769,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
-      "id": "TADCS00",
-      "title": "[free] The free half together",
-      "milestone": "M1",
-      "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Eight pieces built side by side against one page of signatures: only running them together shows a seam; it also reviews their combined diff before the run is paused.",
-      "depends_on": [
-        "TADCS02a",
-        "TADCS02b",
-        "TADCS03",
-        "TADCS04a",
-        "TADCS04b",
-        "TADCS05a",
-        "TADCS06",
-        "TADCS09b",
-        "TADCS10a",
-        "TADCS09a"
-      ],
-      "covers": [
-        "Q41.1729"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs free",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs tests packages/server/test/advertising/results",
-          "timeout_s": 1800
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS00",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS00 'Rule 14:' 'Provides:' 'Deviations:' 'Plan changes needed:' 'Seams:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS00",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "protect": [
-        "autobuild/steps/tadc-checks.mjs",
-        "autobuild/steps/TADC-common.md",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "packages/server/test/advertising/results/attacks",
-        "packages/server/test/advertising/results/oracle.ts",
-        "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -914,7 +788,7 @@
       "why": "The same table over the fixtures of two more wires, in one folder; opus reviews, because Google's whole refusal and Microsoft's unnamed error are where results are sent twice.",
       "depends_on": [
         "TADCS05a",
-        "TADCS00"
+        "TADCS09a"
       ],
       "covers": [
         "Q41.1716"
@@ -961,7 +835,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -974,11 +849,11 @@
       "title": "[after TADI] What was merged, and the later briefs",
       "milestone": "M2",
       "kind": "integrate",
-      "model": "opus",
-      "effort": "high",
-      "why": "Reads the merged code of four tracks against names taken from plans and corrects every later brief; a mistake here is built into nineteen steps.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Reading and comparing names against a list of ten questions; the review on opus answers the four dangerous ones itself, because a mistake here is built into every later step.",
       "depends_on": [
-        "TADCS00"
+        "TADCS09a"
       ],
       "covers": [
         "Q41.1721",
@@ -1026,7 +901,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1106,7 +982,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1123,7 +1000,8 @@
       "effort": "high",
       "why": "The witness of KAD5 and KAD36: where it is kinder than a platform, every later proof is worth nothing; it extends the simulator of another track.",
       "depends_on": [
-        "TADCS01"
+        "TADCS01",
+        "TADCS07"
       ],
       "covers": [
         "Q41.1727"
@@ -1170,7 +1048,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1209,7 +1088,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09c",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS09c",
@@ -1244,7 +1123,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1262,8 +1142,7 @@
       "why": "The first half of \"never twice, never lost\": cursor and rows in one transaction, across the feed, the record store and the tables, with kills between.",
       "depends_on": [
         "TADCS03",
-        "TADCS04a",
-        "TADCS04b",
+        "TADCS04",
         "TADCS06",
         "TADCS07",
         "TADCS09b",
@@ -1290,7 +1169,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS09d",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS09d",
@@ -1325,7 +1204,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1365,7 +1245,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS10b",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS10b",
@@ -1400,7 +1280,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1439,7 +1320,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS11",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS11",
@@ -1474,7 +1355,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1491,8 +1373,8 @@
       "effort": "high",
       "why": "Lock order, two workers, a second look after the commit and the account a click belongs to: the core of \"never twice\" and of tenant isolation.",
       "depends_on": [
-        "TADCS04a",
-        "TADCS04b",
+        "TADCS02b",
+        "TADCS04",
         "TADCS11"
       ],
       "covers": [
@@ -1514,7 +1396,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS12a",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS12a",
@@ -1549,7 +1431,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1591,7 +1474,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS12b",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS12b",
@@ -1630,10 +1513,11 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true
@@ -1665,7 +1549,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS12c",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS12c",
@@ -1700,7 +1584,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1738,7 +1623,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS13a",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS13a",
@@ -1773,7 +1658,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1806,7 +1692,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS13b",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS13b",
@@ -1841,7 +1727,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1876,7 +1763,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS14a",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS14a",
@@ -1911,7 +1798,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -1952,7 +1840,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS14b",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS14b",
@@ -1991,10 +1879,11 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "skip_verify": true
@@ -2037,7 +1926,7 @@
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks TADCS15",
-          "timeout_s": 120
+          "timeout_s": 900
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS15",
@@ -2072,7 +1961,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -2104,11 +1994,11 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "node tools/kpi/ads-results.mjs --only KAD5 --gate",
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD5",
           "timeout_s": 3600
         },
         {
-          "cmd": "node tools/kpi/ads-results.mjs --only KAD5 --plant all --gate",
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD5-planted",
           "timeout_s": 7200
         },
         {
@@ -2144,7 +2034,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -2177,11 +2068,11 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "node tools/kpi/ads-results.mjs --only KAD36 --gate",
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD36",
           "timeout_s": 3600
         },
         {
-          "cmd": "node tools/kpi/ads-results.mjs --only KAD36 --plant all --gate",
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD36-planted",
           "timeout_s": 7200
         },
         {
@@ -2217,7 +2108,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -2250,11 +2142,11 @@
           "timeout_s": 1800
         },
         {
-          "cmd": "node tools/kpi/ads-results.mjs --only KAD37 --gate",
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD37",
           "timeout_s": 3600
         },
         {
-          "cmd": "node tools/kpi/ads-results.mjs --only KAD38 --gate",
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD38",
           "timeout_s": 1800
         },
         {
@@ -2290,7 +2182,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -2299,74 +2192,18 @@
       "skip_verify": true
     },
     {
-      "id": "TADCS18",
-      "title": "[after TADI] Documents",
-      "milestone": "M4",
-      "kind": "docs",
-      "model": "sonnet",
-      "effort": "medium",
-      "why": "Describes built code by the spec's own list; the document checks and the acceptance step read it.",
-      "depends_on": [
-        "TADCS17a"
-      ],
-      "covers": [
-        "Q41.1734"
-      ],
-      "checks": [
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs needs tadi",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs scope TADCS18",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS18 'Rule 14:' 'Provides:' 'Deviations:' 'Sections:'",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node autobuild/steps/tadc-checks.mjs verified TADCS18",
-          "timeout_s": 120
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "protect": [
-        "autobuild/steps/tadc-checks.mjs",
-        "autobuild/steps/TADC-common.md",
-        "autobuild/specs",
-        "autobuild/SPEC.md",
-        "packages/server/test/advertising/results/attacks",
-        "packages/server/test/advertising/results/oracle.ts",
-        "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
-      ],
-      "review": null,
-      "skip_verify": true
-    },
-    {
       "id": "TADCS17b",
-      "title": "[after TADI] Acceptance",
+      "title": "[after TADI] Documents and acceptance",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Runs commands and puts their numbers beside targets; judges nothing and mends nothing, and the commands themselves prove it.",
+      "why": "Describes built code by the spec's own list, then runs commands and puts their numbers beside targets; judges nothing and mends nothing, and the commands themselves prove it.",
       "depends_on": [
-        "TADCS18"
+        "TADCS17a"
       ],
       "covers": [
+        "Q41.1734",
         "Q41.1729",
         "Q41.1730",
         "Q41.1731",
@@ -2379,8 +2216,12 @@
           "timeout_s": 120
         },
         {
+          "cmd": "node autobuild/steps/tadc-checks.mjs late-review",
+          "timeout_s": 120
+        },
+        {
           "cmd": "node autobuild/steps/tadc-checks.mjs attacks --all",
-          "timeout_s": 300
+          "timeout_s": 1800
         },
         {
           "cmd": "node autobuild/steps/tadc-checks.mjs clean",
@@ -2393,6 +2234,30 @@
         {
           "cmd": "pnpm accept:run --only check:selftest --strict",
           "timeout_s": 1800
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD5",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD5-planted",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD36",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD36-planted",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD37",
+          "timeout_s": 7200
+        },
+        {
+          "cmd": "node autobuild/steps/tadc-checks.mjs kpi KAD38",
+          "timeout_s": 7200
         },
         {
           "cmd": "pnpm kpi:k1 --gate",
@@ -2415,7 +2280,7 @@
           "timeout_s": 120
         },
         {
-          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS17b 'Rule 14:' 'Provides:' 'Deviations:' 'Readings:' 'Deploy:' 'Deleted files:' 'Not verified:' 'Fable reviews:' 'For the chain session:'",
+          "cmd": "node autobuild/steps/tadc-checks.mjs report TADCS17b 'Rule 14:' 'Provides:' 'Deviations:' 'Sections:' 'Readings:' 'Deploy:' 'Deleted files:' 'Not verified:' 'Fable reviews:' 'For the chain session:'",
           "timeout_s": 120
         },
         {
@@ -2443,7 +2308,8 @@
         "packages/server/test/advertising/results/attacks",
         "packages/server/test/advertising/results/oracle.ts",
         "packages/server/test/advertising/results/oracle",
-        "packages/server/test/advertising/results/planted.json"
+        "packages/server/test/advertising/results/planted.json",
+        "packages/server/test/advertising/results/oracle.test.ts"
       ],
       "review": null,
       "skip_verify": true

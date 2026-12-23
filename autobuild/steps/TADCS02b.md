@@ -37,14 +37,17 @@ allowed; and a list of the faults the measurements must find.
 ## Interfaces and what is settled
 
 - **Data first.** `oracle/consent.json`: a row for each combination of consent of the origin (3), a "no" of the same person
-  (none, other lead, kept), country of the origin (none, protected, not), phone (none, protected, not, without `+`), country of
+  (none, other lead, the person record, kept), country of the chosen origin (none, protected, not), countries of the other
+  origins of the person (none, one protected, none protected: default 37), phone (none, protected, not, without `+`), country of
   the firm, places of the campaign (unknown, none, protected, elsewhere), platform where it matters, with the answer `{ leaves,
   hashes, consent, reason }` written by hand from the table of Q41.1710 and its sentences. A group may be written once with
   `any`, as long as every combination hits exactly one row. `oracle/place.json`: for the origin's account (none, active, closed,
   connected again, another tenant's), the hold (before the origin, after it, none), the target (ours, both kinds, gone, held by
-  another tenant) and the `qualified` before it: which account and target, or which end (`no_account`, `account_moved`,
-  `account_gone`, `target_gone`). `oracle/doubt.json`: per platform, what was in the first send, how long ago, and what changed:
-  again, or `unsure`, with its cause (Q41.1717, Q41.1729, default 11).
+  another tenant, none because staff must choose: default 32) and the `qualified` before it: which account and target, or which
+  end (`no_account`, `account_moved`, `account_gone`, `target_gone`). `oracle/doubt.json`: per platform, what was in the first
+  send, how long ago, and what changed: again, or `unsure`, with its cause (Q41.1717, Q41.1729, default 11), and `decidedBy`:
+  `rules` (platform, time, ids, target, account: what `mayRepeat` of TADCS04 sees) or `claim` (consent, age, erased, not won,
+  less in it, account or target gone: what only TADCS12a sees). Both steps count their rows, so that none is left to nobody.
 - `oracle.ts` reads the data and knows no rule of its own: `oracleLeaves(facts)`, `oraclePlace(facts)`, `oracleDoubt(facts)`; no
   hit or two hits throw. **It imports nothing of `results/`** and is never changed to fit the code: from now on it is frozen
   (`protect`).
@@ -60,22 +63,23 @@ allowed; and a list of the faults the measurements must find.
 
 - `oracle.test.ts`: every combination of the listed facts hits exactly one row (counted, none skipped); the number of rows that
   let hashes leave with `unknown` is 0; a "no" never leaves; an account that is not the click's is never answered
-- `planted.json` holds exactly the 29 names of the spec and `send_untied`, each with all members
+- `planted.json` holds exactly the 29 names of the spec and `send_untied`, each with all members; every row of `doubt.json` has
+  its `decidedBy`
 - under `Not settled by the spec:` every combination where the spec leaves two readings, with the strictest one taken
 - these pass: `node autobuild/steps/tadc-checks.mjs free`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/oracle.test.ts packages/server/test/advertising/results/wire-shape.test.ts`, `node
   autobuild/steps/tadc-checks.mjs scope TADCS02b`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, **in the main checkout only** (section
-  1; not below `/home/user/wt/`), `node autobuild/steps/tadc-checks.mjs save TADCS02b` ends with exit 0 (the full `pnpm verify`)
-  and the report has its line `Verify: exit 0 in <s> s`; the report also has `Rule 14:`, `Provides:`, `Deviations:`, `Not
-  settled by the spec:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, `Not settled by the spec:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track
+  session (section 1), never by you**
 
 ## Out of scope
 
-- The rules themselves (TADCS04a, 04b), the simulated platform (TADCS08), the measurements (TADCS16a, 16b).
+- The rules themselves (TADCS04), the simulated platform (TADCS08), the measurements (TADCS16a, 16b).
 
 ## Review
 
 By an agent that did not see the work, on Opus at high effort. Fill in twenty combinations yourself from the text of Q41.1710
 and Q41.1714 before you open the data, among them: no country anywhere with an American firm; country US with a German number;
-`granted` with a "no" of another lead; an account closed and connected again. Do not run the full `pnpm verify` (section 1).
+`granted` with a "no" of another lead; the newest origin without a country and an older one from Spain; an account closed and
+connected again. Do not run the full `pnpm verify` (section 1).

@@ -20,8 +20,7 @@ seconds.
 
 ## Owns
 
-- `tools/kpi/ads-results.mjs`
-- `tools/kpi/ads-results-run.ts`
+- `tools/kpi/ads-results-{kad37,kad38}.ts`
 - `tools/kpi/test/ads-results.test.ts`
 - `packages/server/src/advertising/results/*.ts`
 - `packages/server/test/advertising/results/*.test.ts`
@@ -54,11 +53,11 @@ seconds.
 - a small size of both ends green for you; the report has the plan of every query of the scan and the claim over 60,000 records
 - the unit test proves that a request begun after 51 seconds is counted as a failure
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
-  tools/kpi/test/ads-results.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS17a`; run by the gate alone at full
-  size, not by you: `node tools/kpi/ads-results.mjs --only KAD37 --gate`, `node tools/kpi/ads-results.mjs --only KAD38 --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS17a` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`, `Readings:`
+  tools/kpi/test/ads-results.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS17a`; run by the gate alone, not by you:
+  `node autobuild/steps/tadc-checks.mjs kpi KAD37`, `node autobuild/steps/tadc-checks.mjs kpi KAD38`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, `Readings:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section
+  1), never by you**
 
 ## Out of scope
 

@@ -12,9 +12,9 @@ now, and every row that may not go says why and when it is looked at again.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.7 4.8 4.9 4.10 4.13 4.25 5.consent
-  5.value` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
-  4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.5 4.7 4.8 4.9 4.10 4.13 4.15 4.25 4.29
+  4.33 4.37 5.consent 5.value` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the
+  points of its section 4)
 - with `req`: Q41.1713, Q41.1714, Q41.1710, Q41.1712
 - `packages/server/src/advertising/results/{consent,payload,value,rules,order,match,people,origins,targets,ties,switch}.ts`
 - `packages/server/src/advertising/accounts/` (rows and states), `core/{clock,alarm}.ts`; the function for the billing stage;
@@ -40,17 +40,21 @@ now, and every row that may not go says why and when it is looked at again.
 ## Interfaces and what is settled
 
 - Three functions in this order; no record is read while a row is locked.
-- **`lookAtBatch`**, no transaction: rows that are due (`ready`, `doubt`, `waiting`: default 9) of **one account, one target,
-  one `batch_size`**, at most `min(maxResults, 200, batch_size)`. People brought up to date, also with the feed's changes since
-  `feed_cursor`, which stays. Sale, person and leads read by the bound role; the person matched **anew**; new leads linked.
-  Still won (or, for `qualified`, still one of the options, `won` or `lost`), else `not_won`, `not_qualified`; the value with
-  the rate of the day of `won_at`. `ambiguous`: default 13.
+- **`lookAtBatch`**, no transaction: first `startOf` on the feed; **on a gap, while `people_done` is false, or when the feed
+  cannot be read to its horizon in this run, nothing is claimed** (default 5: a lead may have changed unseen); the scan mends
+  it. Then rows that are due (`ready`, `doubt`, `waiting`: default 9) of **one account, one target, one `batch_size`**, at most
+  `min(maxResults, 200, batch_size)`. People brought up to date, also with the feed's changes since `feed_cursor`, which stays.
+  Sale, person and leads read by the bound role; the person matched **anew**; new leads linked. Still won (or, for `qualified`,
+  still one of the options, `won` or `lost`), else `not_won`, `not_qualified`; **won again before anything was sent: `won_at`,
+  `ready_at` and, without a `qualified` row, the origin anew (default 29)**; the value with the rate of the day of `won_at`.
+  `ambiguous`: default 13.
 - **`claimBatch`**, one transaction: lock (`for update skip locked`), then from rows read now: state; feature; `resultsOff`;
   billing stage; **consent from the origins of all leads that count for a "no" and from `ads_result_denied`** through
   `mayLeave`; campaign, ad group, ad copied anew; `tooOld`; the account; `holdsTarget`; **`tieHolds` for the ad group as it was
-  just copied** (LinkedIn: only `tied` goes, else `waiting`, `target`); `order.ts`; and while `maybe_taken` is set `mayRepeat`,
-  whatever state the row came from. All right: `sending`, `attempt + 1`, `sending_at`, `maybe_taken` where null, value, target,
-  `sent_external_id`, `sent_with`; `first_sent_at` at the first claim and never again.
+  just copied** (LinkedIn: only `tied` goes, else `waiting`, `target`; an ad group that is not ours yet: default 33);
+  `order.ts`; and while `maybe_taken` is set `mayRepeat`, whatever state the row came from. All right: `sending`, `attempt + 1`,
+  a new `claim_id`, `sending_at`, `maybe_taken` where null, value, target, `sent_external_id`, `sent_with`; `first_sent_at` at
+  the first claim and never again.
 - **`lookAgain`**, after the commit, right before the request is built: a record that is gone or has another `version` is taken
   out. `maybe_taken` as it was **before this claim** decides: null: back to `ready`, `maybe_taken` null again and
   `first_sent_at` when this claim set it, or, gone, `skipped`, `erased`; set: `doubt`, due at once, or, gone, `unsure`,
@@ -58,9 +62,10 @@ now, and every row that may not go says why and when it is looked at again.
 - **While `maybe_taken` is set** the row goes only to the `target_id` and `sent_external_id` it was sent to; anything else that
   forbids sending ends it `unsure`, never `skipped`, never in a second place.
 - `account.ts`, `accountFor(tx, row, now)`: the origin's account row of this tenant; none: `no_account` (the only account is not
-  guessed); closed: the active row with the **same platform and `external_id`**, never another; not `active` or not usable:
-  `waiting`, `account`; `ads_route_since(platform, 'account', external_id, tenant)` not later than `origin_at`: else
-  `account_moved`; null: `waiting`. For a `won` that follows: `placeOfWon`.
+  guessed); closed: the active row with the **same platform and `external_id`**, never another, and at LinkedIn the ad group is
+  named by its object under that account (default 15); not `active` or not usable: `waiting`, `account`;
+  `ads_route_since(platform, 'account', external_id, tenant)` not later than `origin_at`: else `account_moved`; null: `waiting`.
+  For a `won` that follows: `placeOfWon`.
 - `waiting`: `nextLook(reason, looks)`, `looks + 1`; `tooOld` is asked first at every look, so nothing waits for ever.
 - **Verify again once merged**: the states of an account, `held_since` after a new connection, the billing stage.
 
@@ -68,7 +73,10 @@ now, and every row that may not go says why and when it is looked at again.
 
 - `claim.test.ts`: two workers over 400 rows, each row in one batch; every check of the claim refused once, for a row in
   question and not, the tie among them (no row, `tying`, `refused`, an ad group that changed since the tie); a record changed
-  and one deleted between claim and look
+  and one deleted between claim and look; a feed with a gap, a people table not full: nothing is claimed; won again with another
+  advertisement between
+- **every row of `oracle/doubt.json` that says `decidedBy: claim`**, set up in the tables and named by the test, counted;
+  together with those of TADCS04 none is left
 - consent taken back after the look and before the claim, on another lead of the person, on a lead made meanwhile
 - `account.test.ts`: moved to tenant B before the click, between click and sale, lost and got back; two accounts of one tenant;
   an origin without account; an id of B in a row of A
@@ -76,9 +84,9 @@ now, and every row that may not go says why and when it is looked at again.
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/claim.test.ts packages/server/test/advertising/results/account.test.ts`, `pnpm kpi:k1
   --gate`, `node autobuild/steps/tadc-checks.mjs attacks TADCS12a`, `node autobuild/steps/tadc-checks.mjs scope TADCS12a`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS12a` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

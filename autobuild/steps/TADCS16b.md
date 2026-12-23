@@ -12,7 +12,7 @@ oracle allows, at the place it names, and no request of a real wire holds a pers
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.8 4.11 4.12` (of
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.5 4.8 4.11 4.12 4.30 4.32 4.37` (of
   `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1730, Q41.1710, Q41.1714
 - `tools/kpi/ads-results.mjs`, `ads-results-run.ts`
@@ -21,8 +21,7 @@ oracle allows, at the place it names, and no request of a real wire holds a pers
 
 ## Owns
 
-- `tools/kpi/ads-results.mjs`
-- `tools/kpi/ads-results-run.ts`
+- `tools/kpi/ads-results-kad36.ts`
 - `tools/kpi/test/ads-results.test.ts`
 - `packages/server/src/advertising/results/*.ts`
 - `packages/server/test/advertising/results/*.test.ts`
@@ -41,8 +40,10 @@ oracle allows, at the place it names, and no request of a real wire holds a pers
 - **(a)** Generated facts go in as records, origins, accounts and routes, never as our own rows; the oracle gets the facts, the
   simulator what arrived. Each count of Q41.1730 is 0: without consent; hashes with `unknown`; an account that is not the
   click's or of another tenant; a target that is not the tenant's; `won` to another platform or account than its `qualified`; a
-  request that holds a person erased before the claim; allowed and not sent, but for the cases KAD5 names. A tie holds no person
-  at all: its bytes are searched too, and its campaign and rule are the tenant's own.
+  request that holds a person erased before the claim; allowed and not sent, but for the cases KAD5 names. **The facts also
+  have**: a "no" on the person record, an older origin in a protected country, a lead that changed inside a feed gap, a "no"
+  while no role fitted, a connected Google account (0 `qualified` targets made there without staff). A tie holds no person at
+  all: its bytes are searched too, and its campaign and rule are the tenant's own.
 - **(b)** The same inputs go through `sendResults.build` of **every** `packages/ads-wire-*` found by reading the folder (fewer
   than five: a failure), and address, headers and body are searched for the plain e-mail, the phone in five spellings, the name
   and the record ids: 0 hits. The search is proven on a request that holds each of them.
@@ -56,12 +57,11 @@ oracle allows, at the place it names, and no request of a real wire holds a pers
 - at the small size both commands exit 0; the report has how many results hit each row of the oracle, none of them 0
 - the search over the bytes is tested with a planted e-mail and each spelling of the phone
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi tadg tadb`, `node autobuild/steps/tadc-checks.mjs tests
-  tools/kpi/test/ads-results.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS16b`; run by the gate alone at full
-  size, not by you: `node tools/kpi/ads-results.mjs --only KAD36 --gate`, `node tools/kpi/ads-results.mjs --only KAD36 --plant
-  all --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS16b` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`
+  tools/kpi/test/ads-results.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS16b`; run by the gate alone, not by you:
+  `node autobuild/steps/tadc-checks.mjs kpi KAD36`, `node autobuild/steps/tadc-checks.mjs kpi KAD36-planted`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

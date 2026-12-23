@@ -81,9 +81,9 @@ this track, and the copied wire types give way to TADS's own file.
   packages/db/test/ads-results-platform.test.ts tools/test/ads-results-switch.test.ts
   packages/server/test/advertising/results/switch.test.ts`, `pnpm test packages/db`, `pnpm kpi:k1 --gate`, `node
   autobuild/steps/tadc-checks.mjs scope TADCS07`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS07` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report also
-  has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

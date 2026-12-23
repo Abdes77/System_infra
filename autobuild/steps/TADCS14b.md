@@ -12,7 +12,7 @@ results, and never see a person or an amount.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.25` (of
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.22 4.25 4.32` (of
   `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1726, Q41.1724
 - TADI's and TADS's staff procedures as the pattern: `packages/api-contract-admin/src/advertising/`,
@@ -57,13 +57,14 @@ results, and never see a person or an amount.
   a role with a grant: `role_too_wide`. Sales already in rows keep them: one result of each kind for ever, also under a new
   binding.
 - `setBidding { minSent, minShare, expectedVersion }`: for all tenants, bounds of 4161, staff audit row only. `chooseTarget {
-  tenantId, accountId, kind, platformId }`: one of the stored `choices`; the route decides.
+  tenantId, accountId, kind, platformId }`: one of the stored `choices` or `new`; the route decides. `setup` says which
+  connected Google accounts wait for this choice.
 - **There is no "send again" and no override of consent**: no input, setting or right turns a `skipped` for consent into
   anything else; the test tries each procedure.
 - What the repository wants of every staff procedure: mounted in `procedures/index.ts`, `list` and `setup` in
   `READ_ONLY_PROCEDURES` of `src/audit.ts`, an input for each in `no-record-data.test.ts`. A list under `test/contract/` or
   `docs/contracts/` that must grow: its DECISIONS line, `pnpm contract:record`, and the reviewer lists the path.
-- Screens are left out (rule 16): the two lines of the spec's "Screens for later" go to TADCS18.
+- Screens are left out (rule 16): the two lines of the spec's "Screens for later" go to TADCS17b.
 
 ## Done when
 
@@ -73,9 +74,9 @@ results, and never see a person or an amount.
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server-admin/test/advertising/results.test.ts`, `pnpm test packages/server-admin packages/api-contract-admin`, `pnpm
   kpi:k2 --gate`, `node autobuild/steps/tadc-checks.mjs attacks TADCS14b`, `node autobuild/steps/tadc-checks.mjs scope TADCS14b`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS14b` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 
@@ -83,9 +84,9 @@ results, and never see a person or an amount.
 
 ## Review
 
-By an agent that did not see the work, **on Fable at high effort** (section 6; on Opus with its line in
-`autobuild/FABLE_OWED.md` when usage is short). You get the question, the files and the attack cases, not the whole diff. The
-report starts with `Reviewed on: fable` (or `opus`).
+By an agent that did not see the work, **on Fable at high effort** (the plan prints opus; section 6 says when it is Opus, with
+its line in `autobuild/FABLE_OWED.md`). You get the question, the files and the attack cases, not the whole diff. The report
+starts with `Reviewed on: fable` (or `opus`).
 
 The question: can staff with `read` only, or with the id of another tenant's type, role, account or target, change where a
 tenant's results go or what is bid on? Files, and no others: `packages/api-contract-admin/src/advertising/results.ts`,

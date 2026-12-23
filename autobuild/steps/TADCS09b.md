@@ -1,8 +1,8 @@
 # TADCS09b · When a sale became good or won, and where the scan goes on
 
 - Mark: **free**: it uses only what `main` had on 23 December 2026, and leaves it green alone (section 2). It may be built
-  beside one of TADCS04a, 04b, 05a, 06, 10a; they own no file in common but `docs/DECISIONS.md` (from a worktree your lines
-  stand in the report).
+  beside one of TADCS04, 05a, 06, 10a; they own no file in common but `docs/DECISIONS.md` (from a worktree your lines stand in
+  the report).
 - Requirements: Q41.1705, Q41.1709. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1705 Q41.1709`
 
 ## Outcome
@@ -13,8 +13,8 @@ missed.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.2 4.5 4.7` (of
-  `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 2 3 4.2 4.5 4.7 4.27 4.28 4.29 5.wire-shape`
+  (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1705, Q41.1709
 - `packages/db/src/change-feed.ts` lines 1 to 110 (`readChanges`, `FeedRead`)
 - `packages/records/src/contract.ts` lines 476 to 512 (`HistoryEntry`)
@@ -39,12 +39,12 @@ missed.
 
 - `moment.ts`: `resultMoments(input): { results: { kind: 'qualified' | 'won'; at: string; madeUp: boolean }[]; counted:
   'imported' | 'no_time' | 'before_start' | 'restored' | null }`. Input: the whole `history` (newest first), the choice field,
-  the won option, the qualified options or null, the option now, `startedAt`, the imports of the type (`createdBy`, `createdAt`,
-  `finishedAt` or null).
+  the won option, the qualified options or null, the option now, `startedAt`, the import windows of the type (`importedBy`,
+  `beganAt`, `endedAt` or null: default 28).
   - `won`: the newest entry that changed the field **to** `won`, or the creation with that value. `qualified`: the first entry
     that changed it to one of the options. No such entry: `no_time`, no result.
-  - An instant before `startedAt`: no result. An entry made by the user of an import of the type, not before its `createdAt` nor
-    after its `finishedAt` (null: still running): no result of that kind, `imported`; qualified by import and won by hand gives
+  - An instant before `startedAt`: no result. An entry made by the user of an import of the type, not before its `beganAt` nor
+    after its `endedAt` (null: still running): no result of that kind, `imported`; qualified by import and won by hand gives
     `won`.
   - Now `won`: `won` and, by default 7, the `qualified` one. Never qualified by its history: `qualified` one second before
     `won`, `madeUp`. Now a qualified option: `qualified` only. Now anything else: none.
@@ -54,10 +54,13 @@ missed.
 - `cursor.ts`, no I/O: `startOf(state, now)` → `{ kind: 'first' } | { kind: 'go', from } | { kind: 'gap', why: 'expired' |
   'epoch' | 'above' }`: expired is `now - checkedAt` over 13 days (default 5); `epoch` another than the one stored; above, a
   cursor over the horizon. `afterRead(read, from)` → `{ next, more, stuck }`: with `overflow` the `txid` of the last row, read
-  again; without it the horizon; `stuck` when with `overflow` the last `txid` equals `from` (one transaction fills the read):
-  gap, the cursor goes to the horizon and the full pass follows. `nextScan(waitS, sawChange)`: 1 hour after a change of the sale
-  type, else double, at most 6 hours. `afterPass(pass, page, now, maxAgeDays)`: the full pass by `createdAt`, newest first, 200
-  a page, ends at the age limit or after 10,000, and says which.
+  again; without it the horizon; `stuck` when with `overflow` the last `txid` equals `from` (one transaction fills the read): a
+  gap too. `onGap(state, why, now)` → the settings to store in one piece: cursor and epoch now, `people_done` false,
+  `people_cursor` null, `pass_cursor` begun with `since` = the old `checked_at` (default 5).
+- `nextScan(waitS, sawChange)` = `sawChange ? 3600 : min(21600, max(3600, 2 * (waitS ?? 0)))`.
+- `afterPass(pass, page)` (default 27): by `createdAt`, newest first, 200 a page, at most 10,000; answers which records of the
+  page are looked at (`updatedAt` not before `since`; all of them with the cause `binding`, default 35), the next `pass_cursor`,
+  and the end: `all` or `cut`. **The age of a record ends nothing.**
 - Transaction numbers are `bigint`, in and out as text; never a JavaScript number.
 
 ## Done when
@@ -65,14 +68,16 @@ missed.
 - `moment.test.ts`: a table of histories: qualified and won between two scans; won, lost, won again; set by hand after an
   import; qualified before the start and won after; an entry without the field; two changes in one entry; a creation as `won`
 - `cursor.test.ts`: overflow twice in a row, one transaction of 5,000 rows, a raised epoch, a cursor above the horizon, 13 days
-  and one second, a cursor that stood while runs went on; the waits up to 6 hours; the pass at both ends
-- over 1,000 generated feeds cut into reads of any size every row is delivered at least once and none is skipped
+  and one second, a cursor that stood while runs went on; `nextScan` with null, 0, 3600 and 21600; every gap empties the people
+  cursor; the pass at both ends; a sale made 120 days ago and won in the gap is looked at
+- over 1,000 generated feeds cut into reads of any size, with and without a transaction that fills a read: none is skipped, or
+  `stuck` was reported at that very read; the generator makes both, and the test counts them
 - these pass: `node autobuild/steps/tadc-checks.mjs free`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/results/moment.test.ts packages/server/test/advertising/results/cursor.test.ts`, `node
   autobuild/steps/tadc-checks.mjs attacks TADCS09b`, `node autobuild/steps/tadc-checks.mjs scope TADCS09b`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, **in the main checkout only** (section
-  1; not below `/home/user/wt/`), `node autobuild/steps/tadc-checks.mjs save TADCS09b` ends with exit 0 (the full `pnpm verify`)
-  and the report has its line `Verify: exit 0 in <s> s`; the report also has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

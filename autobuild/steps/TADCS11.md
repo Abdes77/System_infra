@@ -66,9 +66,9 @@ it really has them.
   packages/server/test/advertising/results/order.test.ts packages/server/test/advertising/results/bidding.test.ts`, `pnpm exec
   vitest run packages/server/test/advertising/planner packages/server/test/advertising/policies --passWithNoTests`, `node
   autobuild/steps/tadc-checks.mjs attacks TADCS11`, `node autobuild/steps/tadc-checks.mjs scope TADCS11`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS11` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report also
-  has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

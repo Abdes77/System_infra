@@ -1,8 +1,9 @@
 # TADCS08 · The simulated platform takes results
 
-- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. **Written before that merge**: read docs/DECISIONS.md,
-  "TADC: names that differ from the spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS:
-  BLOCKED` with the exact text, never a stand-in.
+- Mark: **after TADI** (with TADS, TADK, TADH) in `main`, merged here. It may be built beside TADCS09c; they own no file in
+  common but `docs/DECISIONS.md`. **Written before that merge**: read docs/DECISIONS.md, "TADC: names that differ from the
+  spec", first; the merged code wins over this brief. A behaviour that is missing: `STATUS: BLOCKED` with the exact text, never
+  a stand-in.
 - Requirements: Q41.1727. Print them: `node autobuild/steps/tadc-checks.mjs req Q41.1727`
 
 ## Outcome
@@ -12,7 +13,7 @@ only what the real one would tell.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.25 4.26 5.wire-shape` (of
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.25 4.26 4.31 4.32 4.33 5.wire-shape` (of
   `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
 - with `req`: Q41.1727
 - autobuild/SPEC.md "What the five wires do with results"
@@ -51,10 +52,13 @@ only what the real one would tell.
   - TikTok: `crm:` sets, lead id needed, once within 48 hours.
   - **LinkedIn: the simulated binding's extra `tieConversion { adGroupId, conversionId }` → `{ id }`**, an `effect: 'change'`
     that may be repeated. A new rule ties by itself at most 200 campaigns that exist then. **A result of a campaign that is not
-    tied is taken without an error and not counted**, and stands in `untied`. The tie can be lost before and after, slow, and
-    refused by class. A result that names no campaign counts. A repeated result is once counted twice and once not, by seed;
-    `batch_rejected`.
-- Fates of the frame hold for all these operations: lost before, lost after, slow, refused by class.
+    tied is taken without an error and not counted**, and stands in `untied`, **by the campaign of the click or lead, which the
+    simulator knows even when we do not**; one that came from no campaign counts. The tie can be lost before and after, slow,
+    and refused by class. A repeated result is once counted twice and once not, by seed; `batch_rejected`.
+  - A connected Google account can hold conversions of the customer's own that `listConversions` does not show (website actions)
+    and upload ones that it does; the simulator keeps by which target the account bids.
+- Fates of the frame hold for all these operations: lost before, lost after, slow, refused by class; and an outage: every
+  request `transient`, or `billing`, between two instants.
 - `counted(platform)` → what it counted, by key, target, account, value, with the ids it got, and `untied`: **the truth, for
   tests only**; no product code can reach it.
 - **Verify again once TADL2 is in `main`** (not needed for this step): input, answer and errors of the real extra against this
@@ -67,9 +71,9 @@ only what the real one would tell.
 - every line of the spec's table is named in a test, but the two on newer campaigns at LinkedIn, which the tie replaces
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tads tadi`, `node autobuild/steps/tadc-checks.mjs tests
   packages/server/test/advertising/sim/results.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS08`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS08` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report also
-  has `Rule 14:`, `Provides:`, `Deviations:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 

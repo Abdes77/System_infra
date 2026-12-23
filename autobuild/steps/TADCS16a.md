@@ -12,8 +12,9 @@ lost without a word, and the tool finds each fault that is planted.
 
 ## Read
 
-- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.3 4.7 4.8 4.11 4.25 4.26` (of
-  `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section 4)
+- the rules and types this step needs: `node autobuild/steps/tadc-checks.mjs part 1 3 4.3 4.5 4.7 4.8 4.11 4.25 4.26 4.27 4.28
+  4.31 4.33` (of `autobuild/steps/TADC-common.md`; "section" and "default" below mean its sections and the points of its section
+  4)
 - with `req`: Q41.1729; autobuild/SPEC.md "KPIs of this track"
 - TADS's and TADI's measurements as the frame: `tools/kpi/{ads-server,ads-leads}.mjs`, their `-run.ts`, `tools/kpi/lib.mjs`
 - `packages/server/test/advertising/results/planted.json`, `packages/server/test/advertising/results/oracle.ts`;
@@ -23,6 +24,7 @@ lost without a word, and the tool finds each fault that is planted.
 
 - `tools/kpi/ads-results.mjs`
 - `tools/kpi/ads-results-run.ts`
+- `tools/kpi/ads-results-kad5.ts`
 - `tools/kpi/test/ads-results.test.ts`
 - `packages/server/src/advertising/results/*.ts`
 - `packages/server/test/advertising/results/*.test.ts`
@@ -39,15 +41,21 @@ lost without a word, and the tool finds each fault that is planted.
 ## Interfaces and what is settled
 
 - `node tools/kpi/ads-results.mjs --only <KPI> [--results <n>] [--seed <n>] [--plant <name>|all] [--gate]`: the frame for KAD5,
-  KAD36, KAD37, KAD38. Reuse the frame that is there; one scratch database per child, all removed at the end, also after a
-  failure. It writes `autobuild/kpi.json` and docs/KPI_LOG.md with the seed. At most 20 minutes on 4 processors for KAD5.
+  KAD36, KAD37, KAD38. **The frame (`ads-results.mjs`, `ads-results-run.ts`) finds each measurement by its file name,
+  `ads-results-<kpi>.ts`**, so that the later steps add a file and do not touch the frame: a reading is kept as long as nothing
+  it stands on has changed (`tadc-checks.mjs kpi`). Reuse the frame that is there; one scratch database per child, all removed
+  at the end, also after a failure. It writes `autobuild/kpi.json` and docs/KPI_LOG.md with the seed. At most 20 minutes on 4
+  processors for KAD5.
 - As Q41.1729: 5 % lost answers, 5 % refused batches, `SIGKILL` at least 500 times at the six named places **and around a tie**,
   two workers in a quarter of the runs, sales changed, erased, won again, accounts closed and connected again, the feed reset
-  and overflowing, all by the set clock.
+  and overflowing, all by the set clock. **And** (from the review of the plan): sales made up to 120 days before they are won
+  inside a gap; leads that said no with only a phone and get an address inside a gap; an imported old customer edited after its
+  import was swept; 12 hours in which one platform is down; accounts connected again at Google and LinkedIn.
 - **LinkedIn in the run** (defaults 25, 26): new ad groups appear after the rule, an account with more than 200, 5 % lost and 2
   % refused ties. `untied` (a result taken for a pair that was not tied) is 0; at no time more than one rule per kind that is
   not gone; a refused or lost tie is no cause of `unsure`: those rows end `sent` later, or `too_old` where the run refused the
-  tie for ever, counted beforehand.
+  tie for ever, counted beforehand. A result sent after 7 days because its ad group never became ours (default 33) is counted
+  apart from `untied`, exactly as many as the run made.
 - **By the simulator's count**: counted twice 0; lost 0 (allowed by the oracle, not taken there, and neither our row nor
   `unmatched` says so). `unsure` per platform and cause; the causes are those of Q41.1729 **and default 11**, each counted by
   the run beforehand from its own knowledge of what it killed, lost and changed; any other is a failure. **Every result the
@@ -64,12 +72,11 @@ lost without a word, and the tool finds each fault that is planted.
 - at the small size both commands exit 0; the report has seed, kills by place, `unsure` by cause, ties sent, lost and refused
 - `ads-results.test.ts`: the arguments, a run that misses a kill point fails, every name of `planted.json` for KAD5 has its seam
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi`, `node autobuild/steps/tadc-checks.mjs tests
-  tools/kpi/test/ads-results.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS16a`; run by the gate alone at full
-  size, not by you: `node tools/kpi/ads-results.mjs --only KAD5 --gate`, `node tools/kpi/ads-results.mjs --only KAD5 --plant all
-  --gate`
-- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; last, `node autobuild/steps/tadc-checks.mjs
-  save TADCS16a` ends with exit 0 (the full `pnpm verify`) and the report has its line `Verify: exit 0 in <s> s`; the report
-  also has `Rule 14:`, `Provides:`, `Deviations:`
+  tools/kpi/test/ads-results.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS16a`; run by the gate alone, not by you:
+  `node autobuild/steps/tadc-checks.mjs kpi KAD5`, `node autobuild/steps/tadc-checks.mjs kpi KAD5-planted`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the report has `Rule 14:`, `Provides:`,
+  `Deviations:`, and no line `Verify:`: **the full `pnpm verify` is made after you by the track session (section 1), never by
+  you**
 
 ## Out of scope
 
