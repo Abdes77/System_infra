@@ -3,13 +3,18 @@ import { z } from 'zod';
 import { procedure } from '../meta.ts';
 import {
   exprSchema,
-  fieldValueSchema,
   historyPageSchema,
   listQuerySchema,
   listResultSchema,
+  recordComputedInputSchema,
+  recordComputedSchema,
+  recordGetInputSchema,
+  recordGetResultSchema,
+  recordLabelsInputSchema,
+  recordLabelsSchema,
   recordRowSchema,
+  recordTotalsInputSchema,
   sortSchema,
-  totalsQuerySchema,
   totalsResultSchema,
   valuesPatchSchema,
 } from '../schemas/records.ts';
@@ -34,19 +39,19 @@ export const records = {
     .output(listResultSchema),
   /** `null` when no readable record of the type has the id. */
   get: procedure({ ...tenant, effect: 'read', publicApi: true })
-    .input(z.object({ typeId: z.string(), id: z.string() }))
-    .output(recordRowSchema.nullable()),
+    .input(recordGetInputSchema)
+    .output(recordGetResultSchema),
   /**
    * `fresh: true` computes the total now, never from the totals memory (design part-06 2.6, 4.1);
    * it is no part of the query (`TotalsQuery` of `@erp/records`).
    */
   totals: procedure({ ...tenant, effect: 'read', publicApi: true })
-    .input(totalsQuerySchema.extend({ fresh: z.boolean().optional() }))
+    .input(recordTotalsInputSchema)
     .output(totalsResultSchema),
   /** Record id to label, for the ids of existing records. */
   labels: procedure({ ...tenant, effect: 'read', publicApi: true })
-    .input(z.object({ typeId: z.string(), ids: z.array(z.string()) }))
-    .output(z.record(z.string(), z.string())),
+    .input(recordLabelsInputSchema)
+    .output(recordLabelsSchema),
   /**
    * For the records among `ids` (1 to 200) that the user may read: the values of the type's
    * fields computed on read, and of its stored (`job`) fields being recalculated (their stored
@@ -56,27 +61,8 @@ export const records = {
    * see was left out of the inputs; `error`: the formula's evaluation error (the value is empty).
    */
   computed: procedure({ ...tenant, effect: 'read' })
-    .input(
-      z.object({
-        typeId: z.string(),
-        ids: z.array(z.string()).min(1).max(200),
-        fieldIds: z.array(z.string()).max(100).optional(),
-      }),
-    )
-    .output(
-      z.record(
-        z.string(),
-        z.record(
-          z.string(),
-          z.object({
-            value: fieldValueSchema.nullable(),
-            partial: z.boolean(),
-            error: z.string().optional(),
-            stale: z.boolean().optional(),
-          }),
-        ),
-      ),
-    ),
+    .input(recordComputedInputSchema)
+    .output(recordComputedSchema),
   /**
    * `commandId` (on `create`, `update`, `remove`): a UUID the client makes per user action; the
    * same one sent again writes nothing and answers as the first call would now (records.md §6.14).

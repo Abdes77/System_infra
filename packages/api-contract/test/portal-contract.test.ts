@@ -1,22 +1,55 @@
-// The portal contract of track T20A (docs/design/part-20.md 4.3): exactly `portal.me` and
-// `portal.profileSet`, each with its feature key, access rule and effect; the name is trimmed and
-// 1 to 100 characters.
+// The portal contract (docs/design/part-20.md 4.3): exactly these procedures, each with its feature
+// key, access rule and effect; the name is trimmed and 1 to 100 characters; the reads take and
+// answer what the member procedures of the same name do, a total without `convert`.
 import { describe, expect, it } from 'vitest';
-import { contractToJson, portalContract, portalProfileSetInputSchema } from '../src/index.ts';
+import {
+  contract,
+  contractToJson,
+  portalContract,
+  portalProfileSetInputSchema,
+  portalTotalsInputSchema,
+} from '../src/index.ts';
+
+const read = { access: 'session-or-link', effect: 'read', feature: 'portal' };
+/** The schemas a procedure of either contract was made with. */
+const schemasOf = (procedure: unknown) =>
+  (procedure as { '~orpc': { inputSchema?: unknown; outputSchema?: unknown } })['~orpc'];
 
 describe('portalContract', () => {
-  it('holds exactly portal.me and portal.profileSet with their metas', () => {
+  it('holds exactly these procedures with their metas', () => {
     const procedures = contractToJson(portalContract).procedures.map((p) => ({
       path: p.path,
       meta: p.meta,
     }));
     expect(procedures).toEqual([
-      { path: 'portal.me', meta: { access: 'session-or-link', effect: 'read', feature: 'portal' } },
+      { path: 'portal.config', meta: read },
+      { path: 'portal.me', meta: read },
       {
         path: 'portal.profileSet',
         meta: { access: 'session', effect: 'change', feature: 'portal' },
       },
+      { path: 'portal.records.computed', meta: read },
+      { path: 'portal.records.get', meta: read },
+      { path: 'portal.records.labels', meta: read },
+      { path: 'portal.records.list', meta: read },
+      { path: 'portal.records.totals', meta: read },
     ]);
+  });
+
+  it('reads records with the schemas of the member procedures, and totals without convert', () => {
+    for (const name of ['list', 'get', 'totals', 'labels', 'computed'] as const) {
+      const [ours, theirs] = [portalContract.portal.records[name], contract.records[name]];
+      expect(schemasOf(ours).outputSchema, name).toBe(schemasOf(theirs).outputSchema);
+      if (name === 'totals') continue;
+      expect(schemasOf(ours).inputSchema, name).toBe(schemasOf(theirs).inputSchema);
+    }
+    expect(schemasOf(portalContract.portal.records.totals).inputSchema).toBe(
+      portalTotalsInputSchema,
+    );
+    const query = { typeId: 't', measures: [{ fn: 'count' as const }], fresh: true };
+    expect(portalTotalsInputSchema.parse({ ...query, convert: { currency: 'SEK' } })).toEqual(
+      query,
+    );
   });
 
   it('trims the name of profileSet and takes 1 to 100 characters', () => {

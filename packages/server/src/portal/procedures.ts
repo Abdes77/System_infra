@@ -1,12 +1,14 @@
-// The handlers of the portal contract (docs/design/part-20.md 4.3), the portal router. Track T20A:
-// `portal.me` (who is signed in on this portal host, and what the portal offers them) and
-// `portal.profileSet` (the portal user's own name, one `commitChange`). They live here, not under
+// The handlers of the portal contract (docs/design/part-20.md 4.3), the portal router:
+// `portal.me` (who is signed in on this portal host, and what the portal offers them),
+// `portal.profileSet` (the portal user's own name, one `commitChange`) and the reads of the
+// configuration and the records (`data.ts`). They live here, not under
 // `packages/server/src/procedures/`, which the portal never loads (design 4.2).
 import { createHash } from 'node:crypto';
 import { portalFeaturesOf } from '@erp/config/server';
 import { commitChange } from '@erp/db';
 import { permissionsVersion } from '../context.ts';
 import type { PortalUserInfo } from './context.ts';
+import { portalData, recordLabel } from './data.ts';
 import { portalImpl } from './rpc.ts';
 
 /** The audit action of `portal.profileSet`. */
@@ -42,14 +44,13 @@ export const portalProcedures = {
   me: portalImpl.portal.me.handler(async ({ context }) => {
     const user = context.portalUser;
     const link = context.link;
+    const record =
+      user?.recordTypeId && user.recordId ? { typeId: user.recordTypeId, id: user.recordId } : null;
     return {
       portalUser: user ? { id: user.id, name: user.name, email: user.email } : null,
       link: link ? { id: link.id, expiresAt: link.expiresAt.toISOString() } : null,
       tenant: { id: context.tenant.id, name: context.tenant.name },
-      record:
-        user?.recordTypeId && user.recordId
-          ? { typeId: user.recordTypeId, id: user.recordId, label: null }
-          : null,
+      record: record && { ...record, label: await recordLabel(context.store, record) },
       features: portalFeaturesOf(context.features),
       permissionsVersion: user ? portalPermissionsVersion(user, context.configVersion) : 0,
       configVersion: context.configVersion,
@@ -93,6 +94,7 @@ export const portalProcedures = {
     }
     return { name };
   }),
+  ...portalData,
 };
 
 /** The handlers of the portal contract: the router `createPortalApp` serves by default. */

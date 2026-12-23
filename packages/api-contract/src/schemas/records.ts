@@ -198,3 +198,30 @@ export const totalsResultSchema = z.object({
   /** Only for a query with `convert`. */
   conversion: conversionSchema.optional(),
 });
+
+// ---------- the reads of `records.*`, one definition for the member API and the portal API ----------
+
+export const recordGetInputSchema = z.object({ typeId: z.string(), id: z.string() });
+export const recordGetResultSchema = recordRowSchema.nullable();
+export const recordTotalsInputSchema = totalsQuerySchema.extend({ fresh: z.boolean().optional() });
+export const recordLabelsInputSchema = z.object({ typeId: z.string(), ids: z.array(z.string()) });
+/** Record id to label. */
+export const recordLabelsSchema = z.record(z.string(), z.string());
+export const recordComputedInputSchema = z.object({
+  typeId: z.string(),
+  ids: z.array(z.string()).min(1).max(200),
+  fieldIds: z.array(z.string()).max(100).optional(),
+});
+/** Record id to field id to its value (`ComputedValues` of `@erp/records`). */
+export const recordComputedSchema = z.record(
+  z.string(),
+  z.record(
+    z.string(),
+    z.object({
+      value: fieldValueSchema.nullable(),
+      partial: z.boolean(),
+      error: z.string().optional(),
+      stale: z.boolean().optional(),
+    }),
+  ),
+);

@@ -1,7 +1,8 @@
 // The portal and data (design part 20, 2.10; docs/plan of track T20B): what a role of the customer
 // portal opens, and for whom. This file grows with the track; every case is titled `T20B attack: …`
 // and has a control that shows the attacked way does open for who may use it. T20BS03: the id of a
-// portal role in `tenant.user_roles` gives a member nothing.
+// portal role in `tenant.user_roles` gives a member nothing. T20BS05b: a portal user reads the records
+// of the one they stand for and no other, whatever a request says.
 //
 // The tenants are this file's own (`seedTenant`, which makes each with `createTestTenant` and adds its
 // members) and are purged at the end; the isolation world is never made here.
@@ -12,10 +13,19 @@ import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { seedTenant, signInAs, type TestSession, testApp } from '../../src/testing.ts';
+import { portalHostFor } from '../../src/portal/domain.ts';
+import {
+  portalApp,
+  portalSignIn,
+  seedPortalUser,
+  seedTenant,
+  signInAs,
+  type TestSession,
+  testApp,
+} from '../../src/testing.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import { unique } from '../request-path/support.ts';
-import { callAs } from './api.ts';
+import { type CallOptions, callAs } from './api.ts';
 
 const seedActor = { userId: null, staffId: null, requestId: 'isolation-portal-data' };
 type Body = Record<string, unknown>;
@@ -298,5 +308,243 @@ describe('T20B attack: a portal role opens a workflow button', () => {
     expect(started.status, JSON.stringify(started.data)).toBe(200);
     expect((await runs()).map((r) => r.workflow_id)).toEqual([TWIN_BUTTON]);
     expect((await start('attacker', TWIN_BUTTON)).status).toBe(403);
+  });
+});
+
+describe('what a portal user reads', () => {
+  const DESIGNER = newId();
+  const DRAFT_PAGE = newId();
+  const linked = {
+    v: 1,
+    root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+  };
+  /** The ticket the user stands for, and through the link its notes; the subject is hidden. */
+  const linkedRules = {
+    [TICKET]: { read: { allow: true, when: linked } },
+    [NOTE]: { read: { allow: true, via: [{ field: ABOUT }] }, fields: { [SUBJECT]: 'hidden' } },
+  };
+  interface Person {
+    cookie: string;
+    ticket: string;
+    note: string;
+    title: string;
+  }
+  let t: DataTenant;
+  let host: string;
+  let customer: string;
+  let ann: Person;
+  let ben: Person;
+  const portal = portalApp();
+  const as = (who: Person, procedure: string, input?: unknown, more: Partial<CallOptions> = {}) =>
+    callAs(portal, { host, cookie: who.cookie, ...more }, procedure, input);
+  const read = async (who: Person, procedure: string, input?: unknown) => {
+    const res = await as(who, procedure, input);
+    expect(res.status, `${procedure} ${JSON.stringify(res.data)}`).toBe(200);
+    return res.data;
+  };
+  const byMember = async <T>(
+    who: string,
+    procedure: string,
+    input?: unknown,
+    headers: Record<string, string> = {},
+  ): Promise<T> => {
+    const cookie = t.members[who]?.cookie ?? null;
+    const res = await callAs(app, { host: t.host, cookie, headers }, procedure, input);
+    expect(res.status, `${procedure} as ${who}: ${JSON.stringify(res.data)}`).toBe(200);
+    return res.data as T;
+  };
+  const isId = (id: string) => ({
+    v: 1,
+    root: { op: 'eq', left: { field: 'id' }, right: { value: id } },
+  });
+  /** Every read of records, asking for the ticket and the note of `target`. */
+  const readsOf = (target: Person): [string, Body][] => [
+    ['portal.records.get', { typeId: TICKET, id: target.ticket }],
+    ['portal.records.get', { typeId: NOTE, id: target.note }],
+    ['portal.records.list', { typeId: TICKET, filter: isId(target.ticket) }],
+    [
+      'portal.records.list',
+      {
+        typeId: NOTE,
+        filter: {
+          v: 1,
+          root: { op: 'eq', left: { field: ABOUT }, right: { value: target.ticket } },
+        },
+      },
+    ],
+    [
+      'portal.records.totals',
+      {
+        typeId: TICKET,
+        filter: isId(target.ticket),
+        groupBy: { field: TITLE },
+        measures: [{ fn: 'count' }],
+      },
+    ],
+    ['portal.records.labels', { typeId: TICKET, ids: [target.ticket] }],
+    ['portal.records.computed', { typeId: TICKET, ids: [target.ticket] }],
+  ];
+  const listed = async (who: Person, more: Partial<CallOptions> = {}, input: Body = {}) => {
+    const res = await as(who, 'portal.records.list', { typeId: TICKET, ...input }, more);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    return (res.data as { rows: { id: string }[] }).rows.map((row) => row.id);
+  };
+
+  beforeAll(async () => {
+    const designer = entry(DESIGNER, 'role', 'x_designer', {
+      name: en('Designer'),
+      grants: { 'config.edit.pages': true, 'config.publish': true },
+      rules: {},
+    });
+    t = await dataTenant([...base, designer], ['writer', 'designer'], ['builder', 'views.core']);
+    host = portalHostFor(t.host.split('.')[0] as string);
+    customer = await publishPortalRole(t, 'x_customer', linkedRules);
+    await setUserRoles(t.db, seedActor, t.members.writer?.userId as string, [WRITER]);
+    await setUserRoles(t.db, seedActor, t.members.designer?.userId as string, [DESIGNER]);
+    const person = async (who: string): Promise<Person> => {
+      const title = `Ticket of ${who}`;
+      const create = (typeId: string, values: Body) =>
+        byMember<{ id: string }>('writer', 'records.create', { typeId, values });
+      const { id } = await create(TICKET, { [TITLE]: title });
+      const made = await create(NOTE, { [SUBJECT]: `Note of ${who}`, [ABOUT]: id });
+      const email = `${unique(who)}@example.test`;
+      await seedPortalUser({
+        tenantId: t.tenantId,
+        email,
+        record: { typeId: TICKET, id },
+        roleIds: [customer],
+      });
+      const { cookie } = await portalSignIn(email, host);
+      return { cookie, ticket: id, note: made.id, title };
+    };
+    ann = await person('ann');
+    ben = await person('ben');
+  }, 60_000);
+
+  it("T20B attack: records of another linked record: each read answers as for a record that never was, and B's own user gets it", async () => {
+    const nobody: Person = { cookie: '', ticket: newId(), note: newId(), title: '' };
+    const unknown = readsOf(nobody);
+    for (const [i, [procedure, input]] of readsOf(ben).entries()) {
+      const res = await as(ann, procedure, input);
+      const text = JSON.stringify(res);
+      expect(res.status, text).toBe(200);
+      for (const theirs of [ben.ticket, ben.note, ben.title]) expect(text).not.toContain(theirs);
+      expect(res, procedure).toEqual(await as(ann, procedure, unknown[i]?.[1]));
+      // The control: the same call by the user who stands for that record finds it.
+      const found = JSON.stringify(await read(ben, procedure, input));
+      expect(
+        [ben.ticket, ben.note, ben.title].some((x) => found.includes(x)),
+        procedure,
+      ).toBe(true);
+    }
+    // Without a filter too, and in the order of any field.
+    expect(await listed(ann)).toEqual([ann.ticket]);
+    expect(await listed(ann, {}, { sort: [{ field: TITLE, dir: 'desc' }] })).toEqual([ann.ticket]);
+    expect(await listed(ben)).toEqual([ben.ticket]);
+  });
+
+  it('T20B attack: user.portalRecord cannot be set by a header or a query string', async () => {
+    const names = ['user.portalRecord', 'portalRecord', 'recordId', 'record_id'];
+    const tries: Partial<CallOptions>[] = [
+      { headers: { 'x-portal-record': ben.ticket, 'x-erp-portal-record': ben.ticket } },
+      { headers: { 'x-user-portal-record': ben.ticket, 'x-erp-roles': WRITER } },
+      { query: names.map((name) => `${name}=${ben.ticket}`).join('&') },
+    ];
+    for (const more of tries) {
+      expect(await listed(ann, more), JSON.stringify(more)).toEqual([ann.ticket]);
+      const me = await as(ann, 'portal.me', undefined, more);
+      expect(me.data).toMatchObject({ record: { id: ann.ticket, label: ann.title } });
+    }
+    // The control: the user whose row names that record reads it.
+    expect(await listed(ben)).toEqual([ben.ticket]);
+  });
+
+  it('T20B attack: user.portalRecord cannot be set in the body, by a variable or by a page value', async () => {
+    const named = { 'user.portalRecord': ben.ticket, portalRecord: ben.ticket };
+    const user = { id: ben.ticket, portalRecord: ben.ticket };
+    const bodies: Body[] = [
+      { ...named, user, recordId: ben.ticket, roleIds: [WRITER] },
+      { scope: { vars: named, page: named } },
+      { scope: { user, portalRecord: ben.ticket } },
+    ];
+    for (const body of bodies) {
+      expect(await listed(ann, {}, body), JSON.stringify(body)).toEqual([ann.ticket]);
+    }
+    const byVariable = (name: string) => ({
+      filter: { v: 1, root: { op: 'eq', left: { field: 'id' }, right: { var: name } } },
+      scope: { vars: named, page: named },
+    });
+    for (const name of ['vars.portalRecord', 'page.portalRecord', 'vars.user.portalRecord']) {
+      const res = await as(ann, 'portal.records.list', { typeId: TICKET, ...byVariable(name) });
+      expect(JSON.stringify(res.data), name).not.toContain(ben.ticket);
+    }
+    // No query may name the role variable itself.
+    const own = { typeId: TICKET, ...byVariable('user.portalRecord') };
+    expect((await as(ann, 'portal.records.list', own)).status).toBe(400);
+    // The control: the same variable finds the record for the user who stands for it.
+    expect(await listed(ben, {}, byVariable('vars.portalRecord'))).toEqual([ben.ticket]);
+  });
+
+  it('T20B attack: preview headers show a portal user no draft, no other role and no record', async () => {
+    const draft = await getDraft(t.db);
+    await applyDraftOps(t.db, seedActor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [
+        {
+          op: 'add',
+          object: {
+            id: DRAFT_PAGE,
+            kind: 'page',
+            key: 'x_draft_page',
+            body: {
+              title: en('Only in the draft'),
+              params: [],
+              vars: [],
+              root: { id: newId(), type: 'text', v: 1, settings: { text: en('Draft') } },
+              roles: [customer, DESIGNER],
+            },
+          },
+        },
+      ] as unknown as DraftOp[],
+    });
+    const plain = await read(ann, 'portal.config');
+    const me = await read(ann, 'portal.me');
+    for (const headers of [
+      { 'x-config-preview': '1' },
+      { 'x-config-preview': 'live' },
+      { 'x-config-preview': '1', 'x-config-preview-roles': `${WRITER},${customer}` },
+      { 'x-config-preview': 'live', 'x-config-preview-roles': TWIN },
+    ]) {
+      const what = JSON.stringify(headers);
+      expect((await as(ann, 'portal.config', undefined, { headers })).data, what).toEqual(plain);
+      expect((await as(ann, 'portal.me', undefined, { headers })).data, what).toEqual(me);
+      expect(await listed(ann, { headers }), what).toEqual([ann.ticket]);
+    }
+    expect(JSON.stringify(plain)).not.toContain(DRAFT_PAGE);
+    // The control: the header does draw the draft for a member who may preview it.
+    const preview = { 'x-config-preview': '1' };
+    const drawn = await byMember('designer', 'config.resolved', undefined, preview);
+    expect(JSON.stringify(drawn)).toContain(DRAFT_PAGE);
+  });
+
+  it('T20B attack: labels name no record of another, no type the role lacks and no hidden label', async () => {
+    const ids = [ann.ticket, ben.ticket, newId()];
+    const labels = (who: Person, typeId: string, of: string[]) =>
+      read(who, 'portal.records.labels', { typeId, ids: of });
+    expect(await labels(ann, TICKET, ids)).toEqual({ [ann.ticket]: ann.title });
+    // The label field of a note is hidden: the note they may read has an empty one.
+    expect(await labels(ann, NOTE, [ann.note, ben.note])).toEqual({ [ann.note]: '' });
+    // A ticket asked for as a note is no note.
+    expect(await labels(ann, NOTE, ids)).toEqual({});
+    // Through `portal.me`: a user who stands for a ticket and holds no role gets no label.
+    const email = `${unique('bare')}@example.test`;
+    const record = { typeId: TICKET, id: ben.ticket };
+    await seedPortalUser({ tenantId: t.tenantId, email, record });
+    const bare: Person = { ...ben, cookie: (await portalSignIn(email, host)).cookie };
+    expect(await read(bare, 'portal.me')).toMatchObject({ record: { ...record, label: null } });
+    expect(await labels(bare, TICKET, ids)).toEqual({});
+    // The control: who stands for the ticket and may read it gets its label.
+    expect(await labels(ben, TICKET, ids)).toEqual({ [ben.ticket]: ben.title });
+    expect(await read(ben, 'portal.me')).toMatchObject({ record: { ...record, label: ben.title } });
   });
 });

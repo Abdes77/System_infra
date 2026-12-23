@@ -159,6 +159,14 @@ export interface TenantIds {
    * session is the tenant's `portal`); its name and address carry the sentinel (T20AS14).
    */
   portalActiveUserId: string;
+  /**
+   * The portal role `portalActiveUserId` holds, of this tenant alone (its name carries the sentinel):
+   * of `sharedTypeId` it reads and changes `portalRecordId` and what the portal user made, removes
+   * what they made, and creates.
+   */
+  portalRoleId: string;
+  /** The record of `sharedTypeId` the portal user `portalActiveUserId` stands for: `recordId`. */
+  portalRecordId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */

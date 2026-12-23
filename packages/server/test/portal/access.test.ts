@@ -458,7 +458,7 @@ describe('permissionsVersion', () => {
 });
 
 describe('what a request sends to the tenant database', () => {
-  it('first: the session, the version and its document; warm: the session and the version', async () => {
+  it('first: the session, the version and its document; warm: the session and the version; then the label', async () => {
     resetLoaderCaches();
     await contextOf(bare1, { on: portalHostFor(bare.subdomain) });
     // The app has read the tenant's state and settings; the configuration is not loaded yet.
@@ -466,10 +466,15 @@ describe('what a request sends to the tenant database', () => {
     expect(first.result.status).toBe(200);
     expect(isSession(first.sent[0] as string)).toBe(true);
     expect(first.sent[1]).toBe(STATE);
-    expect(first.sent).toHaveLength(5);
+    // The last two are the label of the user's record: the read's settings and its one statement.
+    const isLabel = (sent: string[]) =>
+      sent.at(-2)?.includes('set_config') === true && sent.at(-1)?.includes(' as label ') === true;
+    expect(isLabel(first.sent)).toBe(true);
+    expect(first.sent).toHaveLength(7);
     const warm = await counted(() => ask(ann));
     expect(warm.result.status).toBe(200);
-    expect(warm.sent).toHaveLength(2);
+    expect(isLabel(warm.sent)).toBe(true);
+    expect(warm.sent).toHaveLength(4);
     expect(isSession(warm.sent[0] as string)).toBe(true);
     expect(warm.sent[1]).toBe(STATE);
     for (const text of [...first.sent, ...warm.sent]) {

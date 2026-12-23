@@ -1,7 +1,21 @@
 // The contract of the portal API (docs/design/part-20.md 4.3), served under `/api/rpc` of a portal
-// host only. Every procedure starts from `portalProcedure` (`meta.ts`). Track T20A gives
-// `portal.me` and `portal.profileSet` (T20AS10); T20B and T20D add theirs.
+// host only. Every procedure starts from `portalProcedure` (`meta.ts`). The reads take and answer
+// what the member procedures of the same name do, from the same schemas. `formulas.plans` has no
+// portal form: the portal gets a computed value from the server (`portal.records.computed`).
 import { z } from 'zod';
+import { resolvedConfigSchema } from '../schemas/config.ts';
+import {
+  listQuerySchema,
+  listResultSchema,
+  recordComputedInputSchema,
+  recordComputedSchema,
+  recordGetInputSchema,
+  recordGetResultSchema,
+  recordLabelsInputSchema,
+  recordLabelsSchema,
+  recordTotalsInputSchema,
+  totalsResultSchema,
+} from '../schemas/records.ts';
 import { portalProcedure } from './meta.ts';
 
 /** The longest name a portal user may give themselves (`portal_users.name`). */
@@ -14,13 +28,16 @@ export const portalMeSchema = z.object({
   /** The public link of the request (T20D); null for a signed-in portal user. */
   link: z.object({ id: z.string(), expiresAt: z.string() }).nullable(),
   tenant: z.object({ id: z.string(), name: z.string() }),
-  /** The record the portal user stands for; `label` comes with T20B (null until then). */
+  /**
+   * The record the portal user stands for; `label` as they may read it, null when the record or its
+   * type is gone or not readable for them.
+   */
   record: z.object({ typeId: z.string(), id: z.string(), label: z.string().nullable() }).nullable(),
   /** The tenant's feature keys a portal reads: `core` and the keys starting with `portal`. */
   features: z.array(z.string()),
   /** Changes whenever what the portal user may see changes; the client then clears its cache. */
   permissionsVersion: z.number().int(),
-  /** The configuration version the access was resolved from; 0 until T20B. */
+  /** The configuration version the access was resolved from; 0 for a tenant without one. */
   configVersion: z.number().int(),
   /** The portal is shut for non-payment (`stage === 'shut'`). */
   locked: z.boolean(),
@@ -31,14 +48,30 @@ export const portalProfileSetInputSchema = z.object({
   name: z.string().trim().min(1).max(PORTAL_NAME_MAX),
 });
 
+/** The input of `records.totals` without `convert`, which reads more than the caller's records. */
+export const portalTotalsInputSchema = recordTotalsInputSchema.omit({ convert: true });
+
+const read = { feature: 'portal', access: 'session-or-link', effect: 'read' } as const;
+
 export const portalContract = {
   portal: {
-    me: portalProcedure({ feature: 'portal', access: 'session-or-link', effect: 'read' }).output(
-      portalMeSchema,
-    ),
+    me: portalProcedure(read).output(portalMeSchema),
     profileSet: portalProcedure({ feature: 'portal', access: 'session', effect: 'change' })
       .input(portalProfileSetInputSchema)
       .output(z.object({ name: z.string() })),
+    /** The published configuration as the caller's portal roles show it (configuration.md §5.12). */
+    config: portalProcedure(read).output(resolvedConfigSchema),
+    /** Each one call of the record store under the caller's own policy, as `records.*`. */
+    records: {
+      list: portalProcedure(read).input(listQuerySchema).output(listResultSchema),
+      /** `null` when no record the caller may read has the id. */
+      get: portalProcedure(read).input(recordGetInputSchema).output(recordGetResultSchema),
+      totals: portalProcedure(read).input(portalTotalsInputSchema).output(totalsResultSchema),
+      /** An id the caller may not read is absent, like an unknown one. */
+      labels: portalProcedure(read).input(recordLabelsInputSchema).output(recordLabelsSchema),
+      /** As `records.computed`: an unreadable id is absent, a hidden field is never answered. */
+      computed: portalProcedure(read).input(recordComputedInputSchema).output(recordComputedSchema),
+    },
   },
 };
 

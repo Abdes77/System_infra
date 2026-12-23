@@ -193,6 +193,17 @@ function workflowBody(shared: World['shared'], own: Record<string, string>, sent
   };
 }
 
+/** A record the portal user made, and that or the record they stand for: the tenant's portal role. */
+const OWN_NODE = { op: 'eq', left: { field: 'ownerId' }, right: { var: 'user.id' } };
+const PORTAL_OWN = { v: 1, root: OWN_NODE };
+const PORTAL_REACH = {
+  v: 1,
+  root: {
+    op: 'or',
+    args: [{ op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } }, OWN_NODE],
+  },
+};
+
 /** The objects of a tenant's first configuration: the shared ones and its own. */
 function provisionDoc(shared: World['shared'], own: Record<string, string>, sentinel: string) {
   const all = { allow: true };
@@ -337,6 +348,25 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         key: 'x_own_role',
         rev: 1,
         body: { name: en(`${sentinel} role`), grants: {}, rules: {} },
+      },
+      {
+        id: own.portalRoleId,
+        kind: 'role',
+        key: 'x_own_portal_role',
+        rev: 1,
+        body: {
+          name: en(`${sentinel} portal role`),
+          audience: 'portal',
+          grants: {},
+          rules: {
+            [shared.sharedTypeId]: {
+              read: { allow: true, when: PORTAL_REACH },
+              create: all,
+              update: { allow: true, when: PORTAL_REACH },
+              delete: { allow: true, when: PORTAL_OWN },
+            },
+          },
+        },
       },
       {
         id: own.pageId,
@@ -688,6 +718,7 @@ async function buildTenant(
     printPageId: newId(),
     printEmailPageId: newId(),
     reportPageId: newId(),
+    portalRoleId: newId(),
   };
   await commitVersion(db, actor, {
     source: 'provision',
@@ -1081,7 +1112,7 @@ async function buildTenant(
   ]);
   // An active portal user (T20AS14) whose name and address carry the sentinel, signed in on the
   // tenant's portal host through the sign-in routes (a code by email, then its check), as a
-  // person signs in: the portal session of isolation/portal.test.ts. The plan `isolation` has the
+  // person signs in; they hold the tenant's portal role and stand for its record: the portal session of isolation/portal.test.ts. The plan `isolation` has the
   // feature `portal` and the settings row above is enabled.
   const portalHost = portalHostFor(sentinel);
   const portalEmail = `portal.active.${sentinel}@example.test`;
@@ -1094,6 +1125,9 @@ async function buildTenant(
         email: portalEmail,
         name: `${sentinel} portal member`,
         status: 'invited',
+        role_ids: [own.portalRoleId],
+        record_type_id: shared.sharedTypeId,
+        record_id: recordId,
       },
     },
   ]);
@@ -1297,6 +1331,8 @@ async function buildTenant(
     portalUserVersion: 1,
     portalHost,
     portalActiveUserId,
+    portalRoleId: own.portalRoleId,
+    portalRecordId: recordId,
   };
   const tenant: Tenant = {
     ids,
@@ -1364,6 +1400,7 @@ async function buildTenant(
       ids.scheduleCalendlyConnectionId,
       ids.portalUserId,
       ids.portalActiveUserId,
+      ids.portalRoleId,
       // The token of the portal session: an answer to A that holds B's shows it.
       portalSession.cookie.slice(portalSession.cookie.indexOf('=') + 1),
     ],
