@@ -1,6 +1,6 @@
 # TADF2S11 · [after TADR] Connected accounts, Pages, managed accounts, with the real wire
 
-Brief to be corrected from TADF2S05.
+Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
@@ -15,7 +15,7 @@ Connecting an account, choosing a Page and creating an account of ours run throu
 ## Owns
 
 - `PT/connect.test.ts`, `PT/pages-run.test.ts`, `PT/managed.test.ts`, `PT/run/*.ts`, `PT/cases-run/*.json`
-- `PT/speaker.ts`, `PT/speaker/*.ts` (repairs only, named in the report)
+- `PT/speaker.ts`, `PT/speaker/*.ts`, `PT/fixtures.ts` (repairs only)
 
 ## Settled
 

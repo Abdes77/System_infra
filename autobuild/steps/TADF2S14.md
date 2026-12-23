@@ -1,6 +1,6 @@
 # TADF2S14 · [after TADR; TADI, TADC, TINB2 if merged] Leads, results and the inbox
 
-Brief to be corrected from TADF2S05.
+Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
@@ -15,7 +15,7 @@ Leads come in once and results go out hashed and once with the real wire, and th
 ## Owns
 
 - `PT/leads.test.ts`, `PT/results.test.ts`, `PT/inbox.test.ts`, `PT/run/*.ts`, `PT/cases-run/*.json`
-- `P/*.ts`, `PT/speaker/*.ts` (repairs, named in the report)
+- `P/*.ts`, `PT/speaker/*.ts` (repairs only)
 
 ## Settled
 

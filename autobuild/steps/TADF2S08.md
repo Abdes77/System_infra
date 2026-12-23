@@ -1,6 +1,6 @@
 # TADF2S08 · [after TADR] Registration, `live.json`, `raising.ts`, `onError`, readiness
 
-Brief to be corrected from TADF2S05.
+Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
@@ -9,27 +9,27 @@ Meta is a registered binding in local environments, and in no other: `everPassed
 ## Read
 
 - `autobuild/steps/TADF2-common.md`; `docs/DECISIONS.md`, "TADF2: names that differ from the specs"
-- `node autobuild/steps/tadf2-checks.mjs req Q41.1501 Q41.1502 Q41.1508 Q41.1512 Q41.1549 Q41.1553 Q41.1556 Q41.1557`
+- `node autobuild/steps/tadf2-checks.mjs req Q41.1501 Q41.1502 Q41.1508.2 Q41.1512 Q41.1549 Q41.1553.4 Q41.1556.2 Q41.1557`
 - `packages/server/src/advertising/binding.ts`, `platforms/{index,live-file}.ts`, `platforms/meta/*.ts`
 - `packages/server/test/advertising/platforms/meta/cases/`: `raising.json`, `errors.json` and their readers
 
 ## Owns
 
 - `P/index.ts`, `P/raising.ts`, `P/errors.ts`, `P/live.json`, `P/steps.ts` (only `nextStep` as `defaultStep`, so that the binding can be registered; S09a fills it)
-- `packages/server/src/advertising/platforms/index.ts` (one line in the list, the readiness of this platform)
+- `packages/server/src/advertising/platforms/index.ts` (one line in the list, the readiness of this platform); `.env.example` (`META_APP_ID` and `OAUTH_META_ADS_ID`, each only when it is not there yet: `pnpm check` wants every variable that code reads)
 - `PT/index.test.ts`, `PT/raising.test.ts`, `PT/errors.test.ts`, `PT/live.test.ts`
 
 ## Do not change
 
-- `PT/cases/**`, `P/cap.ts`, `P/countries.ts`, `P/names.ts`, `P/person.ts`, `P/pages.ts`.
+- `PT/cases/**`, `P/cap.ts`, `P/countries.ts`, `P/names.ts`, `P/fresh.ts`, `P/person.ts`, `P/pages.ts`.
 
 ## Settled
 
 - `binding` is frozen; `connectorKey` `meta_ads`, `feature` `advertising.meta`, `leads.pollMinutes` 5, `results.waitMinutesAfterClick` 0, `figureDays` 30; `joins`, `sameId`, `prepare` left out; `namesAlways` false; `capAvailable` true.
-- `live.json`: `apiVersion` of the wire, `checkedOn` null, `everPassed` false; all points of Q41.1549 and Q41.1557 `open`; `money` exactly `cap_unit`, `cap_restart`, `cap_smallest`, `cap_text`, `budget_unit`.
+- `live.json`: `apiVersion` of the wire, `checkedOn` null, `everPassed` false; all points of Q41.1549 and Q41.1557 and `cap_below_unit` `open`; `money` exactly `cap_unit`, `cap_restart`, `cap_smallest`, `cap_text`, `budget_unit`. `cap_below_unit` (is a limit below one whole unit, such as `"0.40"`, kept as it is or taken for none) is no money point: until it is confirmed `P/cap.ts` asks for one whole unit.
 - `OAUTH_META_ADS_ID` equal to `META_APP_ID` (both set): the wire is registered without `subscribeLeads`, and `openPoints` holds `one_app_for_both`. The variables are read when the binding registers, in `P/index.ts` alone. A missing `ourLegalName`
   adds `our_name_missing`. Nothing here may stop a server from starting when a variable is missing.
-- `onError` calls `personFor` and adds `kind: 'person'`, `holds: 'change'`; null for all else.
+- `onError` is asked by the core only for `invalid`, `permission`, `policy` and `notFound` (Q41.1519.3); it calls `personFor` and adds `kind: 'person'`, `holds: 'change'`; null for all else.
 
 ## Done when
 

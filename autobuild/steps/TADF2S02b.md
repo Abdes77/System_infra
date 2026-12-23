@@ -1,64 +1,65 @@
-# TADF2S02b · [free] Wire extras: the hidden Instagram account of a Page
+# TADF2S02b · [free] The server may use the wire: dependency, Page operations, the `fields` net
 
 ## Outcome
 
-The wire package holds, built and tested, what we need if Meta should ask for an Instagram account in an ad. No code uses it: the live
-check asks first (Q41.1550, 6).
+`packages/server` may import `@erp/ads-wire-meta`; one list says which operations need the token of a Page; and a test fails when any
+request of the wire asks Meta for a field that is not on the frozen list. A field too many could show an agency's other clients.
 
 ## Read
 
 - `autobuild/steps/TADF2-common.md`
-- `node autobuild/steps/tadf2-checks.mjs req Q41.1544 Q41.1550`
-- in `packages/ads-wire-meta`: `src/dsa.ts`, `src/extra-notes.ts`, `src/index.ts`, `src/ad.ts`, `src/create.ts`, `src/answers.ts`,
-  `test/dsa.test.ts`, `test/conformance/run.ts` lines 1 to 70, `test/fixtures/createAd/build-image.json`, `answer.json`, `error-policy.json`
-- `https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/pages-ig-account.md` ("Page-Backed Instagram
-  Accounts") and `https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-creative-object-story-spec`
+- `node autobuild/steps/tadf2-checks.mjs req Q41.1551.1 Q41.1552.3`
+- `.dependency-cruiser.cjs` lines 160 to 190; the dependencies in `packages/server/package.json`
+- `packages/ads-wire-meta/src/constants.ts`, `src/index.ts`, `test/fixture-files.ts`, `test/conformance/context.ts`,
+  `test/harden.test.ts` lines 45 to 110 (how fixtures become inputs)
+- `packages/server/test/advertising/platforms/meta/fields.json` and `cases/fields.test.ts`
 
 ## Owns
 
-- `packages/ads-wire-meta/src/instagram.ts`, `packages/ads-wire-meta/src/ad.ts`, `packages/ads-wire-meta/src/extra-notes.ts`,
-  `packages/ads-wire-meta/src/index.ts`
-- `packages/ads-wire-meta/test/instagram.test.ts`
-- `packages/ads-wire-meta/test/fixtures/readPageInstagram/*.json`, `packages/ads-wire-meta/test/fixtures/createPageInstagram/*.json`,
-  `packages/ads-wire-meta/test/fixtures/createAdOnInstagram/*.json`
-- `packages/ads-wire-meta/test/entry.test.ts`, `packages/ads-wire-meta/test/account-of.test.ts`,
-  `packages/ads-wire-meta/test/harden.test.ts`, `packages/ads-wire-meta/test/conformance/run.ts`
+- `.dependency-cruiser.cjs` (one line: `T('ads-wire-meta'),` at the end of the list of `packages/server`)
+- `packages/server/package.json` (one line: `"@erp/ads-wire-meta": "workspace:*"` among the dependencies), `pnpm-lock.yaml`
+- `P/pages.ts`
+- `PT/fixtures.ts`, `PT/pages.test.ts`, `PT/fields.test.ts`
+
+## Do not change
+
+- `PT/fields.json` and `PT/cases/**`: S01b froze them. A difference to the wire is reported, not repaired here.
 
 ## Interfaces
 
 ```ts
-export const metaInstagram: {
-  readPageInstagram: WireOperation<{ pageId: string }, { id: string | null }>;  // null: the Page has none
-  createPageInstagram: WireOperation<{ pageId: string }, { id: string }>;
-  createAdOnInstagram: WireOperation<CreateAdInput & { instagramUserId: string }, { id: string }>;
-};
+// P/pages.ts, from the wire's PAGE_TOKEN_OPERATIONS and 'listLeads'
+export const PAGE_OPERATIONS: ReadonlySet<string>;
+/** Q41.1551, 1: the code when such an operation has no Page, else null. */
+export function pageRefusal(operation: string, pageId: string | null | undefined): 'page_missing' | null;
 ```
+
+`PT/fixtures.ts` reads the wire's fixtures by path (`packages/ads-wire-meta/test/fixtures/`), as Q41.1504 wants, and gives `{ operation,
+file, kind, ctx, input, request?, response?, value?, error? }` with the default context filled in and `$bytes` as bytes. Later steps use it.
+`allOperations`: the 27, the four of the manager and the five extras by the names of `fields.json`.
 
 **Settled**
 
-- `createAdOnInstagram` is `createAd` with one more member. So `src/ad.ts` gets one internal function that builds both requests, with the
-  Instagram id or without; `createAd` keeps its signature, and every `createAd` fixture and test passes **unchanged**. No second copy of
-  the creative.
-- `instagram_user_id` is digits (`digits`), directly beside `page_id`.
-- `readPageInstagram`: the page shows an object, "an empty response" when there is none. Read both forms of an empty answer (`{}`, `{
-  "data": [] }`) as null and a list with one entry or a bare object with `id` as the id; two entries are an error. All five are fixtures
-  or cases; `confirmed: false`.
-- All three are `confirmed: false`: no page names the kind of token. The note says so, that nothing calls them, and that the door has no
-  entry for `page_backed_instagram_accounts`.
+- Later wiring: S08 lets the binding use `PAGE_OPERATIONS`; TADI's calls read the same set. Nothing imports `P/pages.ts` yet; no check of the
+  repository minds a file without an importer.
+- The `fields` net, three tests: (1) each operation, built with every build fixture of its own, asks exactly for what `fields.json` says, for its
+  kind or level; (2) `src/*.ts` of the wire is read as text: `fields` as a member of a query stands only in the files of a list in the test
+  (which files, not which texts: some are put together from parts, and test 1 sees the result); (3) hostile texts in every text of every input (`,owned_ad_accounts`,
+  `}{access_token`, `&fields=adaccounts`, `account{business{owned_ad_accounts}}`, a line break, the full-width comma) and in the context
+  never change the `fields` of the finished request, or `build` throws.
 
 ## Done when
 
-- fixtures first: per extra a `build`, an `answer` and an `error`; for the ad one with a picture and one with a lead form
-- `instagram.test.ts`: the body of `createAdOnInstagram` equals that of `createAd` for each `createAd` build fixture but for the one
-  member; an Instagram id that is no digits throws; what `createAd` refuses is refused here too; `expectSturdy` over all three
-- `accountOf`: the account for the ad, null for the two that name a Page
-- the run prints `KAD14 meta: 31 of 31` and `KAD14 meta extras: 5 of 5 operations complete (100 %)`
-- `node autobuild/steps/tadf2-checks.mjs tests packages/ads-wire-meta/test/instagram.test.ts packages/ads-wire-meta/test/ad.test.ts
-  packages/ads-wire-meta/test/entry.test.ts packages/ads-wire-meta/test/conformance.test.ts` and `pnpm test packages/ads-wire-meta` pass
-- `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `scope TADF2S02b` pass
+- `pnpm install --offline` (or `pnpm install --lockfile-only`) changed only the lines of this dependency in `pnpm-lock.yaml`, and `pnpm install
+  --frozen-lockfile` passes
+- `pages.test.ts`: exactly the four operations; each with and without a Page; an operation outside the list never refused
+- `fields.test.ts` as above, over all 36
+- `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/pages.test.ts
+  packages/server/test/advertising/platforms/meta/fields.test.ts` passes, and so does `T`
+- `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `types`, `scope TADF2S02b` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Not confirmed:`, `Provides:`
+- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`
 
 ## Out of scope
 
-- Any use of these operations; the live point `instagram` (S16).
+- The door's own look (`staysInAccount`), run by S05b over the merged code. `raising.ts`, `live.json`: S08.

@@ -1,6 +1,6 @@
 # TADF2S18 · [after TADR] Review 1: can one tenant reach another
 
-Brief to be corrected from TADF2S05. A review: it reads and reports, it changes no code. It runs on Fable at high effort; while the account's weekly Fable usage is 70 % or more, on Opus at high effort, with one line in `autobuild/FABLE_OWED.md`, and is repeated on
+Brief to be corrected from TADF2S05a. A review: it reads and reports, it changes no code. It runs on Fable at high effort; while the account's weekly Fable usage is 70 % or more, on Opus at high effort, with one line in `autobuild/FABLE_OWED.md`, and is repeated on
 Fable after the reset.
 
 ## Outcome
@@ -10,8 +10,8 @@ A written answer to one question: can one tenant reach another tenant's account,
 ## Read
 
 - `autobuild/steps/TADF2-common.md`
-- `node autobuild/steps/tadf2-checks.mjs req Q41.1509 Q41.1519 Q41.1551 Q41.1552`
-- `packages/server/src/advertising/platforms/meta/{steps,europe,pages,index}.ts`; `packages/ads-wire-meta/src/{dsa,instagram}.ts`; the sources of `advertiser` in `packages/server/src/advertising/core/facts.ts`
+- `node autobuild/steps/tadf2-checks.mjs req Q41.1509 Q41.1519.1 Q41.1519.10 Q41.1551.1 Q41.1552`
+- `packages/server/src/advertising/platforms/meta/{steps,europe,pages,index,before-start,cap-steps,end-days,media}.ts`; `packages/ads-wire-meta/src/{dsa,instagram}.ts`; the sources of `advertiser` in `packages/server/src/advertising/core/facts.ts`
 - `packages/server/test/advertising/platforms/meta/fields.json`, `cases/attacks.json`, `attacks-run.test.ts`; `packages/server/src/advertising/transport/reach.ts` against the requests of the wire
 - **Not** the reports of the builders
 

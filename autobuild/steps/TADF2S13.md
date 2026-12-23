@@ -1,6 +1,6 @@
 # TADF2S13 · [after TADR] Whose account: every attack
 
-Brief to be corrected from TADF2S05.
+Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
@@ -9,19 +9,20 @@ KAD27 passes for Meta: with every attack case of S01b no request reaches another
 ## Read
 
 - `autobuild/steps/TADF2-common.md`; `docs/DECISIONS.md`, "TADF2: names that differ from the specs"
-- `node autobuild/steps/tadf2-checks.mjs req Q41.1509 Q41.1519 Q41.1547 Q41.1552`
+- `node autobuild/steps/tadf2-checks.mjs req Q41.1509 Q41.1519.1 Q41.1547 Q41.1552`
 - `packages/server/test/advertising/platforms/meta/cases/{attacks.ts,attacks.json}`, `run/*.ts`, `faults.ts`; `packages/server/src/advertising/transport/{accounts,reach}.ts` (contracts)
 
 ## Owns
 
 - `PT/attacks-run.test.ts`, `PT/ids.test.ts`, `PT/faults.ts`, `PT/run/*.ts`, `PT/cases-run/*.json`, `PT/histories/*.json`
-- `P/*.ts` (repairs, named in the report)
+- the file that registers this platform's faults: `tools/kpi/ads-bindings/meta*.mjs`
+- `P/*.ts`, `PT/speaker/*.ts` (repairs only)
 - `autobuild/kpi.json`, `docs/KPI_LOG.md`
 
 ## Settled
 
 - Every case runs under one manager and under one sign-in where it says so. `objectIds` is compared with the ids the speaker heard, for every step of every case; each id left out in turn sends nothing.
-- The faults `dsa_swapped`, `dsa_of_other_tenant` and `wrong_page_token` are planted here.
+- The faults `dsa_swapped`, `dsa_of_other_tenant` and `wrong_page_token` are planted here, by `faultyBinding` of S12.
 - Datasets become known only from an answer of `listConversions` or `createConversion` for that account; `P` exports no way to note one.
 
 ## Done when

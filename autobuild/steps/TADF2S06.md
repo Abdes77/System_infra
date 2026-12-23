@@ -1,6 +1,6 @@
 # TADF2S06 · [after TADR] Names, needs and the code of the figures
 
-Brief to be corrected from TADF2S05.
+Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
@@ -9,7 +9,7 @@ The core can tell the binding both names for ads in Europe, a tenant or staff se
 ## Read
 
 - `autobuild/steps/TADF2-common.md`; `docs/DECISIONS.md`, "TADF2: names that differ from the specs"
-- `node autobuild/steps/tadf2-checks.mjs req Q41.1519 Q41.1547 Q41.1553 Q41.1555`
+- `node autobuild/steps/tadf2-checks.mjs req Q41.1547 Q41.1553.4 Q41.1555.2`
 - `packages/server/src/advertising/core/facts.ts`, `sync/figures.ts`, `managed/settings.ts`, the file with `registerNeeds`, `locales/en.json`; `packages/records/src/store/entities.ts` (`defaultEntity`)
 
 ## Owns
@@ -20,14 +20,14 @@ The core can tell the binding both names for ads in Europe, a tenant or staff se
 
 ## Settled
 
-- `advertiser.legalName`: TADM's `advertiserDetails(db)`, else `defaultEntity`; null when neither. `payerName`: `ourLegalName` of the staff settings. Never a display name, a workspace name, a domain or Stripe. Only the tenant's own `db`.
+- `advertiser.legalName`: TADM's `advertiserDetails(db)`. **Only in a connected account** `defaultEntity` stands in when nothing was saved; a managed account without details has null, and the binding then says `dsa_name_missing`. Null when neither. `payerName`: `ourLegalName` of the staff settings. Never a display name, a workspace name, a domain or Stripe. Only the tenant's own `db`.
 - Read only for the kinds of change that need it. The names appear in no log, journal, need or notification.
 - Needs `legal_name`, `verify_advertiser`, `page_access` for the tenant, `our_name` for staff; texts in the catalog.
 - `100/1504018` stands beside `100/1487534`; both at Meta only.
 
 ## Done when
 
-- each source and its order; none known gives null; tenant B's names never reach tenant A (two tenants, one manager and one sign-in)
+- each source and its order; none known gives null; a managed account whose tenant has a legal entity but no details: null; tenant B's names never reach tenant A (two tenants, one manager and one sign-in)
 - both codes halve the days, down to one, then `too_large`; the same number at another platform does nothing
 - `pnpm test packages/server/test/advertising` passes, and `node autobuild/steps/tadf2-checks.mjs tests` with the test files above
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S06` pass

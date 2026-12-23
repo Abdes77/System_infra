@@ -8,20 +8,20 @@ answers them. It also says when a request carries no Page's token, or the wrong 
 ## Read
 
 - `autobuild/steps/TADF2-common.md`
-- `node autobuild/steps/tadf2-checks.mjs req Q41.1504 Q41.1513 Q41.1551 Q41.1555 Q41.1556`
+- `node autobuild/steps/tadf2-checks.mjs req Q41.1504 Q41.1513 Q41.1551.1 Q41.1551.2`
 - `docs/research/advertising-wire-meta.md`, sections `readFigures`, `listLeadForms`, `createLeadForm`, `subscribeLeads`, `listLeads`, `getLead`,
   `listConversions`, `createConversion`, `sendResults`
-- the fixtures of these nine operations
+- `node autobuild/steps/tadf2-checks.mjs fixtures` with these nine operations, a few at a time
 - `packages/server/test/advertising/platforms/meta/`: `speaker.ts`, `speaker/*.ts`, `speaker-check.ts`, `unheard.json`, `speaker.test.ts`;
   `packages/server/src/advertising/platforms/meta/pages.ts`
 
 ## Owns
 
-- `PT/speaker.ts`, `PT/speaker/*.ts`, `PT/unheard.json`, `PT/speaker-check.ts`, `PT/speaker.test.ts`, `PT/speaker-leads.test.ts`
+- `PT/speaker.ts`, `PT/speaker/*.ts`, `PT/unheard.json`, `PT/speaker-check.ts`, `PT/speaker.test.ts`, `PT/speaker-leads.test.ts`; `PT/fixtures.ts` (repairs only)
 
 ## Do not change
 
-- `PT/cases/**`, `PT/fields.json`, `PT/fixtures.ts`; the wire package. The check may gain rules, never lose one.
+- `PT/cases/**`, `PT/fields.json`; the wire package. The check may gain rules, never lose one.
 
 ## Interfaces
 
@@ -35,9 +35,8 @@ answers them. It also says when a request carries no Page's token, or the wrong 
   of Q41.1513; `clickIds` holds `fbclid` as sent; `consent` is never sent.
 - The time filter of `listLeads` is heard as an instant, though the input may be a day: `HEARD_AS`.
 - Figures: decimals as text, a row per object and day, `actions` with `lead`, `action_values` with `omni_purchase`, only when above 0. The level's id is `<level>_id`.
-- **The Page rule.** `refusalOf` gives `190` when a Page operation (the three of the wire's list) has `asPage` null, and `200` when `asPage` is another Page than the one the request
-  acts on: the id in the address, or for `listLeads` with `asPage` set the Page of the form by `look.pageOf`. `listLeads` without a Page's token is answered: Meta's guide does not
-  demand one there. `say` answers with that error whatever result it is given. **The runner must ask `refusalOf` before the simulated platform does anything**, or a refused form
+- **The Page rule.** `refusalOf` gives `190` when one of the four operations of `P/pages.ts` (`listLeads` too) has `asPage` null, and `200` when `asPage` is another Page than the one the request
+  acts on: the id in the address, for `listLeads` the Page of the form by `look.pageOf`; a form nobody knows counts as another Page's. For `listLeads` this is stricter than Meta's guide, and on purpose: Q41.1551, 1 wants the token there, so a call without it must show. `say` answers with that error whatever result it is given. **The runner must ask `refusalOf` before the simulated platform does anything**, or a refused form
   would exist there; Q41.1503 has no place for it, so it goes into `For TADR:`.
 - `createLeadForm` answers with an id alone; the open question is told by its label. `subscribeLeads` names exactly `leadgen`.
 

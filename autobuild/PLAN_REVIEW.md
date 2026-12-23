@@ -1,0 +1,71 @@
+# TADF2: review of the plan
+
+Round 1, 23 December 2026: three independent critics (money and completeness, step design, cost). Each finding was checked against the code in `main`, TADS's briefs at `c96fa22df`, TADH's code at `783d0a829` and the spec before it was worked in. "Departure" and "point" are those of `autobuild/PLAN_NOTES.md`. Before: 32 steps, 13 free. After: 30 steps, 11 free.
+
+## Money and completeness
+
+| Finding | What was done |
+| --- | --- |
+| M1 | Applied. `capRequest` in `P/cap.ts` (S04d), cases in `cap.json` (S01c) and `order.json` (S01a), S10. `cap_before:<n>` after 60 s by `isFresh`, which the names use too (S04c). Departures 1, 2; ask 2 |
+| M2 | Applied: `judgeCap` answers `lookAgainMs`; the first limit with spending before it is looked at once more at 15 minutes. S01a, S01c, S04d, S10. Departure 3 |
+| M3 | Applied. Confirmed: `wire/src/errors.ts` has 17/1885172 in class `quota`, Q41.1155 of TADS repeats it at the next hour, Q41.1519, 3 never asks `onError` for it. S01b, S10; S07 raises `cap_failed` when it cancels after 24 hours. Departure 6 |
+| M4 | Applied in S07 with both cases, and a bound: at most two new limits a day from failed checks, else the 10 changes a day at Meta would be used up. Departure 5 |
+| M5 | Applied: ask 3; else S10 owns `PT/run/cap-world.ts`; S05a, point 6 decides. Confirmed in TADSS08a |
+| M6 | Applied: `faultyBinding` and the core's seam in S12, S13's three through it, the registering file in the Owns of both; ask 11 |
+| M7 | Applied, with one change: see "Not applied as asked" |
+| M8 | Applied: 190 for `listLeads` too (S04a, S01b). Departure 7 |
+| M9 | Applied: S09b, S05a point 5 |
+| M10 | Applied: S07 with a case; ask 5. With M2 the looks last up to 15 minutes, so it matters more than before |
+| M11 | Applied: a condition of S05a (BLOCKED), ask 1. Confirmed: TADSS16 still takes sums of campaigns |
+| M12 | Applied: 1546.6 and 1550.5 in S09a, 1546.6 and 1550.4 in S12; the question on `outside.ts` in S05a, point 4; ask 6 |
+| M13 | Applied: S06, with a case |
+
+## Step design
+
+| Finding | What was done |
+| --- | --- |
+| D1, D2, D11 | Applied in S01a (`facts`, `atMs`, `waiting`, `after: null`, repeated steps with `waitMs`, `raises` as the core counts it) |
+| D3 | Applied: S02a |
+| D4 | Applied: `fields=id`, settled in S01b; S02a reads `PT/fields.json` and depends on S01b |
+| D5, D6 | Applied. No import rule covers tests: `fromPattern` in `.dependency-cruiser.cjs` leaves `test/` out |
+| D7 | Applied: S01b |
+| D8 | Applied: S02b. `readFigures` puts its `fields` together from parts, so a comparison of texts would have failed |
+| D9 | Applied: S02a. The fixtures of `getAccount` show that Meta sends `id` as `act_<number>` |
+| D10 | Applied: S05a, point 8; the chain session corrects the cases with the replan |
+| D12 | Applied: `PT/fixtures.ts` is in the Owns as "repairs only" and out of `protect` |
+| D13 | Applied: S03b, two rows |
+| D14 | Applied: plan notes, PLAN_NOTES; no path in `protect` that may not exist yet; S13 depends on S12 |
+| D15 | Applied: S08 (`tools/checks/env-example.mjs` wants every variable that code reads), S17 |
+
+## Cost
+
+| Finding | What was done |
+| --- | --- |
+| C1 | Applied: `fullrun`, from a copy, compared with the newest change of code until the review report exists |
+| C2, C4, C9 | Applied: S21, S08, S04a on sonnet at medium, each with an opus review |
+| C3 | Applied: `kpis`; KAD2 and KAD3 in S20 only when a file of the core changed (`--if-core`) |
+| C5 | Not merged: S04d stays apart on opus, as the finding leaves open. M1, M2 and M7 made `P/cap.ts` larger, with time and three rules against the spec, and it is the piece on which money depends |
+| C6 | Applied: S02a |
+| C7 | Rejected by the chain session: every free step keeps its full `pnpm verify` |
+| C8 | Applied: S03c dissolved, media into S03b, the extras into S04b; both are reckoned at 700 to 800 lines |
+| C10 | Applied: S15 |
+| C11 | Applied: S05a (opus, documents only, no full run), S05b (sonnet, after the replan) |
+| C12, C13 | Applied: `fixtures`, `req Q41.1519.4`; briefs name points |
+| C14 | Applied: S20's review on fable, limited to its diff and the two reports. The tool cannot choose by the diff; the rule for opus stands in the plan's notes and the brief. S18 and S19 read the added files |
+| C15 | Applied: `.tmp/tadf2-verify-<step>.log`; `verified` also refuses a log older than the newest change of code. The `why` of S09a and S10 says why sonnet is not enough |
+
+## Not applied as asked
+
+- **M7**: "refuse a cap below one whole unit; the old cap stays". Refusing leaves the worse state: an account without a limit has none at all, and one with an old limit of 500.00 and no money left keeps it. The binding asks for exactly one whole unit instead, and refuses with `cap_too_small` only when the limit there is that low already. The start is
+  held in every case (`check_cap`: more is left than the share). Nothing below one whole unit ever leaves before the live point `cap_below_unit` is confirmed, which is what the finding wanted.
+- **C5**, **C7**: above.
+
+## Found while working the findings in
+
+- With M2, a cap stays in flight for up to 15 minutes, for a second request up to 30. Pauses and lowering changes do not wait for it (S07).
+- The rule of 60 seconds, new for the cap and in the spec for the names, makes `nextStep` depend on the time. After a lost answer the core may be given another step than the one in doubt: point 15, S05a point 3, ask 4.
+- TADS replanned meanwhile: Q41.1519, the end day from the ad sets and the rounded budget in `outside.ts` are in its briefs now. The old points 11 and 15 were corrected.
+
+## Warnings of `validate`
+
+- "milestone M1 has 11 steps but no integrate step": answered in `autobuild/PLAN_NOTES.md`.

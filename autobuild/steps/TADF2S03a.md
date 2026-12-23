@@ -9,10 +9,10 @@ than Meta would hide mistakes of the wire, so it shares no code with it.
 ## Read
 
 - `autobuild/steps/TADF2-common.md`
-- `node autobuild/steps/tadf2-checks.mjs req Q41.1503 Q41.1504`; `Q41.1551` point 2
+- `node autobuild/steps/tadf2-checks.mjs req Q41.1503 Q41.1504 Q41.1551.2`
 - `docs/research/advertising-wire-meta.md`: the lines before `### listAccounts` ("Reading"), then the sections `listAccounts`, `getAccount`,
   `listIdentities`, `listObjects`, `getObject`, `findByMarker`, `findTargets`
-- `packages/ads-wire-meta/src/wire.ts` (types), and the fixtures of these operations below `packages/ads-wire-meta/test/fixtures/`
+- `packages/ads-wire-meta/src/wire.ts` lines 85 to 165 and 290 to 330 (types); `node autobuild/steps/tadf2-checks.mjs fixtures listAccounts getAccount listIdentities listObjects getObject findByMarker findTargets`
 - `packages/server/test/advertising/platforms/meta/fixtures.ts`
 - **Not** the source of the wire's operations: write from the research document and Meta's pages. Look into `src/` only to settle a red test, and
   say so in the report.
@@ -20,23 +20,23 @@ than Meta would hide mistakes of the wire, so it shares no code with it.
 ## Owns
 
 - `PT/speaker.ts`, `PT/speaker/*.ts`, `PT/unheard.json`
-- `PT/speaker-check.ts`, `PT/speaker.test.ts`
+- `PT/speaker-check.ts`, `PT/speaker.test.ts`; `PT/fixtures.ts` (repairs only)
 
 ## Do not change
 
-- `PT/cases/**`, `PT/fields.json`, `PT/fixtures.ts`; the wire package.
+- `PT/cases/**`, `PT/fields.json`; the wire package.
 
 ## Interfaces
 
-- `PT/speaker/types.ts`: `Heard` and `Speaker` **word for word** as in Q41.1503 (with `Json`, a local type), under a comment that TADF2S05
+- `PT/speaker/types.ts`: `Heard` and `Speaker` **word for word** as in Q41.1503 (with `Json`, a local type), under a comment that TADF2S05b
   replaces the file's content by an import from TADR's shared file. No other file declares them.
 - `PT/speaker.ts` exports `metaSpeaker(look: Look): Speaker` and `refusalOf(heard, look): string | null`. Its parts stand in `PT/speaker/`:
-  `request.ts` (address, query, header, body, secrets taken apart), `answer.ts` (JSON bodies, `paging`, errors), `reads.ts`; S03b, S03c, S04a
+  `request.ts` (address, query, header, body, secrets taken apart), `answer.ts` (JSON bodies, `paging`, errors), `reads.ts`; S03b, S04a
   and S04b add theirs.
 - `Look`: `{ account(id): Money | null; owner(objectId): Money | null; pageOf(objectId): string | null }` with `Money = { accountId, currency,
   digits, timeZone }`. **Why:** `hear` gets the request alone, and a request that names only a campaign (`setBudget`) says neither currency nor
   zone. In the fixture check `look` answers from the fixture's `ctx`; later from the simulated world.
-- `PT/speaker-check.ts`: `checkSpeaker(speaker, operations): string[]`, the local half of Q41.1504. TADF2S05 replaces it by TADR's.
+- `PT/speaker-check.ts`: `checkSpeaker(speaker, operations): string[]`, the local half of Q41.1504. TADF2S05b replaces it by TADR's where that does as much.
 
 **Settled**
 

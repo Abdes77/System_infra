@@ -1,6 +1,6 @@
 # TADF2S21 · [after TADR] Documents, licences, acceptance
 
-Brief to be corrected from TADF2S05.
+Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
@@ -10,7 +10,7 @@ The documents say how the binding works, what is unproven and what staff do; eve
 
 - `autobuild/steps/TADF2-common.md`
 - `node autobuild/steps/tadf2-checks.mjs req Q41.1514 Q41.1518 Q41.1557`; the spec's sections "Lines this track adds to lists another track keeps", "Not verified", "Decisions taken by default", "Screens for later" and its last lines ("Deploy")
-- `docs/ARCHITECTURE.md` "Wire: Meta (track TADF)" (`grep -n`), `docs/HOWTO.md` "Add a platform binding"; the reports of S05 to S20: the labels `Not confirmed:`, `KAD..:`, `For other tracks:`, `Waits for:`
+- `docs/ARCHITECTURE.md` "Wire: Meta (track TADF)" (`grep -n`), `docs/HOWTO.md` "Add a platform binding"; of the reports of S05a to S20 only the labels `Not confirmed:`, `KAD..:`, `For other tracks:`, `Waits for:`
 
 ## Owns
 
@@ -23,16 +23,19 @@ The documents say how the binding works, what is unproven and what staff do; eve
 - Lines are added; what other tracks wrote stays. `docs/HUMAN_TODO.md`: TADF2-1 to TADF2-7 beside TADF2-8, in the spec's words.
 - `docs/RUNBOOK.md`: Meta refuses; a new account and Page (our system user's rights, the monthly reset); the limit failed (`cap_failed`); a legal name is missing; how many tenants the pace carries, with and without bells.
 - `capacity/defaults.ts` gets the number KAD30 measured, never the estimate.
-- The full `pnpm verify` is this step's own check: the gate runs it. The builder runs it too, last.
+- **The numbers are run once, by the builder**, each command on its own, before the full verify: `node tools/kpi/ads-bindings.mjs --platform meta --only <KPI> --gate` for KAD26 to KAD31 and KAD43, `--plant all --gate`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k6 --gate`. Each has its reading in `autobuild/kpi.json` and
+  its row with this step's id in `docs/KPI_LOG.md`; the gate compares these (`kpis`) and runs none of them. KAD2 and KAD3 were run in S07 and, after a change of the core, in S20: their rows are named, not repeated.
+- K6: not worse than at the start. The report's line `K6:` has the reading and the one on `origin/main` (`git show origin/main:autobuild/kpi.json`).
+- **The full `pnpm verify` comes last, by the builder.** The gate reads its record (`fullrun`): `.tmp/tadf2-full-TADF2S21.json`, the copy that the command of `TADF2-common.md`, section 3 makes before anything empties `.tmp/verify`. No `verify.mjs --only` between the run and that copy.
 
 ## Done when
 
-- every KPI of A3 and B4 is measured once more and stands in `autobuild/kpi.json` and `docs/KPI_LOG.md` with its seed: KAD14, KAD26 to KAD31, KAD43, the planted faults; KAD2 and KAD3 in full; `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k6 --gate`
+- `node autobuild/steps/tadf2-checks.mjs kpis TADF2S21 KAD26 KAD27 KAD28 KAD29 KAD30 KAD31 KAD43 K1 K2 K6` passes; `pnpm test packages/ads-wire-meta` prints both KAD14 lines; the planted faults are all found
 - `pnpm check:licences` passes; every copied file has its row (none is expected)
 - each document of Q41.1518 has its section or lines; `git diff` shows no line removed there
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `deleted`, `scope TADF2S21` pass
-- `pnpm verify` exits 0
-- the report has `Verify: exit 0`, `KPIs:`, `Not confirmed:`, `Waits for:`, `Deploy:` (the spec's line), `Deleted files:`, `For the chain session:` (at most six lines: steps done, blocked, what is not verified, reviews owed on Fable)
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0 and `node autobuild/steps/tadf2-checks.mjs fullrun TADF2S21` passes
+- the report has `Verify: exit 0`, `KPIs:`, `K6:`, `Not confirmed:`, `Waits for:`, `Deploy:` (the spec's line), `Deleted files:`, `For the chain session:` (at most six lines: steps done, blocked, what is not verified, reviews owed on Fable)
 
 ## Out of scope
 

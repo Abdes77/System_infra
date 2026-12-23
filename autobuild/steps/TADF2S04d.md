@@ -1,16 +1,14 @@
-# TADF2S04d · [free] Pure pieces: judging the account's limit
+# TADF2S04d · [free] Pure pieces: the account's limit
 
 ## Outcome
 
-One pure file says how much to ask for when Meta's own limit of an account is set, whether what Meta then shows is right, and whether a campaign may start under it. A mistake here lets an
-account spend more than the customer paid, so it stands alone, with frozen cases, before the code that sends the requests.
+One pure file says how much to ask for when Meta's own limit of an account is set, whether what Meta then shows is right, wrong or not visible yet, and whether a campaign may start under it. A mistake here lets an account spend more than the customer paid, so it stands alone, with frozen cases, before the code that sends the requests.
 
 ## Read
 
-- `autobuild/steps/TADF2-common.md`
-- `node autobuild/steps/tadf2-checks.mjs req Q41.1548`
+- `autobuild/steps/TADF2-common.md`; `node autobuild/steps/tadf2-checks.mjs req Q41.1548`
 - `packages/ads-wire-meta/src/change.ts` from `capText` on, `src/accounts.ts` `readCap`, the notes `getAccount` and `setAccountCap` in `src/notes.ts`
-- `packages/server/test/advertising/platforms/meta/cases/`: `judgments.ts`, `cap.json`; `order.json`, the cases `set_account_cap.*`
+- `packages/server/test/advertising/platforms/meta/cases/`: `judgments.ts`, `cap.json`; in `order.json` the cases `set_account_cap.*`
 
 ## Owns
 
@@ -27,42 +25,43 @@ account spend more than the customer paid, so it stands alone, with frozen cases
 import type { WireAccount, WireContext } from '@erp/ads-wire-meta';
 type Cap = WireAccount['cap'];
 
-/** What the wire will write for these two amounts, read back as our minor units, rounded down (S01c). */
+/** What the wire will write for these two amounts, read back as our minor units, rounded down. */
 export function askedMinor(ctx: WireContext, amounts: { spentMinor: number; moreMinor: number }): number;
-/** Whose number of what was spent counts: Meta's when the account has a cap, else our own; never 0 for "unknown". */
-export function spentForCap(before: Cap, ownSpentMinor: number | null): { spentMinor: number } | { refuse: 'spent_unknown' };
-/** After `cap` (second: false) and after `cap_again` (second: true). */
-export function judgeCap(at: { asked: number; usedSpentMinor: number; wholeUnitMinor: number; after: Cap; second: boolean }):
-  'done' | { again: { spentMinor: number } } | { refuse: 'not_confirmed' | 'cap_unclear' };
+/** The input of `setAccountCap`. `atMost`: the amount asked for before, for the second request; else null. */
+export function capRequest(ctx: WireContext, at: {
+  before: Cap; ownSpentMinor: number | null; moreMinor: number; shareLeftMinor: number | null; atMost: number | null; belowUnitConfirmed: boolean;
+}): { spentMinor: number; moreMinor: number } | { refuse: 'spent_unknown' | 'share_unknown' | 'cap_too_small' };
+/** What a look at the account says, `sinceSetMs` after the limit was set. */
+export function judgeCap(at: {
+  asked: number; usedSpentMinor: number; wholeUnitMinor: number; after: Cap; second: boolean; first: boolean; ownSpentMinor: number | null; sinceSetMs: number;
+}): 'done' | { lookAgainMs: number } | { again: { spentMinor: number } } | { refuse: 'not_confirmed' | 'cap_unclear' };
 /** Q41.1548, 9: a cap, a share, and less than 5 % above it. */
 export function mayStartUnder(cap: Cap, shareLeftMinor: number | null): boolean;
 ```
 
-**Settled**
+**Settled** (the rules stand in `cap.json` and in S01c's brief; where they are stricter than the spec, they win)
 
-- `askedMinor` holds **no table of currencies**: it calls the wire's own `setAccountCap.build`, reads `spend_cap` from the finished body and turns that decimal text into minor units with whole numbers (`BigInt`). So the
-  binding expects exactly what leaves. What `build` throws goes through: a currency Meta does not list can have no cap.
-- `getAccount` gives `cap: null` for "no cap" **and** for a currency Meta does not list. Both read as "no cap"; the second ends when `build` throws. No start is allowed either way.
-- `spentMinor` lower than the one used is judged after the amount. A number that is no safe whole number of 0 or more throws; nothing is rounded up but by the wire.
-- 5 % is reckoned in whole numbers (`left * 100 < share * 105`), and `left <= share` is always allowed, also at 0.
-- **Later wiring.** S10 calls these from `nextStep` (`cap_before`, `cap`, `cap_after`, `cap_again`, `cap_check`), from the `expect` of `readBack`, and from `checksBeforeStart` (`check_cap`). The file does not change then.
+- `capRequest`: what was spent plus the smaller of `moreMinor` and `shareLeftMinor`, both unknown values refused; below one whole unit exactly one, or `cap_too_small` when the limit there is that low already; never above `atMost`. **`moreMinor` alone is never enough**: it was fixed when the change was written.
+- `judgeCap`: not visible is asked again every 60 seconds for 15 minutes; a first limit with spending before it is looked at once more at 15 minutes; a lower count gives `again` once.
+- `askedMinor` holds **no table of currencies**: it calls the wire's own `setAccountCap.build`, reads `spend_cap` from the finished body and turns that decimal text into minor units with whole numbers (`BigInt`). So the binding expects exactly what leaves. What `build` throws goes through: a currency Meta does not list can have no cap.
+- `getAccount` gives `cap: null` for "no cap" **and** for a currency Meta does not list. No start is allowed either way.
+- A number that is no safe whole number of 0 or more throws. 5 % is reckoned in whole numbers (`left * 100 < share * 105`), and `left <= share` is always allowed.
+- **Later wiring.** S10 calls these from `nextStep`, from the `waitWhen` of the looks and the `expect` of `readBack`, and from `checksBeforeStart`. The file does not change then.
 
 ## Done when
 
-- `cap.test.ts`: every case of `cap.json`; 2,000 generated pairs (seeded; USD, JPY, TWD, BHD, PKR): what is asked is never above spent plus more, but for an amount below Meta's smallest unit; and what the wire's `getAccount` reads
-  from Meta's answer to it is judged `done`
-- a generated account that starts its count anew at the first cap, or once more at the second, is never left with more than `moreMinor` to spend when the judgment says `done`; one that starts anew only
-  after a `done` cannot be seen here, and `mayStartUnder` then refuses the next start: a case shows it
+- `cap.test.ts`: every case of `cap.json`; 2,000 generated accounts (seeded; USD, JPY, TWD, BHD, PKR): what is asked is never above spent plus the smaller of the two, but for the one whole unit; never above `atMost`; and what the wire's `getAccount` reads from Meta's answer to it is judged right
+- a generated account whose count starts anew at the first limit, at once or up to 14 minutes later, or once more at the second, is never left with more than was meant when the judgment says `done`; one that starts anew only after a `done` cannot be seen here, and `mayStartUnder` then refuses the next start: a case shows it
 - `cap: null` never becomes 0 anywhere: a test for each function
 - `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts` and `T` pass
 - `node autobuild/steps/tadf2-checks.mjs free`, `untouched`, `types`, `scope TADF2S04d` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
-- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Free half:` (what of the free half stands, for the pause: files, open points, what S05 must look at first)
+- the report has `Verify: exit 0`, `Rule 14:`, `Provides:`, `Free half:` (what stands, for the pause: files, open points, what S05a must look at first)
 
 ## Out of scope
 
-- Any request, key or state of a change (S10); who proposes a cap and when (S07).
+- Any request, key or state of a change (S10); who proposes a limit and when (S07).
 
 ## Review
 
-By an agent that did not see the work. Find numbers with which an account could spend more than `moreMinor` after a `done`; start with the count that starts anew, and with rounding.
+By an agent that did not see the work. Find numbers with which an account could spend more than its share after a `done`; start with the count that starts anew, with money spent while the change waited, and with rounding.

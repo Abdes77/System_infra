@@ -1,6 +1,6 @@
 # TADF2S20 · [after TADR] Repairs of both reviews
 
-Brief to be corrected from TADF2S05.
+Brief to be corrected from TADF2S05a.
 
 ## Outcome
 
@@ -17,7 +17,7 @@ Every finding of S18 and S19 is repaired with a test that failed before, or answ
 - `packages/server/src/advertising/changes/order.ts`, `packages/server/src/advertising/changes/claim.ts`, `packages/server/src/advertising/plans/launch.ts`, `packages/server/src/advertising/plans/end-days.ts`,
   `packages/server/src/advertising/core/facts.ts` (only lines this track added), `packages/server/test/advertising/**`
 - `tools/ads/live-meta.mjs`, `tools/ads/live/meta/*.mjs`, `tools/test/ads-live-meta.test.ts`
-- `autobuild/kpi.json`, `docs/KPI_LOG.md`
+- `autobuild/kpi.json`, `docs/KPI_LOG.md`, `autobuild/FABLE_OWED.md`
 
 ## Settled
 
@@ -28,7 +28,7 @@ Every finding of S18 and S19 is repaired with a test that failed before, or answ
 
 - each finding by its number: repaired (the test and that it failed before) or answered
 - `node tools/kpi/ads-bindings.mjs --platform meta` with `--only KAD26 --gate`, `--only KAD27 --gate`, `--only KAD28 --gate`, `--only KAD29 --gate` pass; `T` and `pnpm test packages/ads-wire-meta` pass
-- a change in `changes/` or `plans/`: `node tools/kpi/ads-server.mjs --only KAD2 --gate` and `--only KAD3 --gate` in full, named in the report
+- when a file of the core changed (anything of `advertising/` outside `P`): `node tools/kpi/ads-server.mjs --only KAD2 --gate` and `--only KAD3 --gate` in full, once, by the builder, with rows of this step in `docs/KPI_LOG.md` (the gate compares them: `node autobuild/steps/tadf2-checks.mjs kpis TADF2S20 --if-core KAD2 KAD3`)
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `types`, `scope TADF2S20` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0
 - the report has `Verify: exit 0`, `Findings:`, `Cases changed:`, `For other tracks:`
@@ -39,4 +39,5 @@ Every finding of S18 and S19 is repaired with a test that failed before, or answ
 
 ## Review
 
-By an agent that did not see the work, and that reads the two reviews first.
+By an agent that did not see the work. It reads this step's own diff and the two reports of S18 and S19, nothing more: is each finding repaired, and did a repair open something new? On Fable at high effort; on Opus at high effort when this step changed none of the files S18 and S19 name under "Read", or while Fable's
+weekly usage is 70 % or more (then with a line in `autobuild/FABLE_OWED.md`).

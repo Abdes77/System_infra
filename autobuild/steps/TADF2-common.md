@@ -6,8 +6,9 @@ two small files in the wire package, and the proof with a simulated Meta. In eve
 
 **Which text wins:** the merged code; then your brief (where it says "settled" it has decided a point the spec leaves
 open or gets wrong; the reasons stand in `autobuild/PLAN_NOTES.md`, which you need not read); then this file; then
-`autobuild/SPEC.md`. Read the spec by requirement, never whole: `node autobuild/steps/tadf2-checks.mjs req Q41.1546
-Q41.1548`. Never open `docs/DECISIONS.md` (2 MB; only `tail -n 20` and append) or `docs/ARCHITECTURE.md` whole.
+`autobuild/SPEC.md`. Read the spec by requirement or by a
+point of it, never whole: `node autobuild/steps/tadf2-checks.mjs req Q41.1546 Q41.1519.4`. `... fixtures setBudget setBid` prints the
+wire's fixtures of these operations in short; do not open the JSON files one by one. Never open `docs/DECISIONS.md` (2 MB; only `tail -n 20` and append) or `docs/ARCHITECTURE.md` whole.
 
 ## 1. Rules
 
@@ -22,7 +23,7 @@ Q41.1548`. Never open `docs/DECISIONS.md` (2 MB; only `tail -n 20` and append) o
   `@erp/ads`, nothing of `advertising/` outside `P` and `PT`, no copy, stub or guess of their files, not even of the
   shared `speaker.ts`. The gate runs `free`.
 - **A step after the pause** starts when the needs are in `main` (`needs`). `docs/DECISIONS.md`, "TADF2: names that
-  differ from the specs" (written by TADF2S05) wins over names in a brief. A missing *behaviour* is `STATUS: BLOCKED`
+  differ from the specs" (written by TADF2S05a) wins over names in a brief. A missing *behaviour* is `STATUS: BLOCKED`
   with the exact need; it is never built a second time here.
 - `src/wire.ts`, `src/registry.ts` and `src/account-of.ts` of `packages/ads-wire-meta` never change (`untouched`).
 - **Cases come before the code they judge.** Files under `protect` are frozen for your step. One that is wrong:
@@ -31,6 +32,7 @@ Q41.1548`. Never open `docs/DECISIONS.md` (2 MB; only `tail -n 20` and append) o
   is pure: no clock (`ctx.now`), no chance, no network, no `process.env` but where a brief says so.
 - `pnpm check` refuses the words company, contact and deal as an identifier or in a string of `packages/*/src`
   (`no-crm-code`). Comments may use them.
+- A file a brief calls "repairs only" is changed only where a test shows a mistake in it; the report names file and reason.
 - A step has at most about 770 changed lines of code and tests; long JSON fixtures come on top. Tests end in under 5 s.
   No test reads anything below `autobuild/` or `docs/`.
 - Rule 14 (existing code): nothing generic is expected in this track unless the brief names a package. The report line is
@@ -52,18 +54,19 @@ typecheck`, `--only lint`, `--only check`. It does not run `pnpm verify`, which 
 **the builder runs it, once, last, to its end**, and nothing else beside it (no test, no check, no server):
 
 ```
-pg_ctlcluster 16 main start; mkdir -p .tmp
-nohup sh -c 'pnpm verify > .tmp/tadf2-verify.log 2>&1; echo "TADF2-EXIT $?" >> .tmp/tadf2-verify.log' >/dev/null 2>&1 &
+export S=<step id>; pg_ctlcluster 16 main start; mkdir -p .tmp
+nohup sh -c 'pnpm verify > .tmp/tadf2-verify-$S.log 2>&1; R=$?; cp .tmp/verify/vitest.json .tmp/tadf2-full-$S.json; echo "TADF2-EXIT $R" >> .tmp/tadf2-verify-$S.log' >/dev/null 2>&1 &
 ```
 
-Then repeat this with a tool timeout of 600,000 ms until it prints `TADF2-EXIT`; never end your turn while it runs:
+Then repeat this (with the step id again) with a tool timeout of 600,000 ms until it prints `TADF2-EXIT`; never end your turn while it runs:
 
 ```
-timeout 580 sh -c 'until grep -q "^TADF2-EXIT" .tmp/tadf2-verify.log; do sleep 5; done'; tail -n 5 .tmp/tadf2-verify.log
+S=<step id>; timeout 580 sh -c "until grep -q '^TADF2-EXIT' .tmp/tadf2-verify-$S.log; do sleep 5; done"; tail -n 5 .tmp/tadf2-verify-$S.log
 ```
 
 - Exit 0: the report has the line `Verify: exit 0`, alone on its line, once. It is written only after a full run that
-  ended with exit 0. After a later change of code the run is made again.
+  ended with exit 0. The gate (`verified`) also reads the last line of that log, and refuses one that is older than the newest change of code: format first,
+  then run; after a later change of code the run is made again. Each step has its own log, so an old one can never pass for yours.
 - A failure of this track's code, typecheck, lint or check: repair the cause and run again.
 - Only tests **outside** the track fail: after the run, run each alone. If it passes, it was load: one line at the end of
   `autobuild/FINDINGS.md` (`- <date> (track TADF2, finding TADF2-<step>-<n>): <file>, "<test>", red in <n> of <m> full
