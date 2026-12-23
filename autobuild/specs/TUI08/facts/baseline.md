@@ -11,3 +11,8 @@ Each file run alone, three times, same commit and container (a planning agent re
 - ads-wire-tiktok `files.test.ts` 2 of 3 (another case of the 8 MB group: 1,085 ms against "less than a second").
 So the last two are red now and then without this track's code even alone. They are not "3 of 3 alone": a report that
 meets them says exactly that and points here; the closing of the track still needs exit 0.
+
+After merging main 84d043c3 (repairs by cause, 23 December 2026, 20:43 UTC): `window.test.ts` alone 3 of 3 (its long case is now one case per kind and age).
+Ruling of the chain session, 23 December 2026: for a STEP gate, never the closing, the 1 s bound of ads-wire-tiktok
+`files.test.ts` may be named as it is when it is the only other kind of red and the reviewer confirms from the log that the
+failing expectation is the duration and nothing else. Any other red assertion: no.

@@ -20,10 +20,10 @@
     "QU08.6": "Staff see how often a limit would have acted, use beyond it, and go to the customer's plan",
     "QU08.7": "Staff keep presets of module settings per plan and named, and give one to a workspace",
     "QU08.8": "A customer's admin sees used against limit",
-    "QU08.9": "The billing user chooses plan and seats, sees the server's preview and confirms, where staff switched it on",
+    "QU08.9": "The billing user chooses plan and seats, sees the server's preview and confirms, where staff switched it on; a workspace made by staff can start paying",
     "QU08.10": "Days left of a trial and 'Add payment'",
     "QU08.11": "Signup shows an offer's terms, takes the code of a trial without a card and tells of a refused trial",
-    "QU08.12": "One settings form per module shows where each value comes from; a module not in the plan shows its lock, use and cost",
+    "QU08.12": "One settings form per module shows where each value comes from; without the feature the page says what it does and whom to ask, and the shell's page for locked modules takes over once its registry is in main",
     "QU08.13": "One field form draws every kind of setting for staff and customers",
     "QU08.14": "The five missing procedures or fields M1 to M5, additive, each with permission and isolation test",
     "QU08.15": "Every page has loading, empty, error, no-permission and read-only states",
@@ -39,35 +39,35 @@
       "id": "K1",
       "name": "Isolation",
       "target": "0 leaks, settings.module.list covered",
-      "how": "pnpm kpi:k1 --gate",
+      "how": "pnpm accept:run --only kpi:k1,kpi:k2,kpi:k6 --strict (limit 240 s; stopped on time only: pnpm kpi:k1 --gate and recorded as not met, T14KS07a)",
       "step": "TUI08S17"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
-      "how": "pnpm kpi:k2 --gate",
+      "how": "the same run (limit 100 s, the same rule)",
       "step": "TUI08S17"
     },
     {
       "id": "K6",
       "name": "First load and navigation",
       "target": "first load <= 320 kB gzip (limit 350), navigation p95 <= 150 ms",
-      "how": "K6_STEP=TUI08S17 pnpm kpi:k6 --gate; pnpm bundle:report in S03, S11 to S16",
+      "how": "the same run with K6_STEP=TUI08S17 (limit 220 s, the same rule); pnpm bundle:report in S03, S11, S12 and S14 to S16b",
       "step": "TUI08S17"
     },
     {
       "id": "KU1",
       "name": "Browser time added",
       "target": "<= 120 s (62 staff, 58 customer), test:e2e under 2,400 s",
-      "how": "Playwright list reporter times in the reports of S10 and S16; pnpm accept:run --only test:e2e --strict",
+      "how": "Playwright's own JSON report of the gate's run in S04, S10 and S16, added up by the check; pnpm accept:run --only test:e2e --strict",
       "step": "TUI08S17"
     },
     {
       "id": "KU2",
       "name": "Accessibility",
-      "target": "0 serious or critical findings on 10 screens, 2 widths, 2 languages",
-      "how": "scanEverywhere in e2e/admin/plans-billing.spec.ts, e2e/plan-and-settings.spec.ts, e2e/signup.spec.ts; pnpm accept:run --only test:a11y --strict",
+      "target": "0 serious or critical findings on 10 screens, 2 widths, 2 languages, open drawers too",
+      "how": "scanEverywhere, scanPhone and scanOpen in e2e/admin/plans-billing.spec.ts and e2e/plan-and-settings.spec.ts, by the table of the spec; pnpm accept:run --only test:a11y --strict",
       "step": "TUI08S17"
     },
     {
@@ -81,7 +81,7 @@
       "id": "KU4",
       "name": "States",
       "target": "5 states for each of 10 screens, or the reason why one cannot occur",
-      "how": "the state table in the report of S17, from the component tests",
+      "how": "the state table in the report of S17, from the closing blocks of the steps",
       "step": "TUI08S17"
     }
   ],
@@ -123,6 +123,10 @@
           "timeout_s": 600
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server/test/billing/plan-names.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test packages/server/test/billing/plan-names.test.ts",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
         },
@@ -134,7 +138,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S01.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S01' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S01.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S01' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S01.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S01' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -212,6 +217,10 @@
           "timeout_s": 600
         },
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; for f in packages/server-admin/test/plans/row-version.test.ts; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test packages/server-admin/test/plans/row-version.test.ts",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
         },
@@ -223,7 +232,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S02.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S02' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S02.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S02' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S02.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S02' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -284,9 +294,9 @@
       "title": "Shared parts: the meter and one form field for every kind of setting",
       "milestone": "M1",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A component for ten kinds of values that staff and customers share decides two later screens, so opus at high; the review checks keyboard, names and the first load.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One package, the props, texts and tests written out in the brief and no decision left open, so sonnet at medium (opus at high after a failure); the opus review checks keyboard, names and the first load.",
       "depends_on": [],
       "covers": [
         "QU08.8",
@@ -297,6 +307,10 @@
       "checks": [
         {
           "cmd": "pnpm test --project browser packages/ui",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in packages/ui/test/meter.test.tsx packages/ui/test/setting-field.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser packages/ui/test/meter.test.tsx packages/ui/test/setting-field.test.tsx",
           "timeout_s": 600
         },
         {
@@ -316,7 +330,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S03.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S03' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S03.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S03' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S03.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S03' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -389,7 +404,8 @@
         "QU08.15",
         "QU08.16",
         "QU08.17",
-        "QU08.18"
+        "QU08.18",
+        "QU08.19"
       ],
       "checks": [
         {
@@ -397,8 +413,16 @@
           "timeout_s": 600
         },
         {
+          "cmd": "for f in apps/admin/test/billing-policies.test.tsx apps/admin/test/page-parts.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/admin/test/billing-policies.test.tsx apps/admin/test/page-parts.test.tsx",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pnpm test packages/i18n",
           "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S04-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S04-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S04-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 15)');if(!n||s>15)process.exit(1)\"",
+          "timeout_s": 300
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -412,7 +436,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S04.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S04' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S04.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S04' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S04.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S04' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -466,8 +491,7 @@
         "apps/client",
         "packages/ui",
         "packages/blocks",
-        "tools/accept",
-        "e2e"
+        "tools/accept"
       ],
       "skip_verify": true
     },
@@ -495,8 +519,16 @@
           "timeout_s": 600
         },
         {
+          "cmd": "for f in apps/admin/test/plans.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/admin/test/plans.test.tsx",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pnpm test packages/i18n",
           "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/plans.spec.ts",
+          "timeout_s": 300
         },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -510,7 +542,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S05.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S05' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S05.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S05' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S05.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S05' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -564,8 +597,7 @@
         "apps/client",
         "packages/ui",
         "packages/blocks",
-        "tools/accept",
-        "e2e"
+        "tools/accept"
       ],
       "skip_verify": true
     },
@@ -579,7 +611,8 @@
       "why": "One app with the pattern of S04 and tests named, so sonnet at medium; the opus review reads the three scopes and the fields the server clears.",
       "depends_on": [
         "TUI08S02",
-        "TUI08S04"
+        "TUI08S04",
+        "TUI08S05"
       ],
       "covers": [
         "QU08.3",
@@ -590,6 +623,10 @@
       "checks": [
         {
           "cmd": "pnpm test --project browser apps/admin",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in apps/admin/test/trials.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/admin/test/trials.test.tsx",
           "timeout_s": 600
         },
         {
@@ -608,7 +645,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S06.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S06' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S06.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S06' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S06.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S06' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -668,21 +706,19 @@
       "skip_verify": true
     },
     {
-      "id": "TUI08S07",
-      "title": "Staff: a customer's plan and billing view, the stage form, extending a trial with a reason",
+      "id": "TUI08S07a",
+      "title": "Staff: a customer's plan tab, its limits, and a tab in the address",
       "milestone": "M2",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "It replaces controls that decide when a paying customer is locked out, across three tabs and an existing browser test, so opus at high.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One app, one existing tab, the pattern of S04 and tests named, so sonnet at medium; the opus review reads what is asked before a plan changes.",
       "depends_on": [
         "TUI08S02",
         "TUI08S04",
         "TUI08S05"
       ],
       "covers": [
-        "QU08.1",
-        "QU08.4",
         "QU08.5",
         "QU08.15",
         "QU08.16",
@@ -691,6 +727,10 @@
       "checks": [
         {
           "cmd": "pnpm test --project browser apps/admin",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in apps/admin/test/tenant-plan.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/admin/test/tenant-plan.test.tsx",
           "timeout_s": 600
         },
         {
@@ -709,7 +749,117 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S07.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S07' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S07a.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S07a' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S07a.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S07a' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/stripe-mock",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "apps/client/src/views/shell.tsx",
+        "templates",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src",
+        "apps/client",
+        "packages/ui",
+        "packages/blocks",
+        "tools/accept",
+        "e2e"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI08S07b",
+      "title": "Staff: a customer's billing tab, the stage form with a reason, extending a trial",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One tab of one app with its rules, texts and tests written out here, so sonnet at medium (opus at high after a failure); the opus review reads every way a customer could be locked out.",
+      "depends_on": [
+        "TUI08S02",
+        "TUI08S04",
+        "TUI08S07a"
+      ],
+      "covers": [
+        "QU08.4",
+        "QU08.5",
+        "QU08.15",
+        "QU08.16",
+        "QU08.17"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test --project browser apps/admin",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in apps/admin/test/tenant-billing.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/admin/test/tenant-billing.test.tsx",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/i18n",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/overrides.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S07b.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S07b' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S07b.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S07b' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -777,7 +927,7 @@
       "why": "One read-only page and one table in one app, tests named, so sonnet at medium; opus reviews.",
       "depends_on": [
         "TUI08S05",
-        "TUI08S07"
+        "TUI08S07a"
       ],
       "covers": [
         "QU08.6",
@@ -788,6 +938,10 @@
       "checks": [
         {
           "cmd": "pnpm test --project browser apps/admin",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in apps/admin/test/limits.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/admin/test/limits.test.tsx",
           "timeout_s": 600
         },
         {
@@ -806,7 +960,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S08.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S08' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S08.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S08' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S08.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S08' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -877,7 +1032,7 @@
         "TUI08S02",
         "TUI08S03",
         "TUI08S04",
-        "TUI08S07"
+        "TUI08S07a"
       ],
       "covers": [
         "QU08.7",
@@ -888,6 +1043,10 @@
       "checks": [
         {
           "cmd": "pnpm test --project browser apps/admin",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in apps/admin/test/setting-presets.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/admin/test/setting-presets.test.tsx",
           "timeout_s": 600
         },
         {
@@ -906,7 +1065,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S09.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S09' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S09.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S09' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S09.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S09' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -967,7 +1127,7 @@
     },
     {
       "id": "TUI08S10",
-      "title": "The staff pages in the browser: one path each, accessibility at both widths and languages",
+      "title": "The staff pages in the browser: one journey, accessibility at both widths and languages",
       "milestone": "M2",
       "kind": "integrate",
       "model": "opus",
@@ -976,6 +1136,7 @@
       "depends_on": [
         "TUI08S05",
         "TUI08S06",
+        "TUI08S07b",
         "TUI08S08",
         "TUI08S09"
       ],
@@ -993,14 +1154,22 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/plans-billing.spec.ts e2e/admin/plans.spec.ts e2e/admin/overrides.spec.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S10-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S10-browser.json pnpm test:e2e e2e/admin/plans-billing.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S10-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 62)');if(!n||s>62)process.exit(1)\"",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/admin/plans.spec.ts e2e/admin/overrides.spec.ts",
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm test --project browser apps/admin",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/a11y/admin.spec.ts e2e/extras/admin-audit-usage.spec.ts e2e/admin/tenants.spec.ts e2e/admin/tenants-list.spec.ts e2e/admin/upgrades.spec.ts e2e/admin/export-delete.spec.ts",
           "timeout_s": 600
         },
-        "n=$(sed -nE 's/^Browser time added: ([0-9]+) s.*/\\1/p' autobuild/reports/TUI08S10.md | tail -n 1); test -n \"$n\" && test \"$n\" -le 62 || { echo \"browser time added: ${n:-not reported}, at most 62 s\"; exit 1; }",
+        {
+          "cmd": "pnpm test --project browser packages/ui apps/admin apps/client",
+          "timeout_s": 600
+        },
+        "grep -qE '^Full browser suite: [0-9]+ passed, [0-9]+ failed in [0-9]+ s' autobuild/reports/TUI08S10.md || { echo 'the report lacks the line Full browser suite: <n> passed, <m> failed in <s> s'; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1013,7 +1182,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S10.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S10' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S10.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S10' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S10.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S10' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1092,6 +1262,10 @@
           "timeout_s": 600
         },
         {
+          "cmd": "for f in apps/client/test/usage-page.test.tsx apps/client/test/plan-pages.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/client/test/usage-page.test.tsx apps/client/test/plan-pages.test.tsx",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pnpm test packages/i18n",
           "timeout_s": 600
         },
@@ -1112,7 +1286,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S11.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S11' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S11.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S11' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S11.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S11' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1176,9 +1351,9 @@
       "title": "Customer billing: the plan's name, days left of a trial, \"Add payment\"",
       "milestone": "M3",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The page a locked customer pays on moves into its own chunk and gets new cases with money behind them, so opus at high.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One app, with every case, sentence and test written out here, so sonnet at medium (opus at high after a failure); the opus review reads the cases with money behind them, and the Fable review that code before a charge needs is owed (COORDINATION.md section 13).",
       "depends_on": [
         "TUI08S01",
         "TUI08S11"
@@ -1197,6 +1372,10 @@
           "timeout_s": 600
         },
         {
+          "cmd": "for f in apps/client/test/billing-page.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/client/test/billing-page.test.tsx",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pnpm test packages/i18n",
           "timeout_s": 600
         },
@@ -1205,6 +1384,10 @@
           "timeout_s": 600
         },
         "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320)){console.error('first load '+k+' kB, at most 320');process.exit(1)}\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/nonpayment.spec.ts",
+          "timeout_s": 600
+        },
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1217,7 +1400,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S12.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S12' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S12.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S12' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S12.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S12' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1281,9 +1465,9 @@
       "title": "Customer billing: choose a plan and seats, see what changes, confirm",
       "milestone": "M3",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A click here changes what a customer pays, so opus at high; the review checks that every amount and date is the server's.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One app; the calls, the payload, every refusal and the tests are written out, so sonnet at medium (opus at high after a failure). The opus review checks that every amount and date is the server's; a Fable review is owed as well, because a click here starts a charge (COORDINATION.md section 13).",
       "depends_on": [
         "TUI08S12"
       ],
@@ -1297,6 +1481,10 @@
       "checks": [
         {
           "cmd": "pnpm test --project browser apps/client",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "for f in apps/client/test/billing-change.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/client/test/billing-change.test.tsx",
           "timeout_s": 600
         },
         {
@@ -1319,7 +1507,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S13.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S13' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S13.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S13' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S13.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S13' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1383,9 +1572,9 @@
       "title": "Signup with an offer: its terms, the code of a trial without a card, a refused trial",
       "milestone": "M3",
       "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "The first thing a new customer meets, with four ways through one form, so opus at high; the review checks that no sign-up code of the server changed.",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One folder of one app; the four ways through the form, the address and the tests are fixed here, so sonnet at medium (opus at high after a failure); the opus review checks that no sign-up code of the server changed.",
       "depends_on": [],
       "covers": [
         "QU08.11",
@@ -1400,8 +1589,16 @@
           "timeout_s": 600
         },
         {
+          "cmd": "for f in apps/client/test/signup-offer.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/client/test/signup-offer.test.tsx",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pnpm test packages/i18n",
           "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/signup.spec.ts",
+          "timeout_s": 300
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/signup",
@@ -1425,7 +1622,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S14.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S14' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S14.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S14' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S14.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S14' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1511,6 +1709,10 @@
           "timeout_s": 600
         },
         {
+          "cmd": "for f in apps/client/test/module-settings.test.tsx; do test -s $f || { echo \"$f is missing\"; exit 1; }; done; pnpm test --project browser apps/client/test/module-settings.test.tsx",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pnpm test packages/i18n",
           "timeout_s": 600
         },
@@ -1531,7 +1733,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S15.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S15' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S15.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S15' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S15.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S15' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1592,12 +1795,12 @@
     },
     {
       "id": "TUI08S16",
-      "title": "The customer pages in the browser, and their entries",
+      "title": "The customer pages in the browser: one journey from the offer to a changed plan",
       "milestone": "M3",
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "It joins four pages with the payment stand-in, the shell's registry and a tight time budget, so opus at high.",
+      "why": "It joins four pages with the payment stand-in and a tight time budget, so opus at high.",
       "depends_on": [
         "TUI08S10",
         "TUI08S13",
@@ -1617,7 +1820,15 @@
       ],
       "checks": [
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/plan-and-settings.spec.ts e2e/signup.spec.ts e2e/nonpayment.spec.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; mkdir -p .tmp && rm -f .tmp/TUI08S16-browser.json; PLAYWRIGHT_JSON_OUTPUT_FILE=.tmp/TUI08S16-browser.json pnpm test:e2e e2e/plan-and-settings.spec.ts --reporter=list,json && node -e \"const j=JSON.parse(require('fs').readFileSync('.tmp/TUI08S16-browser.json','utf8'));let ms=0,n=0;const w=s=>{for(const p of s.specs||[])for(const t of p.tests)for(const r of t.results){ms+=r.duration;n++}for(const x of s.suites||[])w(x)};j.suites.forEach(w);const s=Math.ceil(ms/1000);console.log('Browser time added: '+s+' s (at most 58)');if(!n||s>58)process.exit(1)\"",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/signup.spec.ts e2e/nonpayment.spec.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/seats.spec.ts e2e/navigation.spec.ts",
           "timeout_s": 600
         },
         {
@@ -1625,7 +1836,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm test --project browser apps/client",
+          "cmd": "pnpm test --project browser packages/ui apps/admin apps/client",
           "timeout_s": 600
         },
         {
@@ -1633,7 +1844,6 @@
           "timeout_s": 600
         },
         "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320)){console.error('first load '+k+' kB, at most 320');process.exit(1)}\"",
-        "n=$(sed -nE 's/^Browser time added: ([0-9]+) s.*/\\1/p' autobuild/reports/TUI08S16.md | tail -n 1); test -n \"$n\" && test \"$n\" -le 58 || { echo \"browser time added: ${n:-not reported}, at most 58 s\"; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1646,7 +1856,112 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "f=autobuild/reports/TUI08S16.md; grep -qE '^Verify: exit 0' $f || { grep -q 'TUI08S16' docs/DECISIONS.md && { grep -qE '^Verify: exit 1, time limits under load only: .+' $f || { grep -qE '^Verify: exit 1, known reds of the baseline: .+' $f && grep -q 'facts/baseline.md' $f; }; }; } || { echo \"$f lacks the line Verify: exit 0, or one of the two exit 1 lines of the gate note with a line in docs/DECISIONS.md\"; exit 1; }"
+        "f=autobuild/reports/TUI08S16.md; { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S16' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S16.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S16' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/stripe-mock",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "apps/client/src/views/shell.tsx",
+        "templates",
+        "packages/server/src",
+        "packages/api-contract/src",
+        "packages/server-admin/src",
+        "packages/api-contract-admin/src",
+        "apps/admin",
+        "tools/accept"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI08S16b",
+      "title": "The entries of the customer pages move to the shell's registry, when it is in main",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Small, but it registers rights in the server and moves routes that are reviewed already, across two packages, so opus at high.",
+      "depends_on": [
+        "TUI08S16"
+      ],
+      "covers": [
+        "QU08.12",
+        "QU08.17",
+        "QU08.18"
+      ],
+      "checks": [
+        "f=autobuild/reports/TUI08S16b.md; if grep -qx 'Registry: not in main' $f; then grep -rqs 'registerShellEntries' packages/server/src && { echo 'the registry is in the tree: move the entries'; exit 1; }; test \"$(grep -cE '^Line for the shell: ' $f)\" -eq 3 || { echo \"$f needs three lines that start with Line for the shell:\"; exit 1; }; else grep -qx 'Registry: moved' $f || { echo \"$f lacks the line Registry: moved, or Registry: not in main\"; exit 1; }; fi",
+        {
+          "cmd": "pnpm test --project browser apps/client",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/shell packages/server/test/isolation/settings-module.test.ts packages/server/test/billing/procedures.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm bundle:report",
+          "timeout_s": 600
+        },
+        "node -e \"const k=JSON.parse(require('fs').readFileSync('apps/client/dist/bundle-report.json','utf8')).shellKb;if(!(k<=320)){console.error('first load '+k+' kB, at most 320');process.exit(1)}\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test:e2e e2e/plan-and-settings.spec.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "f=autobuild/reports/TUI08S16b.md; grep -qx 'Registry: not in main' $f || { grep -qE '^Verify: exit 0' $f || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $f && grep -q 'TUI08S16b' docs/DECISIONS.md; }; } || { echo \"$f lacks the line Verify: exit 0, or the line on time limits of the gate note with its line in docs/DECISIONS.md\"; exit 1; }; grep -q '^## Closing block' $f || { echo \"$f lacks its closing block\"; exit 1; }",
+        "r=autobuild/reports/TUI08S16b.review.md; test ! -f $r || test -z \"$(git status --porcelain -- . ':!autobuild' ':!docs' ':!*.md')\" || { grep -qE '^Verify: exit 0' $r || { grep -qE '^Verify: (exit 0|exit 1, time limits under load only: [^;]+(; files\\.test\\.ts: its own time bound of 1 s)?$)' $r && grep -q 'TUI08S16b' docs/DECISIONS.md; }; } || { echo \"the reviewer changed code: $r needs the Verify line of a full run after the change\"; exit 1; }"
       ],
       "review": {
         "model": "opus",
@@ -1696,6 +2011,7 @@
         "packages/server-admin/src",
         "packages/api-contract-admin/src",
         "apps/admin",
+        "packages/ui",
         "tools/accept",
         "packages/server/src/auth",
         "packages/server/src/billing",
@@ -1705,40 +2021,21 @@
       "skip_verify": true
     },
     {
-      "id": "TUI08S17",
-      "title": "Acceptance: every suite, the KPIs, pictures of every screen",
+      "id": "TUI08S16c",
+      "title": "Pictures of every screen in its main states",
       "milestone": "M4",
-      "kind": "accept",
-      "model": "opus",
-      "effort": "high",
-      "why": "It judges the whole track, makes the pictures the owner sees and repairs nothing, so opus at high with an opus review of the readings.",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One script and pictures from a written list, so sonnet at medium; the opus review compares the pictures with the boards.",
       "depends_on": [
-        "TUI08S16"
+        "TUI08S16b"
       ],
       "covers": [
-        "QU08.1",
-        "QU08.2",
-        "QU08.3",
-        "QU08.4",
-        "QU08.5",
-        "QU08.6",
-        "QU08.7",
-        "QU08.8",
-        "QU08.9",
-        "QU08.10",
-        "QU08.11",
-        "QU08.12",
-        "QU08.13",
-        "QU08.14",
-        "QU08.15",
-        "QU08.16",
-        "QU08.17",
-        "QU08.18",
-        "QU08.19",
         "QU08.20"
       ],
       "checks": [
-        "grep -qE '^Verify: exit 0' autobuild/reports/TUI08S17.md && tail -n 1 .tmp/TUI08S17-verify.log | grep -qE '^exit 0 in ' || { echo 'the acceptance needs a true exit 0 of pnpm verify, in the report and in .tmp/TUI08S17-verify.log'; exit 1; }",
+        "n=$(ls autobuild/reports/TUI08-screens/*.jpg 2>/dev/null | wc -l); k=$(du -sk autobuild/reports/TUI08-screens 2>/dev/null | cut -f1); test \"$n\" -ge 40 && test \"${k:-99999}\" -le 6144 || { echo \"$n pictures, ${k:-0} kB; at least 40, at most 6144 kB\"; exit 1; }",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -1750,31 +2047,7 @@
         {
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
-          "timeout_s": 3000
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
-          "timeout_s": 900
-        },
-        "node tools/accept/run.mjs --floor",
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k2 --gate",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=TUI08S17 pnpm kpi:k6 --gate",
-          "timeout_s": 900
-        },
-        "node tools/checks/frozen.mjs --reviewed",
-        "node tools/checks/e2e-gate.mjs --reviewed",
-        "n=$(ls autobuild/reports/TUI08-screens/*.jpg 2>/dev/null | wc -l); k=$(du -sk autobuild/reports/TUI08-screens 2>/dev/null | cut -f1); test \"$n\" -ge 40 && test \"${k:-99999}\" -le 6144 || { echo \"$n pictures, ${k:-0} kB; at least 40, at most 6144 kB\"; exit 1; }"
+        }
       ],
       "review": {
         "model": "opus",
@@ -1823,6 +2096,123 @@
         "templates",
         "packages",
         "apps",
+        "package.json",
+        "tools/accept",
+        "docs/acceptance"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TUI08S17",
+      "title": "Acceptance: the verify, every suite, the KPIs",
+      "milestone": "M4",
+      "kind": "accept",
+      "model": "opus",
+      "effort": "high",
+      "why": "It judges the whole track and repairs nothing, so opus at high with an opus review of the readings.",
+      "depends_on": [
+        "TUI08S16c"
+      ],
+      "covers": [
+        "QU08.1",
+        "QU08.2",
+        "QU08.3",
+        "QU08.4",
+        "QU08.5",
+        "QU08.6",
+        "QU08.7",
+        "QU08.8",
+        "QU08.9",
+        "QU08.10",
+        "QU08.11",
+        "QU08.12",
+        "QU08.13",
+        "QU08.14",
+        "QU08.15",
+        "QU08.16",
+        "QU08.17",
+        "QU08.18",
+        "QU08.19",
+        "QU08.20"
+      ],
+      "checks": [
+        "grep -qE '^Verify: exit 0' autobuild/reports/TUI08S17.md && tail -n 1 .tmp/TUI08S17-verify.log | grep -qE '^exit 0 in ' || { echo 'the acceptance needs a true exit 0 of pnpm verify, in the report and in .tmp/TUI08S17-verify.log'; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:e2e --strict",
+          "timeout_s": 3000
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm accept:run --only test:a11y --strict",
+          "timeout_s": 900
+        },
+        "node tools/accept/run.mjs --floor",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; K6_STEP=TUI08S17 pnpm accept:run --only kpi:k1,kpi:k2,kpi:k6 --strict || { late=$(node -e \"const w=['kpi:k1','kpi:k2','kpi:k6'];const r=JSON.parse(require('fs').readFileSync('docs/acceptance/suites.json','utf8')).filter(x=>w.includes(x.id)&&x.result!=='pass');if(!r.length||r.some(x=>!x.timedOut))process.exit(1);console.log(r.map(x=>x.id).join(' '))\") && for k in $late; do echo \"$k stopped on time and stays recorded as not met\"; grep -qF \"Not met on time: $k\" autobuild/reports/TUI08S17.md && K6_STEP=TUI08S17 pnpm $k --gate || exit 1; done; }",
+          "timeout_s": 1800
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "node tools/checks/e2e-gate.mjs --reviewed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "packages/db/migrations",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/designs",
+        "autobuild/kit",
+        "autobuild/SPEC.md",
+        "autobuild/steps",
+        "autobuild/UI_DEFERRED.md",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "vitest.config.ts",
+        "tools/checks",
+        "tools/kpi",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/e2e-gate-allow.json",
+        "tools/stripe-mock",
+        "e2e/a11y/scan.ts",
+        "packages/config/src/features.ts",
+        "packages/ui/src/layout",
+        "packages/ui/src/styles.css",
+        "apps/client/src/views/shell.tsx",
+        "templates",
+        "packages",
+        "apps",
+        "e2e",
         "package.json"
       ],
       "skip_verify": true
@@ -1842,7 +2232,8 @@
         "QU08.21"
       ],
       "checks": [
-        "grep -q 'TUI08' docs/ARCHITECTURE.md && grep -qF '## Final build, track TUI08' docs/BUILD_REPORT.md && grep -q 'setting-field' docs/HOWTO.md || { echo 'a document lacks its part'; exit 1; }",
+        "grep -q 'TUI08' docs/ARCHITECTURE.md && grep -qF '## Final build, track TUI08' docs/BUILD_REPORT.md && grep -q 'setting-field' docs/HOWTO.md && grep -q 'TUI08' docs/HUMAN_TODO.md || { echo 'a document lacks its part'; exit 1; }",
+        "for i in TUI08S01 TUI08S12 TUI08S13; do grep -qE \"^\\| TUI08 \\| $i\" autobuild/FABLE_OWED.md || { echo \"autobuild/FABLE_OWED.md lacks the line of $i\"; exit 1; }; done",
         "for l in 'For the chain session:' 'Deploy:'; do grep -qF \"$l\" autobuild/reports/TUI08S18.md || { echo \"the report lacks the line $l\"; exit 1; }; done",
         "node tools/checks/findings.mjs --report",
         {
