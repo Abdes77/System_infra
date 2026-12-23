@@ -45,6 +45,14 @@
   "report.failed.title": "Your report could not be made",
   "report.failed.title.noRecord": "Your report could not be made",
   "report.failed.label": "Report exports that could not be made",
+  "screens.share.rights_changed.title": "Your shared copy was not sent",
+  "screens.share.rights_changed.title.noRecord": "Your shared copy was not sent",
+  "screens.share.rights_changed.body": "What you may see changed after you shared it, so the copy was not sent. Share it again.",
+  "screens.share.rights_changed.label": "Shared copies not sent because my access changed",
+  "screens.share.not_sent.title": "Your share was not sent to everyone",
+  "screens.share.not_sent.title.noRecord": "Your share was not sent to everyone",
+  "screens.share.not_sent.body": "Some or all of the mails of something you shared did not go out.",
+  "screens.share.not_sent.label": "Shares whose mails did not all go out",
   "unknown.title": "You have a notification",
   "actor.unknown": "Someone"
 }

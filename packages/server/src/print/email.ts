@@ -9,12 +9,12 @@
 import type { TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { buildEmail } from '@erp/print/email';
+import { EMAIL_LINE_MAX, plainLine } from '../share/plain-line.ts';
 import { exportAccess, printAccess } from './access.ts';
 import { type BuiltPrint, buildPrint } from './build.ts';
 import { PrintRenderError } from './load.ts';
 
-/** The longest subject or preheader, in characters. */
-export const EMAIL_LINE_MAX = 200;
+export { EMAIL_LINE_MAX, plainLine };
 
 export interface RenderEmailInput {
   /** The tenant of `db`. */
@@ -33,19 +33,6 @@ export interface RenderedEmail {
   subject: string;
   html: string;
   text: string;
-}
-
-/** Control characters, line and paragraph separators, and the next-line character. */
-const BREAKS = /[\p{Cc}\p{Zl}\p{Zp}]+/gu;
-
-/**
- * `value` as one line of plain text: every run of control characters and line breaks becomes one
- * space, spaces are folded and trimmed, and at most `EMAIL_LINE_MAX` characters are kept (never
- * half of a character that takes two code units).
- */
-export function plainLine(value: string): string {
-  const line = value.replace(BREAKS, ' ').replace(/ {2,}/g, ' ').trim();
-  return [...line].slice(0, EMAIL_LINE_MAX).join('').trim();
 }
 
 /** The subject, HTML and text of a built e-mail (`buildPrint` with root `email.document`). */

@@ -364,6 +364,26 @@ export async function tenantMember(
 }
 
 /**
+ * The member of the tenant with this address (in any case, blanks around it ignored), read now
+ * like `tenantMember`, or null: for a user of another tenant only, for an invited person who has
+ * not accepted and for an unknown address. Server code; it needs no session. Only the job that
+ * sends a share calls it, to tell a member's address from an outside one: its answer says who is
+ * a member, so no request may reach it.
+ */
+export async function tenantMemberByEmail(
+  tenantId: string,
+  email: string,
+  auth?: ClientAuth,
+): Promise<MemberRow | null> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const user = await adapter.findOne<{ id: string }>({
+    model: 'user',
+    where: [{ field: 'email', value: email.trim().toLowerCase() }],
+  });
+  return user ? tenantMember(tenantId, user.id, auth) : null;
+}
+
+/**
  * The invitations a tenant created in the last 24 hours, whatever their status (F-11): revoking
  * one does not give its place back.
  */

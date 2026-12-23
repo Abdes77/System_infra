@@ -241,3 +241,25 @@ export const REPORT_FAILED = defineNotificationKind({
   titleKey: 'report.failed.title',
   link: outputsLink,
 });
+
+// The kinds of a shared screen (docs/design/part-46.md, track TAS5): the sender is told when the
+// job that mails a share could not do all of it. Neither names an address, a title or a reason, and
+// neither leads anywhere until the page of own shares exists.
+
+/** The copy was not sent: what the sender may see changed since they shared it. */
+export const SCREEN_SHARE_RIGHTS_CHANGED = defineNotificationKind({
+  key: 'screens.share.rights_changed',
+  feature: 'assistant.share',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'screens.share.rights_changed.title',
+  bodyKey: 'screens.share.rights_changed.body',
+});
+
+/** Some or all mails of a share did not go out. */
+export const SCREEN_SHARE_NOT_SENT = defineNotificationKind({
+  key: 'screens.share.not_sent',
+  feature: 'assistant.share',
+  defaults: { inbox: true, email: 'off', push: false },
+  titleKey: 'screens.share.not_sent.title',
+  bodyKey: 'screens.share.not_sent.body',
+});

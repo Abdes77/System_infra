@@ -230,6 +230,16 @@
     "linkHint": "Or open this link: {{link}}"
   },
   "sharedScreen": {
-    "defaultTitle": "Shared screen"
+    "defaultTitle": "Shared screen",
+    "subject": "{{sender}} shared \"{{title}}\" with you",
+    "from": "{{sender}} shared a screen of the workspace {{workspace}} with you.",
+    "wrote": "{{sender}} wrote:",
+    "button": "Open the screen",
+    "linkHint": "Or open this address: {{link}}",
+    "access": "It shows what you may see in the workspace.",
+    "external": "Only people who can sign in to {{workspace}} can open it.",
+    "copy": "The PDF shows what {{sender}} may export, as it was when the PDF was made.",
+    "missing": "{{count}} parts of the screen are not in it.",
+    "reason": "You get this mail because {{sender}} sent it to this address."
   }
 }

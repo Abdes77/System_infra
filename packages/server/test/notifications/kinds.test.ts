@@ -51,6 +51,27 @@ describe('the kinds', () => {
     expect(notificationText('connections.oauth.failed.body')).toMatch(/refused to renew/);
   });
 
+  it.each([
+    ['screens.share.rights_changed', /may see changed.*was not sent.*Share it again/],
+    ['screens.share.not_sent', /Some or all of the mails/],
+  ])('defines %s for the inbox only, without a link, with its four texts', (key, body) => {
+    const kind = getKind(key);
+    expect(kind).toMatchObject({
+      key,
+      feature: 'assistant.share',
+      defaults: { inbox: true, email: 'off', push: false },
+      titleKey: `${key}.title`,
+      bodyKey: `${key}.body`,
+    });
+    expect(kind?.link).toBeUndefined();
+    expect(kind?.authorText).toBeFalsy();
+    for (const suffix of ['title', 'title.noRecord', 'body', 'label']) {
+      // No address, title or reason: the texts take no value.
+      expect(notificationText(`${key}.${suffix}`), suffix).not.toMatch(/[{}@]/);
+    }
+    expect(notificationText(`${key}.body`)).toMatch(body);
+  });
+
   it('gives every defined kind its title, title without a record, body and label', () => {
     for (const kind of notificationKinds()) {
       expect(hasNotificationText(kind.titleKey), kind.titleKey).toBe(true);

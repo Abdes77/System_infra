@@ -44,6 +44,11 @@ import {
   portalInvitationSubject,
 } from './portal-invitation.tsx';
 import {
+  ScreenShareEmail,
+  type ScreenShareEmailProps,
+  screenShareSubject,
+} from './screen-share.tsx';
+import {
   SecurityNoticeEmail,
   type SecurityNoticeEmailProps,
   type SecurityNoticeKind,
@@ -81,6 +86,7 @@ export type {
   PlatformNoticeEmailProps,
   PortalCodeEmailProps,
   PortalInvitationEmailProps,
+  ScreenShareEmailProps,
   SecurityNoticeEmailProps,
   SecurityNoticeKind,
   SendingPausedEmailProps,
@@ -231,4 +237,12 @@ export function portalInvitationMessage(
     portalInvitationSubject(props.inviter, props.portalName, props.lang),
     createElement(PortalInvitationEmail, props),
   );
+}
+
+/** The mail of a shared screen, a link or a copy; the caller attaches the PDF of a copy. */
+export function screenShareMessage(
+  to: string,
+  props: ScreenShareEmailProps,
+): Promise<EmailContent> {
+  return message(to, screenShareSubject(props), createElement(ScreenShareEmail, props));
 }
