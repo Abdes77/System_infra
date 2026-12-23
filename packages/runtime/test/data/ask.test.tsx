@@ -66,11 +66,22 @@ describe('useAsk', () => {
 const CONVERSATION = '0190a2c4-0000-7000-8000-000000000001';
 const MESSAGE = '0190a2c4-0000-7000-8000-000000000002';
 const RECORD = '0190a2c4-0000-7000-8000-000000000003';
+const PROPOSAL = '0190a2c4-0000-7000-8000-000000000004';
 const parts: AskPart[] = [
   { kind: 'text', text: 'Two are open.' },
   { kind: 'record', typeId: 'deal', id: RECORD },
   { kind: 'table', typeId: 'deal', ids: [RECORD], fieldIds: ['title'] },
   { kind: 'chart', typeId: 'deal', query: { typeId: 'deal', measures: [] }, chart: 'bar' },
+  {
+    kind: 'proposal',
+    proposalId: PROPOSAL,
+    action: 'update',
+    state: 'proposed',
+    expiresAt: '2026-01-01T01:00:00.000Z',
+    typeId: 'deal',
+    recordId: RECORD,
+    values: { title: 'Renamed' },
+  },
 ];
 const CHAT = ['core', 'ai.chat'];
 const HISTORY = ['core', 'ai.chat', 'ai.history'];

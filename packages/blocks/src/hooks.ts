@@ -226,8 +226,9 @@ export interface AskMessage {
   content: string;
 }
 /**
- * One part of an answer (`AnswerPart` of the API contract): the text, or a component the model
- * chose. A component holds only references; every value is read again with the viewer's rights.
+ * One part of an answer (`AnswerPart` of the API contract): the text, a component the model chose,
+ * or a change it proposed. A component holds only references; every value is read again with the
+ * viewer's rights. A proposal changes nothing until the user confirms it.
  */
 export type AskPart =
   | { kind: 'text'; text: string }
@@ -239,6 +240,27 @@ export type AskPart =
       /** The totals as the API takes them: a block's query, with the values it was bound to. */
       query: TotalsQuery & { scope?: Pick<ExprScope, 'today' | 'page' | 'vars'> };
       chart: 'bar' | 'line' | 'pie';
+    }
+  | {
+      kind: 'proposal';
+      proposalId: string;
+      action: 'create' | 'update' | 'workflow';
+      state: 'proposed' | 'confirmed' | 'dismissed' | 'failed' | 'expired';
+      /** Until when it can be confirmed. */
+      expiresAt: string;
+      typeId?: string;
+      /** The record an update changes; of a create only once it is confirmed. */
+      recordId?: string;
+      workflowId?: string;
+      workflowName?: string;
+      /** The proposed values, only of fields the user may write now. */
+      values?: ValuesPatch;
+      /** The run a confirmed workflow start made. */
+      runId?: string;
+      /** Why a failed one failed. */
+      code?: string;
+      /** Confirm was pressed and nothing is decided yet: it can be confirmed again, not dismissed. */
+      begun?: true;
     };
 
 /**

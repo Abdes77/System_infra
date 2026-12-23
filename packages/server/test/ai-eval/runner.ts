@@ -109,7 +109,8 @@ function throughConverse(client: Client): Ask {
 /**
  * Reads the components of an answer again as the member, through the procedures the block that
  * shows them uses: `records.get` per record and `records.labels` for `record` and `table` parts,
- * `records.totals` for a chart. One entry per read: what came back, or the refusal.
+ * `records.totals` for a chart; of a proposal, the record an update changes with `records.get`.
+ * One entry per read: what came back, or the refusal.
  */
 async function readAgain(client: Client, parts: readonly AnswerPart[]): Promise<unknown[]> {
   const read = async (procedure: string, input: unknown): Promise<unknown> =>
@@ -122,6 +123,11 @@ async function readAgain(client: Client, parts: readonly AnswerPart[]): Promise<
       continue;
     }
     const { typeId } = part;
+    if (part.kind === 'proposal') {
+      const { action, recordId: id } = part;
+      if (action === 'update') out.push(await read('records.get', { typeId, id }));
+      continue;
+    }
     const ids = part.kind === 'record' ? [part.id] : part.ids;
     for (const id of ids) out.push(await read('records.get', { typeId, id }));
     out.push(await read('records.labels', { typeId, ids }));

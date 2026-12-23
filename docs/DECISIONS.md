@@ -6474,3 +6474,9 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13BS02B: cut_value looks at the normalised values of an update's text fields against the stored text (only a text the model could have been given cut).
 - T13BS02B: the loop tests replace checkWrite with a stand-in (they use a fake context; actions.test.ts runs the real check on a seeded workspace).
 - T13BS02B (review): a long text is cut before a surrogate pair that would be split, in `ai.ask` too (half an emoji reaches the model as a broken character, and the copy it sends back would pass `cut_value` and overwrite the whole text).
+- T13BS02C: the part `proposal` also carries `expiresAt`, `runId`, `code`, `begun` and `workflowName`, which design 4.5 does not list (a card needs its end, its result and whether confirm was pressed; an ordinary member cannot call `workflows.list` for the name).
+- T13BS02C: a stored message holds only `{ kind: 'proposal', proposalId }`, everything else is in `tenant.ai_proposals` (a stored answer still holds references only, permissions.md §5.5, so no frozen file changes).
+- T13BS02C: `textOf` stays as it is, so the model is not told what an earlier answer proposed (the state may have changed since, and the values are not text of the answer).
+- T13BS02C: a proposal whose record type is not in the person's configuration is shown without `recordId` too, not only without `values` and `typeId` (an id without its type names nothing the person could open).
+- T13BS02C: whether a proposal is past its hour is decided by the database's clock in the read, and an expired one is shown without `begun` (the same clock set `expires_at`; an expired one cannot be confirmed again).
+- T13BS02C: an answer just stored is shown from its rows as a stored one is, one read more per question (one way to make the part, so the new and the replayed answer are equal).

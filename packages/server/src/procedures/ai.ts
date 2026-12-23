@@ -20,10 +20,15 @@
 // and `converse` compare the caller's access digest with the stored one and close the conversation
 // for good when it differs; a stored answer whose grounds do not all come back from the caller's
 // store is withheld, and `converse` gives the model only what `Get` would show.
+//
+// With feature `ai.actions` (track T13B, §4.5) the model of `ai.converse` may also propose changes.
+// They are stored with the answer and nothing is written until the user confirms one. Every answer
+// given out goes through `showParts`, which makes the part of a proposal from its row as it is now.
 import { ValidationError } from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { askModel, type ModelTurn, ModelUnavailableError } from '../adapters/model.ts';
 import { accessDigest } from '../ai/access.ts';
+import { PROPOSALS_PER_ANSWER } from '../ai/actions.ts';
 import {
   answerShown,
   appendExchange,
@@ -44,7 +49,8 @@ import {
 import type { GroundsReader } from '../ai/grounds.ts';
 import { conversationDaysOf, MAX_CONVERSATION_MESSAGES } from '../ai/history.ts';
 import { runAsk } from '../ai/loop.ts';
-import { answerPartsOf } from '../ai/parts.ts';
+import { type AnswerPart, answerPartsOf } from '../ai/parts.ts';
+import { showParts } from '../ai/proposals.ts';
 import { countModelUsage } from '../ai/usage.ts';
 import { countDaily, DEFAULT_DAILY_REQUESTS } from '../ai-limit.ts';
 import { previewAsked } from '../device/mode.ts';
@@ -128,6 +134,12 @@ function storeExchange(
   return createConversation(ctx.db, actor, exchange);
 }
 
+/** An answer as the caller is given it, its proposals made from their rows (`showParts`). */
+async function shownAnswer(ctx: TenantContext, answer: ConverseAnswer) {
+  const [parts = []] = await showParts(ctx, [answer.message.parts]);
+  return { ...answer, message: { ...answer.message, parts } };
+}
+
 /**
  * The refusals the other conversation procedures give before anything is read, as `ai.converse`
  * does: no `ai.chat`, a support session, a preview request.
@@ -190,7 +202,7 @@ export const ai = {
     if (input.conversationId !== null && !conversation) throw errors.NOT_FOUND();
 
     // A question already asked (a retry): its stored answer, without the model and uncounted.
-    const replay = async (): Promise<ConverseAnswer | null> => {
+    const replay = async () => {
       const asked = await findAsked(ctx.db, ctx.user.id, input.messageId);
       if (!asked) return null;
       if (!asked.mine) throw errors.NOT_FOUND();
@@ -203,9 +215,12 @@ export const ai = {
         throw refuse('conversationId', 'conversation_closed');
       }
       if (!(await answerShown(reader, asked))) {
-        return { ...asked.answer, message: { ...asked.answer.message, parts: [] } };
+        return {
+          ...asked.answer,
+          message: { ...asked.answer.message, parts: [] as AnswerPart[] },
+        };
       }
-      return asked.answer;
+      return shownAnswer(ctx, asked.answer);
     };
     const stored = await replay();
     if (stored) return stored;
@@ -223,6 +238,12 @@ export const ai = {
 
     // Only what `ai.conversationGet` would show: no withheld answer, nor the question it answered.
     const history = conversation ? await readHistory(reader, ctx.db, conversation.id) : [];
+    const proposals = ctx.features.includes('ai.actions')
+      ? {
+          max: PROPOSALS_PER_ANSWER,
+          prior: groundsWithHistory({ grounds: {}, overflow: false }, history),
+        }
+      : undefined;
     ctx.usage?.add('ai_requests', 1);
     const spent = { tokens: 0 };
     const count = (turn: ModelTurn) => countModelUsage(ctx.usage, 'chat', turn);
@@ -232,7 +253,7 @@ export const ai = {
       spent,
       askModel,
       count,
-      { display: true, endsAt },
+      { display: true, endsAt, ...(proposals ? { proposals } : {}) },
     ).catch((error: unknown) => {
       if (error instanceof ModelUnavailableError) {
         countModelUsage(ctx.usage, 'chat', error);
@@ -256,11 +277,13 @@ export const ai = {
         groundsOverflow: grounds.overflow,
         model: outcome.model,
         tokens: outcome.tokens,
+        proposals: outcome.proposals,
       },
       keepDays: conversationDaysOf(ctx.limits),
     };
+    let answered: ConverseAnswer;
     try {
-      return await storeExchange(ctx, conversation?.id ?? null, exchange);
+      answered = await storeExchange(ctx, conversation?.id ?? null, exchange);
     } catch (error) {
       // The same question written meanwhile (a retry that ran at the same time): its answer.
       if (isUniqueViolation(error)) {
@@ -278,6 +301,7 @@ export const ai = {
       }
       throw error;
     }
+    return shownAnswer(ctx, answered);
   }),
 
   conversationGet: impl.ai.conversationGet.handler(async ({ input, context, errors }) => {
@@ -299,7 +323,16 @@ export const ai = {
       readerOf(ctx),
       await readMessages(ctx.db, conversation.id),
     );
-    return { ...base, closed: false, closedReason: null, messages };
+    const parts = await showParts(
+      ctx,
+      messages.map((m) => m.parts),
+    );
+    return {
+      ...base,
+      closed: false,
+      closedReason: null,
+      messages: messages.map((m, at) => ({ ...m, parts: parts[at] ?? [] })),
+    };
   }),
   conversationList: impl.ai.conversationList.handler(async ({ input, context, errors }) => {
     const ctx = tenantContext(context);

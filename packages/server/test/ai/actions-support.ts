@@ -21,5 +21,11 @@ export async function contextOf(
     },
     { roles: createRoleCache({ ttlMs: 0 }) },
   );
-  return { ...access, db: workspace.db, actor, features } as unknown as TenantContext;
+  return {
+    ...access,
+    user: { id: member.userId },
+    db: workspace.db,
+    actor,
+    features,
+  } as unknown as TenantContext;
 }
