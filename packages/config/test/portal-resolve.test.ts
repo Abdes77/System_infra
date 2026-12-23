@@ -11,12 +11,15 @@ import {
   type ConfigDoc,
   type ConfigInput,
   type ConfigLayer,
+  effectiveConfig,
   FEATURE_KEYS,
   type ResolvedConfig,
   type ResolvedNavItem,
   resolveConfig,
+  rolesOf,
   stackIssues,
 } from '../src/index.ts';
+import { resolvePreview } from '../src/resolve.ts';
 import table from './contract/resolve-cases.json';
 
 const id = (n: number): string => `0190f20b-0002-7000-8000-${String(n).padStart(12, '0')}`;
@@ -324,6 +327,27 @@ describe('the portal audience, rule by rule', () => {
       (resolveConfig(input, roles, { id: USER }).dataSources ?? []).map((s) => s.key);
     expect(keys([CLERK, CUSTOMER])).toEqual(['x_for_both', 'x_free']);
     expect(keys([CUSTOMER])).toEqual(['x_free']);
+
+    // A preview as portal roles is drawn as the portal draws (§8.3): none, also for a clerk who is
+    // given two of them and whose grants would give them those of the draft.
+    const publisher = object('role', CLERK, 'clerk', {
+      name: en('Clerk'),
+      grants: { 'config.edit.workflows': true, 'config.publish': true },
+      rules: { [INVOICE]: ALL, [TICKET]: ALL },
+    });
+    const stack = inputOf([...objects.filter((o) => o.id !== CLERK), publisher], input.features);
+    const effective = effectiveConfig(stack);
+    const held = rolesOf(effective, [CLERK]);
+    const drawnAs = (role: string, audience: 'members' | 'portal') => {
+      const viewed = rolesOf(effective, [role], undefined, audience);
+      const live = { effective, held, viewed };
+      const { config, drawn } = resolvePreview(stack, [role], { id: USER }, live, { audience });
+      return [config, drawn].map((r) => r.dataSources?.map((s) => s.key));
+    };
+    expect(drawnAs(CUSTOMER, 'portal')).toEqual([undefined, undefined]);
+    // Control: the same preview as the clerk's own role has those that name no role or theirs.
+    const both = ['x_for_both', 'x_free'];
+    expect(drawnAs(CLERK, 'members')).toEqual([both, both]);
   });
 
   it('the home page: a role whose page the person does not see is passed over', () => {

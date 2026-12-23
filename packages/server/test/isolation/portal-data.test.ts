@@ -113,7 +113,7 @@ async function rawRole(t: DataTenant, userId: string, roleId: string): Promise<v
 
 const [TICKET, TITLE, NOTE, SUBJECT, ABOUT] = [newId(), newId(), newId(), newId(), newId()];
 const [CLERK, TWIN, WRITER] = [newId(), newId(), newId()];
-const [PAGE, NAV, VIEW] = [newId(), newId(), newId()];
+const [PAGE, NAV, VIEW, SOURCE] = [newId(), newId(), newId(), newId()];
 /** Button workflows: one for the portal role alone, one for its twin. */
 const [PORTAL_BUTTON, TWIN_BUTTON] = [newId(), newId()];
 const entry = (id: string, kind: string, key: string, body: Body) =>
@@ -153,7 +153,7 @@ const base = [
     rules: { [TICKET]: everything, [NOTE]: everything },
   }),
 ];
-/** A page, its navigation item, a view and two button workflows that name the roles. */
+/** A page, its navigation item, a view, a data source and two button workflows that name the roles. */
 const naming = (roleId: string) => {
   const roles = [roleId, TWIN];
   const button = (named: string[]): Body => {
@@ -181,6 +181,18 @@ const naming = (roleId: string) => {
     }),
     add(NAV, 'nav_item', 'x_nav', { label: en('Tickets'), pageId: PAGE, order: 1, roles }),
     add(VIEW, 'view', 'x_view', { name: en('Open tickets'), typeId: TICKET, roles }),
+    // Of a connection the tenant has not: who is given the data source is told so, nobody else.
+    add(SOURCE, 'data_source', 'x_source', {
+      name: en('Orders outside'),
+      kind: 'connector',
+      connectionKey: 'books',
+      operation: 'request',
+      input: {},
+      params: [],
+      rows: { format: 'csv' },
+      columns: [{ key: 'number', name: en('Number'), type: 'text', from: 'number' }],
+      roles,
+    }),
     add(PORTAL_BUTTON, 'workflow', 'x_portal_button', button([roleId])),
     add(TWIN_BUTTON, 'workflow', 'x_twin_button', button([TWIN])),
   ];
@@ -206,7 +218,7 @@ beforeAll(async () => {
   a = await dataTenant(
     base,
     ['writer', 'attacker', 'control', 'plain'],
-    ['views.core', 'workflows.core'],
+    ['views.core', 'workflows.core', 'datasources.core'],
   );
   const portalRole = await publishPortalRole(a, 'x_customer', rules, naming);
   await setUserRoles(a.db, seedActor, idOf('writer'), [WRITER]);
@@ -295,6 +307,24 @@ describe('T20B attack: a portal role in user_roles', () => {
     expect((await ok<Me>('control', 'me.get')).roles.map((r) => r.id).sort()).toEqual(
       [CLERK, TWIN].sort(),
     );
+  });
+
+  it('T20B attack: a portal role in user_roles gives a member no data source and no row of one', async () => {
+    const given = async (who: Who) =>
+      (await ok<{ config: { dataSources?: { id: string }[] } }>(who, 'config.resolved')).config
+        .dataSources;
+    const rowsOf = (who: Who, dataSourceId: string) =>
+      call(who, 'dataSources.rows', { dataSourceId, params: {} });
+    expect(await given('attacker')).toBeUndefined();
+    const refused = await rowsOf('attacker', SOURCE);
+    expect([refused.status, (refused.data as { code?: string }).code]).toEqual([404, 'NOT_FOUND']);
+    expect(refused).toEqual(await rowsOf('attacker', newId()));
+    // The control: a member role the data source names has it, and gets as far as its connection.
+    expect((await given('control'))?.map((s) => s.id)).toEqual([SOURCE]);
+    expect(await rowsOf('control', SOURCE)).toMatchObject({
+      status: 422,
+      data: { data: { issues: [{ path: 'dataSource', code: 'connection_missing' }] } },
+    });
   });
 });
 
