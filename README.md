@@ -152,6 +152,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 13. Pull request 154, TIMPV1 (source interface, test kit, Pipedrive; chain D). Stood at place 2 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing (feature key intake.pipedrive stays off)
 14. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
 15. Pull request 176, TSCH2, chain a. Deploy: tenant migrations 3730 to 3733, additive, before the new code serves; no required variable (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check
+16. Pull request 177, T12E, chain a. Deploy: platform migration 1206_signin_company.sql and tenant migration 1210_signin_company.sql, both additive, before the new code serves; no new required variable (a warning without TENANT_SECRETS_KEYS), no start-up check; keys signin.sso and signin.scim stay off
 
 ## Who builds what
 
@@ -250,7 +251,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T21:37Z, orders read 128 of 130; 26 places
+- a: last heard from 2026-12-23T21:48Z, orders read 128 of 130; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 130; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T21:47Z, orders read 130 of 130; 12 places
 - d: last heard from 2026-12-23T21:36Z, orders read 127 of 130; 17 places
