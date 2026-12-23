@@ -6025,3 +6025,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TS7BS06: the texts lie in the catalog namespace `billing` (`billing.signup.region.*`, `billing.regions.name.*`): that is where `signup` is, not in `auth` or `shell`.
 - TS7BS06: `signup.regions` answers also while `DEPLOY_MODE` turns self-signup off: it reads ids only, and `signup.start` refuses there as before.
 - TS7BS06: `signup.regions` is named twice in `packages/server/test/billing-stage/matrix.test.ts`, not once as the brief says: in the list of app-scope procedures, and in the list of reads, which must name every procedure whose `effect` is `read`.
+- TS7BS07: the router (`tools/dev/region-router.mjs`, ports `PORTS.regionRouter` 3200 and `PORTS.clientApiNa` 3110 in `tools/dev/lib.mjs`) replaces a caller's `x-forwarded-for` with the caller's address, as the hosting provider does, rather than appending to it.
+- TS7BS07: a request target that is an absolute address is refused with 400: it would override `Host` at the API, and the route is decided by `Host`.
+- TS7BS07: `eu` is a required upstream (it takes what nothing else takes), `na` is optional; an upstream is named `eu` or `na`, once, without a path or trailing slash, in code as on the command line.
+- TS7BS07: a failed lookup is not one of the answers kept for 2 seconds: the next request asks again. Its log line holds the error's code or name only.
+- TS7BS07: no installed package forwards HTTP for direct use (vite's `http-proxy-3` is bundled into vite, not installed; `http-proxy-agent` and `https-proxy-agent` are for clients of a proxy), so the router is `node:http` only and no dependency was added.
