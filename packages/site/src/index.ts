@@ -3,6 +3,15 @@
 // as a star export. The example sites are at `@erp/site/examples` and never exported here.
 
 export { readAddress, type SiteAddress } from './address.ts';
+export { canonicalSite } from './canonical.ts';
+export {
+  applySiteChanges,
+  diffSites,
+  type SiteChange,
+  type SiteChangeCode,
+  SiteChangeError,
+  siteChangeSchema,
+} from './changes.ts';
 export {
   checkSite,
   SITE_PROBLEM_CODES,
