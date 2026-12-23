@@ -33,6 +33,11 @@ const WATCH = [
   'unreadable',
 ];
 const TABLE = [...BAD, ...WATCH];
+/** The reasons that are alarms: they count today and yesterday (UTC), and no longer. */
+const ALARMS = [...BAD.slice(0, 5), ...WATCH.slice(6, 13)];
+/** The day that many days before the day of `now`. */
+const daysBack = (now: string, days: number) =>
+  new Date(Date.parse(now) - days * 86_400_000).toISOString().slice(0, 10);
 
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 /** A real day or time in the one form the facts use. */
@@ -59,6 +64,24 @@ describe('the worked states of health', () => {
     const having = HEALTH_CASES.filter((c) => c.reasons.includes(reason));
     expect(having.some((c) => c.reasons.length === 1)).toBe(true);
     expect(having.some((c) => c.reasons.length > 1)).toBe(true);
+  });
+
+  it.each(ALARMS)('have the alarm %s of today, of yesterday and of the day before', (code) => {
+    // The states in which the alarm stands on this one day only, but for those without a health.
+    const on = (days: number) =>
+      HEALTH_CASES.filter(({ facts, health }) => {
+        const own = facts.alarms.filter((a) => a.code === code);
+        const only = own.length > 0 && own.every((a) => a.day === daysBack(facts.now, days));
+        return only && health !== null;
+      });
+    for (const [days, counts] of [
+      [0, true],
+      [1, true],
+      [2, false],
+    ] as const) {
+      expect(on(days).length).toBeGreaterThan(0);
+      expect(on(days).filter((c) => c.reasons.includes(code) !== counts)).toEqual([]);
+    }
   });
 
   it('have every health, and null', () => {

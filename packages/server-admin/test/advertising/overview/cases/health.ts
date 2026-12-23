@@ -650,6 +650,13 @@ const NEAR_BUDGET: HealthCase[] = [
     health: 'ok',
     reasons: [],
   },
+  // 90 % of 33,337 is 30,003.3: 30,003 is under it. Nor is the limit rounded to the nearest unit.
+  {
+    name: 'spent 30,003 of 33,337: under 90 % by a smaller part of a minor unit',
+    facts: facts({ budgetMinor: 33_337, spentMinor: 30_003 }),
+    health: 'ok',
+    reasons: [],
+  },
   // More than the whole budget is at least 90 % of it too.
   {
     name: 'spent more than the budget',
@@ -699,6 +706,18 @@ const NEAR_BUDGET: HealthCase[] = [
     health: 'ok',
     reasons: [],
   },
+  // 2028 is a leap year: on 24 February 23 of 29 days have ended, 79.3 %, still less than 80 %.
+  {
+    name: 'a February of 29 days, 23 days over, 90 % spent',
+    facts: facts({
+      now: '2028-02-24T10:00:00.000Z',
+      figuresDay: '2028-02-23',
+      platforms: [platform({ readAt: '2028-02-24T09:59:58.000Z' })],
+      spentMinor: 90_000,
+    }),
+    health: 'watch',
+    reasons: ['near_budget'],
+  },
   // On 25 July 24 of 31 days have ended, 77.4 %.
   {
     name: 'a month of 31 days, 24 days over, 90 % spent',
@@ -745,6 +764,18 @@ const FUNDS_AND_UNLISTED: HealthCase[] = [
     health: 'watch',
     reasons: ['funds_low'],
   },
+  // 10 % of 33,333 is 3,333.3: 3,333 is under it. The limit is not rounded to a whole minor unit.
+  {
+    name: 'managed campaigns run, the funds are 3,333 of a budget of 33,333',
+    facts: facts({
+      budgetMinor: 33_333,
+      spentMinor: 10_000,
+      managedRunning: 2,
+      fundsLeftMinor: 3_333,
+    }),
+    health: 'watch',
+    reasons: ['funds_low'],
+  },
   // 0 is a known amount, not "not known".
   {
     name: 'managed campaigns run, no funds are left',
@@ -777,6 +808,13 @@ const FUNDS_AND_UNLISTED: HealthCase[] = [
   {
     name: 'one minor unit over 1 % of what was spent is in no list',
     facts: facts({ unlistedMinor: 401 }),
+    health: 'watch',
+    reasons: ['spend_unlisted'],
+  },
+  // 1 % of 40,050 is 400.5: 401 is over it. This limit is not rounded either.
+  {
+    name: '401 of 40,050 spent is in no list',
+    facts: facts({ spentMinor: 40_050, unlistedMinor: 401 }),
     health: 'watch',
     reasons: ['spend_unlisted'],
   },
@@ -925,17 +963,17 @@ const SEVERAL: HealthCase[] = [
     reasons: ['near_budget', 'funds_low', 'spend_unlisted'],
   },
   // Every reason to watch of a tenant that was read, none bad: many of them never make it bad.
-  // The alarms are handed in against the order of the table.
+  // All seven alarms are of today, handed in against the order of the table.
   {
     name: 'every reason to watch at once',
     facts: facts({
       alarms: [
         { code: 'cap_failed', day: TODAY },
-        { code: 'changed_outside', day: YESTERDAY },
+        { code: 'changed_outside', day: TODAY },
         { code: 'our_mistake', day: TODAY },
-        { code: 'billing', day: YESTERDAY },
+        { code: 'billing', day: TODAY },
         { code: 'gave_up', day: TODAY },
-        { code: 'lost_access', day: YESTERDAY },
+        { code: 'lost_access', day: TODAY },
         { code: 'policy', day: TODAY },
       ],
       platforms: [platform({ sealed: true, breakerOpen: true })],
