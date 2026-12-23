@@ -10,7 +10,7 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 - T15S: one stored PDF and e-invoice per posted document (`documentRenders`), sending by e-mail and Peppol with its own delivery rows.
 - T15Q: `createDraftInChange`. TFIN13: `defineDraftSource`, `removeDraftInChange`, `creditInvoiceInChange`, `creditedLines`, `definePostingExtension`, `tools/checks/draft-sources.mjs`.
 - The guard of invoice lines (T15D, `document_line_guard`) reads the old and the new parent: a line may move from one draft to another.
-- TWRK2 (part 54): `billableWork(c, orderIds)` and `claimBilling(c, …)`; its own way of billing one job uses the same claim.
+- TWRK2 (part 54): `billableWork` and `claimBilling`, asked for in the shape of design 10.3, "Asked of part 54"; its own way of billing one job uses the same claim.
 - TRNT2 holds each billed period by a database key that names the draft; `moveBilled(c, { from, to, lines })` moves it, inside a change.
 - `defineJob` slices, `{ again }`; pattern of a stoppable job with a cursor: `packages/server/src/limits/bulk.ts`.
 
@@ -20,11 +20,11 @@ Posting, sending and rendering of T15I and T15S, unchanged. `@cantoo/pdf-lib` 2.
 
 ## Requirements
 
-- **Q53.120 Billing sources.** `defineBillingSource` with `read`, `claim`, `release` (design 4.8); `invoicing.sources.draft` `{ items, commandId }` makes one draft, a heading line and the lines per job, the owners' claims and one row per job in `invoice_sources`, in one change. Items of one draft agree in legal entity, currency and customer, or, for a private person, in every buyer field.
+- **Q53.120 Billing sources.** `defineBillingSource` with `read`, `claim`, `release` (design 4.8); the claim names for every line of the job the invoice line it became; `invoicing.sources.draft` `{ items, commandId }` makes one draft, a heading line and the lines per job, the owners' claims and one row per job in `invoice_sources`, in one change. Items of one draft agree in legal entity, currency and customer, or, for a private person, in every buyer field.
 - **Q53.121 Never billed twice.** The claim of the owner is the guard, on both ways: a test bills one job at once through the stand-in's ordinary way and through this track, 1,000 times: one draft, the other call gets `already_billed` with the invoice. The unique index on the active link is a second lock.
 - **Q53.122 Combining drafts** (12.05). `invoicing.sources.combine` in **one transaction**, as the five steps of design 4.8: the oldest draft stays and the lines of the others are moved into it with their ids. Refusals: `not_draft`, `other_customer`, `other_entity`, `other_currency`, `other_delivery_day`, `header_differs` (names the fields; `header` settles them), `draft_has_files`, `too_many_lines`, `draft_not_movable`, `FORBIDDEN`. A test compares every field of every line before and after, own fields of the tenant included; a line with 10 % discount bills the same sum.
 - **Q53.123 Internal jobs** never reach a customer's invoice (`internal_source`) (14.08).
-- **Q53.124 Every owner of a draft is told**, through TFIN13's draft sources; a source that owns a draft and cannot move it stops the whole combination. Registered here: `sources`. Tested with those of TRNT2 (`recurring`, `moveBilled`), TFIN5 (`units`), TFIN6 (`advances`) and TWRK2 (`work`), or with their stand-ins where a track is not merged.
+- **Q53.124 Every owner of a draft is told**, through TFIN13's draft sources; a source that owns a draft and cannot move it stops the whole combination. Registered here: `sources`. Tested with those of TRNT2 (`recurring`, `moveBilled`), TFIN5 (`units`), TFIN6 (`advances`), TWRK2 (`work`) and `rental` of part 55, which refuses, or with their stand-ins where a track is not merged.
 - **Q53.125 Crediting one job** (12.05). `invoicing.sources.credit` `{ invoiceId, sources, commandId }` drafts a credit note with the lines of these jobs only. At posting, the extension `sources` adds up per line what is credited through its links: a job whose lines are **all credited in full** is `released` in the same transaction and its owner's `release` is called; a part credit, also one a person made from our draft, frees nothing. The other jobs stay billed. A full credit releases all.
 - **Q53.126 Runs.** `invoicing.runs.start`, `.stop`, `.continue`, `.get`, `.items`; actions `set_date` (drafts only), `post`, `send`, `print`; at most 5,000 invoices. One invoice after another, each its own transaction with command id `<run>:<invoice>`. A refused invoice does not stop the run; its reason stands on its row. The person's rights are checked for every invoice. An invoice that waits for a tax provider (T15U) gets `waiting_tax`: the run ends, the row turns to `done` when the invoice is posted, with all extensions run.
 - **Q53.127 Stop.** A stop takes effect after the invoice in work. A killed or repeated job posts nothing twice and leaves no gap in the numbers. `invoicing.runs` is the key of the stop for all tenants (TBUY6).
@@ -65,6 +65,10 @@ What a job costs (TWRK2); billing periods (TRNT2); a combined invoice over two c
 - Drafts of TRNT2 can be combined, because its period moves in the same change; if its hook is not registered, they are refused.
 - Combining is one transaction, so there is no table of half-done combinations. 50 drafts and 1,000 lines are the limit.
 - A part of a job (`part`) can be billed by itself, for example labour now and goods later.
+
+## For the planner of the track
+
+- If TWRK2 is merged with the old shape of `claimBilling`, an adapter in `packages/server/src/invoicing/sources.ts` maps the lines; the guard stays TWRK2's.
 
 ## Assumptions about part 48 used here
 

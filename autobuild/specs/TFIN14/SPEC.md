@@ -6,7 +6,7 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 
 ## Where the track starts
 
-- Part 49 (`packages/server/src/buying/ports/payout.ts`): `definePayoutSender({ key, send({ lineId, attempt, amount, currency }) })`, `payeeForPayout(db, lineId)`, `payoutResult(c, { lineId, attempt, state, paidOn, reference })`. A payee cannot be changed, only blocked and replaced; it has a fingerprint and is confirmed by a second person.
+- Part 49 (`packages/server/src/buying/ports/payout.ts`): `definePayoutSender({ key, send({ lineId, attempt, amount, currency }) })`, `payeeForPayout(db, lineId)` (account, payee id, fingerprint, approved fingerprint, `blocked`, `approvedBy`), `payoutResult(c, { lineId, attempt, state, paidOn, reference })`. A payee cannot be changed, only blocked and replaced; it has a fingerprint and is confirmed by a second person.
 - TFIN10: `LocalPaymentProvider` with `payout` and `readOut`, the connector `swish`, the stand-in `demo`.
 
 ## Reuse
@@ -17,11 +17,13 @@ The provider, the instruction ids and the reading of lost answers of TFIN10; app
 
 - **Q53.230 The sender.** `send` writes one row in `payment_payouts` for line and attempt, with the payee's id and the fingerprint as approved; the instruction id is made from line and attempt. A second call for the same attempt answers the first row.
 - **Q53.231 Read again before the call.** Just before it calls the provider, the job asks `payeeForPayout`; blocked, replaced or another fingerprint: nothing is sent, the row ends as `failed` with `payee_changed`, and part 49 gets `failed`. No account number is stored, logged or put in an event here.
-- **Q53.232 The limit.** A daily sum per legal entity, in its time zone, set by an admin (default 0: nothing is sent). More than half of it in one payout, or a sum over it, waits; the second yes comes from another person than the one who approved the line. Over the daily sum nothing is sent, second yes or not.
+- **Q53.232 The limit.** A daily sum per legal entity, in its time zone, set by an admin (default 0: everything waits). More than half of it in one payout waits for a second yes, by another person than `approvedBy` of the line (from `payeeForPayout`). When the sum is used up nothing is sent, second yes or not; it goes on the next day, or when the sum is raised, in the order of arrival.
+- **Q53.237 A way out.** `invoicePayments.payouts.refuse` `{ id, reason }` (always; a fresh sign-in) ends a waiting payout as `failed` with `not_sent`, and part 49's line can be planned again. After 24 hours of waiting finance is told, with the reason.
+- **Q53.238 Not in the United States.** For a legal entity whose country pack has the report `vendor_1099`, `send` refuses with `payout_reporting_rule`: the yearly totals of T17N leave out the method `card`, and who reports such a payout is not verified.
 - **Q53.233 The books.** This track writes no supplier payment. The answer goes to `payoutResult` in the same change as our row: `paid`, `failed` or `unknown`. A test counts supplier payments: one per paid line, written by part 49.
 - **Q53.234 Lost answers.** `unknown` ends only by `readOut(instructionId)`; a repeated send uses the same id. After 24 hours a person is told.
-- **Q53.235 Who may, and the stop.** `invoicePayments.payouts.list` (read), `.approve`, `.setLimit` (always; a fresh sign-in; no support session; the assistant only proposes). Stop for all: `payments.payouts`, and `supplier.<key>`; money on its way is still read.
-- **Q53.236 Screens.** What waits and why, second yes with sum, receiver (four characters of the account) and reason; what is unknown; the daily sum, for admins.
+- **Q53.235 Who may, and the stop.** `invoicePayments.payouts.list` (read), `.approve`, `.refuse`, `.setLimit` (always; a fresh sign-in; no support session; the assistant only proposes). Stop for all: `payments.payouts`, and `supplier.<key>`; money on its way is still read.
+- **Q53.236 Screens.** What waits and why, second yes or "do not send" with sum, receiver (four characters of the account) and reason; what is unknown; the daily sum, for admins.
 
 ## KPIs of this track
 
@@ -54,6 +56,10 @@ Payments to accounts part 49 has not checked; paying ordinary supplier bills in 
 - A track of its own, so that paying by link (TFIN10) does not wait for settlements.
 - The payment stands on the provider's clearing account (method `card`) until the bank shows it.
 
+## For the planner of the track
+
+- United States: read the IRS instructions for Forms 1099-NEC and 1099-K on who reports a payout that a payment provider carries. Only then may Q53.238 be lifted, together with a rule in T17N for this kind of payment.
+
 ## Assumptions about part 48 used here
 
 None of its own; part 49 has them.
@@ -74,8 +80,8 @@ Models by section 13: Sonnet at medium for a step in one package with its tests 
 | --- | --- | --- | --- | --- | --- | --- |
 | TFIN14S01 | Table and key | build | 5372, factories, matrix, restore kind `keep`. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.230, Q53.232 |
 | TFIN14S02 | Sending | build | The sender, the job, the second look at the payee, `payoutResult`, lost answers. `send.test.ts` | opus, high | opus, high | Q53.230, Q53.231, Q53.233, Q53.234 |
-| TFIN14S03 | Limit, second person, stop | build | Procedures, rights, the stop. The same suite, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q53.232, Q53.235 |
+| TFIN14S03 | Limit, second person, stop | build | Procedures, rights, the stop. The same suite, `pnpm kpi:k2 --gate` | opus, high | opus, high | Q53.232, Q53.235, Q53.237, Q53.238 |
 | TFIN14S04 | Screen: payouts | build | Block `payments.payouts`. One path in `e2e/payouts.spec.ts`, component tests for every state, `pnpm test:a11y` | opus, high | opus, high | Q53.236 |
-| TFIN14S05 | Attack and failure cases | test | Cases 3, 7, 8, 11 of design section 5, KFN13. `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.230 to Q53.235 |
+| TFIN14S05 | Attack and failure cases | test | Cases 3, 7, 8, 11 of design section 5, KFN13. `pnpm kpi:k1 --gate` | opus, high | opus, high | Q53.230 to Q53.238 |
 | TFIN14S06 | Independent review | review | Money sent twice, to the wrong account, above the limit, by one person alone; findings repaired with a case each. `node tools/checks/findings.mjs --closed TFIN14S06` | opus, high | **fable, high** | all |
 | TFIN14S07 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; `docs/RUNBOOK.md` (an unknown payout), `docs/THREAT_MODEL.md`, `docs/HUMAN_TODO.md` line checked | sonnet, medium | sonnet, medium | all |

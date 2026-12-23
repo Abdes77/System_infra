@@ -31,7 +31,7 @@ The ledger, connections, OAuth, outbox. Looked at on npm: `fortnox` 1.1.4 and `f
 - **Q53.168 Changed outside.** A voucher somebody changed or deleted in the other system is found by the comparison, or by the check per voucher, and reported, never repaired by itself.
 - **Q53.169 Fortnox and Visma eAccounting**, against recorded answers. The step reads the official pages for vouchers, series, search, sums per account, limits per minute and closed periods, and records what they say; `canFindByRef` and `canReadBalances` are set from that.
 - **Q53.170 Limits.** The adapter names its limit per minute; the job stays under it and waits as told by the system.
-- **Q53.171 Who may**: admin for links and maps; `post` on the ledger entry type for replay. Stop for all: `accounting`, and `supplier.<key>`.
+- **Q53.171 Who may**: admin for links and maps; `post` on the ledger entry type for replay; the lists, the comparison and the check per voucher need reading of journal entries **and** lines, because they show accounts and sums (attack case 6). Stop for all: `accounting`, and `supplier.<key>`.
 - **Q53.173 Screens.** Link: connect, propose and confirm the account map, test with its result, switch on, pause. Vouchers: blocked with reasons, replay some or all, settle by hand, month against month with differences.
 
 ## KPIs of this track

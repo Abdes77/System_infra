@@ -191,3 +191,90 @@ Repair: TFIN6 + T18V, TFIN13, TBUY6; TFIN5, TFIN9, TFIN10 + TFIN13, TBUY6; TFIN1
 | S13 | Order to part 56 in the shared lines | design 11; DECISIONS lines |
 | Neighbours | `marginSold` per purchase; `consignmentPurchase` in `check`; `payer` may be a contact; calls from a job; `billableWork` and `claimBilling` are the claim; `registerStockHolds` not needed | design 4.6 to 4.8, 10 |
 | Owner's rule | Every track builds its screens: section "Screens", 23 screens, steps in 13 specs | design; specs |
+
+## Check of the repairs (Opus, high, an agent that did not see the work; 23 December 2026)
+
+Read: design, the 14 specs, the catalog, parts 49, 55 and 57 as they stand in the working copy (part 55 as last committed), part 54 on its branch, T15I on `origin/claude/final-build-t15i` (its `creditAmounts` is built; payments and credit notes are plans, `part-15.md` 4.6), TWS9 on its branch. Numbers come from scripts of my own, not the designer's. Nothing was run against a database.
+
+| Finding | State | What is left |
+| --- | --- | --- |
+| M7 undoing | **open** | N1: a bill paid with held money can never be credited once its month is locked. N6: "closing the bill" is not defined |
+| M10 bank | **open** | N3: `booked` finds only one journal line of the same amount. N8: nothing says what a void does to a tie |
+| M8 provider | **open** | Two payers, repeats, locked month and host route are right. N4: a refund reserves nothing. N5: no function for `unplaced`, none for a refund of an attempt on an advance |
+| M6 credit link | **open for a consignment** | Right for own units. N2: a part credit counts with the old purchase price |
+| M4 advances | right, one line wrong | The arithmetic holds. N7: Q53.110 undoes a mistake through the wrong account |
+| M3 margin sale, money first | right | Ends at zero in an open month; its credit falls under N1 |
+| M15 leak | right, one hole | N9: the entry's `total` and the lists of TFIN7 |
+| M9 payout | right | One writer (part 49), read again before the call. N10: a payout that waits has no way out |
+| M1 calculator | right | All six rows and both deposit steps recomputed: 6.11, 6.67, 6.58, 5.01, 5.01, 0.00 % |
+| M2 shared functions | right | TFIN13 and TBUY6 exist, names agree in parts 49 and 55 |
+| M5 tax base | right | Rule by role; `chartPlan` on the branch of T18L does add missing roles to an account that exists |
+| M11 cost of a unit | right | Own roles, `sale` or `other`, account from the bill's entry |
+| M12, M13, M14 | right | |
+| M16 needs | right | Every need exists in the catalog; no cycle; outlines and `steps_estimate` agree for all 14; every requirement has a step; migrations inside 5300 to 5399 without overlap |
+| S1 to S13 | right | S13 is an order only: TSHO5 still lacks TFIN10 in `part-56.json` |
+
+**Recomputed by script.** 200,000 lives of advances (one or two advances on a bill, one to three receipts and codes, eight rates, part credits by hand, paybacks newest first, judged by T15I's credit rules): net per code, the account `customer_advances` and receivables always agree with the documents; largest last difference 0.06; the last difference can be negative. The seven worked rows are right. 100,000 margin invoices with three units and up to six part credits: 0 wrong. 100,000 unit costs with late, negative and returned costs: 0 wrong. 100,000 held sums in a foreign currency: `held_money` and `other_payment` end at 0. 50,000 links with up to three payers and repeated confirmations: 0 wrong.
+
+### To repair (MUST)
+
+**N1. A locked month makes a bill uncreditable.** Kind `advance_use` is `onCredit: 'refuse'`, so the use must be undone first; `unapplyAdvances` does it by `voidPaymentInChange`; T15I refuses a void when the payment's day is in a locked period (`part-15.md` 4.6). A margin sale of December paid with held money and cancelled in January stays `linked_payment` for ever, and a refund is no way out, because the open amount never falls below zero. The same holds for part 49's `settlement_line`. *Repair:* undoing in a locked month writes a counter-payment with the same origin, dated the first open day, and the reverse of the `held_money` entry on that day; TFIN13 allows it although the open amount is not negative. Test: sale in month 1, lock, full credit in month 2.
+
+**N2. Part credit of a consignment.** Part 49 lowers the return and so the purchase price; design 4.6 uses the old price and 10.1 forbids new facts during a live sale. Sale 150,000.00, 8 %, costs 2,500.00, credit 10,000.00: old price 135,500.00 gives margin 4,500.00 and tax 900.00; the owner now gets 126,300.00, so margin 13,700.00 and tax 2,740.00: 1,840.00 too little. TBUY4 refuses such a credit until this is settled. *Repair:* for a unit on consignment `check` of a credit note asks `consignmentPurchase` with the price that is left, and `apply` counts with the facts `consignment` has just written; 10.1 names this one exception. Once the settlement is posted the old price stays, as part 49 says.
+
+**N3. `booked` misses money that stands in several journal lines.** One bank line can be several payments: a receipt of 10,000.02 is 10,000.01 and 0.01; 30,000.00 on a request of 20,000.00 is 20,000.00 and 10,000.00 `unplaced`; a payback over two advance invoices is two refunds. No single line has the amount, so an open invoice is proposed without the warning, and a yes books the money twice: the fault of M10 again. *Repair:* `candidates` also offers the journal lines of one move (`advance_moves`, one settlement) as one group with its sum; a tie may hold several journal lines.
+
+**N4. A refund on its way is not reserved.** `nothing_to_refund` is asked before the call and the refund is booked only when the provider confirms. In between the same `unplaced` 90,000.00 can be used on another bill or paid back by bank; the provider has paid, and the booking is refused (`advance_too_much`, `refund_exceeds`). *Repair:* the refund reserves the sum on the advance, or the credit on the invoice, in the change that writes `payment_refunds`; `failed` frees it. TWS9 does this for its own rows (`refunds.ts`).
+
+**N5. TFIN10 and TFIN11 need functions that 10.2 does not have.** Both must write `unplaced` money, and a receipt on an advance, in **their** open change. `requestAdvance` knows only `advance` and `security`; `receiveAdvance` takes no open change; 4.9 names only `recordPaymentInChange`, which is wrong for `subject: 'advance'`. A refund of such an attempt cannot be booked either: a credit note on an advance invoice may come only from `payBackAdvance`, whose job books at once, not when the provider confirms, and a refund of the excess belongs on `advances`, not on the invoice. Undoing a bank match of target `advance` meets `linked_payment`, because the payment has origin `advance_move`. *Repair:* `receiveAdvanceInChange`, `recordUnplacedInChange`, `payBackAdvanceInChange` in 10.2, and one sentence each for refund and undo.
+
+**N7. Q53.110 leaves two accounts wrong.** A receipt typed by mistake debits `bank`; paid back with method `other` it credits `other_payment`. For 10,000.00 the bank stays 10,000.00 too high and 1680 stays at -10,000.00, and the bank comparison never closes. *Repair:* the undo uses the method of the receipt, and TFIN11 counts the two as tied like an entry with its reversal.
+
+### Worth repairing (SHOULD)
+
+- **N6. `closesCredited`.** T15I calls a bill used up when every tax **row** is. On 80,000.00 net less an advance of 8,000.00 a person can credit 72,000.00 of goods without the advance line: the row is used up, the 8,000.00 stays sold. Freeing the advance then would part the table from the account. Say: the advance is freed only when its own line is credited, and the full credit (`'all'`) must hold it.
+- **N11. A prepaid bill takes no part credit.** With the whole code covered by an advance the row is 0 and T15I answers `credit_exceeds`; with a part covered, only the rest can be credited. One returned item of a prepaid order needs a full credit and a new bill. Say so in 4.7 and to TSHO5.
+- **N8.** Voiding a payment whose journal line is tied leaves the bank line tied to nothing: the comparison shows the amount as unexplained. Undo the tie, or refuse until `bank.matches.undo`.
+- **N9.** `rt_ledger_entry.total` of a `unit_stock` entry is the unit's cost, and `accounting.postings.*` and `.links.compare` show accounts and sums. `roles_see_cost` and the leak test must also cover who reads journal **entries**; TFIN7 must say who may read its lists (only change rights are named, Q53.171).
+- **N10.** TFIN14: design 4.9 lets a sum over the daily limit wait for a second yes, Q53.232 sends nothing even then. With the default 0 part 49's line stays in `sending` until an admin raises the limit: add a "do not send" that answers `failed`.
+- **N12.** 4.11 lists "a payout" under `booked`; provider payouts have method `card` and stand on the clearing account, so their bank line is a `ledger_account`.
+- **N13.** TFIN12 does not say what a cost does that comes after `released`; two advances used with `'all'` on one bill need a fixed order for the fall in tax.
+
+### Neighbours that still say something else
+
+| File, section | It says | Part 53 says |
+| --- | --- | --- |
+| `part-49.md` D22 (l. 174), section 11 (l. 444); `TBUY4/SPEC.md` "For the planner" | a part credit of a consignment has a new purchase price | the old one (N2): part 53 must change |
+| `part-49.md` 4.4 point 7 (l. 317); `TBUY3/SPEC.md` Q49.50 | in a locked month the refusal is passed on | the same dead end as N1; needs TFIN13's answer |
+| `part-49.md` 4.4 point 6 | the sender answers `paid`, `failed`, `unknown` | TFIN14 also has `waiting`, with no end (N10) |
+| `TRNT2/SPEC.md` Q55.7 | `draft-sources.mjs` is TFIN9's | TFIN13's (Q53.216) |
+| `part-55.md` section 11, TFIN9 (l. 609) | "We do not use `defineBillingSource`" | 4.8 "a rental period offers itself this way", 10.3 names TRNT5: part 53 must drop both |
+| `TRNT3/SPEC.md` "For the planner" | asks whether `unapplyAdvances` undoes a `security` on a posted invoice | yes (4.7), but not in a locked month (N1) |
+| `part-55.md` 5.4 | registers the draft source `rental`, without `moved` | the list in 4.8 lacks it |
+| `part-54.md` 5.5 and 6.3, `TWRK2/SPEC.md` (branch `claude/part-54-design`) | TFIN6 combines jobs; `claimBilling(c, { orderIds, lineIds, invoice })`, refusal `line_billed`; no release for one credited job; needs neither T15Q nor TFIN13 | TFIN9; items with `part`, `already_billed`, `release`; `createDraftInChange` is T15Q's |
+
+Part 57 (sections on TFIN2 and TFIN12, l. 228, 698, 699; TFIG2 Q57.35, Q57.42) agrees. So do part 49 on payments with an origin, `5335` and `4943`, `payeeForPayout`, method `card`, `marginSold`, `setLineUnit`, and part 55 on `createDraftInChange`, `creditedLines`, `moveBilled`, contact as payer and `source` from a job.
+
+## Second repairs (by the designer, 23 December 2026)
+
+| Finding | Repair | Where in the design and specs |
+| --- | --- | --- |
+| N1 | `reverseLinkedPayment`: a counter-payment with the same origin on the first open day, mirror entry; December and January example down to 0; pairs both by `counter`; the same rule asked of T17I | 4.0, 4.7; Q53.117, Q53.219 |
+| N2 | A part credit counts with the facts `consignment` has just written; the credit note's margin row is their second version. 150,000.00 less 10,000.00: tax 2,740.00 | 4.6, 10.1; Q53.96 |
+| N3 | `booked` offers groups of journal lines (`group_id`, `defineBookingGroup`); a tie holds several lines | 4.11; Q53.186; 5389 |
+| N4 | The sum is held with the request, on the advance or the invoice, and freed when it fails | 4.0, 4.9; Q53.147, Q53.220; 5337 |
+| N5 | `receiveAdvanceInChange`, `recordUnplacedInChange`, `payBackAdvanceInChange`; one rule for refund, one for undoing | 10.2; Q53.116 |
+| N6 | `closesCredited` = every line credited through its links; a credit that uses up the bill and leaves an advance line is refused, because T15I would never let that line be credited | 4.0, 4.7; Q53.113, Q53.214 |
+| N7 | `undoes`: the whole receipt, in its own method | 4.7; Q53.110 |
+| N8 | A tie to a reversed entry stops counting at once; `bank.untie` opens the bank line | 4.11; Q53.192 |
+| N9 | `roles_see_cost` and the leak test cover entries too; TFIN7's lists need reading of entries and lines | D14, 4.10, 5; Q53.91, Q53.171, Q53.206 |
+| N10 | Over the daily sum it waits, no yes helps; `payouts.refuse` ends it as `not_sent` | 4.9; Q53.232, Q53.237 |
+| N11 | Said in 4.7 and for TSHO5 in 10.2: credit in full, new bill | 4.7, 10.2 |
+| N12 | Payouts are out of `booked`; the transfer is a `ledger_account` | 4.11 |
+| N13 | A cost after `released` goes to `stock_adjustment`; several advances share the fall in tax in the order of the lines | 4.7, 4.12; Q53.105, Q53.203 |
+| Part 49 (2) | T17I brings the supplier functions and columns; TBUY3 and TFIN11 only use them | 4.0, assumptions |
+| Part 49 (3) | `payeeForPayout` gives `approvedBy`; the second yes is another person | 4.9; Q53.232 |
+| Part 49 (4) | Payouts off where the pack has `vendor_1099`, until the IRS rule is read | 4.9; Q53.238 |
+| Names | TRNT5 dropped, `rental` added, paragraph "Asked of part 54" | 4.8, 10.3 |
+
+Checked by a new script: 200,000 random lives over locked months with uses, credits, refunds held, sent and refused, receipts by mistake and undoing, 97,024 counter-payments among them; 200,000 consignments with up to four part credits: 0 faults. Open for the planner, in the specs of TFIN6, TFIN9, TFIN13 and TFIN14: a bill of total 0 closed by a credit note of 0 in T15I, the built forms of T15I, T18A and TWRK2, and the United States rule for payouts.

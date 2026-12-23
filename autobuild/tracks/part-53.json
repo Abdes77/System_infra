@@ -164,7 +164,7 @@
     "T15I",
     "T15Q"
    ],
-   "steps_estimate": 8,
+   "steps_estimate": 9,
    "branch": "claude/final-build-tfin13",
    "priority": 4
   },
