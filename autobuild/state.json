@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016VpDmo65Pg571vPSkojFDs",
   "lean": true,
-  "current": {
-    "id": "TAS5S02r",
-    "phase": "review",
-    "attempt": 1,
-    "base": "61c824922f8acfee6452fcaeba21140166de5973",
-    "issued": false,
-    "issued_at": "2026-12-23T12:23:20Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -108,8 +99,12 @@
       "reason": "depends on TAS5S16, which was not built"
     },
     "TAS5S02r": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T13:11:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS5S03r": {
       "status": "todo",
