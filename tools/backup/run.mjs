@@ -1,6 +1,7 @@
 // pnpm backup:run: the nightly copy (SPEC Q1.10, docs/design/part-01.md section 2.9). Each
 // database of BACKUP_DATABASES (`name=url`, comma-separated; a comma or `=` inside a password is
-// percent-encoded) is copied to BACKUP_STORE under the keys of today (keysFor of store.mjs):
+// percent-encoded), or with `registry` each database of the registry (databases.mjs), is copied to
+// BACKUP_STORE under the keys of today (keysFor of store.mjs):
 // pg_dump in custom format inside one exported snapshot, then a sidecar `<key>.json` with size,
 // sha256, server version and the row count of every table taken in the same snapshot.
 // BACKUP_HEARTBEAT_URL is requested only after every database succeeded; any failure exits 1.

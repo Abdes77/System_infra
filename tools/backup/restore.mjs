@@ -3,7 +3,8 @@
 // Q1.11, docs/RUNBOOK.md "Come back at another host from the nightly copy").
 // Every refusal comes before the first statement that changes the target, and exits 1:
 //  - the target is a database that is being copied (host, port and name equal those of an entry of
-//    BACKUP_DATABASES): TARGET_IS_SOURCE;
+//    BACKUP_DATABASES, or of the registry when that says `registry`): TARGET_IS_SOURCE. When the
+//    platform database cannot be read, `--name` is needed and only BACKUP_PLATFORM_URL is compared;
 //  - the role of the target neither is a superuser nor has BYPASSRLS (the tenant tables force
 //    row-level security, so it would restore and count no tenant rows): TARGET_ROLE;
 //  - the dump differs in size or sha256 from its sidecar: BAD_COPY;
@@ -456,7 +457,27 @@ export async function runRestore({
   try {
     const args = parseArgs(argv);
     if (!args.to) throw new RestoreError('FAILED', `--to <url> is needed; ${USAGE}`);
-    const found = await sources(env, { optional: true });
+    let found;
+    try {
+      found = await sources(env, { optional: true });
+    } catch (e) {
+      // A lost platform is when a restore is needed: go on, comparing with its address only.
+      if (e?.code !== 'PLATFORM_UNREADABLE') throw e;
+      if (!args.name) {
+        throw new RestoreError(
+          'FAILED',
+          `--name <name> is needed while the platform cannot be read: ${e.message}`,
+        );
+      }
+      say(
+        `restore: sources could not be checked (${e.message}); ` +
+          'the target is compared with BACKUP_PLATFORM_URL only',
+      );
+      found = {
+        databases: [{ name: 'platform', url: env.BACKUP_PLATFORM_URL.trim() }],
+        secrets: [],
+      };
+    }
     clean = cleaner([...secrets, ...found.secrets]);
     const { databases } = found;
     let name = args.name;

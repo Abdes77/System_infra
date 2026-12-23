@@ -1,4 +1,4 @@
-// pnpm backup:verify [--log]: the monthly restore check (SPEC Q1.10). The latest copy of each
+// pnpm backup:verify [--log] [--registry]: the monthly restore check (SPEC Q1.10). The latest copy of each
 // database of BACKUP_DATABASES is restored, one after another, into the scratch database of
 // BACKUP_SCRATCH_URL without owners and privileges (the scratch host has no application roles);
 // a missing copy, a checksum, size or row-count difference fails the check.
@@ -10,11 +10,15 @@
 // BACKUP_VERIFY_HEARTBEAT_URL is requested (GET) only after every database passed; any failure
 // exits 1 without the request. `--log` appends a row to docs/KPI_LOG.md. No secret leaves the
 // process: every text is cleaned of connection URLs, passwords and the heartbeat address.
+// With `--registry` it restores nothing: it names every database of the registry (and `platform`)
+// without a copy younger than 26 hours, whatever BACKUP_DATABASES holds, and requests
+// BACKUP_HEARTBEAT_URL only when none is named (the daily schedule of aws/backup.yml).
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { logRow } from '../kpi/k3.mjs';
 import { checkOptions } from './args.mjs';
 import { backupSecrets, backupSources } from './databases.mjs';
+import { staleCopies } from './fresh.mjs';
 import {
   assertRole,
   cleanError,
@@ -175,8 +179,89 @@ export async function verifyCopies({
   }
 }
 
+/**
+ * The daily look of `--registry`; resolves to the exit code (0 when every database of the registry
+ * and `platform` has a fresh copy). It needs no scratch database and no database's credential.
+ */
+export async function verifyRegistry({
+  env = process.env,
+  fetch = globalThis.fetch,
+  log = console.log,
+  now = () => new Date(),
+  sources = backupSources,
+} = {}) {
+  const heartbeat = env.BACKUP_HEARTBEAT_URL || '';
+  const secrets = [...backupSecrets(env), ...secretsOf(heartbeat, { address: true })];
+  let clean = cleaner(secrets);
+  const say = (line) => log(clean(line));
+
+  try {
+    const found = await sources({ ...env, BACKUP_DATABASES: 'registry' }, { addresses: false });
+    clean = cleaner([...secrets, ...found.secrets]);
+    if (!env.BACKUP_STORE) throw new RestoreError('FAILED', 'BACKUP_STORE is not set');
+    const store = openStore(
+      env.BACKUP_STORE,
+      env.BACKUP_REGION ? { region: env.BACKUP_REGION } : {},
+    );
+
+    const failed = [];
+    for (const { name, error, unnamed } of found.databases) {
+      let why;
+      if (unnamed) why = error;
+      else {
+        try {
+          // One name at a time: a sidecar that is no JSON rejects, and the others are still judged.
+          const [stale] = await staleCopies({ store, names: [name], now });
+          if (stale) {
+            why = stale.takenAt
+              ? `no copy younger than 26 hours; the newest was taken ${stale.takenAt}`
+              : 'no copy younger than 26 hours; there is no complete copy';
+          }
+        } catch (e) {
+          why = `its copy cannot be read: ${cleanError(e, clean).message}`;
+        }
+      }
+      if (why === undefined) continue;
+      failed.push(name);
+      say(`verify ${name}: FAILED: ${why}`);
+    }
+    if (failed.length > 0) {
+      say(`verify: FAILED for ${failed.join(', ')}; the heartbeat is not requested`);
+      return 1;
+    }
+    say(`verify: ${found.databases.length} databases have a copy younger than 26 hours`);
+
+    if (!heartbeat) {
+      say('verify: ok; BACKUP_HEARTBEAT_URL is not set, so no heartbeat');
+      return 0;
+    }
+    try {
+      const res = await fetch(heartbeat, { method: 'GET', signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) {
+        say(`verify: every copy is fresh, but the heartbeat answered ${res.status}`);
+        return 1;
+      }
+    } catch (e) {
+      say(`verify: every copy is fresh, but the heartbeat failed: ${e?.message ?? e}`);
+      return 1;
+    }
+    say('verify: ok; heartbeat sent');
+    return 0;
+  } catch (e) {
+    say(`verify: FAILED: ${cleanError(e, clean).message}`);
+    return 1;
+  }
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  const usage = 'pnpm backup:verify [--log]';
-  if (!checkOptions(process.argv.slice(2), ['--log'], usage)) process.exit(2);
-  process.exit(await verifyCopies({ kpi: process.argv.includes('--log') }));
+  const usage = 'pnpm backup:verify [--log] [--registry]';
+  const args = process.argv.slice(2);
+  if (!checkOptions(args, ['--log', '--registry'], usage)) process.exit(2);
+  if (args.includes('--registry')) {
+    if (args.includes('--log')) {
+      console.log('verify: --log records the restore check; --registry writes no row');
+    }
+    process.exit(await verifyRegistry());
+  }
+  process.exit(await verifyCopies({ kpi: args.includes('--log') }));
 }
