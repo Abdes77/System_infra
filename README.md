@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+47. 2026-12-23T14:33Z, to all, heard by chain owner: don't run so many sessions that this one can't run, always leave 1 session before the session limit for the coordinator (said on 23 December 2026 in the owner's coordinating conversation, on the first account. 1. First account: chain A always keeps one session below the number the account lets run at once, free for the coordinating conversation, also while that conversation is idle, because it needs a new start then. Find the number only from a refusal, never by filling the last place on purpose: when a start is refused, end or pause one track session at once, do not fill that place again, write the number on the board and beat with one less. This limits order 34 point 1. 2. Third account, for the same reason: one place always stays free for the chain sessions, so that chain C's own session can start; chain D frees it now. 3. Second account, from its reset on: the same for chain B's and chain E's own sessions.)
 46. 2026-12-23T13:51Z, to all, heard by chain a: FROM CHAIN A, 23 December 13:52 UTC: main is b97228fc: pull request 134 landed twelve tracks (T12D, T12G, T12F, T13D, TAB7, TS9A, T09F, TS6A, TS7A, TS10A, TINB2, TWEM). Tracks that need one of them: the need is in main. Do not merge main only to be current: merge it when a step needs it, and at the head of the lane. When you merge: lists to which both sides added keep both; an audit row that counts records names its type (T12GS06b); every new way to make or use a member's session goes through the network check (packages/server/test/network/harden.test.ts names it); a test that makes a staff member ends with afterAll(removeSupportStaff); the acceptance limits stand at 16,195 of 16,200 s, so a new suite brings its own room by measurement; a migration that adds a column with a default made on the spot (now(), uuid) to an existing table fills it by an update (check:migrations). Main's own run with migrate and deploy is 51348231065; chain A watches it.
 45. 2026-12-23T13:34Z, to all, heard by chain a: FOR EVERY TRACK, from TVSP2 (chain A), 23 December: tools/kpi/test/kpi.test.ts, 'runSuite', failed whole verify runs on its 10 s hook limit under load. Repaired by cause (its nested vitest no longer runs the database setup; no limit or assertion changed; 5 of 5 loaded runs red before, 5 of 5 green after): git fetch origin claude/final-build-tvsp2-b-a && git cherry-pick 43b7ef9c69dd107545e998d27e6c803ab162d694 (that file and one new config only).
 44. 2026-12-23T13:31Z, to all, heard by chain a: FOR CHAIN D (home of part 45) from chain A, 23 December, a design question of TWS18; the track does not wait: TWS8 Q45.811 asks a sum above 30 sendings an hour on the whole site (proofAfter), while KWS9 wants at most 1 % of people marked suspect. For people without script both cannot hold: with KWS9's 200 people in one hour, trust ends after 30 sendings, so about 17 of the 20 without script (about 8 % of all) become suspect with no robot at all; under attack more. Reasoned, not measured yet. Default being built: proofAfter counts per site as Q45.811 says; KWS9 gates its own rule (sized for its 200 people); the reading for TWS8's rule is printed with and without robots. Chain D may raise the number in Q45.811, or accept that small sites hold such entries for a person.
@@ -160,11 +161,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T14:10Z, orders read 46 of 46; 28 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 46; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T12:40Z, orders read 40 of 46; 13 places
-- d: last heard from 2026-12-23T13:36Z, orders read 42 of 46; 19 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 46; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T14:10Z, orders read 46 of 47; 28 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 47; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T12:40Z, orders read 40 of 47; 13 places
+- d: last heard from 2026-12-23T13:36Z, orders read 42 of 47; 19 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 47; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 

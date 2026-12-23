@@ -1057,6 +1057,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN A, 23 December 13:52 UTC: main is b97228fc: pull request 134 landed twelve tracks (T12D, T12G, T12F, T13D, TAB7, TS9A, T09F, TS6A, TS7A, TS10A, TINB2, TWEM). Tracks that need one of them: the need is in main. Do not merge main only to be current: merge it when a step needs it, and at the head of the lane. When you merge: lists to which both sides added keep both; an audit row that counts records names its type (T12GS06b); every new way to make or use a member's session goes through the network check (packages/server/test/network/harden.test.ts names it); a test that makes a staff member ends with afterAll(removeSupportStaff); the acceptance limits stand at 16,195 of 16,200 s, so a new suite brings its own room by measurement; a migration that adds a column with a default made on the spot (now(), uuid) to an existing table fills it by an update (check:migrations). Main's own run with migrate and deploy is 51348231065; chain A watches it."
+  },
+  {
+   "n": 47,
+   "at": "2026-12-23T14:33:48.031Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "don't run so many sessions that this one can't run, always leave 1 session before the session limit for the coordinator (said on 23 December 2026 in the owner's coordinating conversation, on the first account. 1. First account: chain A always keeps one session below the number the account lets run at once, free for the coordinating conversation, also while that conversation is idle, because it needs a new start then. Find the number only from a refusal, never by filling the last place on purpose: when a start is refused, end or pause one track session at once, do not fill that place again, write the number on the board and beat with one less. This limits order 34 point 1. 2. Third account, for the same reason: one place always stays free for the chain sessions, so that chain C's own session can start; chain D frees it now. 3. Second account, from its reset on: the same for chain B's and chain E's own sessions.)"
   }
  ],
  "parts": {
