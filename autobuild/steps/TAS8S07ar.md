@@ -45,6 +45,8 @@ Rows that are wrong are repaired here.
 
 ## For the reviewer
 
+**Read the change without the build's own reports:** add `-- . ':!autobuild'` to the `git diff` of your prompt (first with `--stat`). The plain diff shows the builder's report before you have formed your own findings. Open the report only afterwards.
+
 The reviewer is an agent that did not see the work: form your own findings before you read
 `autobuild/reports/TAS8S07ar.md`. Repair what you find here, each with a test that fails without the repair. Run this step's
 commands and the three `--only` phases; **no full `pnpm verify`, unless you changed product code (then once)**. This replaces the

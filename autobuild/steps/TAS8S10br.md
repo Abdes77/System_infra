@@ -40,6 +40,8 @@ No `pnpm verify` in this step: no code changes, and TAS8S11r and S12 follow.
 
 ## For the reviewer
 
+**Read the change without the build's own reports:** add `-- . ':!autobuild'` to the `git diff` of your prompt (first with `--stat`). The plain diff shows the builder's report before you have formed your own findings. Open the report only afterwards.
+
 You did not see the work and you are the independent review of a frozen contract change. **You never edit the clause, the manifest or the record line; you only report.** The report `autobuild/reports/TAS8S10br.review.md` names `docs/contracts/permissions.md` by this full path, says whether the text is word for word the one above, whether the record line is right, and for each sentence whether the
 code of the track keeps it, with the place. A wrong clause or a sentence the code breaks is a finding for TAS8S11r: name it under `Open:`. Run only the commands of "Done when"; no `pnpm verify` (this replaces that sentence of your prompt and reviewer rule 4).
 

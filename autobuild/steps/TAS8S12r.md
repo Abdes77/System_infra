@@ -59,6 +59,8 @@ The gate then fails on the recorded reading; the repair comes as a step of its o
 
 ## For the reviewer
 
+**Read the change without the build's own reports:** add `-- . ':!autobuild'` to the `git diff` of your prompt (first with `--stat`). The plain diff shows the builder's report before you have formed your own findings. Open the report only afterwards.
+
 You did not see the work. Compare every number in the documents and the report with `docs/acceptance/suites.json` and `autobuild/kpi.json`; every statement of the new sections with the code; the texts of `023-ai-layer.md` with the wording above; and look for a claim that something works which only TAS1 will bring. Do not run the acceptance suites or the full `pnpm verify` again (this replaces that sentence of your prompt and reviewer rule 4); the three `--only` phases are enough.
 
 ## Out of scope

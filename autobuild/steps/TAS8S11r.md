@@ -54,6 +54,8 @@ A repaired finding is recorded in `docs/security/findings.json` and `findings.lo
 
 ## For the reviewer
 
+**Read the change without the build's own reports:** add `-- . ':!autobuild'` to the `git diff` of your prompt (first with `--stat`). The plain diff shows the builder's report before you have formed your own findings. Open the report only afterwards.
+
 You are the independent review of the whole track. Work through the eight points on the merged state of the code yourself, starting from the track's diff above and not from the commit your prompt names; that commit is only the first pass. Read no report before you have your own findings, then compare. Repair what you find, with a case, and record it as above.
 The review report has one section per point (what you read, what you tried, verdict), the list of every `read` and `write` row with "right" or the correction, each finding with its severity, and a last line: whether the track may be merged. Run `pnpm test` on the files you touched, `KAS_STEP=TAS8S11r pnpm kpi:assistant --gate`, the findings commands and the three `--only` phases; **never the full `pnpm verify`, also not after a repair** (TAS8S12r runs it next). This replaces the sentence of your prompt about keeping `pnpm verify` passing, and reviewer rule 4 where it asks for the verify command.
 
