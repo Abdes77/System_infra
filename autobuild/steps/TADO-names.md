@@ -33,3 +33,5 @@ The report `autobuild/reports/TADOS01.md` has one line for each: `N01: <the name
 - N27: TADR's `dailyRequests`: there or MISSING (contract section 2, "One number with TADR")
 - N28: TADS's simulated platform and its tools for kills, for TADOS17
 - N29: other alert rules on advertising and their codes, so that none is made twice
+- N30: TADM's `platform_api.ads_closed_accounts()` (4126, TADMS05c): columns, who may call it, what fills it; for the alert on a managed account
+  of a closed tenant (`autobuild/PLAN_REVIEW.md`, "Open until TADOS01")

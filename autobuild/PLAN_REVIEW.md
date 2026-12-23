@@ -75,3 +75,14 @@ One limit is left and stands in the spec: a closed account leaves the set by our
   `replan` after TADOS01). TADM is asked for the reading after closing: a platform job over its own table of managed accounts, no tenant
   job and no tenant rows, once a day until the account is gone or closed at the platform; it names the reading. If TADM has not answered
   by then, the rule is written against a port with a stand-in, and the report says that nothing feeds it yet.
+  **TADM's answer, passed on by the chain session, 23 December 2026** (its contract 6.23 to 6.27 on `claude/final-build-tadm`, migration
+  4126, step TADMS05c; the merged code wins, question N30): `platform_api.ads_closed_accounts()`, for `erp_admin` only, one row per watched
+  account of a closed tenant: `slot_id, platform, external_id, tenant_id` (null: deleted or forced)`, currency, since` (never null)`,
+  read_at, read_ok_at` (last whole reading)`, failed_since, new_minor` (spent after closing)`, new_at, running, capped`.
+  - Two alerts: critical when `new_minor > 0`; stale when `coalesce(read_ok_at, since)` is older than 36 hours. A failed reading never
+    counts as zero, and an unknown `new_minor` is not "nothing spent".
+  - It is a platform reading, so TADOS15 calls it itself; TADOS07 and TADOS08 need nothing for it.
+  - `tenant_id` can be null: the subject of the alert is the account (`slot_id`), not the tenant.
+  - The runbook (TADOS19) says that Google without invoicing and Microsoft have neither closing nor cap, so there this alert is the only
+    net, and what staff do then.
+  - TADM is one of the five needs of the pause, so no stand-in is needed unless TADMS05c is missing from the merged code.
