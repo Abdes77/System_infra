@@ -3,7 +3,7 @@
 // implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
 import type { ResolvedRecordType, ResolvedView } from '@erp/config';
 import type { Plan } from '@erp/formula';
-import type { Expr } from '@erp/records/expr';
+import type { Expr, Scope as ExprScope } from '@erp/records/expr';
 import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import { createContext, useContext, useMemo } from 'react';
 import type {
@@ -225,18 +225,108 @@ export interface AskMessage {
   role: 'user' | 'assistant';
   content: string;
 }
-/** What a question gets: the answer text, and `step_limit` when the model gave none in six steps. */
+/**
+ * One part of an answer (`AnswerPart` of the API contract): the text, or a component the model
+ * chose. A component holds only references; every value is read again with the viewer's rights.
+ */
+export type AskPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'record'; typeId: string; id: string }
+  | { kind: 'table'; typeId: string; ids: string[]; fieldIds: string[] }
+  | {
+      kind: 'chart';
+      typeId: string;
+      /** The totals as the API takes them: a block's query, with the values it was bound to. */
+      query: TotalsQuery & { scope?: Pick<ExprScope, 'today' | 'page' | 'vars'> };
+      chart: 'bar' | 'line' | 'pie';
+    };
+
+/**
+ * What a question gets: the answer text, and `step_limit` when the model gave none in six steps or,
+ * in a stored conversation, in the time a question has.
+ */
 export interface AskAnswer {
   answer: string;
   stopped: 'done' | 'step_limit';
+  /** The answer as parts, when it came from a stored conversation. */
+  parts?: AskPart[];
 }
+
+/** A question inside a stored conversation. */
+export interface ConverseInput {
+  /** Null starts a new conversation. */
+  conversationId: string | null;
+  /** The caller's id of this question; asking it again answers the stored answer. */
+  messageId: string;
+  text: string;
+}
+/** The answer of a question inside a stored conversation; `answer` is its text parts. */
+export interface ConverseAnswer extends Omit<AskAnswer, 'stopped' | 'parts'> {
+  /** `declined`: the model declined; the question is stored, the answer has no parts. */
+  stopped: AskAnswer['stopped'] | 'declined';
+  parts: AskPart[];
+  conversationId: string;
+  /** The conversation's title (its first question, shortened). */
+  title: string;
+  /** The answer's position in the conversation. */
+  seq: number;
+  createdAt: string;
+}
+/** One conversation as the list shows it. */
+export interface ConversationItem {
+  id: string;
+  title: string;
+  updatedAt: string;
+  /** As stored: a conversation whose access changed is closed when it is next read. */
+  closed: boolean;
+}
+/** A page of the user's conversations, newest first; `nextCursor` is null on the last one. */
+export interface ConversationPage {
+  items: ConversationItem[];
+  nextCursor: string | null;
+}
+/** One stored message. */
+export interface ConversationMessage {
+  seq: number;
+  role: AskMessage['role'];
+  parts: AskPart[];
+  /** Null for a question. */
+  stopped: ConverseAnswer['stopped'] | null;
+  /** The answer drew on records the user may no longer read: it has no parts. */
+  withheld: boolean;
+  createdAt: string;
+}
+/** A stored conversation with its messages in order; a closed one has no messages. */
+export interface Conversation {
+  id: string;
+  title: string;
+  closed: boolean;
+  closedReason: 'access_changed' | null;
+  messages: ConversationMessage[];
+}
+
 /**
  * Read-only questions about the records the user may read (feature `ai.chat`). The server runs
  * the model; the last message must be the user's.
+ *
+ * `converse`, `list`, `get` and `remove` work on the user's stored conversations. They are all
+ * present or all absent: present only with the features `ai.history` and `ai.chat`, and never in a
+ * support session. Each rejects with a `BlockDataError`; its code is `HISTORY_UNAVAILABLE` when
+ * this session or preview stores nothing (ask with `ask` instead).
  */
 export interface AskRunner {
   /** Rejects with a `BlockDataError`; its code is `DAILY_LIMIT` when the day's questions are used up. */
   ask(messages: readonly AskMessage[]): Promise<AskAnswer>;
+  /**
+   * Also rejects with `CONVERSATION_CLOSED` (the user's access changed), `CONVERSATION_FULL` and
+   * `DAILY_LIMIT`.
+   */
+  converse?(input: ConverseInput): Promise<ConverseAnswer>;
+  /** The page after `cursor` (a `nextCursor` of this call); without one, the newest page. */
+  list?(cursor?: string): Promise<ConversationPage>;
+  get?(id: string): Promise<Conversation>;
+  /** Deletes the conversation with its messages. */
+  remove?(id: string): Promise<void>;
 }
 
 /** One member of the tenant as every member sees them: no email, no role. */

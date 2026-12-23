@@ -23,6 +23,8 @@ export const FAIR_USE = {
   aiTokensMonth: { key: 'ai.tokens_month', default: null },
   /** Rows in one import. */
   importRows: { key: 'import.rows', default: 5000 },
+  /** Days a stored chat conversation is kept after its last answer (T13D; the server caps it). */
+  aiConversationDays: { key: 'ai.conversationDays', default: 90 },
   /** 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE`. */
   limitsEnforce: { key: 'limits.enforce', default: null },
 } as const;
@@ -38,6 +40,7 @@ export interface FairUse {
   storageBytes: number | null;
   aiTokensMonth: number | null;
   importRows: number;
+  aiConversationDays: number;
   /** 1 enforce, 0 observe, `null` absent. */
   limitsEnforce: 0 | 1 | null;
 }
@@ -50,7 +53,14 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
   const read = (member: keyof typeof FAIR_USE): unknown =>
     Object.hasOwn(limits, FAIR_USE[member].key) ? limits[FAIR_USE[member].key] : undefined;
   const orDefault = (
-    member: 'rateTenant' | 'rateUser' | 'rateKey' | 'ratePortal' | 'dbConcurrent' | 'importRows',
+    member:
+      | 'rateTenant'
+      | 'rateUser'
+      | 'rateKey'
+      | 'ratePortal'
+      | 'dbConcurrent'
+      | 'importRows'
+      | 'aiConversationDays',
   ): number => {
     const v = read(member);
     return positive(v) ? v : FAIR_USE[member].default;
@@ -70,6 +80,7 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     storageBytes: quota('storageBytes'),
     aiTokensMonth: quota('aiTokensMonth'),
     importRows: orDefault('importRows'),
+    aiConversationDays: orDefault('aiConversationDays'),
     limitsEnforce: enforce === 0 || enforce === 1 ? enforce : null,
   };
 }

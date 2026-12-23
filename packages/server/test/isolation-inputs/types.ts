@@ -198,6 +198,18 @@ export interface TenantIds {
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */
   manualRateDay: string;
+  /**
+   * A stored chat conversation of the owner (T13DS03a): the owner asked through `ai.converse` when
+   * the world was built; its title (the question) carries the sentinel.
+   */
+  aiConversationId: string;
+  /** The message id of the owner's question in `aiConversationId` (a retry answers it again). */
+  aiMessageId: string;
+  /**
+   * A second stored conversation of the owner (T13DS03b), so `ai.conversationRemove` has one to
+   * name in each tenant without removing the one the other procedures use.
+   */
+  aiSpareConversationId: string;
 }
 export type IdKind = keyof TenantIds;
 

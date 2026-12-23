@@ -24,6 +24,17 @@ function portalUserRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
 }
 
+/** A new, already expired AI conversation of `tenantId` (an unclosed one of a random user). */
+function aiConversationRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    tenant_id: tenantId,
+    id: newId(),
+    user_id: newId(),
+    access_digest: createHash('sha256').update(newId()).digest('hex'),
+    expires_at: '2020-01-01T00:00:00Z',
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -442,6 +453,23 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   network_policy: (tenantId) => ({
     row: { tenant_id: tenantId, cidrs: ['203.0.113.0/24', '2001:db8::/32'] },
   }),
+  // T13D (migration 1320): the conversation is already expired (`expires_at` in the past), so the
+  // daily job's case finds one in each other tenant that one tenant's run must not touch.
+  ai_conversations: (tenantId) => ({ row: aiConversationRow(tenantId) }),
+  ai_messages: (tenantId) => {
+    const conversation = aiConversationRow(tenantId);
+    return {
+      parents: [{ table: 'ai_conversations', row: conversation }],
+      row: {
+        tenant_id: tenantId,
+        conversation_id: conversation.id,
+        seq: 1,
+        id: newId(),
+        role: 'user',
+        parts: [{ type: 'text', text: 'How many open orders?' }],
+      },
+    };
+  },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {

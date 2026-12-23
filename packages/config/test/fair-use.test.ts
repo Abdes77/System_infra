@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FAIR_USE, fairUseOf } from '../src/index.ts';
 
 describe('fairUseOf', () => {
-  it('names the ten keys of the design with their defaults', () => {
+  it('names the eleven keys of the design with their defaults', () => {
     expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
       ['rate.tenant', 6000],
       ['rate.user', 600],
@@ -13,6 +13,7 @@ describe('fairUseOf', () => {
       ['storage.bytes', null],
       ['ai.tokens_month', null],
       ['import.rows', 5000],
+      ['ai.conversationDays', 90],
       ['limits.enforce', null],
     ]);
   });
@@ -28,6 +29,7 @@ describe('fairUseOf', () => {
       storageBytes: null,
       aiTokensMonth: null,
       importRows: 5000,
+      aiConversationDays: 90,
       limitsEnforce: null,
     });
   });
@@ -41,6 +43,7 @@ describe('fairUseOf', () => {
       'storage.bytes': 1_000_000_000,
       'ai.tokens_month': 2_000_000,
       'import.rows': 20000,
+      'ai.conversationDays': 30,
       'limits.enforce': 1,
     });
     expect(f).toMatchObject({
@@ -52,6 +55,7 @@ describe('fairUseOf', () => {
       storageBytes: 1_000_000_000,
       aiTokensMonth: 2_000_000,
       importRows: 20000,
+      aiConversationDays: 30,
       limitsEnforce: 1,
     });
   });
@@ -66,6 +70,7 @@ describe('fairUseOf', () => {
         'rate.portal': bad,
         'db.concurrent': bad,
         'import.rows': bad,
+        'ai.conversationDays': bad,
         'records.count': bad,
         'storage.bytes': bad,
         'ai.tokens_month': bad,

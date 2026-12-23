@@ -89,7 +89,7 @@ both tables with `user_id`).
   headings, lists, bold and emphasis only; everything else, HTML and web addresses included, is
   text. No element that fetches anything is created. Unit tests for each form and for hostile
   input.
-- **Q13.49 Frozen clause.** `docs/contracts/permissions.md` gains §5.4 with the wording of design
+- **Q13.49 Frozen clause.** `docs/contracts/permissions.md` gains §5.5 (the design's §5.4; main uses §5.4 for file bytes) with the wording of design
   section 6, a `- CONTRACT` line and the review report of its step.
 - **Q13.50 Isolation.** The isolation suite covers both tables and the four procedures
   (`packages/server/test/isolation-inputs/ai.ts`), and the attack cases T13D 1 to 9 of design
@@ -128,9 +128,9 @@ support sign-in never stores a conversation.
 
 | File | Clause | Step |
 | --- | --- | --- |
-| `docs/contracts/permissions.md` | §5.4 new (AI conversation text), wording in design section 6 | T13DS05 |
+| `docs/contracts/permissions.md` | §5.5 new (AI conversation text; the design's §5.4, which main uses for file bytes), wording in design section 6 | T13DS05 |
 
-If T13A merged first, its §5.3 is already there; this track adds §5.4 after it and, after
+T13A's §5.3 and part 3's §5.4 (file bytes) are already there; this track adds §5.5 after them and, after
 merging `main`, writes the merge line the guard asks for.
 
 ## Out of scope
@@ -172,7 +172,7 @@ not see the work. No step builds on Fable. Each step leaves `pnpm verify` green 
 | T13DS02 | The loop moves; parts and display tools | build | `ai/loop.ts`, `ai/parts.ts`, `ai/grounds.ts` (collection); `packages/api-contract/src/schemas/ai.ts`; tests of each display check and of grounds collection; `ai.ask` tests unchanged. Proven by `pnpm test packages/server/test/ai` | opus, high | opus, high | Q13.37, Q13.38, Q13.39, Q13.40 |
 | T13DS03 | Conversations on the server | build | `ai/access.ts`, `ai/conversations.ts`; `ai.converse`, `ai.conversationList`, `ai.conversationRemove`; isolation inputs; `conversations.test.ts` with cases 1, 4, 7. Proven by the test, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | fable, high | Q13.41, Q13.42, Q13.45 |
 | T13DS04 | Closing and withholding | build | `ai.conversationGet`; the digest check on `Get` and `converse`; `checkGrounds`; cases 2 and 3. Proven by `pnpm test packages/server/test/ai/conversations.test.ts` | opus, high | fable, high | Q13.43, Q13.44 |
-| T13DS05 | The contract clause | build | permissions §5.4 with its record line; the review lists the file. Proven by `node tools/checks/frozen.mjs`, `pnpm test:contract` | opus, medium | fable, high | Q13.49 |
+| T13DS05 | The contract clause | build | permissions §5.5 with its record line; the review lists the file. Proven by `node tools/checks/frozen.mjs`, `pnpm test:contract` | opus, medium | fable, high | Q13.49 |
 | T13DS06 | Retention | build | `jobs/ai-conversations-expire.ts` (or the `cron.ts` entry, design 4.3); its K1 case (case 8). Proven by `pnpm test packages/server/test/ai`, `pnpm kpi:k1 --gate` | sonnet, high | opus, high | Q13.46 |
 | T13DS07 | Safe text | build | `markup.ts` and its tests (hostile input included). Proven by `pnpm test packages/blocks/test/chat` | opus, medium | opus, high | Q13.48 |
 | T13DS08 | The runtime asker | build | `AskRunner` members; `RuntimeDataProvider` asker (only with `ai.history` and `ai.chat`); catalog keys; tests. Proven by `pnpm test packages/blocks/test/chat packages/runtime/test/data` | opus, high | opus, high | Q13.47 |

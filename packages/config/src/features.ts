@@ -321,6 +321,11 @@ export const FEATURES = [
     description:
       'Members of the workspace sign in and work only from its allowed networks, once a list of ranges is saved; off unless granted',
   },
+  {
+    key: 'ai.history',
+    description:
+      "The chat keeps each user's conversations for 90 days and shows records, tables and charts in answers; needs ai.chat; off unless granted",
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

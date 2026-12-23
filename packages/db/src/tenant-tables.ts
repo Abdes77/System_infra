@@ -116,6 +116,10 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   signin_policy: { restore: 'keep' },
   // T12F: the network allow-list, a security setting a restore must never weaken.
   network_policy: { restore: 'keep' },
+  // T13D: a tenant restore must not bring back a conversation a user deleted (or the daily job
+  // expired); the ones that stay are closed or withheld again at read by the digest and the grounds.
+  ai_conversations: { restore: 'keep' },
+  ai_messages: { restore: 'keep' },
   // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
   design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },

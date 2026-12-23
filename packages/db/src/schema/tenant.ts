@@ -1008,6 +1008,70 @@ export const networkPolicy = tenantSchema.table(
 );
 
 /**
+ * One user's chat conversation (migration 1320, docs/design/part-13.md §3): seen only by
+ * `userId`, closed when what the user may see changed (`accessDigest`), expired by `expiresAt`.
+ */
+export const aiConversations = tenantSchema.table(
+  'ai_conversations',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    userId: uuid('user_id').notNull(),
+    title: text('title').notNull().default(''),
+    accessDigest: text('access_digest').notNull(),
+    closedAt: at('closed_at'),
+    closedReason: text('closed_reason'),
+    messageCount: integer('message_count').notNull().default(0),
+    tokens: bigint('tokens', { mode: 'number' }).notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    expiresAt: at('expires_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check(
+      'ai_conversations_closed_reason_check',
+      sql`${t.closedReason} is null or ${t.closedReason} in ('access_changed')`,
+    ),
+    index('ai_conversations_user_idx').on(t.tenantId, t.userId, t.updatedAt.desc()),
+    index('ai_conversations_expires_idx').on(t.tenantId, t.expiresAt),
+  ],
+);
+
+/** One message of a conversation (migration 1320); `grounds` maps a type id to record ids. */
+export const aiMessages = tenantSchema.table(
+  'ai_messages',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    conversationId: uuid('conversation_id').notNull(),
+    seq: integer('seq').notNull(),
+    id: uuid('id').notNull(),
+    role: text('role').notNull(),
+    parts: jsonb('parts').notNull(),
+    stopped: text('stopped'),
+    grounds: jsonb('grounds'),
+    groundsOverflow: boolean('grounds_overflow').notNull().default(false),
+    model: text('model'),
+    tokens: integer('tokens').notNull().default(0),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.conversationId, t.seq] }),
+    uniqueIndex('ai_messages_tenant_id_id_key').on(t.tenantId, t.id),
+    foreignKey({
+      name: 'ai_messages_conversation_fkey',
+      columns: [t.tenantId, t.conversationId],
+      foreignColumns: [aiConversations.tenantId, aiConversations.id],
+    }).onDelete('cascade'),
+    check('ai_messages_role_check', sql`${t.role} in ('user', 'assistant')`),
+    check(
+      'ai_messages_stopped_check',
+      sql`${t.stopped} is null or ${t.stopped} in ('done', 'step_limit', 'declined')`,
+    ),
+  ],
+);
+
+/**
  * The workspace's own design pack (migration 0060, QDSN.3): a pack key or null (a reset); no
  * row, null or an unknown key means the platform default. `updatedBy` is null for the system.
  * `mode` (migration 3830): `light` or `dark` fixes the mode the pack is shown in; null shows it in

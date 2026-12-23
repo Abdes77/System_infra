@@ -2313,6 +2313,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `records` (feature `builder`, grant `customize`) | `uniqueRecheck` (`fieldId`; resets the state row to `building` and queues `records.unique.build` in one `commitChange`, event `records.unique.recheck`; `VALIDATION` path `fieldId` for a field that is not unique) |
 | `records` | `computed` (`typeId`, `ids` at most 200, `fieldIds?`; the `read` fields, and unready `job` fields with `stale`, of the records the caller may read, under the caller's permissions, with `partial`) |
 | `ai` (feature `ai.chat`) | `ask` |
+| `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
 | `emailDomains` (feature `email.domains`, grant `customize`) | `list`, `add`, `check`, `remove` |
@@ -7424,7 +7425,11 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   | `storage.bytes` | none (no quota) | stored file bytes |
   | `ai.tokens_month` | none (no quota) | AI tokens per UTC calendar month |
   | `import.rows` | 5000 | rows in one import |
+  | `ai.conversationDays` | 90 | days a stored chat conversation is kept (track T13D; 3,650 at most) |
   | `limits.enforce` | none | 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE` |
+
+  Track T13D added an eleventh key, `ai.conversationDays` (section 28); the "ten" above counts the
+  keys of T06C.
 
 - **Modes.** `limitsMode(limits)` in `packages/server/src/limits/mode.ts`: the tenant's
   `limits.enforce` (1 or 0) decides; when absent, the environment variable `LIMITS_ENFORCE` does
@@ -8044,3 +8049,109 @@ page, day and open points of each member. Nothing imports the package yet.
 added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
 `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
 `tools/ads/live-tiktok.mjs`.
+
+## 28. Stored AI conversations and answer components (track T13D)
+
+With the feature `ai.history` (off unless granted; needs `ai.chat`) the chat keeps each user's
+questions and answers, and an answer can show records, small tables and charts beside its text.
+Without it the chat works as before (`ai.ask`, section 26), and nothing is stored. No screen of
+this track is built (`autobuild/UI_DEFERRED.md`). The threats are in `docs/THREAT_MODEL.md`; the
+rule for showing stored text is `docs/contracts/permissions.md` §5.5.
+
+**Tables** (migration `1320_ai_conversations.sql`, both protected by `tenant_fn.protect`; staff may
+only read). `tenant.ai_conversations` holds the owner (`user_id`), title (the first question, at
+most 120 characters), `access_digest`, `closed_at` and `closed_reason`, message and token counts and
+`expires_at`. `tenant.ai_messages` holds `seq`, the message `id` (unique in the tenant), role,
+`parts`, `stopped`, `grounds`, `grounds_overflow`, model and tokens; deleting a conversation
+cascades to it. Both have restore kind `keep`: a tenant restore does not bring back a removed or
+expired conversation. A conversation takes at most 40 messages (`MAX_CONVERSATION_MESSAGES`).
+
+**Retention limit.** `ai.conversationDays` (member `aiConversationDays` of `FAIR_USE`, default 90),
+read by `conversationDaysOf` (`packages/server/src/ai/history.ts`): at most 3,650, and a value that
+is not a positive whole number counts as 90. Every stored answer sets `expires_at` to now plus that
+many days.
+
+**Procedures** (`packages/api-contract/src/contract/ai.ts`, `packages/server/src/procedures/ai.ts`).
+All four need `ai.history`, and each handler also refuses without `ai.chat` (`feature_off`), in a
+support session (`support_session`) and on a preview request (`preview`), before anything is read,
+counted or written. Another user's id is `NOT_FOUND`, as an unknown one.
+
+| Procedure | Effect | What it does | Further refusals |
+| --- | --- | --- | --- |
+| `ai.converse` | spend (quota `ai.tokens_month`) | answers a question in a conversation (`conversationId` null starts one) and stores both | `conversation_closed`, `conversation_full`, `daily_limit`, `AI_UNAVAILABLE` (nothing stored), `QUOTA_EXCEEDED` |
+| `ai.conversationList` | read | the caller's conversations, newest first, keyset paged (limit 1 to 50, default 20; the cursor of the email log) | `invalid_cursor` |
+| `ai.conversationGet` | read | one conversation with its messages; closes it, or withholds answers, as below | |
+| `ai.conversationRemove` | change | deletes one with its messages | |
+
+`closed` in the list is as stored; closing is decided by `Get` and `converse`.
+
+**One question.** The handler reads the conversation and the history, each in its own short
+transaction, counts the request (the daily `ai.ask` limit), runs the model loop and then writes
+question and answer in one `commitChange` (`createConversation` or `appendExchange` of
+`packages/server/src/ai/conversations.ts`). No transaction is open while the model runs. The write
+locks the conversation row and checks again that it is open, not full and has the caller's digest.
+A `messageId` the caller already asked answers the stored answer without the model and uncounted
+(also when two retries run at once), under the closing and withholding rules below. A declined
+question is stored with `stopped: 'declined'` and no parts. The loop has 24 seconds from the start
+of the handler (`CONVERSE_TIME_MS`), because a hosted function is stopped after 30: no model turn
+or tool call starts with less than 1 second left, and an answer cut off is stored as `step_limit`.
+**The worst case can still pass 30 seconds**: a tool call of seconds started just before the end,
+and the write after it, run past it (about 38 s for calls just under the transaction limit), and the
+work before the handler is not counted. **A tool call that reaches the 5-second limit of a tenant
+transaction (`TENANT_TX_LIMIT_MS`) fails the question**: `TransactionTimeoutError` is not a tool
+error, so `ai.converse` answers an internal error, stores nothing, and a retry asks the model again.
+Each turn's tokens count against the tenant's monthly quota `ai.tokens_month`. Audit rows (`ai.conversation_create`,
+`ai.message_add`, `ai.conversation_close`, `ai.conversation_remove`) and events hold ids, numbers
+and token counts, never text.
+
+**The loop** is `runAsk` in `packages/server/src/ai/loop.ts` (moved from the procedure, which
+re-exports it), one `askModel` call a turn (`packages/server/src/adapters/model.ts`). `ai.ask` runs
+it with the three read tools only. `ai.converse` also offers the display tools of
+`packages/server/src/ai/parts.ts`: `show_record`, `show_table` (1 to 20 ids, 1 to 6 fields) and
+`show_chart` (`bar`, `line` or `pie` of a totals query). Each call is checked against what the
+caller may read (a hidden field is `unknown_field`, as an unknown one; a chart's query is run once
+by the caller's store); a failed call is a tool error and adds nothing. Record ids are not looked
+up: a part may name a record the caller cannot read, and the screen's own read decides.
+
+**Answer parts.** `AnswerPart` (`packages/api-contract/src/schemas/ai.ts`) is `text`, `record`,
+`table` or `chart`. An answer is the final text (at most 8,000 characters) followed by at most six
+components in call order. A component holds only references, so the screen reads every value again
+with the viewer's rights. A declined or `step_limit` answer has no parts.
+
+**Grounds.** Each stored answer keeps the ids of the records it drew on, by type: the rows
+`list_records` returned, the records behind every `totals` call (listed through the caller's store
+before the total is computed fresh), and the grounds of the history given to the model. At most 200
+ids; more, or a list the store refuses, sets `grounds_overflow`, and such an answer is withheld when
+it is read again. So an answer that counts more than 200 records is withheld on reopening although
+nothing changed.
+
+**Closing.** A conversation stores `accessDigest` (`packages/server/src/ai/access.ts`): SHA-256 of
+the canonical JSON of `{ v: 1, roles: <sorted held role ids>, policy: <ctx.policy> }`. The policy
+carries the read rules with their conditions (the user's own org units and colleagues already put
+in) and the hidden and read-only fields. `Get` and `converse` compare it; when it differs the
+conversation is closed for good (`closed_reason = 'access_changed'`): no message is returned and no
+question accepted. A new publish of the configuration that does not change what the user may read
+closes nothing.
+
+**Withholding.** `checkGrounds` (`packages/server/src/ai/grounds.ts`) passes the grounds through
+the caller's own store. An answer whose ids do not all come back, or that overflowed, is returned
+as `withheld` with no parts, and neither it nor its question is given to the model again
+(permissions §5.5). The answer to the question just asked is shown at once.
+
+**Retention job.** `ai.conversations.expire`
+(`packages/server/src/jobs/ai-conversations-expire.ts`), queue `bulk`, once a day per tenant.
+It deletes at most 500 conversations past `expires_at` per run, with their messages, and returns
+`again` after a full batch. Its feature is `core`, so conversations also expire after `ai.history`
+was switched off. A run that deletes something writes audit `ai.conversations_expire`
+`{ count }`; a run with nothing to delete writes nothing.
+
+**Browser side.** `AskRunner` (`packages/blocks/src/hooks.ts`) has the optional members `converse`,
+`list`, `get` and `remove` beside `ask`. `RuntimeDataProvider`
+(`packages/runtime/src/data/RuntimeDataProvider.tsx`) gives them only with `ai.history` and
+`ai.chat` and outside a support session; a `preview` or `support_session` refusal becomes
+`HISTORY_UNAVAILABLE`, on which the block asks with `ask`. An answer's text is turned into a tree by
+`parseAnswerText` (`packages/blocks/src/blocks/chat/markup.ts`), the text block's parser
+(`blocks/text/markdown.ts`) in an answer mode: headings, lists, paragraphs, bold and emphasis; no
+node can hold an address, so HTML, links and images stay visible text. The screens (conversation
+list, delete, closed and withheld states, the three components, their browser tests) are deferred
+(`autobuild/UI_DEFERRED.md`).

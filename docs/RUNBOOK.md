@@ -2282,3 +2282,42 @@ The two settings are per deployment, custom domains per tenant. A workspace with
 its custom domain behind a CDN or proxy: every visitor then has the proxy's address, and saving "your
 address" admits everyone. Before saving, compare the shown address with the person's real public one.
 For IPv6, list the office's prefix, not one address (a device changes its address).
+
+## Stored AI conversations (track T13D)
+
+**Switch `ai.history` on for a tenant.** It needs `ai.chat`. In the staff app open the tenant, then
+Overrides, and set `ai.history` to on (see "Turn a feature on or off for one customer"), with
+`ai.chat` on by the plan or an override. It is off for every plan unless granted. Read the privacy
+line of `docs/HUMAN_TODO.md` first: from then on the tenant's questions and answers are stored per
+user. Switching it off stops storing and showing them; the stored ones stay until they expire.
+
+**Keep conversations longer or shorter.** `ai.conversationDays` is 90 by default and takes a whole
+number from 1 to 3,650 (a larger one counts as 3,650, 0 as not set).
+
+- One tenant: the staff limit override, `overrides.setLimit` with `tenantId`, `key:
+  "ai.conversationDays"` and `value` (permission `plans.write`); `value: null` takes it off.
+- A plan: `plans.setLimit` with the plan's `key`, `limitKey: "ai.conversationDays"` and `value`.
+
+The change shows within the tenant's runtime cache time (30 seconds). **Existing conversations keep
+their date**: the new value applies to each from its next message. One that gets no further message
+expires on the date set when it was last answered. A user can delete their own at any time while
+`ai.history` is on (with it off, `ai.conversationRemove` is refused too).
+
+**Check that the daily job runs.** `ai.conversations.expire` (queue `bulk`) is queued once a day for
+every active tenant and needs a live worker or the scheduled job ("When the scheduled job stops").
+
+1. In the tenant database, `select last_run_at, next_run_at from jobs.schedules where name =
+   'ai.conversations.expire';` shows a `last_run_at` within the last day.
+2. In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only).
+3. A run that deleted something leaves the audit entry `ai.conversations_expire` with the count; a
+   run with nothing to delete leaves none. Conversations with `expires_at` more than a day or two
+   in the past mean the job is not running.
+
+**A question fails or has no answer.** `QUOTA_EXCEEDED` is the monthly AI token quota
+(`ai.tokens_month`); `daily_limit` is the daily request limit (`aiRequests`). A stored answer with
+`step_limit` and no text used all six model turns or the 24 seconds the call gives the model: ask a
+narrower question. An internal error from `ai.converse` with `TransactionTimeoutError` in the error
+report means one of the model's reads reached the 5-second transaction limit: nothing was stored,
+and asking again calls the model again. A hosted function stopped at 30 seconds is possible when
+such slow reads come at the end of the 24 seconds. An answer shown as withheld drew on a record the
+user can no longer read, or on more than 200 records.

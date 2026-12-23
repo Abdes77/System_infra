@@ -1774,3 +1774,42 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | S081 | K6 | navigation p95 81.3 ms; shell 320.01 kB gzip | target met; visited p95 81.3 ms, hovered p95 50.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 68 ms, p95 3754 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | T12F | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 275 ms, p95 3691 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 34 ms, p95 1898 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 30 ms, p95 1518 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 91 ms, p95 3608 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 60 ms, p95 3705 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-19 | T13DS02 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13DS02 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13DS02 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13DS02 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13DS02 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13DS02 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13DS02 | KX1 | 100 % (18 of 18 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-19 | T13DS02 | KX2 | 100 % (12 of 12 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | T13DS09 | KX1 | 100 % (21 of 21 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | T13DS09 | KX2 | 100 % (15 of 15 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09 | KX1 | 100 % (21 of 21 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09 | KX2 | 100 % (15 of 15 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09 | KX1 | 100 % (21 of 21 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09 | KX2 | 100 % (15 of 15 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09 | KX1 | 100 % (21 of 21 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09 | KX2 | 100 % (15 of 15 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09a | KX1 | 100 % (21 of 21 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09a | KX2 | 100 % (15 of 15 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09a | KX1 | 100 % (21 of 21 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09a | KX2 | 100 % (15 of 15 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09a | KX1 | 100 % (21 of 21 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09a | KX2 | 100 % (15 of 15 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09a | KX1 | 100 % (21 of 21 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS09a | KX2 | 100 % (15 of 15 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | manual | KX1 | 100 % (23 of 23 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | manual | KX2 | 100 % (22 of 22 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | manual | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 48 ms, p95 2492 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | T13DS10a | KX1 | 100 % (23 of 23 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS10a | KX2 | 100 % (22 of 22 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS10a | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-23 | T13DS10a | KS2 | split of 2000000 records in 5.1 min; longest lock 11 ms | target met; 1001 tenants moved |
+| 2026-12-23 | T13DS10a | K3 | list p95 65.6 ms; total 920.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | S066 | K5 | signup 6.42 s; provisioning 3.36 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 59.7 ms; shell 320.1 kB gzip | target met; visited p95 59.7 ms, hovered p95 42.2 ms; browser test e2e/perf/navigation.spec.ts |
