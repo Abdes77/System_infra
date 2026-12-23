@@ -4,7 +4,14 @@
   "started_at": "2026-12-17T20:41:11Z",
   "runner": "016VpDmmYUaty63GoAJrArpd",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS6AS13a",
+    "phase": "build",
+    "attempt": 1,
+    "base": "f7384f2ba804da6f9affa62c03dce7ca0d860b6b",
+    "issued": false,
+    "issued_at": "2026-12-23T05:05:28Z"
+  },
   "steps": {
     "TS6AS01": {
       "status": "done",
@@ -137,7 +144,7 @@
     },
     "TS6AS13a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
@@ -158,9 +165,9 @@
     "TS6AS12",
     "TS6AS13a"
   ],
-  "watchdog": "trig_01GEmooSeNtKv1ofAj7M6RpH",
+  "watchdog": null,
   "runner_started_at": "2026-12-17T20:41:17Z",
-  "taken_over_at": "2026-12-23T03:00:06Z",
+  "taken_over_at": "2026-12-23T05:05:39Z",
   "last_failure": {
     "id": "TS6AS13",
     "phase": "build",
