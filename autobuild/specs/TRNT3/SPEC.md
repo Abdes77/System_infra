@@ -89,7 +89,7 @@ TPREP1, TPREP4, TFIN6 as design section 11. If TFIN6 is late: the port's stand-i
 ## For the planner of the track
 
 - A wrong day of return found after a credit note was posted is put right by hand (a credit note, or `recurring.charges.add`). If it happens often: a second settlement over the first, which D6 allows.
-- A closing invoice credited in full after the deposit paid it: the deposit has to come back first (`unapplyAdvances` of TFIN6). S01 checks that it also undoes a `security` on a posted invoice; if not, `make` refuses with the way there.
+- A closing invoice credited in full after the deposit paid it: the deposit has to come back first (`unapplyAdvances` of TFIN6). It undoes a `security` on a posted invoice too, also when that month is locked (a counter-payment, `docs/design/part-53.md` 4.0); S01 checks the merged code, and if it differs, `make` refuses with the way there.
 - S01 asks part 50 whether "not applicable" completes a required point with a photo. If not, `leaveOut` is the only way past such a checklist, and the message says so.
 
 ## Screens

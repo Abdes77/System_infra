@@ -25,13 +25,13 @@ Steps are a first cut; the chain that designs a part corrects them. The six part
 | 50 | Inspection and preparation | D | 5 | 51 | 0.15 |
 | 51 | Pictures and listings | D | 7 | 79 | 0.24 |
 | 52 | Sales and agreements | A | 7 | 89 | 0.27 |
-| 53 | Financing and money around a sale | C | 14 | 156 | 0.48 |
+| 53 | Financing and money around a sale | C | 14 | 157 | 0.48 |
 | 54 | Service, work orders and staff time | D | 6 | 75 | 0.23 |
 | 55 | Rental and storage | C | 7 | 96 | 0.29 |
 | 56 | Showroom, customer portal, marketplace and auctions between companies | A | 7 | 100 | 0.30 |
 | 57 | Figures and advice | C | 9 | 106 | 0.32 |
 
-Together 908 steps, 2.8 weeks of one account's usage. Parts 49, 53, 55 and 57 as designed on 23 December 2026, their screens included; the other six are still the first cut.
+Together 909 steps, 2.8 weeks of one account's usage. Parts 49, 53, 55 and 57 as designed on 23 December 2026, their screens included; the other six are still the first cut.
 
 ## Rules for every design of these parts
 

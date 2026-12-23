@@ -199,3 +199,12 @@ Read at `daab5e6c0`: design, six specs, catalog, shared lines; compared with des
 | S12, catalog | Assumptions as the catalog has them; TBUY2S07 after S05; fields of `unit.received` as in design 50 | specs; D10, A48-49-2 |
 
 Open for a planner, in the specs under "For the planner of the track": a unit made by hand in part 48 beside the lock (TBUY1); TFIN5's `check`, a purchase at zero, tax on the owner's costs (TBUY4). With part 53: `marginSold` per purchase and TFIN13 in its catalog.
+
+## Aligned with part 53 (by the designer, 23 December 2026)
+
+| Point | Now | Where |
+| --- | --- | --- |
+| Supplier payments with an origin | T17I brings functions and columns (Q17.57, `1711`); `4943` is gone; TBUY3S03 holds the pair of payments and its tests | D17, 3.3, 10, 11; Q49.42, Q49.54 |
+| A locked month | As soon as one of the two is locked, both halves are undone by counter-payment on one day (`reverseLinkedPayment`, `reverseLinkedSupplierPayment`) | D17, 4.4, attack case 12; Q49.50 |
+| Payouts | `approvedBy`; line state `waiting`; reasons `not_sent`, `payee_changed`; `payout_reporting_rule` refuses the sending; method `card` | D20, 3.3, 4.4, 10; Q49.49 |
+| Part credit of a consignment | No refusal any more; `consignmentPurchase` answers for a sold consignment; tax 2,740.00 as in design 53 | D22, 10, 13.5; Q49.66, Q49.74 |

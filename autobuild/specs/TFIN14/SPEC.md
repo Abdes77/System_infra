@@ -6,7 +6,7 @@ Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 
 
 ## Where the track starts
 
-- Part 49 (`packages/server/src/buying/ports/payout.ts`): `definePayoutSender({ key, send({ lineId, attempt, amount, currency }) })`, `payeeForPayout(db, lineId)` (account, payee id, fingerprint, approved fingerprint, `blocked`, `approvedBy`), `payoutResult(c, { lineId, attempt, state, paidOn, reference })`. A payee cannot be changed, only blocked and replaced; it has a fingerprint and is confirmed by a second person.
+- Part 49 (`packages/server/src/buying/ports/payout.ts`): `definePayoutSender({ key, send({ lineId, attempt, amount, currency }) })`, where `send` answers `{ state: 'ready' | 'waiting', issue? }` or refuses, `payeeForPayout(db, lineId)` (account, payee id, fingerprint, approved fingerprint, `blocked`, `approvedBy`), `payoutResult(c, { lineId, attempt, state, paidOn, reference, issue? })`, `issue` being the reason of a `failed`. A payee cannot be changed, only blocked and replaced; it has a fingerprint and is confirmed by a second person.
 - TFIN10: `LocalPaymentProvider` with `payout` and `readOut`, the connector `swish`, the stand-in `demo`.
 
 ## Reuse

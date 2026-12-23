@@ -539,12 +539,12 @@ interface LocalPaymentProvider {
 
 So the sum is out of everybody's reach before the provider hears of it, and the booking cannot be refused afterwards. The row has the instruction id first, and the job sends. An answer that is lost sets `unknown`, which keeps the hold, and only `readOut` may end that. Refunds of an attempt, sent and on their way, never exceed what it paid (`nothing_to_refund`).
 
-**Paying out (`TFIN14`).** It registers `definePayoutSender({ key, send({ lineId, attempt, amount, currency }) })` of part 49 and is nothing else (D29):
+**Paying out (`TFIN14`).** It registers `definePayoutSender({ key, send({ lineId, attempt, amount, currency }) })` of part 49 and is nothing else (D29); `send` answers `{ state: 'ready' | 'waiting', issue? }` or refuses:
 
 1. `send` writes one row of `payment_payouts` for the line and attempt, with the payee and its fingerprint as approved, and the instruction id made from both. A second call answers the first row.
 2. Two reasons to wait (`waiting`, with the reason). *More than half of the entity's daily sum in one payout*: `invoicePayments.payouts.approve` (always; a fresh sign-in; another person than `approvedBy` of the line, which `payeeForPayout` gives). *The daily sum is used up* (default 0, so everything waits): no yes helps; it goes on by itself on the next day or when an admin raises the sum, in the order of arrival. For both there is a way out: `invoicePayments.payouts.refuse` `{ id, reason }` (always) ends the row as `failed` with `not_sent`, and part 49's line can be planned again. After 24 hours finance is told.
 3. The job reads `payeeForPayout(db, lineId)` again **just before the call**. If the payee is blocked or the fingerprint is not the approved one, nothing is sent and the row ends as `failed` with `payee_changed`.
-4. The provider's answer goes to `payoutResult(c, { lineId, attempt, state, paidOn, reference })` in the same change as our row. Part 49 writes the supplier payment; this part writes none.
+4. The provider's answer goes to `payoutResult(c, { lineId, attempt, state, paidOn, reference, issue? })` (`issue`: why it `failed`) in the same change as our row. Part 49 writes the supplier payment; this part writes none.
 
 The account number is read for the call and stored nowhere here. The settlement's payment has method `card`, so that it leaves the clearing account the provider pays from.
 
