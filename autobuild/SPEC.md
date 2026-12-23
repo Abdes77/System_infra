@@ -4,7 +4,7 @@ Reading the Outlook address book through Microsoft Graph. Excel workbooks are no
 decisions below.
 
 The design is `docs/design/part-40-sources.md` (called "the design" here), part of `docs/design/part-40.md`. Step ids are
-`TIMPVMS01` to `TIMPVMS05`. No migration, no online step. Branch
+`TIMPVMS01` to `TIMPVMS08`. No migration, no online step. Branch
 `claude/final-build-timpvm`. **Needs in `main`:** TIMPV1. The chain rules are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_D.md`.
 
@@ -70,10 +70,14 @@ house rule asks for Fable, the line goes to `autobuild/FABLE_OWED.md`. The gates
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TIMPVMS01 | What exists; the vendor facts; the fake | test | Q40.255 in the report; the fake and its fixtures, failing cases for the source | opus, high | opus, high | Q40.255, Q40.261 |
-| TIMPVMS02 | The connector | build | The connector file, features, labels, the lines in the shared lists; one case per operation, refusals, no secret in an answer | opus, high | opus, high | Q40.256, Q40.260 |
-| TIMPVMS03 | The source | build | Objects, fields, reading, what changed; KIMP20 to KIMP22 pass | opus, high | opus, high | Q40.257 to Q40.260 |
-| TIMPVMS04 | Harden | harden | The review reads connector and source as an attacker with a vendor account (hosts, paths, cursors, scopes, endless reads, secrets); repairs with a test each | opus, high | opus, high, independent | Q40.255 to Q40.261 |
-| TIMPVMS05 | Acceptance and documents | accept | `pnpm accept:run --only verify,check:selftest --strict`; the KPIs in the report; Q40.262 | sonnet, medium | sonnet, medium | all |
+| TIMPVMS01 | What exists already, and the vendor facts | integrate | Q40.255 in the report, each fact with its origin; corrections of the briefs | sonnet, medium | opus, high | Q40.255 |
+| TIMPVMS02 | The made-up Outlook contacts | test | The fake, its fixtures and what a read must give, by hand | sonnet, medium | opus, high | Q40.261 |
+| TIMPVMS03 | The connector, its feature key and labels | build | The connector file with its sign-in, the lines in the shared lists; one case per operation, refusals, no secret in an answer | opus, high | opus, high | Q40.256, Q40.260 |
+| TIMPVMS04 | The source, pure part | build | Columns, cells, the walk of folders, cursor and mark with their bounds | sonnet, medium | opus, high | Q40.257 to Q40.259 |
+| TIMPVMS05 | The source | build | Objects, reading, what changed; KIMP20 to KIMP22 pass | sonnet, medium | opus, high | Q40.257 to Q40.261 |
+| TIMPVMS06 | Harden | harden | Connector and source read as an attacker with a vendor account would (links, ids, cursors, endless reads, sign-in, secrets); repairs with a test each | opus, high | opus, high, independent | Q40.255 to Q40.261 |
+| TIMPVMS07 | Acceptance | accept | The live test file (skipped), the KPIs, the acceptance commands | sonnet, medium | opus, high | Q40.262 |
+| TIMPVMS08 | Documents | accept | Q40.262: architecture, owner work, screens for later, build report | sonnet, medium | opus, high | Q40.262 |
 
-Order: as numbered.
+Order: as numbered; TIMPVMS04 needs only TIMPVMS01 and may be built beside TIMPVMS02 and TIMPVMS03. The full
+`pnpm verify` runs in TIMPVMS03, 05, 06 and 07; the suite `verify` of `pnpm accept:run` is not used (docs/DECISIONS.md).
