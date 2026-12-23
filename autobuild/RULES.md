@@ -111,19 +111,14 @@ The build is unattended: nobody is watching and nobody can answer a question.
     second copy; port only what is missing. Each dropped or shrunk step gets a DECISIONS line "reuse
     existing <thing> instead of port". A reviewer flags any duplicate implementation as a MUST.
 
-16. **Screens are built with their feature** (owner, 22 and 23 December 2026; `docs/REQUIREMENTS.md`
-    section 23; this replaces "no new UI until the owner's mockups" of 9 December 2026). A step
-    that brings a feature builds its screen, page or visual part of a block too, in the design of
-    `autobuild/designs/vanyre/` (shell, navigation, blocks, list, detail, form, sign-in, colours,
-    type); a screen with no matching mock-up is built from the same parts and tokens, and nothing
-    new is invented for one screen. A screen keeps the rules of `CLAUDE.md` (catalog texts,
-    `start/end`, design tokens, data only through the hooks of `@erp/blocks`), has its browser
-    test and passes `pnpm test:a11y`. Existing screens keep their tests as they are (never
-    loosened, accessibility and browser suites included). Nobody asks the owner about a screen.
-    No step adds rows to `autobuild/UI_DEFERRED.md` any more: the rows that stand there are built
-    by the tracks of part 59 (`autobuild/tracks/part-59.json`). The shared shell, navigation and
-    tokens are changed by track TUI01 alone; a step that needs a change there says so in its
-    report.
+16. **No new UI until the owner's mockups** (owner, 9 December 2026). Build no new screen, page,
+    visual part of a block or layout. New features are built as data, logic, API procedures and
+    background work, proven by API-level and unit tests (no new browser test for a new screen).
+    Existing screens keep working as they are: change them only when your change would break
+    them, and keep their tests as they are (never loosened, accessibility and browser suites
+    included). Every screen or UI part your step would have built is left out and written in the
+    step report as a line for the trunk's `autobuild/UI_DEFERRED.md`: track, step, what the
+    screen must do, which API procedures it calls. It is built later from the owner's mockups.
 
 ## Rules for reviewers
 
