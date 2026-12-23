@@ -4,20 +4,15 @@
   "started_at": "2026-12-23T01:07:56Z",
   "runner": "01LiNex18MJ3X4Rco3E1UZYv",
   "lean": true,
-  "current": {
-    "id": "TADL2S01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "3e70b4c45307ffe01064389123b2afdfa670bf6e",
-    "issued": false,
-    "issued_at": "2026-12-23T01:08:00Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADL2S01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T02:20:32Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADL2S02": {
       "status": "todo",

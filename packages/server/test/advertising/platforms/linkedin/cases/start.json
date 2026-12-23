@@ -7372,6 +7372,1820 @@
         "sentAfterOpenGroup": 0,
         "notEnded": "applied"
       }
+    },
+    {
+      "id": "start-351",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: one LinkedIn campaign, ours, equal on both sides",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-352",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: none under the group",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": []
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-353",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: only a removed one, not ours",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "CANCELED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-354",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: our own is listed as removed",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "removed",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "PENDING_DELETION"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-355",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: a second one that is removed does not count",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            },
+            {
+              "id": "140000002",
+              "status": "removed",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "CANCELED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-356",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: a second one that says DRAFT",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-357",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: a second one that says PAUSED",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "PAUSED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-358",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: a second one that says ACTIVE",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-359",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: a second one that says ARCHIVED",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "ARCHIVED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-360",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: a second one that says COMPLETED",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-361",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: a second one that says NEW_WORD",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            },
+            {
+              "id": "140000002",
+              "status": "active",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "NEW_WORD"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-362",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: the only one is another than that of our row",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-363",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: our row says that it is not ours",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": false,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-364",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: another budget, one minor unit more",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2001,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-365",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: another budget, lower",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 1999,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-366",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: its budget at LinkedIn cannot be read",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": null,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-367",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: our row has no budget",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": null,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-368",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: no budget on either side",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": null,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": null,
+          "endDay": "2027-01-31"
+        },
+        "why": "What cannot be read counts as different, also when both are null."
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-369",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: another end day",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-02-28",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-370",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: its end day at LinkedIn cannot be read",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": null,
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-371",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: no end day on either side",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": null,
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": null
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-372",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: an end day that is over, equal on both sides",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "start-373",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: an end day that is today: the last day runs in full",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-21",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-21"
+        }
+      },
+      "expect": {
+        "steps": ["resume"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-374",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: an end day that is over at LinkedIn only",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        },
+        "why": "It is different first; only an equal one can be over."
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-375",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: there are more pages",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-376",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "going on after a pause: an empty page with more behind it",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": []
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-377",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the group runs already: one LinkedIn campaign, ours, equal on both sides",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": ["start"],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-378",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the group runs already: a second one that says DRAFT",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-379",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the group runs already: our row says that it is not ours",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": false,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-380",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the group runs already: another budget, one minor unit more",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2001,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-381",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the group runs already: its budget at LinkedIn cannot be read",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": null,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-382",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the group runs already: another end day",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-02-28",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-383",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the group runs already: there are more pages",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "DRAFT",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "paused",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-384",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "both are active already: one LinkedIn campaign, ours, equal on both sides",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": null
+      }
+    },
+    {
+      "id": "start-385",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "both are active already: a second one that says DRAFT",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-386",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "both are active already: our row says that it is not ours",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": false,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-387",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "both are active already: another budget, one minor unit more",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2001,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-388",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "both are active already: its budget at LinkedIn cannot be read",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": null,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-389",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "both are active already: another end day",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-02-28",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-390",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "both are active already: there are more pages",
+      "given": {
+        "start": "group",
+        "group": "ACTIVE",
+        "adGroup": "ACTIVE",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31",
+              "word": "ACTIVE"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2027-01-31"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-391",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the LinkedIn campaign ran out: a second one that says DRAFT",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            },
+            {
+              "id": "140000002",
+              "status": "paused",
+              "dailyMinor": 500,
+              "endDay": "2027-01-31",
+              "word": "DRAFT"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-392",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the LinkedIn campaign ran out: our row says that it is not ours",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": false,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-393",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the LinkedIn campaign ran out: another budget, one minor unit more",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2001,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-394",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the LinkedIn campaign ran out: its budget at LinkedIn cannot be read",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": null,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-395",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the LinkedIn campaign ran out: another end day",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2027-02-28",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-396",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the LinkedIn campaign ran out: an end day that is over, equal on both sides",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": true,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "end_day_over"
+      }
+    },
+    {
+      "id": "start-397",
+      "step": "TADL2S06a",
+      "from": "Q41.1589",
+      "title": "the LinkedIn campaign ran out: there are more pages",
+      "given": {
+        "start": "group",
+        "group": "PAUSED",
+        "adGroup": "COMPLETED",
+        "today": "2026-12-21",
+        "under": {
+          "complete": false,
+          "rows": [
+            {
+              "id": "140000001",
+              "status": "active",
+              "dailyMinor": 2000,
+              "endDay": "2026-12-20",
+              "word": "COMPLETED"
+            }
+          ]
+        },
+        "row": {
+          "id": "140000001",
+          "ours": true,
+          "dailyMinor": 2000,
+          "endDay": "2026-12-20"
+        }
+      },
+      "expect": {
+        "steps": [],
+        "refused": "changed_outside"
+      }
+    },
+    {
+      "id": "start-398",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is ready since before the read was asked for, and still open: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "ready",
+            "at": "2026-12-21T08:59:59.000Z"
+          }
+        ],
+        "why": "It can still be made, or appear, after the list was written."
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-399",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is waiting since before the read was asked for, and still open: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "waiting",
+            "at": "2026-12-21T08:59:59.000Z"
+          }
+        ],
+        "why": "It can still be made, or appear, after the list was written."
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-400",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is sending since before the read was asked for, and still open: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "sending",
+            "at": "2026-12-21T08:59:59.000Z"
+          }
+        ],
+        "why": "It can still be made, or appear, after the list was written."
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-401",
+      "step": "TADL2S08",
+      "from": "Q41.1590",
+      "title": "a create under it that is unknown since before the read was asked for, and still open: unknown",
+      "given": {
+        "start": "group",
+        "guardInput": "empty_group",
+        "platform": "linkedin",
+        "ours": false,
+        "read": {
+          "complete": true,
+          "askedAt": "2026-12-21T09:00:00.000Z",
+          "under": []
+        },
+        "creates": [
+          {
+            "state": "unknown",
+            "at": "2026-12-21T08:59:59.000Z"
+          }
+        ],
+        "why": "It can still be made, or appear, after the list was written."
+      },
+      "expect": {
+        "dailyMinor": null,
+        "lifetimeLeftMinor": null
+      }
+    },
+    {
+      "id": "start-402",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: a second row of ours that is removed does not count",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "facts.adGroupRows": [
+            {
+              "externalId": "140000001",
+              "status": "paused",
+              "ours": true,
+              "dailyMinor": 2000,
+              "endDay": "2027-01-31"
+            },
+            {
+              "externalId": "140000002",
+              "status": "removed",
+              "ours": true,
+              "dailyMinor": 500,
+              "endDay": "2027-01-31"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "openGroupIs": "setup",
+        "throws": false
+      }
+    },
+    {
+      "id": "start-403",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the exception: the input names a parent as well",
+      "given": {
+        "base": "start-282",
+        "set": {
+          "step.input.parentId": "610000002"
+        }
+      },
+      "expect": {
+        "openGroupIs": "raises",
+        "throws": true,
+        "sent": 0
+      }
     }
   ]
 }

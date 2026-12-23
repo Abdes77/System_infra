@@ -2594,9 +2594,10 @@
       "from": "Q41.1589",
       "title": "switching on refused with invalid is not read back by this rule",
       "given": {
-        "platform": "linkedin",
         "change": "set_status active",
         "object": "group",
+        "at": "resume",
+        "platform": "linkedin",
         "operation": "setStatus",
         "answer": {
           "status": 400,

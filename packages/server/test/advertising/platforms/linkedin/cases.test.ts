@@ -90,7 +90,11 @@ describe('the files', () => {
     expect(attacked).toHaveLength(30);
     for (const { one } of all) {
       for (const { name, path, x } of members({ given: one.given, expect: one.expect })) {
-        const named = /(^|\.)operation$/.test(name) ? [x] : name === 'operations' ? x : [];
+        const named = /(^|\.)operation$/.test(name)
+          ? [x]
+          : /^(operations|calls)$/.test(name)
+            ? x
+            : [];
         for (const operation of named as unknown[]) {
           expect(known.has(operation), `${one.id}${path}: ${operation}`).toBe(true);
         }
@@ -179,6 +183,19 @@ describe('order.json', () => {
     expect([...new Set(sent)].sort()).toEqual(binding.sort());
   });
 
+  it('sends no picture to the address of another one', () => {
+    let other = 0;
+    for (const one of cases) {
+      const answers = (one.given.answers ?? {}) as Record<string, unknown>;
+      const { image, addressNames } = (answers['image_start:1'] ?? {}) as Json;
+      if (addressNames === undefined || addressNames === image) continue;
+      other += 1;
+      expect(stepsOf(one).map(({ operation }) => operation)).toEqual(['startImageUpload']);
+      expect(one.expect.end, one.id).toEqual({ failed: 'image_failed' });
+    }
+    expect(other).toBe(1);
+  });
+
   it('has each of the eight refusals', () => {
     const codes = cases.map(({ expect: { end } }) => (isJson(end) ? end.failed : null));
     const refusals = ['budget_unclear', 'changed_outside', 'end_day_over', 'bid_not_for_goal'];
@@ -233,14 +250,45 @@ describe('start.json', () => {
     }
   });
 
-  it('has points 1 to 3 of Q41.1588 for the three kinds of start', () => {
-    const points = (start: string) =>
-      cases
-        .filter((one) => one.given.start === start && 'under' in one.given)
-        .map((one) => one.title.slice(one.title.indexOf(': ')));
-    expect(points('group').length).toBeGreaterThan(20);
-    expect(points('ad_group')).toEqual(points('group'));
-    expect(points('end_day')).toEqual(points('group'));
+  /** The points of Q41.1588 asked of one line of the first table, by the beginning of the title. */
+  const points = (line: string) =>
+    cases.filter((one) => 'under' in one.given && one.title.startsWith(`${line}: `));
+  const titles = (line: string) => points(line).map(({ title }) => title.slice(line.length + 2));
+
+  it('has points 1 to 3 of Q41.1588 for the three kinds of start, and for going on', () => {
+    const first = titles('the first start');
+    expect(first.length).toBeGreaterThan(20);
+    expect(titles('a LinkedIn campaign alone')).toEqual(first);
+    expect(titles('an end day that starts again')).toEqual(first);
+    expect(titles('going on after a pause')).toEqual(first);
+    for (const { given, expect: out, id } of points('going on after a pause')) {
+      expect([given.group, given.adGroup], id).toEqual(['PAUSED', 'ACTIVE']);
+      if (out.refused === null) expect(out.steps, id).toEqual(['resume']);
+    }
+  });
+
+  it('asks the points first on every other line of the table too', () => {
+    const wanted = ['a second one that says DRAFT', 'our row says that it is not ours'];
+    wanted.push('another budget, one minor unit more', 'another end day', 'there are more pages');
+    const lines = ['the group runs already', 'both are active already'];
+    for (const line of [...lines, 'the LinkedIn campaign ran out']) {
+      const broken = points(line).filter((one) => wanted.some((name) => one.title.endsWith(name)));
+      expect(broken, line).toHaveLength(wanted.length);
+      for (const { expect: out, id } of broken) {
+        expect(out, id).toEqual({ steps: [], refused: 'changed_outside' });
+      }
+    }
+  });
+
+  it('never gives an empty group without cost beside a create that is open', () => {
+    const open = ['ready', 'waiting', 'sending', 'unknown'];
+    const since = cases.flatMap(({ given, expect: out, id }) => {
+      const [create] = (given.creates ?? []) as Json[];
+      if (create === undefined || !open.includes(String(create.state))) return [];
+      expect(out, id).toEqual({ dailyMinor: null, lifetimeLeftMinor: null });
+      return [[create.state, String(create.at) > String((given.read as Json).askedAt)]];
+    });
+    expect(missing(pairs(open, [true, false]), since)).toEqual([]);
   });
 
   it('breaks each line of the exception alone, by a member its base has', () => {
@@ -258,6 +306,7 @@ describe('start.json', () => {
     }
     const lines = ['platform', 'action.kind', 'action.object', 'action.status', 'step.key'];
     lines.push('step.operation', 'step.input.kind', 'step.input.id', 'done.inThisRun');
+    lines.push('step.input.parentId');
     lines.push('done.order', 'done.state_group.at', 'done.under.at', 'done.state_run.at');
     lines.push('done.state_group.id', 'done.state_group.word', 'done.under.complete');
     lines.push('done.under.rows', 'facts.adGroupRows', 'facts.campaignRow.ours');
@@ -283,6 +332,20 @@ describe('killed.json', () => {
       if (half) settled += 1;
     }
     expect(settled).toBeGreaterThan(10);
+  });
+
+  it('settles a half-done start that the reads of the next run refuse', () => {
+    const refused = cases.filter(
+      ({ given, expect: { end } }) =>
+        (given.recorded as string[] | undefined)?.includes('open_group') &&
+        isJson(end) &&
+        ['changed_outside', 'end_day_over'].includes(String(end.failed)),
+    );
+    const then = refused.map(({ given }) => given.then);
+    expect(then).toEqual(['second_campaign', 'budget_changed', 'end_day_over']);
+    for (const { expect: out, id } of refused) {
+      expect([out.sends, out.pauses, out.countedDailyMinor], id).toEqual([[], 1, 2000]);
+    }
   });
 
   it('is paced after each of the five steps', () => {
@@ -428,6 +491,12 @@ describe('attacks.json', () => {
       ({ given: { request } }) => (request as Json).path === '/rest/adAccounts/510000001',
     );
     expect(account.map((one) => one.given.rows)).toEqual([['managed'], ['connected']]);
+    // The same account in other writings: a reader that resolves or decodes would reach it.
+    const paths = refused.map(({ given: { request } }) => (request as Json).path);
+    const writings = ['510000001/', '510000001/adCampaigns/..', '510000001/adCampaigns/%2E%2E'];
+    writings.push('%3510000001');
+    const hidden = writings.map((path) => `/rest/adAccounts/${path}`);
+    expect(missing([...hidden, '/rest/AdAccounts/510000001'], paths)).toEqual([]);
     expect(door.length - refused.length).toBeGreaterThanOrEqual(6);
   });
 

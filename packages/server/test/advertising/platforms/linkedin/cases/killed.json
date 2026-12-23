@@ -2119,6 +2119,103 @@
         "activeGroupsUncounted": 0,
         "pauses": 1
       }
+    },
+    {
+      "id": "killed-82",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "a person adds a second LinkedIn campaign after open_group: the next run refuses, and the group is paused",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "again",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "second_campaign",
+        "why": "The group is open, so what the person added could run in it."
+      },
+      "expect": {
+        "state": "ready",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": {
+          "failed": "changed_outside"
+        },
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-83",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "a person changes the budget after open_group: the next run refuses, and the group is paused",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "again",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "budget_changed"
+      },
+      "expect": {
+        "state": "ready",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": {
+          "failed": "changed_outside"
+        },
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
+    },
+    {
+      "id": "killed-84",
+      "step": "TADL2S07",
+      "from": "Q41.1588",
+      "title": "the last day passes after open_group: the next run refuses, and the group is paused",
+      "given": {
+        "recorded": ["state_group", "under", "state_run", "partial", "open_group"],
+        "event": "again",
+        "at": "start",
+        "sent": false,
+        "linkedin": {
+          "group": "ACTIVE",
+          "adGroup": "DRAFT"
+        },
+        "then": "end_day_over"
+      },
+      "expect": {
+        "state": "ready",
+        "partial": true,
+        "countedDailyMinor": 2000,
+        "readBackAt": null,
+        "sends": [],
+        "end": {
+          "failed": "end_day_over"
+        },
+        "rows": {
+          "group": "active",
+          "adGroup": "paused"
+        },
+        "pauses": 1
+      }
     }
   ]
 }

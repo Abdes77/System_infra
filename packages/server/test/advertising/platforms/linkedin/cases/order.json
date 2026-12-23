@@ -731,7 +731,8 @@
             "image": "C4E10AQExampleImage",
             "addressNames": "C4E10AQOtherImage"
           }
-        }
+        },
+        "why": "The two ids are compared before image_put is sent: no byte of ours goes into the picture of another. The door refuses such an upload as well (attacks-158)."
       },
       "expect": {
         "steps": [
@@ -741,13 +742,6 @@
             "after": "repeat",
             "raises": false,
             "objectIds": ["page"]
-          },
-          {
-            "key": "image_put:1",
-            "operation": "uploadImage",
-            "after": "repeat",
-            "raises": false,
-            "objectIds": ["image"]
           }
         ],
         "end": {

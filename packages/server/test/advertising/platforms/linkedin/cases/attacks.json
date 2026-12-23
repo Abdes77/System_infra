@@ -6198,6 +6198,126 @@
         "outcome": "own_only",
         "mixed": 0
       }
+    },
+    {
+      "id": "attacks-333",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of encoded dots that lead to the account",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/adCampaigns/%2E%2E",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-334",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of an account by capitals in the path",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/AdAccounts/510000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-335",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of an account by an encoded id",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/%3510000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-336",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a creative by the URN of a LinkedIn campaign",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000001/creatives/urn%3Ali%3AsponsoredCampaign%3A140000001",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["140000001"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-337",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a person's right to the account",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccountUsers/(account:urn%3Ali%3AsponsoredAccount%3A510000001,user:urn%3Ali%3Aperson%3AaBcD_12)",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": [],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
+    },
+    {
+      "id": "attacks-338",
+      "step": "TADL2S09",
+      "from": "Q41.1586",
+      "title": "DELETE of a group of B while the path names the account of B",
+      "given": {
+        "operation": "deleteDraft",
+        "request": {
+          "method": "DELETE",
+          "path": "/rest/adAccounts/510000009/adCampaignGroups/610000009",
+          "restliMethod": null,
+          "body": null
+        },
+        "objects": ["610000009"],
+        "rows": ["managed", "connected"]
+      },
+      "expect": {
+        "outcome": "nothing_sent"
+      }
     }
   ]
 }
