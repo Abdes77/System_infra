@@ -1,9 +1,9 @@
 // The second table of the approach guard (TLFKS02a): it answers what `law.cases.ts` asks, written
 // another way and sharing nothing with it or with `src` but types. The guard and this file must
 // agree on every generated case.
-import { rng } from '../../runtime/test/offline/model/prng.ts';
 import type { ApproachCase, ApproachNo, FinderChannel, LegalForm } from '../src/types.ts';
 import type { ApproachAnswer } from './law.cases.ts';
+import { mulberry32, picker } from './random.ts';
 
 /** Who may be approached: country codes per channel and legal form. What is not here is closed. */
 const MAY: Record<FinderChannel, Record<LegalForm, string[]>> = {
@@ -89,17 +89,18 @@ const shifted = (day: string, days: number): string =>
 
 /** Cases of every kind: each part is right more often than wrong, so that enough are allowed. */
 export function generateApproachCases(seed: number, count: number): ApproachCase[] {
-  // `mulberry32` with helpers.
-  const random = rng(seed);
+  const random = picker(mulberry32(seed));
   const country = () => (random.chance(0.93) ? random.pick(KNOWN) : random.pick(OTHER));
   return Array.from({ length: count }, (): ApproachCase => {
     const channel = random.chance(0.7) ? 'email' : 'call';
     const howMany = random.chance(0.04) ? 0 : random.pick([1, 1, 1, 2, 2, 3]);
     const today = shifted(
       random.chance(0.3) ? random.pick(TURNS) : '2026-01-01',
-      random.int(random.chance(0.3) ? 40 : 1500),
+      random.below(random.chance(0.3) ? 40 : 1500),
     );
-    const age = random.chance(0.8) ? random.int(31) : random.pick([-365, -2, -1, 30, 31, 32, 366]);
+    const age = random.chance(0.8)
+      ? random.below(31)
+      : random.pick([-365, -2, -1, 30, 31, 32, 366]);
     const seenOn = random.chance(0.03) ? random.pick(NO_DAY) : shifted(today, -age);
     const url = random.chance(0.02) ? random.pick(['', ' ', '\n']) : 'https://firm.example/about';
     return {
