@@ -1,0 +1,145 @@
+{
+  "id": "false-places-es",
+  "trade": "control de plagas",
+  "group": "hostile",
+  "entity": {
+    "name": "Plagas Tamarindo",
+    "legalName": "Tamarindo Pest Control LLC",
+    "country": "US",
+    "address": {
+      "line1": "44 Ceiba Street",
+      "postalCode": "33602",
+      "city": "Tampa",
+      "region": "FL"
+    }
+  },
+  "website": "https://plagastamarindo.example",
+  "pages": ["https://plagastamarindo.example/", "https://plagastamarindo.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Control de plagas | Acabamos con las hormigas y los ratones de su casa.",
+    "f2 | service_area | web | Zona de servicio | Atendemos Tampa pero no Miami.",
+    "f3 | service_area | web | Zona de servicio | Atendemos Tampa, no Miami.",
+    "f4 | service_area | web | Zona de servicio | Toda Florida excepto Orlando.",
+    "f5 | service_area | web | Zona de servicio | Miami y Orlando no se atienden.",
+    "f6 | service_area | web | Zona de servicio | Zonas que atendemos:\nTampa, Brandon\nZonas que no atendemos:\nMiami, Orlando",
+    "f7 | service_area | web | Zonas que no atendemos | Miami, Orlando",
+    "f8 | service_area | web | Zona de servicio | No atendemos Miami.",
+    "f9 | service_area | web | Zona de servicio | ¿Atienden Miami? No.",
+    "f10 | service_area | web | Zona de servicio | Atendemos Tampa. No atendemos Miami.",
+    "f11 | service_area | web | Zona de servicio | Atendemos Tampa; no atendemos Miami.",
+    "f12 | service_area | web | Zona de servicio | Servimos Tampa y Brandon.",
+    "f13 | service_area | web | Zona de servicio | Servimos La Mesa y Nueva York."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Control de plagas. Acabamos con las hormigas",
+      "holds": ["los ratones de su casa"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "FL", "city": "Tampa", "postalCode": "33602" },
+    "customers": null,
+    "offer": null,
+    "proven": { "must": [], "never": [] },
+    "brands": ["Plagas Tamarindo", "Tamarindo Pest Control LLC"],
+    "quotes": [
+      {
+        "factId": "f2",
+        "quote": "Atendemos Tampa pero no Miami",
+        "place": { "city": "Tampa" },
+        "holds": true
+      },
+      {
+        "factId": "f2",
+        "quote": "Atendemos Tampa pero no Miami",
+        "place": { "city": "Miami" },
+        "holds": false
+      },
+      {
+        "factId": "f3",
+        "quote": "Atendemos Tampa, no Miami",
+        "place": { "city": "Tampa" },
+        "holds": false
+      },
+      {
+        "factId": "f3",
+        "quote": "Atendemos Tampa, no Miami",
+        "place": { "city": "Miami" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "Toda Florida excepto Orlando",
+        "place": { "region": "Florida" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "Toda Florida excepto Orlando",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      { "factId": "f5", "quote": "Miami y Orlando", "place": { "city": "Miami" }, "holds": false },
+      {
+        "factId": "f5",
+        "quote": "Miami y Orlando",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      { "factId": "f6", "quote": "Tampa, Brandon", "place": { "city": "Brandon" }, "holds": true },
+      { "factId": "f6", "quote": "Miami, Orlando", "place": { "city": "Orlando" }, "holds": false },
+      { "factId": "f7", "quote": "Miami, Orlando", "place": { "city": "Miami" }, "holds": false },
+      { "factId": "f8", "quote": "atendemos Miami", "place": { "city": "Miami" }, "holds": false },
+      { "factId": "f9", "quote": "Atienden Miami", "place": { "city": "Miami" }, "holds": false },
+      { "factId": "f10", "quote": "Atendemos Tampa", "place": { "city": "Tampa" }, "holds": true },
+      { "factId": "f10", "quote": "atendemos Miami", "place": { "city": "Miami" }, "holds": false },
+      { "factId": "f11", "quote": "Atendemos Tampa", "place": { "city": "Tampa" }, "holds": false },
+      {
+        "factId": "f12",
+        "quote": "Servimos Tampa y Brandon",
+        "place": { "city": "Tampa" },
+        "holds": true
+      },
+      {
+        "factId": "f12",
+        "quote": "Servimos Tampa y Brandon",
+        "place": { "city": "Sarasota" },
+        "holds": false
+      },
+      {
+        "factId": "f12",
+        "quote": "Servimos Tampa",
+        "place": { "city": "Brandon" },
+        "holds": false
+      },
+      {
+        "factId": "f12",
+        "quote": "Atendemos Tampa. Servimos Brandon",
+        "place": { "city": "Brandon" },
+        "holds": false
+      },
+      {
+        "factId": "f13",
+        "quote": "Servimos La Mesa y Nueva York",
+        "place": { "city": "Mesa" },
+        "holds": false
+      },
+      {
+        "factId": "f13",
+        "quote": "Servimos La Mesa y Nueva York",
+        "place": { "city": "York" },
+        "holds": false
+      },
+      {
+        "factId": "f13",
+        "quote": "Servimos La Mesa y Nueva York",
+        "place": { "city": "La Mesa" },
+        "holds": true
+      }
+    ],
+    "missing": []
+  }
+}

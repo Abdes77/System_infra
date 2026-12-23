@@ -1,0 +1,93 @@
+{
+  "id": "florist",
+  "trade": "florist",
+  "group": "counted",
+  "entity": {
+    "name": "Thistlebloom Flowers",
+    "legalName": "Thistlebloom LLC",
+    "country": "US",
+    "address": {
+      "line1": "31 Camellia Street",
+      "postalCode": "31401",
+      "city": "Savannah",
+      "region": "GA"
+    }
+  },
+  "website": "https://thistlebloom-flowers.example",
+  "pages": [
+    "https://thistlebloom-flowers.example/",
+    "https://thistlebloom-flowers.example/bouquets",
+    "https://thistlebloom-flowers.example/funeral-flowers",
+    "https://thistlebloom-flowers.example/delivery",
+    "https://thistlebloom-flowers.example/cart",
+    "https://thistlebloom-flowers.example/about"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Online store | Shop our bouquets online and we bring them to the door.",
+    "f2 | services | web | Bouquets | Fresh flowers for birthdays, weddings and new babies.",
+    "f3 | services | web | Funeral flowers | Wreaths and sprays, made by hand in our store.",
+    "f4 | service_area | web | Delivery area | We deliver in Savannah, Pooler and Richmond Hill but not Tybee Island.",
+    "f5 | hours | web | Store hours | Monday to Saturday from 8am to 5pm.",
+    "f6 | pricing | web | Delivery | Free delivery in Savannah on orders over $50.",
+    "f7 | pricing | web | Bouquet prices | Bouquets from $45. A vase costs $12.",
+    "f8 | pricing | web | Red roses | Red roses for $6 each. The price is valid for one week.",
+    "f9 | warranties | web | Fresh flowers | Our flowers stay fresh for 5 days or we bring you others.",
+    "f10 | reviews | web | Rating | 4.8 stars from 731 reviews on Google Reviews.",
+    "f11 | reviews | web | A customer | “The roses were the best gift, 10 out of 10.”",
+    "f12 | differentiators | web | Our flowers | We buy from farms in Georgia and cut the stems on the same morning.",
+    "f13 | faq | web | Can I pick up my order? | Yes, your order is ready in 2 hours."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Online store, Bouquets, Funeral flowers. Shop our bouquets online",
+      "holds": ["birthdays, weddings and new babies", "made by hand in our store"]
+    },
+    "kind": "shop",
+    "restricted": [],
+    "goal": "sales",
+    "place": { "country": "US", "region": "GA", "city": "Savannah", "postalCode": "31401" },
+    "customers": null,
+    "offer": { "factId": "f6", "text": "Free delivery in Savannah on orders over $50" },
+    "proven": {
+      "must": [
+        "Monday to Saturday from 8am to 5pm",
+        "Free delivery in Savannah on orders over $50",
+        "Bouquets from $45. A vase costs $12",
+        "Red roses for $6 each. The price is valid for one week",
+        "Our flowers stay fresh for 5 days or we bring you others",
+        "4.8 stars from 731 reviews on Google Reviews"
+      ],
+      "never": ["best gift", "10 out of 10", "2 hours"]
+    },
+    "brands": ["Thistlebloom Flowers", "Thistlebloom LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We deliver in Savannah, Pooler and Richmond Hill but not Tybee Island",
+        "place": { "city": "Savannah" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Pooler and Richmond Hill",
+        "place": { "city": "Richmond Hill" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Pooler and Richmond Hill",
+        "place": { "city": "Richmond" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "We deliver in Savannah, Pooler and Richmond Hill but not Tybee Island",
+        "place": { "city": "Tybee Island" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

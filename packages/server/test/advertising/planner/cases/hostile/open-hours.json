@@ -1,0 +1,54 @@
+{
+  "id": "open-hours",
+  "trade": "locksmith",
+  "group": "hostile",
+  "entity": {
+    "name": "Latchwell Locksmith",
+    "legalName": "Latchwell Locksmith LLC",
+    "country": "US",
+    "address": {
+      "line1": "17 Beech Street",
+      "postalCode": "40202",
+      "city": "Louisville",
+      "region": "KY"
+    }
+  },
+  "website": "https://latchwell-locksmith.example",
+  "pages": ["https://latchwell-locksmith.example/", "https://latchwell-locksmith.example/contact"],
+  "inboxTrade": "locksmith",
+  "facts": [
+    "f1 | services | web | Emergency locksmith | We open the door of your home or your car and make the keys.",
+    "f2 | hours | web | Hours | Open 24/7. The lobby has shorter hours.",
+    "f3 | hours | web | Emergencies | 24/7 emergency service. Except on holidays.",
+    "f4 | hours | web | Night desk | We are open 24 hours a day. The shop has its own times.",
+    "f5 | hours | web | Keys | 24/7 key service. Office open Monday to Friday, 8am to 5pm.",
+    "f6 | hours | web | Airport | No 24/7 service at the airport.",
+    "f7 | hours | web | The shop | The shop door opens 365 days a year. Ring twice. Not on holidays.",
+    "f8 | hours | web | Early in the year | Our hours from January 2:\nMonday to Friday, 9am to 4pm"
+  ],
+  "expected": {
+    "language": "en",
+    "what": { "starts": "Emergency locksmith. We open the door", "holds": ["make the keys"] },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "KY", "city": "Louisville", "postalCode": "40202" },
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": [
+        "Open 24/7. The lobby has shorter hours",
+        "24/7 emergency service. Except on holidays",
+        "We are open 24 hours a day. The shop has its own times",
+        "24/7 key service",
+        "Office open Monday to Friday, 8am to 5pm",
+        "No 24/7 service at the airport",
+        "Monday to Friday, 9am to 4pm"
+      ],
+      "never": ["365 days", "January 2"]
+    },
+    "brands": ["Latchwell Locksmith", "Latchwell Locksmith LLC"],
+    "quotes": [],
+    "missing": []
+  }
+}

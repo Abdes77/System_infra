@@ -1,0 +1,92 @@
+{
+  "id": "cake-studio",
+  "trade": "custom cakes",
+  "group": "with_photos",
+  "entity": {
+    "name": "Sugarfern Cakes",
+    "legalName": "Sugarfern Cakes LLC",
+    "country": "US",
+    "address": {
+      "line1": "85 Jasmine Street",
+      "postalCode": "29403",
+      "city": "Charleston",
+      "region": "SC"
+    }
+  },
+  "website": "https://sugarfern-cakes.example",
+  "pages": [
+    "https://sugarfern-cakes.example/",
+    "https://sugarfern-cakes.example/wedding-cakes",
+    "https://sugarfern-cakes.example/birthday-cakes",
+    "https://sugarfern-cakes.example/gallery",
+    "https://sugarfern-cakes.example/tastings",
+    "https://sugarfern-cakes.example/contact",
+    "https://sugarfern-cakes.example/privacy"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Wedding cakes | Cakes for your wedding day, with fresh flowers and sugar work.",
+    "f2 | services | web | Birthday cakes | Tell us the theme and we draw the cake for you.",
+    "f3 | services | web | Cake tastings | You taste six flavors with us before you choose.",
+    "f4 | service_area | web | Delivery | We bring cakes to Charleston and Mount Pleasant. No delivery to Folly Beach.",
+    "f5 | hours | web | Studio hours | Wednesday to Sunday from 9am to 4pm.",
+    "f6 | licenses | web | Our kitchen | Our kitchen is licensed and insured.",
+    "f7 | pricing | web | Wedding cakes | Wedding cakes from $6 a slice. The minimum is 50 slices.",
+    "f8 | pricing | web | Weekday tastings | Tastings cost $30 on weekdays and $45 on Saturdays.",
+    "f9 | pricing | web | Large orders | 10% off orders of 100 cupcakes and more.",
+    "f10 | reviews | web | Rating | 4.9 stars from 264 reviews.",
+    "f11 | reviews | web | Award | Voted best cake shop in Charleston in 2024.",
+    "f12 | reviews | web | A bride | Josephine Tate says it was the best cake she ever had.",
+    "f13 | differentiators | web | Who we bake for | Couples and families order from us again and again.",
+    "f14 | differentiators | web | Family recipe | Our lemon cake recipe has stayed the same since 1987.",
+    "f15 | faq | web | Do you bake without eggs? | Yes, ask us 2 weeks before the day."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Wedding cakes, Birthday cakes, Cake tastings. Cakes for your wedding day",
+      "holds": ["we draw the cake for you", "six flavors"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "SC", "city": "Charleston", "postalCode": "29403" },
+    "customers": "couples, families",
+    "offer": { "factId": "f9", "text": "10% off orders of 100 cupcakes and more" },
+    "proven": {
+      "must": [
+        "Wednesday to Sunday from 9am to 4pm",
+        "Our kitchen is licensed and insured",
+        "Wedding cakes from $6 a slice. The minimum is 50 slices",
+        "Tastings cost $30 on weekdays and $45 on Saturdays",
+        "10% off orders of 100 cupcakes and more",
+        "4.9 stars from 264 reviews",
+        "Voted best cake shop in Charleston in 2024",
+        "Our lemon cake recipe has stayed the same since 1987"
+      ],
+      "never": ["Josephine", "best cake she", "2 weeks"]
+    },
+    "brands": ["Sugarfern Cakes", "Sugarfern Cakes LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We bring cakes to Charleston and Mount Pleasant",
+        "place": { "city": "Charleston" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "We bring cakes to Charleston and Mount Pleasant",
+        "place": { "city": "Pleasant" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "No delivery to Folly Beach",
+        "place": { "city": "Folly Beach" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

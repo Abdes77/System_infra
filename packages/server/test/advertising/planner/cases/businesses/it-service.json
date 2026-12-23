@@ -1,0 +1,98 @@
+{
+  "id": "it-service",
+  "trade": "IT service",
+  "group": "counted",
+  "entity": {
+    "name": "Cinderbyte IT",
+    "legalName": "Cinderbyte Technology LLC",
+    "country": "US",
+    "address": {
+      "line1": "905 Hawthorn Street",
+      "postalCode": "27601",
+      "city": "Raleigh",
+      "region": "NC"
+    }
+  },
+  "website": "https://cinderbyte-it.example",
+  "pages": [
+    "https://cinderbyte-it.example/",
+    "https://cinderbyte-it.example/it-support",
+    "https://cinderbyte-it.example/networks",
+    "https://cinderbyte-it.example/backups",
+    "https://cinderbyte-it.example/plans",
+    "https://cinderbyte-it.example/contact"
+  ],
+  "inboxTrade": "IT support for businesses",
+  "facts": [
+    "f1 | services | web | IT support for businesses | We look after the computers, phones and printers of your office.",
+    "f2 | services | web | Network setup | We plan and install the network for growing businesses.",
+    "f3 | services | web | Backups | We copy your files every night and test that they can be restored.",
+    "f4 | service_area | web | Where we work | On site in Raleigh, Durham and Cary, NC. By video in the rest of North Carolina.",
+    "f5 | hours | web | Help desk | The help desk answers from 7am to 7pm. On Sundays we answer urgent calls.",
+    "f6 | licenses | web | Our technicians | Our technicians are certified and insured.",
+    "f7 | pricing | web | Support plan | Support from $65 a month for each computer. Setup costs $150.",
+    "f8 | pricing | web | First talk | Free consultation at your office, 45 minutes long. This is for new customers.",
+    "f9 | differentiators | web | Fast answers | 9 out of 10 calls are solved on the same day.",
+    "f10 | differentiators | web | Who we work with | Dental offices, builders and small businesses in the Triangle.",
+    "f11 | reviews | web | Rating | 5.0 stars from 88 reviews.",
+    "f12 | reviews | web | A client | “They fixed our server in 40 minutes,” said the office manager.",
+    "f13 | team | web | Founder | Dmitri Halvorsen started the firm in 2014.",
+    "f14 | brands | web | Equipment | Desktops by Northbeam, firewalls by Gatewren and Pallisar."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "IT support for businesses, Network setup, Backups. We look after the computers",
+      "holds": ["the network for growing businesses", "test that they can be restored"]
+    },
+    "kind": "firms",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "NC", "city": "Raleigh", "postalCode": "27601" },
+    "customers": "offices, contractors, small businesses",
+    "offer": {
+      "factId": "f8",
+      "text": "Free consultation at your office, 45 minutes long. This is for new customers"
+    },
+    "proven": {
+      "must": [
+        "The help desk answers from 7am to 7pm",
+        "Our technicians are certified and insured",
+        "certified and insured",
+        "Support from $65 a month for each computer. Setup costs $150",
+        "Free consultation at your office, 45 minutes long. This is for new customers",
+        "9 out of 10 calls are solved on the same day",
+        "5.0 stars from 88 reviews"
+      ],
+      "never": ["40 minutes", "Halvorsen", "2014"]
+    },
+    "brands": ["Cinderbyte IT", "Cinderbyte Technology LLC", "Northbeam", "Gatewren", "Pallisar"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "On site in Raleigh, Durham and Cary, NC",
+        "place": { "region": "NC", "city": "Cary" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "On site in Raleigh, Durham and Cary",
+        "place": { "city": "Durham" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "By video in the rest of North Carolina",
+        "place": { "region": "North Carolina" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "By video in the rest of North Carolina",
+        "place": { "region": "Carolina" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

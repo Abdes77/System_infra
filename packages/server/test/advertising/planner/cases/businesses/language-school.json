@@ -1,0 +1,94 @@
+{
+  "id": "language-school",
+  "trade": "language school",
+  "group": "counted",
+  "entity": {
+    "name": "Palaver House",
+    "legalName": "Palaver House Language School LLC",
+    "country": "US",
+    "address": {
+      "line1": "1290 Orchid Street",
+      "postalCode": "92103",
+      "city": "San Diego",
+      "region": "CA"
+    }
+  },
+  "website": "https://palaver-house.example",
+  "pages": [
+    "https://palaver-house.example/",
+    "https://palaver-house.example/spanish",
+    "https://palaver-house.example/english",
+    "https://palaver-house.example/private-lessons",
+    "https://palaver-house.example/prices",
+    "https://palaver-house.example/contact"
+  ],
+  "inboxTrade": "language school",
+  "facts": [
+    "f1 | services | web | Spanish classes | Group classes for adults, two evenings a week.",
+    "f2 | services | web | English classes | We teach English for work, travel and daily life.",
+    "f3 | services | web | Private lessons | One teacher and one student, in person or by video.",
+    "f4 | service_area | web | Where we teach | Our classrooms are in San Diego and Chula Vista, and we also teach in La Mesa.",
+    "f5 | hours | web | Class times | Monday to Thursday from 5pm to 9pm. Saturday from 9am to 1pm.",
+    "f6 | licenses | web | Our teachers | All of our teachers are certified.",
+    "f7 | pricing | web | Group classes | Eight weeks of group classes for $320. Books cost $35.",
+    "f8 | pricing | web | Trial lesson | The first lesson is free.",
+    "f9 | pricing | web | Students | 15% discount for students with a school card.",
+    "f10 | financing | web | Payments | You can pay for a course in 2 parts.",
+    "f11 | reviews | web | Rating | 4.9 stars from 204 reviews.",
+    "f12 | reviews | web | A learner | Hannah Osei wrote that she spoke Spanish after 3 months.",
+    "f13 | differentiators | web | Small groups | Six students in a group, so that everyone speaks.",
+    "f14 | faq | web | Do I need a book? | The first book is ready for you at the school."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Spanish classes, English classes, Private lessons. Group classes for adults",
+      "holds": ["for work, travel and daily life", "in person or by video"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "CA", "city": "San Diego", "postalCode": "92103" },
+    "customers": "students",
+    "offer": { "factId": "f9", "text": "15% discount for students with a school card" },
+    "proven": {
+      "must": [
+        "Monday to Thursday from 5pm to 9pm",
+        "Saturday from 9am to 1pm",
+        "All of our teachers are certified",
+        "Eight weeks of group classes for $320. Books cost $35",
+        "15% discount for students with a school card",
+        "4.9 stars from 204 reviews"
+      ],
+      "never": ["2 parts", "Osei", "3 months", "first lesson"]
+    },
+    "brands": ["Palaver House", "Palaver House Language School LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Our classrooms are in San Diego and Chula Vista",
+        "place": { "city": "San Diego" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "San Diego and Chula Vista",
+        "place": { "city": "Chula Vista" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "we also teach in La Mesa",
+        "place": { "city": "La Mesa" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "we also teach in La Mesa",
+        "place": { "city": "Mesa" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

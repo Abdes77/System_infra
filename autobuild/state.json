@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T23:27:56Z",
   "runner": "01LiNex1YydAn6SX3Rz9NQZc",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADAS02d",
+    "phase": "review",
+    "attempt": 2,
+    "base": "c3d00f67be822fb9bd49d928214bf96d482e29a8",
+    "issued": false,
+    "issued_at": "2026-12-23T00:57:47Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADAS02a": {
       "status": "done",
@@ -16,7 +25,7 @@
     },
     "TADAS02d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TADAS03a": {
       "status": "todo",
@@ -194,5 +203,13 @@
     "TADAS18b"
   ],
   "watchdog": "trig_01J3RDfYFJQ6NBAb5c7Yx6ks",
-  "runner_started_at": "2026-12-22T23:27:59Z"
+  "runner_started_at": "2026-12-22T23:27:59Z",
+  "last_failure": {
+    "id": "TADAS02d",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/plan.json; autobuild/steps/TADA-brief-rules.md; autobuild/steps/TADA-budget.md; autobuild/steps/TADA-contract.md; autobuild/steps/TADAS01.md; autobuild/steps/TADAS02d.md; autobuild/steps/TADAS03a.md; autobuild/steps/TADAS04b.md; autobuild/steps/TADAS04d.md; autobuild/steps/TADAS07b.md; autobuild/steps/TADAS10a.md; autobuild/steps/TADAS10c.md; autobuild/steps/TADAS10d.md; autobuild/steps/TADAS11a.md; autobuild/steps/TADAS11b.md; autobuild/steps/TADAS12a.md; autobuild/steps/TADAS12b.md; autobuild/steps/TADAS13.md; autobuild/steps/TADAS16.md; autobuild/steps/TADAS17.md; autobuild/steps/TADAS18a.md; autobuild/steps (protected for this step: make the code satisfy these files instead of changing them); autobuild/specs (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T00:57:47Z"
+  }
 }

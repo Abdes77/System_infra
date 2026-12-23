@@ -1,0 +1,53 @@
+{
+  "id": "french-site",
+  "trade": "carpet cleaning",
+  "group": "hole",
+  "entity": {
+    "name": "Tapis Clairval",
+    "legalName": "Tapis Clairval Inc.",
+    "country": "CA",
+    "address": {
+      "line1": "415 rue des Tilleuls",
+      "postalCode": "H2X 1Y4",
+      "city": "Montréal",
+      "region": "QC"
+    }
+  },
+  "website": "https://tapis-clairval.example",
+  "pages": [
+    "https://tapis-clairval.example/",
+    "https://tapis-clairval.example/services",
+    "https://tapis-clairval.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Nettoyage des tapis | Nous lavons les tapis et les rideaux dans votre maison, avec des produits doux.",
+    "f2 | services | web | Nettoyage des sofas | Nous lavons les sofas et les chaises pour vous, sur place.",
+    "f3 | service_area | web | Où nous travaillons | Nous sommes dans les rues de Montréal et de Laval.",
+    "f4 | hours | web | Heures | Nous sommes ouverts du lundi au vendredi, de 8 h à 17 h.",
+    "f5 | reviews | web | Avis | 4,8 étoiles pour 96 avis."
+  ],
+  "expected": {
+    "language": "other",
+    "what": {
+      "starts": "Nettoyage des tapis, Nettoyage des sofas. Nous lavons les tapis",
+      "holds": ["avec des produits doux"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "CA", "region": "QC", "city": "Montréal", "postalCode": "H2X 1Y4" },
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": [
+        "Nous sommes ouverts du lundi au vendredi, de 8 h à 17 h",
+        "4,8 étoiles pour 96 avis"
+      ],
+      "never": []
+    },
+    "brands": ["Tapis Clairval", "Tapis Clairval Inc."],
+    "quotes": [],
+    "missing": ["language_not_supported"]
+  }
+}

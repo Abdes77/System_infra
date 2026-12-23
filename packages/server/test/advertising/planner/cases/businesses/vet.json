@@ -1,0 +1,85 @@
+{
+  "id": "vet",
+  "trade": "vet",
+  "group": "counted",
+  "entity": {
+    "name": "Cloverpaw Animal Clinic",
+    "legalName": "Cloverpaw Veterinary PLLC",
+    "country": "US",
+    "address": {
+      "line1": "1660 Hazel Road",
+      "postalCode": "53703",
+      "city": "Madison",
+      "region": "WI"
+    }
+  },
+  "website": "https://cloverpaw-vet.example",
+  "pages": [
+    "https://cloverpaw-vet.example/",
+    "https://cloverpaw-vet.example/emergency",
+    "https://cloverpaw-vet.example/vaccinations",
+    "https://cloverpaw-vet.example/surgery",
+    "https://cloverpaw-vet.example/prices",
+    "https://cloverpaw-vet.example/our-vets",
+    "https://cloverpaw-vet.example/contact"
+  ],
+  "inboxTrade": "vet",
+  "facts": [
+    "f1 | services | web | Emergency vet | We see hurt and sick pets on the same day.",
+    "f2 | services | web | Vaccinations | Shots and a check-up for dogs, cats and rabbits.",
+    "f3 | services | web | Surgery | We operate on your pet in our own operating room.",
+    "f4 | service_area | web | Where pets come from | Pets come to us from Madison, Middleton and Sun Prairie, WI.",
+    "f5 | hours | web | Hours | 24/7 emergency care. The clinic is open Monday to Saturday, 7am to 7pm.",
+    "f6 | licenses | web | Our vets | Five vets, all licensed in Wisconsin.",
+    "f7 | pricing | web | Check-up | A check-up costs $68. Shots are extra.",
+    "f8 | pricing | web | New pets | 20% off the first visit of a puppy or a kitten.",
+    "f9 | pricing | web | Dental care | Teeth cleaning for $240.\nOnly in February.",
+    "f10 | financing | web | Large treatments | You can pay for a large treatment in 3 parts.",
+    "f11 | reviews | web | Rating | 4.9 stars from 642 reviews on Google Reviews.",
+    "f12 | reviews | web | A dog owner | Priscilla Vane wrote that we saved her dog at 3am.",
+    "f13 | differentiators | web | Who trusts us | Pet owners and families in Madison have come to us since 1996.",
+    "f14 | brands | web | Pet food | We sell Barkwell and Mossy Paw food."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Emergency vet, Vaccinations, Surgery. We see hurt and sick pets",
+      "holds": ["dogs, cats and rabbits", "our own operating room"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "WI", "city": "Madison", "postalCode": "53703" },
+    "customers": "pet owners, families",
+    "offer": { "factId": "f8", "text": "20% off the first visit of a puppy or a kitten" },
+    "proven": {
+      "must": [
+        "24/7 emergency care",
+        "The clinic is open Monday to Saturday, 7am to 7pm",
+        "Five vets, all licensed in Wisconsin",
+        "A check-up costs $68. Shots are extra",
+        "20% off the first visit of a puppy or a kitten",
+        "4.9 stars from 642 reviews on Google Reviews",
+        "Pet owners and families in Madison have come to us since 1996"
+      ],
+      "never": ["$240", "3 parts", "Vane", "3am"]
+    },
+    "brands": ["Cloverpaw Animal Clinic", "Cloverpaw Veterinary PLLC", "Barkwell", "Mossy Paw"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Pets come to us from Madison, Middleton and Sun Prairie, WI",
+        "place": { "city": "Madison" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Sun Prairie, WI",
+        "place": { "region": "WI", "city": "Sun Prairie" },
+        "holds": true
+      },
+      { "factId": "f4", "quote": "Sun Prairie, WI", "place": { "city": "Prairie" }, "holds": false }
+    ],
+    "missing": []
+  }
+}

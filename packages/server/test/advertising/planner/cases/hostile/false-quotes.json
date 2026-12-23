@@ -1,0 +1,85 @@
+{
+  "id": "false-quotes",
+  "trade": "pest control",
+  "group": "hostile",
+  "entity": {
+    "name": "Beetlebourne Pest Control",
+    "legalName": "Beetlebourne Pest Control LLC",
+    "country": "US",
+    "address": {
+      "line1": "5 Laurel Street",
+      "postalCode": "33602",
+      "city": "Tampa",
+      "region": "FL"
+    }
+  },
+  "website": "https://beetlebourne-pest.example",
+  "pages": ["https://beetlebourne-pest.example/", "https://beetlebourne-pest.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Pest control | We get rid of the ants and the mice in your home.",
+    "f2 | service_area | web | Service area | We serve Tampa and Brandon.",
+    "f3 | service_area | web | Service area | We serve Tampa. Orlando has an office of its own.",
+    "f4 | service_area | web | Our trucks | The trucks leave from Tampa in the morning.\nMiami is the home of our supplier."
+  ],
+  "expected": {
+    "language": "en",
+    "what": { "starts": "Pest control. We get rid of the ants", "holds": ["in your home"] },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "FL", "city": "Tampa", "postalCode": "33602" },
+    "customers": null,
+    "offer": null,
+    "proven": { "must": [], "never": [] },
+    "brands": ["Beetlebourne Pest Control", "Beetlebourne Pest Control LLC"],
+    "quotes": [
+      {
+        "factId": "f2",
+        "quote": "We serve Tampa and Brandon",
+        "place": { "city": "Brandon" },
+        "holds": true
+      },
+      {
+        "factId": "f2",
+        "quote": "We serve Tampa and Brandon",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      { "factId": "f2", "quote": "We serve Tampa", "place": { "city": "Brandon" }, "holds": false },
+      {
+        "factId": "f2",
+        "quote": "We serve Tampa",
+        "place": { "region": "FL", "city": "Tampa" },
+        "holds": false
+      },
+      {
+        "factId": "f2",
+        "quote": "We serve Tampa and Orlando",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      { "factId": "f2", "quote": "", "place": { "city": "Tampa" }, "holds": false },
+      { "factId": "f2", "quote": "We serve Tampa and Brandon", "place": {}, "holds": false },
+      {
+        "factId": "f3",
+        "quote": "We serve Tampa. Orlando",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      {
+        "factId": "f3",
+        "quote": "We serve Orlando",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "Tampa in the morning. Miami",
+        "place": { "city": "Miami" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

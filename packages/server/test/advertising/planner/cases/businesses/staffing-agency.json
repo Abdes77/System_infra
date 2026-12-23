@@ -1,0 +1,96 @@
+{
+  "id": "staffing-agency",
+  "trade": "staffing agency",
+  "group": "counted",
+  "entity": {
+    "name": "Harborline Staffing",
+    "legalName": "Harborline Staffing LLC",
+    "country": "US",
+    "address": {
+      "line1": "48 Sycamore Street",
+      "postalCode": "21202",
+      "city": "Baltimore",
+      "region": "MD"
+    }
+  },
+  "website": "https://harborline-staffing.example",
+  "pages": [
+    "https://harborline-staffing.example/",
+    "https://harborline-staffing.example/for-businesses",
+    "https://harborline-staffing.example/for-workers",
+    "https://harborline-staffing.example/payroll",
+    "https://harborline-staffing.example/contact"
+  ],
+  "inboxTrade": "staffing agency",
+  "facts": [
+    "f1 | services | web | Staffing agency for businesses | We send warehouse, kitchen and office workers to your business.",
+    "f2 | services | web | Job placement | We find people for permanent jobs and check their references.",
+    "f3 | services | web | Payroll for businesses | We pay the workers and you get one bill a week.",
+    "f4 | service_area | web | Service area | We serve Baltimore, Towson and Glen Burnie. We used to serve Annapolis.",
+    "f5 | hours | web | Office hours | Monday to Friday from 6am to 5pm.",
+    "f6 | licenses | web | Insurance | We are bonded and insured in Maryland.",
+    "f7 | warranties | web | Our promise | We send another person within 24 hours. This holds for the first 30 days.",
+    "f8 | pricing | web | Rates | Our rate is 35% on top of the wage. There is a 4 hour minimum.",
+    "f9 | pricing | web | For workers | Workers pay nothing.",
+    "f10 | differentiators | web | Who hires with us | Restaurants, hotels and contractors call us first.",
+    "f11 | differentiators | web | Our start | Founded in 2009 by two warehouse managers.",
+    "f12 | reviews | web | Rating | 4.6 stars from 118 reviews.",
+    "f13 | reviews | web | A client | Tobias Renner told us that 12 people came on time.",
+    "f14 | faq | web | How fast can someone start? | Most workers start within 2 days.",
+    "f15 | other | web | For job seekers | Bring a photo ID and tell us about your last job."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Staffing agency for businesses, Job placement, Payroll for businesses. We send warehouse",
+      "holds": ["permanent jobs", "one bill a week"]
+    },
+    "kind": "firms",
+    "restricted": ["employment"],
+    "goal": "leads",
+    "place": { "country": "US", "region": "MD", "city": "Baltimore", "postalCode": null },
+    "customers": "restaurants, contractors",
+    "offer": null,
+    "proven": {
+      "must": [
+        "Monday to Friday from 6am to 5pm",
+        "We are bonded and insured in Maryland",
+        "bonded and insured",
+        "We send another person within 24 hours. This holds for the first 30 days",
+        "Our rate is 35% on top of the wage. There is a 4 hour minimum",
+        "Founded in 2009 by two warehouse managers",
+        "Founded in 2009",
+        "4.6 stars from 118 reviews"
+      ],
+      "never": ["Renner", "12 people", "2 days"]
+    },
+    "brands": ["Harborline Staffing", "Harborline Staffing LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We serve Baltimore, Towson and Glen Burnie",
+        "place": { "city": "Baltimore" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Towson and Glen Burnie",
+        "place": { "city": "Glen Burnie" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Towson and Glen Burnie",
+        "place": { "city": "Glen" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "We used to serve Annapolis",
+        "place": { "city": "Annapolis" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

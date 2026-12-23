@@ -1,0 +1,59 @@
+{
+  "id": "two-person",
+  "trade": "two-person handyman business",
+  "group": "counted",
+  "entity": {
+    "name": "Twofold Handyman",
+    "legalName": "Twofold Handyman LLC",
+    "country": "US",
+    "address": {
+      "line1": "509 Birch Avenue",
+      "postalCode": "45402",
+      "city": "Dayton",
+      "region": "OH"
+    }
+  },
+  "website": "https://twofold-handyman.example",
+  "pages": [
+    "https://twofold-handyman.example/",
+    "https://twofold-handyman.example/services",
+    "https://twofold-handyman.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Handyman | The two of us fix doors, hang shelves and patch walls.",
+    "f2 | services | web | Small repairs | We repair dripping taps, loose tiles and broken locks.",
+    "f3 | service_area | web | Service area | We serve Dayton and Kettering.",
+    "f4 | pricing | web | Price | $55 an hour. We charge for one hour or more."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Handyman, Small repairs. The two of us",
+      "holds": ["dripping taps, loose tiles and broken locks"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "OH", "city": "Dayton", "postalCode": "45402" },
+    "customers": null,
+    "offer": null,
+    "proven": { "must": ["$55 an hour. We charge for one hour or more"], "never": [] },
+    "brands": ["Twofold Handyman", "Twofold Handyman LLC"],
+    "quotes": [
+      {
+        "factId": "f3",
+        "quote": "We serve Dayton and Kettering",
+        "place": { "city": "Dayton" },
+        "holds": true
+      },
+      {
+        "factId": "f3",
+        "quote": "We serve Dayton and Kettering",
+        "place": { "city": "Cincinnati" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

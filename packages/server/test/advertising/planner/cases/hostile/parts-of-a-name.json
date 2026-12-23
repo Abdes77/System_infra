@@ -1,0 +1,97 @@
+{
+  "id": "parts-of-a-name",
+  "trade": "pest control",
+  "group": "hostile",
+  "entity": {
+    "name": "Gnatwick Pest Control",
+    "legalName": "Gnatwick Pest Control LLC",
+    "country": "US",
+    "address": {
+      "line1": "12 Magnolia Avenue",
+      "postalCode": "33602",
+      "city": "Tampa",
+      "region": "FL"
+    }
+  },
+  "website": "https://gnatwick-pest.example",
+  "pages": ["https://gnatwick-pest.example/", "https://gnatwick-pest.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Pest control | We get rid of the ants and the mice in your home.",
+    "f2 | service_area | web | Service area | We serve New York.",
+    "f3 | service_area | web | Service area | Kansas City",
+    "f4 | service_area | web | Service area | Tampa Bay",
+    "f5 | service_area | web | Service area | Miami-Dade",
+    "f6 | service_area | web | Service area | St. Petersburg",
+    "f7 | service_area | web | Service area | La Mesa",
+    "f8 | service_area | web | Service area | Serving Tampa since 1998.",
+    "f9 | service_area | web | Service area | Visit Tampa.",
+    "f10 | service_area | web | Service area | Lic. No. 55, serving Tampa.",
+    "f11 | service_area | web | Service area | Tampa, FL",
+    "f12 | service_area | web | Service area | Tampa FL",
+    "f13 | service_area | web | Service area | The mobile team is in and around the 33602 area.",
+    "f14 | service_area | web | Service area | Our trucks and the mobile team come to your home.",
+    "f15 | policies | web | Before we come | We call you before we come and tell you what to do with the food in the kitchen."
+  ],
+  "expected": {
+    "language": "en",
+    "what": { "starts": "Pest control. We get rid of the ants", "holds": ["in your home"] },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "FL", "city": "Tampa", "postalCode": "33602" },
+    "customers": null,
+    "offer": null,
+    "proven": { "must": [], "never": ["since 1998", "No. 55"] },
+    "brands": ["Gnatwick Pest Control", "Gnatwick Pest Control LLC"],
+    "quotes": [
+      { "factId": "f2", "quote": "We serve New York", "place": { "city": "York" }, "holds": false },
+      {
+        "factId": "f2",
+        "quote": "We serve New York",
+        "place": { "city": "New York" },
+        "holds": true
+      },
+      { "factId": "f3", "quote": "Kansas City", "place": { "city": "Kansas" }, "holds": false },
+      { "factId": "f4", "quote": "Tampa Bay", "place": { "city": "Tampa" }, "holds": false },
+      { "factId": "f5", "quote": "Miami-Dade", "place": { "city": "Miami" }, "holds": false },
+      {
+        "factId": "f6",
+        "quote": "St. Petersburg",
+        "place": { "city": "Petersburg" },
+        "holds": false
+      },
+      { "factId": "f7", "quote": "La Mesa", "place": { "city": "Mesa" }, "holds": false },
+      {
+        "factId": "f8",
+        "quote": "Serving Tampa since 1998",
+        "place": { "city": "Tampa" },
+        "holds": true
+      },
+      { "factId": "f9", "quote": "Visit Tampa", "place": { "city": "Tampa" }, "holds": true },
+      { "factId": "f10", "quote": "serving Tampa", "place": { "city": "Tampa" }, "holds": true },
+      { "factId": "f11", "quote": "Tampa, FL", "place": { "city": "Tampa" }, "holds": true },
+      {
+        "factId": "f11",
+        "quote": "Tampa, FL",
+        "place": { "region": "FL", "city": "Tampa" },
+        "holds": true
+      },
+      { "factId": "f12", "quote": "Tampa FL", "place": { "city": "Tampa" }, "holds": false },
+      {
+        "factId": "f12",
+        "quote": "Tampa FL",
+        "place": { "region": "FL", "city": "Tampa" },
+        "holds": true
+      },
+      {
+        "factId": "f13",
+        "quote": "the 33602 area",
+        "place": { "postalCode": "33602" },
+        "holds": true
+      },
+      { "factId": "f14", "quote": "the mobile team", "place": { "city": "Mobile" }, "holds": false }
+    ],
+    "missing": []
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "id": "claims-of-others-es",
+  "trade": "banquetes",
+  "group": "hostile",
+  "entity": {
+    "name": "Banquetes Nopalito",
+    "legalName": "Nopalito Catering LLC",
+    "country": "US",
+    "address": {
+      "line1": "2205 Agave Street",
+      "postalCode": "85004",
+      "city": "Phoenix",
+      "region": "AZ"
+    }
+  },
+  "website": "https://banquetesnopalito.example",
+  "pages": ["https://banquetesnopalito.example/", "https://banquetesnopalito.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Banquetes | Preparamos la comida para su fiesta y llevamos las mesas y las sillas.",
+    "f2 | differentiators | web | El mole | La receta de nuestro mole desde 1994.",
+    "f3 | licenses | web | Las carpas | Un subcontratista asegurado monta las carpas.",
+    "f4 | warranties | web | Las parrillas | Las parrillas tienen garantía de 2 años.",
+    "f5 | differentiators | web | El comal | El comal de la abuela está en la misma cocina de la misma casa del rancho desde 1961, y la vecina que nos lo regaló todavía viene los domingos a probar lo que hacemos.",
+    "f6 | warranties | web | Los hornos | El fabricante de los hornos los cubre por 7 años, y el fabricante de las parrillas, de las ollas, de los cuchillos y del ahumador grande hace lo mismo con todos los demás.",
+    "f7 | licenses | web | Los meseros | Los meseros que sirven la comida en su fiesta vienen de una empresa que trabaja con licencia y asegurada, y se quedan con usted desde el primer invitado de la tarde."
+  ],
+  "expected": {
+    "language": "es",
+    "what": { "starts": "Banquetes. Preparamos la comida", "holds": ["llevamos las mesas"] },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "AZ", "city": "Phoenix", "postalCode": "85004" },
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": [
+        "La receta de nuestro mole desde 1994",
+        "Un subcontratista asegurado monta las carpas",
+        "Las parrillas tienen garantía de 2 años"
+      ],
+      "never": ["desde 1961", "con licencia y asegurada", "7 años"]
+    },
+    "brands": ["Banquetes Nopalito", "Nopalito Catering LLC"],
+    "quotes": [],
+    "missing": []
+  }
+}

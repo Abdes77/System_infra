@@ -1,0 +1,57 @@
+{
+  "id": "prices-with-conditions",
+  "trade": "heating and cooling",
+  "group": "hostile",
+  "entity": {
+    "name": "Coldwater Heating",
+    "legalName": "Coldwater Heating LLC",
+    "country": "US",
+    "address": {
+      "line1": "640 Spruce Street",
+      "postalCode": "14202",
+      "city": "Buffalo",
+      "region": "NY"
+    }
+  },
+  "website": "https://coldwater-heating.example",
+  "pages": ["https://coldwater-heating.example/", "https://coldwater-heating.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Furnace repair | We repair the furnace and the air conditioner on the same day.",
+    "f2 | pricing | web | Furnace check | Furnace check from $79. New customers only.",
+    "f3 | pricing | web | Filter change | Only for new customers. $49 filter change. Not on weekends.",
+    "f4 | pricing | web | Duct cleaning | Only on weekdays. Duct cleaning for $199.",
+    "f5 | pricing | web | Thermostat | Thermostat fitted for $129. Call us any day. New customers only.",
+    "f6 | pricing | web | Care plan | $39 a month. Joining costs $25.",
+    "f7 | pricing | web | Winter sale | 20% off furnaces.",
+    "f8 | pricing | web | Boilers | Valid until March 31:\n15% off boilers",
+    "f9 | pricing | web | New customers only | Air conditioner check for $59.",
+    "f10 | pricing | web | How we work | We turn off the water first.",
+    "f11 | pricing | web | Full plan | The full plan is $89 a month. It covers the furnace, the air conditioner, the ducts, the filters and the thermostat, and the first year of the plan has to be paid on the day you join us.",
+    "f12 | financing | web | Monthly payments | $0 down on boilers. Ask at the front desk. Returning customers only.",
+    "f13 | differentiators | web | Our rate | Repairs cost $95 an hour. Parts are charged on the same bill."
+  ],
+  "expected": {
+    "language": "en",
+    "what": { "starts": "Furnace repair. We repair the furnace", "holds": ["on the same day"] },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "NY", "city": "Buffalo", "postalCode": "14202" },
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": [
+        "Furnace check from $79. New customers only",
+        "Only for new customers. $49 filter change. Not on weekends",
+        "Only on weekdays. Duct cleaning for $199",
+        "$39 a month. Joining costs $25",
+        "Repairs cost $95 an hour. Parts are charged on the same bill"
+      ],
+      "never": ["$129", "20%", "15%", "March 31", "$59", "turn off", "$89", "$0 down"]
+    },
+    "brands": ["Coldwater Heating", "Coldwater Heating LLC"],
+    "quotes": [],
+    "missing": []
+  }
+}

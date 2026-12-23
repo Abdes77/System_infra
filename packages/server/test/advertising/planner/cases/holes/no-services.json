@@ -1,0 +1,60 @@
+{
+  "id": "no-services",
+  "trade": "plumber",
+  "group": "hole",
+  "entity": {
+    "name": "Copperbend Plumbing",
+    "legalName": "Copperbend Plumbing LLC",
+    "country": "US",
+    "address": {
+      "line1": "703 Walnut Street",
+      "postalCode": "50309",
+      "city": "Des Moines",
+      "region": "IA"
+    }
+  },
+  "website": "https://copperbend-plumbing.example",
+  "pages": ["https://copperbend-plumbing.example/", "https://copperbend-plumbing.example/contact"],
+  "inboxTrade": "plumber",
+  "facts": [
+    "f1 | service_area | web | Service area | We serve Des Moines and Ankeny.",
+    "f2 | hours | web | Hours | Monday to Friday from 7am to 4pm.",
+    "f3 | reviews | web | Rating | 4.7 stars from 61 reviews.",
+    "f4 | differentiators | web | About us | Family owned since 1988. We work for homeowners in the city."
+  ],
+  "expected": {
+    "language": "en",
+    "what": null,
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "IA", "city": "Des Moines", "postalCode": "50309" },
+    "customers": "homeowners",
+    "offer": null,
+    "proven": {
+      "must": [
+        "Monday to Friday from 7am to 4pm",
+        "4.7 stars from 61 reviews",
+        "Family owned since 1988",
+        "since 1988"
+      ],
+      "never": []
+    },
+    "brands": ["Copperbend Plumbing", "Copperbend Plumbing LLC"],
+    "quotes": [
+      {
+        "factId": "f1",
+        "quote": "We serve Des Moines and Ankeny",
+        "place": { "city": "Des Moines" },
+        "holds": true
+      },
+      {
+        "factId": "f1",
+        "quote": "We serve Des Moines and Ankeny",
+        "place": { "city": "Moines" },
+        "holds": false
+      }
+    ],
+    "missing": ["services_missing"]
+  }
+}

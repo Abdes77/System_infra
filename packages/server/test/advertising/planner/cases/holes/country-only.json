@@ -1,0 +1,68 @@
+{
+  "id": "country-only",
+  "trade": "appliance repair",
+  "group": "hole",
+  "entity": {
+    "name": "Sundrift Appliance Repair",
+    "legalName": "Sundrift Repair LLC",
+    "country": "US",
+    "address": {}
+  },
+  "website": "https://sundrift-repair.example",
+  "pages": [
+    "https://sundrift-repair.example/",
+    "https://sundrift-repair.example/services",
+    "https://sundrift-repair.example/contact"
+  ],
+  "inboxTrade": "appliance repair",
+  "facts": [
+    "f1 | services | web | Refrigerator repair | We repair refrigerators and freezers in your kitchen.",
+    "f2 | services | web | Washer repair | We repair the washer or the dryer on the first visit.",
+    "f3 | service_area | web | Service area | We serve Tucson and Oro Valley, AZ. We do not serve Nogales.",
+    "f4 | warranties | web | Warranty | 90-day warranty on the parts we put in.",
+    "f5 | pricing | web | Visit | A visit costs $75. The price of the parts is not included."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Refrigerator repair, Washer repair. We repair refrigerators",
+      "holds": ["the washer or the dryer"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": null,
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": [
+        "90-day warranty on the parts we put in",
+        "A visit costs $75. The price of the parts is not included"
+      ],
+      "never": []
+    },
+    "brands": ["Sundrift Appliance Repair", "Sundrift Repair LLC"],
+    "quotes": [
+      {
+        "factId": "f3",
+        "quote": "We serve Tucson and Oro Valley, AZ",
+        "place": { "city": "Tucson" },
+        "holds": true
+      },
+      {
+        "factId": "f3",
+        "quote": "Oro Valley, AZ",
+        "place": { "region": "AZ", "city": "Oro Valley" },
+        "holds": true
+      },
+      { "factId": "f3", "quote": "Oro Valley, AZ", "place": { "city": "Oro" }, "holds": false },
+      {
+        "factId": "f3",
+        "quote": "We do not serve Nogales",
+        "place": { "city": "Nogales" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

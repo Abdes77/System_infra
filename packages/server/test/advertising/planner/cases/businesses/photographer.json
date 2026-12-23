@@ -1,0 +1,94 @@
+{
+  "id": "photographer",
+  "trade": "photographer",
+  "group": "counted",
+  "entity": {
+    "name": "Hollowlight Photography",
+    "legalName": "Hollowlight Studio LLC",
+    "country": "US",
+    "address": {
+      "line1": "77 Piñon Street",
+      "postalCode": "87501",
+      "city": "Santa Fe",
+      "region": "NM"
+    }
+  },
+  "website": "https://hollowlight-photo.example",
+  "pages": [
+    "https://hollowlight-photo.example/",
+    "https://hollowlight-photo.example/portraits",
+    "https://hollowlight-photo.example/newborns",
+    "https://hollowlight-photo.example/headshots",
+    "https://hollowlight-photo.example/prices",
+    "https://hollowlight-photo.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Family portraits | One hour outdoors or in the studio, with the whole family.",
+    "f2 | services | web | Newborn photos | We come to your home with blankets and soft light.",
+    "f3 | services | web | Headshots | Photos for your website, your résumé or your book.",
+    "f4 | service_area | web | Where we take photos | We take photos in Santa Fe, Los Alamos and Española. Albuquerque is coming soon.",
+    "f5 | hours | web | Studio | The studio is open Tuesday to Saturday, 10am to 6pm.",
+    "f6 | warranties | web | Your photos | If you do not like them, we take them again within 14 days.",
+    "f7 | pricing | web | Portraits | Portraits for $275. You get 20 edited photos. Prints are extra.",
+    "f8 | pricing | web | Headshots | Headshots from $120 for each person.",
+    "f9 | pricing | web | Spring dates | 15% off portraits in April.",
+    "f10 | reviews | web | Rating | 5.0 stars from 97 reviews.",
+    "f11 | reviews | web | From a mother | “You caught my son’s smile in 5 minutes.”",
+    "f12 | differentiators | web | Award | Winner of a state portrait award in 2021.",
+    "f13 | differentiators | web | Who comes to us | Families, couples and small businesses.",
+    "f14 | faq | web | How long until I see my photos? | You see them online after 10 days."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Family portraits, Newborn photos, Headshots. One hour outdoors",
+      "holds": ["blankets and soft light", "your résumé or your book"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "NM", "city": "Santa Fe", "postalCode": "87501" },
+    "customers": "families, couples, small businesses",
+    "offer": null,
+    "proven": {
+      "must": [
+        "The studio is open Tuesday to Saturday, 10am to 6pm",
+        "If you do not like them, we take them again within 14 days",
+        "Portraits for $275. You get 20 edited photos. Prints are extra",
+        "Headshots from $120 for each person",
+        "5.0 stars from 97 reviews",
+        "Winner of a state portrait award in 2021"
+      ],
+      "never": ["15%", "5 minutes", "10 days"]
+    },
+    "brands": ["Hollowlight Photography", "Hollowlight Studio LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We take photos in Santa Fe, Los Alamos and Española",
+        "place": { "city": "Santa Fe" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Los Alamos and Española",
+        "place": { "city": "Española" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Los Alamos and Española",
+        "place": { "city": "Alamos" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "Albuquerque is coming soon",
+        "place": { "city": "Albuquerque" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

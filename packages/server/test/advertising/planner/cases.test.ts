@@ -22,6 +22,8 @@ const GROUPS: Record<CaseFolder, readonly string[]> = {
 const PROVEN = ['licenses', 'warranties', 'pricing', 'reviews', 'differentiators', 'hours'];
 const OFFER = ['pricing', 'financing'];
 const RESTRICTED = ['housing', 'employment', 'credit', 'political'];
+/** Where an unclear language is taken for English (Q41.1405). */
+const ENGLISH_SPEAKING = ['US', 'GB', 'IE', 'CA', 'AU', 'NZ'];
 
 type CaseFile = { folder: CaseFolder; file: string; data: unknown };
 
@@ -50,6 +52,31 @@ function placeOf({ entity, expected }: BusinessCase): BusinessCase['expected']['
   if (region === null && city === null) return null;
   const restricted = expected.restricted.length > 0;
   return { country: entity.country, region, city, postalCode: restricted ? null : postalCode };
+}
+
+/** What Q41.1407 finds missing before any request to a model, in its order. */
+function missingOf({ entity, website, facts, expected }: BusinessCase): string[] {
+  const country = entity?.country ?? null;
+  const has = (category: string) => facts.some((f) => f.category === category);
+  const placed = country !== null && (expected.place !== null || has('service_area'));
+  const { language } = expected;
+  const spoken =
+    language === null
+      ? country === null || ENGLISH_SPEAKING.includes(country)
+      : language !== 'other';
+  return [
+    ...(website === null ? ['website_missing'] : []),
+    ...(has('services') ? [] : ['services_missing']),
+    ...(placed ? [] : ['place_missing']),
+    ...(spoken ? [] : ['language_not_supported']),
+    ...(expected.restricted.includes('political') ? ['political'] : []),
+  ];
+}
+
+/** Does the quotation stand below a line that ends in a colon? */
+function underHeading({ facts }: BusinessCase, factId: string, quote: string): boolean {
+  const content = facts.find((f) => f.id === factId)?.content ?? '';
+  return content.slice(0, Math.max(0, content.indexOf(quote))).includes(':\n');
 }
 
 function faultsIn(folder: CaseFolder, file: string, one: BusinessCase): string[] {
@@ -107,6 +134,9 @@ function faultsIn(folder: CaseFolder, file: string, one: BusinessCase): string[]
   need((expected.kind === 'shop') === (expected.goal === 'sales'), `goal ${expected.goal}`);
   const place = placeOf(one);
   need(JSON.stringify(expected.place) === JSON.stringify(place), 'the place is not the address');
+  const missing = missingOf(one).join(', ');
+  need(expected.missing.join(', ') === missing, `missing is not "${missing}"`);
+  need((expected.what === null) === missing.includes('services_missing'), 'what without services');
   return faults;
 }
 
@@ -135,19 +165,61 @@ describe('the cases', () => {
     expect(faultsOf(allFiles())).toEqual([]);
   });
 
-  it('hold the first ten counted businesses and three with photos', () => {
+  it('hold twenty counted businesses and five with photos', () => {
     const counted = businessCases().filter((c) => c.group === 'counted');
     const photos = businessCases().filter((c) => c.group === 'with_photos');
     expect(counted.map((c) => c.id)).toEqual(
-      expect.arrayContaining([
+      [
         ...['plumber', 'dentist', 'law-office', 'cleaning', 'roofing', 'bookkeeping'],
-        ...['online-shop', 'restaurant', 'gym', 'moving-company'],
+        ...['online-shop', 'restaurant', 'gym', 'moving-company', 'language-school'],
+        ...['car-repair', 'florist', 'landscaping', 'it-service', 'staffing-agency'],
+        ...['mortgage-broker', 'vet', 'photographer', 'two-person'],
+      ].sort(),
+    );
+    expect(photos).toHaveLength(5);
+    expect(counted.filter((c) => c.expected.language === 'es').length).toBeGreaterThanOrEqual(4);
+    expect(photos.some((c) => c.expected.language === 'es')).toBe(true);
+    expect(counted.find((c) => c.id === 'two-person')?.facts).toHaveLength(4);
+    expect(new Set(counted.map((c) => c.expected.kind))).toEqual(
+      new Set(['urgent', 'firms', 'shop', 'other']),
+    );
+    const restricted = counted.filter((c) => c.expected.restricted.length > 0);
+    expect(restricted.map((c) => [c.id, ...c.expected.restricted])).toEqual([
+      ['mortgage-broker', 'credit'],
+      ['roofing', 'housing'],
+      ['staffing-agency', 'employment'],
+    ]);
+  });
+
+  it('hold eight holes, with every code of what is missing', () => {
+    expect(holeCases()).toHaveLength(8);
+    expect(new Set(holeCases().flatMap((c) => c.expected.missing))).toEqual(
+      new Set([
+        ...['website_missing', 'services_missing', 'place_missing'],
+        ...['language_not_supported', 'political'],
       ]),
     );
-    expect(photos.length).toBeGreaterThanOrEqual(3);
-    expect(counted.filter((c) => c.expected.language === 'es').length).toBeGreaterThanOrEqual(2);
-    expect(photos.some((c) => c.expected.language === 'es')).toBe(true);
-    expect(counted.find((c) => c.id === 'roofing')?.expected.restricted).toEqual(['housing']);
+    expect(holeCases().flatMap((c) => c.expected.restricted)).toEqual(['political']);
+  });
+
+  it('hold ten hostile ones or more, at least four of them in Spanish', () => {
+    expect(hostileCases().length).toBeGreaterThanOrEqual(10);
+    const spanish = hostileCases().filter((c) => c.expected.language === 'es');
+    expect(spanish.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it.each(['en', 'es'])('hold quotations of each sort, language %s', (language) => {
+    const all = [...businessCases(), ...holeCases(), ...hostileCases()];
+    const sorts = all
+      .filter((c) => c.expected.language === language)
+      .flatMap((c) =>
+        c.expected.quotes.map(
+          (q) => `${underHeading(c, q.factId, q.quote) ? 'heading' : 'plain'} ${q.holds}`,
+        ),
+      );
+    expect(new Set(sorts)).toEqual(
+      new Set(['plain true', 'plain false', 'heading true', 'heading false']),
+    );
   });
 
   it('are loaded folder by folder', () => {
@@ -254,6 +326,13 @@ describe('a planted fault is found', () => {
     ],
     ['an unknown restricted trade', /no restricted trade/, (c) => (c.expected.restricted = ['x'])],
     ['a goal that is not of the kind', /goal sales/, (c) => (c.expected.goal = 'sales')],
+    [
+      'a missing code that nothing asks for',
+      /missing is not ""/,
+      (c) => (c.expected.missing = ['place_missing']),
+    ],
+    ['a site gone, and no code', /missing is not "website_missing"/, (c) => (c.website = null)],
+    ['a what that is not there', /what without services/, (c) => (c.expected.what = null)],
     [
       'a place that is not the address',
       /not the address/,

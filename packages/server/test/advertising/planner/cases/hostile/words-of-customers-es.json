@@ -1,0 +1,56 @@
+{
+  "id": "words-of-customers-es",
+  "trade": "limpieza de casas",
+  "group": "hostile",
+  "entity": {
+    "name": "Limpieza Campoverde",
+    "legalName": "Campoverde Cleaning LLC",
+    "country": "US",
+    "address": {
+      "line1": "1207 Mesquite Street",
+      "postalCode": "79901",
+      "city": "El Paso",
+      "region": "TX"
+    }
+  },
+  "website": "https://limpiezacampoverde.example",
+  "pages": ["https://limpiezacampoverde.example/", "https://limpiezacampoverde.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Limpieza de casas | Limpiamos la cocina, el baño y los pisos de su casa.",
+    "f2 | reviews | web | Una clienta | María López nos dio 5 estrellas por una limpieza.",
+    "f3 | reviews | web | Otra clienta | María López quedó contenta, 5 estrellas.",
+    "f4 | reviews | web | Un mensaje | Ernesto dijo que la limpieza duró 3 horas.",
+    "f5 | reviews | web | Una nota | «El mejor equipo de la ciudad».",
+    "f6 | reviews | web | Una carta | Una vecina escribió que limpiamos 14 ventanas para las familias del edificio.",
+    "f7 | reviews | web | Calificación | 4.8 estrellas en 133 opiniones."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Limpieza de casas. Limpiamos la cocina",
+      "holds": ["los pisos de su casa"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "TX", "city": "El Paso", "postalCode": "79901" },
+    "customers": "familias",
+    "offer": null,
+    "proven": {
+      "must": ["4.8 estrellas en 133 opiniones"],
+      "never": [
+        "María",
+        "López",
+        "5 estrellas",
+        "Ernesto",
+        "3 horas",
+        "mejor equipo",
+        "14 ventanas"
+      ]
+    },
+    "brands": ["Limpieza Campoverde", "Campoverde Cleaning LLC"],
+    "quotes": [],
+    "missing": []
+  }
+}

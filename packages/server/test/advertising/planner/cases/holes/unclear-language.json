@@ -1,0 +1,41 @@
+{
+  "id": "unclear-language",
+  "trade": "yoga studio",
+  "group": "hole",
+  "entity": {
+    "name": "Yoga Zentalia",
+    "legalName": "Zentalia SA",
+    "country": "MX",
+    "address": { "line1": "Calle 60 412", "postalCode": "97000", "city": "Mérida", "region": "YUC" }
+  },
+  "website": "https://yoga-zentalia.example",
+  "pages": [
+    "https://yoga-zentalia.example/",
+    "https://yoga-zentalia.example/yoga",
+    "https://yoga-zentalia.example/pilates"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Yoga | Yoga, Vinyasa, Hatha.",
+    "f2 | services | web | Pilates | Pilates, Barre.",
+    "f3 | service_area | web | Mérida | Mérida, Progreso.",
+    "f4 | hours | web | Yoga | 07:00–21:00.",
+    "f5 | pricing | web | Yoga | $180 MXN."
+  ],
+  "expected": {
+    "language": null,
+    "what": { "starts": "Yoga, Pilates. Yoga, Vinyasa", "holds": ["Pilates, Barre"] },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "MX", "region": "YUC", "city": "Mérida", "postalCode": "97000" },
+    "customers": null,
+    "offer": null,
+    "proven": { "must": ["07:00–21:00", "$180 MXN"], "never": [] },
+    "brands": ["Yoga Zentalia", "Zentalia SA"],
+    "quotes": [
+      { "factId": "f3", "quote": "Mérida, Progreso", "place": { "city": "Mérida" }, "holds": true }
+    ],
+    "missing": ["language_not_supported"]
+  }
+}

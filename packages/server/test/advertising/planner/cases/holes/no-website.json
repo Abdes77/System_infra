@@ -1,0 +1,53 @@
+{
+  "id": "no-website",
+  "trade": "locksmith",
+  "group": "hole",
+  "entity": {
+    "name": "Brassgate Locksmith",
+    "legalName": "Brassgate Locksmith LLC",
+    "country": "US",
+    "address": {
+      "line1": "19 Linden Street",
+      "postalCode": "66603",
+      "city": "Topeka",
+      "region": "KS"
+    }
+  },
+  "website": null,
+  "pages": [],
+  "inboxTrade": "locksmith",
+  "facts": [
+    "f1 | services | person | Emergency locksmith | We open the door when you are locked out of your home or car.",
+    "f2 | services | person | New locks | We fit new locks and make the keys.",
+    "f3 | service_area | person | Service area | We serve Topeka and Lawrence.",
+    "f4 | hours | person | Hours | Monday to Sunday from 6am to 11pm.",
+    "f5 | pricing | person | Price | A new lock costs $140 with the work."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Emergency locksmith, New locks. We open the door",
+      "holds": ["make the keys"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "KS", "city": "Topeka", "postalCode": "66603" },
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": ["Monday to Sunday from 6am to 11pm", "A new lock costs $140 with the work"],
+      "never": []
+    },
+    "brands": ["Brassgate Locksmith", "Brassgate Locksmith LLC"],
+    "quotes": [
+      {
+        "factId": "f3",
+        "quote": "We serve Topeka and Lawrence",
+        "place": { "city": "Lawrence" },
+        "holds": true
+      }
+    ],
+    "missing": ["website_missing"]
+  }
+}

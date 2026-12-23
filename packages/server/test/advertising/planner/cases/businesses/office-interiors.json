@@ -1,0 +1,97 @@
+{
+  "id": "office-interiors",
+  "trade": "office design and furniture",
+  "group": "with_photos",
+  "entity": {
+    "name": "Slatefold Interiors",
+    "legalName": "Slatefold Interiors Inc.",
+    "country": "US",
+    "address": {
+      "line1": "1102 Foundry Street",
+      "postalCode": "60607",
+      "city": "Chicago",
+      "region": "IL"
+    }
+  },
+  "website": "https://slatefold-interiors.example",
+  "pages": [
+    "https://slatefold-interiors.example/",
+    "https://slatefold-interiors.example/office-design",
+    "https://slatefold-interiors.example/furniture",
+    "https://slatefold-interiors.example/projects",
+    "https://slatefold-interiors.example/contact",
+    "https://slatefold-interiors.example/privacy"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Office design for businesses | We plan offices with desks, meeting rooms and quiet corners.",
+    "f2 | services | web | Office furniture for businesses | We deliver and install the desks, the chairs and the shelves.",
+    "f3 | services | web | Reception areas | We build the front desk and the wall behind it, with your logo.",
+    "f4 | service_area | web | Service area | Areas we serve:\nChicago, Evanston\nAreas we do not serve:\nMilwaukee, Gary",
+    "f5 | hours | web | Showroom | The showroom is open Monday to Friday, 9am to 5pm.",
+    "f6 | licenses | web | Insurance | We are licensed, bonded and insured.",
+    "f7 | warranties | web | Furniture | 10-year warranty on desks and shelves. Fabric is covered for 3 years.",
+    "f8 | pricing | web | Design | Office design from $12 for each square foot. Furniture costs extra.",
+    "f9 | pricing | web | First meeting | Free consultation at your office, 60 minutes long.",
+    "f10 | pricing | web | Floor plan | Free estimate with a floor plan in 5 days.",
+    "f11 | reviews | web | Rating | 4.9 stars from 57 reviews.",
+    "f12 | reviews | web | A client | “Ready in 6 weeks.” Marcus Thorne, office manager.",
+    "f13 | differentiators | web | Our work | More than 400 offices furnished since 2005.",
+    "f14 | differentiators | web | Clients | Restaurants, law firms and small businesses in Chicago.",
+    "f15 | brands | web | Furniture makers | We work with Oakhurl, Plinthwood and Stillchair."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Office design for businesses, Office furniture for businesses, Reception areas. We plan offices",
+      "holds": ["the desks, the chairs and the shelves", "with your logo"]
+    },
+    "kind": "firms",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "IL", "city": "Chicago", "postalCode": "60607" },
+    "customers": "offices, restaurants, small businesses",
+    "offer": { "factId": "f10", "text": "Free estimate with a floor plan in 5 days" },
+    "proven": {
+      "must": [
+        "The showroom is open Monday to Friday, 9am to 5pm",
+        "We are licensed, bonded and insured",
+        "licensed, bonded and insured",
+        "10-year warranty on desks and shelves. Fabric is covered for 3 years",
+        "Office design from $12 for each square foot. Furniture costs extra",
+        "Free estimate with a floor plan in 5 days",
+        "4.9 stars from 57 reviews",
+        "More than 400 offices furnished since 2005"
+      ],
+      "never": ["60 minutes", "6 weeks", "Thorne"]
+    },
+    "brands": [
+      "Slatefold Interiors",
+      "Slatefold Interiors Inc.",
+      "Oakhurl",
+      "Plinthwood",
+      "Stillchair"
+    ],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Chicago, Evanston",
+        "place": { "city": "Evanston" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Milwaukee, Gary",
+        "place": { "city": "Milwaukee" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "Chicago, Evanston",
+        "place": { "city": "Milwaukee" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

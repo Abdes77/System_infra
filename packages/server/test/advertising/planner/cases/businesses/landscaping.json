@@ -1,0 +1,83 @@
+{
+  "id": "landscaping",
+  "trade": "landscaping",
+  "group": "counted",
+  "entity": {
+    "name": "Jardines Monteverde",
+    "legalName": "Monteverde Landscaping Inc.",
+    "country": "US",
+    "address": {
+      "line1": "2718 Olive Avenue",
+      "postalCode": "93702",
+      "city": "Fresno",
+      "region": "CA"
+    }
+  },
+  "website": "https://jardinesmonteverde.example",
+  "pages": [
+    "https://jardinesmonteverde.example/",
+    "https://jardinesmonteverde.example/cesped",
+    "https://jardinesmonteverde.example/arboles",
+    "https://jardinesmonteverde.example/riego",
+    "https://jardinesmonteverde.example/contacto"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Corte de césped | Cortamos el césped y limpiamos los bordes cada semana.",
+    "f2 | services | web | Poda de árboles | Podamos los árboles y los arbustos y nos llevamos las ramas.",
+    "f3 | services | web | Sistemas de riego | Instalamos y reparamos el riego de su jardín.",
+    "f4 | service_area | web | Zona de servicio | Servimos Fresno, Clovis y Madera. No llegamos a Visalia.",
+    "f5 | hours | web | Horario | Lunes a sábado de 7am a 5pm.",
+    "f6 | licenses | web | Licencia | Somos una empresa con licencia y seguro. Licencia No. 88214.",
+    "f7 | warranties | web | Plantas | Cambiamos las plantas que se sequen en los primeros 60 días.",
+    "f8 | pricing | web | Precio del corte | Corte de césped desde $45 por visita. El precio depende del tamaño del jardín.",
+    "f9 | pricing | web | Presupuesto | Presupuesto gratis en su casa.",
+    "f10 | financing | web | Proyectos grandes | Puede pagar un jardín nuevo en 6 partes.",
+    "f11 | reviews | web | Calificación | 4.9 estrellas en 152 opiniones.",
+    "f12 | reviews | web | Una clienta | Marta Olvera nos dio 5 estrellas por su jardín.",
+    "f13 | differentiators | web | Para quién trabajamos | Trabajamos desde 2008 con dueños de casa y oficinas.",
+    "f14 | team | web | El dueño | Refugio Barragán dirige las tres cuadrillas."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Corte de césped, Poda de árboles, Sistemas de riego. Cortamos el césped",
+      "holds": ["nos llevamos las ramas", "el riego de su jardín"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "CA", "city": "Fresno", "postalCode": "93702" },
+    "customers": "propietarios de casa, oficinas",
+    "offer": { "factId": "f9", "text": "Presupuesto gratis en su casa" },
+    "proven": {
+      "must": [
+        "Lunes a sábado de 7am a 5pm",
+        "Somos una empresa con licencia y seguro",
+        "Licencia No. 88214",
+        "Cambiamos las plantas que se sequen en los primeros 60 días",
+        "Corte de césped desde $45 por visita. El precio depende del tamaño del jardín",
+        "4.9 estrellas en 152 opiniones",
+        "Trabajamos desde 2008 con dueños de casa y oficinas"
+      ],
+      "never": ["6 partes", "Olvera", "5 estrellas", "Barragán"]
+    },
+    "brands": ["Jardines Monteverde", "Monteverde Landscaping Inc."],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Servimos Fresno, Clovis y Madera",
+        "place": { "city": "Fresno" },
+        "holds": true
+      },
+      { "factId": "f4", "quote": "Clovis y Madera", "place": { "city": "Madera" }, "holds": true },
+      {
+        "factId": "f4",
+        "quote": "No llegamos a Visalia",
+        "place": { "city": "Visalia" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

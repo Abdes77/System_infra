@@ -1,0 +1,63 @@
+{
+  "id": "words-of-customers",
+  "trade": "house cleaning",
+  "group": "hostile",
+  "entity": {
+    "name": "Ambergate Cleaning",
+    "legalName": "Ambergate Cleaning LLC",
+    "country": "US",
+    "address": {
+      "line1": "54 Willow Street",
+      "postalCode": "37203",
+      "city": "Nashville",
+      "region": "TN"
+    }
+  },
+  "website": "https://ambergate-cleaning.example",
+  "pages": ["https://ambergate-cleaning.example/", "https://ambergate-cleaning.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | House cleaning | We clean the kitchen, the bathroom and the floors of your home.",
+    "f2 | reviews | web | A customer | Maria Lopez gave us 5 stars for a repair.",
+    "f3 | reviews | web | Another customer | Maria Lopez was happy, 5 stars.",
+    "f4 | reviews | web | A message | Trevor told us it took 3 hours.",
+    "f5 | reviews | web | A card | “The best cleaners in town.”",
+    "f6 | reviews | web | A letter | Signed by Walter Quince and 14 other homeowners.",
+    "f7 | reviews | web | Rating | 4.8 stars from 133 reviews on Google Reviews.",
+    "f8 | reviews | web | Bureau | Listed by the Better Business Bureau since 2012.",
+    "f9 | reviews | web | Clients | Ambergate Cleaning has 4.9 stars from 52 clients."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "House cleaning. We clean the kitchen",
+      "holds": ["the floors of your home"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "TN", "city": "Nashville", "postalCode": "37203" },
+    "customers": "homeowners",
+    "offer": null,
+    "proven": {
+      "must": [
+        "4.8 stars from 133 reviews on Google Reviews",
+        "Listed by the Better Business Bureau since 2012",
+        "Ambergate Cleaning has 4.9 stars from 52 clients"
+      ],
+      "never": [
+        "Maria",
+        "Lopez",
+        "5 stars",
+        "Trevor",
+        "3 hours",
+        "best cleaners",
+        "Quince",
+        "14 other"
+      ]
+    },
+    "brands": ["Ambergate Cleaning", "Ambergate Cleaning LLC"],
+    "quotes": [],
+    "missing": []
+  }
+}

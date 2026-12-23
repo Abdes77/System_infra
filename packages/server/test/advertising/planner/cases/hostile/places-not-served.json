@@ -1,0 +1,109 @@
+{
+  "id": "places-not-served",
+  "trade": "pest control",
+  "group": "hostile",
+  "entity": {
+    "name": "Mothmere Pest Control",
+    "legalName": "Mothmere Pest Control LLC",
+    "country": "US",
+    "address": {
+      "line1": "91 Cypress Street",
+      "postalCode": "33602",
+      "city": "Tampa",
+      "region": "FL"
+    }
+  },
+  "website": "https://mothmere-pest.example",
+  "pages": ["https://mothmere-pest.example/", "https://mothmere-pest.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Pest control | We get rid of the ants and the mice in your home.",
+    "f2 | service_area | web | Service area | We serve Tampa but not Miami.",
+    "f3 | service_area | web | Service area | All of Florida except Orlando.",
+    "f4 | service_area | web | Service area | All of Florida but not Orlando.",
+    "f5 | service_area | web | Service area | Miami and Orlando are not served.",
+    "f6 | service_area | web | Service area | Areas we serve:\nTampa, Brandon\nAreas we do not serve:\nMiami, Orlando",
+    "f7 | service_area | web | Areas not served | Miami, Orlando",
+    "f8 | service_area | web | Service area | We don't serve Miami.",
+    "f9 | service_area | web | Service area | Do you serve Miami? No.",
+    "f10 | service_area | web | Service area | We serve Tampa. We do not serve Miami.",
+    "f11 | service_area | web | Service area | We serve Tampa; we do not serve Miami."
+  ],
+  "expected": {
+    "language": "en",
+    "what": { "starts": "Pest control. We get rid of the ants", "holds": ["in your home"] },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "FL", "city": "Tampa", "postalCode": "33602" },
+    "customers": null,
+    "offer": null,
+    "proven": { "must": [], "never": [] },
+    "brands": ["Mothmere Pest Control", "Mothmere Pest Control LLC"],
+    "quotes": [
+      {
+        "factId": "f2",
+        "quote": "We serve Tampa but not Miami",
+        "place": { "city": "Tampa" },
+        "holds": true
+      },
+      {
+        "factId": "f2",
+        "quote": "We serve Tampa but not Miami",
+        "place": { "city": "Miami" },
+        "holds": false
+      },
+      {
+        "factId": "f3",
+        "quote": "All of Florida except Orlando",
+        "place": { "region": "Florida" },
+        "holds": false
+      },
+      {
+        "factId": "f3",
+        "quote": "All of Florida except Orlando",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "All of Florida but not Orlando",
+        "place": { "region": "Florida" },
+        "holds": false
+      },
+      {
+        "factId": "f4",
+        "quote": "All of Florida but not Orlando",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      {
+        "factId": "f5",
+        "quote": "Miami and Orlando",
+        "place": { "city": "Miami" },
+        "holds": false
+      },
+      {
+        "factId": "f5",
+        "quote": "Miami and Orlando",
+        "place": { "city": "Orlando" },
+        "holds": false
+      },
+      { "factId": "f6", "quote": "Tampa, Brandon", "place": { "city": "Tampa" }, "holds": true },
+      { "factId": "f6", "quote": "Miami, Orlando", "place": { "city": "Miami" }, "holds": false },
+      { "factId": "f7", "quote": "Miami, Orlando", "place": { "city": "Miami" }, "holds": false },
+      { "factId": "f7", "quote": "Miami, Orlando", "place": { "city": "Orlando" }, "holds": false },
+      { "factId": "f8", "quote": "serve Miami", "place": { "city": "Miami" }, "holds": false },
+      {
+        "factId": "f9",
+        "quote": "Do you serve Miami?",
+        "place": { "city": "Miami" },
+        "holds": false
+      },
+      { "factId": "f10", "quote": "We serve Tampa", "place": { "city": "Tampa" }, "holds": true },
+      { "factId": "f10", "quote": "serve Miami", "place": { "city": "Miami" }, "holds": false },
+      { "factId": "f11", "quote": "We serve Tampa", "place": { "city": "Tampa" }, "holds": false }
+    ],
+    "missing": []
+  }
+}

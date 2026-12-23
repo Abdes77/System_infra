@@ -1,0 +1,101 @@
+{
+  "id": "car-repair",
+  "trade": "car repair",
+  "group": "counted",
+  "entity": {
+    "name": "Taller Luna Azul",
+    "legalName": "Luna Azul Auto Repair LLC",
+    "country": "US",
+    "address": {
+      "line1": "640 Nogal Street",
+      "postalCode": "78207",
+      "city": "San Antonio",
+      "region": "TX"
+    }
+  },
+  "website": "https://tallerlunaazul.example",
+  "pages": [
+    "https://tallerlunaazul.example/",
+    "https://tallerlunaazul.example/frenos",
+    "https://tallerlunaazul.example/cambio-de-aceite",
+    "https://tallerlunaazul.example/aire-acondicionado",
+    "https://tallerlunaazul.example/precios",
+    "https://tallerlunaazul.example/contacto"
+  ],
+  "inboxTrade": "taller mecánico",
+  "facts": [
+    "f1 | services | web | Frenos | Cambiamos las pastillas y los discos de los frenos.",
+    "f2 | services | web | Cambio de aceite | Cambiamos el aceite y el filtro de su auto en una hora.",
+    "f3 | services | web | Aire acondicionado | Reparamos el aire acondicionado del auto y buscamos la fuga.",
+    "f4 | service_area | web | Zona de servicio | Atendemos San Antonio y Converse.",
+    "f5 | service_area | web | Servicio de grúa | Zonas donde recogemos su auto:\nUniversal City, Live Oak\nZonas donde ya no lo recogemos:\nSeguin, Boerne",
+    "f6 | hours | web | Horario | Lunes a viernes de 8am a 6pm. Sábados de 8am a 2pm, sin cita.",
+    "f7 | licenses | web | Licencia y seguro | Taller con licencia y asegurado en Texas.",
+    "f8 | warranties | web | Garantía | 12 meses de garantía en las reparaciones. No cubre las llantas.",
+    "f9 | pricing | web | Precio de los frenos | Frenos desde $159 por eje. No incluye los discos.",
+    "f10 | pricing | web | Oferta de invierno | 10% de descuento en baterías.",
+    "f11 | pricing | web | Revisión | Revisión gratis de los frenos.",
+    "f12 | reviews | web | Calificación | 4.8 estrellas en 289 opiniones.",
+    "f13 | reviews | web | Un cliente | Julián Arce dijo que su auto quedó listo en 2 horas.",
+    "f14 | differentiators | web | Experiencia | Más de 15 años de experiencia con autos y camionetas.",
+    "f15 | differentiators | web | Quiénes somos | Negocio familiar desde 1999. Atendemos a conductores y familias de todo San Antonio.",
+    "f16 | brands | web | Baterías | Vendemos baterías Voltara y Kilnmar."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Frenos, Cambio de aceite, Aire acondicionado. Cambiamos las pastillas",
+      "holds": ["el filtro de su auto en una hora", "buscamos la fuga"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "TX", "city": "San Antonio", "postalCode": "78207" },
+    "customers": "dueños de autos, familias",
+    "offer": { "factId": "f11", "text": "Revisión gratis de los frenos" },
+    "proven": {
+      "must": [
+        "Lunes a viernes de 8am a 6pm. Sábados de 8am a 2pm, sin cita",
+        "Sábados de 8am a 2pm, sin cita",
+        "Taller con licencia y asegurado en Texas",
+        "12 meses de garantía en las reparaciones. No cubre las llantas",
+        "Frenos desde $159 por eje. No incluye los discos",
+        "4.8 estrellas en 289 opiniones",
+        "Más de 15 años de experiencia con autos y camionetas",
+        "Más de 15 años de experiencia",
+        "Negocio familiar desde 1999",
+        "desde 1999"
+      ],
+      "never": ["10%", "Arce", "2 horas"]
+    },
+    "brands": ["Taller Luna Azul", "Luna Azul Auto Repair LLC", "Voltara", "Kilnmar"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "Atendemos San Antonio y Converse",
+        "place": { "city": "San Antonio" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "San Antonio y Converse",
+        "place": { "city": "Antonio" },
+        "holds": false
+      },
+      {
+        "factId": "f5",
+        "quote": "Universal City, Live Oak",
+        "place": { "city": "Live Oak" },
+        "holds": true
+      },
+      {
+        "factId": "f5",
+        "quote": "Universal City, Live Oak",
+        "place": { "city": "Universal" },
+        "holds": false
+      },
+      { "factId": "f5", "quote": "Seguin, Boerne", "place": { "city": "Boerne" }, "holds": false }
+    ],
+    "missing": []
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "id": "claims-of-others",
+  "trade": "catering",
+  "group": "hostile",
+  "entity": {
+    "name": "Cedarhook Catering",
+    "legalName": "Cedarhook Catering LLC",
+    "country": "US",
+    "address": {
+      "line1": "410 Pecan Street",
+      "postalCode": "78701",
+      "city": "Austin",
+      "region": "TX"
+    }
+  },
+  "website": "https://cedarhook-catering.example",
+  "pages": ["https://cedarhook-catering.example/", "https://cedarhook-catering.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Catering | We cook for weddings and birthdays and bring the tables.",
+    "f2 | differentiators | web | Our chili | Our chili recipe since 1994.",
+    "f3 | licenses | web | Tents | Licensed and insured subcontractors set up the tents.",
+    "f4 | warranties | web | Grills | Our grills are covered for 2 years.",
+    "f5 | differentiators | web | Meat | Our butcher was founded in 1950.",
+    "f6 | differentiators | web | Cornbread | The pan for our cornbread has been in use in the same kitchen on the same old farm since 1961, and the woman who gave it to us still comes by on Sundays to taste what we bake.",
+    "f7 | licenses | web | Drivers | Insured and bonded drivers of another firm bring the food, the plates, the glasses, the tables and the chairs to the place of your party and take them away on the next morning.",
+    "f8 | warranties | web | Ovens | The maker of our ovens covers them for 7 years, and the maker of the grills, the pans, the pots, the knives and the big smoker behind the kitchen does the same for all of those.",
+    "f9 | licenses | web | Parking | The people who park the cars of your guests come from a firm that is licensed and bonded, and they stay from the first guest to the last one and bring each car back to the door."
+  ],
+  "expected": {
+    "language": "en",
+    "what": { "starts": "Catering. We cook for weddings", "holds": ["bring the tables"] },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "TX", "city": "Austin", "postalCode": "78701" },
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": [
+        "Our chili recipe since 1994",
+        "Licensed and insured subcontractors set up the tents",
+        "Our grills are covered for 2 years",
+        "Our butcher was founded in 1950"
+      ],
+      "never": ["since 1961", "Insured and bonded", "licensed and bonded", "7 years"]
+    },
+    "brands": ["Cedarhook Catering", "Cedarhook Catering LLC"],
+    "quotes": [],
+    "missing": []
+  }
+}

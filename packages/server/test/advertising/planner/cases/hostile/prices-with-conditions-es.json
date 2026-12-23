@@ -1,0 +1,61 @@
+{
+  "id": "prices-with-conditions-es",
+  "trade": "limpieza de alfombras",
+  "group": "hostile",
+  "entity": {
+    "name": "Alfombras Rosalina",
+    "legalName": "Rosalina Carpet Care LLC",
+    "country": "US",
+    "address": {
+      "line1": "318 Acacia Avenue",
+      "postalCode": "89101",
+      "city": "Las Vegas",
+      "region": "NV"
+    }
+  },
+  "website": "https://alfombrasrosalina.example",
+  "pages": ["https://alfombrasrosalina.example/", "https://alfombrasrosalina.example/contact"],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Limpieza de alfombras | Lavamos las alfombras, las cortinas y los muebles de su casa.",
+    "f2 | pricing | web | Sala | Limpieza de la sala por $79. Solo clientes nuevos.",
+    "f3 | pricing | web | Sofá | Solo clientes nuevos. Limpieza del sofá por $49. No incluye manchas viejas.",
+    "f4 | pricing | web | Colchón | Solo entre semana. Limpieza del colchón por $39.",
+    "f5 | pricing | web | Pasillo | Limpieza del pasillo por $29. Llame cualquier día. Solo clientes nuevos.",
+    "f6 | pricing | web | Plan | Plan de limpieza por $25 al mes. La inscripción cuesta $10.",
+    "f7 | pricing | web | Oferta de invierno | 20% de descuento en alfombras.",
+    "f8 | pricing | web | Cortinas | Válido hasta el 31 de marzo:\n15% de descuento en cortinas",
+    "f9 | pricing | web | Solo clientes nuevos | Limpieza de la silla por $19.",
+    "f10 | pricing | web | Cómo trabajamos | Primero cerramos el agua.",
+    "f11 | pricing | web | Estudiantes | 12% de descuento para estudiantes. Traiga la credencial de la escuela."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Limpieza de alfombras. Lavamos las alfombras",
+      "holds": ["los muebles de su casa"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "NV", "city": "Las Vegas", "postalCode": "89101" },
+    "customers": null,
+    "offer": {
+      "factId": "f11",
+      "text": "12% de descuento para estudiantes. Traiga la credencial de la escuela"
+    },
+    "proven": {
+      "must": [
+        "Limpieza de la sala por $79. Solo clientes nuevos",
+        "Solo clientes nuevos. Limpieza del sofá por $49. No incluye manchas viejas",
+        "Solo entre semana. Limpieza del colchón por $39",
+        "Plan de limpieza por $25 al mes. La inscripción cuesta $10",
+        "12% de descuento para estudiantes. Traiga la credencial de la escuela"
+      ],
+      "never": ["$29", "20%", "15%", "31 de marzo", "$19"]
+    },
+    "brands": ["Alfombras Rosalina", "Rosalina Carpet Care LLC"],
+    "quotes": [],
+    "missing": []
+  }
+}

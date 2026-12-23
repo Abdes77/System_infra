@@ -1,0 +1,48 @@
+{
+  "id": "no-place",
+  "trade": "music lessons",
+  "group": "hole",
+  "entity": {
+    "name": "Escuela Tamborín",
+    "legalName": "Tamborin Music LLC",
+    "country": "US",
+    "address": {}
+  },
+  "website": "https://escuelatamborin.example",
+  "pages": [
+    "https://escuelatamborin.example/",
+    "https://escuelatamborin.example/clases",
+    "https://escuelatamborin.example/contacto"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Clases de guitarra | Enseñamos guitarra a niños y adultos, en grupo o a solas con el maestro.",
+    "f2 | services | web | Clases de canto | Aprenda a cantar las canciones que más le gustan.",
+    "f3 | hours | web | Horario | Clases de lunes a sábado, de 10am a 8pm.",
+    "f4 | pricing | web | Precio | Cuatro clases al mes por $120. El libro cuesta $15.",
+    "f5 | differentiators | web | Para todos | Dan clases con nosotros familias y estudiantes de todas las edades."
+  ],
+  "expected": {
+    "language": "es",
+    "what": {
+      "starts": "Clases de guitarra, Clases de canto. Enseñamos guitarra",
+      "holds": ["las canciones que más le gustan"]
+    },
+    "kind": "other",
+    "restricted": [],
+    "goal": "leads",
+    "place": null,
+    "customers": "familias, estudiantes",
+    "offer": null,
+    "proven": {
+      "must": [
+        "Clases de lunes a sábado, de 10am a 8pm",
+        "Cuatro clases al mes por $120. El libro cuesta $15"
+      ],
+      "never": []
+    },
+    "brands": ["Escuela Tamborín", "Tamborin Music LLC"],
+    "quotes": [],
+    "missing": ["place_missing"]
+  }
+}

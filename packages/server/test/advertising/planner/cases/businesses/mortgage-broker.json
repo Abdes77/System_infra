@@ -1,0 +1,90 @@
+{
+  "id": "mortgage-broker",
+  "trade": "mortgage broker",
+  "group": "counted",
+  "entity": {
+    "name": "Juniper Gate Mortgage",
+    "legalName": "Juniper Gate Mortgage LLC",
+    "country": "US",
+    "address": {
+      "line1": "212 Larch Street",
+      "postalCode": "83702",
+      "city": "Boise",
+      "region": "ID"
+    }
+  },
+  "website": "https://junipergate-mortgage.example",
+  "pages": [
+    "https://junipergate-mortgage.example/",
+    "https://junipergate-mortgage.example/loans",
+    "https://junipergate-mortgage.example/refinancing",
+    "https://junipergate-mortgage.example/rates",
+    "https://junipergate-mortgage.example/contact"
+  ],
+  "inboxTrade": "mortgage broker",
+  "facts": [
+    "f1 | services | web | Mortgage broker | We compare loans from many lenders and explain every step.",
+    "f2 | services | web | Refinancing | A new loan for the house you already own.",
+    "f3 | services | web | Help with the papers | We help you with the papers and talk to the lender.",
+    "f4 | service_area | web | Service area | We help people in Boise, Meridian and Nampa, Idaho.",
+    "f5 | hours | web | Office hours | Monday to Friday from 9am to 5pm, evenings by appointment only.",
+    "f6 | licenses | web | License | Licensed mortgage broker in Idaho. License No. 60418.",
+    "f7 | pricing | web | Rates | Rates from 5.9% on a 30-year loan. They change every day and depend on your credit.",
+    "f8 | pricing | web | Consultation | Free consultation, 45 minutes by phone or at our office.",
+    "f9 | financing | web | Down payment | $0 down on loans for veterans. Not every lender takes part.",
+    "f10 | differentiators | web | Experience | We bring over 18 years of experience to your loan.",
+    "f11 | differentiators | web | Who we help | Families, seniors and veterans trust us.",
+    "f12 | reviews | web | Rating | 4.9 stars from 174 reviews.",
+    "f13 | reviews | web | A customer | Elena Park said we saved her $210 a month.",
+    "f14 | team | web | Broker | Grant Ellery has been a broker since 2007.",
+    "f15 | policies | web | Equal treatment | We treat every application in the same way."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Mortgage broker, Refinancing, Help with the papers. We compare loans",
+      "holds": ["the house you already own", "talk to the lender"]
+    },
+    "kind": "urgent",
+    "restricted": ["credit"],
+    "goal": "leads",
+    "place": { "country": "US", "region": "ID", "city": "Boise", "postalCode": null },
+    "customers": "families, seniors",
+    "offer": { "factId": "f8", "text": "Free consultation, 45 minutes by phone or at our office" },
+    "proven": {
+      "must": [
+        "Monday to Friday from 9am to 5pm, evenings by appointment only",
+        "Licensed mortgage broker in Idaho",
+        "License No. 60418",
+        "Rates from 5.9% on a 30-year loan. They change every day and depend on your credit",
+        "Free consultation, 45 minutes by phone or at our office",
+        "We bring over 18 years of experience to your loan",
+        "over 18 years of experience",
+        "4.9 stars from 174 reviews"
+      ],
+      "never": ["$0 down", "Elena", "$210", "Ellery", "2007"]
+    },
+    "brands": ["Juniper Gate Mortgage", "Juniper Gate Mortgage LLC"],
+    "quotes": [
+      {
+        "factId": "f4",
+        "quote": "We help people in Boise, Meridian and Nampa, Idaho",
+        "place": { "city": "Boise" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Nampa, Idaho",
+        "place": { "region": "Idaho", "city": "Nampa" },
+        "holds": true
+      },
+      {
+        "factId": "f4",
+        "quote": "Boise, Meridian and Nampa",
+        "place": { "region": "Idaho", "city": "Boise" },
+        "holds": false
+      }
+    ],
+    "missing": []
+  }
+}

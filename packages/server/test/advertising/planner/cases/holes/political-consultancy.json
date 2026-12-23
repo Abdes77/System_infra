@@ -1,0 +1,45 @@
+{
+  "id": "political-consultancy",
+  "trade": "political consultancy",
+  "group": "hole",
+  "entity": {
+    "name": "Ballotwick Strategy",
+    "legalName": "Ballotwick Strategy LLC",
+    "country": "US",
+    "address": { "line1": "300 Statehouse Avenue", "city": "Columbia", "region": "SC" }
+  },
+  "website": "https://ballotwick-strategy.example",
+  "pages": [
+    "https://ballotwick-strategy.example/",
+    "https://ballotwick-strategy.example/services",
+    "https://ballotwick-strategy.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | Political campaigns | We plan political campaigns from the first poll to the last day.",
+    "f2 | services | web | Voter outreach | We write the letters and run the voter outreach for you.",
+    "f3 | services | web | Speeches | Are you a candidate for the city council? We write the speech with you.",
+    "f4 | hours | web | Office hours | Monday to Friday from 9am to 6pm.",
+    "f5 | differentiators | web | Experience | More than 40 races since 2010."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "Political campaigns, Voter outreach, Speeches. We plan political campaigns",
+      "holds": ["a candidate for the city council"]
+    },
+    "kind": "other",
+    "restricted": ["political"],
+    "goal": "leads",
+    "place": { "country": "US", "region": "SC", "city": "Columbia", "postalCode": null },
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": ["Monday to Friday from 9am to 6pm", "More than 40 races since 2010"],
+      "never": []
+    },
+    "brands": ["Ballotwick Strategy", "Ballotwick Strategy LLC"],
+    "quotes": [],
+    "missing": ["political"]
+  }
+}

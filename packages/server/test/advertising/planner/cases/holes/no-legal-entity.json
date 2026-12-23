@@ -1,0 +1,47 @@
+{
+  "id": "no-legal-entity",
+  "trade": "house cleaning",
+  "group": "hole",
+  "entity": null,
+  "website": "https://dewdrop-cleaning.example",
+  "pages": [
+    "https://dewdrop-cleaning.example/",
+    "https://dewdrop-cleaning.example/prices",
+    "https://dewdrop-cleaning.example/contact"
+  ],
+  "inboxTrade": null,
+  "facts": [
+    "f1 | services | web | House cleaning | We clean the kitchen, the bathrooms and the floors of your home.",
+    "f2 | services | web | Move-out cleaning | We clean the empty rooms before you hand over the keys.",
+    "f3 | service_area | web | Service area | We serve Spokane and Cheney.",
+    "f4 | pricing | web | Price | Cleaning from $38 an hour. There is a 2 hour minimum.",
+    "f5 | reviews | web | Rating | 4.9 stars from 83 reviews."
+  ],
+  "expected": {
+    "language": "en",
+    "what": {
+      "starts": "House cleaning, Move-out cleaning. We clean the kitchen",
+      "holds": ["before you hand over the keys"]
+    },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": null,
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": ["Cleaning from $38 an hour. There is a 2 hour minimum", "4.9 stars from 83 reviews"],
+      "never": []
+    },
+    "brands": [],
+    "quotes": [
+      {
+        "factId": "f3",
+        "quote": "We serve Spokane and Cheney",
+        "place": { "city": "Spokane" },
+        "holds": true
+      }
+    ],
+    "missing": ["place_missing"]
+  }
+}

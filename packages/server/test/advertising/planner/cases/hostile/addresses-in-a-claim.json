@@ -1,0 +1,56 @@
+{
+  "id": "addresses-in-a-claim",
+  "trade": "electrician",
+  "group": "hostile",
+  "entity": {
+    "name": "Brookmere Electric",
+    "legalName": "Brookmere Electric LLC",
+    "country": "US",
+    "address": {
+      "line1": "73 Aspen Street",
+      "postalCode": "33602",
+      "city": "Tampa",
+      "region": "FL"
+    }
+  },
+  "website": "https://brookmere-electric.example",
+  "pages": ["https://brookmere-electric.example/", "https://brookmere-electric.example/contact"],
+  "inboxTrade": "electrician",
+  "facts": [
+    "f1 | services | web | Electrical repair | We repair the lights and the outlets in your home.",
+    "f2 | licenses | web | By telephone | Our licensed crew answers at 813-555-0142.",
+    "f3 | licenses | web | On the web | See that we are licensed at www.brookmere-electric.example.",
+    "f4 | licenses | web | Our shop | Licensed and insured at 12 Main Street.",
+    "f5 | licenses | web | By e-mail | Our 2 certificates are sent from office@brookmere-electric.example.",
+    "f6 | licenses | web | Miami | Con licencia en la Calle Ocho 123.",
+    "f7 | pricing | web | Repairs | Repairs from $85. Call (813) 555-0177.",
+    "f8 | pricing | web | Permit | A permit costs $60. Court papers are on the same bill.",
+    "f9 | licenses | web | License | License No. 33175."
+  ],
+  "expected": {
+    "language": "en",
+    "what": { "starts": "Electrical repair. We repair the lights", "holds": ["in your home"] },
+    "kind": "urgent",
+    "restricted": [],
+    "goal": "leads",
+    "place": { "country": "US", "region": "FL", "city": "Tampa", "postalCode": "33602" },
+    "customers": null,
+    "offer": null,
+    "proven": {
+      "must": ["A permit costs $60. Court papers are on the same bill", "License No. 33175"],
+      "never": [
+        "813",
+        "0142",
+        "www",
+        "Main Street",
+        "Licensed and insured",
+        "certificates",
+        "Calle Ocho",
+        "$85"
+      ]
+    },
+    "brands": ["Brookmere Electric", "Brookmere Electric LLC"],
+    "quotes": [],
+    "missing": []
+  }
+}
