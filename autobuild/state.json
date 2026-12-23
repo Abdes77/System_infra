@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:36:49Z",
   "runner": "016VpDmmyk7wLWaDHcRawMnF",
   "lean": true,
-  "current": {
-    "id": "TWS7S06",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f3e402bfcecadcb6e2af3dd48558c33bb8f9fe45",
-    "issued": false,
-    "issued_at": "2026-12-23T11:28:03Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS7S01": {
       "status": "done",
@@ -80,8 +71,12 @@
       "review": "applied"
     },
     "TWS7S06": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:10:47Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TWS7S07": {
       "status": "todo",

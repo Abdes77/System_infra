@@ -30,14 +30,17 @@ export const faq = definePart<FaqContent>({
         <SectionTitle input={input} text={content.title} />
         <div className="items">
           {content.items.map((item, at) => {
-            // Without a question there is nothing to open the answer with.
+            // Without a question there is nothing to open, without an answer nothing to see.
             const question = shownText(input, item.question) && (
               <h3>
                 <T input={input} text={item.question} />
               </h3>
             );
-            const answer = <Markdown input={input} text={item.answer} under={3} />;
-            return variant === 'folded' && question ? (
+            const answer = shownText(input, item.answer) && (
+              <Markdown input={input} text={item.answer} under={3} />
+            );
+            if (!question && !answer) return null;
+            return variant === 'folded' && question && answer ? (
               <details key={at} className="item">
                 <summary>{question}</summary>
                 {answer}

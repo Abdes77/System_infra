@@ -334,8 +334,11 @@ export const consultancy: SiteDoc = {
                   en: 'The report told us what not to buy, which was worth more than the rest.',
                   sv: 'Rapporten talade om vad vi inte skulle köpa, och det var värt mer än allt annat.',
                 },
-                who: 'Facilities manager, a primary school',
-                source: { en: 'Letter of June 2026', sv: 'Brev från juni 2026' },
+                who: null,
+                source: {
+                  en: 'Facilities manager of a primary school, letter of June 2026',
+                  sv: 'Fastighetsansvarig på en grundskola, brev från juni 2026',
+                },
               },
             ],
           },

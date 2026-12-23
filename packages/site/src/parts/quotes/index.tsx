@@ -36,41 +36,45 @@ export const quotes = definePart<QuotesContent>({
   script: null,
   css,
   render({ content, variant, ...input }) {
+    // Without its words a quote would be a name under nothing.
+    const quotes = content.quotes.filter((quote) => shownText(input, quote.text) !== null);
     return (
       <>
         <SectionTitle input={input} text={content.title} />
-        <ul className="quotes">
-          {content.quotes.map((quote, at) => {
-            const who = quote.who === null || isBlank(quote.who) ? null : quote.who;
-            const source = shownText(input, quote.source);
-            const looks = variant === 'single' && at === 0 ? 'large' : 'on-surface';
-            return (
-              <li key={at} className={looks}>
-                <figure>
-                  <blockquote>
-                    <p>
-                      <T input={input} text={quote.text} />
-                    </p>
-                  </blockquote>
-                  {(who !== null || source !== null) && (
-                    <figcaption>
-                      {who !== null && (
-                        <span className="who">
-                          <bdi>{who}</bdi>
-                        </span>
-                      )}
-                      {source !== null && (
-                        <span className="source">
-                          <T input={input} text={quote.source} />
-                        </span>
-                      )}
-                    </figcaption>
-                  )}
-                </figure>
-              </li>
-            );
-          })}
-        </ul>
+        {quotes.length > 0 && (
+          <ul className="quotes">
+            {quotes.map((quote, at) => {
+              const who = quote.who === null || isBlank(quote.who) ? null : quote.who;
+              const source = shownText(input, quote.source);
+              const looks = variant === 'single' && at === 0 ? 'large' : 'on-surface';
+              return (
+                <li key={at} className={looks}>
+                  <figure>
+                    <blockquote>
+                      <p>
+                        <T input={input} text={quote.text} />
+                      </p>
+                    </blockquote>
+                    {(who !== null || source !== null) && (
+                      <figcaption>
+                        {who !== null && (
+                          <span className="who">
+                            <bdi>{who}</bdi>
+                          </span>
+                        )}
+                        {source !== null && (
+                          <span className="source">
+                            <T input={input} text={quote.source} />
+                          </span>
+                        )}
+                      </figcaption>
+                    )}
+                  </figure>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </>
     );
   },

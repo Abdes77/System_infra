@@ -198,6 +198,6 @@
     "value": 0,
     "target": "0 axe violations over every part, variant, design and direction",
     "pass": true,
-    "detail": "144 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; incomplete 1153 (color-contrast 706, hidden-content 432, identical-links-same-purpose 15); 84 s"
+    "detail": "144 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; incomplete 1153 (color-contrast 706, hidden-content 432, identical-links-same-purpose 15); 94 s"
   }
 }

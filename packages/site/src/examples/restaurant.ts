@@ -240,9 +240,13 @@ export const restaurant: SiteDoc = {
           id: 'home-quotes',
           part: 'quotes',
           variant: 'single',
-          facts: ['quote-guestbook-2026'],
+          facts: ['quote-guestbook-2026', 'quote-card-2026'],
           content: {
-            title: { ar: 'من دفتر الضيوف', en: 'From our guest book', sv: 'Ur gästboken' },
+            title: {
+              ar: 'ما كتبه ضيوفنا',
+              en: 'What our guests wrote',
+              sv: 'Så skrev våra gäster',
+            },
             quotes: [
               {
                 text: {

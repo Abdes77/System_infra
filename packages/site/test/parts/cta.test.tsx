@@ -57,6 +57,14 @@ it('stands on the main colour, on the surface or on the page, with the action th
   expect(of('plain')).toEqual([0, 0, 'action']);
 });
 
+it('keeps no room for an action without words', () => {
+  const action = { label: both('', ' '), to: 'about' };
+  const { section } = show('cta', 'band', { ...content, action, secondAction: null });
+  expect(all('a', section)).toEqual([]);
+  expect(byClass('actions', section).map(({ children }) => children.length)).toEqual([0]);
+  expect(cta.css).toContain('.part-cta .actions:empty{display:none}');
+});
+
 it('needs its action', () => {
   expect(cta.schema.safeParse({ ...content, action: null }).success).toBe(false);
 });

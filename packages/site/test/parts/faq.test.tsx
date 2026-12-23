@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
 import { faq } from '../../src/parts/faq/index.tsx';
-import { all, hrefs, ORIGIN, one, words } from '../render/read.ts';
+import { all, byClass, hrefs, ORIGIN, one, words } from '../render/read.ts';
 import { both, empties, longest, show } from '../support/part-page.ts';
 
 const item = {
@@ -26,6 +26,19 @@ describe.each(faq.variants)('%s', (variant) => {
     const { section } = show('faq', variant, { title: longest(120), items });
     expect(all('h3', section).map(words)).toEqual(items.map(() => long.question.en));
     expect(all('p', section)).toHaveLength(40);
+  });
+
+  it('folds nothing away that is not there', () => {
+    const blank = both('', ' ');
+    const items = [
+      { question: item.question, answer: blank },
+      { question: blank, answer: both('Alone.', 'وحده.') },
+      { question: blank, answer: blank },
+    ];
+    const { section } = show('faq', variant, { ...content, items });
+    expect(all('details', section)).toEqual([]);
+    expect(byClass('item', section).map(words)).toEqual(['When?', 'Alone.']);
+    expect(empties(section)).toEqual([]);
   });
 
   it('is the same from right to left', () => {

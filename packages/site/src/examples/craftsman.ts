@@ -252,7 +252,7 @@ export const craftsman: SiteDoc = {
                   sv: 'Ni sa rakt ut att vi inte behövde byta hela trappan. Det sparade oss mycket pengar.',
                   en: 'You told us plainly that we did not need a new staircase. That saved us a lot of money.',
                 },
-                who: 'Johan och Amir',
+                who: 'Johan & Amir',
                 source: { sv: 'Brev till verkstaden', en: 'A letter to the workshop' },
               },
             ],
@@ -543,6 +543,17 @@ export const craftsman: SiteDoc = {
                 },
                 phone: null,
                 email: 'mehdi@kvistholm.example.com',
+              },
+              {
+                name: 'Olof Nyström',
+                role: { sv: 'Snickare', en: 'Joiner' },
+                text: {
+                  sv: 'Bygger bokhyllor, garderober och altaner.',
+                  en: 'Builds bookcases, wardrobes and decks.',
+                },
+                picture: null,
+                phone: null,
+                email: 'olof@kvistholm.example.com',
               },
               {
                 name: 'Liv Andersson',

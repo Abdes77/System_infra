@@ -29,6 +29,17 @@ describe.each(quotes.variants)('%s', (variant) => {
     expect(empties(section)).toEqual([]);
   });
 
+  it('leaves out a quote without words, and its name with it', () => {
+    const silent = { ...full, text: both('', ' ') };
+    const { section } = show('quotes', variant, { title: null, quotes: [silent, bare] });
+    expect(all('blockquote', section).map(words)).toEqual([bare.text.en]);
+    expect(byClass('who', section)).toEqual([]);
+    expect(byClass('large', section)).toHaveLength(variant === 'single' ? 1 : 0);
+    const none = show('quotes', variant, { ...content, quotes: [silent] }).section;
+    expect(all('ul', none)).toEqual([]);
+    expect(empties(none)).toEqual([]);
+  });
+
   it('shows no star and no rating', () => {
     const { html } = show('quotes', variant, content);
     expect(html).not.toMatch(/[★☆⭐]|\brating\b|aggregateRating/i);
