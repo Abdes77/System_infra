@@ -576,3 +576,6 @@ What remains:
   procedure reads them.
 - An answer that counts more than 200 records is withheld on reopening although nothing changed.
   This is the safe side of AC-3; the owner can choose otherwise (`docs/DECISIONS.md`, T13DS09).
+- The records behind a total are listed just before the total is computed, in a read of their own.
+  A record that comes into the user's reach between the two is in the total but not in the grounds;
+  it matters only when that record later leaves their reach again (T13DS09 review).

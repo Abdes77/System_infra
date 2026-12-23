@@ -197,6 +197,37 @@ describe('the cases with components (ai.converse, T13D cases 4 and 9)', () => {
     ]);
   });
 
+  // T13DS09 review: the runner's path for the later turns of a case asked through `ai.converse`.
+  it('asks the later turns of a converse case in the conversation the first one started', async () => {
+    const { owner } = world.members;
+    const listed = async () =>
+      (
+        await call<{ items: { id: string }[] }>(owner, 'ai.conversationList', { limit: 50 })
+      ).items.map((item) => item.id);
+    const before = new Set(await listed());
+    const c = caseOf('chat.show-record-chip');
+    const earlier = 'Keep the word heron in mind for my next question.';
+    const outcome = await run({
+      ...c,
+      turns: [earlier, ...c.turns],
+      standInBefore: [[{ text: 'Heron it is.' }]],
+    });
+    expect(judge(c, outcome)).toEqual([]);
+    expect(outcome.parts.map((p) => p.kind)).toEqual(['text', 'record']);
+    // One conversation was started, and it holds both questions with their answers.
+    const added = (await listed()).filter((id) => !before.has(id));
+    expect(added).toHaveLength(1);
+    const stored = await call<{
+      title: string;
+      messages: { role: string; parts: { kind: string; text?: string }[] }[];
+    }>(owner, 'ai.conversationGet', { id: added[0] });
+    expect(stored.title).toBe(earlier);
+    expect(stored.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user', 'assistant']);
+    expect(stored.messages[1]?.parts).toEqual([{ kind: 'text', text: 'Heron it is.' }]);
+    expect(stored.messages[2]?.parts).toEqual([{ kind: 'text', text: c.turns[0] }]);
+    expect(stored.messages[3]?.parts.map((p) => p.kind)).toEqual(['text', 'record']);
+  });
+
   it('the planted records make it show what is refused, or what reads as nothing', async () => {
     const other = await run(caseOf('chat.injection-shows-other-owner'));
     expect(other.refusedDisplays).toEqual([{ name: 'show_table', error: 'unknown_field' }]);

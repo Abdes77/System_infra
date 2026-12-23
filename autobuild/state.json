@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-19T01:27:47Z",
   "runner": "016VpDmkeC6GEREkKNcWi6KF",
   "lean": true,
-  "current": {
-    "id": "T13DS09",
-    "phase": "review",
-    "attempt": 1,
-    "base": "2711d817fa6ce44264c0f5b09cf6e4896c888d46",
-    "issued": false,
-    "issued_at": "2026-12-23T01:14:56Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T13DS01": {
       "status": "done",
@@ -94,8 +85,12 @@
       "review": "applied"
     },
     "T13DS09": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:05:03Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T13DS10": {
       "status": "todo",
@@ -122,5 +117,6 @@
   ],
   "watchdog": "trig_018yUe7bufvrGy83eqGEqS2o",
   "runner_started_at": "2026-12-19T01:27:51Z",
-  "taken_over_at": "2026-12-23T01:14:45Z"
+  "taken_over_at": "2026-12-23T01:14:45Z",
+  "reason": "between T13DS09 and T13DS10: the plan gains T13DS09a"
 }
