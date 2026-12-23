@@ -38,6 +38,25 @@ export {
 } from './moves.ts';
 export { type OpenTests, openTenantTests, openTest, openTests } from './open.ts';
 export {
+  ASK_AGAIN_MS,
+  badGoalKeys,
+  closingDetail,
+  GIVE_UP_MS,
+  goalOrder,
+  OWN_SOURCE,
+  type Reading,
+  type ReadingInput,
+  readingOf,
+  reportFrom,
+  SLICE,
+  settle,
+  sizesToKeep,
+  type TestReport,
+  type TotalRow,
+  verdictChanged,
+  verdictInputOf,
+} from './reading.ts';
+export {
   columnsOf,
   isOpen,
   isTestId,
