@@ -256,6 +256,9 @@ describe('personalVatNumber', () => {
     ['Czechia, nine digits', czechRepublic, right(czechRepublic, 'CZ45031712')],
     ['Czechia, nine digits from 6', czechRepublic, right(czechRepublic, 'CZ61234567')],
     ['Czechia, ten digits', czechRepublic, czechBirth()],
+    // `jsvat` takes three digits more after the number.
+    ['Czechia, nine digits and three', czechRepublic, `${right(czechRepublic, 'CZ45031712')}001`],
+    ['Czechia, ten digits and three', czechRepublic, `${czechBirth()}001`],
     ['Bulgaria, ten digits', bulgaria, right(bulgaria, 'BG850317634')],
     ...[...'0123'].map((digit): [string, Country, string] => [
       `Latvia, ${digit}`,
@@ -278,6 +281,7 @@ describe('personalVatNumber', () => {
     ['Spain, B', spain, right(spain, 'ESB1234567')],
     ['Spain, Q', spain, right(spain, 'ESQ1234567', LETTERS)],
     ['Czechia, eight digits', czechRepublic, right(czechRepublic, 'CZ1234567')],
+    ['Czechia, eight digits and three', czechRepublic, `${right(czechRepublic, 'CZ1234567')}001`],
     ['Bulgaria, nine digits', bulgaria, right(bulgaria, 'BG12345678')],
     ['Latvia, 4', latvia, right(latvia, 'LV4123456789')],
     ['Latvia, 9', latvia, right(latvia, 'LV9123456789')],

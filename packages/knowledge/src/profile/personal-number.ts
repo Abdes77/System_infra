@@ -13,7 +13,8 @@
 //   for a century). The numbers 900 to 999, given for a time only, count as well.
 // - VAT numbers: the European Commission's table of the structure of VAT numbers (VIES) and the tax
 //   authorities: Agencia Tributaria (NIF: digits or `K`, `L`, `M`, NIE: `X`, `Y`, `Z`), Finanční správa
-//   (DIČ of a person: the birth number, or 9 digits), НАП (ЕГН and the numbers of foreigners: 10 digits, a
+//   (DIČ of a person: the birth number, or 9 digits; `jsvat` also takes three digits more, and the
+//   person's number is in there all the same), НАП (ЕГН and the numbers of foreigners: 10 digits, a
 //   legal entity has 9), Valsts ieņēmumu dienests (the personal code starts with 0 to 3), Autoridade
 //   Tributária (Portal das Finanças and the OECD's sheet "Portugal TIN": 1, 2 or 3 is a person, 45 a person
 //   who lives abroad), Revenue (numbers since 2013: after the check letter `A` for a person, `H` for others).
@@ -21,8 +22,9 @@
 //
 // Where the form does not tell, `personalVatNumber` answers `false`, and that is no proof that the
 // number is not a person's. In Croatia (OIB) and Italy (partita IVA) a person's number and a legal
-// entity's have the same form; so have the Irish numbers without a second letter. No other country
-// is told apart by form either.
+// entity's have the same form; so have the Irish numbers without a second letter, and the Dutch
+// numbers from before 2020, where a sole trader's holds the citizen service number (BSN). No other
+// country is told apart by form either.
 
 /** A number is far shorter, however it is spaced. */
 const MAX_CHARS = 40;
@@ -104,7 +106,7 @@ export function personalVatNumber(vat: string): boolean {
   const number = compact(vat).replace(/-/g, '');
   const sweden = /^SE(\d{10})01$/.exec(number)?.[1];
   if (sweden !== undefined) return swedish(sweden);
-  return /^(?:ES[\dKLMXYZ]|CZ\d{9,10}$|BG\d{10}$|LV[0-3]|PT(?:[1-3]|45)|IE\d{7}[A-Z]A$)/.test(
+  return /^(?:ES[\dKLMXYZ]|CZ\d{9,10}(?:\d{3})?$|BG\d{10}$|LV[0-3]|PT(?:[1-3]|45)|IE\d{7}[A-Z]A$)/.test(
     number,
   );
 }

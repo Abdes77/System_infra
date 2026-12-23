@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T16:59:50Z",
   "runner": "01Mqro99hSRPHaixRZornZFd",
   "lean": true,
-  "current": {
-    "id": "TWS11S01c",
-    "phase": "review",
-    "attempt": 1,
-    "base": "65e882b62064fb497b5009d06c419b0e7d71aaa7",
-    "issued": false,
-    "issued_at": "2026-12-23T17:35:07Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS11S01a": {
       "status": "done",
@@ -104,9 +95,13 @@
       "attempts": 0
     },
     "TWS11S01c": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
-      "rescued": true
+      "rescued": true,
+      "done_at": "2026-12-23T17:51:49Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
@@ -134,13 +129,5 @@
     "TWS11S11b"
   ],
   "watchdog": "trig_01S4T34iqwUC896pmya7MYak",
-  "runner_started_at": "2026-12-23T16:59:53Z",
-  "last_failure": {
-    "id": "TWS11S01c",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS11S01c.md) says:\nThe plan's check for this step contradicts its brief. The check (`! grep -rnE \"stdnum\" packages/*/src packages/*/test …`, as the coordinator quoted it) allows the word `stdnum` nowhere in the test folders, while Outcome 1 of the brief asks that \"`stdnum` becomes a case that the import rule refuses\". That case is the test \"refuses stdnum\" in `packages/knowledge/test/imports.test.ts` (lines 147 to 149) and has to name the package, so the check fails on work that follows the brief. The word was not renamed, split or hidden to pass it, and no code was changed in attempt 2. The check has to be corrected in the plan; every \"Done when\" item of the brief itself held in attempt 1. The rest of this report is that of attempt 1; its commands were not run again.\n\n# TWS11S01c: `jsvat` in place of `stdnum`, and the check of personal numbers\n\n## Built\n- The swap in the files of the brief: catalog `jsvat: 2.5.4`, `allowedMajor` `jsvat: '2'`, `catalog:`, `ALLOWED_PACKAGES`, no subpath. `imports.test.ts` now refuses `stdnum`, `stdnum/se`, `stdnum/gb`, `jsvat/` and `jsvat/lib/es6`.\n- `packages/knowledge/src/profile/personal-number.ts`: `personalNumber` and `personalVatNumber`.\n- `docs/DECISIONS.md`: o",
-    "log": null,
-    "at": "2026-12-23T17:35:02Z"
-  }
+  "runner_started_at": "2026-12-23T16:59:53Z"
 }
