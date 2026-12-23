@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:27:14Z",
   "runner": "01LiNex31TrEjJXLEUSyx3tP",
   "lean": true,
-  "current": {
-    "id": "TLFKS02b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "72e2fad829bd4998f8a63d1d9b749dbc2171f961",
-    "issued": false,
-    "issued_at": "2026-12-23T03:07:19Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TLFKS01a": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TLFKS02b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:18:00Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TLFKS03": {
       "status": "todo",

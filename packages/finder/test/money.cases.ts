@@ -472,6 +472,13 @@ export const STEP_CASES: StepCase[] = [
     history(`${type}: committed not known (example 15)`, jan([400, 400, 400, 30, 100, 100]), [
       ok(fell(type, { committedMinor: null }), [400, 400, 130, 30, 100, 100]),
     ]),
+    // Whatever fell, both bounds are asked, with every figure.
+    history(`${type}: both bounds in turn`, jan([400, 400, 400, 30, 100, 60]), [
+      ok(fell(type, { othersOpenMinor: 200 }), [400, 400, 360, 30, 100, 60]), // b2 60 + 500 - 200
+      ok(fell(type, { ceilingMinor: 800 }), [400, 400, 300, 30, 100, 60]), // b1 800 - 500
+      ok(fell(type, { receivedMinor: 700 }), [400, 400, 260, 30, 100, 60]), // b2 60 + 700 - 500
+      ok(fell(type, { budgetMinor: 700 }), [400, 400, 200, 30, 100, 60]), // b1 700 - 500
+    ]),
   ]),
 
   // ---------- booking ----------
@@ -643,5 +650,18 @@ export const VIEW_CASES: ViewCase[] = [
   view('a row in every phase', ALL_PAID, 400, 895, everyPhase),
   view('switched off, a row in every phase', ALL_PAID, 130, 135, everyPhase, false),
   view('switched off, no month paid: the same', NONE_PAID, 130, 135, everyPhase, false),
+  // claimed 40: January is closed and December not asked for; open 30 + 35
+  view(
+    'switched off, a closed month',
+    [[JAN, FEB], { [DEC]: 0, [FEB]: 28, [MAR]: 0 }],
+    40,
+    65,
+    [
+      row(DEC, [80, 80, 80, 20, 60, 50], 'closing'),
+      row(JAN, [380, 380, 380, 0, 380, 380], 'closed'),
+      row(FEB, [400, 400, 400, 15, 25, 5]),
+    ],
+    false,
+  ),
   view('switched off, nothing used', PAID, 0, 0, [row(FEB, [600, 400, 400, 0, 0, 0])], false),
 ];
