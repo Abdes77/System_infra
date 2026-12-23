@@ -5,7 +5,9 @@
 // same copy: it is left without an id of its own (`hosting.settings`), so it serves each of them.
 // Every write is a real `commitChange`; the calls `databases_list` and `database_touch` go through a
 // module mock of platform-api.ts that counts them and, where a case says so, fails or never answers.
+import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Change, DbRole } from '../../src/contract.ts';
@@ -489,6 +491,26 @@ describe('a touch is really sent', () => {
     expect(answered).toBe(false);
     await endTenantPools();
     expect(answered).toBe(true);
+  });
+
+  it('`pnpm jobs:rebuild` ends only after its write has touched the dedicated database', async () => {
+    // An event nobody has processed, so the command has a pointer to write.
+    await withoutTouch(D2, () => write(D2));
+    await touchesEnded();
+    await migrator.unsafe('update platform.databases set touched_at = null where id = $1', [D2]);
+    const child = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', 'tools/jobs/rebuild.ts', '--tenant', tenants[D2] as string],
+      {
+        cwd: fileURLToPath(new URL('../../../../', import.meta.url)),
+        encoding: 'utf8',
+        env: env as NodeJS.ProcessEnv,
+      },
+    );
+    expect(child.stderr).toBe('');
+    expect(child.stdout).toContain('jobs:rebuild ok (client): 1 tenant(s)');
+    expect(child.status).toBe(0);
+    expect((await rowOf(D2)).touched_at).not.toBeNull();
   });
 });
 
