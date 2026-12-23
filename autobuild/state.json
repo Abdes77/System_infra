@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T02:36:42Z",
+  "runner": "016VpDmmWtaaiGDgoP9vfcCs",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TAB1S01",
+    "TAB1S02",
+    "TAB1S03",
+    "TAB1S04",
+    "TAB1S04b",
+    "TAB1S05",
+    "TAB1S06",
+    "TAB1S07",
+    "TAB1S08",
+    "TAB1S08b",
+    "TAB1S09a",
+    "TAB1S09",
+    "TAB1S10",
+    "TAB1S11",
+    "TAB1S12",
+    "TAB1S13"
+  ],
+  "watchdog": null
+}
