@@ -2,7 +2,8 @@
 // Attacks of the independent review (TIMPRS08) with CSV, JSON and vCard files. The time in a comment
 // is what the file took before its repair.
 import { parse } from 'csv-parse/sync';
-import { describe, expect, it } from 'vitest';
+import iconv from 'iconv-lite';
+import { describe, expect, it, vi } from 'vitest';
 import { piecesOf, readCsv, rowsOf } from '../../src/csv.ts';
 import { type ReadLimits, readSource } from '../../src/index.ts';
 import { Budget, effectiveLimits } from '../../src/limits.ts';
@@ -151,12 +152,16 @@ describe('short numbers of JSON', () => {
 });
 
 describe('the encoding of a text', () => {
-  // 51 MB took 12.7 s: each unknown name was an error of the package.
-  it('is looked up a million times for a name that is none', async () => {
-    const phones = 'TEL;CHARSET=zz;B:=\n'.repeat(1_500_000);
+  // 51 MB took 12.7 s: `encodingExists` makes an error of some 5 us for each name that is none.
+  it('is looked up without an error for a name that is none', async () => {
+    const asked = vi.spyOn(iconv, 'encodingExists');
+    const phones = 'TEL;CHARSET=zz;B:=\n'.repeat(1_000);
     const card = `BEGIN:VCARD\nFN:a\n${phones}TEL;CHARSET=constructor;B:YQ==\nEND:VCARD\n`;
     const [table] = (await read(card)) as (string | null)[][][];
+    const names = asked.mock.calls.map(([name]) => name);
+    asked.mockRestore();
     expect(table?.[1]?.slice(0, 9)).toEqual(['a', ...Array(7).fill(null), 'a']);
+    expect(names).toEqual(['utf8']);
   });
 
   // 25 million phones that are empty once decoded, 1.4 MB of zip, took over 90 s.
@@ -172,17 +177,25 @@ describe('the encoding of a text', () => {
     expect(readOnce).toThrow(expect.objectContaining({ code: 'too_many_cells', detail: 'values' }));
   });
 
-  // 2,000 files of a zip that give no table took 25 s, 12 ms for each guess.
-  it('is guessed from less of a file once 250 were guessed', () => {
+  // 1,990 files of a zip that give no table took 32 ms for each guess, 13 to 16 s with 250 whole ones.
+  it('is guessed from less of a file the more bytes were looked at', () => {
     const budget = full();
-    const guesses = Array.from({ length: 251 }, () => budget.takeGuess());
-    expect(guesses.lastIndexOf(true)).toBe(249);
+    const sizes = Array.from({ length: 1_990 }, () => budget.takeGuess(100_000));
+    expect([24, 25, 224, 225].map((i) => sizes[i])).toEqual([65_536, 4_096, 4_096, 1_024]);
+    // Some 2.2 s of `chardet` at 0.5 us for each byte.
+    expect(sizes.reduce((sum, size) => sum + size, 0)).toBeLessThan(4_500_000);
+    // Short files take little of it.
+    const small = full();
+    for (let i = 0; i < 1_990; i++) expect(small.takeGuess(800)).toBe(65_536);
+
     const russian = new Uint8Array(20_000).fill(0x20);
     // `Привет, как дела? ` in Windows-1251.
     const words = 'cff0e8e2e5f22c20eae0ea20e4e5ebe03f20';
     russian.set(Buffer.from(words.repeat(200), 'hex'), 9_000);
-    for (const some of [full(), budget])
-      expect(decodeText(russian, some)?.encoding).toBe('windows-1251');
+    const some = full();
+    for (let i = 0; i < 50; i++) some.takeGuess(100_000);
+    for (const each of [full(), some, budget])
+      expect(decodeText(russian, each)?.encoding).toBe('windows-1251');
   });
 
   it('is not guessed for a page or a document', async () => {

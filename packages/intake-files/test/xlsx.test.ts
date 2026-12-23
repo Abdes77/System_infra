@@ -566,7 +566,12 @@ describe('the memory of a small workbook, in a process of its own', () => {
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
   /** The workbook with one part put in its place, already packed. */
-  function peakOf(part: string, packed: Packed, book: Partial<Book> = {}) {
+  function peakOf(
+    part: string,
+    packed: Packed,
+    book: Partial<Book> = {},
+    limits: Partial<ReadLimits> = {},
+  ) {
     const entries = partsOf(HEAD, book).map(
       ([name, content]): Entry =>
         name === part ? { name, packed } : { name, data: utf8(String(content)), method: 8 },
@@ -574,7 +579,7 @@ describe('the memory of a small workbook, in a process of its own', () => {
     const path = join(dir, 'book.xlsx');
     writeFileSync(path, archive(entries));
     const script = fileURLToPath(new URL('./read-peak.ts', import.meta.url));
-    const run = spawnSync('node', [script, path], { encoding: 'utf8' });
+    const run = spawnSync('node', [script, path, JSON.stringify(limits)], { encoding: 'utf8' });
     expect(run.stderr).toBe('');
     console.log(
       `peak: ${part} of ${packed.bytes.length} to ${packed.size} bytes: ${run.stdout.trim()}`,
@@ -584,37 +589,69 @@ describe('the memory of a small workbook, in a process of its own', () => {
   const START = '<worksheet><sheetData>';
   const END = '</sheetData></worksheet>';
   const attributes = Array.from({ length: 100_000 }, (_, i) => ` a${i}=""`).join('');
-  /** Each differs from the others, unlike those of `repeatedly`. */
-  function inPieces(count: number, piece: (i: number) => string): Packed {
+  /**
+   * `head`, then `piece(i)` and `filler` `count` times, then `tail`. The pieces differ from each other,
+   * unlike those of `repeatedly`; the filler is packed once, since packing each took as long as the read.
+   */
+  function inPieces(
+    head: string,
+    count: number,
+    piece: (i: number) => string,
+    filler: string,
+    tail: string,
+  ): Packed {
+    const pack = (content: string): [bytes: Uint8Array, packed: Uint8Array] => {
+      const bytes = utf8(content);
+      return [bytes, deflateRawSync(bytes, { finishFlush: constants.Z_FULL_FLUSH })];
+    };
     const packed: Uint8Array[] = [];
     let size = 0;
     let crc = 0;
-    for (let i = 0; i < count; i++) {
-      const bytes = utf8(piece(i));
-      packed.push(deflateRawSync(bytes, { finishFlush: constants.Z_FULL_FLUSH }));
+    const add = ([bytes, small]: [Uint8Array, Uint8Array]) => {
+      packed.push(small);
       size += bytes.length;
       crc = crc32(bytes, crc);
+    };
+    const fill = pack(filler);
+    add(pack(head));
+    for (let i = 0; i < count; i++) {
+      add(pack(piece(i)));
+      add(fill);
     }
+    add(pack(tail));
     // The last block of the stream, empty.
     return { bytes: Buffer.concat([...packed, Uint8Array.of(3, 0)]), size, crc };
   }
   /** Fills a piece of the XML; the sign makes each of its characters take two bytes in memory. */
   const FILLER = `<!--€${'x'.repeat(65_536)}-->`;
 
-  it.each<[what: string, end: string, part: string, packed: () => Packed, book?: Partial<Book>]>([
+  /** `most`: the peak may rise by so many MB. */
+  type Small = [
+    most: number,
+    what: string,
+    end: string,
+    part: string,
+    packed: () => Packed,
+    book?: Partial<Book>,
+    limits?: Partial<ReadLimits>,
+  ];
+  it.each<Small>([
     [
+      200,
       'a row far down in one column',
       '1 x 1',
       SHEET,
       () => repeatedly(`${START}${row(1, text('a'))}`, row(4_900_000, num(1)), 1, END),
     ],
     [
+      200,
       'a row far down in three columns',
       'too_many_cells',
       SHEET,
       () => repeatedly(START + HEAD, row(3_000_000, ...texts('1', '2', '3')), 1, END),
     ],
     [
+      200,
       'a text of 100 MB in one cell',
       'corrupt',
       SHEET,
@@ -627,45 +664,56 @@ describe('the memory of a small workbook, in a process of its own', () => {
         ),
     ],
     [
+      200,
       'a tag of millions of attributes',
       'corrupt',
       SHEET,
       () => repeatedly(`${START}<row`, attributes, 60, `/>${END}`),
     ],
     [
+      200,
       'such a tag with `<` in a value now and then',
       'corrupt',
       SHEET,
       () => repeatedly(`${START}<row`, `${attributes} b="<"`, 60, `/>${END}`),
     ],
     [
+      100,
       '100 million shared texts without a letter',
       'too_many_cells',
       'xl/sharedStrings.xml',
       () => repeatedly('<sst>', '<si/>'.repeat(200_000), 500, '</sst>'),
       { shared: [t('x')] },
+      // Half of the default, so that half as many are read before the end.
+      { maxCells: 2_500_000 },
     ],
     // What is kept of a part may not keep the XML around it.
     [
+      100,
       'short shared texts far apart',
       '0 x 2',
       'xl/sharedStrings.xml',
       () =>
-        repeatedly('<sst>', `<si><t>twenty characters it is</t></si>${FILLER}`, 4_000, '</sst>'),
+        repeatedly('<sst>', `<si><t>twenty characters it is</t></si>${FILLER}`, 2_000, '</sst>'),
       { shared: [t('x')] },
     ],
     [
+      100,
       'short codes of formats far apart',
       '0 x 2',
       'xl/styles.xml',
       () =>
-        inPieces(4_000, (i) => {
-          const code = `<numFmt numFmtId="${i}" formatCode="yyyy-mm-dd hh:mm:ss"/>${FILLER}`;
-          return `${i ? '' : '<styleSheet><numFmts>'}${code}${i < 3_999 ? '' : '</numFmts></styleSheet>'}`;
-        }),
+        inPieces(
+          '<styleSheet><numFmts>',
+          2_000,
+          (i) => `<numFmt numFmtId="${i}" formatCode="yyyy-mm-dd hh:mm:ss"/>`,
+          FILLER,
+          '</numFmts></styleSheet>',
+        ),
       { formats: [14] },
     ],
     [
+      100,
       'a text with a comment after each character',
       '1 x 2',
       SHEET,
@@ -673,19 +721,21 @@ describe('the memory of a small workbook, in a process of its own', () => {
         repeatedly(
           `${START}${HEAD}<row><c t="str"><v>`,
           'a<!---->'.repeat(100_000),
-          100,
+          50,
           `</v></c></row>${END}`,
         ),
     ],
     [
+      200,
       'open elements with long names',
       'corrupt',
       SHEET,
-      () => repeatedly('<worksheet>', `<${'a'.repeat(1_000_000)}>`, 450),
+      // Most of each is a value, which the parser passes ten times as fast as a name.
+      () => repeatedly('<worksheet>', `<${'a'.repeat(1e5)} b="${'x'.repeat(9e5)}">`, 300),
     ],
-  ])('stays within 200 MB for %s', (_what, end, part, packed, book) => {
-    const peak = peakOf(part, packed(), book);
+  ])('stays within %i MB for %s', (most, _what, end, part, packed, book, limits) => {
+    const peak = peakOf(part, packed(), book, limits);
     expect(peak.end).toBe(end);
-    expect(peak.raisedMb).toBeLessThan(200);
+    expect(peak.raisedMb).toBeLessThan(most);
   });
 });

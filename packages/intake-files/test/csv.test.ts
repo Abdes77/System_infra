@@ -58,23 +58,29 @@ describe('the scan and the parser agree', () => {
       );
   });
 
-  it('on 4,000 texts of quotes, separators and row ends, in fields and in the widest row', () => {
-    const { pick, upTo } = random(11);
-    const tokens = ['"', '""', ',', '\r', '\n', '\r\n', 'a', 'é', ' ', '"a"', ',,', '"x\ny"', ''];
-    let inPieces = 0;
-    for (let i = 0; i < 4_000; i++) {
-      const long = 'x'.repeat(upTo(500));
-      const text = Array.from({ length: upTo(100) }, () => pick([...tokens, long])).join('');
-      const whole = parsedWhole(text);
-      expect(withValue(rowsOf(text, ',', ENDLESS)), `text ${i}`).toEqual(withValue(whole));
-      const widest = whole.reduce((most, row) => Math.max(most, row.length), 1);
-      expect(() => [...piecesOf(text, ',', widest)], `text ${i}`).not.toThrow();
-      if (widest > 1)
-        expect(() => [...piecesOf(text, ',', widest - 1)], `text ${i}`).toThrow('too_many_columns');
-      if ([...piecesOf(text, ',', ENDLESS)].length > 2) inPieces++;
-    }
-    expect(inPieces).toBeGreaterThan(1_000);
-  });
+  // 4,000 texts in two tests, so that neither is near the 5 s of vitest on a busy machine.
+  it.each([11, 12])(
+    'on 2,000 texts of quotes, separators and row ends, in fields and in the widest row (seed %i)',
+    (seed) => {
+      const { pick, upTo } = random(seed);
+      const tokens = ['"', '""', ',', '\r', '\n', '\r\n', 'a', 'é', ' ', '"a"', ',,', '"x\ny"', ''];
+      let inPieces = 0;
+      for (let i = 0; i < 2_000; i++) {
+        const long = 'x'.repeat(upTo(500));
+        const text = Array.from({ length: upTo(100) }, () => pick([...tokens, long])).join('');
+        const whole = parsedWhole(text);
+        expect(withValue(rowsOf(text, ',', ENDLESS)), `text ${i}`).toEqual(withValue(whole));
+        const widest = whole.reduce((most, row) => Math.max(most, row.length), 1);
+        expect(() => [...piecesOf(text, ',', widest)], `text ${i}`).not.toThrow();
+        if (widest > 1)
+          expect(() => [...piecesOf(text, ',', widest - 1)], `text ${i}`).toThrow(
+            'too_many_columns',
+          );
+        if ([...piecesOf(text, ',', ENDLESS)].length > 2) inPieces++;
+      }
+      expect(inPieces).toBeGreaterThan(500);
+    },
+  );
 
   it('and the parser never gets much more than one field at a time', () => {
     const row = `${'"a"b,'.repeat(400)}${'x'.repeat(5_000)},c\n`;

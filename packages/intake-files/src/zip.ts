@@ -45,7 +45,7 @@ async function workbookIn(bytes: Uint8Array, budget: Budget): Promise<Archive | 
   let isBook = false;
   try {
     const types = await lookAt(bytes, CONTENT_TYPES, LOOK, look);
-    isBook = types !== undefined && isWorkbook(types, look);
+    isBook = types !== undefined && isWorkbook(types);
   } finally {
     if (!isBook) budget.takeBytes(Number.MAX_SAFE_INTEGER - look.left.bytes);
   }

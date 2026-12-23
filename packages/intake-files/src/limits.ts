@@ -77,10 +77,16 @@ type Counted = keyof typeof COUNTED;
  */
 const LONG_KEY = 10_000;
 /**
- * Guesses of an encoding from a whole sample: more than a bundle may have tables, so that only files
- * of a zip that give none, such as JSON without a list, ever make it fall short.
+ * How much of a file its encoding is guessed from, while fewer bytes than `until` went into guesses:
+ * `chardet` takes some 0.5 us for each, and a zip may hold 2,000 files. First 25 whole samples, then
+ * enough for 200 more files, as many as a bundle may have tables; the rest is mostly of files that
+ * give none, such as JSON without a list.
  */
-const MOST_GUESSES = 250;
+const GUESS_SIZES = [
+  { until: 25 * 65_536, size: 65_536 },
+  { until: 25 * 65_536 + 200 * 4_096, size: 4_096 },
+  { until: Number.POSITIVE_INFINITY, size: 1_024 },
+];
 const COUNTS = Object.keys(COUNTED) as Counted[];
 
 /**
@@ -92,7 +98,8 @@ const COUNTS = Object.keys(COUNTED) as Counted[];
 export class Budget {
   readonly limits: Readonly<ReadLimits>;
   readonly #left: Record<Counted, number>;
-  #guesses = MOST_GUESSES;
+  /** Bytes that went into guesses of an encoding. */
+  #guessed = 0;
   /** The keys of JSON seen so far, each as a number made of it. */
   readonly #keys = new Set<number>();
 
@@ -225,9 +232,11 @@ export class Budget {
     for (const { length } of names) this.#take('names', Math.min(length, maxCellChars));
   }
 
-  /** Whether there is time to guess the next encoding from a whole sample. It refuses nothing. */
-  takeGuess(): boolean {
-    return this.#guesses-- > 0;
+  /** How many bytes of a file of `length` the next encoding is guessed from. It refuses nothing. */
+  takeGuess(length: number): number {
+    const size = GUESS_SIZES.find(({ until }) => this.#guessed < until)?.size ?? 0;
+    this.#guessed += Math.min(size, length);
+    return size;
   }
 
   /** The next value of JSON before it is parsed. */

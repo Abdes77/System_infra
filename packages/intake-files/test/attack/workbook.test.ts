@@ -105,6 +105,35 @@ describe('what an XML reader does beside elements', () => {
   });
 });
 
+describe('time a small workbook takes in its parts', () => {
+  // 1.8 MB with 10 million formats of one number took 6.7 s: only different numbers were counted.
+  it('reads 100,000 formats, whatever their numbers', () => {
+    const formats = new NumberFormats();
+    const asked: string[] = [];
+    const attribute = (name: string) => {
+      asked.push(name);
+      return name === 'numFmtId' ? '164' : 'yyyy';
+    };
+    for (let i = 0; i < 100_001; i++) formats.open('numFmt', 'numFmts', attribute);
+    expect(asked).toHaveLength(200_000);
+  });
+
+  // 0.4 MB of file took 6.7 s: a tag cut at each `<` in it was read from its beginning every time.
+  it('counts what the parser reads again', async () => {
+    const xml = `<a b="${'<'.repeat(500_000)}"/>`;
+    const budget = new Budget(effectiveLimits());
+    await readXml(whole(xml), {}, budget);
+    const steps = 80_000_000 - budget.left.steps;
+    // All of it at least once more, and no more than a few times.
+    expect(steps).toBeGreaterThan(500_000 / 4);
+    expect(steps).toBeLessThan((4 * 500_000) / 4);
+    // A long text is read once.
+    const plain = new Budget(effectiveLimits());
+    await readXml(whole(`<a>${'x'.repeat(500_000)}</a>`), {}, plain);
+    expect(plain.left.steps).toBe(80_000_000 - 1);
+  });
+});
+
 describe('memory a small workbook takes', () => {
   // 390 kB of `&amp;` raised the peak by 2 GB: each text was escaped, packed and unpacked once more.
   it('does not write long texts down again', async () => {

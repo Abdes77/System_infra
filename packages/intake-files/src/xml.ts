@@ -39,6 +39,11 @@ const STEPS = {
   /** A character that is written as `&lt;` or `_x003C_`. */
   escape: 4,
 };
+/**
+ * So many characters of a token that comes in several pieces are a step, each time they are read: the
+ * parser begins it again with each piece, and 360 MB of `<` in attributes took 6.7 s.
+ */
+const READ_AGAIN = 4;
 const USUAL_ATTRIBUTES = 20;
 
 const corrupt = () => new EntryFault('corrupt');
@@ -216,6 +221,7 @@ function parserOf(
     write: (xml) => {
       isHeard = false;
       length = pending + xml.length;
+      if (pending) steps += Math.ceil(length / READ_AGAIN);
       parser.write(xml);
       take();
       pending = isHeard ? 0 : pending + xml.length;

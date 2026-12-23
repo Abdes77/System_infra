@@ -13,11 +13,9 @@ export interface Decoded {
   readonly guessed: boolean;
 }
 
-/** An encoding is guessed from this many bytes at most. */
+/** UTF-16 is looked for in this many bytes at most. */
 const SAMPLE = 65_536;
-/** Asking `chardet` about a whole sample takes 12 ms, and a zip may hold 2,000 files. */
-const SHORT_SAMPLE = 4_096;
-/** Of them, the ones before the first byte beyond ASCII. */
+/** Of a sample for `chardet`, at most so many stand before the first byte beyond ASCII. */
 const BEFORE = 4_096;
 /** Of western Windows; taken when nothing better is known. */
 const ANSI = 'windows-1252';
@@ -72,9 +70,10 @@ function guess(bytes: Uint8Array, budget: Budget): string | null {
   // No text but UTF-16 holds a NUL, so whatever else has one needs no decoding to be refused.
   if (bytes.includes(0)) return utf16Order(bytes);
   if (isUtf8(bytes)) return 'utf-8';
-  const beyond = Math.max(bytes.findIndex((byte) => byte >= 0x80) - BEFORE, 0);
-  const size = budget.takeGuess() ? SAMPLE : BEFORE + SHORT_SAMPLE;
-  const name = chardet.detect(bytes.subarray(beyond, beyond + size))?.toLowerCase();
+  const size = budget.takeGuess(bytes.length);
+  const first = bytes.findIndex((byte) => byte >= 0x80);
+  const from = Math.max(first - Math.min(BEFORE, size / 2), 0);
+  const name = chardet.detect(bytes.subarray(from, from + size))?.toLowerCase();
   // It may name one that bytes beyond ASCII without a NUL cannot be, mostly for a few characters.
   if (!name || /^(?:ascii|utf-16|utf-32)/.test(name) || !iconv.encodingExists(name)) return ANSI;
   // ISO-8859-1 differs only in 32 bytes, control characters there and `€` or `“` in Windows.
@@ -93,7 +92,7 @@ function readable(text: string): boolean {
 }
 
 /**
- * The text of a file, or `null` when its bytes are none. When the `budget` has no guess left, an
+ * The text of a file, or `null` when its bytes are none. After many guesses on one `budget` an
  * encoding is guessed from less of the file.
  */
 export function decodeText(bytes: Uint8Array, budget: Budget): Decoded | null {

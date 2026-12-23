@@ -1,6 +1,7 @@
 // @vitest-environment node
 // Attacks of the independent review (TIMPRS08) that every format and the archive around it must stand.
-import { describe, expect, it } from 'vitest';
+import chardet from 'chardet';
+import { describe, expect, it, vi } from 'vitest';
 import { openArchive } from '../../src/archive.ts';
 import { type ReadResult, readSource } from '../../src/index.ts';
 import { Budget, effectiveLimits } from '../../src/limits.ts';
@@ -164,6 +165,40 @@ describe('a cell of which nothing is left', () => {
       const cut = result.ok && result.notices.find(({ code }) => code === 'cell_cut');
       // Nothing is lost in silence; the name of the table may be among the cut ones.
       expect(cut ? cut.count : 0).toBeGreaterThanOrEqual(2);
+    },
+  );
+});
+
+describe('an archive in a zip', () => {
+  // 1,990 of them with 64 kB of odd bytes for the part that says the kind, 4 MB, took 43 s.
+  it('is told from a workbook without guessing an encoding', async () => {
+    const guess = vi.spyOn(chardet, 'detect');
+    const odd = Uint8Array.from({ length: 1_000 }, (_, i) => 0x80 + ((i * 37) % 128));
+    const inner = archive([{ name: '[Content_Types].xml', data: odd }]);
+    const result = await readSource({
+      bytes: archive([
+        { name: 'a.docx', data: inner },
+        { name: 'b.csv', data: utf8('a\n1\n') },
+      ]),
+    });
+    const guesses = guess.mock.calls.length;
+    guess.mockRestore();
+    expect(result.ok && result.notices.map(({ code }) => code)).toContain('nested_archive_skipped');
+    expect(guesses).toBe(0);
+  });
+
+  it.each(['utf8', 'utf16le'] as const)(
+    'is a workbook when that part says so in %s',
+    async (order) => {
+      const files = parts({ sheets: [{ name: 'S', rows: rows(texts('a')) }] });
+      const book = files.map(([name, content]): [string, Uint8Array] => [
+        name,
+        name === '[Content_Types].xml'
+          ? new Uint8Array(Buffer.from(`\uFEFF${content}`, order))
+          : utf8(String(content)),
+      ]);
+      for (const bytes of [zipped(book), zipped([['b.xlsx', zipped(book)]])])
+        expect(await readSource({ bytes })).toMatchObject({ ok: true });
     },
   );
 });
