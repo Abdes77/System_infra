@@ -8,6 +8,8 @@ Then the gate as usual. **Gate failed while paused**: `ab resume`, start the nex
 
 **2. After a merge of `main` or of a track** (plan.json, `notes.after_merge`, has the numbers and names): `pnpm install`; `pnpm contract:record` and its merge line; migrations for dev, test, split; typecheck, lint, check; `pnpm test packages/db packages/server/test/isolation packages/server/test/experiments packages/server-admin/test/experiments packages/server-admin/test/restore packages/server-admin/test/export-delete`. What the merge broke is repaired here by one opus agent at high, before `resume`, never by the next step. After TAB1 the same agent compares the briefs from TAB3S02c on with the merged code. Commit.
 
+That agent also reads autobuild/steps/TAB3-after-tab1.md.
+
 **3. A sonnet step** (TAB3S03a, S10b, S15, S16): pause while its builder works, then the gate. Passed: `ab resume`. Failed: `t3 opus <step>`, commit autobuild/plan.json, `ab resume`.
 
 **4. The two required reviews** (TAB3S07, TAB3S14; no way to the merge without them):
