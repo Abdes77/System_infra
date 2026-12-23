@@ -3,17 +3,8 @@
   "status": "running",
   "started_at": "2026-12-22T00:46:59Z",
   "runner": "01Mqro97h7X2dv59y2fK62er",
-  "lean": false,
-  "current": {
-    "id": "TADYS09b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "7ca9399bf82f48c64e9d8e08c28414989c8e606d",
-    "issued": false,
-    "issued_at": "2026-12-23T02:23:36Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "TADYS01": {
       "status": "done",
@@ -112,8 +103,12 @@
       "review": "applied"
     },
     "TADYS09b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:13:18Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TADYS10": {
       "status": "todo",
@@ -209,7 +204,7 @@
     "TADYS16",
     "TADYS17"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01R5dgxgQGUGmZcGt8NVMF6b",
   "runner_started_at": "2026-12-22T00:47:01Z",
   "taken_over_at": "2026-12-23T16:37:04Z"
 }

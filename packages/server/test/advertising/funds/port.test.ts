@@ -14,6 +14,7 @@ import { bookEntry } from '../../../src/advertising/funds/book.ts';
 import { unsettledVoids } from '../../../src/advertising/funds/charges.ts';
 import type { FundsDeps } from '../../../src/advertising/funds/deps.ts';
 import { setFeeOverride } from '../../../src/advertising/funds/fee.ts';
+import { markVoid } from '../../../src/advertising/funds/invoice.ts';
 import {
   budgetInForce,
   createFundsPort,
@@ -307,7 +308,7 @@ describe('funds port', () => {
       await rig.setClock('2026-12-29T12:00:00Z');
       expect(await port.summary(tenant.db)).toMatchObject({ nextChargeOn: '2026-12-29' });
       // January has its charge now; February begins after 31 days of it.
-      await dueCharge(tenant, rig.now(), {
+      const { id } = await dueCharge(tenant, rig.now(), {
         purpose: 'renewal',
         month: '2027-01',
         throughMonth: '2027-01',
@@ -315,6 +316,16 @@ describe('funds port', () => {
         mediaMinor: B100,
       });
       expect(await port.summary(tenant.db)).toMatchObject({ nextChargeOn: '2027-01-27' });
+      // Void again, January has none, and a raise is not the charge of a month.
+      await change(tenant.db, (tx) => markVoid(tx, id, rig.now()));
+      await dueCharge(tenant, rig.now(), {
+        purpose: 'raise',
+        month: '2026-12',
+        throughMonth: '2027-01',
+        budgetMinor: B300,
+        mediaMinor: B300 - B100,
+      });
+      expect(await port.summary(tenant.db)).toMatchObject({ nextChargeOn: '2026-12-29' });
     });
 
     it('a first charge late in the month pays for the next one too', async () => {
