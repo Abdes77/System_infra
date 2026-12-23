@@ -150,10 +150,12 @@
   {
     "id": "kpi:k1:selftest",
     "command": "pnpm kpi:k1:selftest",
-    "result": "pass",
-    "exitCode": 0,
-    "seconds": 53.9,
-    "tail": "k1-selftest: no fault: 343 cases, 0 failed -> green\nk1-selftest: policy: 343 cases, 213 failed -> red\n    cross-cutting: a relation field holding B's record id resolves no label\n    cross-cutting: a filter expression naming B's field id is refused\n    cross-cutting: B's file id through /api/files/:id on A's host is not found\n    cross-cutting: A's draft and preview asked for with B's ids give nothing of B\n    platform function billing_set_past_due: argument 1 is B's memberRowId in place of A's tenantId\nk1-selftest: membership: 343 cases, 8 failed -> red\n    tenant procedure ai.ask: a user signed in on B's host who is no member of B\n    tenant procedure billing.status: a user signed in on B's host who is no member of B\n    tenant procedure config.resolved: a user signed in on B's host who is no member of B\n    tenant procedure me.get: a user signed in on B's host who is no member of B\n    tenant procedure records.labels: a user signed in on B's host who is no member of B\nk1-selftest: handoff: 343 cases, 6 failed -> red\n    cross-cutting: A's hand-off token on B's host is refused, sets no cookie and is spent\n    cross-cutting: the cookie of a member of both tenants, from A, is refused on B\n    cross-cutting: a relation field holding B's record id resolves no label\n    cross-cutting: a filter expression naming B's field id is refused\n    cross-cutting: B's file id through /api/files/:id on A's host is not found\nk1-selftest ok: green without a fault, red for each of the three"
+    "result": "fail",
+    "exitCode": null,
+    "seconds": 280.1,
+    "at": "2026-12-23T00:21:33.414Z",
+    "timedOut": true,
+    "tail": "> erp@ test:contract /home/user/System_infra\n> ERP_CONTRACT=1 vitest run packages/server/test/isolation --reporter=json --outputFile=/tmp/kpi-suite-5GW5YF/report.json\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 4.0 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n ELIFECYCLE  Command failed.\n ELIFECYCLE  Command failed.\n\ntimed out after 280 s"
   },
   {
     "id": "pending:none",
@@ -488,10 +490,10 @@
     "command": "pnpm kpi:fleet",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 18.5,
-    "at": "2026-12-08T11:19:01.988Z",
+    "seconds": 52.3,
+    "at": "2026-12-23T00:41:55.900Z",
     "kpi": "KF1",
-    "tail": "> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 3999 fleet tenants added, 5000 tenants in all (241 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 5000 tenants: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 50000\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 45000 fleet tenants added, 50000 tenants in all (2597 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 50000 tenants: first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms\nKF1: p95 at 5,000: first page 4.5 ms, search 15.3 ms, filtered next page 4.6 ms; at 50,000 (no target): first page 6.9 ms, search 130.2 ms, filtered next page 9.8 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 28 at 5,000; page 50; target met"
+    "tail": "<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 5000 tenants: first page 6 ms, search 26.7 ms, filtered next page 6.4 ms, health next page 8.3 ms\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: KF2 4500 of 4500 refreshed in 2 ticks\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 50000\n\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 45000 fleet tenants added, 50000 tenants in all, 45000 configurations copied (4144 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:fleet: 50000 tenants: first page 8.1 ms, search 153.9 ms, filtered next page 14 ms, health next page 22.9 ms\nKF1: p95 at 5,000: first page 6 ms, search 26.7 ms, filtered next page 6.4 ms, health next page 8.3 ms; at 50,000 (no target): first page 8.1 ms, search 153.9 ms, filtered next page 14 ms, health next page 22.9 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search \"Copper Garden\" matched 35 at 5,000; page 50; target met\nKF2: 4500 of 4500 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6008.3 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 294 ms (part 323.1 ms, 1 database(s)); pages per tick 30/15, rows per tick 3000/1500; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 4500 snapshots carry its version; target met"
   },
   {
     "id": "kpi:jobs",
@@ -651,10 +653,10 @@
     "command": "pnpm kpi:rollout --gate",
     "result": "pass",
     "exitCode": 0,
-    "seconds": 36.6,
-    "at": "2026-12-21T23:09:35.963Z",
+    "seconds": 33.6,
+    "at": "2026-12-23T00:42:29.571Z",
     "kpi": "KF3",
-    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 1000 --template kf3_rollout@1\n\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 1000 fleet tenants added, 1000 fleet tenants, 999 configurations copied (318 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKF3: 1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 6.0 s (1 tick), run 0.9 s (1 tick), resume 7.8 s (1 tick); rollout total 15.1 s; slowest tick 3 (resume) 7684.6 ms; command wall 36.2 s; target met"
+    "tail": "\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n> erp@ perf:fleet-seed /home/user/System_infra\n> tsx tools/perf/fleet-seed.ts --tenants 1000 --template kf3_rollout@1\n\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target perf\n\nmigrate: ok, 0 file(s) applied\nperf:fleet-seed: 1000 fleet tenants added, 1000 fleet tenants, 999 configurations copied (312 ms)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nKF3: 1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 5.3 s (1 tick), run 0.8 s (1 tick), resume 6.6 s (1 tick); rollout total 13.0 s; slowest tick 3 (resume) 6517.4 ms; command wall 33.2 s; target met"
   },
   {
     "id": "script-sandbox:compile",
@@ -746,5 +748,15 @@
     "seconds": 9.9,
     "at": "2026-12-22T00:59:07.820Z",
     "tail": "\n\n RUN  v5.1.2 /home/user/System_infra\n\ndb ok\n\n> erp@ db:migrate /home/user/System_infra\n> tsx packages/db/src/migrate.ts --target test\n\nmigrate: ok, 0 file(s) applied\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nglobal setup: ok in 3.5 s (closed 0, deleted 0 stale test tenants)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n\n Test Files  4 passed (4)\n      Tests  50 passed (50)\n   Start at  00:58:58\n   Duration  9.00s (import 40%, tests 40%, transform 19%)"
+  },
+  {
+    "id": "kpi:meter",
+    "command": "pnpm kpi:meter --gate",
+    "result": "pass",
+    "exitCode": 0,
+    "seconds": 69.2,
+    "at": "2026-12-23T01:16:38.766Z",
+    "kpi": "KM1-T06D",
+    "tail": "kpi:meter: run 15: 100 tenants, 100 events sent, 1 calls (53.8 s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:meter: run 16: 100 tenants, 99 events sent, 1 calls and 100 tenants, 95 events sent, 1 calls at once, 94 repeats (57.4 s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:meter: run 17: 100 tenants, 100 events sent, 1 calls (60.6 s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:meter: run 18: 100 tenants, 100 events sent, 1 calls (63.7 s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:meter: run 19: 0 tenants, 0 events sent, 1 calls (66.0 s)\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\nkpi:meter: run 20: 0 tenants, 0 events sent, 1 calls (68.4 s)\nKM1-T06D: {\"off\":0,\"twice\":0,\"stray\":0}; 100 tenants over their allowance (10 also with use of the previous month) and 15 controls, 20 runs, use grown before 18; 5 kills with SIGKILL (send, then a day later; claim, then a day later; store; middle; between); 3 runs of two processes; 1312 events kept, 180 repeats dropped, 0 not countable; 5633564 units at Stripe, 5633564 beyond the allowances; 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer; target met\nkpi:meter: no erp_meter_kpi database left (68.7 s)"
   }
 ]

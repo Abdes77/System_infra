@@ -146,17 +146,24 @@
       "timeout": 420
     },
     {
+      "id": "kpi:meter",
+      "command": "pnpm kpi:meter --gate",
+      "step": "T06DS03",
+      "timeout": 130,
+      "kpi": "KM1-T06D"
+    },
+    {
       "id": "kpi:fleet",
       "command": "pnpm kpi:fleet",
       "step": "T11BS05",
-      "timeout": 130,
+      "timeout": 100,
       "kpi": "KF1"
     },
     {
       "id": "kpi:rollout",
       "command": "pnpm kpi:rollout --gate",
       "step": "T11ES05b",
-      "timeout": 180,
+      "timeout": 80,
       "kpi": "KF3"
     },
     {

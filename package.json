@@ -71,6 +71,7 @@
     "kpi:k7": "node tools/kpi/k7.mjs",
     "kpi:jobs": "node tools/kpi/jobs.mjs",
     "kpi:billing": "node tools/kpi/billing.mjs",
+    "kpi:meter": "node tools/kpi/meter.mjs",
     "kpi:fleet": "node tools/kpi/fleet.mjs",
     "kpi:logs": "node tools/kpi/logs.mjs",
     "kpi:feed": "node tools/kpi/feed.mjs",

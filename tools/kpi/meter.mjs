@@ -1,0 +1,669 @@
+// `pnpm kpi:meter [--gate] [--seed <n>] [--fault design-order]`: KM1 of track T06D (autobuild/SPEC.md
+// "KPIs of this track"), recorded as KM1-T06D: what Stripe adds up for each tenant is its use beyond
+// the allowance, although the processes that report it are killed. Measured against the product's
+// report job on its own database, with real processes and the stand-in for Stripe. Built on the
+// pattern of `pnpm kpi:billing`.
+//
+//  1. Database `erp_meter_kpi` is dropped, created and migrated; the stand-in runs in this process
+//     on a free port. Every child is `node --import tsx tools/kpi/meter-worker.ts <mode>`.
+//  2. Tenants (`KINDS`), all paying at the stand-in: 90 over their allowance, 10 more that also have
+//     open use of the previous month; the controls, whose use is beyond an allowance as well: 10
+//     without `ai.overage`, 5 `restricted`.
+//  3. 20 runs, an hour of the job's clock apart. A run is one child that calls the job as cron does
+//     until no pass is open (`billing.meter.after` empty). Before each of the first `GROWTH_RUNS` the
+//     use of every tenant grows by a random amount; the last three runs follow the last growth and
+//     are clean. In 5 runs the child kills itself with SIGKILL at a point and tenant of `CRASHES`,
+//     which is checked from outside (its signal, the database, the stand-in's events). After two of
+//     them the pending totals are made 25 hours old and the stand-in forgets the identifiers. 3
+//     runs are two processes at once (`DOUBLES`), two of them directly after a crash.
+//  4. The reading `{ off, twice, stray }` from the stand-in's events:
+//       off    tenants over their allowance with another sum, or another `reported`, than their use
+//              beyond the allowance, in either month
+//       twice  units counted twice: a sum above the use after any run, or two events of one range
+//       stray  units at a control, or at another customer than that of the tenant in the identifier
+//     What is expected is reckoned here from the use and the allowances this tool chose. The
+//     job's rows are read only for `reported`, which is compared, and to check where a kill landed.
+//
+// The random numbers come from one seed, which is printed; `--seed` runs with a given one (the ids
+// differ all the same). `--fault design-order` gives the job a platform that stores after sending, as
+// docs/design/part-06.md 4.4 has it, to show that the measurement can fail; it records nothing.
+// Writes KM1-T06D into autobuild/kpi.json and a row into docs/KPI_LOG.md (step from KM_STEP, default
+// T06DS03). Exits 0 once measured; with `--gate`, or a fault, 1 on a miss. Exits 1 without a reading
+// when the run was too small (tenants, runs, growth, landed kills) or broke. Removes its database
+// and processes at the end, also on SIGINT and SIGTERM.
+import { spawn } from 'node:child_process';
+import { randomInt } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseEnv } from 'node:util';
+import { literal, psql } from '../db/lib.mjs';
+import { startStripeMock } from '../stripe-mock/server.mjs';
+import { DATABASE as BILLING_DATABASE, billingDbEnv } from './billing.mjs';
+import { logRow } from './k3.mjs';
+import { isMain, record, repoRoot } from './lib.mjs';
+
+export const DATABASE = 'erp_meter_kpi';
+export const ID = 'KM1-T06D';
+/** How many tenants of each kind. */
+export const KINDS = { over: 90, previous: 10, plain: 10, restricted: 5 };
+/** The tenants that are billed beyond their allowance. */
+export const OVER = KINDS.over + KINDS.previous;
+export const RUNS = 20;
+/** The use grows before each of these; the runs after the last growth, itself included, are clean. */
+export const GROWTH_RUNS = 18;
+export const CLEAN_RUNS = 3;
+export const PAGE = 30;
+/** The runs that crash: where, and whether a day passes before the next run. */
+export const CRASHES = {
+  1: { point: 'send', aged: true },
+  4: { point: 'claim', aged: true },
+  7: { point: 'store', aged: false },
+  10: { point: 'middle', aged: false },
+  13: { point: 'between', aged: false },
+};
+/** The runs of two processes at once. */
+export const DOUBLES = [5, 8, 16];
+export const AGED = 2;
+export const FAULTS = ['design-order'];
+export const TARGET =
+  '100 tenants over their allowance, 20 runs, 5 kills: 0 tenants with another sum, 0 units twice, 0 units at a control or a foreign customer';
+
+const WORKER_FILE = join(repoRoot, 'tools', 'kpi', 'meter-worker.ts');
+const HOUR = 3_600_000;
+const POINTS = Object.values(CRASHES).map((c) => c.point);
+/** A child that takes longer hangs. */
+const CHILD_MS = 120_000;
+
+// ---------------------------------------------------------------------------------------------
+// The judge (pure).
+
+const isOver = (tenant) => tenant.kind === 'over' || tenant.kind === 'previous';
+
+/** What Stripe should hold for the tenant and month, from the use and allowance the tool chose. */
+export function expectedOf(tenant, month) {
+  return isOver(tenant) ? Math.max((tenant.use[month] ?? 0) - tenant.allowance, 0) : 0;
+}
+
+/** An event of the stand-in as the judge reads it; its month is that of its timestamp, as Stripe's. */
+export function eventOf(raw) {
+  return {
+    identifier: String(raw.identifier),
+    customerId: String(raw.payload?.stripe_customer_id),
+    value: Number(raw.payload?.value),
+    month: new Date(raw.timestamp * 1000).toISOString().slice(0, 7),
+  };
+}
+
+/** The tenant, month and start an identifier names, or null. */
+function namedBy(identifier) {
+  const m = /^(.+):(\d{4}-\d{2}):(\d+)$/.exec(identifier);
+  return m ? { tenantId: m[1], month: m[2], from: Number(m[3]) } : null;
+}
+
+/** Units of ranges `[from, from + value)` that an earlier range already covered. */
+function overlapOf(ranges) {
+  let twice = 0;
+  let end = 0;
+  for (const { from, value } of [...ranges].sort((a, b) => a.from - b.from)) {
+    twice += Math.max(Math.min(end, from + value) - from, 0);
+    end = Math.max(end, from + value);
+  }
+  return twice;
+}
+
+/**
+ * What the events say, per tenant over its allowance and month: `{ tenantId, month, expected, sum,
+ * twice }`; and `stray`, the units at a control or at a customer that is not that of the tenant
+ * in the event's identifier.
+ */
+export function countUnits(tenants, events) {
+  const byId = new Map(tenants.map((t) => [t.tenantId, t]));
+  let stray = 0;
+  const own = new Map();
+  for (const e of events) {
+    const name = namedBy(e.identifier);
+    const tenant = name ? byId.get(name.tenantId) : undefined;
+    if (!tenant || tenant.customerId !== e.customerId || !isOver(tenant)) {
+      stray += e.value;
+      continue;
+    }
+    const key = `${tenant.tenantId}|${name.month}`;
+    own.set(key, [...(own.get(key) ?? []), { from: name.from, value: e.value }]);
+  }
+  const rows = [];
+  for (const t of tenants.filter(isOver)) {
+    const at = events.filter((e) => e.customerId === t.customerId);
+    const months = new Set([...Object.keys(t.use), ...at.map((e) => e.month)]);
+    for (const month of [...months].sort()) {
+      const expected = expectedOf(t, month);
+      const sum = at.filter((e) => e.month === month).reduce((n, e) => n + e.value, 0);
+      const ranges = own.get(`${t.tenantId}|${month}`) ?? [];
+      const ownSum = ranges.reduce((n, r) => n + r.value, 0);
+      const twice = Math.max(ownSum - expected, overlapOf(ranges), 0);
+      rows.push({ tenantId: t.tenantId, month, expected, sum, twice });
+    }
+  }
+  return { rows, stray };
+}
+
+/**
+ * Whether a kill landed at its point, from what the harness saw outside the child: `signal`, `gone`,
+ * the child's last line `said`, the tenant's row (`pending`, `kept`: an event with the identifier of
+ * what is pending is at the stand-in), the cursor and whether tenants follow it. With a fault nothing
+ * is ever pending in the database, so only the event counts there. Answers null, or what is wrong.
+ */
+export function killProblem({ kill, signal, gone, said, row, cursor, more, fault }) {
+  if (signal !== 'SIGKILL' || !gone) return `the process ended with ${signal ?? 'an exit'}`;
+  if (!said || said.point !== kill.point || said.tenantId !== kill.tenantId) {
+    return 'the process did not say that it was at the point';
+  }
+  if (['claim', 'send', 'store'].includes(kill.point)) {
+    const last = { claim: 'claimed', send: 'sent', store: 'sent, store called' }[kill.point];
+    if (said.last !== last) return `it was at "${said.last}", not "${last}"`;
+    if (!fault && row?.pending == null) return 'nothing is pending';
+    if (row?.kept !== (kill.point !== 'claim')) {
+      return row?.kept ? 'the event was already sent' : 'the event was not sent';
+    }
+    return null;
+  }
+  if (cursor !== kill.tenantId) return 'the cursor does not stand at the tenant';
+  if (!more) return 'no tenant was left';
+  if (kill.point === 'between') {
+    return said.page === PAGE && said.position === PAGE - 1 ? null : 'it was not between two pages';
+  }
+  return said.position > 0 && said.position < said.page - 1 ? null : 'it was not within a page';
+}
+
+/** Why the run is too small to judge, or null. */
+export function refusal({ tenants, runs, kills }) {
+  const count = (kind) => tenants.filter((t) => t.kind === kind).length;
+  for (const [kind, least] of Object.entries(KINDS)) {
+    if (count(kind) < least) return `${count(kind)} tenants "${kind}", fewer than ${least}`;
+  }
+  const short = tenants.find((t) => !Object.values(t.use).some((use) => use > t.allowance));
+  if (short) return `tenant ${short.tenantId} has no use beyond an allowance`;
+  const ended = runs.filter((r) => r.ended || r.killed);
+  if (ended.length < RUNS) return `${ended.length} runs, fewer than ${RUNS}`;
+  const grown = runs.filter((r) => r.grew === tenants.length).length;
+  if (grown < GROWTH_RUNS) {
+    return `the use of every tenant grew before ${grown} runs, fewer than ${GROWTH_RUNS}`;
+  }
+  const lastGrowth = runs.findLastIndex((r) => r.grew > 0);
+  const tail = runs.slice(lastGrowth);
+  if (tail.length < CLEAN_RUNS || tail.some((r) => !r.ended || r.killed || r.processes !== 1)) {
+    return `fewer than ${CLEAN_RUNS} clean runs after the last growth`;
+  }
+  for (const point of POINTS) {
+    const of = kills.filter((k) => k.point === point);
+    if (!of.some((k) => k.problem === null)) {
+      return `no kill landed at "${point}"${of[0] ? `: ${of[0].problem}` : ''}`;
+    }
+  }
+  const aged = kills.filter((k) => k.problem === null && k.aged).length;
+  if (aged < AGED) return `a day passed after ${aged} kills, fewer than ${AGED}`;
+  const doubles = runs.filter((r) => r.processes === 2 && r.atOnce).length;
+  if (doubles < DOUBLES.length) {
+    return `${doubles} runs of two processes that both worked, fewer than ${DOUBLES.length}`;
+  }
+  return null;
+}
+
+/**
+ * The reading. `tenants`: `{ tenantId, customerId, kind, allowance, use: {month: units} }`, all chosen
+ * by the tool; `runs`: `{ grew, processes, ended, killed, atOnce, twice }`, `twice` being the rows of
+ * `countUnits` with units twice after that run; `kills`: `{ point, aged, problem }`; `events`: of the
+ * stand-in (`eventOf`); `reported`: `{ tenantId, month, reported, pending }`, the job's rows; `errors`: the
+ * events the stand-in could not count. Throws when the run is too small to judge.
+ */
+export function meterReading({ tenants, runs, kills, events, reported, repeats = 0, errors = 0 }) {
+  const why = refusal({ tenants, runs, kills });
+  if (why) throw new Error(why);
+  const { rows, stray } = countUnits(tenants, events);
+  const of = new Map(reported.map((r) => [`${r.tenantId}|${r.month}`, r]));
+  const worst = new Map();
+  for (const r of [...runs.flatMap((run) => run.twice), ...rows]) {
+    const key = `${r.tenantId}|${r.month}`;
+    worst.set(key, Math.max(worst.get(key) ?? 0, r.twice));
+  }
+  const wrong = rows
+    .map((r) => {
+      const row = of.get(`${r.tenantId}|${r.month}`);
+      return { ...r, reported: row?.reported ?? 0, pending: row?.pending ?? null };
+    })
+    .filter((r) => r.sum !== r.expected || r.reported !== r.sum || r.pending !== null);
+  const value = {
+    off: new Set(wrong.map((r) => r.tenantId)).size,
+    twice: [...worst.values()].reduce((n, units) => n + units, 0),
+    stray,
+  };
+  const pass = value.off === 0 && value.twice === 0 && value.stray === 0 && errors === 0;
+  const over = tenants.filter(isOver).length;
+  const units = rows.reduce((n, r) => n + r.sum, 0);
+  const detail =
+    `${over} tenants over their allowance (${KINDS.previous} also with use of the previous month) and ` +
+    `${tenants.length - over} controls, ${runs.length} runs, use grown before ${runs.filter((r) => r.grew > 0).length}; ` +
+    `${kills.length} kills with SIGKILL (${kills.map((k) => `${k.point}${k.aged ? ', then a day later' : ''}`).join('; ')}); ` +
+    `${runs.filter((r) => r.processes === 2).length} runs of two processes; ${events.length} events kept, ${repeats} ` +
+    `repeats dropped, ${errors} not countable; ${units} units at Stripe, ` +
+    `${rows.reduce((n, r) => n + r.expected, 0)} beyond the allowances; ${value.off} tenants with another sum, ` +
+    `${value.twice} units twice, ${value.stray} units at a control or a foreign customer`;
+  return { value, pass, detail, wrong };
+}
+
+/** Numbers of one seed: `next(min, max)`, both ends included (mulberry32). */
+export function randomOf(seed) {
+  let a = seed >>> 0;
+  return (min, max) => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), a | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return min + Math.floor((((t ^ (t >>> 14)) >>> 0) / 4_294_967_296) * (max - min + 1));
+  };
+}
+
+/** The environment of the children, pointed at this tool's database. */
+export function meterDbEnv(base = {}) {
+  return Object.fromEntries(
+    Object.entries(billingDbEnv(base)).map(([name, value]) => [
+      name,
+      name.endsWith('_DATABASE_URL') ? value.replace(BILLING_DATABASE, DATABASE) : value,
+    ]),
+  );
+}
+
+/** The options of a command line; throws for an unknown fault or a seed that is no number. */
+export function optionsOf(argv) {
+  const optionOf = (name) => {
+    const at = argv.indexOf(name);
+    return at < 0 ? undefined : (argv[at + 1] ?? '');
+  };
+  const fault = optionOf('--fault');
+  if (fault !== undefined && !FAULTS.includes(fault)) {
+    throw new Error(`unknown fault "${fault}" (${FAULTS.join(', ')})`);
+  }
+  const seed = optionOf('--seed');
+  if (seed !== undefined && !/^\d{1,10}$/.test(seed)) throw new Error(`unusable seed "${seed}"`);
+  return {
+    gate: argv.includes('--gate'),
+    fault,
+    seed: seed === undefined ? randomInt(2 ** 31) : Number(seed),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// The run.
+
+const started = Date.now();
+const since = () => `${((Date.now() - started) / 1000).toFixed(1)} s`;
+const log = (line) => console.log(`kpi:meter: ${line} (${since()})`);
+const children = new Set();
+
+const sql = (text) => psql(text, { db: DATABASE });
+const json = (text) => JSON.parse(sql(text));
+
+function childEnv() {
+  const env = meterDbEnv({
+    ...process.env,
+    ...parseEnv(readFileSync(join(repoRoot, '.env.test'), 'utf8')),
+  });
+  delete env.STRIPE_SECRET_KEY;
+  delete env.RESEND_API_KEY;
+  env.TSX_TSCONFIG_PATH = join(repoRoot, 'tools/dev/tsconfig.json');
+  return env;
+}
+
+function runCommand(command, args, env) {
+  return new Promise((resolve) => {
+    const child = spawn(command, args, { cwd: repoRoot, stdio: 'inherit', env });
+    children.add(child);
+    child.once('exit', (code) => {
+      children.delete(child);
+      resolve(code ?? 1);
+    });
+  });
+}
+
+/** Starts a child; `ready` settles on its line `MK_READY`, `ended` with its lines and its end. */
+function startChild(mode, config) {
+  const proc = spawn(
+    process.execPath,
+    ['--import', 'tsx', WORKER_FILE, mode, JSON.stringify(config)],
+    { cwd: repoRoot, env: childEnv(), stdio: ['pipe', 'pipe', 'inherit'] },
+  );
+  children.add(proc);
+  // A child that is killed may leave the harness writing to a closed pipe.
+  proc.stdin.on('error', () => {});
+  let text = '';
+  let isReady = () => {};
+  const ready = new Promise((resolve) => {
+    isReady = resolve;
+  });
+  proc.stdout.on('data', (chunk) => {
+    text += chunk;
+    if (text.includes('MK_READY\n')) isReady();
+  });
+  const timer = setTimeout(() => proc.kill('SIGTERM'), CHILD_MS);
+  const ended = new Promise((resolve) => {
+    // `close`: everything it wrote was read.
+    proc.once('close', (code, signal) => {
+      clearTimeout(timer);
+      children.delete(proc);
+      isReady();
+      const said = (prefix) => {
+        const line = text.split('\n').find((l) => l.startsWith(`${prefix} `));
+        return line === undefined ? null : JSON.parse(line.slice(prefix.length + 1));
+      };
+      resolve({ pid: proc.pid, code, signal, said });
+    });
+  });
+  return { proc, ready, ended };
+}
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+function dropDatabase() {
+  try {
+    psql(`drop database if exists ${DATABASE} with (force)`);
+  } catch (error) {
+    console.error(`kpi:meter: could not drop ${DATABASE}: ${error.message}`);
+  }
+}
+
+async function buildDatabase() {
+  const ensure = await runCommand(process.execPath, [join(repoRoot, 'tools/db/ensure.mjs')]);
+  if (ensure !== 0) throw new Error('tools/db/ensure.mjs failed');
+  dropDatabase();
+  psql(`create database ${DATABASE} owner erp_migrator`);
+  const migrate = await runCommand('pnpm', ['db:migrate'], meterDbEnv({ ...process.env }));
+  if (migrate !== 0) throw new Error(`\`pnpm db:migrate\` on ${DATABASE} failed`);
+}
+
+/** The running UTC month and the one before it, `YYYY-MM`. */
+function monthsNow() {
+  const now = new Date();
+  const of = (back) =>
+    new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back, 1)).toISOString().slice(0, 7);
+  return { month: of(0), previous: of(1) };
+}
+
+/** Stores the use of every tenant in `month` as this tool reckons it. */
+function writeUse(tenants, month) {
+  const rows = tenants
+    .filter((t) => t.use[month] !== undefined)
+    .map(
+      (t) => `(${literal(t.tenantId)}::uuid, '${month}-01'::date, 'ai_tokens', ${t.use[month]})`,
+    );
+  sql(
+    `insert into platform.usage_daily (tenant_id, day, metric, value) values ${rows.join(', ')}
+     on conflict (tenant_id, day, metric) do update set value = excluded.value`,
+  );
+}
+
+/** The tenants, with the allowances and the first use of this tool's choice. */
+async function seedTenants(mock, random, { month, previous }) {
+  const overage = { 'ai.overage': 1 };
+  const plans = [
+    { key: 'km_small', limits: { ...overage, 'ai.tokens_month': 10_000 } },
+    { key: 'km_large', limits: { ...overage, 'ai.tokens_month': 250_000 } },
+    { key: 'km_plain', limits: { 'ai.tokens_month': 10_000 } },
+  ];
+  const wanted = Object.entries(KINDS).flatMap(([kind, n]) =>
+    Array.from({ length: n }, () => {
+      const plan = kind === 'plain' ? plans[2] : plans[random(0, 1)];
+      // One in three has an allowance of its own, laid over the plan's.
+      const own = random(1, 3) === 1 ? random(1, 50_000) : null;
+      const allowance = own ?? plan.limits['ai.tokens_month'];
+      return {
+        kind,
+        plan: plan.key,
+        limits: own === null ? null : { 'ai.tokens_month': own },
+        allowance,
+        use: {
+          [month]: allowance + random(1, 20_000),
+          ...(kind === 'previous' ? { [previous]: allowance + random(1, 20_000) } : {}),
+        },
+      };
+    }),
+  );
+  const child = startChild('seed', {
+    mockUrl: mock.url,
+    plans,
+    tenants: wanted.map(({ kind, plan, limits }) => ({ kind, plan, limits })),
+  });
+  const { code, said } = await child.ended;
+  const made = said('MK_TENANTS');
+  if (code !== 0 || made?.length !== wanted.length) throw new Error('the tenants were not made');
+  const tenants = wanted.map((t, i) => ({ ...t, ...made[i] }));
+  writeUse(tenants, month);
+  writeUse(tenants, previous);
+  // The previous month as its last hourly pass left it: open, noted, nothing reported.
+  const ended = tenants
+    .filter((t) => t.kind === 'previous')
+    .map(
+      (t) =>
+        `(${literal(t.tenantId)}::uuid, 'ai_tokens', '${previous}-01'::date, ${t.allowance}, ` +
+        `${literal(t.plan)}, ${t.use[previous] - t.allowance})`,
+    );
+  sql(
+    `insert into platform.meter_reports (tenant_id, metric, month, allowance, plan_key, owed)
+     values ${ended.join(', ')}`,
+  );
+  const states = json(
+    `select json_object_agg(t.id, (select b.state from platform_api.billing_state(t.id) b))
+       from platform.tenants t`,
+  );
+  for (const t of tenants) {
+    const state = t.kind === 'restricted' ? 'restricted' : 'active';
+    if (states[t.tenantId] !== state) {
+      throw new Error(`a tenant "${t.kind}" is ${states[t.tenantId]}, not ${state}`);
+    }
+  }
+  return tenants;
+}
+
+/** Where and at which tenant the run is killed; `over`: the ids of a pass, in its order. */
+function killOf(point, { random, tenants, over, month, previous }) {
+  if (point === 'send') {
+    const ids = tenants.filter((t) => t.kind === 'previous').map((t) => t.tenantId);
+    return { point, tenantId: ids[random(0, ids.length - 1)], month: previous };
+  }
+  if (point === 'between') return { point, tenantId: over[PAGE - 1] };
+  if (point === 'middle') {
+    return { point, tenantId: over[random(0, 2) * PAGE + random(1, PAGE - 2)] };
+  }
+  return { point, tenantId: over[random(0, over.length - 1)], month };
+}
+
+/** Checks from outside where the killed process stood. */
+function checkKill(kill, child, { mock, over, fault }) {
+  const cursor = sql(`select cursor from platform.job_cursors where name = 'billing.meter.after'`);
+  let row = null;
+  if (kill.month) {
+    row = json(
+      `select row_to_json(m) from (select reported, pending from platform.meter_reports
+         where tenant_id = ${literal(kill.tenantId)}::uuid and month = '${kill.month}-01'::date) m`,
+    );
+    const identifier = `${kill.tenantId}:${kill.month}:${row.reported}`;
+    row.kept = mock.state.meterEvents.some((e) => e.identifier === identifier);
+  }
+  return killProblem({
+    kill,
+    signal: child.signal,
+    gone: !alive(child.pid),
+    said: child.said('MK_KILL'),
+    row,
+    cursor,
+    more: over.some((id) => id > cursor),
+    fault,
+  });
+}
+
+/** A day passes over what is under way: Stripe may forget the identifiers. */
+function aDayPasses(mock, fault) {
+  const changed = Number(
+    sql(
+      `with aged as (update platform.meter_reports set pending_since = pending_since - interval '25 hours'
+                      where pending is not null returning 1) select count(*) from aged`,
+    ),
+  );
+  mock.state.meterIdentifiers.clear();
+  if (!fault && changed === 0) throw new Error('nothing was pending when a day passed');
+}
+
+async function measure({ fault, seed }, mock) {
+  const random = randomOf(seed);
+  const months = monthsNow();
+  const { month } = months;
+  const tenants = await seedTenants(mock, random, months);
+  const over = tenants
+    .filter(isOver)
+    .map((t) => t.tenantId)
+    .sort();
+  log(`${tenants.length} tenants, ${over.length} of them over an allowance that is billed beyond`);
+
+  const runs = [];
+  const kills = [];
+  const base = Date.now();
+  for (let n = 1; n <= RUNS; n++) {
+    let grew = 0;
+    if (n <= GROWTH_RUNS) {
+      for (const t of tenants) {
+        const more = random(1, 5_000);
+        t.use[month] += more;
+        if (more > 0) grew += 1;
+      }
+      writeUse(tenants, month);
+    }
+    const crash = CRASHES[n];
+    const kill = crash && killOf(crash.point, { random, tenants, over, ...months });
+    const processes = DOUBLES.includes(n) ? 2 : 1;
+    const config = {
+      mockUrl: mock.url,
+      now: base + n * HOUR,
+      pageSize: PAGE,
+      tenantId: over[0],
+      kill,
+      fault,
+    };
+    const repeats = mock.state.meterRepeats;
+    const started = Array.from({ length: processes }, () => startChild('run', config));
+    await Promise.all(started.map((c) => c.ready));
+    for (const c of started) c.proc.stdin.write('go\n');
+    const done = await Promise.all(started.map((c) => c.ended));
+
+    const results = done.map((c) => c.said('MK_RUN'));
+    const run = { grew, processes, killed: false, ended: false, atOnce: false };
+    if (kill) {
+      const problem = checkKill(kill, done[0], { mock, over, fault });
+      if (problem === null && crash.aged) aDayPasses(mock, fault);
+      kills.push({ point: kill.point, aged: crash.aged, problem });
+      run.killed = problem === null;
+      log(
+        `run ${n}: pid ${done[0].pid} killed itself with SIGKILL at "${kill.point}", tenant ` +
+          `${over.indexOf(kill.tenantId) + 1} of ${over.length}${kill.month ? `, ${kill.month}` : ''}: ` +
+          `${problem ?? 'landed'}${crash.aged ? '; a day passes' : ''}`,
+      );
+    } else {
+      if (done.some((c) => c.code !== 0)) throw new Error(`run ${n}: a process failed`);
+      run.ended = true;
+      const [a, b] = results;
+      run.atOnce =
+        processes === 2 && a.events > 0 && b.events > 0 && a.from < b.to && b.from < a.to;
+      log(
+        `run ${n}: ${results.map((r) => `${r.tenants} tenants, ${r.events} events sent, ${r.looks} calls`).join(' and ')}` +
+          `${processes === 2 ? ` at once, ${mock.state.meterRepeats - repeats} repeats` : ''}`,
+      );
+    }
+    run.twice = countUnits(tenants, mock.state.meterEvents.map(eventOf)).rows.filter(
+      (r) => r.twice > 0,
+    );
+    runs.push(run);
+  }
+  if (monthsNow().month !== month) throw new Error('the month ended during the run; run it again');
+
+  const reported = json(
+    `select coalesce(json_agg(json_build_object('tenantId', tenant_id, 'month', to_char(month, 'YYYY-MM'),
+              'reported', reported, 'pending', pending)), '[]') from platform.meter_reports`,
+  );
+  return meterReading({
+    tenants,
+    runs,
+    kills,
+    events: mock.state.meterEvents.map(eventOf),
+    reported,
+    repeats: mock.state.meterRepeats,
+    errors: mock.state.meterErrors.length,
+  });
+}
+
+async function main() {
+  let options;
+  try {
+    options = optionsOf(process.argv.slice(2));
+  } catch (error) {
+    console.error(`kpi:meter: ${error.message}`);
+    process.exit(1);
+  }
+  const { fault, seed } = options;
+  let mock;
+  const cleanUp = async () => {
+    const left = [...children];
+    for (const proc of left) proc.kill('SIGKILL');
+    await Promise.all(
+      left.map((p) => p.exitCode ?? p.signalCode ?? new Promise((done) => p.once('exit', done))),
+    );
+    dropDatabase();
+    await mock?.close();
+  };
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => cleanUp().finally(() => process.exit(1)));
+  }
+  let reading;
+  try {
+    log(`seed ${seed}; building ${DATABASE}`);
+    await buildDatabase();
+    mock = await startStripeMock({ port: 0 });
+    reading = await measure(options, mock);
+  } catch (error) {
+    console.error(
+      `kpi:meter: ${error instanceof Error ? error.message : error}; seed ${seed}; no reading recorded`,
+    );
+    await cleanUp();
+    process.exit(1);
+  }
+  await cleanUp();
+
+  const { value, pass, detail, wrong } = reading;
+  for (const r of wrong) {
+    console.log(
+      `  ${r.tenantId} ${r.month}: ${r.expected} beyond the allowance, ${r.sum} at Stripe, ` +
+        `${r.reported} reported${r.pending === null ? '' : `, ${r.pending} pending`}`,
+    );
+  }
+  const verdict = pass ? 'met' : 'missed';
+  if (fault) {
+    console.log(`${JSON.stringify(value)}; ${detail}`);
+    console.log(`${ID} fault ${fault}: ${verdict}`);
+    log(`nothing recorded; no ${DATABASE} database left`);
+    process.exit(pass ? 0 : 1);
+  }
+  console.log(`${ID}: ${JSON.stringify(value)}; ${detail}; target ${verdict}`);
+  const { exitCode } = record(ID, { value, pass, detail, target: TARGET });
+  logRow(
+    repoRoot,
+    `| ${new Date().toISOString().slice(0, 10)} | ${process.env.KM_STEP || 'T06DS03'} | ${ID} | ` +
+      `${value.off} tenants with another sum, ${value.twice} units twice, ${value.stray} units astray | ` +
+      `target ${verdict}; pnpm kpi:meter, seed ${seed}, whole run ${since()} |`,
+  );
+  log(`no ${DATABASE} database left`);
+  process.exit(exitCode);
+}
+
+if (isMain(import.meta.url)) await main();
