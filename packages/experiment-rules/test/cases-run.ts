@@ -6,6 +6,10 @@
 //   guards   verdict: the leads by each guard goal, so that a reader sees why a version is dropped
 //   figures  split: x, degrees of freedom and chance; verdict of rates: z and difference
 //   within   forecast: per member the part of its size by which a figure may differ
+//   figures  move: per row of `refusals` of another version than `a` the chance, and whether it is a touch
+// The functions of a guard input are data: `drawn` is what `draw` answers, `answers` what `check` answers per
+// version. Its `expect` holds the `answer`, how often `draw` was called (`draws`) and, in their order, the
+// versions `check` was asked for (`checked`).
 // JSON has no word for them, so the texts "NaN" and "Infinity" in an `input` stand for these numbers.
 // `expect: { throws: { member, value } }` wants a TypeError that names the function and one of the members
 // and does not contain the value.
@@ -16,7 +20,9 @@ import {
   forecastFigures,
   type Goal,
   leadFigures,
+  type RefusalRow,
   rateFigures,
+  refusalFigures,
   type Shares,
   type StageValues,
   splitFigures,
@@ -56,6 +62,13 @@ export interface Outcome {
   disputed: string[];
 }
 
+interface Call {
+  name: string;
+  args: unknown[];
+  /** What is held against `expect` in place of the bare answer. */
+  got?: (answer: unknown) => unknown;
+}
+
 interface Group {
   /** The exports of `src/index.ts` that the cases call. */
   functions: readonly string[];
@@ -63,7 +76,7 @@ interface Group {
   least?: Readonly<Record<string, number>>;
   kindOf?: (c: Case) => string;
   /** Which function a case calls, and with what. */
-  call?: (input: Case['input']) => { name: string; args: unknown[] };
+  call?: (input: Case['input']) => Call;
   /** How far a figure may be from the expected one. */
   allowed?: (expected: number, c: Case) => number;
   /** What is wrong with the case itself: its shape, and its figures against the reference. */
@@ -130,12 +143,12 @@ function refusal(wanted: { member: string[]; value?: string }, name: string, err
 function runCase(group: Group, functions: Functions, c: Case, expect: Case['expect']): string[] {
   if (!group.call) return ['answer: this group has no way to call its functions'];
   const before = structuredClone(c.input);
-  const { name, args } = group.call(c.input);
+  const { name, args, got: seen = (answer: unknown) => answer } = group.call(c.input);
   const fn = functions[name];
   if (typeof fn !== 'function') return [`${name}: expected a function, got ${show(fn)}`];
   let lines: string[];
   try {
-    const got: unknown = fn(...args);
+    const got = seen(fn(...args));
     lines = expect?.throws
       ? [`throws: expected a TypeError, got ${show(got)}`]
       : differences(expect, got, (figure, path) =>
@@ -372,9 +385,168 @@ function forecastSelf(c: Case): string[] {
   });
 }
 
+const REFUSED_AS = ['never', 'most', 'fact_missing', 'limit_missing'];
+
+/** The shape of a `LimitAnswer`. */
+function limitAnswer(at: string, answer: unknown): string[] {
+  if (!isObject(answer)) return [`${at}: expected an answer, got ${show(answer)}`];
+  if (answer.ok === true) return members(at, answer, 'ok');
+  return [
+    ...members(at, answer, 'ok code kind'),
+    ...(answer.ok === false ? [] : [`${at}.ok: expected true or false`]),
+    ...(REFUSED_AS.includes(answer.kind as string) ? [] : [`${at}.kind: not known`]),
+  ];
+}
+
+/** Which of the three functions a case of `limits` calls shows in the members of its input. */
+const limitsFunction = (input: Case['input']): string => {
+  if ('act' in input) return 'checkFacts';
+  return 'confirmed' in input ? 'limitsComplete' : 'missingCodes';
+};
+
+function limitsSelf({ input, expect, ...beside }: Case): string[] {
+  const name = limitsFunction(input);
+  const lines = members('case', beside, 'name why');
+  for (const [i, spec] of (input.specs as Case['input'][]).entries()) {
+    const at = `input.specs[${i}]`;
+    lines.push(
+      ...members(at, spec, 'code kind act fact op value'),
+      ...members(
+        `${at}.value`,
+        spec.value,
+        'fixed' in spec.value ? 'fixed' : 'staff type min? max? per? suggested?',
+      ),
+    );
+  }
+  if (name === 'checkFacts') {
+    lines.push(
+      ...members('input', input, 'specs limits act facts missing'),
+      ...members('input.limits', input.limits, 'rev values complete'),
+      ...(input.missing === 'skip' ? [] : members('input.missing', input.missing, 'waived')),
+      ...limitAnswer('expect', expect),
+    );
+  } else if (name === 'missingCodes') {
+    lines.push(...members('input', input, 'specs values currencies'));
+    if (!Array.isArray(expect)) lines.push('expect: expected a list');
+  } else {
+    lines.push(...members('input', input, 'specs values currencies confirmed'));
+    if (typeof expect !== 'boolean') lines.push('expect: expected true or false');
+  }
+  return lines;
+}
+
+const GIVEN_WHY =
+  'no_test off returning not_taking_part paused dropped refused drawn none_allowed'.split(' ');
+
+/** Makes the two functions of a `GuardInput` from their data and notes their calls. */
+function guardCall({ drawn, answers, ...input }: Case['input']): Call {
+  let draws = 0;
+  const checked: string[] = [];
+  const draw = () => {
+    draws += 1;
+    return drawn;
+  };
+  const check = (key: string) => {
+    checked.push(key);
+    if (!Object.hasOwn(answers, key)) throw new Error(`the case has no answer for ${show(key)}`);
+    return answers[key];
+  };
+  return {
+    name: 'chooseVersion',
+    args: [{ ...input, draw, check }],
+    got: (answer) => ({ answer, draws, checked }),
+  };
+}
+
+/** The shapes, and that answer, calls and `answers` of one case go together. */
+function guardSelf(c: Case): string[] {
+  const { input, expect } = c;
+  const lines = [
+    ...members('case', c, 'name why input expect'),
+    ...members('input', input, 'open now readAt off takesPart limitsRev drawn answers'),
+    ...keyed('input.answers', input.answers),
+    ...Object.entries(input.answers).flatMap(([key, answer]) =>
+      limitAnswer(`input.answers.${key}`, answer),
+    ),
+    ...(input.open === null
+      ? []
+      : members(
+          'input.open',
+          input.open,
+          'state winner returnWanted dropped watchedUntil limitsRev',
+        )),
+    ...members('expect', expect, 'answer draws checked'),
+    ...members('expect.answer', expect.answer, 'give counts why touch'),
+  ];
+  if (lines.length > 0) return lines;
+  const { answer, draws, checked } = expect;
+  const refused = (checked as string[]).filter((key) => input.answers[key]?.ok !== true);
+  const first = refused[0];
+  const touch = first === undefined ? null : { key: first, code: input.answers[first]?.code };
+  if (!GIVEN_WHY.includes(answer.why)) lines.push(`expect.answer.why: not known: ${answer.why}`);
+  if ((answer.give === 'none') !== (answer.why === 'none_allowed')) {
+    lines.push('expect.answer: none and none_allowed go together');
+  }
+  if (draws !== 0 && draws !== 1) lines.push('expect.draws: expected 0 or 1');
+  if (answer.counts !== (draws === 1 ? input.drawn : null)) {
+    lines.push('expect.answer.counts: is not what draw answered');
+  }
+  if (![1, 2].includes(checked.length) || (checked.length === 2 && checked[1] !== 'a')) {
+    lines.push('expect.checked: expected one version, or one and then a');
+  }
+  if (checked.at(-1) !== (answer.give === 'none' ? 'a' : answer.give)) {
+    lines.push('expect.checked: does not end with the version given');
+  }
+  if (refused.length !== checked.length - (answer.give === 'none' ? 0 : 1)) {
+    lines.push('expect.checked: does not go with input.answers');
+  }
+  return [...lines, ...differences(touch, answer.touch, () => 0, 'expect.answer.touch')];
+}
+
+const MOVES: Readonly<Record<string, string>> = {
+  stay: 'do',
+  drop: 'do key code',
+  wait_for_staff: 'do winner',
+  apply: 'do winner',
+  return: 'do code',
+  warn: 'do code',
+  end: 'do as',
+};
+const ENDS = ['applied', 'no_better', 'no_difference', 'undecided', 'broken', 'declined'];
+
+function moveSelf(c: Case): string[] {
+  const { input, expect } = c;
+  const { refusals, verdict } = input;
+  const shape = [
+    ...members('case', c, 'name why input figures? expect'),
+    ...members(
+      'input',
+      input,
+      'state verdict mode limitsComplete applied dropped returnCode refusals off now since offMs',
+    ),
+    ...(refusals as unknown[]).flatMap((row, i) =>
+      members(`input.refusals[${i}]`, row, 'code key refused acts'),
+    ),
+    ...(verdict === null ? [] : verdictShape(verdict, KEYS.slice(1))),
+    ...(input.applied === null ? [] : members('input.applied', input.applied, 'by winner')),
+  ];
+  if (expect.throws) return [...shape, ...throwsShape(expect)];
+  const known = MOVES[expect.do];
+  shape.push(...(known ? members('expect', expect, known) : ['expect.do: not known']));
+  if (expect.do === 'end' && !ENDS.includes(expect.as)) shape.push('expect.as: not known');
+  // An undo is answered before the refusals are read, so its rows may be such that they have no figures.
+  if (shape.length > 0 || input.returnCode !== null) return shape;
+  const figures = refusalFigures(refusals as RefusalRow[]);
+  return [
+    ...differences(figures, c.figures ?? [], (figure) => 1e-9 * Math.abs(figure), 'figures'),
+    ...figures
+      .filter(({ chance }) => Math.abs(chance - 0.001) < 1e-9)
+      .map(({ code, key }) => `figures: the touch of ${key} by ${code} hangs on rounding`),
+  ];
+}
+
 // ---------- the groups ----------
 
-/** S02b adds to `limits`, `guard` and `move` their numbers, how they are called and what is checked. */
 export const GROUPS: Readonly<Record<string, Group>> = {
   lead: {
     functions: ['leadOf'],
@@ -413,9 +585,31 @@ export const GROUPS: Readonly<Record<string, Group>> = {
     call: (input) => ({ name: 'forecast', args: [input] }),
     self: forecastSelf,
   },
-  limits: { functions: ['checkFacts', 'missingCodes', 'limitsComplete'] },
-  guard: { functions: ['chooseVersion'] },
-  move: { functions: ['nextMove'] },
+  limits: {
+    functions: ['checkFacts', 'missingCodes', 'limitsComplete'],
+    least: { acts: 44, lists: 10 },
+    kindOf: (c) => ('act' in c.input ? 'acts' : 'lists'),
+    call: (input) => {
+      const { specs, limits, act, facts, missing, values, currencies, confirmed } = input;
+      const name = limitsFunction(input);
+      if (name === 'checkFacts') return { name, args: [specs, limits, act, facts, missing] };
+      if (name === 'missingCodes') return { name, args: [specs, values, currencies] };
+      return { name, args: [specs, values, currencies, confirmed] };
+    },
+    self: limitsSelf,
+  },
+  guard: {
+    functions: ['chooseVersion'],
+    least: { cases: 62 },
+    call: guardCall,
+    self: guardSelf,
+  },
+  move: {
+    functions: ['nextMove'],
+    least: { cases: 58 },
+    call: (input) => ({ name: 'nextMove', args: [input] }),
+    self: moveSelf,
+  },
 };
 
 /** The entry of a group; an unknown name throws. */

@@ -265,3 +265,48 @@ export function forecastFigures(
     steady: daysOf(t - 1) === daysOf(t + 1) || daysOf(t - 1) > 3650,
   };
 }
+
+export interface RefusalRow {
+  code: string;
+  key: Version;
+  refused: number;
+  acts: number;
+}
+export interface RefusalFigure {
+  code: string;
+  key: Version;
+  /** P(Binomial(N, p) ≥ refused) of rules section 9. */
+  chance: number;
+  /** All three conditions of a touch hold. */
+  touch: boolean;
+}
+
+/**
+ * P(X ≥ k) for `n` tries with chance `p`, summed from the term of n downwards. `binomialDistribution` of
+ * `simple-statistics` leaves out the last ten-thousandth of the tail, which is more than the 0.001 asked for.
+ */
+export function binomialTail(n: number, p: number, k: number): number {
+  if (k <= 0) return 1;
+  let term = p ** n;
+  let sum = 0;
+  for (let i = n; i >= k; i -= 1) {
+    sum += term;
+    term *= (i * (1 - p)) / ((n - i + 1) * p);
+  }
+  return sum;
+}
+
+/** Rules section 9, "Refusals that count as a touch": one entry for each row of a version other than `a`. */
+export function refusalFigures(rows: readonly RefusalRow[]): RefusalFigure[] {
+  return rows
+    .filter(({ key }) => key !== 'a')
+    .map(({ code, key, refused, acts }) => {
+      const base = rows.find((row) => row.key === 'a' && row.code === code);
+      if (!base) throw new Error(`no row of a for ${code}`);
+      const own = Math.max(acts, refused);
+      const other = Math.max(base.acts, base.refused);
+      const chance = binomialTail(refused + base.refused, own / (own + other), refused);
+      const often = refused >= 3 && refused * other >= 3 * base.refused * own;
+      return { code, key, chance, touch: often && chance <= 0.001 };
+    });
+}

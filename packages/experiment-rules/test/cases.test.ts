@@ -26,10 +26,8 @@ describe('the case files', () => {
     expect(selfCheck(group).disagreements).toEqual([]);
   });
 
-  it('are there for the arithmetic', () => {
-    expect(groups.filter(hasFile)).toEqual(
-      expect.arrayContaining(['lead', 'verdict', 'split', 'forecast']),
-    );
+  it('are there for every group', () => {
+    expect(groups.filter(hasFile)).toEqual(groups);
   });
 });
 
@@ -236,6 +234,96 @@ describe('the runner', () => {
         files,
       ),
     ).toHaveLength(2);
+  });
+
+  it('calls the function of limits that the input is for', () => {
+    const cases = readFiles('limits').cases;
+    const called = (member: string, not?: string) => {
+      const c = cases.find((one) => member in one.input && !(not && not in one.input)) as Case;
+      const names: string[] = [];
+      const note = (name: string) => () => {
+        names.push(name);
+        return c.expect;
+      };
+      const all = Object.fromEntries((GROUPS.limits?.functions ?? []).map((n) => [n, note(n)]));
+      expect(runGroup('limits', all, only(c))).toEqual([]);
+      return names;
+    };
+    expect(called('act')).toEqual(['checkFacts']);
+    expect(called('currencies', 'confirmed')).toEqual(['missingCodes']);
+    expect(called('confirmed')).toEqual(['limitsComplete']);
+  });
+
+  it('holds the calls of draw and check against a guard case, not only the answer', () => {
+    // The drawn version is refused and `a` is allowed: one draw, then `check` for both.
+    const c = readFiles('guard').cases.find(
+      (one) => one.expect.answer.why === 'refused' && one.expect.draws === 1 && one.input.drawn,
+    ) as Case;
+    interface Asked {
+      draw: () => string;
+      check: (key: string) => unknown;
+      open: { dropped: string[] };
+    }
+    const linesFor = (act: (input: Asked) => void) =>
+      runGroup(
+        'guard',
+        {
+          chooseVersion: (input: Asked) => {
+            act(input);
+            return c.expect.answer;
+          },
+        },
+        only(c),
+      );
+    const right = ({ draw, check }: Asked) => {
+      check(draw());
+      check('a');
+    };
+    expect(linesFor(right)).toEqual([]);
+    expect(linesFor(({ check }) => [c.input.drawn, 'a'].forEach(check))[0]).toContain('draws: exp');
+    expect(linesFor(({ draw, check }) => check(draw()))[0]).toContain('checked: expected');
+    expect(linesFor(({ check }) => check('d'))[0]).toContain('no answer for "d"');
+    const changing = linesFor((input) => {
+      right(input);
+      input.open.dropped.push('b');
+    });
+    expect(changing).toHaveLength(1);
+    expect(changing[0]).toContain('after the call');
+  });
+
+  it('checks a guard case: a touch, a call or a count that does not go with its data', () => {
+    const c = readFiles('guard').cases.find((one) => one.expect.answer.why === 'refused') as Case;
+    const linesFor = (change: (expected: Case['expect']) => void) => {
+      const wrong = structuredClone(c);
+      change(wrong.expect);
+      return selfCheck('guard', only(wrong)).disagreements.join();
+    };
+    expect(linesFor(() => {})).toBe('');
+    expect(linesFor((e) => (e.answer.touch.code = 'other'))).toContain('touch.code');
+    expect(linesFor((e) => (e.answer.touch = null))).toContain('answer.touch');
+    expect(linesFor((e) => (e.answer.counts = 'c'))).toContain('answer.counts');
+    expect(linesFor((e) => e.checked.pop())).toContain('expect.checked');
+    expect(linesFor((e) => (e.draws = 2))).toContain('expect.draws');
+  });
+
+  it('checks the figures of the refusals of a move case', () => {
+    const c = readFiles('move').cases.find((one) => one.figures?.[0]?.touch) as Case;
+    const linesFor = (change: (one: Case) => void) => {
+      const wrong = structuredClone(c);
+      change(wrong);
+      return selfCheck('move', only(wrong)).disagreements.join();
+    };
+    expect(linesFor(() => {})).toBe('');
+    expect(linesFor((one) => (one.figures[0].chance *= 1.001))).toContain('figures.0.chance');
+    expect(linesFor((one) => (one.figures[0].touch = false))).toContain('figures.0.touch');
+    expect(linesFor((one) => delete one.figures)).toContain('figures');
+    expect(linesFor((one) => (one.expect = { do: 'stop' }))).toContain('expect.do');
+    // At 10/90 three refusals to none are a chance of 0.001 exactly: rounding would decide.
+    const edge = [
+      { code: 'cap', key: 'a', refused: 0, acts: 900 },
+      { code: 'cap', key: 'b', refused: 3, acts: 100 },
+    ];
+    expect(linesFor((one) => (one.input.refusals = edge))).toContain('hangs on rounding');
   });
 
   it('runs in plain Node and exits 1 for a group it does not know', () => {
