@@ -1315,6 +1315,13 @@ Each of these is built behind an adapter with a stand-in and stays off until its
 - Accounting systems and bank statements, where a company keeps its books elsewhere.
 - Transport, and tracked phone numbers.
 
+### Part 54: service, work orders and staff time
+
+None blocks the build (`docs/design/part-54.md`, section 17).
+
+- **54-1. A supplier of parts and technical data.** One contract per trade and country, with the right to show its data inside our app. Until then only the stand-in answers and the feature `work.catalogues` stays off.
+- **54-2. A lawyer's look at staff data**, per country, before `work.time`, `work.attendance` and `messages.staff` are sold there: rules for recording working time and how long it is kept, reasons of absence (illness is health data), agreement with staff representatives, private messages at work.
+
 ## Part 58: posting on a company's channels (the owner's plan of 23 December 2026)
 
 Each platform must approve the owner's company's app for publishing posts and reading comments on behalf of its customers: Meta (Facebook Pages and Instagram), LinkedIn (company pages), Google (Business Profile), then TikTok, X and YouTube. Where advertising (part 41) already asks the same platform, the two requests are made together. Until an approval exists the channel is built against a stand-in and stays off; the design of part 58 lists the exact permissions to ask for.

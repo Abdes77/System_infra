@@ -90,7 +90,7 @@ Tenant tables start their primary key with `tenant_id`, are protected with `sele
 | 5470 | `tenant.rt_work_report` | typed, rows: system | order, version, state (`draft`, `signed`), checklists, file and SHA-256, signed by, at, how | restore | TWRK7 |
 | 5490 | `tenant.work_reminders` | own | rule, subject type and id, order, due on, state (`planned`, `told`, `sent`, `settled`, `replaced`, `refused`), next reading | restore | TWRK10 |
 
-**13 tenant tables and one platform table.** TWRK9 adds none: secrets of suppliers live where TIP7 keeps them. Numbers are given per track: TWRK1 5400 to 5409, TWRK2 5410 to 5419, TWRK3 5420 to 5429, TWRK8 5430 to 5439, TWRK4 5440 to 5449, TWRK5 5450 to 5459, TWRK6 5460 to 5469, TWRK7 5470 to 5479, TWRK9 5480 to 5489, TWRK10 5490 to 5499.
+**14 tenant tables and one platform table.** TWRK9 adds none: secrets of suppliers live where TIP7 keeps them. Numbers are given per track: TWRK1 5400 to 5409, TWRK2 5410 to 5419, TWRK3 5420 to 5429, TWRK8 5430 to 5439, TWRK4 5440 to 5449, TWRK5 5450 to 5459, TWRK6 5460 to 5469, TWRK7 5470 to 5479, TWRK9 5480 to 5489, TWRK10 5490 to 5499.
 
 Ordinary record types without a table of their own (JSON records): `work_job` (ready-made job) and `work_job_line`, `work_rate` (price per hour, with currency and branch), `work_slot` (planned time), `work_day_off` (date, branch, name), `work_advice` (recommendation), `work_reminder_rule`. They are small and changed by ordinary editing.
 
@@ -470,7 +470,7 @@ Without `invoicing` there is no `work.billing`; without stock no `work.parts`. A
 
 | Track | Name | Needs | Steps | May start early |
 | --- | --- | --- | --- | --- |
-| TWRK6 | Messages between staff; the stop for all | none | 10 | all of it needs nothing; held only by order 61 |
+| TWRK6 | Messages between staff; the stop for all | none | 11 | all of it needs nothing; held only by order 61 |
 | TWRK1 | Work orders | TIP2, T15D, TWRK6 | 13 | S01 to S07 when T15D is in main |
 | TWRK2 | Ready-made jobs, estimates, billing | TWRK1, T15I | 12 | S01 to S05 without T15I |
 | TWRK3 | Planning, people, absence | TWRK1 | 10 | S01 (pure) at once |
@@ -481,7 +481,7 @@ Without `invoicing` there is no `work.billing`; without stock no `work.parts`. A
 | TWRK9 | Suppliers' catalogues and technical data | TWRK2, TIP7 | 9 | S01 and S03 against the stand-in |
 | TWRK10 | Service reminders | TWRK1, TSAL7 | 9 | S01 to S04 without TSAL7 |
 
-107 steps instead of 75. The first cut counted no steps for the stop for all, the answer by link, the station code, or the measuring and independent review that every track with rights or money needs.
+108 steps instead of 75. The first cut counted no steps for the stop for all, the answer by link, the station code, or the measuring and independent review that every track with rights or money needs.
 
 "May start early" means building on the branch. It is safe because those steps touch no code that the missing need will bring: they are pure, or talk to a stand-in in `ports.ts`. No track merges before its needs, and by order 61 none is released before the unit record's interface is in main or in the lane.
 

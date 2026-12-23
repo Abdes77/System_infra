@@ -7826,3 +7826,17 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - 23 December 2026, planning conversation, defaults taken for section 24: a company's industry is changed by staff, and fields the new pack lacks are kept; a signup link carries a template, its industry pack and an offer; a marketplace listing is a copy the company published, never a way into its data.
 - OWNER (23 December 2026, planning conversation): "I want to also add a module that permits you to post on all of your channels, you can use AI to automatiquely generate posts for you by checking which kind of post you want it to be, and then you select which of your connected channels to post on for example facebook and linkedin". Asked whether the AI may also post by itself on a rhythm the company sets (B), whether the AI may make new pictures (B), whether comments come back into the inbox, which channels first, and whether a post can be planned ahead: "1B 2B 3yes 4 add linkedin too The post can be planned ahead on a calendar but not necessarly its an option". `docs/REQUIREMENTS.md` section 25; part 58. Defaults taken: an automatic post is recorded and can be deleted with one action; a picture made by the AI is marked where a channel requires it and never shows a real person or a unit the company does not have.
 
+## Design of part 54: service, work orders and staff time (chain D, 23 December 2026)
+
+Where the design leaves the first cut or the build report; all decisions with their reasons are in `docs/design/part-54.md` section 3.
+
+- Ten tracks instead of six (108 steps instead of 75): the service report and the answer by link (TWRK7), recording time (TWRK8), suppliers' catalogues (TWRK9) and reminders (TWRK10) stand alone, so that what waits for another part holds up nothing else.
+- TWRK4 no longer needs TRNT4 (storage places): whoever comes second connects the two through `setPartPlaces`.
+- TWRK1 needs T15D, because orders and lines are typed tables, and TWRK6, which brings the stop of a feature for all companies; TWRK5 also needs TIP3, T18A and TWRK8; TWRK9 needs TIP7; TWRK10 needs TSAL7.
+- The state of an order is written by one procedure only: finishing books costs, moves a stage and plans a reminder, each once.
+- The build report wants the scheduler to flag an overlap: it is calculated at each read and never refused.
+- An estimate's lines cannot change while the customer decides; the version is withdrawn first. The report asks only for an approval.
+- Clocking in with a changing code proves nearness within 60 seconds and nothing more; position and fingerprints are left out because of what they collect.
+- Messages between staff are not records: an admin can give themself any right on a record type. "Shared mailboxes" of the report are left to the inbox and to mentions of groups.
+- Public holidays are typed or imported: the library `date-holidays` is partly CC BY-SA, which the licence rule does not allow.
+- One frozen clause will change, in TWRK1: `docs/contracts/permissions.md` 6.1 gets one importer of the system store, `packages/server/src/work/system.ts` (section 20 of the design).
