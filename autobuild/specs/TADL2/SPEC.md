@@ -151,11 +151,15 @@ tracks add their one line in `platforms/index.ts`.
 **Never edited by a binding, unless part B names the file and the reason:** `packages/ads`,
 `packages/ads-signals`, `packages/ads-text`, another platform's wire, `advertising/transport/`,
 `advertising/funds/`, `advertising/limits/`, `advertising/changes/`, `advertising/planner/`,
-`advertising/policies/`, `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`,
-`routes/inbox-*.ts`, `templates/crm/**`, `packages/records/**`, `tools/checks/no-crm-code.mjs`. When a
-file of another track needs a line for this platform (a kind, a code, an optional member), this track
-adds that line itself after the other track is in `main`, keeps every line that is there, and names it
-in its report.
+`advertising/policies/`, `connectors/registry.ts`, `connectors/call.ts`, `inbox/**`, `routes/inbox-*.ts`,
+`templates/crm/**`, `packages/records/**`, `tools/checks/no-crm-code.mjs`. When a file of another track
+needs a line for this platform (a kind, a code, an optional member), this track adds that line itself
+after the other track is in `main`, keeps every line that is there, and names it in its report. **Several
+of the five edit the same core files** (`limits/guard-input.ts`: TADF2, TADT2, TADL2; `changes/claim.ts`:
+TADF2, TADB2, TADT2, TADL2; `changes/{record,read-back,effect,outside}.ts`: two or three each). An edit
+for one platform in a core file stands behind that platform's name and has a case that another platform
+behaves as before. The later track keeps the earlier ones' lines, runs their cases, and runs KAD2 and KAD3
+in full. TADB2, TADT2 and TADG2 add their own KPIs to `tools/kpi/ads-bindings.mjs`.
 
 ### A2. Requirements
 
@@ -301,7 +305,9 @@ objects, status, budget, end day, spending to the last minor unit. Nothing is ma
 4. What the plan asks and the platform would treat as "without limit" (a missing place, end day,
    budget or cap; a 0) is refused before anything is sent.
 5. A budget that cannot be read is given to the guard as unknown, never as 0 and never left out. Spending
-   that stands in no list (TikTok, its Q41.1581) counts as the whole rest of that account's limit.
+   that stands in no list (TikTok, its Q41.1581) counts as the whole rest of that account's limit; a
+   managed TikTok account is stopped instead. LinkedIn's own empty group costs nothing (its Q41.1590, 3).
+   No third exception.
 6. The binding computes no limit. The account's limit, the budget less the share lead finding
    claimed (`budgetShare().view`), funds and pace are the core's; a hard limit of the platform is set
    from the change's own `moreMinor`.
@@ -315,16 +321,18 @@ request and in the answer; an object, identity, place, picture, lead form, conve
 tenant B used by tenant A, both under one manager and both under one sign-in; an answer that lists
 another tenant's objects among ours. Nothing is sent, or nothing is stored.
 
-**Q41.1510 Pacing and errors.** The numbers are TADH's (requests a second for the whole app: Google
-8, Meta 20, Microsoft 5, TikTok 8, LinkedIn 5; one tenant at most a fifth, at least 1). The binding
-gives `cost` where one request counts for more. For each error class of the wire one case shows what
-the core does (TADS Q41.1155): `rate` waits as long as the wire says; `quota` until the next hour;
-`transient` is in doubt; `auth` and `permission` make the account need the tenant; `billing` holds
-the raising changes; `policy` is never sent again unchanged; `invalid` on a create is our mistake;
-`conflict` on a create is read back by the marker. **A limit of one object never holds the account:**
-such a code is answered by TADS's `perObjectRate(platform, code)`, so that pauses and lower budgets
-of the account still go out; part B lists the platform's codes. `noteRate` is never called by a
-binding. No `WireError.message` reaches a tenant, a notification or a log line.
+**Q41.1510 Pacing and errors.** The numbers are TADH's (requests a second for the whole app: Google 8,
+Meta 20, Microsoft 5, TikTok 8, LinkedIn 5; one tenant at most a fifth, at least 1). The binding gives
+`cost` where one request counts for more. For each error class of the wire one case shows what the core
+does (TADS Q41.1155): `rate` waits as long as the wire says; `quota` until the next hour; `transient` is
+in doubt; `auth` and `permission` make the account need the tenant; `billing` holds the raising changes;
+`policy` is never sent again unchanged; `invalid` on a create is our mistake; `conflict` on a create is
+read back by the marker. **Pauses go first:** they are sent with `priority: 'safety'` before anything else
+of the tenant, and under a stop before any reading of figures (TADO asks TADS for the same); a binding
+puts no read in front of a pause. **A limit of one object never holds the account:** such a code is
+answered by TADS's `perObjectRate(platform, code)`, so that pauses and lower budgets of the account still
+go out; part B lists the platform's codes. `noteRate` is never called by a binding. No `WireError.message`
+reaches a tenant, a notification or a log line.
 
 **Q41.1511 The live check.** `node tools/ads/live-<platform>.mjs` with the frame
 `tools/ads/live/run.mjs`. Staff run it later, once per platform and API version; **no step of this
@@ -367,25 +375,29 @@ come out. **Either order of merging works:** the run looks whether `advertising/
   track writes that line into its closing message. The track that merges later (TADI, TADC) sees the
   run start by itself in `pnpm test` and must make it pass before it closes.
 
-Leads: every lead of all pages once; the same lead twice; LinkedIn's id used twice at two times; a
-list that breaks off; a form of another tenant; a lead whose time lies outside the proof of its Page
-(TADI Q41.1615). Results: at most `wire.maxResults` in one request and at most 262,144 bytes; one bad
-event does not lose the others; nothing leaves that TADC's consent rule holds back (TADC Q41.1710: `denied`
-nothing; `unknown` nothing in the EEA, the United Kingdom or Switzerland, or when no country is known; else
-only the platform's own ids); only hashed identifiers and click ids in the request the speaker hears; and
-**a repeated result**, for which the speaker does what the platform does, and TADC sends again only where a
-repeat is taken as safe (its Q41.1717):
+Leads: every lead of all pages once; the same lead twice; LinkedIn's id used twice at two times; a list
+that breaks off; a form of another tenant; a lead whose time lies outside the proof of its Page (TADI
+Q41.1615). Results: at most `wire.maxResults` in one request and at most 262,144 bytes; one bad event does
+not lose the others; nothing leaves that TADC's consent rule holds back (TADC Q41.1710: `denied` nothing;
+`unknown` nothing in the EEA, the United Kingdom or Switzerland, or when no country is known; else only
+the platform's own ids); only hashed identifiers and click ids in the request the speaker hears; and the
+two kinds TADC sends, `qualified` and `won`, each once; and **a repeated result**, for which the speaker
+does what the platform does, and TADC sends again only where a repeat is taken as safe (its Q41.1717). A
+batch error that names no entry may have been taken for every entry: a trait each speaker can switch on
+(Microsoft answers so). A target that is not ours, such as a dataset that stands on a Meta account
+already, is never taken by itself; it goes to staff, and one target id belongs to one tenant (TADC): an
+attack case in the run.
 
-| | The same result twice | Known from | After a lost answer |
+| | `qualified` / `won` at the platform (read in the wire, `src/results.ts`, `src/conversions.ts`) | The same result twice | After a lost answer |
 | --- | --- | --- | --- |
-| google | the same key at the same target counts once, the later value stands | developers.google.com/data-manager/api/devguides/events/google-ads/conversion-adjustments, read by TADC on 22 December 2026 | sent again |
-| meta | the same `event_id` within 48 hours counts once; for two sends from a server **not verified** | the wire's notes; TADC Q41.1717 | sent again within 40 hours |
-| microsoft | the same `msclkid` and time count once; without a click id it may count twice, **not verified** | the wire's notes; TADC Q41.1717 | with a click id again, else `unsure` |
-| tiktok | the same `event_id` within 48 hours counts once; **not verified** by a trial | the wire's notes | sent again within 40 hours |
-| linkedin | no page says what a repeat from a server does: **not verified** | TADC Q41.1717 | never: `unsure` |
+| google | category `QUALIFIED_LEAD`, primary: bidding goes by it / `CONVERTED_LEAD`, secondary | the same key at the same target counts once, the later value stands (developers.google.com/data-manager/api/devguides/events/google-ads/conversion-adjustments, read by TADC on 22 December 2026) | sent again |
+| meta | with a lead id: stage `qualified` / `converted`; without: event `Lead` / `Purchase`, or `won` when it has no value | the same `event_id` within 48 hours counts once; for two sends from a server **not verified** | sent again within 40 hours |
+| microsoft | a goal of category `SubmitLeadForm` / `Purchase` | the same `msclkid` and time count once; without a click id it may count twice, **not verified** | with a click id again, else `unsure` |
+| tiktok | CRM event `qualified` / `won`; an `offline:` target takes `won` only, and TADC does not use it | the same `event_id` within 48 hours counts once; **not verified** by a trial | sent again within 40 hours |
+| linkedin | rule of type `QUALIFIED_LEAD` / `PURCHASE` | no page says what a repeat from a server does: **not verified** | never: `unsure` |
 
 **Q41.1514 At 5,000 tenants.** A binding adds no job, no schedule and no table read per tenant, unless
-part B names one with its cost. KBIND5 counts the requests of one account in seven simulated days (three
+part B names one with its cost. KAD30 counts the requests of one account in seven simulated days (three
 campaigns with two ad groups of three ads each, or one ad group where the kernel allows no more, 20
 keywords where the platform has them, one change a day), and from it the largest number of tenants that
 the platform's pace carries when half of the pace is kept for changes, leads and results. It prints the
@@ -398,13 +410,13 @@ higher limit to ask the platform for. Below 1,000 tenants the KPI fails, and the
 (more rows in a page, fewer levels in a read) before it closes.
 
 **Q41.1515 Killed or run twice.** Every state is in the journal's `steps` before the next request is
-built, so a binding keeps nothing in memory between two steps. KBIND4 kills the process with `SIGKILL`
+built, so a binding keeps nothing in memory between two steps. KAD29 kills the process with `SIGKILL`
 at each point of TADS's KAD3 while the real wire runs, and lets two workers take the same tenant.
 Objects made twice, changes applied twice, changes lost: 0.
 
 **Q41.1516 What it costs the app's normal pages: nothing.** No page, session answer or record list
 calls this code, and none of it is in a browser bundle (K6 not worse). Loading the binding adds at most
-50 ms to the start of the server and 20 MB of memory (KBIND6); large vendor tables are read at first use.
+50 ms to the start of the server and 20 MB of memory (KAD31); large vendor tables are read at first use.
 
 **Q41.1517 Switching off, without a deployment.** No new switch is made; each is proven once for this
 platform with the real wire:
@@ -449,7 +461,8 @@ export interface AdsBinding {
   identityRefusal?(stored: string, at: {
     origin: 'managed' | 'connected'; parentExternalId: string | null; ourManagerId: string | null;
   }): string | null;
-  /** A read that gives names for identities, only to show them. Called with at most 50 ids. */
+  /** A read that gives names for identities, only to show them; its `keep` gives `{ id, name }[]`.
+   *  Called with at most 50 ids. */
   identityNames?(ids: readonly string[]): ApplyStep;
   /** Minutes between the two complete reads that prove an ad was not made. Default: 1. */
   markerSettleMinutes?: number;
@@ -515,13 +528,14 @@ export interface ApplyFacts {
    all are known does it hand the door the texts of `namedAs` for them, and the door's `owned` answers true for
    exactly that set. No text of a request or an answer enters the set any other way. A read that names an id no
    table can know (TikTok's `task_id`) carries no `objectIds` and must name the account.
-2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a second,
-   so a create of 9 to 19 requests passes the claim several times. That must not use up the five tries. TADS's
-   briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim, has no limit and
-   stops a worker that slept; `unapplied` has the limit of 5. It stays so. `unapplied` grows only when a
-   read-back finds a step not done and the run finished no step; `again`, `paced` and `waitWhen` never count.
-   Where TADS's spec says "at most 5 attempts" (Q41.1154), `unapplied` is meant. A test makes a create of 19
-   requests with 3 in each run: it ends `applied`; one that finishes nothing ends after 5.
+2. **Many requests in one change.** A run has 17 useful seconds and one tenant gets about one request a
+   second, so a create of 9 to 19 requests passes the claim several times. That must not use up the five
+   tries. TADS's briefs have two counters [plan TADS TADSS03b, 15a, 17]: `attempt` rises at every claim,
+   has no limit and stops a worker that slept; `unapplied` has the limit of 5. It stays so. `unapplied`
+   grows whenever a read-back finds a step not done, also when the run finished reads before it; `again`,
+   `paced` and `waitWhen` never count. Where TADS's spec says "at most 5 attempts" (Q41.1154), `unapplied`
+   is meant. A test makes a create of 19 requests with 3 in each run: it ends `applied`; one whose budget
+   request is lost five times ends `failed`, `gave_up`, although its reads succeed each time.
 3. **`onError` cannot hide what matters.** It is asked only for errors with `outcome: 'not_applied'`,
    never for the classes `auth` and `billing`. For a pause or another lowering request its answer decides
    one thing only: whether the error counts toward `lost_access`. The rest stays TADS's (a pause is tried
@@ -539,7 +553,9 @@ export interface ApplyFacts {
    `set_account_cap` never carries `raises`, and `setAccountCap` is no raising operation in the sense of
    `assertOrder` (Q41.1508, 2); the test against `raising.ts` exempts it. When a `readBack` says no, it is
    asked once more after 60 seconds before the step is sent again; what its `keep` gives is stored in both
-   cases, so that a half-moved state is not forgotten.
+   cases, so that a half-moved state is not forgotten. When it says yes, the step is recorded under its
+   own key with what the `keep` of the `readBack` gives (by default `{ id, status }` of `getObject`), and
+   `nextStep` is asked again: only its null makes the change `applied`.
 5. `waitWhen` ends the run with `again`; the change stays in flight and its money counted. A wait without
    an end is the binding's fault. `nextStep` builds the step with `ctx.now` and the instants in `done`, so
    after a named time either the step's `expect` fails or `nextStep` returns `refuse(…)`; each wait has a
@@ -551,11 +567,12 @@ export interface ApplyFacts {
    that `build` throws, that of `refuse(…)` included, passes `onError` like an answered one; so a refusal
    of our own can wait for a person. For a good answer: `waitWhen`, then `expect`, then `keep`, `carry`
    and `asset`.
-8. **"In the same run" is the core's to know.** `nextStep` is pure and cannot see when a run began. So for
+8. **"In the same run" is the core's to know.** `checksBeforeStart` runs before **every** start of a
+   campaign, not only the first one. `nextStep` is pure and cannot see when a run began. So for
    `set_status` with `active` the core gives `nextStep` and `assertOrder` only the entries recorded in the
    present run; older ones stay in the journal. For `set_budget` and `set_end_day` it leaves out older
-   entries of **reads** and keeps those of changes. A case: `paced` after each step; the next run begins
-   with the first read again.
+   entries of **reads** and keeps those of changes. A key that comes again replaces its older entry in the
+   journal. A case: `paced` after each step; the next run begins with the first read again.
 9. **One request per object: the object's id stands in the key, never a position** (`end_day:<our id of the ad
    group>`; TADS's `defaultStep` too, whose spec writes `setEndDay:<n>`). A list by position is shorter after an
    object was removed between two runs, and one object would be skipped while the change reads `applied`. The
@@ -570,19 +587,19 @@ export interface ApplyFacts {
 
 ### A3. KPIs
 
-`KBIND1` to `KBIND7` are the bindings' own names, because several tracks took the numbers after `KAD25`;
-each of the five measures them for its own platform. Results go to `autobuild/kpi.json` and
-`docs/KPI_LOG.md` with the seed.
+`KAD26` to `KAD31` and `KAD43` are the bindings' numbers, given by the chain session (TADO has 32 to 35, TADC 36
+to 38, TADX 39 to 42; `KAD44` to `KAD46` are TADB2's own, `KAD47` is TADG2's). Each of the five measures them
+for its own platform. Results go to `autobuild/kpi.json` and `docs/KPI_LOG.md` with the seed.
 
 | KPI | Target | How it is measured (`node tools/kpi/ads-bindings.mjs --platform <platform> …`) |
 | --- | --- | --- |
-| KBIND1 conformance: differences between our tables and the platform's truth | 0 in 200 histories over all cases of Q41.1507; each planted fault found | `--only KBIND1 --gate`; `--only KBIND1 --plant all --gate` |
-| KBIND2 account, identity, object or lead of another tenant reached or stored | 0 in every attack case of Q41.1509 | `--only KBIND2 --gate` |
-| KBIND3 limits and funds hold with the real wire (TADS's KAD2 histories) | 0 violations in 200 histories; planted `raise_not_last`, `raise_in_create`, `unknown_budget_as_zero`, `answer_of_another` found; raising changes allowed in at least 80 % and refused in at least 50 % of the histories | `--only KBIND3 --gate`; `--only KBIND3 --plant all --gate` |
-| KBIND4 made twice, applied twice, lost, with killed processes and two workers | 0 in 200 killed runs | `--only KBIND4 --gate` |
-| KBIND5 tenants the platform's pace carries | largest number recorded; at least 1,000; 5,000 or a line in `docs/HUMAN_TODO.md` | `--only KBIND5 --gate` |
-| KBIND6 start of the server; memory | at most 50 ms; at most 20 MB | `--only KBIND6 --gate` |
-| KBIND7 switched off: one tenant, all, sealed (Q41.1517) | after the stop's commit 0 raising requests begin and every campaign of ours reads back paused; 60 seconds after the key is off, or at once under the seal, 0 requests; after switching on again 0 sent twice; 50 tenants | `--only KBIND7 --gate` |
+| KAD26 conformance: differences between our tables and the platform's truth | 0 in 200 histories over all cases of Q41.1507; each planted fault found | `--only KAD26 --gate`; `--only KAD26 --plant all --gate` |
+| KAD27 account, identity, object or lead of another tenant reached or stored | 0 in every attack case of Q41.1509 | `--only KAD27 --gate` |
+| KAD28 limits and funds hold with the real wire (TADS's KAD2 histories) | 0 violations in 200 histories; planted `raise_not_last`, `raise_in_create`, `unknown_budget_as_zero`, `answer_of_another` found; raising changes allowed in at least 80 % and refused in at least 50 % of the histories | `--only KAD28 --gate`; `--only KAD28 --plant all --gate` |
+| KAD29 made twice, applied twice, lost, with killed processes and two workers | 0 in 200 killed runs | `--only KAD29 --gate` |
+| KAD30 tenants the platform's pace carries | largest number recorded; at least 1,000; 5,000 or a line in `docs/HUMAN_TODO.md` | `--only KAD30 --gate` |
+| KAD31 start of the server; memory | at most 50 ms; at most 20 MB | `--only KAD31 --gate` |
+| KAD43 switched off: one tenant, all, sealed (Q41.1517) | after the stop's commit 0 raising requests begin and every campaign of ours reads back paused; 60 seconds after the key is off, or at once under the seal, 0 requests; after switching on again 0 sent twice; 50 tenants | `--only KAD43 --gate` |
 | KAD14 fixtures of the wire's operations, extras included | 100 % | `pnpm test packages/ads-wire-<platform>` |
 | KAD2, KAD3, KAD17 | still pass | `pnpm test packages/server/test/advertising`; the full runs only when the track edited a file of TADS or TADM |
 | KAD13, K1, K2 | 0 leaks; pass | `pnpm verify`; `pnpm kpi:k1 --gate`; `pnpm kpi:k2 --gate` |
@@ -645,7 +662,7 @@ counts).
 | `removed` sends `PENDING_DELETION`, which LinkedIn refuses for a draft | `src/changes.ts` | extra `deleteDraft`, Q41.1596 |
 | The address of an upload is a secret and is needed by the next step | `src/images.ts` | Q41.1594 |
 | `identityState` does not compare the member of a row; `listIdentities` gives the number as the name | `src/manager.ts`, `src/identities.ts` | Q41.1598 |
-| Figures: 7 days a request for campaigns and ad groups, 1 day for ads; days in UTC | `src/figures.ts` | KBIND5, B4 |
+| Figures: 7 days a request for campaigns and ad groups, 1 day for ads; days in UTC | `src/figures.ts` | KAD30, B4 |
 
 **The door** [branch tadh], `packages/server/src/advertising/transport/`: 5 requests a second for the whole
 app; an upload goes out only as `PUT` below `www.linkedin.com/dms-uploads/`, with a non-empty `objects.ids`,
@@ -715,13 +732,13 @@ step's own object; it adds no member. Steps, by action:
 | `set_account_cap`, `create_keywords`, `add_negative_keywords` | refused, `not_supported` | – | – | – |
 
 The binding refuses with `refuse(code)` of the shared ground, returned by `nextStep` as the next step;
-`nextStep` itself never throws. Nothing more is sent and the change ends `failed` with the code. The codes are
-`budget_unclear`, `changed_outside`, `end_day_over`, `bid_not_for_goal`, `one_text_only`, `no_page`,
-`image_failed`, `not_supported`; each has a case. An ad is made active from the start: LinkedIn lets the parent
-decide, review begins only then, and under a draft nothing serves. A creative adds no budget, so `createAd` is
-`setup` in `raising.ts`. `onError` answers `plan_limit` for `FIELD_VALUE_TOO_LOW` of `createAdGroup` and
-`setBudget`, because LinkedIn's smallest budget depends on the audience; for `permission` see Q41.1597; else
-null.
+`nextStep` itself never throws. Nothing more is sent and the change ends `failed` with the code. The codes
+are `budget_unclear`, `changed_outside`, `end_day_over`, `bid_not_for_goal`, `one_text_only`, `no_page`,
+`image_failed`, `media_too_large`, `not_supported`; each has a case. An ad is made active from the start:
+LinkedIn lets the parent decide, review begins only then, and under a draft nothing serves. A creative
+adds no budget, so `createAd` is `setup` in `raising.ts`. `onError` answers `plan_limit` for
+`FIELD_VALUE_TOO_LOW` of `createAdGroup` and `setBudget`, because LinkedIn's smallest budget depends on
+the audience; for `permission` see Q41.1597; else null.
 
 **Q41.1588 The first start: the group is opened, then the LinkedIn campaign is started.** (Q41.5, Q41.6; money)
 After the three reads of **this run** (the core gives only this run's entries, Q41.1519, 8). Points 1 to 3 hold
@@ -1012,13 +1029,13 @@ the first real case, and so does a total below what is spent.
 | TADA: LinkedIn from tomorrow, one ad group | Q41.1593, Q41.1590 |
 
 ### B4. KPIs only this track has
-None beyond A3. KBIND4 also counts, for LinkedIn, **groups that are active at LinkedIn without a counted item:
-0**. Three planted faults of its own run in the KBIND3 cases of this platform and must be found:
+None beyond A3. KAD29 also counts, for LinkedIn, **groups that are active at LinkedIn without a counted item:
+0**. Three planted faults of its own run in the KAD28 cases of this platform and must be found:
 `empty_ours_costless` (a group of ours without a LinkedIn campaign has no cost), `open_with_active` (the group
 is opened as setup although its LinkedIn campaign is active) and `half_start_applied` (the read-back looks at
 the group only).
 
-**KBIND5, our own estimate, to be replaced by the measured number.** Per account and day; three groups with one
+**KAD30, our own estimate, to be replaced by the measured number.** Per account and day; three groups with one
 LinkedIn campaign each, nine ads:
 
 | What | Requests a day |
@@ -1033,7 +1050,7 @@ LinkedIn campaign each, nine ads:
 
 The pace is 432,000 requests a day. Half of it for reading carries about 6,000 accounts. The other half carries
 **about 1,400** accounts with lead forms and a running campaign, because polling alone takes 144; without lead
-forms far more. That is over the 1,000 that KBIND5 wants and under 5,000. The number goes to `docs/RUNBOOK.md`,
+forms far more. That is over the 1,000 that KAD30 wants and under 5,000. The number goes to `docs/RUNBOOK.md`,
 and `TADL2-3` asks LinkedIn for a higher limit. Raising the interval would break KAD10 (15 minutes), so it
 stays.
 
@@ -1055,7 +1072,7 @@ LinkedIn alone. Each is asked of its owner first; what is not there when TADL2S0
 | File | Line | Owner asked |
 | --- | --- | --- |
 | `advertising/core/steps.ts` | the exception `open_group` (Q41.1588) | TADS |
-| `advertising/changes/{claim,effect,record}.ts` | `partial` after `open_group`; `settlePartial` writes the group as `active` and its pause | TADS |
+| `advertising/changes/{claim,effect,record,read-back}.ts` | `partial` after `open_group`; `settlePartial` writes the group as `active` and its pause | TADS |
 | `advertising/core/apply.ts` | the stops read again before `open_group`, `start` and `resume` | TADS |
 | `advertising/changes/record.ts` | the mirror row of `keep().object`, for the group and the LinkedIn campaign | TADS |
 | `advertising/changes/pause-job.ts` | a pause refused with `invalid` is read back | TADS |
@@ -1069,7 +1086,7 @@ LinkedIn alone. Each is asked of its owner first; what is not there when TADL2S0
 --yes-this-account <id> --start-ahead 11 --group-total 100 --spent <day>=<amount> --send` in an account of our
 own that has spent before, and commit `live.json`; `TADL2-2` (staff) at the first campaign that ends and gets a
 new end day, look in Campaign Manager whether it runs again, and note it; `TADL2-3` (**owner**, with LinkedIn's
-access of 41-9) ask for higher day limits for the app and for our member, naming the number of KBIND5. The
+access of 41-9) ask for higher day limits for the app and for our member, naming the number of KAD30. The
 lines 41-TADL-1 and 41-TADL-2 stay; the first gets "run by TADL2-1".
 
 ## Out of scope
@@ -1139,13 +1156,13 @@ lines 41-TADL-1 and 41-TADL-2 stay; the first gets "run by TADL2-1".
 | TADL2S09 | The order of requests: making | build | `nextStep` for the four creates, pictures, `start_day`. The command of S01 | Opus high | Opus high | S06, S08 |
 | TADL2S10 | The order of requests: starting, changing, stopping | build | `nextStep` for the rest; Q41.1588 to 1592, 1596. The same | Opus high | Opus high | S09 |
 | TADL2S11 | Connected accounts, Pages, managed accounts | build | Q41.1505, 1506, 1598 with the real wire. The same; `pnpm kpi:k1 --gate` | Opus high | Opus high | S06, S08 |
-| TADL2S12 | Conformance run | test | KBIND1, KBIND3 with all plants. `node tools/kpi/ads-bindings.mjs --platform linkedin --only <KPI> --gate` | Opus high | Opus high | S10, S11 |
-| TADL2S13 | Pace, errors, size, kills | test | KBIND4, KBIND5, KBIND6; both tables of Q41.1589 with `SIGKILL`. The same tool | Opus high | Opus high | S12 |
+| TADL2S12 | Conformance run | test | KAD26, KAD28 with all plants. `node tools/kpi/ads-bindings.mjs --platform linkedin --only <KPI> --gate` | Opus high | Opus high | S10, S11 |
+| TADL2S13 | Pace, errors, size, kills | test | KAD29, KAD30, KAD31; both tables of Q41.1589 with `SIGKILL`. The same tool | Opus high | Opus high | S12 |
 | TADL2S14 | Leads and results | test | Q41.1513, 1597; or the lines "waits for TADI", "waits for TADC". The command of S01 | Opus high | Opus high | S12 |
 | TADL2S15 | The live check command | build | `tools/ads/live-linkedin.mjs`, Q41.1511, 1599, against the speaker only | Opus high | Opus high | S10 |
-| TADL2S16 | Break it | harden | An agent that did not see the work; own attack cases; KBIND2 | Opus high | Opus high | S13, S14, S15 |
+| TADL2S16 | Break it | harden | An agent that did not see the work; own attack cases; KAD27 | Opus high | Opus high | S13, S14, S15 |
 | TADL2S17 | Fable review 1: isolation | review | What A4 names; the Page and member of Q41.1598; `deleteDraft`; pictures | – | Fable high | S16 |
-| TADL2S18 | Fable review 2: money | review | **First the exception of Q41.1588**; the tables of Q41.1589; `setRun` and `startAgain`; `partial` and the pause after it; the empty group; `--start-ahead`; the reviewer plants a fault. KBIND3 | – | Fable high | S17 |
+| TADL2S18 | Fable review 2: money | review | **First the exception of Q41.1588**; the tables of Q41.1589; `setRun` and `startAgain`; `partial` and the pause after it; the empty group; `--start-ahead`; the reviewer plants a fault. KAD28 | – | Fable high | S17 |
 | TADL2S19 | Documents | docs | Q41.1518, `TADL2-1` to `-3`. `--only check` | Sonnet medium | Opus high | S18 |
 | TADL2S20 | Licences and acceptance | accept | `pnpm check:licences`; all KPIs; full `pnpm verify` | Opus high | Opus high | S19 |
 
