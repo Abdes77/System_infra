@@ -1,0 +1,273 @@
+// The procedures of the tenant's payment account (step TWS9S03; autobuild/SPEC.md Q45.902): who
+// may see, connect and disconnect it, and what they answer. What a connect does at Stripe is
+// proven in ../tenant-payments/accounts.test.ts.
+import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setPaymentProviderForTests } from '../../src/tenant-payments/provider/index.ts';
+import type { AccountState } from '../../src/tenant-payments/types.ts';
+import { testApp } from '../../src/testing.ts';
+import { supportSession } from '../device/support.ts';
+import { grantFeatures } from '../inbox/support.ts';
+import { type PaymentsRig, startRig } from '../tenant-payments/support.ts';
+import { answer, crmWorkspace, type Workspace } from './support.ts';
+
+const GET = 'payments.account.get';
+const CONNECT = 'payments.account.connect';
+const DISCONNECT = 'payments.account.disconnect';
+const INPUTS: [string, unknown][] = [
+  [GET, undefined],
+  [CONNECT, { country: 'SE' }],
+  [DISCONNECT, undefined],
+];
+
+interface Status {
+  configured: boolean;
+  testMode: boolean;
+  state: string;
+  updatedAt: string | null;
+}
+interface ErrorBody {
+  code: string;
+  data?: { reason?: string; issues?: { path: string; code: string; message?: string }[] };
+}
+
+const app = testApp();
+let rig: PaymentsRig;
+/** Tenant payments on. */
+let ws: Workspace;
+/** Tenant payments on too: another tenant. */
+let other: Workspace;
+/** Tenant payments off. */
+let plain: Workspace;
+
+const call = <T = ErrorBody>(
+  path: string,
+  input?: unknown,
+  w: Workspace = ws,
+  session: { cookie: string } = w.members.admin.session,
+) => answer<T>(app.as(session, w.host).call(path, input));
+const status = async (w: Workspace = ws) => {
+  const res = await call<Status>(GET, undefined, w);
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  return res.data;
+};
+const rowOf = (w: Workspace) => platformApi().payment_account_get(w.tenantId);
+
+/** Gives the tenant a new account in this state, as if it had been connected. */
+async function plant(w: Workspace, state: AccountState): Promise<string> {
+  const api = platformApi();
+  const old = await rowOf(w);
+  if (old) await api.payment_account_set(w.tenantId, old.accountId, 'closed', old.askedAt);
+  const accountId = `acct_${newId().replaceAll('-', '')}`;
+  await api.payment_account_put(w.tenantId, 'stripe', accountId);
+  const row = await rowOf(w);
+  if (row && state !== 'open') {
+    expect(await api.payment_account_set(w.tenantId, accountId, state, row.askedAt)).toBe(true);
+  }
+  return accountId;
+}
+
+/** How long ago the person of this session proved who they are. */
+async function signedInAgo(session: { cookie: string }, minutes: number): Promise<void> {
+  const token = decodeURIComponent(session.cookie.split('=')[1] ?? '').split('.')[0];
+  const rows = await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `update auth.session set authenticated_at = now() - make_interval(mins => $2::int)
+        where token = $1 returning id`,
+      [token, minutes],
+    ),
+  );
+  expect(rows).toHaveLength(1);
+}
+
+beforeAll(async () => {
+  rig = await startRig('gate');
+  ws = await crmWorkspace();
+  other = await crmWorkspace();
+  plain = await crmWorkspace();
+  // Before any request: the request path caches a tenant's features.
+  await grantFeatures(ws.tenantId, ['payments.tenant']);
+  await grantFeatures(other.tenantId, ['payments.tenant']);
+}, 120_000);
+afterAll(() => rig.close());
+beforeEach(() => {
+  rig.use();
+  setPaymentProviderForTests(undefined);
+});
+
+describe('who may', () => {
+  it('NOT_FOUND for every procedure when the feature is off', async () => {
+    for (const [path, input] of INPUTS) {
+      const res = await call(path, input, plain);
+      expect([res.status, res.data.code], path).toEqual([404, 'NOT_FOUND']);
+    }
+  });
+
+  it('FORBIDDEN for every procedure without the grant customize', async () => {
+    for (const role of ['sales', 'viewer', 'limited'] as const) {
+      for (const [path, input] of INPUTS) {
+        const res = await call(path, input, ws, ws.members[role].session);
+        expect([res.status, res.data.code], `${role} ${path}`).toEqual([403, 'FORBIDDEN']);
+      }
+    }
+    expect(await rowOf(ws)).toBeNull();
+  });
+
+  it('SIGNIN_REQUIRED for connect with a sign-in older than 15 minutes; get and disconnect answer', async () => {
+    const { session } = other.members.admin;
+    await signedInAgo(session, 16);
+    try {
+      rig.sent.length = 0;
+      const res = await call(CONNECT, { country: 'SE' }, other);
+      expect(res.status).toBe(403);
+      expect(res.data).toMatchObject({ code: 'SIGNIN_REQUIRED', data: { reason: 'fresh' } });
+      expect(rig.sent).toEqual([]);
+      expect(await rowOf(other)).toBeNull();
+      expect((await status(other)).state).toBe('none');
+      await plant(other, 'ready');
+      const gone = await call<Status>(DISCONNECT, undefined, other);
+      expect([gone.status, gone.data.state]).toEqual([200, 'closed']);
+    } finally {
+      await signedInAgo(session, 0);
+    }
+  });
+
+  it('a support session sees the state and may not connect or disconnect', async () => {
+    const accountId = await plant(ws, 'ready');
+    const support = await supportSession(app, ws.members.admin.userId, ws);
+    const seen = await call<Status>(GET, undefined, ws, support);
+    expect([seen.status, seen.data.state]).toEqual([200, 'ready']);
+    expect(JSON.stringify(seen.data)).not.toContain(accountId);
+    rig.sent.length = 0;
+    for (const [path, input] of INPUTS.slice(1)) {
+      const res = await call(path, input, ws, support);
+      expect([res.status, res.data.code], path).toEqual([403, 'FORBIDDEN']);
+    }
+    expect(rig.sent).toEqual([]);
+    expect(await rowOf(ws)).toMatchObject({ accountId, state: 'ready' });
+  });
+
+  it('an administrator of another tenant reaches nothing of this one, whatever id they send', async () => {
+    const accountId = await plant(ws, 'ready');
+    const theirs = other.members.admin.session;
+    for (const [path, input] of INPUTS) {
+      const res = await call(path, input, ws, theirs);
+      expect(res.status, path).toBeGreaterThanOrEqual(401);
+      expect(res.status, path).toBeLessThan(500);
+    }
+    // On their own host an id in the input is no input: they get an account of their own.
+    const row = await rowOf(other);
+    if (row && row.state !== 'closed') await call(DISCONNECT, undefined, other);
+    const named = { country: 'SE', accountId, tenantId: ws.tenantId };
+    const res = await call<{ url: string }>(CONNECT, named, other);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    expect((await rowOf(other))?.accountId).not.toBe(accountId);
+    await call(DISCONNECT, { accountId, tenantId: ws.tenantId }, other);
+    expect(await rowOf(ws)).toMatchObject({ accountId, state: 'ready' });
+  });
+});
+
+describe('the state', () => {
+  it('says so when this deployment has no key: get and disconnect answer, connect is refused', async () => {
+    await plant(ws, 'open');
+    setPaymentProviderForTests(null);
+    expect(await status()).toMatchObject({ configured: false, testMode: false, state: 'open' });
+    const res = await call(CONNECT, { country: 'SE' });
+    expect([res.status, res.data.code]).toEqual([422, 'VALIDATION']);
+    expect(res.data.data?.issues).toEqual([{ path: 'account', code: 'payments_not_configured' }]);
+    const gone = await call<Status>(DISCONNECT);
+    expect(gone.data).toMatchObject({ configured: false, state: 'closed' });
+  });
+
+  it('answers each state with its time and never an account id, and calls nobody', async () => {
+    rig.sent.length = 0;
+    expect(await status(await freshWorkspace())).toEqual({
+      configured: true,
+      testMode: true,
+      state: 'none',
+      updatedAt: null,
+    });
+    for (const state of ['open', 'ready', 'limited', 'closed'] as const) {
+      const accountId = await plant(ws, state);
+      const seen = await status();
+      const updatedAt = (await rowOf(ws))?.updatedAt.toISOString();
+      expect(seen).toEqual({ configured: true, testMode: true, state, updatedAt });
+      expect(JSON.stringify(seen)).not.toContain(accountId);
+    }
+    expect(rig.sent).toEqual([]);
+  });
+
+  it('testMode is false with a live key', async () => {
+    vi.stubEnv('STRIPE_CONNECT_SECRET_KEY', 'sk_live_planted7Qm4XzR9connect');
+    try {
+      expect(await status()).toMatchObject({ configured: true, testMode: false });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});
+
+/** Another tenant with tenant payments on, that never had an account. */
+async function freshWorkspace(): Promise<Workspace> {
+  const made = await crmWorkspace();
+  await grantFeatures(made.tenantId, ['payments.tenant']);
+  return made;
+}
+
+describe('connect and disconnect', () => {
+  it('refuses a malformed country before anything is asked', async () => {
+    rig.sent.length = 0;
+    for (const country of ['se', 'SWE', 'S', '', ' SE', 'S1', 'SE\n', null, undefined]) {
+      const res = await call(CONNECT, { country }, other);
+      expect([res.status, res.data.code], JSON.stringify(country)).toEqual([400, 'BAD_REQUEST']);
+    }
+    expect(rig.sent).toEqual([]);
+  });
+
+  it('connects, gives the page again, says when it is ready, and disconnects', async () => {
+    const w = await freshWorkspace();
+    const first = await call<{ state: string; url: string }>(CONNECT, { country: 'SE' }, w);
+    expect(first.status, JSON.stringify(first.data)).toBe(200);
+    expect(first.data).toEqual({ state: 'open', url: expect.stringMatching(/^https:\/\//) });
+    const accountId = (await rowOf(w))?.accountId as string;
+    expect(JSON.stringify(first.data)).not.toContain(accountId);
+    const book = rig.mock.connect.books().accounts.find((a) => a.account === accountId);
+    expect(book?.object).toMatchObject({
+      contact_email: w.members.admin.email,
+      identity: { country: 'SE' },
+      metadata: { erp_tenant: w.tenantId },
+    });
+
+    const again = await call<{ state: string; url: string }>(CONNECT, { country: 'SE' }, w);
+    expect(again.data.state).toBe('open');
+    expect(again.data.url).not.toBe(first.data.url);
+
+    await rig.mock.connect.setAccount(accountId, { cardPayments: true });
+    const ready = await call(CONNECT, { country: 'SE' }, w);
+    expect([ready.status, ready.data.code]).toEqual([409, 'CONFLICT']);
+    expect(ready.data.data?.reason).toBe('payments_connected');
+    expect((await status(w)).state).toBe('ready');
+
+    await rig.mock.connect.setAccount(accountId, { cardPayments: false });
+    const limited = await call<{ state: string }>(CONNECT, { country: 'SE' }, w);
+    expect([limited.status, limited.data.state]).toEqual([200, 'limited']);
+
+    const gone = await call<Status>(DISCONNECT, undefined, w);
+    expect(gone.data).toMatchObject({ configured: true, testMode: true, state: 'closed' });
+    const next = await call<{ state: string }>(CONNECT, { country: 'NO' }, w);
+    expect([next.status, next.data.state]).toEqual([200, 'open']);
+    expect((await rowOf(w))?.accountId).not.toBe(accountId);
+  });
+
+  it("a refusal of Stripe is VALIDATION with Stripe's code and nothing else", async () => {
+    await plant(ws, 'open');
+    const res = await call(CONNECT, { country: 'SE' });
+    expect([res.status, res.data.code]).toEqual([422, 'VALIDATION']);
+    expect(res.data.data?.issues).toEqual([
+      { path: 'account', code: 'payments_provider_refused', message: 'not_found' },
+    ]);
+    expect(JSON.stringify(res.data)).not.toMatch(/acct_/);
+  });
+});

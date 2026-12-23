@@ -1,0 +1,52 @@
+// `payments`: a tenant takes money from its own customers through its own Stripe account
+// (docs/ARCHITECTURE.md, "Tenant payments (track TWS9)"; autobuild/SPEC.md Q45.902; step
+// TWS9S03). Feature `payments.tenant`, grant `customize`. No answer holds an account id.
+import { z } from 'zod';
+import { procedure } from '../meta.ts';
+
+const admin = { feature: 'payments.tenant', scope: 'tenant', grant: 'customize' } as const;
+
+/**
+ * What the tenant's account may do. `none`: there never was one; `open`: Stripe still asks for
+ * something; `ready`: it takes cards; `limited`: it did and no longer does, or Stripe no longer
+ * lets the platform act on it; `closed`: disconnected.
+ */
+export const paymentAccountStateSchema = z.enum(['none', 'open', 'ready', 'limited', 'closed']);
+
+export const paymentAccountSchema = z.object({
+  /** False when this deployment has no key for tenant payments: nothing can be connected here. */
+  configured: z.boolean(),
+  /** The deployment works with Stripe's test mode: no real money moves. */
+  testMode: z.boolean(),
+  state: paymentAccountStateSchema,
+  /** When the state was last stored (ISO 8601 UTC); null for `none`. */
+  updatedAt: z.string().nullable(),
+});
+
+export const payments = {
+  account: {
+    /** The state as it is stored; Stripe is not asked. Also answers a support session. */
+    get: procedure({ ...admin, effect: 'read' }).output(paymentAccountSchema),
+    /**
+     * Makes the tenant's account at Stripe, or takes up the one it has, and answers the address of
+     * Stripe's page where its owner fills in what is missing. The address works once. `country`
+     * (ISO 3166-1, two capital letters) counts for a new account only; Stripe never changes it
+     * later. `SIGNIN_REQUIRED` reason `fresh` for a sign-in older than 15 minutes; `FORBIDDEN` for a
+     * support session; `CONFLICT` reason `payments_connected` when the account is ready, or
+     * `payments_account_changed` when it was replaced meanwhile; `VALIDATION` path `account`:
+     * `payments_not_configured`, `payments_account_revoked` (disconnect, then connect),
+     * `payments_liability` (Stripe did not take over the losses), `payments_provider_refused` and
+     * `payments_provider_unavailable`, the last two with Stripe's code in `message`.
+     */
+    connect: procedure({ ...admin, effect: 'change' })
+      .input(z.object({ country: z.string().regex(/^[A-Z]{2}$/) }))
+      .output(z.object({ state: paymentAccountStateSchema, url: z.string() })),
+    /**
+     * Ends the use of the account; the account itself stays the tenant's own at Stripe. Payments
+     * under way are still worked off. Without an account, or with a closed one, nothing changes.
+     * `FORBIDDEN` for a support session; `CONFLICT` reason `payments_account_changed` when the
+     * account was replaced meanwhile. Answers as `get`.
+     */
+    disconnect: procedure({ ...admin, effect: 'change' }).output(paymentAccountSchema),
+  },
+};
