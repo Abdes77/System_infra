@@ -114,14 +114,13 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 2. Pull request 169, repairs of main by cause: feed order, builder's block type, password reset, chance failures, simpler CI guard, chain a. Deploy: nothing
 3. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
 4. Pull request 158, T14F, chain c. Deploy: nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field
-5. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
-6. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
-7. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
-8. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
-9. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
-10. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
-11. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
-12. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
+5. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
+6. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
+7. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
+8. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
+9. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
+10. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
+11. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
 
 ## Who builds what
 
