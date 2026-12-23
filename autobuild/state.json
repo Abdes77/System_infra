@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T04:38:33Z",
   "runner": "016VpDmmBrqnrxWmiYARHWgR",
   "lean": true,
-  "current": {
-    "id": "TWS9S11",
-    "phase": "review",
-    "attempt": 2,
-    "base": "edde555720e87ef9eb62be4c442bc05f8c440bbe",
-    "issued": false,
-    "issued_at": "2026-12-23T14:13:33Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWS9S01": {
       "status": "done",
@@ -121,8 +112,12 @@
       "attempts": 0
     },
     "TWS9S11": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T14:59:23Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TWS9S12": {
       "status": "todo",
@@ -163,13 +158,5 @@
     "TWS9S10b"
   ],
   "watchdog": "trig_014XBdgebZYRDrkdcGoPenNi",
-  "runner_started_at": "2026-12-23T04:38:35Z",
-  "last_failure": {
-    "id": "TWS9S11",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"for w in 'Tests changed:' 'Not confirmed:'; do grep -q \"^$w\" autobuild/reports/TWS9S11.md || { echo \"the report lacks the line $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nthe report lacks the line Tests changed:",
-    "log": "autobuild/logs/TWS9S11.build.1.log",
-    "at": "2026-12-23T14:13:33Z"
-  }
+  "runner_started_at": "2026-12-23T04:38:35Z"
 }
