@@ -3,7 +3,8 @@
 // `lanesFor` gives this machine's CPUs (chosen by measurement: docs/DECISIONS.md, TVSPS03 and
 // "TVSP close"): from three CPUs the tests beside one lane of typecheck, lint and check, on two
 // or fewer all in turn; a failing phase stops the others and verify exits non-zero. The runner is
-// tools/verify-run.mjs. `node tools/verify.mjs --only <phase>` runs ensure and that one phase.
+// tools/verify-run.mjs. `node tools/verify.mjs --only <phase>` runs ensure and that one phase;
+// `--only test --shard <n>/<count>` one part of the tests (the jobs `tests` of GitHub).
 // The test phase writes vitest's JSON report to .tmp/verify/vitest.json; .tmp/verify/ is
 // emptied when verify starts.
 import { spawnSync } from 'node:child_process';
