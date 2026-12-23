@@ -216,3 +216,13 @@ With two attached PDFs: "Dealership-features.pdf" (27 pages) and "Dealership-bui
 go"
 
 My reading (mine): (1) compare the two documents and say which is the better base for a build plan; (2) the plan covers only the features the app does not already have; (3) every feature is built for any kind of company that could use it; (4) a module adapts to an industry chosen for the company: its words and its fields change (a car becomes a boat); (5) "go": do it without waiting. The screen questions of round 1 stay open.
+
+## Message 26 (verbatim) — answers on the dealership documents
+Told him: the build report is the better base (24 modules, 217 numbered requirements with a check each), the features document is kept for concrete values; of 208 distinct features 20 are built, 31 planned, 55 partly there, 102 missing; ten modules. Questions put: (1) marketplace and auctions between companies, where customers see and bid on each other's stock; (2) the report wants iPhone and Android apps, his rule is one installable web app; (3) the report wants Swedish at once, his rule is English first; (4) which industries first. Also said: settled by his existing rules unless he objects: the public API stays, the app keeps its own accounting, tax rates are never typed by hand.
+
+"yes, only for customers that agree on that, it can be turned on or off from settings
+2.Ignore that only pwa for now
+3.Continue with languages we had
+4.Don't worry about this now as long as we can create packs, we should be able from our app to create a signup link for a particular template with already everything configured"
+
+My reading (mine): (1) the marketplace and auctions between companies are wanted, only for companies that agree; each company turns it on or off in its settings; off means nothing of it is seen by anyone else. (2) No native apps; the installable web app only, for now. (3) Languages stay as decided: English at launch, more added from the staff console. (4) No list of first industries; what matters is that packs can be created, and that staff can create, from the admin app, a signup link for one template with everything already configured (my reading: the link carries the template, its industry pack and its offer, so a company that signs up through it starts with that app ready). He did not object to the three points settled by his existing rules.
