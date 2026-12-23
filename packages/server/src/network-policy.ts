@@ -1,6 +1,8 @@
 // The network allow-list of a tenant (Q12.68, Q12.69; docs/design/part-12.md): from which ranges
-// its members may use the workspace. `networkRefuses` is the only place that decides; every entry
-// point that takes or makes a session of a tenant host asks it (`authenticate`, `networkGate`).
+// its members, and programs with a credential of `/api/v1`, may use the workspace. `networkRefuses`
+// is the only place that decides; every entry point that takes or makes a session of a tenant host
+// asks it (`authenticate`, `networkGate`), and so does the stage of the public API for every
+// credential it accepted (`api-keys/stage.ts`).
 // The row of `tenant.network_policy` is read here and nowhere else on the request path. This file
 // imports nothing of `auth/`, `billing/` or `procedures/`.
 import { getTenantDb } from '@erp/db';
@@ -77,7 +79,7 @@ export interface NetworkCheck {
   request: Pick<Request, 'headers'>;
   /** The staff member of a support session. */
   supportStaffId?: string | null;
-  /** Whose session it is; default `member`. */
+  /** Whose session it is; default `member`, which a credential of `/api/v1` counts as too. */
   kind?: 'member' | 'portal';
 }
 

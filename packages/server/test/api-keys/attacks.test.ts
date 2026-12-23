@@ -19,6 +19,7 @@ import { SIGNATURE_HEADER, signWebhookBody } from '../../src/workflows/hook-sign
 import { createHook } from '../../src/workflows/hooks.ts';
 import { procedures as apiKeyInputs } from '../isolation-inputs/api-keys.ts';
 import { jobs as apiKeyJobs } from '../isolation-jobs/api-keys.ts';
+import { randomNetwork, setNetworkPolicy } from '../network/support.ts';
 import { overrideFeatures } from '../permissions/support.ts';
 import {
   AMOUNT,
@@ -1381,5 +1382,52 @@ describe('T09A case 10: the rate', () => {
     // Another address and another workspace are not refused with it.
     expect((await from(a.host, admin.key, '203.0.113.11')).status).toBe(200);
     expect((await from(b.host, ofB.key)).status).toBe(200);
+  });
+});
+
+// Beside the ten of the design: added when the allow-list of T12F came to hold for keys (the
+// cases of its order, its cost and its failures are in network.test.ts).
+describe('T09A case 11: a leaked key used from outside the network of the workspace', () => {
+  it('is 403 before anything of the workspace is read; a wrong key learns of no list', async () => {
+    const net = randomNetwork();
+    const c = await crmWorkspace();
+    await overrideFeatures(c.tenantId, { 'api.keys': true, 'signin.network': true });
+    const { key } = await newKey(c, ROLE_IDS.admin);
+    const ran: string[] = [];
+    const list = implement(contract)
+      .$context<RequestContext>()
+      .records.list.handler(async () => {
+        ran.push('records.list');
+        return { rows: [], nextCursor: null };
+      });
+    const router = { ...procedures, records: { ...procedures.records, list } };
+    const app = testApp({
+      usage: async () => {},
+      reportError: () => {},
+      now: () => 0,
+      router: router as never,
+    });
+    const from = (address: string, text = key) =>
+      ask(app, c.host, text, 'records/list', LIST, { 'x-forwarded-for': address });
+    expect((await from(net.outside)).status).toBe(200);
+    const before = await from(net.outside, changedLast(key));
+    await setNetworkPolicy(c.tenantId, [net.range]);
+    ran.length = 0;
+
+    const seen = await watch(async () => {
+      expect(codeOf(await from(net.outside))).toEqual({ status: 403, code: 'NETWORK_NOT_ALLOWED' });
+    });
+    expect(ran).toEqual([]);
+    expect(seen.tenants).toEqual([c.tenantId]);
+    // Of the workspace only the key and the list were read (`storage_state` opens every
+    // transaction): no role, no configuration, no record.
+    const tables = new Set(seen.sent.flatMap((s) => s.text.match(/tenant\.[a-z_]+/g) ?? []));
+    tables.delete('tenant.storage_state');
+    expect([...tables].sort()).toEqual(['tenant.api_keys', 'tenant.network_policy']);
+    for (const address of [net.inside, net.outside]) {
+      expect(told(await from(address, changedLast(key)))).toEqual(told(before));
+    }
+    expect((await from(net.inside)).status).toBe(200);
+    expect(ran).toEqual(['records.list']);
   });
 });

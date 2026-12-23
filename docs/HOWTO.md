@@ -1049,7 +1049,8 @@ server call that reads or creates a session on a tenant host: use `authenticate`
 done for the session, and answer `403 NETWORK_NOT_ALLOWED`. A session made by a server call has no
 route, so the session hook does not check it: that caller must. Add a new route module to the table
 `MODULES`, and a new caller of `getSession` or of a function that makes a session also to the list of
-case `T12F harden 9`, both in `packages/server/test/network/harden.test.ts` (they fail until then).
+case `T12F harden 9`, both in `packages/server/test/network/harden.test.ts` (they fail until then). A way in
+that takes a bearer credential is a kind of `/api/v1` ("Add a credential kind"), whose stage asks already.
 
 ## Write and run a script locally
 
@@ -1666,7 +1667,8 @@ A credential kind is another sort of bearer text that `POST /api/v1/*` accepts (
 4. **Define it** once with `defineApiCredentialKind(kind)` in its own file, which the stage imports for its
    effect (as it imports `./kind.ts`), so a clash of prefixes stops the start.
 5. **What the stage still checks**, for every kind: the host and that the text names its tenant, the workspace
-   `active` with `api.keys`, `verify`, the fresh state, `rate.tenant` and the principal's bucket (`rate.key`),
+   `active` with `api.keys`, `verify`, the fresh state, `rate.tenant`, the workspace's network allow-list
+   (`networkRefuses`; no kind can opt out, whatever its principal says), the principal's bucket (`rate.key`),
    `POST` to a public procedure, the payment stage, the procedure's feature, the quota `api.calls_month`, the
    role's access and the procedure's quota. The hour rows of `platform.api_key_hours` are written for `api_key`
    only, and only calls of the metric `api_key_calls` count towards `api.calls_month`: a kind with another

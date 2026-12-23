@@ -2499,11 +2499,13 @@ added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offli
   (`networkGate` in `middleware/network.ts`, inside the router and before the library, so what is `404`
   stays `404`; from outside, without a session of the tenant, only the sign-in and second-step
   routes are refused); every session the library creates there (the session hook, the second layer);
-  `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off. The policy is
+  `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off; and, since track
+  T09A, `/api/v1` for every accepted credential (§6.8 there; "API keys and the public API (track T09A)").
+  The policy is
   cached 30 s per process ("no row" too), forgotten on save, and a failed read ends the request with an
   error. Exempt: support sessions and the `support` hand-off, `POST /sign-out`, the Stripe webhook,
-  portal sessions, the platform address, and requests without a member session (signed file links,
-  webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
+  portal sessions, the platform address, and requests with neither a member session nor a credential of
+  `/api/v1` (signed file links, webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
   (`procedures/signin-network.ts`; grant `manageMembers`; saving needs a fresh sign-in, the stored
   `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
   With the key off a stored list is kept and both procedures still work, so it can be repaired; with
@@ -7914,8 +7916,9 @@ usage stages). Each step ends the request when it refuses:
 3. the front door's refusal, `429 TENANT_BUSY`;
 4. the tenant state from the 30 s cache: `active` with `api.keys`, else `404`;
 5. the kind verifies the credential (one read inside this tenant), else `401`;
-6. the tenant state **read now** (`runtime.fresh`): as step 4, and used from here on; then the request is
-   charged to the tenant and to the credential, else `429 RATE_LIMITED`;
+6. the tenant state **read now** (`runtime.fresh`): as step 4, and used from here on; the request is charged to
+   the tenant, else `429 RATE_LIMITED`; the workspace's network allow-list, else `403 NETWORK_NOT_ALLOWED`; then
+   it is charged to the credential, else `429 RATE_LIMITED`;
 7. a public procedure called by `POST` with the path exactly as sent, else `404`; the payment stage, `402`;
    the procedure's feature, `404`; the quota `api.calls_month`, `402`; an admitted call counts in the
    credential's metric;
@@ -7928,6 +7931,14 @@ record of the workspace, and no uncached read on the platform database. Every re
 4, before the secret is verified. **Fresh state:** after step 5 the tenant state is read without the cache, so a
 lock, a feature switched off or a closed workspace acts on the next request of a key (a feature switched on may
 take the 30 s of the cache); the key's row, the role and the configuration version are read on every request.
+**Networks:** an accepted credential, of whatever kind, is held to the allow-list of track T12F by the same
+`networkRefuses`, feature key, cached reader and client address as a member's session (tenancy.md §6.8), and in the
+same order as in `middleware/rpc.ts`: after the tenant's rate, before the caller's own rate, the role, the path, the
+payment stage, the feature and the quota. From outside even the `404` of a workspace closed since its kept state
+was read (step 6) gives way to it. A refused credential stays the one `401`, and no list is read for it. The refused
+call counts in the hour of its key, so a leaked key used from outside is seen in `apiKeys.usage`; it counts in no
+metric or quota, and not in the key's rate. A failed read of the list is a `500`. A workspace without
+`signin.network` pays no statement.
 **Plain errors:** `plainAnswerStage` wraps all of `/api/v1/*` and removes the `{ json, meta }` envelope of
 `/api/rpc` from every error, those of the shared stages and of `onError` included; answers carry
 `Cache-Control: private, no-store` unless they say otherwise. A handler gets the request's headers without the
@@ -7965,7 +7976,7 @@ that sent it (records.md §6.14).
 default), the quota `api.calls_month` (100,000 a month, metric `api_key_calls`), the number of keys
 `api.keys_max` (10). Limits follow the modes of "Tenant limits (track T06C)": they refuse only when the tenant's
 `limits.enforce` or `LIMITS_ENFORCE=1` says so, else they count. Every request of an accepted key that passed the
-rate counts in its hour before the answer leaves (errors from status 500 on); one write of a key is in flight at a
+rate, one refused for its network included, counts in its hour before the answer leaves (errors from status 500 on); one write of a key is in flight at a
 time and what ends meanwhile is summed into the next.
 
 **The job** `api_keys.audit` (`jobs/api-keys-audit.ts`, queue `bulk`, feature `api.keys`, hourly): one audit row

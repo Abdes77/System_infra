@@ -3,14 +3,20 @@
 // front-door and usage stages. Each step ends the request when it refuses:
 //   1 a tenant's own host, else 404          2 a bearer credential that names this tenant, else 401
 //   3 the front door's refusal, 429          4 the kept tenant state: active with `api.keys`, else 404
-//   5 the credential is verified, else 401   6 the tenant state read now: as 4, and used from here on
-//     then the request is charged to the tenant and to the credential, else 429
+//   5 the credential is verified, else 401   6 the tenant state read now, and used from here on:
+//     as 4, else 404; the request is charged to the tenant, else 429; the network allow-list of
+//     the workspace, else 403 NETWORK_NOT_ALLOWED; it is charged to the credential, else 429
 //   7 a public procedure by POST, else 404; the non-payment stage, 402; its feature, else 404;
 //     the calls of the month, 402; an admitted call counts in the credential's metric
 //   8 the access of the credential's role, else 403; the procedure's quota, 402
 //   9 the oRPC OpenAPI handler over the public procedures, with that access
 // From the end of step 6 on, whatever the answer, a request with an API key counts in the hour of
-// its key (`./usage.ts`) before the answer leaves; one refused earlier writes nothing.
+// its key (`./usage.ts`) before the answer leaves, and so does one the allow-list refused; one
+// refused earlier writes nothing.
+// The allow-list (tenancy.md §6.8) is asked of `networkRefuses`, as for a member's session, once the
+// credential is accepted and for every kind of it. From outside nothing else is told of the
+// credential or the workspace but the tenant's own 429, as in `middleware/rpc.ts`: not even that
+// the workspace was closed since its kept state was read.
 // The order tells a caller without a valid credential no path and no payment state, and costs the
 // platform database nothing for one. The session cookie is never read here. Nothing logs, reports
 // or stores the credential, and no handler gets it: the context's headers leave it out.
@@ -37,6 +43,7 @@ import { procedureErrors } from '../middleware/procedure-errors.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { FreshRuntimeReader } from '../middleware/runtime.ts';
 import { stageRefusal } from '../middleware/stage.ts';
+import { networkRefuses } from '../network-policy.ts';
 import { usageOf } from '../usage.ts';
 import { withKeyAccess } from './access.ts';
 import { type ApiCredentialKind, type ApiPrincipal, apiCredentialKinds } from './credentials.ts';
@@ -166,21 +173,40 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
 
     // Read now, so a lock, a feature switched off or a closed tenant acts on the next request.
     const runtime = await deps.runtime.fresh(tenant.id);
-    if (!served(runtime)) return fail(c, 'NOT_FOUND');
-    const { limits } = runtime;
+    if (!runtime) return fail(c, 'NOT_FOUND');
+    const { limits, features } = runtime;
+    // Nothing a kind says of its principal is passed: no kind is exempt. A failed read throws.
+    const outside = await networkRefuses({ tenantId: tenant.id, features, request });
+    if (!outside && !served(runtime)) return fail(c, 'NOT_FOUND');
     setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(limits));
     const usage = usageOf(request);
     if (door?.over) {
       if (usage) over({ usage, tenantId: tenant.id }, 'db.concurrent');
       else void over({ tenantId: tenant.id }, 'db.concurrent');
     }
+    const spent = await chargeRate(c, { tenantId: tenant.id, limits });
+    if (spent) return rateLimitedResponse(c, spent, c.get('requestId'));
+    if (outside) {
+      return noted(request, principal, tenant, async () => fail(c, 'NETWORK_NOT_ALLOWED'));
+    }
+
+    // The tenant was charged above, and is so once per request.
     const limited = await chargeRate(c, { tenantId: tenant.id, limits, subject: principal.rate });
     if (limited) return rateLimitedResponse(c, limited, c.get('requestId'));
+    return noted(request, principal, tenant, () => serve(c, tenant, principal, runtime, text));
+  };
 
-    if (principal.kind !== 'api_key') return serve(c, tenant, principal, runtime, text);
+  /** Answers with `run`; with an API key the request counts in the hour of its key first. */
+  const noted = async (
+    request: Request,
+    principal: ApiPrincipal,
+    tenant: TenantInfo,
+    run: () => Promise<Response>,
+  ): Promise<Response> => {
+    if (principal.kind !== 'api_key') return run();
     let status = 500;
     try {
-      const response = await serve(c, tenant, principal, runtime, text);
+      const response = await run();
       status = response.status;
       return response;
     } catch (error) {

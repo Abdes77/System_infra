@@ -4603,6 +4603,8 @@ Track T09A built the API keys of a workspace and the public API behind them: key
 and revoked with `apiKeys.*`; `POST /api/v1/<group>/<name>` for ten operations (eight of `records`,
 `publicApi.self`, `publicApi.schema`), where a key acts with one role; calls counted per hour and summarised into
 the audit log; limits `rate.key`, `api.calls_month`, `api.keys_max`. Everything is off until `api.keys` is granted.
+The closing merge made the network allow-lists of track T12F hold for keys too: from outside a workspace's list a
+good key gets `403 NETWORK_NOT_ALLOWED`.
 No screens (`autobuild/UI_DEFERRED.md`).
 
 | Step | Title | Status |

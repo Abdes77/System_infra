@@ -40,6 +40,11 @@ sections 2.3 to 2.12; how it is built: `docs/ARCHITECTURE.md` section 10 ("Publi
   user: a rule that compares with the signed-in user allows a key nothing.
 - No cookie is accepted under `/api/v1`, and no key is accepted on `/api/rpc` (design 2.7 to 2.9).
   The apps keep their cookie sign-in; the two doors never mix.
+- A workspace may allow only its own networks (the feature `signin.network` and a saved list). Then a key works
+  only from an address in the list, as its members do: from any other, or when the server can read no address,
+  a good key gets `403 NETWORK_NOT_ALLOWED`, whatever it calls. A program that runs elsewhere needs a fixed
+  address, and an administrator who adds it to the list. A saved change of the list is seen at the next call,
+  at most 30 seconds later on another server process.
 - A key is for programs on a server. A browser page on another origin cannot use it: a call with a
   foreign `Origin` is refused (`403`) and no CORS headers are sent. Never put a key in a web page.
 - A change is seen at the next call: a revoked or expired key, a changed role, a locked workspace or a
@@ -98,10 +103,11 @@ are not in `ERROR_CODES` or `v1.json`.
 | `RATE_LIMITED` | 429 | A request limit is used up; `data.scope` and `data.retryAfterSeconds`, with `Retry-After`. |
 | `TENANT_BUSY` | 429 | The workspace has too much work in flight; `data.retryAfterSeconds`, with `Retry-After`. |
 | `QUOTA_EXCEEDED` | 402 | A quota of the workspace is used up; `data.key`, `data.used` and `data.limit`. |
-| `NETWORK_NOT_ALLOWED` | 403 | An app-only answer: the workspace may only be used from its own networks, and the session's request comes from another or shows no address. Not expected from a key. |
+| `NETWORK_NOT_ALLOWED` | 403 | The key is good, but the workspace may only be used from its own networks, and the call comes from another or shows no address. The same for every path; the call counts in `apiKeys.usage`, not in the month's calls. |
 
 A caller without a valid key learns nothing about paths or payment: it gets `401`. (A well-formed key of a
-workspace that is closed or lacks `api.keys` gets `404`.) The `402` codes are the workspace's payment or
+workspace that is closed or lacks `api.keys` gets `404`.) Nor does it learn that the workspace limits its
+networks: a bad key gets the same `401` from every address. The `402` codes are the workspace's payment or
 quota state: `TENANT_LOCKED`, `TENANT_READ_ONLY` (writes only), `QUOTA_EXCEEDED` (also the month's calls).
 
 ## Rate limits and quota (with T06C and T09A)

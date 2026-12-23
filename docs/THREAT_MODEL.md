@@ -694,6 +694,7 @@ unless a path is given; "harden 4" means the case `T12F harden 4` of `harden.tes
 | A customer's own proxy in front of its custom domain | none in code (the server sees the proxy's address); procedure in `docs/RUNBOOK.md` | no test: a residual risk |
 | A password or code tried from outside | refused before the library: one answer for right and wrong, nothing written, the code not spent | `check.test.ts` check 6 |
 | A way in without the check (route, hand-off, server call, other spelling) | one decision, `networkRefuses`; session hook as second layer; scans of the route modules and session calls | harden 1 to 3, 7, 9, 10; `sessions.test.ts` |
+| A program with an API key from outside | the stage of `/api/v1` asks the same decision for every accepted credential (track T09A, AK-10) | `packages/server/test/api-keys/network.test.ts` |
 | The policy read fails or hangs | the request ends in an error, no expired entry is served | harden 5; check 11 |
 | A stale list in the cache after a save | a read begun before a save is not kept | harden 6; check 11 |
 | Another tenant's list, session or hand-off | row level security; the tenant comes from the host, checked before the network | `packages/server/test/isolation/cross-cutting.test.ts` with `isolation-inputs/signin.ts`; check 3, check 6; session 7 |
@@ -735,6 +736,7 @@ a key, and a later credential kind. Proofs are under `packages/server/test/` unl
 | AK-7 | a leaked key in a read-only or shut workspace | `apiKeys.list` and `revoke` are lock-exempt and need no `api.keys`, so it can be found and stopped; reads of a read-only workspace still answer a live key, so revoke it | `api-keys/attacks.test.ts` (case 6) |
 | AK-8 | one tenant's keys using up the shared platform connections | one write of a key in flight, the rest summed into the next batch; the front door and database cap of `/api/rpc`; a bad key costs no uncached platform read | `api-keys/usage.test.ts`, `api-keys/stage.test.ts` |
 | AK-9 | a second credential kind weakens the stage | the registry refuses clashing prefixes and freezes each kind; the stage verifies only a text that names the host's tenant and keeps its order for every kind; `commandId`s are told apart by `apikey:<key id>` only, so another writing kind adds its prefix first (`docs/HOWTO.md`, "Add a credential kind") | `api-keys/credentials.test.ts`, `api-keys/stage.test.ts`, `packages/db/test/command-log.test.ts` |
+| AK-10 | a leaked key used from anywhere | in a workspace with a network allow-list a key works only from its ranges (`networkRefuses`, asked by the stage for every kind of credential, which cannot opt out); the refused call shows in `apiKeys.usage` with its address; a failed read of the list refuses; a bad key gets the same `401` from everywhere, so nothing tells of a list. Without a list a leaked key works from anywhere until it is revoked | `api-keys/network.test.ts`, `api-keys/attacks.test.ts` (case 11) |
 
 Accepted: the caller addresses in `platform.api_key_hours` (100 days) and in the audit log are personal data kept
 as long as the log; the hash of a key's secret is in the tenant export, as `portal_sessions.token_hash` is (a hash
