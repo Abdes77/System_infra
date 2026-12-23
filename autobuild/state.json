@@ -1,17 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T04:11:16Z",
   "runner": "016VpDmnSoJXPSEh7RCBsuvM",
   "lean": true,
   "current": {
     "id": "TAS3S05",
-    "phase": "build",
+    "phase": "review",
     "attempt": 2,
     "base": "77ac70f36c2fbc5f873be20292c6e48f3af96651",
     "issued": false,
-    "issued_at": "2026-12-23T13:50:04Z",
-    "idle": 0
+    "issued_at": "2026-12-23T21:50:46Z",
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TAS3S01": {
@@ -92,7 +93,7 @@
     "TAS3S09",
     "TAS3S10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_016aN2F9ndvW7GfLZcbcxY1W",
   "runner_started_at": "2026-12-23T04:11:18Z",
   "last_failure": {
     "id": "TAS3S05",
@@ -102,6 +103,5 @@
     "log": "autobuild/logs/TAS3S05.build.1.log",
     "at": "2026-12-23T13:50:04Z"
   },
-  "reason": "parked by chain A, order 53 of 23 December 2026; resumes when the chain session writes",
   "taken_over_at": "2026-12-23T21:50:25Z"
 }

@@ -1,13 +1,15 @@
 // `voice` (feature `assistant.voice`, docs/design/part-46.md 4.4): speech for the signed-in member.
 // Refused with `FORBIDDEN` in a support session and in any preview, before the input is looked at:
-// staff neither speak for a member nor use up their seconds.
+// staff neither speak for a member nor use up their seconds, and never see a kept recording.
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { SpeechUnavailableError } from '../adapters/speech.ts';
 import { previewAsked } from '../device/mode.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { keepsRecordings, listRecordings, removeRecording } from '../voice/recordings.ts';
 import { speak } from '../voice/speak.ts';
 import { transcribe } from '../voice/transcribe.ts';
 import { impl } from './base.ts';
+import { decodeCursor, encodeCursor } from './print.ts';
 import { mapped } from './records.ts';
 
 function refuseStaffAndPreview(ctx: TenantContext): void {
@@ -43,5 +45,22 @@ export const voice = {
   ),
   speak: impl.voice.speak.handler(({ input, context, errors, signal }) =>
     voiced(context, errors, (ctx) => speak(ctx, input, signal)),
+  ),
+  recordingList: impl.voice.recordingList.handler(({ input, context, errors }) =>
+    voiced(context, errors, async (ctx) => {
+      const after = input?.cursor === undefined ? null : decodeCursor(input.cursor);
+      const page = await listRecordings(ctx, { limit: input?.limit ?? 50, after });
+      return {
+        recordings: page.recordings,
+        nextCursor: page.next ? encodeCursor(page.next) : null,
+        keeping: await keepsRecordings(ctx),
+      };
+    }),
+  ),
+  recordingRemove: impl.voice.recordingRemove.handler(({ input, context, errors }) =>
+    voiced(context, errors, async (ctx) => {
+      await removeRecording(ctx, input.id);
+      return { ok: true as const };
+    }),
   ),
 };

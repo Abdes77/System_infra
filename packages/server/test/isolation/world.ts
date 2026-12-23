@@ -31,7 +31,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FEATURE_KEYS, type Pin } from '@erp/config';
 import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@erp/config/server';
-import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
+import {
+  commitChange,
+  getTenantDb,
+  platformApi,
+  type Row,
+  type SqlRunner,
+  type TenantDb,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import {
@@ -52,6 +59,7 @@ import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
+import { findOrCreateUser } from '../../src/auth/index.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
@@ -79,6 +87,7 @@ import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
 import { SCHEDULE_WORLD_RULES } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
+import { seedRecording } from '../voice/recordings-support.ts';
 
 export const APP_DOMAIN = process.env.APP_DOMAIN ?? 'erp.test';
 export const APP_HOST = `app.${APP_DOMAIN}`;
@@ -148,20 +157,24 @@ export interface World {
 /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
 async function ensurePlan(): Promise<void> {
   const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
-  await withConn('migrator', 'platform', async (c) => {
+  await onHeld('platform', async (c) => {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
     );
-    for (const key of features) {
-      await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
-        key,
-      ]);
-      await c.query(
-        'insert into platform.plan_features (plan_key, feature_key) values ($1, $2) on conflict do nothing',
-        [PLAN, key],
-      );
-    }
+    // One statement per table, in key order: files that build their worlds at the same time take
+    // the rows' locks in the same order.
+    const keys = JSON.stringify([...features].sort());
+    await c.query(
+      `insert into platform.features (key)
+       select k from jsonb_array_elements_text($1::text::jsonb) k order by k on conflict do nothing`,
+      [keys],
+    );
+    await c.query(
+      `insert into platform.plan_features (plan_key, feature_key)
+       select $1, k from jsonb_array_elements_text($2::text::jsonb) k order by k on conflict do nothing`,
+      [PLAN, keys],
+    );
   });
 }
 
@@ -551,7 +564,7 @@ export async function asTableOwner(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return withConn('migrator', 'tenant', async (c) => {
+  return onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     const rows = await c.query(sql, params);
@@ -622,6 +635,7 @@ interface TenantPlan {
 async function buildTenant(
   app: TestApp,
   shared: World['shared'],
+  crm: Pin,
   plan: TenantPlan,
 ): Promise<{ tenant: Tenant; draftTypeId: string; dualId: string }> {
   const { sentinel } = plan;
@@ -635,7 +649,7 @@ async function buildTenant(
   const db = getTenantDb(seeded.tenantId);
   const user = (address: string) => seeded.users[address] as string;
   // The owner pays: `billing.portal` is theirs. Written before any request reads the tenant.
-  await withConn('migrator', 'platform', (c) =>
+  await onHeld('platform', (c) =>
     c.query(
       `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
        on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
@@ -656,7 +670,7 @@ async function buildTenant(
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [await crmPin()],
+    pins: [crm],
     doc: provisionDoc(shared, own, sentinel),
     storage: 2,
   });
@@ -790,7 +804,7 @@ async function buildTenant(
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
   const subscriptionId = newId();
-  const memberRowId = await withConn('migrator', 'platform', async (c) => {
+  const memberRowId = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.subscription (id, plan, reference_id, status, seats)
        values ($1::uuid, $2, $3::uuid, 'active', 100)`,
@@ -878,7 +892,7 @@ async function buildTenant(
   // tenant's host, and a sign-in code row named by the tenant id, its value the sentinel.
   const verificationId = newId();
   const verificationIdentifier = `k1-code:${seeded.tenantId}`;
-  const sessionToken = await withConn('migrator', 'platform', async (c) => {
+  const sessionToken = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.verification (id, identifier, value, expires_at)
        values ($1::uuid, $2, $3, now() + interval '1 day')`,
@@ -1093,6 +1107,12 @@ async function buildTenant(
     }),
     events: (row) => [{ topic: 'print.requested', payload: { outputId: row.id } }],
   });
+  // Two kept voice recordings of the owner (TAS3S05), the second past its day: `voice.recordings.sweep`
+  // of another tenant would take it if it looked beyond its own.
+  const voiceRecording = await seedRecording(seeded.tenantId, user(ownerEmail));
+  const oldRecording = await seedRecording(seeded.tenantId, user(ownerEmail), {
+    ageHours: 31 * 24,
+  });
   // A report export of each format the owner asked for (part 10, T10B), `queued`: the jobs
   // `reports.export.pdf` and `reports.export.xlsx` make them.
   const reportOutput = async (format: 'pdf' | 'xlsx'): Promise<string> => {
@@ -1246,6 +1266,7 @@ async function buildTenant(
     printPageId: own.printPageId,
     printEmailPageId: own.printEmailPageId,
     printOutputId,
+    voiceRecordingId: voiceRecording.id,
     reportPageId: own.reportPageId,
     reportPdfOutputId,
     reportXlsxOutputId,
@@ -1318,6 +1339,10 @@ async function buildTenant(
       ids.printPageId,
       ids.printEmailPageId,
       ids.printOutputId,
+      ids.voiceRecordingId,
+      voiceRecording.fileId,
+      oldRecording.id,
+      oldRecording.fileId,
       ids.reportPageId,
       ids.reportPdfOutputId,
       ids.reportXlsxOutputId,
@@ -1354,7 +1379,9 @@ async function seedSchedule(
   await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
   const offered = await as.call('schedule.slots', { days: 3 });
   const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
-  const [first, second] = slots;
+  // Not the slot offered first: it may start this very minute, and a world built across the half
+  // hour was refused it (`schedule_slot_unavailable`) between the offer and the booking.
+  const [, first, second] = slots;
   if (offered.status !== 200 || !first || !second) {
     throw new Error(`world: schedule.slots answered ${offered.status} with ${slots.length} slots`);
   }
@@ -1386,7 +1413,7 @@ export async function seedKnowledge(
   ids: { sourceId: string; itemId: string } = { sourceId: newId(), itemId: newId() },
 ): Promise<{ sourceId: string; itemId: string }> {
   const host = `www.${sentinel}.example.com`;
-  await withConn('migrator', 'tenant', async (c) => {
+  await onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
     await c.query(
@@ -1518,67 +1545,65 @@ async function seedInbox(
  * group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
-  const draft = await getDraft(t.db);
-  const versions = await listVersions(t.db);
-  t.ids.draftRev = draft?.rev ?? 0;
+  // It runs before nearly every case, so it is one statement and the product's reads together.
+  const [versions, units, groups, entity, [row]] = await Promise.all([
+    listVersions(t.db),
+    listOrgUnits(t.db),
+    listGroups(t.db),
+    getEntity(t.db, t.ids.entityId),
+    versionsOf(t),
+  ]);
+  // The record exists from the build on (removal is soft): no row means the table of the run's
+  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
+  if (row?.record == null) {
+    throw new Error(`refresh: no record ${t.ids.recordId} in the record table of its tenant`);
+  }
+  t.ids.draftRev = Number(row.draft_rev ?? 0);
   t.ids.latestVersion = Math.max(0, ...versions.map((v) => v.version));
+  t.ids.recordVersion = Number(row.record);
+  t.ids.inboxChannelVersion = Number(row.channel ?? 1);
+  t.ids.inboxConversationVersion = Number(row.conversation ?? 1);
+  t.ids.scheduleSettingsVersion = Number(row.schedule ?? 0);
+  t.ids.knowledgeSourceVersion = Number(row.knowledge_source ?? 1);
+  t.ids.knowledgeItemVersion = Number(row.knowledge_item ?? 1);
+  t.ids.orgUnitVersion = units.find((u) => u.id === t.ids.orgUnitId)?.version ?? 1;
+  t.ids.groupVersion = groups.find((g) => g.id === t.ids.groupId)?.version ?? 1;
+  t.ids.entityVersion = entity?.version ?? 1;
+}
+
+/**
+ * The draft's rev (`getDraft` answers this column, after building and checking the document around
+ * it) and the versions of the tenant's rows, null for a row that is gone.
+ */
+async function versionsOf(t: Tenant): Promise<Row[]> {
   // The record table of the tenant's own storage state (the seam of @erp/records/testing): the
   // run's layout for the world's tenants, and still right for a tenant moved to the other one.
   const { records } = await recordTablesOf(t.db);
-  const [row] = await onHeld('tenant', async (c) => {
+  const at = (table: string, id: number) =>
+    `(select version from ${table} where tenant_id = $1::uuid and id = $${id}::uuid)`;
+  return onHeld('tenant', async (c) => {
     await c.query('begin');
     await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
-    const rows = await c.query(`select version from ${records} where id = $1::uuid`, [
-      t.ids.recordId,
-    ]);
-    const channels = await c.query(
-      'select version from tenant.inbox_channels where id = $1::uuid',
-      [t.ids.inboxChannelId],
-    );
-    const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
-      t.ids.inboxConversationId,
-    ]);
-    const schedule = await c.query(
-      'select version from tenant.schedule_settings where tenant_id = $1::uuid',
-      [t.ids.tenantId],
-    );
-    const knowledgeSources = await c.query(
-      'select version from tenant.knowledge_sources where id = $1::uuid',
-      [t.ids.knowledgeSourceId],
-    );
-    const knowledgeItems = await c.query(
-      'select version from tenant.knowledge_items where id = $1::uuid',
-      [t.ids.knowledgeItemId],
+    const rows = await c.query(
+      `select (select draft_rev from tenant.config_state where tenant_id = $1::uuid) as draft_rev,
+              (select version from tenant.schedule_settings where tenant_id = $1::uuid) as schedule,
+              ${at(records, 2)} as record,
+              ${at(records, 3)} as conversation,
+              ${at('tenant.inbox_channels', 4)} as channel,
+              ${at('tenant.knowledge_sources', 5)} as knowledge_source,
+              ${at('tenant.knowledge_items', 6)} as knowledge_item`,
+      [
+        t.ids.tenantId,
+        t.ids.recordId,
+        t.ids.inboxConversationId,
+        t.ids.inboxChannelId,
+        t.ids.knowledgeSourceId,
+        t.ids.knowledgeItemId,
+      ],
     );
     await c.query('commit');
-    if (!rows[0]) return [];
-    return [
-      {
-        ...rows[0],
-        channelVersion: channels[0]?.version,
-        conversationVersion: conversations[0]?.version,
-        scheduleVersion: schedule[0]?.version,
-        knowledgeSourceVersion: knowledgeSources[0]?.version,
-        knowledgeItemVersion: knowledgeItems[0]?.version,
-      },
-    ];
+    return rows;
   });
-  // The record exists from the build on (removal is soft): no row means the table of the run's
-  // layout is not the tenant's, and a version guessed from nothing would prove nothing.
-  if (!row) {
-    throw new Error(`refresh: ${records} holds no row ${t.ids.recordId} of tenant A`);
-  }
-  t.ids.recordVersion = Number(row.version);
-  t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
-  t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
-  t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
-  t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
-  t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
-  const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
-  const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
-  t.ids.orgUnitVersion = unit?.version ?? 1;
-  t.ids.groupVersion = group?.version ?? 1;
-  t.ids.entityVersion = (await getEntity(t.db, t.ids.entityId))?.version ?? 1;
 }
 
 /**
@@ -1629,18 +1654,24 @@ export async function createWorld(app: TestApp): Promise<World> {
     roleId: newId(),
   };
   const dualEmail = `dual.k1${run}@example.test`;
-  const a = await buildTenant(app, shared, {
-    sentinel: `k1a${run}`,
-    extraVersions: 0,
-    dualEmail,
-    manualRate: { day: '2026-01-05', rate: '10.5' },
-  });
-  const b = await buildTenant(app, shared, {
-    sentinel: `k1b${run}`,
-    extraVersions: 2,
-    dualEmail,
-    manualRate: { day: '2026-01-06', rate: '99' },
-  });
+  // The user of both tenants exists before either is built: the two are built at the same time (much
+  // of a build waits for the database), and each would otherwise make that user.
+  await findOrCreateUser(dualEmail);
+  const crm = await crmPin();
+  const [a, b] = await Promise.all([
+    buildTenant(app, shared, crm, {
+      sentinel: `k1a${run}`,
+      extraVersions: 0,
+      dualEmail,
+      manualRate: { day: '2026-01-05', rate: '10.5' },
+    }),
+    buildTenant(app, shared, crm, {
+      sentinel: `k1b${run}`,
+      extraVersions: 2,
+      dualEmail,
+      manualRate: { day: '2026-01-06', rate: '99' },
+    }),
+  ]);
   const onA = await signInAs(dualEmail, a.tenant.ids.host);
   const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
   return {
@@ -1661,6 +1692,32 @@ const held = { tenant: heldConn('migrator', 'tenant'), platform: heldConn('migra
 const onHeld = <T>(target: 'tenant' | 'platform', fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
   held[target].run(fn);
 
+/** The statements prepared on each held connection: text to name. */
+const preparedOn = new WeakMap<SqlRunner, Map<string, string>>();
+/**
+ * Runs a statement on a held connection, prepared the first time: PostgreSQL keeps its plan and
+ * makes a new one by itself when a table changes. It reads the rows of the moment and the tenant of
+ * the transaction like the statement sent as text. `ids` are its parameters, uuids all.
+ */
+async function runPrepared<R extends Row>(
+  c: SqlRunner,
+  text: string,
+  ids: readonly string[] = [],
+): Promise<R[]> {
+  const names = preparedOn.get(c) ?? new Map<string, string>();
+  preparedOn.set(c, names);
+  let name = names.get(text);
+  if (!name) {
+    name = `k1_${names.size}`;
+    const types = ids.length > 0 ? `(${ids.map(() => 'uuid').join(', ')})` : '';
+    await c.query(`prepare ${name}${types} as ${text}`);
+    names.set(text, name);
+  }
+  // `execute` takes no protocol parameters; `::uuid` refuses anything that is no uuid.
+  const values = ids.map((id) => `'${id.replaceAll("'", "''")}'::uuid`).join(', ');
+  return c.query<R>(`execute ${name}${values ? `(${values})` : ''}`);
+}
+
 const TENANT_TABLES_SQL = `select c.relname::text as name
     from pg_class c join pg_namespace n on n.oid = c.relnamespace
    where n.nspname = 'tenant' and c.relkind in ('r', 'p') order by 1`;
@@ -1678,7 +1735,8 @@ export async function tenantTables(): Promise<string[]> {
  */
 export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
-  await onHeld('tenant', async (c) => {
+  // The two databases are read at the same time, each on its own connection.
+  const tenantRead = onHeld('tenant', async (c) => {
     await c.query('begin');
     try {
       await c.query(`select set_config('app.tenant_id', $1, true)`, [t.ids.tenantId]);
@@ -1687,7 +1745,9 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       await c.query('set local max_parallel_workers_per_gather = 0');
       const tables = (await c.query(TENANT_TABLES_SQL)).map((r) => String(r.name));
       // One statement for all tables: per table the same count and hash as a query of its own.
-      const rows = await c.query<{ i: number; n: number; h: string }>(
+      // Prepared, as planning it for every table took longer than running it.
+      const rows = await runPrepared<{ i: number; n: number; h: string }>(
+        c,
         tables
           .map(
             (table, i) =>
@@ -1772,26 +1832,20 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
     ],
   };
-  // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
-  // renumbered to its place in the list.
+  // One statement for all entries: `$1` is the tenant, `$2` its owner, for the owner's entries too.
   const entries = Object.entries(platform);
-  const params: string[] = [];
   const selects = entries.map(([, [expr, from, key]], i) => {
-    const own =
-      key === 'owner'
-        ? [t.ids.ownerId]
-        : from.includes('$2')
-          ? [t.ids.tenantId, t.ids.ownerId]
-          : [t.ids.tenantId];
-    const at = params.length;
-    params.push(...own);
-    const renumbered = from.replace(/\$([12])\b/g, (_, n: string) => `$${at + Number(n)}`);
+    const own = key === 'owner' ? from.replaceAll('$1', '$2') : from;
     return `select ${i} as i, (select coalesce(string_agg(${expr}, '|' order by ${expr}), '')
-              from ${renumbered}) as v`;
+              from ${own}) as v`;
   });
-  const rows = await onHeld('platform', (c) =>
-    c.query<{ i: number; v: string | null }>(selects.join('\nunion all\n'), params),
+  const platformRead = onHeld('platform', (c) =>
+    runPrepared<{ i: number; v: string | null }>(c, selects.join('\nunion all\n'), [
+      t.ids.tenantId,
+      t.ids.ownerId,
+    ]),
   );
+  const [rows] = await Promise.all([platformRead, tenantRead]);
   for (const row of rows) {
     out[(entries[Number(row.i)] as [string, unknown])[0]] = String(row.v ?? '');
   }

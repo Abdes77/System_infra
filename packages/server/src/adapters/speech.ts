@@ -16,6 +16,7 @@
 import { setTimeout as pause } from 'node:timers/promises';
 import { spokenText, ssmlOf } from '../voice/ssml.ts';
 import { voiceOf } from '../voice/voices.ts';
+import { SOUND_EXTENSIONS } from './sound-extensions.ts';
 import { heardFixture, spokenFixture } from './speech-fixtures.ts';
 import { type VendorBytesAnswer, VendorHttpError, vendorRequestBytes } from './vendor-http.ts';
 
@@ -93,14 +94,6 @@ const API_VERSION = '2025-10-15';
 const OUTPUT_FORMAT = 'audio-24khz-48kbitrate-mono-mp3';
 /** The provider requires a User-Agent; a general name, which says nothing about the platform. */
 const USER_AGENT = 'speech-client';
-
-const EXTENSIONS: Record<SoundType, string> = {
-  'audio/webm': 'webm',
-  'audio/ogg': 'ogg',
-  'audio/mp4': 'mp4',
-  'audio/mpeg': 'mp3',
-  'audio/wav': 'wav',
-};
 
 let override: SpeechAdapter | null = null;
 
@@ -229,7 +222,7 @@ function azure(key: string, region: string, opts: SpeechAdapterOptions): SpeechA
     transcribe: async ({ audio, contentType, locales, phrases, signal }) => {
       const form = new FormData();
       const file = new Blob([audio as Uint8Array<ArrayBuffer>], { type: contentType });
-      form.append('audio', file, `audio.${EXTENSIONS[contentType]}`);
+      form.append('audio', file, `audio.${SOUND_EXTENSIONS[contentType]}`);
       form.append(
         'definition',
         JSON.stringify({ locales, ...(phrases?.length ? { phraseList: { phrases } } : {}) }),

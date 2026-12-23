@@ -1,7 +1,8 @@
 // A member's sound becomes text (TAS3S03b, Q46.72). The order is the point: whatever can refuse the
 // sound does so before a second is counted, and nothing is sent before the seconds are counted.
 //
-// Neither the sound nor the text is written anywhere (Q46.76): no table, no log line, no error. An
+// Neither the sound nor the text is written anywhere (Q46.76): no table, no log line, no error. The
+// one exception is the sound of a workspace that keeps recordings (`recordings.ts`, Q46.77). An
 // error thrown here holds a path and a code only.
 import { ValidationError } from '@erp/db';
 import { speechAdapter } from '../adapters/speech.ts';
@@ -10,6 +11,7 @@ import type { TenantContext } from '../middleware/context.ts';
 import { readUserSettings } from '../notifications/prefs.ts';
 import { pickText } from '../notifications/render.ts';
 import { countVoice, fillVoiceDay, measuredSeconds } from './limits.ts';
+import { keepRecording } from './recordings.ts';
 import { MAX_SOUND_SECONDS, readSound, SOUND_GRACE_SECONDS, SoundError } from './sound.ts';
 import { type Voice, voiceOf } from './voices.ts';
 
@@ -22,6 +24,7 @@ export interface Heard {
   lang: string;
   /** The seconds counted. */
   seconds: number;
+  /** Whether the sound was stored. */
   kept: boolean;
 }
 
@@ -61,7 +64,9 @@ export async function transcribe(
   if (heard.text.trim() === '') throw refusal('audio', 'sound_empty');
 
   const [lang = voice.language] = (heard.locale ?? voice.locale).toLowerCase().split('-', 1);
-  return { text: heard.text, lang, seconds, kept: false };
+  const { contentType } = sound;
+  const kept = await keepRecording(ctx, { audio, contentType, seconds, lang });
+  return { text: heard.text, lang, seconds, kept };
 }
 
 /** The language named, else the member's own, else English. An unknown one is refused if named. */

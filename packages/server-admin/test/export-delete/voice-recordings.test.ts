@@ -1,0 +1,121 @@
+// The staff archive of a workspace that keeps voice recordings (TAS3S05, Q46.77) holds neither the
+// sound of one nor a line about it, in any table, and everything else as before: a member speaks
+// through the app and removes one of two recordings, so every row the product writes about them is
+// there to be left out.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import { objectStore } from '@erp/server/adapters';
+import { seedTenant, signInAs, testApp } from '@erp/server/testing';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
+import { setSpeechForTests } from '../../../server/src/adapters/speech.ts';
+import { asMigrator } from '../../../server/test/settings-module/fixtures.ts';
+import {
+  auditOf,
+  recordingsOf,
+  setKeeping,
+} from '../../../server/test/voice/recordings-support.ts';
+import { base64, wav } from '../../../server/test/voice/support.ts';
+import { exportBytes, lines, untar } from './archive.ts';
+
+const MARKER = `tas3-export-${newId()}`;
+let ws: Awaited<ReturnType<typeof seedTenant>>;
+const speaker = `speaker-${newId()}@example.test`;
+/** A file of another kind, to be there as before. */
+const attachment = { id: newId(), bytes: Buffer.from('an ordinary file') };
+
+beforeAll(async () => {
+  vi.stubEnv('FILES_S3_BUCKET', '');
+  vi.stubEnv('FILES_DIR', mkdtempSync(join(tmpdir(), 'erp-voice-export-')));
+  setSpeechForTests({
+    transcribe: async () => ({ text: 'Hello there.', locale: 'en-US', seconds: 1 }),
+    speak: () => Promise.reject(new Error('not asked here')),
+  });
+  const subdomain = `xv${newId().replaceAll('-', '').slice(-12)}`;
+  ws = await seedTenant({ subdomain, plan: 'standard', users: [speaker] });
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into platform.features (key) values ('assistant.voice') on conflict do nothing`,
+    );
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features)
+       values ($1::uuid, '{"assistant.voice": true}'::jsonb)`,
+      [ws.tenantId],
+    );
+  });
+  await objectStore()?.write({
+    tenantId: ws.tenantId,
+    fileId: attachment.id,
+    contentType: 'text/plain',
+    bytes: attachment.bytes,
+  });
+  await asMigrator(
+    ws.tenantId,
+    `insert into tenant.file_objects (tenant_id, id, kind, name, content_type, size, status)
+     values ($1::uuid, $2::uuid, 'attachment', 'a.txt', 'text/plain', 16, 'clean')`,
+    [ws.tenantId, attachment.id],
+  );
+}, 180_000);
+afterAll(() => {
+  setSpeechForTests(null);
+  vi.unstubAllEnvs();
+});
+
+/** How many rows of each table and how many files the archive holds, as it says itself. */
+const countsOf = (entries: Map<string, Buffer>) =>
+  JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
+    counts: Record<string, number>;
+    objects: number;
+  };
+
+it('holds neither the bytes of a recording nor a line about it, and everything else', async () => {
+  const client = testApp().as(await signInAs(speaker, ws.host), ws.host);
+  await setKeeping(ws.tenantId, true);
+  const before = untar(await exportBytes(ws.tenantId));
+
+  const sound = wav(1);
+  sound.set(new TextEncoder().encode(MARKER), 2000);
+  for (let i = 0; i < 2; i++) {
+    const res = await client.call('voice.transcribe', { audio: base64(sound), contentType: '' });
+    expect(res.data).toMatchObject({ kept: true });
+  }
+  const [removed, kept] = await recordingsOf(ws.tenantId);
+  expect((await client.call('voice.recordingRemove', { id: removed?.id })).status).toBe(200);
+  // Live: the sound, the rows, the audit and the events are there to be exported.
+  const bytes = await objectStore()?.read({ tenantId: ws.tenantId, fileId: kept?.fileId ?? '' });
+  expect(Buffer.from(bytes ?? []).includes(MARKER)).toBe(true);
+  expect(await auditOf(ws.tenantId)).toHaveLength(5);
+  const [events] = await asMigrator<{ n: number }>(
+    ws.tenantId,
+    `select count(*)::int as n
+       from (select topic, tenant_id from tenant.outbox
+             union all select topic, tenant_id from tenant.outbox_v2) o
+      where tenant_id = $1::uuid and topic like 'voice.recording%'`,
+    [ws.tenantId],
+  );
+  expect(events?.n).toBe(5);
+
+  const after = untar(await exportBytes(ws.tenantId));
+  expect(after.has('tenant/voice_recordings.jsonl')).toBe(false);
+  const text = [...after].map(([name, e]) => `${name}\n${e.toString('latin1')}`).join('\n');
+  for (const r of [removed, kept]) {
+    expect(text).not.toContain(r?.id);
+    expect(text).not.toContain(r?.fileId);
+  }
+  for (const about of [MARKER, 'voice_recording', 'voice.recording']) {
+    expect(text).not.toContain(about);
+  }
+
+  // The same entries as without a recording, and in each table of the workspace the same rows.
+  expect([...after.keys()]).toEqual([...before.keys()]);
+  const ofTenant = (entries: Map<string, Buffer>) =>
+    Object.entries(countsOf(entries).counts).filter(([table]) => table.startsWith('tenant.'));
+  expect(ofTenant(after)).toEqual(ofTenant(before));
+  expect(lines(after.get('tenant/file_objects.jsonl')).map((r) => r.id)).toEqual([attachment.id]);
+  expect(after.get(`file_objects/${attachment.id}`)?.equals(attachment.bytes)).toBe(true);
+  expect(countsOf(after).objects).toBe(1);
+  expect(lines(after.get('tenant/audit_log.jsonl')).length).toBeGreaterThan(0);
+  expect(lines(after.get('tenant/outbox.jsonl')).length).toBeGreaterThan(0);
+}, 60_000);

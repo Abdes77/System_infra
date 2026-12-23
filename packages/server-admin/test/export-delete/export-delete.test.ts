@@ -5,8 +5,6 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PassThrough } from 'node:stream';
-import { gunzipSync } from 'node:zlib';
 import type { DbTarget } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { setRecordStorage } from '@erp/db/storage';
@@ -17,13 +15,13 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { deleteTenant } from '../../src/procedures/delete.ts';
-import { exportTenant } from '../../src/procedures/export.ts';
 import {
   ADMIN_TEST_HOST,
   type StaffTestSession,
   signInStaff,
   staffApp,
 } from '../../src/testing.ts';
+import { exportBytes, lines, untar } from './archive.ts';
 
 // Undone after the last case, so the file can share its worker with other files
 // (UNDOABLE_REASONS of vitest.config.ts).
@@ -56,6 +54,8 @@ const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'reco
 const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 /** The stage of a tenant restore (part 38): the archive leaves it out too. */
 const STAGE = ['restore_stage'];
+/** Kept voice recordings are the speaker's alone (TAS3S05, voice-recordings.test.ts). */
+const SPEAKERS_OWN = ['voice_recordings'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -263,44 +263,6 @@ async function storeFiles(
   return { live, deleted };
 }
 
-/** The whole archive `exportTenant` writes, collected in memory. */
-async function exportBytes(tenantId: string): Promise<Buffer> {
-  const sink = new PassThrough();
-  const chunks: Buffer[] = [];
-  sink.on('data', (chunk: Buffer) => chunks.push(chunk));
-  const ended = new Promise((resolve) => sink.on('end', resolve));
-  await exportTenant(tenantId, sink);
-  await ended;
-  return Buffer.concat(chunks);
-}
-
-/** The entries of a gzip-compressed tar archive: name to bytes. */
-function untar(archive: Buffer): Map<string, Buffer> {
-  const tar = gunzipSync(archive);
-  const entries = new Map<string, Buffer>();
-  let at = 0;
-  while (at + 512 <= tar.length) {
-    const header = tar.subarray(at, at + 512);
-    if (header.every((b) => b === 0)) break;
-    const text = (from: number, to: number) =>
-      header.subarray(from, to).toString('utf8').replace(/\0.*$/s, '');
-    const name = text(0, 100);
-    const size = Number.parseInt(text(124, 136), 8);
-    let sum = 0;
-    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : (header[i] as number);
-    expect(sum, `checksum of ${name}`).toBe(Number.parseInt(text(148, 154), 8));
-    entries.set(name, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
-    at += 512 + Math.ceil(size / 512) * 512;
-  }
-  return entries;
-}
-
-const lines = (entry: Buffer | undefined): Record<string, unknown>[] =>
-  (entry?.toString('utf8') ?? '')
-    .split('\n')
-    .filter((l) => l !== '')
-    .map((l) => JSON.parse(l) as Record<string, unknown>);
-
 describe('tenant export and deletion', () => {
   let owner: StaffTestSession;
   let support: StaffTestSession;
@@ -383,7 +345,7 @@ describe('tenant export and deletion', () => {
     };
     expect(manifest.tenantId).toBe(tenantId);
     const all = await tenantCounts(tenantId);
-    const left = [...DERIVED, ...STAGE, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...SPEAKERS_OWN, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {

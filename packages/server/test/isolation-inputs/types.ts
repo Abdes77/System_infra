@@ -161,6 +161,11 @@ export interface TenantIds {
   portalActiveUserId: string;
   /** A `queued` print output of the owner for `recordId` from `printPageId` (`tenant.print_outputs`). */
   printOutputId: string;
+  /**
+   * A kept voice recording of the owner (`tenant.voice_recordings`, TAS3S05) with its file row and
+   * its sound. Each tenant has a second one past its day, which the sweep would remove.
+   */
+  voiceRecordingId: string;
   /** A `running` CSV import of the owner into `sharedTypeId`, with one chunk (`tenant.imports`). */
   importId: string;
   /**

@@ -105,6 +105,7 @@ export {
   SettingNotEditableError,
   SettingNotFoundError,
 } from './settings-module/index.ts';
+export { VOICE_RECORDING_KIND } from './voice/recordings.ts';
 export { ASSISTANT_MODULE, VOICE_KEEP_RECORDINGS } from './voice/settings.ts';
 export {
   DEFAULT_WORKFLOW_LIMITS,

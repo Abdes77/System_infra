@@ -12,6 +12,11 @@
 // `manifest.json` with the row count of each table. It is the one staff procedure that returns
 // record data, so it is audited.
 //
+// The archive is not complete in one point, on purpose (TAS3S05): kept voice recordings are for the
+// person who spoke alone, so neither staff nor whoever gets the archive hears or reads of them. Left
+// out are the table `voice_recordings`, the sound of every file of kind `voice_recording` and the
+// rows about one: its `file_objects` row, its audit rows and its events (`ROWS_KEPT_OUT`).
+//
 // The contract's output of `tenants.export` is an opaque object; the archive cannot travel in an
 // oRPC answer, so `createAdminApp` answers a call of the procedure with `exportResponse` (the same
 // path, the same gate and audit) and the handler below is only what the router itself says.
@@ -20,6 +25,7 @@ import { PassThrough, Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 import { authDb, getTenantDb, type Row, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
+import { VOICE_RECORDING_KIND } from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
 import type { AdminContext } from './base.ts';
@@ -119,11 +125,33 @@ function unusedRecordTable(storage: TenantReadTx['storage']): string {
   return storage.records === 'split' ? 'records' : 'records_v2';
 }
 
+/** The table of the kept voice recordings: only the person who spoke knows of one. */
+const RECORDINGS_TABLE = 'voice_recordings';
+
+/** The rows about a kept voice recording in the tables that hold other rows too. */
+const ABOUT_RECORDING = {
+  file: `kind = '${VOICE_RECORDING_KIND}'`,
+  audit: `object_kind = '${VOICE_RECORDING_KIND}'`,
+  event: `topic like 'voice.recording%'`,
+};
+const ROWS_KEPT_OUT: ReadonlyMap<string, string> = new Map([
+  ['file_objects', ABOUT_RECORDING.file],
+  ['audit_log', ABOUT_RECORDING.audit],
+  ['audit_log_v2', ABOUT_RECORDING.audit],
+  ['outbox', ABOUT_RECORDING.event],
+  ['outbox_v2', ABOUT_RECORDING.event],
+]);
+
 /** The tenant's own tables, from the catalog: name, primary key columns, columns to write as text. */
 async function catalogTables(
   tx: TenantReadTx,
 ): Promise<{ name: string; order: string; columns: string }[]> {
-  const left = [...DERIVED_TABLES, ...TRANSIENT_TABLES, unusedRecordTable(tx.storage)];
+  const left = [
+    ...DERIVED_TABLES,
+    ...TRANSIENT_TABLES,
+    RECORDINGS_TABLE,
+    unusedRecordTable(tx.storage),
+  ];
   const tables = await tx.query<{ name: string; oid: string }>(
     `select c.relname::text as name, c.oid::text as oid
        from pg_class c join pg_namespace n on n.oid = c.relnamespace
@@ -177,8 +205,10 @@ export async function exportTenant(tenantId: string, stream: Writable): Promise<
   try {
     await getTenantDb(tenantId, 'admin').read(async (tx) => {
       for (const table of await catalogTables(tx)) {
+        const keptOut = ROWS_KEPT_OUT.get(table.name);
         const rows = await tx.query(
-          `select ${table.columns} from tenant.${quote(table.name)} order by ${table.order}`,
+          `select ${table.columns} from tenant.${quote(table.name)}
+            ${keptOut ? `where not (${keptOut})` : ''} order by ${table.order}`,
         );
         counts[`tenant.${table.name}`] = rows.length;
         await tar.entry(`tenant/${table.name}.jsonl`, jsonLines(rows));

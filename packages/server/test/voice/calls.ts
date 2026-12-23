@@ -28,7 +28,7 @@ export interface SendOptions {
 export const DAY_LIMIT = 'voice.user_day_seconds';
 
 export async function sendVoice<T>(
-  name: 'transcribe' | 'speak',
+  name: 'transcribe' | 'speak' | 'recordingList' | 'recordingRemove',
   { host }: Workspace,
   m: Sender,
   input: unknown,
