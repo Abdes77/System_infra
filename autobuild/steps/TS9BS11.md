@@ -5,6 +5,13 @@
 Staff can see which stored totals a tenant has and how they are doing, add one by hand, rebuild one and switch one off or on, by API. Every
 change is audited, and no answer holds a record value.
 
+## Start here
+
+The step was built before and stopped at one line: tools/seed/platform.test.ts was protected by mistake. That work is in
+autobuild/failed/TS9BS11.patch, its report in `git show HEAD:autobuild/reports/TS9BS11.md` (or the file itself, if it is there). Apply the patch with
+`git apply autobuild/failed/TS9BS11.patch`, read it against this brief as you would your own work, add the one missing name, then run every check
+and the full verify on the result. Its lines in docs/DECISIONS.md are in the tree already: do not add them twice. Do not change the patch file.
+
 ## Read
 
 - autobuild/steps/TS9B-common.md (all of it)
@@ -19,10 +26,12 @@ change is audited, and no answer holds a record value.
 - packages/server-admin/src/procedures/totals-rollups.ts and its wiring; the contract group `totalsRollups`; permission `totals.manage`
 - its label and description in packages/i18n/locales/en.json (`admin`, `permissions`), then `pnpm i18n:test-language`
 - packages/server-admin/test/totals.test.ts, the added lines in the lists above
+- `OWNER_BY_DEFINITION` in packages/db/test/platform/staff-roles.test.ts and in tools/seed/platform.test.ts: the name `totals.manage`, nothing else
+  in the two files (docs/HOWTO.md "Add a staff permission": `owner` holds a new name by definition, not in its row)
 
 ## Do not change
 
-- packages/records/src, apps, packages/blocks-staff, contract tests
+- packages/records/src, apps, packages/blocks-staff, contract tests, any other file of tools/seed
 
 ## Interfaces
 
@@ -46,7 +55,7 @@ Feature `admin.core`. Input and output as the design's table, **without `generat
 ## Done when
 
 - `node autobuild/steps/ts9b-checks.mjs cases s11` passes
-- `pnpm test packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/staff-roles packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/i18n/test` passes
+- `pnpm test packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/staff-roles packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/i18n/test tools/seed/platform.test.ts` passes
 - `pnpm check` passes; the staff matrix covers the four procedures for owner, support and no session
 - the report has `Verify: exit 0`, `Reused:`, `Deviations:`
 

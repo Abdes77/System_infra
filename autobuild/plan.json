@@ -1299,7 +1299,7 @@
         "node autobuild/steps/ts9b-checks.mjs report TS9BS11",
         "node autobuild/steps/ts9b-checks.mjs cases s11",
         {
-          "cmd": "pnpm test packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/staff-roles packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/i18n/test",
+          "cmd": "pnpm test packages/server-admin/test/gate packages/server-admin/test/overrides packages/server-admin/test/staff-roles packages/api-contract-admin/test packages/server/test/isolation/staff.test.ts packages/i18n/test tools/seed/platform.test.ts",
           "timeout_s": 1200
         },
         {
@@ -1373,7 +1373,16 @@
         "packages/db/migrations/platform",
         "packages/db/online",
         "tools/perf",
-        "tools/seed",
+        "tools/seed/connect.mjs",
+        "tools/seed/crm-seed.test.ts",
+        "tools/seed/gallery.mjs",
+        "tools/seed/gallery.test.ts",
+        "tools/seed/index.mjs",
+        "tools/seed/order.test.ts",
+        "tools/seed/platform.mjs",
+        "tools/seed/storage.test.ts",
+        "tools/seed/templates.mjs",
+        "tools/seed/value-for.test.ts",
         "docs/ARCHITECTURE.md",
         "docs/RUNBOOK.md",
         "docs/HOWTO.md",

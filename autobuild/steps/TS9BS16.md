@@ -36,6 +36,13 @@ You are that person: judge the code, not the builders' reports. Open a report on
 
 Findings are MUST (wrong number, leak, lost data) or SHOULD. Repair every MUST and every cheap SHOULD with a named test; a SHOULD left open gets a line in `autobuild/FINDINGS.md` (`TS9B-16-<n>`). A MUST that cannot be repaired here is `STATUS: BLOCKED`. Readings are taken again by TS9BS17, on the code you leave.
 
+**Known open points.** Read these only after you have formed your own view of the nine points, then decide each one: repair it, or give it its line in `autobuild/FINDINGS.md`.
+
+- Reported by TS9BS11: a rollup staff switched off, then switched on or created again before `totals.sync` purged it, keeps its old row with reason `staff`; when the
+  new rollup later goes away, `planRollups` never makes the definition again. Proposed: the newest row of a definition decides, as `planTenant` does for returning staff rollups.
+- Reported by TS9BS11: `setEnabled(false)` on a rollup that is off for `unused` or `config` changes nothing, so the plan may make it again.
+- The points "seen, not changed" in autobuild/reports/TS9BS08.review.md and TS9BS09.review.md.
+
 ## Done when
 
 - each of the nine points has its answer with file and line, also where nothing was found

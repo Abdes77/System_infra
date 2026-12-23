@@ -94,7 +94,8 @@
     },
     "TS9BS11": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TS9BS12": {
       "status": "todo",
@@ -151,5 +152,13 @@
     "TS9BS19"
   ],
   "watchdog": "trig_01QDtfjgWZcRKucv1yNdjc1K",
-  "runner_started_at": "2026-12-22T19:18:24Z"
+  "runner_started_at": "2026-12-22T19:18:24Z",
+  "last_failure": {
+    "id": "TS9BS11",
+    "phase": "build",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS9BS11.md) says:\nTS9BS11 \"Staff procedures\" is built and in the working tree. It is blocked by one line in a file that is protected for\nthis step: without it the full verify cannot exit 0.\n\n## The block\n\n- File: `tools/seed/platform.test.ts` (`tools/seed` is in the step's `protect` list).\n- Change needed, line 14, add the new permission to the list:\n\n```ts\nconst OWNER_BY_DEFINITION: readonly string[] = [\n  'tenants.restore',\n  'design.manage',\n  'totals.manage',\n];\n```\n\n- Reason: the brief asks for the permission `totals.manage`, held by `owner`, with no migration. `STAFF_ROLES.owner` is\n  every staff permission (`contract.test.ts` requires it), while the stored `owner` row is written by migration\n  platform/1200 and the seed never changes an existing row. So the row lacks the new name, and the test expects it there\n  unless the name is in `OWNER_BY_DEFINITION`. `tenants.restore` and `design.manage` are in that list for the same reason,\n  as `docs/HOWTO.md` \"Add a staff permission\" intends (`owner` holds every name by definition).\n- Red test on the final code: `seed:platform > copies FEATURES and creates the standard plan, idempotently`\n  (expected list lacks nothing but `totals.manage`).\n- No rout",
+    "log": null,
+    "at": "2026-12-23T11:31:22Z"
+  }
 }
