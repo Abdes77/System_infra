@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:40:31Z",
   "runner": "01Mqro97y8AxoRG6GdPWfC89",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPS1S06d",
+    "phase": "review",
+    "attempt": 1,
+    "base": "62b9bdfeeeda18df77b81d5a66e62a0a19669483",
+    "issued": false,
+    "issued_at": "2026-12-23T19:36:30Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPS1S01": {
       "status": "done",
@@ -104,7 +113,7 @@
     },
     "TIMPS1S06d": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPS1S07": {
       "status": "todo",
@@ -152,6 +161,5 @@
     "TIMPS1S12"
   ],
   "watchdog": "trig_01FDd6vctnDorgHJKymVwEb6",
-  "runner_started_at": "2026-12-22T02:40:34Z",
-  "reason": "brief correction S06d"
+  "runner_started_at": "2026-12-22T02:40:34Z"
 }

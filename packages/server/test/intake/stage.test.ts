@@ -17,9 +17,11 @@ import {
   beginObject,
   EMPTY_ROWS,
   endObject,
+  replacedBy,
   STAGE_PAGE_ROWS,
   type StagePage,
   stagePage,
+  takenAt,
 } from '../../src/intake/stage.ts';
 import {
   COLLECT_JOB,
@@ -346,6 +348,80 @@ describe('beginObject', () => {
     expect([keys[0], keys[4]]).toEqual([long, 'ab']);
     expect(keys.every((key) => [...key].length <= 200)).toBe(true);
     await expect(begin(at, '')).rejects.toThrow();
+  });
+});
+
+describe('a collect of several tables', () => {
+  const beginNew = async (at: At, name: string, taken: string[], columns = COLUMNS) =>
+    (await begin(at, name, { columns, bySignature: true, taken })).objectKey;
+
+  it('a key that is taken is no answer: not by the columns, and not by the name', async () => {
+    const at = await reading();
+    await begin(at, 'november');
+    expect(await beginNew(at, 'december', ['november'])).toBe('december');
+    // Two tables have these columns now: neither is the one with them.
+    expect(await beginNew(at, 'january', [])).toBe('january');
+    expect(await beginNew(at, 'january', ['january'])).toBe('january_2');
+    expect(await beginNew(at, 'january', ['january', 'january_2'])).toBe('january_3');
+    // The same again finds the same: `january_2` is there and nobody has taken it.
+    expect(await beginNew(at, 'january', ['january'])).toBe('january_2');
+    // A name that is no key as it stands is compared as the key it becomes.
+    const odd = await beginNew(at, 'a\0b', ['ab'], ['A']);
+    expect(await beginNew(at, 'a\0b', ['a\0b'], ['A'])).toBe(`${odd}_2`);
+    const long = 'x'.repeat(300);
+    const key = await beginNew(at, long, [], ['B']);
+    const second = await beginNew(at, long, [key], ['B']);
+    expect(second).not.toBe(key);
+    expect(second.length).toBeLessThanOrEqual(200);
+  });
+
+  it('`replacedBy` tells what each table replaces, as `beginObject` then does', async () => {
+    const at = await reading();
+    const held: [name: string, columns: string[], rows: string[][]][] = [
+      [
+        'november',
+        ['Id', 'Name'],
+        [
+          ['1', 'Ada'],
+          ['2', 'Bob'],
+        ],
+      ],
+      ['cards', ['Card'], [['c']]],
+      ['twin', ['T'], [['t']]],
+      ['twin b', ['T'], [['t'], ['t']]],
+    ];
+    for (const [name, columns, rows] of held) {
+      await begin(at, name, { columns });
+      await page(at, name, rows, { columns });
+      await end(at, name);
+    }
+    const tables = [
+      { name: 'december', columns: ['Id', 'Name'] },
+      { name: 'january', columns: ['Id', 'Name'] },
+      { name: 'deck', columns: ['Card'] },
+      { name: 'third', columns: ['T'] },
+      { name: 'twin', columns: ['Other'] },
+      { name: 'third', columns: ['T'] },
+      { name: 'cards', columns: ['Card'] },
+    ];
+    const before = await stagedIn(at.projectId);
+    const { held: all, replaced } = await getTenantDb(ws.tenantId).read((tx) =>
+      replacedBy(tx, at.projectId, tables, []),
+    );
+    expect(all).toEqual({
+      rows: 6,
+      bytes: before.reduce((sum, { bytes }) => sum + bytes, 0),
+    });
+    const taken: string[] = [];
+    const begun: { rows: number; bytes: number }[] = [];
+    for (const [i, { name, columns }] of tables.entries()) {
+      const key = await beginNew(at, name, takenAt(tables, i, taken), columns);
+      const old = before.find((table) => table.key === key);
+      begun.push({ rows: old?.rows ?? 0, bytes: old?.bytes ?? 0 });
+      taken.push(key);
+    }
+    expect(taken).toEqual(['november', 'january', 'deck', 'third_2', 'twin', 'third', 'cards']);
+    expect(replaced).toEqual(begun);
   });
 });
 

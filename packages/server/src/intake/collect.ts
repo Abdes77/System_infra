@@ -7,21 +7,58 @@
 // with `progress` or `cursor` in one `commitInSlice`, so that a run that breaks off between two saves
 // goes on from the last one. It never calls `ctx.commit`: that records the event of the run done, and
 // the next slice would not run. A wait is an answer (`again` with seconds), never a sleep.
+import { INTAKE_LIMITS, intakeLimitsOf } from '@erp/config';
 import { type Change, commitChange, type JsonObject, type TenantWriteTx } from '@erp/db';
+import type { Cell, SourceTable } from '@erp/intake';
+import {
+  type ReadLimits,
+  type ReadNotice,
+  type ReadNoticeCode,
+  type ReadResult,
+  readSource,
+} from '@erp/intake-files';
 import type { JobContext } from '@erp/jobs';
 import { NotFoundError } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { scanFile } from '../adapters/scan.ts';
+import { extensionOf } from '../files/detect.ts';
 import { SCAN_GIVE_UP_SECONDS, scanDelaySeconds } from '../jobs/file-jobs.ts';
+import { restore } from '../procedures/csv-import.ts';
+import {
+  beginObject,
+  cleanText,
+  cut,
+  endObject,
+  keysOf,
+  replacedBy,
+  rowBytes,
+  type Size,
+  STAGE_PAGE_ROWS,
+  stagePage,
+  takenAt,
+} from './stage.ts';
 import {
   change,
+  IntakeConflictError,
   type IntakeProject,
   type IntakeRun,
+  type IntakeSource,
+  nextSource,
   projectChanged,
+  runAtWork,
+  runChanged,
   type SourceFile,
+  saveCursor,
+  saveProgress,
   touch,
 } from './store.ts';
-import { dropSourceFile, removeSourceBytes, SOURCE_FILE_KIND } from './uploads.ts';
+import {
+  dropSourceFile,
+  removeSourceBytes,
+  SOURCE_FILE_KIND,
+  SOURCE_TYPES,
+  type SourceType,
+} from './uploads.ts';
 
 // ---------- who reads what ----------
 
@@ -83,7 +120,7 @@ export type SourceScan =
   /** No verdict yet: the slice ends with `again` after these seconds. */
   | { state: 'pending'; afterSeconds: number }
   /** The source is `failed` with the code; the run goes on with the others. */
-  | { state: 'failed'; code: 'file_gone' | 'infected' | 'scan_failed' };
+  | { state: 'failed'; code: string };
 
 type Source = Pick<SourceFile, 'id' | 'projectId' | 'fileId'>;
 
@@ -111,12 +148,11 @@ const writeSource = (
     events: () => [projectChanged(source.projectId)],
   });
 
-/** Ends a source that cannot be read; its file goes too, since nothing reads it any more. */
-async function failSource(
-  ctx: JobContext,
-  source: Source,
-  code: Extract<SourceScan, { state: 'failed' }>['code'],
-): Promise<SourceScan> {
+/**
+ * Ends a source that cannot be read; its file goes too, since nothing reads it any more. Tables that
+ * were read from it already, in an earlier slice, count no more.
+ */
+async function failSource(ctx: JobContext, source: Source, code: string): Promise<SourceScan> {
   await writeSource(
     ctx,
     source,
@@ -128,6 +164,11 @@ async function failSource(
         [tx.tenantId, source.id, code],
       );
       if (failed.length === 0) throw new NotFoundError();
+      await tx.query(
+        `update tenant.intake_objects set state = 'stale'
+          where tenant_id = $1::uuid and project_id = $2::uuid and source_id = $3::uuid`,
+        [tx.tenantId, source.projectId, source.id],
+      );
       await dropSourceFile(tx, source.fileId, code === 'infected' ? 'infected' : 'failed');
     },
     code,
@@ -194,3 +235,408 @@ export async function scanSource(ctx: JobContext, source: Source): Promise<Sourc
   });
   return { state: 'clean' };
 }
+
+// ---------- the files of a project (section 5.1) ----------
+
+/** An uploaded file whose turn has come; the scanner called it clean. */
+export interface SourceRead extends CollectSlice {
+  source: SourceFile & { name: string };
+  /** The milliseconds of this slice that are over, the reading of files included. */
+  passed: () => number;
+}
+export type ReadAnswer =
+  /** The reader called `sourceStaged` in its last commit. */
+  | { state: 'staged' }
+  /** The file is `failed` with the code; the run goes on with the others. */
+  | { state: 'failed'; code: string }
+  | { state: 'again'; afterSeconds: number };
+export type SourceReader = (read: SourceRead) => Promise<ReadAnswer>;
+
+const readers = new Map<SourceType['reader'], SourceReader>();
+
+/** Sets who reads the files `SOURCE_TYPES` gives to `name`, and answers how to undo it (tests). */
+export function registerReader(name: SourceType['reader'], reader: SourceReader): () => void {
+  const before = readers.get(name);
+  readers.set(name, reader);
+  return () => {
+    if (before) readers.set(name, before);
+    else readers.delete(name);
+  };
+}
+
+const numberIn = (state: JsonObject, name: string): number => Number(state[name] ?? 0);
+
+/**
+ * Ends the reading of a file, in the reader's last commit for it. `progress` is what the run keeps
+ * from here on; that a file was read is noted in it.
+ */
+export async function sourceStaged(
+  tx: TenantWriteTx,
+  { run, source }: Pick<SourceRead, 'run' | 'source'>,
+  progress: JsonObject,
+  notices: IntakeSource['notices'],
+): Promise<void> {
+  await saveProgress(tx, {
+    projectId: run.projectId,
+    runId: run.id,
+    progress: { ...progress, staged: numberIn(progress, 'staged') + 1 },
+  });
+  const staged = await tx.query(
+    `update tenant.intake_sources set state = 'staged', notices = $3::jsonb
+      where tenant_id = $1::uuid and id = $2::uuid and state = 'uploaded' returning 1`,
+    [tx.tenantId, source.id, JSON.stringify(notices)],
+  );
+  if (staged.length === 0) throw new NotFoundError();
+}
+
+/**
+ * The collector of `files`: one uploaded file after the other, the oldest first, each asked of the
+ * scanner before anything reads it. A file that cannot be read ends `failed` and the others go on;
+ * a run that could read none of them ends with `no_source_read`.
+ */
+const collectFiles: Collector = async (slice) => {
+  const { ctx, run, project, clock, sliceMs } = slice;
+  const started = clock();
+  const passed = () => clock() - started;
+  for (let isFirst = true; ; isFirst = false) {
+    const now = await runAtWork(ctx.db, run.id, 'collect');
+    // The job sees that the run is over or is to end.
+    if (!now || now.run.cancelRequested) return { state: 'again', afterSeconds: 0 };
+    const { progress, cursor } = now;
+    const goOn = typeof cursor.sourceId === 'string' ? cursor.sourceId : null;
+    const source = await nextSource(ctx.db, project.id, goOn);
+    if (!source) {
+      return numberIn(progress, 'staged') > 0
+        ? { state: 'done' }
+        : { state: 'stopped', code: 'no_source_read' };
+    }
+    // Reading one more file may take as long as the first took, so it needs most of a slice.
+    if (!isFirst && passed() >= sliceMs / 4) return { state: 'again', afterSeconds: 0 };
+
+    const scan = await scanSource(ctx, source);
+    if (scan.state === 'pending') return { state: 'again', afterSeconds: scan.afterSeconds };
+    if (scan.state === 'failed') continue;
+    const type = SOURCE_TYPES[extensionOf(source.name)];
+    const reader = type && readers.get(type.reader);
+    const answer: ReadAnswer = reader
+      ? await reader({ ...slice, progress, cursor, source, passed })
+      : { state: 'failed', code: 'reader_missing' };
+    if (answer.state === 'again') return answer;
+    if (answer.state === 'failed') await failSource(ctx, source, answer.code);
+  }
+};
+registerCollector('files', collectFiles);
+
+// ---------- a file of tables ----------
+
+/**
+ * The most cells of one file, those a short row is padded with included. A workbook takes 4 to 5 us a
+ * cell: this many are read in 6 to 7 s, so that a slice of 20 s has room for a slower machine and a
+ * page. The reader's own limit, 5,000,000, would take more than the slice. A text file reads some 8
+ * times faster, but what a file is, only the reader knows.
+ */
+export const READ_MAX_CELLS = 1_500_000;
+/**
+ * The most bytes a file unpacks to, and the most characters its cells give out. The memory of a read
+ * follows them: about 3.6 bytes for each byte of text in a zip, so at most some 360 MB of the 2 GB a
+ * worker has. A workbook of `READ_MAX_CELLS` ordinary cells unpacks to 70 to 95 MB.
+ */
+export const READ_MAX_UNPACKED_BYTES = 100_000_000;
+/**
+ * The most bytes of rows one commit writes, unless a single row has more: short cells take 150 ms a
+ * megabyte, and a transaction has 5 s. 5,000 rows of 20 ordinary cells are 2.4 MB.
+ */
+export const PAGE_BYTES = 5_000_000;
+/** The most bytes of one row: written alone, this many take 2.4 of the 5 s a transaction has. */
+export const ROW_MAX_BYTES = 50_000_000;
+/** How long a collect waits while another one of this process has a file in memory. */
+export const READ_BUSY_SECONDS = 5;
+/** The column a file of skipped rows has besides those of its table (section 5.5). */
+export const PROBLEM_COLUMN = 'erp_import_problem';
+/** The most notices of a source, as the check of its table counts them. */
+const NOTICES_MAX = 100;
+
+/** What a file may use while it is read: the least of the reader's, the server's and the project's. */
+export function readLimitsOf(limits: Readonly<Record<string, number>>): Partial<ReadLimits> {
+  const own = intakeLimitsOf(limits);
+  const asked: Partial<ReadLimits> = {
+    maxBytes: INTAKE_LIMITS.fileBytes.default,
+    maxRows: own.rows,
+    maxUnpackedBytes: Math.min(READ_MAX_UNPACKED_BYTES, own.stagedBytes),
+    maxCells: READ_MAX_CELLS,
+  };
+  // The reader takes its own, higher limit for a value that is no whole number.
+  for (const [name, value] of Object.entries(asked)) {
+    if (!Number.isInteger(value) || value < 0) throw new TypeError(`intake: ${name} is no limit`);
+  }
+  return asked;
+}
+
+/** A table as it is staged: one of skipped rows without its extra column and the export's quotes. */
+function tableOf({ name, columns, rows }: SourceTable): SourceTable {
+  const at = columns.indexOf(PROBLEM_COLUMN);
+  if (at < 0) return { name, columns, rows };
+  const own = <T extends Cell>(cells: readonly T[]) =>
+    cells.toSpliced(at, 1).map((cell) => cell && restore(cell)) as T[];
+  return { name, columns: own(columns), rows: rows.map(own) };
+}
+
+/** The notices whose `detail` is a fixed word of the reader or the name of an encoding. */
+const WORDS: ReadonlySet<ReadNoticeCode> = new Set(['encoding_guessed', 'ragged_rows']);
+/** The end of the `detail` of an entry that could not be read: why. */
+const REASON = /: (encrypted|corrupt|empty)$/;
+
+/**
+ * The notices of a source, those that say the same as one with their count. What the reader names in
+ * `detail` as skipped is an entry of a zip or a key of a JSON text, and nothing tells the two apart;
+ * a key may be a person's name, so only the reason stays.
+ */
+function noticesOf(given: readonly ReadNotice[], cleaned: number): IntakeSource['notices'] {
+  const notices = new Map<string, IntakeSource['notices'][number]>();
+  const add = (code: string, table?: string, detail?: string, count?: number) => {
+    const notice = {
+      code,
+      ...(table === undefined ? {} : { table: cut(cleanText(table), 200) }),
+      ...(detail === undefined ? {} : { detail }),
+    };
+    const key = JSON.stringify(notice);
+    const seen = notices.get(key);
+    const sum = seen ? (seen.count ?? 1) + (count ?? 1) : count;
+    notices.set(key, sum === undefined ? notice : { ...notice, count: sum });
+  };
+  if (cleaned > 0) add('characters_removed', undefined, undefined, cleaned);
+  for (const { code, table, detail, count } of given) {
+    const isWord = WORDS.has(code) || detail === 'more';
+    add(code, table, isWord ? detail : REASON.exec(detail ?? '')?.[1], count);
+  }
+  const all = [...notices.values()];
+  if (all.length <= NOTICES_MAX) return all;
+  const kept = all.slice(0, NOTICES_MAX - 1);
+  return [...kept, { code: 'more_notices', count: all.length - kept.length }];
+}
+
+/** Where the reading of a file stands: what `cursor` holds. */
+interface Place {
+  sourceId: string;
+  /** The table being written, from 0 in the order of the file. */
+  table: number;
+  /** Its rows written so far. */
+  rowNo: number;
+  /** Its key and number once it was begun; null before. */
+  objectKey: string | null;
+  objectNo: number;
+  /** Cells that lost a character: of the tables before, and of this one. */
+  cleaned: number;
+  cleanedHere: number;
+  /** For the person who waits: rows written by the run, and those of the files opened so far. */
+  done: number;
+  total: number;
+}
+
+/** Whether a file is in memory: this process holds one at a time, with the rows made of it. */
+let isReading = false;
+
+class Refused extends Error {}
+/** Whether the table was marked out of date while it was read: it has to be read from its start. */
+const isStale = (error: unknown): boolean =>
+  error instanceof IntakeConflictError && error.reason === 'object_stale';
+
+async function read({ ctx, source, limits }: SourceRead): Promise<ReadResult | null> {
+  const store = objectStore();
+  if (!store) throw new Error('intake: no object store is configured');
+  const bytes = await store.read({ tenantId: ctx.tenantId, fileId: source.fileId });
+  return bytes && readSource({ bytes, fileName: source.name, limits: readLimitsOf(limits) });
+}
+
+/** How many rows from `from` on one commit writes. */
+function pageOf(rows: readonly Cell[][], from: number): Cell[][] {
+  let to = from;
+  for (let bytes = 0; to < rows.length && to - from < STAGE_PAGE_ROWS; to++) {
+    bytes += rowBytes(rows[to] as Cell[]);
+    if (bytes > PAGE_BYTES && to > from) break;
+  }
+  return rows.slice(from, to);
+}
+
+const sumOf = (sizes: readonly Size[]): Size => ({
+  rows: sizes.reduce((sum, size) => sum + size.rows, 0),
+  bytes: sizes.reduce((sum, size) => sum + size.bytes, 0),
+});
+
+/** Reads the file and writes its tables from where the run stands, until the slice is over. */
+async function stageTables(at: SourceRead): Promise<ReadAnswer> {
+  const { ctx, run, source, progress, passed, sliceMs } = at;
+  const ids = { projectId: run.projectId, runId: run.id };
+  const again: ReadAnswer = { state: 'again', afterSeconds: 0 };
+  const result = await read(at);
+  if (!result) return { state: 'failed', code: 'file_gone' };
+  if (!result.ok) return { state: 'failed', code: result.code };
+  const tables = result.bundle.tables.map(tableOf);
+
+  const limits = intakeLimitsOf(at.limits);
+  const written = Array.isArray(progress.tables) ? (progress.tables as number[]) : [];
+  const isNew = at.cursor.sourceId !== source.id;
+  const done = numberIn(at.cursor, 'done');
+  let place: Place = isNew
+    ? {
+        sourceId: source.id,
+        table: 0,
+        rowNo: 0,
+        objectKey: null,
+        objectNo: 0,
+        cleaned: 0,
+        cleanedHere: 0,
+        done,
+        total: done + tables.reduce((sum, { rows }) => sum + rows.length, 0),
+      }
+    : (at.cursor as unknown as Place);
+
+  // The keys this collect has taken, and what each table still to be begun replaces.
+  const next = place.table + (place.objectKey === null ? 0 : 1);
+  const { taken, held, replaced } = await ctx.db.read(async (tx) => {
+    const keys = await keysOf(tx, ids.projectId, written);
+    const all = place.objectKey === null ? keys : [...keys, place.objectKey];
+    return { taken: keys, ...(await replacedBy(tx, ids.projectId, tables.slice(next), all)) };
+  });
+  if (isNew) {
+    const old = sumOf(replaced);
+    const rows = place.total - place.done;
+    if (held.rows - old.rows + rows > limits.rows)
+      return { state: 'failed', code: 'too_many_rows' };
+    let bytes = held.bytes - old.bytes;
+    for (const table of tables) {
+      for (const row of table.rows) {
+        const size = rowBytes(row);
+        if (size > ROW_MAX_BYTES) return { state: 'failed', code: 'row_too_large' };
+        bytes += size;
+      }
+    }
+    if (bytes > limits.stagedBytes) return { state: 'failed', code: 'too_many_bytes' };
+  }
+
+  /** One commit of the table: `write` says where the run then stands. */
+  const commit = async (
+    action: string,
+    write: (tx: TenantWriteTx) => Promise<Place | null>,
+  ): Promise<void> => {
+    const { objectNo } = place;
+    const saved = await commitInSlice(ctx, {
+      ...change(ctx.actor, action, 'run', run.id),
+      authorize: async () => {},
+      apply: async (tx) => {
+        const to = await write(tx);
+        // Of a file that is through only the two numbers stay.
+        const cursor = to ?? { done: place.done, total: place.total };
+        await saveCursor(tx, { ...ids, cursor: { ...cursor } });
+        return to;
+      },
+      audit: () => ({ ...ids, sourceId: source.id, objectNo }),
+      events: () => [runChanged(ids.projectId, ids.runId, 'running')],
+    });
+    place = saved ?? { ...place, table: tables.length };
+  };
+
+  const writePage = (table: SourceTable, objectKey: string) => {
+    const rows = pageOf(table.rows, place.rowNo);
+    // What later tables of the file replace is still there and will go.
+    const later = sumOf(replaced.slice(place.table + 1 - next));
+    return commit('table.page', async (tx) => {
+      const staged = await stagePage(tx, {
+        ...ids,
+        objectKey,
+        table: { columns: table.columns, rows },
+        readIds: null,
+        limits: {
+          [INTAKE_LIMITS.rows.key]: limits.rows + later.rows,
+          [INTAKE_LIMITS.stagedBytes.key]: limits.stagedBytes + later.bytes,
+        },
+      });
+      if ('refused' in staged) throw new Refused(staged.refused);
+      return {
+        ...place,
+        rowNo: place.rowNo + rows.length,
+        cleanedHere: place.cleanedHere + staged.cleaned,
+        done: place.done + rows.length,
+      };
+    });
+  };
+
+  const endTable = async (objectKey: string): Promise<void> => {
+    const tablesNow = [...written, place.objectNo];
+    const cleaned = place.cleaned + place.cleanedHere;
+    const isLast = place.table + 1 === tables.length;
+    await commit('table.end', async (tx) => {
+      const { state } = await endObject(tx, { projectId: ids.projectId, objectKey });
+      if (state === 'stale') throw new IntakeConflictError('object_stale');
+      if (isLast) {
+        const notices = noticesOf(result.notices, cleaned);
+        await sourceStaged(tx, at, { ...progress, tables: tablesNow }, notices);
+        return null;
+      }
+      await saveProgress(tx, { ...ids, progress: { ...progress, tables: tablesNow } });
+      return {
+        ...place,
+        table: place.table + 1,
+        rowNo: 0,
+        objectKey: null,
+        objectNo: 0,
+        cleaned,
+        cleanedHere: 0,
+      };
+    });
+    written.push(tablesNow.at(-1) as number);
+    taken.push(objectKey);
+  };
+
+  /** The key of a table that has to be begun again. */
+  let known: string | undefined;
+  while (place.table < tables.length) {
+    const table = tables[place.table] as SourceTable;
+    if (place.objectKey === null) {
+      const { done, objectKey, objectNo } = await beginObject(ctx.db, ctx.actor, {
+        ...ids,
+        name: table.name,
+        columns: table.columns,
+        sourceId: source.id,
+        empty: true,
+        ...(known === undefined
+          ? { bySignature: true, taken: takenAt(tables, place.table, taken) }
+          : { objectKey: known }),
+      });
+      if (done) {
+        known = undefined;
+        place = { ...place, objectKey, objectNo };
+      } else if (passed() >= sliceMs) return again;
+      // At least one page or a part of the old rows in every slice, so that each one moves on.
+      continue;
+    }
+    try {
+      if (place.rowNo < table.rows.length) await writePage(table, place.objectKey);
+      else await endTable(place.objectKey);
+    } catch (error) {
+      if (error instanceof Refused) return { state: 'failed', code: error.message };
+      if (!isStale(error)) throw error;
+      known = place.objectKey;
+      place = {
+        ...place,
+        rowNo: 0,
+        objectKey: null,
+        cleanedHere: 0,
+        done: place.done - place.rowNo,
+      };
+      continue;
+    }
+    if (passed() >= sliceMs && place.table < tables.length) return again;
+  }
+  return { state: 'staged' };
+}
+
+registerReader('tables', async (at) => {
+  if (isReading) return { state: 'again', afterSeconds: READ_BUSY_SECONDS };
+  isReading = true;
+  try {
+    return await stageTables(at);
+  } finally {
+    isReading = false;
+  }
+});

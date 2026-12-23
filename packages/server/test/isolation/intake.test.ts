@@ -9,6 +9,7 @@
 //   collect.ts           1 at the start of a collect and at the event of its job
 //   mark.ts              8 and 9, which writes start a workflow
 //   settle.ts            8 at the end of a run: which rows of the ledger count as written
+//   staging.ts           11, what is never read into staging; 1 at a staged table
 //
 // `BUILT` mounts the files whose part of the import is built: the step that builds a part adds its
 // import and its entry. With INTAKE_CASES=all every file is mounted, and the cases of what is not
@@ -21,6 +22,7 @@ import { newId } from '@erp/db/id';
 import { setUserRoles } from '@erp/permissions/server';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type * as ObjectStoreModule from '../../src/adapters/object-store.ts';
+import type * as ScanModule from '../../src/adapters/scan.ts';
 import { seedTenant, signInAs, testApp } from '../../src/testing.ts';
 import { useLocalStore } from '../files/support.ts';
 import { cases as collect } from './intake-cases/collect.ts';
@@ -28,6 +30,7 @@ import { cases as everyProcedure } from './intake-cases/every-procedure.ts';
 import { cases as mark } from './intake-cases/mark.ts';
 import { cases as projects } from './intake-cases/projects.ts';
 import { cases as settle } from './intake-cases/settle.ts';
+import { cases as staging } from './intake-cases/staging.ts';
 import {
   addProject,
   type Cases,
@@ -71,6 +74,11 @@ vi.mock('../../src/adapters/object-store.ts', async (importOriginal) => {
     },
   };
 });
+/** The scanner itself, as a mock: `staging.ts` lets it give no verdict on a file. */
+vi.mock('../../src/adapters/scan.ts', async (importOriginal) => {
+  const real = await importOriginal<typeof ScanModule>();
+  return { ...real, scanFile: vi.fn(real.scanFile) };
+});
 
 /** The files of cases whose part of the import is built, by name. */
 const BUILT: Record<string, Cases> = {
@@ -80,6 +88,7 @@ const BUILT: Record<string, Cases> = {
   collect,
   mark,
   settle,
+  staging,
 };
 
 /** The files mounted: the built ones, or with INTAKE_CASES=all every file of the folder. */

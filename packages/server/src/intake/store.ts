@@ -28,6 +28,7 @@ import {
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
+import type { Cell, ColumnProfile } from '@erp/intake';
 import { jobEvent } from '@erp/jobs';
 import { isCurrency, isTimeZone } from '@erp/money';
 import { NotFoundError } from '@erp/records';
@@ -427,6 +428,29 @@ export async function sourceOfProject(
     [tx.tenantId, idOf(sourceId), projectId],
   );
   if (!row) throw new NotFoundError();
+  return row;
+}
+
+/**
+ * The next uploaded file of the project to read, the oldest first; `goOn`, the one a run is in the
+ * middle of, before all others: a file that was announced earlier may have come in meanwhile.
+ */
+export async function nextSource(
+  db: TenantDb,
+  projectId: string,
+  goOn: string | null,
+): Promise<(SourceFile & { name: string }) | undefined> {
+  const [row] = await db.read((tx) =>
+    tx.query<Row & SourceFile & { name: string }>(
+      `select s.id::text as id, s.project_id::text as "projectId", s.file_id::text as "fileId",
+              s.size::float8 as size, s.state, f.sha256, s.name
+         from tenant.intake_sources s
+         left join tenant.file_objects f on f.tenant_id = s.tenant_id and f.id = s.file_id
+        where s.tenant_id = $1::uuid and s.project_id = $2::uuid and s.state = 'uploaded'
+        order by coalesce(s.id = $3::uuid, false) desc, s.created_at, s.id limit 1`,
+      [tx.tenantId, projectId, goOn],
+    ),
+  );
   return row;
 }
 
@@ -1141,6 +1165,53 @@ export async function getProject(db: TenantDb, userId: string, projectId: string
       ),
       objects: objects as IntakeObject[],
       runs: runs.map(runOf),
+    };
+  });
+}
+
+/** The most characters of a cell `getTable` answers: 20 rows of long texts are no answer to send. */
+export const SHOWN_CELL_MAX = 500;
+
+/**
+ * A `ready` table of a project of `userId`: its columns, what each of them holds, and its first
+ * `rows` rows, each with a cell for every column.
+ */
+export async function getTable(
+  db: TenantDb,
+  userId: string,
+  projectId: string,
+  objectKey: string,
+  rows: number,
+): Promise<{ columns: string[]; profiles: ColumnProfile[]; rows: Cell[][] }> {
+  return db.read(async (tx) => {
+    const project = await projectOfOwner(tx, userId, projectId, '');
+    // No key holds a NUL, and the database takes no text with one.
+    if (objectKey.includes('\0')) throw new NotFoundError();
+    const [object] = await tx.query<{
+      no: number;
+      columns: string[];
+      profiles: ColumnProfile[];
+      state: IntakeObject['state'];
+    }>(
+      `select object_no as no, columns, profiles, state from tenant.intake_objects
+        where tenant_id = $1::uuid and project_id = $2::uuid and object_key = $3`,
+      [tx.tenantId, project.id, objectKey],
+    );
+    if (!object) throw new NotFoundError();
+    const { no, columns, profiles, state } = object;
+    if (state !== 'ready') throw new IntakeConflictError(`object_${state}`);
+    const first = await tx.query<{ cells: Cell[] }>(
+      `select (select coalesce(jsonb_agg(left(c.cell, $5::int) order by c.n), '[]')
+                 from jsonb_array_elements_text(r.cells) with ordinality as c(cell, n)) as cells
+         from tenant.intake_rows r
+        where r.tenant_id = $1::uuid and r.project_id = $2::uuid and r.object_no = $3::int
+        order by r.row_no limit $4::int`,
+      [tx.tenantId, project.id, no, rows, SHOWN_CELL_MAX],
+    );
+    return {
+      columns,
+      profiles,
+      rows: first.map(({ cells }) => columns.map((_, i) => cells[i] ?? null)),
     };
   });
 }

@@ -19,7 +19,9 @@ import {
   commitChange,
   type Json,
   type JsonObject,
+  type Row,
   type TenantDb,
+  type TenantReadTx,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
@@ -55,7 +57,7 @@ const NAME_MAX = 200;
  * `text` as `jsonb` takes it: without the character NUL, and with U+FFFD for a half of a surrogate
  * pair. The library types of ES2023 do not know `toWellFormed`.
  */
-const cleanText = (text: string): string =>
+export const cleanText = (text: string): string =>
   (text.replaceAll('\0', '') as string & { toWellFormed(): string }).toWellFormed();
 
 /** `value` with every text in it clean, the names of its members too. */
@@ -68,7 +70,8 @@ function cleanJson(value: Json): Json {
   );
 }
 
-const cut = (text: string, length: number): string => [...text].slice(0, length).join('');
+export const cut = (text: string, length: number): string =>
+  text.length <= length ? text : [...text].slice(0, length).join('');
 
 /**
  * The key of the table called `name`: the name itself where it fits. One that is too long or loses
@@ -108,6 +111,115 @@ const refuseColumns = (): never => {
   throw new ValidationError([{ path: 'columns', code: 'columns_changed' }]);
 };
 
+// ---------- which table of the project it is ----------
+
+interface Known {
+  objectNo: number;
+  key: string;
+  signature: string;
+  rows: number;
+  bytes: number;
+}
+const knownIn = (tx: TenantReadTx | TenantWriteTx, projectId: string): Promise<Known[]> =>
+  tx.query<Known & Row>(
+    `select object_no as "objectNo", object_key as key, signature, rows, bytes::float8 as bytes
+       from tenant.intake_objects where tenant_id = $1::uuid and project_id = $2::uuid`,
+    [tx.tenantId, projectId],
+  );
+
+/**
+ * The key a table goes by in a project that holds `all`, and the table that has it already. A key
+ * of `taken` is never the answer: neither by its name nor by its columns does a table then replace
+ * another one, and one whose own name is taken is called `<name>_2`, `<name>_3`.
+ */
+function placeOf(
+  all: readonly Known[],
+  table: { key: string; signature: string; bySignature: boolean; taken: readonly string[] },
+): { key: string; known: Known | undefined } {
+  const taken = new Set(table.taken.map(keyOf));
+  const at = (key: string) => ({ key, known: all.find((known) => known.key === key) });
+  const named = at(table.key);
+  const isFree = !taken.has(table.key);
+  if (isFree && named.known) return named;
+  if (table.bySignature) {
+    // The one table with these columns; none when there are two.
+    const [like, second] = all.filter(({ signature }) => signature === table.signature);
+    if (like && !second && !taken.has(like.key)) return { key: like.key, known: like };
+  }
+  if (isFree) return named;
+  for (let n = 2; ; n++) {
+    const key = keyOf(`${table.key}_${n}`);
+    if (!taken.has(key)) return at(key);
+  }
+}
+
+const signatureOf = (columns: readonly string[]): string =>
+  signatureHash(tableSignature({ columns: [...columns] }));
+
+/** A table as its reader found it. */
+type FoundTable = Pick<SourceTable, 'name' | 'columns'>;
+
+/**
+ * `taken` for the table `at` of a file: the keys this collect has taken, and the names of the tables
+ * that come after it in the file, which are theirs.
+ */
+export const takenAt = (
+  tables: readonly FoundTable[],
+  at: number,
+  taken: readonly string[],
+): string[] => [...taken, ...tables.slice(at + 1).map(({ name }) => name)];
+
+/** The keys of the tables with these numbers. */
+export const keysOf = async (
+  tx: TenantReadTx | TenantWriteTx,
+  projectId: string,
+  objectNos: readonly number[],
+): Promise<string[]> =>
+  (await knownIn(tx, projectId))
+    .filter(({ objectNo }) => objectNos.includes(objectNo))
+    .map(({ key }) => key);
+
+export interface Size {
+  rows: number;
+  bytes: number;
+}
+
+/**
+ * What the project holds, and for each of `tables` what it replaces when they are begun one after
+ * the other with `bySignature` and `takenAt`: what `beginObject` will do, without doing it.
+ */
+export async function replacedBy(
+  tx: TenantReadTx | TenantWriteTx,
+  projectId: string,
+  tables: readonly FoundTable[],
+  given: readonly string[],
+): Promise<{ held: Size; replaced: Size[] }> {
+  const all = await knownIn(tx, projectId);
+  const held = { rows: 0, bytes: 0 };
+  for (const { rows, bytes } of all) {
+    held.rows += rows;
+    held.bytes += bytes;
+  }
+  const taken = [...given];
+  const replaced = tables.map(({ name, columns }, i): Size => {
+    const signature = signatureOf(columnsOf(columns));
+    const { key, known } = placeOf(all, {
+      key: keyOf(name),
+      signature,
+      bySignature: true,
+      taken: takenAt(tables, i, taken),
+    });
+    taken.push(key);
+    if (!known) {
+      all.push({ objectNo: 0, key, signature, rows: 0, bytes: 0 });
+      return { rows: 0, bytes: 0 };
+    }
+    known.signature = signature;
+    return { rows: known.rows, bytes: known.bytes };
+  });
+  return { held, replaced };
+}
+
 // ---------- the table ----------
 
 /** A table of the project as this file works with it. */
@@ -123,20 +235,6 @@ const objectOf = async (
   key: string,
 ): Promise<Staged | undefined> =>
   (await tx.query<Staged>(`${OBJECT} and object_key = $3`, [tx.tenantId, projectId, key]))[0];
-
-/** The one table of the project with this signature; none when there are two. */
-async function onlyOneLike(
-  tx: TenantWriteTx,
-  projectId: string,
-  signature: string,
-): Promise<Staged | undefined> {
-  const like = await tx.query<Staged>(`${OBJECT} and signature = $3 limit 2`, [
-    tx.tenantId,
-    projectId,
-    signature,
-  ]);
-  return like.length === 1 ? like[0] : undefined;
-}
 
 /**
  * A number no table of the project has or had, as far as anything still names it: the ledger finds
@@ -170,6 +268,11 @@ export interface BeginObject {
    * table with the same columns, so that the file of December replaces the one of November.
    */
   bySignature?: boolean | undefined;
+  /**
+   * The keys no answer may be, for a reader of several tables: those its collect has taken, and the
+   * names of tables still to come (`takenAt`). A table whose own name is among them gets a new key.
+   */
+  taken?: readonly string[] | undefined;
   /** The uploaded file the table comes from. */
   sourceId?: string | undefined;
   /** Whether the rows it holds go first. Those of a `stale` table always go. */
@@ -186,19 +289,23 @@ export async function beginObject(
   actor: Actor,
   { projectId, runId, ...given }: BeginObject,
 ): Promise<{ objectKey: string; objectNo: number; done: boolean }> {
-  const key = keyOf(given.objectKey ?? given.name);
-  const name = cut(cleanText(given.name), NAME_MAX) || key;
+  const ownKey = keyOf(given.objectKey ?? given.name);
+  const name = cut(cleanText(given.name), NAME_MAX) || ownKey;
   const columns = columnsOf(given.columns);
-  const signature = signatureHash(tableSignature({ columns }));
+  const signature = signatureOf(columns);
   const { deleted: _, ...begun } = await commitChange(db, {
     ...change(actor, 'table.begin', 'run', runId),
     authorize: async () => {},
     apply: async (tx) => {
       await touchStaging(tx, projectId, runId);
       const at = [tx.tenantId, projectId];
-      const found =
-        (await objectOf(tx, projectId, key)) ??
-        (given.bySignature ? await onlyOneLike(tx, projectId, signature) : undefined);
+      const { key } = placeOf(await knownIn(tx, projectId), {
+        key: ownKey,
+        signature,
+        bySignature: given.bySignature ?? false,
+        taken: given.taken ?? [],
+      });
+      const found = await objectOf(tx, projectId, key);
       if (!found) {
         const objectNo = await nextObjectNo(tx, projectId);
         await tx.query(
@@ -245,7 +352,7 @@ export async function beginObject(
           objectNo,
           name,
           JSON.stringify(kept),
-          signatureHash(tableSignature({ columns: kept })),
+          signatureOf(kept),
           given.sourceId ?? null,
           empties,
         ],
@@ -341,6 +448,14 @@ function linesOf({ table, readIds, changedAt, places }: StagePage): Line[] {
   }
   return [...lines.values()];
 }
+
+/**
+ * The bytes a row without places adds to `bytes` of its table (`SIZE`): the text of a `jsonb` is that
+ * of `JSON.stringify` with a space behind each comma between two cells.
+ */
+export const rowBytes = (cells: readonly Cell[]): number =>
+  Buffer.byteLength(JSON.stringify(cells.map((cell) => cell && cleanText(cell)))) +
+  Math.max(0, cells.length - 1);
 
 /** The bytes of a row in `bytes` of its table. */
 const SIZE = 'octet_length(cells::text) + coalesce(octet_length(places::text), 0)';
@@ -456,7 +571,7 @@ export async function endObject(
   await tx.query(
     `update tenant.intake_objects set state = 'ready', profiles = $4::jsonb, signature = $5
       where ${own}`,
-    [...at, JSON.stringify(profiles), signatureHash(tableSignature({ columns }))],
+    [...at, JSON.stringify(profiles), signatureOf(columns)],
   );
   return { state: 'ready', rows };
 }

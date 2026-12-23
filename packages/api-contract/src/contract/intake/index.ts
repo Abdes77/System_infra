@@ -5,5 +5,6 @@
 import { collect } from './collect.ts';
 import { files } from './files.ts';
 import { projects, runs } from './projects.ts';
+import { tables } from './tables.ts';
 
-export const intake = { projects, runs, files, collect };
+export const intake = { projects, runs, files, collect, tables };
