@@ -1332,6 +1332,7 @@ From `docs/design/part-13.md`, section 8.
 
 - [ ] **Owner: decide which plans get `api.keys`** (the public API under `/api/v1` and the workspace's API keys). It starts off in every plan. Until then grant it per workspace: staff application, the tenant, Overrides, `api.keys` on. There are no screens for keys yet (`autobuild/UI_DEFERRED.md`); they are made with `apiKeys.create`.
   - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`.
+
 ## Parts 48 to 57: industry modules (the owner's plan of 23 December 2026)
 
 Each of these is built behind an adapter with a stand-in and stays off until its contract and key exist (`docs/plan/OWNER_PLAN_2026-12-23.md`, rule 5). None blocks the build; each design says which supplier it proposes per country and how to confirm the step.

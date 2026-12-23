@@ -9,7 +9,7 @@
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "13015 of 13015 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5235)"
+    "detail": "19008 of 19008 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 11228)"
   },
   "K3": {
     "value": 59.9,
@@ -265,5 +265,32 @@
     "target": "0 marker strings; 100 % of the cases T21C 5 to 13 and work",
     "pass": true,
     "detail": "10 of 10 cases pass (T21C 5 to 13 and work), 0 marker strings (T21C 9, packages/runtime/test/offline-app/at-rest.test.ts); unit and API-level tests, no browser (reports T21CS12a and T21CS13a)"
+  },
+  "KWS2": {
+    "value": 0,
+    "target": "0 axe violations over every part, variant, design and direction",
+    "pass": true,
+    "detail": "144 pages, each at 390 px, with the menu open and at 1,280 px; 12 parts, 29 variants; incomplete 1149 (color-contrast 702, hidden-content 432, identical-links-same-purpose 15); contrast undecided for bgOverlap 645, elmPartiallyObscured 20, elmPartiallyObscuring 37; 125 s"
+  },
+  "KWS1": {
+    "value": {
+      "score": 100,
+      "lcpMs": 1652,
+      "bytes": 7239,
+      "scriptBytes": 461
+    },
+    "target": "every measured page at least 95 points and its largest content after at most 1,800 ms; every page at most 60,000 bytes gzip of HTML, style sheet and script, the script at most 15,000",
+    "pass": true,
+    "detail": "6 pages, the median of 5 runs each; worst score 100 on /craftsman/ (first picture 41.7 kB); latest largest content 1.65 s on /craftsman/ (first picture 41.7 kB); heaviest of 42 pages /craftsman/: 7239 bytes, of them script 461; pictures weigh 20 to 60 kB at 480 px and 60 to 150 kB at 960 px; /craftsman/ 100 points, 1.65 s, first picture 41.7 kB; /craftsman/tjanster 100 points, 0.76 s, first picture 41.7 kB; /restaurant/ 100 points, 1.58 s, first picture 37.7 kB; /restaurant/groups 100 points, 0.76 s, first picture 35.7 kB; /consultancy/ 100 points, 0.76 s, no picture; /consultancy/legal 100 points, 0.76 s, no picture"
+  },
+  "KWS3": {
+    "value": {
+      "documents": 10000,
+      "exceptions": 0,
+      "intrusions": 0
+    },
+    "target": "10,000 hostile documents: 0 exceptions, 0 intrusions, 200 of the pages in a browser too",
+    "pass": true,
+    "detail": "8000 hostile documents, 0 of them refused, and 2000 broken ones; 9837 pages read, 200 of them in Chromium too; parts by pages: area 846, contact 833, cta 873, faq 914, gallery 863, hero 857, hours 886, legal 5023, quotes 805, services 835, team 856, text 867; 88 s"
   }
 }

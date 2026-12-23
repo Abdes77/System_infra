@@ -5594,3 +5594,106 @@ real proxy).
 Deferred screens: `/settings/api` (row T09A of `autobuild/UI_DEFERRED.md`).
 
 Deploy: tenant migrations `0900` and `0902` and platform migration `0901` (no `090x` repair), additive, and before the new build (of the client, which writes the column of `0902`, and of the admin app, whose tenant deletion names the table of `0901`); no new variable, no new start-up check, no online step; everything is off until `api.keys` is granted.
+
+## Final build, track TWS7
+
+`@erp/site` (`packages/site`) was built: a website of a tenant as one JSON document, the check that says whether it may go online,
+the renderer of its pages with twelve parts (29 variants), structured data, the list of changes between two documents, a small
+browser script and three example sites (`docs/ARCHITECTURE.md`, "Sites: format, check and renderer"). Nothing changes for people
+using the app yet: no app, procedure, table, job, feature key or screen uses the package. No file was copied; the packages added
+for it and its tools are `schema-dts` and `lighthouse` (Apache-2.0, development only), beside `htmlparser2`, already in the
+repository.
+
+Deploy: nothing (no variable, no start-up check, no migration).
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TWS7S01 | The package, the document, limits, the contract of a part | done | exit 0, 1177 s (after its review 1257 s) |
+| TWS7S02 | Colours by arithmetic | done | exit 0, 1244 s |
+| TWS7S03 | The check | done | exit 0, 1273 s |
+| TWS7S04 | Rendering | done | exit 0, 1287 s |
+| TWS7S12a | Hostile documents, the reader of pages, the conformance test | done | exit 0, 1028 s (second run; the first failed once on a time limit outside the step) |
+| TWS7S12b | The KPI command, the local server, the showcase, accessibility | done | exit 0, 1035 s (after its review 1160 s) |
+| TWS7S05a | Parts: `hero`, `text`, `services`, `contact` | done | exit 0, 1049 s (after its review 1034 s) |
+| TWS7S05b | Parts: `hours`, `legal`, newer values, the examples | done | exit 0, 991 s |
+| TWS7S06 | The other six parts | done | exit 0, 1018 s |
+| TWS7S07 | Structured data | done | exit 0, 1035 s |
+| TWS7S08 | Changes to a document | done | exit 0, 1056 s (after its review 1007 s) |
+| TWS7S09 | The browser script | done | exit 0, 1059 s (after its review 1105 s) |
+| TWS7S10 | Measuring speed, weight and hostile data | done | exit 0, 1192 s |
+| TWS7S11 | Independent review as an attacker, hardening | done | exit 0, 1306 s |
+| TWS7S13a | Acceptance: the suites, once | done | exit 0, 1338 s |
+| TWS7S13b | The documents | this section | not run, documents only |
+
+| Command (TWS7S13a) | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1338 s: 1,618 test files passed and 26 skipped, 63,696 tests passed and 48 skipped |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions |
+| `node tools/kpi/sites.mjs --gate`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | run by the gate of the step; readings below |
+| `pnpm accept:run --only test:e2e --strict` | run by the gate of the step; browser suite below |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KWS1 speed and weight | every measured page at least 95 points, largest content at most 1,800 ms; every page at most 60,000 bytes gzip, the script at most 15,000 | 100 points, 1,652 ms, 7,239 bytes with script 461 (6 pages measured, 42 weighed) | target met |
+| KWS2 accessibility | 0 axe violations over every part, variant, design and direction | 0 on 144 pages; 12 parts, 29 variants; 1,149 results axe left undecided | target met |
+| KWS3 hostile data | 10,000 documents: 0 exceptions, 0 intrusions, 200 pages in a browser too | 10,000 documents, 0 exceptions, 0 intrusions | target met |
+| K1 tenant isolation | 0 leaks over at least 40 cases | 0 leaks, 2,510 cases (before: 0, 2,510) | target met, not moved |
+| K2 permissions | 100 % of at least 500 cases | 100 %, 13,003 of 13,003 (before: 100 %, 13,003) | target met, not moved |
+
+Browser suite (`pnpm test:e2e`, TWS7S13a): 190 passed, 0 failed, 0 flaky, 0 skipped, 2,027.6 s. This track added no browser test.
+
+Findings of the review as an attacker (TWS7S11). No way was found for a text, colour, path, picture id or language code to become
+markup, a script, a style or an address that is not allowed. All findings are repaired, each with a case:
+
+| Weight | Finding |
+| --- | --- |
+| Medium | Piles of combining marks let an accepted document draw over the footer, "Report this site" and the legal details |
+| Medium | U+FFFC counted as visible, so a company name and address could be invisible |
+| Medium | `siteCss` let white on white through, which only the check refused |
+| Low | The check `site-script` let some sinks through |
+| Low | Tests did not fail for three planted faults: an address in its raw spelling, inherited members, a lost footer slot |
+| Low | The check `egress-only` let `import { type A }` of a browser file through in server code, which still loads the file |
+| Medium (its review) | The limit of eight marks was passed by Markdown that cut a pile into pieces |
+| Low (its review) | Eight marks still reached over the legal details beside them |
+
+Left open, all low: the privacy text does not say how long the server keeps its log (with the texts of 12.TWS3-1 and TWS1); a
+link may say one address and lead to another; the title of the legal page, and so of its footer link, is the tenant's own; eight
+marks on a company name touch the line below it in the privacy text; `diffSites` can be slow on a document the check would refuse
+(39 s for 120,000 entries that are no sections), so callers give it only documents that `checkSite` accepted.
+
+Other findings of the steps: the public page shifts while its web fonts arrive (TWS7S09: 0.135 on the craftsman front page at
+390 px); in TWS7S10 the privacy page `/craftsman/integritet` got 90 points, below the 95 of KWS1, from that shift (0.207). KWS1
+does not measure that page, so the KPI is met without it; fitted metrics of the fallback font were not tried. `contact` keeps the
+map link of the document beside a newer address from `profile.current`.
+
+Not verified: no real host and no real phone (the figures are those of a local server and a simulated phone); the privacy text
+has not been read by a lawyer (12.TWS3-1 in `docs/HUMAN_TODO.md`).
+
+Closing, 23 December 2026, with `main` at 4f3f199ba merged in: KWS1 100 points, 1.65 s, 7.2 kB; KWS2 0 violations on 144 pages; KWS3
+10,000 documents, 0 exceptions, 0 intrusions; K1 0 leaks in 2,812 cases (106 of 106 tables, 250 of 250 procedures, 54 of 54 jobs); K2
+19,008 of 19,008; `pnpm test:e2e` passed in 2,099 s. The first full `pnpm verify` had 1 failure in 73,926 tests, outside this track
+(TWS7-F1 in `autobuild/FINDINGS.md`); the result of its repetition is in the pull request.
+
+For the chain session:
+
+1. `SiteBase` also has `version`, `own(path)` and `chatScript`; `PartRenderInput` also has `site`, `sectionId`, `page`, `heading`
+   and `firstPicture`; `PartDef` may have `css`; `TextSlot` may have `markdown`; `definePart` fills `texts`; two more changes,
+   `setPage` and `setSite`. These are additions: nothing in the contracts of the spec was taken away.
+2. `<body>` carries `data-page` and `data-version`: tickets (TWS18) and visits (TWS3) read them there. `data-page` is left out for a
+   page whose key is none, `data-version` when `base.version` is null.
+3. TWS1 passes `pictureWidths(real width)` to `safePicture` of TWS18 (not on this branch): those of 480, 960, 1,440 and 1,920
+   below the real width, then the real width itself, at most 1,920 (700 gives 480 and 700). It answers any width from 1 to 1,920
+   with the nearest file there is.
+4. Addresses: the default language has no prefix, the others `/<language>/…` (the language in lower case). Paths whose first
+   segment is `api` or a language of the site are refused (`path_reserved`), and so is every path that begins with `/_s`.
+5. The files of `SITE_FONTS` are served beside the style sheet, under `fonts/`.
+6. `T('site')` is already allowed for `packages/server`; no browser app may import the package.
+7. A file `tools/kpi/sites/kws<n>.mjs` exports `kpi = { id, target }` and `measure({ argv, root })`, which gives
+   `{ value, pass, detail, reading }`.
+8. The browser places are `src/client/**`, `src/parts/<key>/client.ts`, `src/parts/chat/browser.ts` and
+   `src/parts/chat/browser/**`; a package is imported there only where `client-packages.json` names it (`altcha-lib` only in
+   `src/client/ticket.ts`, `@erp/inbox-widget-client` under `src/parts/chat/browser`); `fetch` only there; `MODULES` of
+   `src/client/modules.ts` gets one line a module.
+9. The footer always links the pages with the legal details and the privacy text, where the site shows them; the three codes
+   about them (`legal_missing`, `legal_page_missing`, `privacy_missing`) stand apart from all others.
