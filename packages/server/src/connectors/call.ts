@@ -240,8 +240,10 @@ function cleanCall(call: EgressCallRecord, clean: Clean): EgressCallRecord {
 }
 
 /**
- * The detail an operation reads of an error answer, cleaned like an output; undefined when it
- * reads none, reads one that is not a JSON object or is too large, or fails while reading.
+ * The detail an operation reads of an error answer, cleaned like the data of `body.read`: the
+ * operation parses the answer, so a secret echoed in JSON escapes shows only in what it read. `clean`
+ * therefore cleans the secrets the request carried too. Undefined when it reads none, reads one
+ * that is not a JSON object or is too large, or fails while reading.
  */
 function errorDetail(
   op: ConnectorOperation,
@@ -249,16 +251,15 @@ function errorDetail(
   clean: Clean,
 ): JsonObject | undefined {
   if (op.readError === undefined) return undefined;
-  let read: JsonObject | null;
   try {
-    read = op.readError(res);
+    const read = op.readError(res);
+    if (read === null || typeof read !== 'object' || Array.isArray(read)) return undefined;
+    const detail = cleanData(read, clean) as JsonObject;
+    return JSON.stringify(detail).length > MAX_DETAIL_CHARS ? undefined : detail;
   } catch {
     // An answer the operation cannot read has no detail; the failure itself is still answered.
     return undefined;
   }
-  if (read === null || typeof read !== 'object' || Array.isArray(read)) return undefined;
-  const detail = cleanJson(read, clean) as JsonObject;
-  return JSON.stringify(detail).length > MAX_DETAIL_CHARS ? undefined : detail;
 }
 
 function refused(code: string, started: number): ConnectorCallResult {
@@ -641,7 +642,7 @@ export async function callConnector(
     responseBytes: received.body.byteLength,
   });
   if (code !== null) {
-    const detail = errorDetail(op, res, clean);
+    const detail = errorDetail(op, res, cleanWith(sentSecrets(req, secrets)));
     return {
       ok: false,
       code,

@@ -200,21 +200,17 @@ function echoBasic(authorization: string): TestReply {
   };
 }
 
-/** A Graph-like error that echoes the token as sent and reversed. */
-function graphError(authorization: string): TestReply {
+/** A Graph-like error that echoes the token as sent and reversed; `escaped`: in JSON escapes. */
+function graphError(authorization: string, escaped = false): TestReply {
   const token = authorization.replace(/^Bearer /, '');
+  const text = (value: string): string =>
+    escaped
+      ? `"${value.replace(/[\s\S]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`)}"`
+      : JSON.stringify(value);
   return {
     status: 400,
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      error: {
-        code: 190,
-        type: 'OAuthException',
-        message: `bad token ${token}`,
-        auth: authorization,
-        turned: reversed(token),
-      },
-    }),
+    body: `{"error":{"code":190,"type":"OAuthException","message":${text(`bad token ${token}`)},"auth":${text(authorization)},"turned":${text(reversed(token))}}}`,
   };
 }
 
@@ -232,7 +228,8 @@ function bytesReply(path: string, authorization: string): TestReply {
 
 async function reply(path: string, req?: RecordedRequest): Promise<TestReply> {
   if (path === '/hang') return { hang: true };
-  if (path.startsWith('/v1/graph-error/')) return graphError(req?.headers.authorization ?? '');
+  if (path.startsWith('/v1/graph-error/'))
+    return graphError(req?.headers.authorization ?? '', path.endsWith('/escaped'));
   if (path.startsWith('/v1/bytes/')) return bytesReply(path, req?.headers.authorization ?? '');
   if (path === '/v1/echo-basic') return echoBasic(req?.headers.authorization ?? '');
   const status = /^\/v1\/status\/(\d{3})$/.exec(path)?.[1];
@@ -864,6 +861,25 @@ describe('callConnector: the detail of an error answer (readError)', () => {
     // The record keeps no part of the answer.
     expect(JSON.stringify(rows)).not.toContain('OAuthException');
     expect(JSON.stringify(trail)).not.toContain('OAuthException');
+  });
+
+  // Review F5 of the second bundle: the JSON escapes show the secret only once `readError` parsed them.
+  it('cleans a secret the answer wrote in JSON escapes, also as a member name', async () => {
+    const id = await bytesConnection();
+    const res = await call(id, { operation: 'fail', input: { how: 'escaped' } });
+    expect(server.requests.map((r) => r.headers.authorization)).toEqual([`Bearer ${TOKEN}`]);
+    expect(res).toMatchObject({
+      ok: false,
+      code: 'http_400',
+      detail: {
+        code: 190,
+        type: 'OAuthException',
+        auth: 'Bearer [secret]',
+        turned: '[secret]',
+        '[secret]': 'key',
+      },
+    });
+    for (const form of forms) expect(JSON.stringify(res)).not.toContain(form);
   });
 
   it('gives no detail for a readError that throws, reads null or reads too much', async () => {
