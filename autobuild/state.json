@@ -64,7 +64,8 @@
     },
     "T09ES07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "T09ES08": {
       "status": "todo",
@@ -88,5 +89,13 @@
     "T09ES09"
   ],
   "watchdog": "trig_013rmsBBR1w7cUb2w2xPVCwj",
-  "runner_started_at": "2026-12-22T02:24:36Z"
+  "runner_started_at": "2026-12-22T02:24:36Z",
+  "last_failure": {
+    "id": "T09ES07",
+    "phase": "build",
+    "attempt": 4,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09ES07.md) says:\nThe work is complete and every \"Done when\" item of the brief holds; one gate command in `autobuild/plan.json` is itself wrong and\ncannot pass. The check \"outside 0931 to 0949\" compares with the plan commit (9661ac01a). `main` was merged after it\n(e5f6f0406), so it counts `main`'s 1410, 1411 and 1412 (track T14E) as this track's. Only deleting `main`'s migrations would\npass it. Correction, in this check: `base=$(git merge-base HEAD origin/main)` in place of the `git log ... --grep` base;\nthe rest stays. Tried: it lists `0931` only and passes, and still refuses a probe file `0999_probe.sql`.\nT09ES08 needs the same correction in two places, see \"Plan changes needed\". Replan parks the working tree in\n`autobuild/failed/T09ES07.patch`: the next builder should apply that patch, not build again.\n\nVerify: exit 0 in 1605 s\n\nOne full `pnpm verify` of attempt 4, started after the last change to any code, test or document (1,517 files passed, 27\nskipped; 57,995 tests passed, 49 skipped). An earlier start was killed when the machine restarted; it gave no result and was\nrun again from the beginning. `erp_test` was rebuilt before it with the brief's command.\n\nAttempt 4 changed no code and no test:",
+    "log": null,
+    "at": "2026-12-23T02:03:20Z"
+  }
 }

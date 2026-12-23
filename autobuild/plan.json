@@ -1058,7 +1058,7 @@
           "timeout_s": 900
         },
         {
-          "cmd": "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T09E\" | head -1); base=${base:-HEAD}; ch=$( { git diff --name-only \"$base\" -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations; } | sort -u | grep -vx packages/db/migrations/tenant/0930_webhooks.sql ); [ -z \"$ch\" ] && { echo \"no migration besides 0930\"; exit 0; }; echo \"$ch\"; bad=$(echo \"$ch\" | grep -vE \"/tenant/09(3[1-9]|4[0-9])_\"); [ -z \"$bad\" ] || { echo \"outside 0931 to 0949: $bad\"; exit 1; }; pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm check:migrations && pnpm db:migrate && pnpm db:migrate && pnpm kpi:k4 --gate'",
+          "cmd": "bash -c 'base=$(git merge-base HEAD origin/main); base=${base:-HEAD}; ch=$( { git diff --name-only \"$base\" -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations; } | sort -u | grep -vx packages/db/migrations/tenant/0930_webhooks.sql ); [ -z \"$ch\" ] && { echo \"no migration besides 0930\"; exit 0; }; echo \"$ch\"; bad=$(echo \"$ch\" | grep -vE \"/tenant/09(3[1-9]|4[0-9])_\"); [ -z \"$bad\" ] || { echo \"outside 0931 to 0949: $bad\"; exit 1; }; pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm check:migrations && pnpm db:migrate && pnpm db:migrate && pnpm kpi:k4 --gate'",
           "timeout_s": 2400
         },
         {
@@ -1166,7 +1166,7 @@
       "checks": [
         "grep -q '\"id\": \"webhooks\"' tools/accept/suites.json && grep -q '^- T09ES08:' docs/DECISIONS.md || { echo 'suite or DECISIONS line missing'; exit 1; }; for l in 'Timed:' 'Limits:' 'KC2:' 'KC3:' 'KC4:' 'Before (main):' 'For the chain session:'; do grep -qF \"$l\" autobuild/reports/T09ES08.md || { echo \"report lacks $l\"; exit 1; }; done; for k in KC2 KC3 KC4; do node tools/checks/kpi-log.mjs $k && [ \"$(grep -c \"| T09ES08 | $k |\" docs/KPI_LOG.md)\" = 1 ] || { echo \"docs/KPI_LOG.md needs exactly one $k row of T09ES08\"; exit 1; }; done",
         "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09ES08.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
-        "base=$(git log --reverse --format=%H --grep='^autobuild: plan for erp-final-T09E' | head -1); base=${base:-HEAD}; git diff --quiet \"$base\" -- e2e tools/accept/run.mjs && [ -z \"$(git status --porcelain -uall -- e2e)\" ] || { echo 'e2e/ or tools/accept/run.mjs changed since the plan commit'; exit 1; }",
+        "base=$(git merge-base HEAD origin/main); base=${base:-HEAD}; git diff --quiet \"$base\" -- e2e tools/accept/run.mjs && [ -z \"$(git status --porcelain -uall -- e2e)\" ] || { echo 'e2e/ or tools/accept/run.mjs changed by this track'; exit 1; }",
         {
           "cmd": "pnpm test tools/accept/test",
           "timeout_s": 300

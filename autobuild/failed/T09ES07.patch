@@ -1,0 +1,2081 @@
+diff --git a/autobuild/kpi.json b/autobuild/kpi.json
+index 48830acd8..fc5bf6d12 100644
+--- a/autobuild/kpi.json
++++ b/autobuild/kpi.json
+@@ -21,7 +21,7 @@
+     "value": 0,
+     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
+     "pass": true,
+-    "detail": "0 failed of 5103 requests (60/s over 85 s; A 1257, B 3846; latency p50 124 ms, p95 4199 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 127 open request(s) in 1046 ms; jobs: 1531 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/0930_webhooks.sql (release before: main at f5a3aaa66752)"
++    "detail": "0 failed of 5108 requests (60/s over 85 s; A 697, B 4411; latency p50 151 ms, p95 2790 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 87 open request(s) in 716 ms; jobs: 1533 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/0930_webhooks.sql, tenant/0931_webhook_deliveries_due.sql (release before: main at 6befe96fab74)"
+   },
+   "K5": {
+     "value": 6.11,
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index fb9a07dc0..0f7757de8 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1730,3 +1730,6 @@ fails unless this table has a row for that KPI.
+ | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
+ | 2026-12-22 | S083 | K4 | 0 failed of 5233; old session worked; jobs 1570 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 6090 ms, p95 9106 ms; queue empty after 8 s | target met; pnpm rehearse:upgrade |
+ | 2026-12-22 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 124 ms, p95 4199 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
++| 2026-12-23 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 906 ms, p95 3234 ms; queue empty after 51 s | target met; pnpm rehearse:upgrade |
++| 2026-12-23 | S083 | K4 | 1 failed of 5109; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 128 ms, p95 2304 ms; queue empty after 44 s | target missed; pnpm rehearse:upgrade |
++| 2026-12-23 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 151 ms, p95 2790 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index f2e2f8539..cd797d1a1 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -671,3 +671,45 @@ proposal is the control against injected text.
+ Proof: `packages/server/test/ai/builder-help.test.ts`, `builder-help-matrix.test.ts`,
+ `ai-builder.test.ts`, `packages/server/test/permissions/ai-builder-grants.test.ts`,
+ `packages/server-admin/test/templates/ai-propose.test.ts`.
++
++## Outgoing webhooks (track T09E)
++
++Added by T09ES07 (design `docs/design/part-09.md`, 2.16 to 2.22 and 5). What is new: two tenant tables
++(`tenant.webhook_endpoints`, `tenant.webhook_deliveries`), three jobs (`webhooks.fanout`,
++`webhooks.deliver`, `webhooks.cleanup`) with a work queue of their own for the calls, the group `webhooks`
++of ten procedures (feature `webhooks.core`, off; grant `manageMembers`), and calls that carry record data
++to an address a workspace chose. Actors: the receiver, or somebody who reads or alters what goes to it;
++somebody who sends the receiver forged calls; an administrator who wants more than their own rights; a
++support session; a member of another tenant. The files named without a folder are in
++`packages/server/test/webhooks/`.
++
++| Row | Threat | Control | Verdict | Proof |
++| --- | --- | --- | --- | --- |
++| WH-1 (T09E) | a forged, altered or replayed delivery: somebody else calls the receiver, changes a call, or sends an old one again | every call is signed as Standard Webhooks prescribe: HMAC-SHA256 with the endpoint's own secret of 32 random bytes over `webhook-id`, `webhook-timestamp` and the raw body. A receiver refuses a wrong signature and a time more than 5 minutes off, and drops a `webhook-id` it has handled; the id is the event's and the same for every retry and for `redeliver`. During a rotation both secrets sign for 24 hours, then only the new one | closed on our side; the receiver has to check (`docs/API.md`, written by T09ES09) | `sign.test.ts`, `deliver.test.ts` ("the signed call"), `tables.test.ts` ("a new secret and a new address between two attempts …"), `once.test.ts` (KC4) |
++| WH-2 (T09E) | an endpoint aimed inside: a private or link-local address, an IP literal, another port, a name that resolves inside later, a redirect that leads there | every call goes through the gate of `@erp/egress`: https on port 443 only, no IP literal, the resolved address checked at each connection, redirects not followed. The address is checked when it is saved and again at each call | closed | `packages/server/test/isolation/webhooks.test.ts` (case 4: no connection at create, test or delivery), `deliver.test.ts` ("opens no connection to a private address …", "does not follow a redirect") |
++| WH-3 (T09E) | an endpoint aimed at the platform: a loop through a workspace's incoming hooks, or calls to its API; also a host that becomes a workspace's custom domain after it was saved | `isOwnHost` refuses a workspace's host or custom domain when the address is saved and again before each call (`self_host`, counted as a failure, so such an endpoint pauses); the gate refuses `APP_DOMAIN`, `TENANT_DOMAIN` and every name under them, the platform's own addresses among them | closed. A loop through a system outside (a receiver that writes back through the API) is not seen; one call at a time per workspace, the month's quota and the write limits bound it | `path.test.ts` ("an address that leads back to the platform"), `packages/server/test/procedures/webhooks.test.ts` ("create refuses what is not allowed …") |
++| WH-4 (T09E) | a payload that shows more than the endpoint's role sees: a hidden field, a record outside its rule, a draft's wider role | the payload is made when the call is made, with the record store of the role as published now; a record the store does not give ends `skipped`. A role narrowed between the event and the call narrows the call, a removed one sends nothing and pauses the endpoint, a draft changes nothing. The body is never stored, logged or put into an event or audit row | closed | `payload-matrix.test.ts` (KC3, 154 cases against the frozen oracle), `path.test.ts` ("the role as it is published when the call is made"), `deliver.test.ts` ("what the role may not see") |
++| WH-5 (T09E) | an administrator widens an endpoint beyond their own rights: makes one with a wider role, or points an existing one at an address of their own | `create`, `resume`, and `update` of the address, the events, the types or to `active` need a caller who holds all of the endpoint's role in the published configuration, conditions included; a role cannot be changed; the role is compared again under the lock. `create`, `rotateSecret`, `resume` and `update` of the address or the status need a sign-in of the last 15 minutes | closed when it is done; what a role or a person is given or loses later is under "What remains" | `packages/server/test/procedures/webhooks.test.ts` ("who may"), `webhooks-deliveries.test.ts` there ("acts only as the role that was checked …") |
++| WH-6 (T09E) | the signing secret, or a token that a receiver put into its address, leaks through an answer, a log, an error report, a mail or the database | the secret is given once, by `create` and `rotateSecret`, and kept sealed for its tenant and endpoint; the address is shown by `webhooks.list` only. Audit rows, events, mails and errors hold ids, the host, topics and codes. Nothing of a receiver's answer but its status is kept | closed for the secret. Admitted: the address, with a token in it, is plain text in its row, in `webhooks.list` for every member with `manageMembers`, and in the archive of `tenants.export` | `leak.test.ts` (KC2, 0 found, the secrets of changes that failed included), `path.test.ts` ("a receiver that is slow or answers too much"), `isolation/webhooks.test.ts` (case 5) |
++| WH-7 (T09E) | the id of a deleted record told to a receiver whose role could not read it: the record is gone, so its rule cannot be asked | a deletion tells the type and the id only. A role that reads every record of the type is told; a role with a condition only when this endpoint, at its present address, received that record before (`delivered_at` not before `url_since`) | closed; see "What remains" for the deletions that are therefore not told | `deliver.test.ts` ("tells a deletion by its ids …", "does not tell a new address …", "makes no call when the address changes …") |
++| WH-8 (T09E) | one tenant's slow or dead receiver delays the others, or a flood of events does | the calls have a queue of their own, one at a time per workspace, 10 seconds a call, seven attempts over about 24 hours; ten deliveries in a row that failed for good pause the endpoint. A save gains no statement; an import of 1,000 records leaves 1,000 events, each fanned out by a run of its own. A workspace has 50,000 calls a month and 10 endpoints unless its plan says otherwise. Without a worker host the queue gets a pass of its own after the sweep of the cron call | admitted within the bounds under "What remains"; other jobs and saves are not delayed | `flood.test.ts`, `fanout.test.ts` ("a save gains no statement"), `deliver.test.ts` ("the queue"), `pause.test.ts`, `packages/server/test/background/cron-drain.test.ts` |
++| WH-9 (T09E) | a support session leaves a lasting copy of a workspace's data behind, by an endpoint of its own or a secret it saw | `create`, `update`, `rotateSecret` and `resume` answer `FORBIDDEN` to a session of staff before any other check. It may look, send a test event, send a delivery again to the address it already has, and remove an endpoint | closed | `isolation/webhooks.test.ts` ("a support session in A …"), `packages/server/test/procedures/webhooks.test.ts` ("no support session …") |
++| WH-10 (T09E) | another tenant: B reads, changes or starts A's endpoints or deliveries, or A's job sends something of B | both tables are protected per tenant, every statement names the tenant of its handle, a job takes its tenant from the queue and its rows by the guard `queued` with its own `outbox_id`; a sealed secret opens for its own tenant and endpoint only | closed | `isolation/webhooks.test.ts` (K1), `packages/server/test/isolation-jobs/webhooks.ts`, `packages/db/test/webhooks-tables.test.ts` |
++
++What remains, and is accepted:
++
++- **The receiver keeps what it got.** Removing an endpoint, narrowing its role or deleting a record takes
++  nothing back.
++- **Order is not guaranteed.** A retry may arrive after a later event. A payload shows the record as it is
++  when the call is made, with its `version`, so a receiver can drop what is older than what it has.
++- **A role widened later applies at once**, as for a workflow that runs as a role: the endpoint then sends
++  more, although nobody touched it; and it goes on when the administrator who made it loses those rights.
++- **Deletions under a conditional rule are told only for records delivered in the last 90 days**: what was
++  delivered is forgotten with its rows. A receiver that must know has to compare from time to time.
++- **Eight workspaces with receivers that hang fill the webhook places of one worker** until their
++  endpoints pause; the others' webhooks wait, no other job does.
++- **Without a worker host one receiver that hangs slows the webhooks of every workspace**, not their other
++  jobs, to one call a minute until its endpoint pauses. Nothing is lost.
++- **A delivery whose job was lost waits up to two days**: after a tenant restore, or when the key was
++  switched off at the moment it was due, it stays `queued` until the daily cleanup ends it (`stuck`), and
++  then can be sent again (`path.test.ts`, `packages/server-admin/test/restore/swap.test.ts`).
+diff --git a/packages/db/migrations/tenant/0931_webhook_deliveries_due.sql b/packages/db/migrations/tenant/0931_webhook_deliveries_due.sql
+new file mode 100644
+index 000000000..aab994be7
+--- /dev/null
++++ b/packages/db/migrations/tenant/0931_webhook_deliveries_due.sql
+@@ -0,0 +1,7 @@
++-- erp:no-transaction
++-- The queued deliveries of a tenant in the order they are due: what the daily `webhooks.cleanup`
++-- reads 200 at a time to find the stuck ones. Without it every batch read all deliveries of the
++-- tenant (90 days of them) and sorted the queued ones. The table exists, so the index is built
++-- concurrently, outside a transaction.
++create index concurrently webhook_deliveries_due_idx
++  on tenant.webhook_deliveries (tenant_id, next_at, id) where status = 'queued';
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index c79ee932f..be179ae7f 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -2172,7 +2172,7 @@ export const webhookEndpoints = tenantSchema.table(
+   ],
+ );
+ 
+-/** One row per event and endpoint (docs/design/part-09.md §3.2, 0930_webhooks). */
++/** One row per event and endpoint (docs/design/part-09.md §3.2, 0930_webhooks, 0931). */
+ export const webhookDeliveries = tenantSchema.table(
+   'webhook_deliveries',
+   {
+@@ -2208,5 +2208,8 @@ export const webhookDeliveries = tenantSchema.table(
+     index('webhook_deliveries_record_idx')
+       .on(t.tenantId, t.endpointId, t.recordId)
+       .where(sql`${t.deliveredAt} is not null`),
++    index('webhook_deliveries_due_idx')
++      .on(t.tenantId, t.nextAt, t.id)
++      .where(sql`${t.status} = 'queued'`),
+   ],
+ );
+diff --git a/packages/db/test/webhooks-tables.test.ts b/packages/db/test/webhooks-tables.test.ts
+index d5339368d..770073ab3 100644
+--- a/packages/db/test/webhooks-tables.test.ts
++++ b/packages/db/test/webhooks-tables.test.ts
+@@ -286,7 +286,7 @@ describe('both webhook tables and two tenants', () => {
+     }
+   });
+ 
+-  it('has the indexes of design 3.2 and the one for deleted records', async () => {
++  it('has the indexes of design 3.2, the one for deleted records and the one for what is due', async () => {
+     const tenant = newTenantId();
+     for (const { id, target } of tenantDatabases()) {
+       const rows = await inTenant('client', target, tenant, (c) =>
+@@ -302,6 +302,7 @@ describe('both webhook tables and two tenants', () => {
+       );
+       expect(defs, id).toEqual({
+         webhook_deliveries_age_idx: '(tenant_id, created_at)',
++        webhook_deliveries_due_idx: "(tenant_id, next_at, id) WHERE (status = 'queued'::text)",
+         webhook_deliveries_list_idx: '(tenant_id, endpoint_id, created_at DESC, id)',
+         webhook_deliveries_once_idx: '(tenant_id, endpoint_id, event_id)',
+         webhook_deliveries_pkey: '(tenant_id, id)',
+diff --git a/packages/server-admin/test/restore/swap.test.ts b/packages/server-admin/test/restore/swap.test.ts
+index 8674903e8..cc5f9d457 100644
+--- a/packages/server-admin/test/restore/swap.test.ts
++++ b/packages/server-admin/test/restore/swap.test.ts
+@@ -35,14 +35,18 @@ import {
+ import { newId } from '@erp/db/id';
+ import { setRecordStorage } from '@erp/db/storage';
+ import { pollUntil, withConn } from '@erp/db/testing';
+-import { defineJob, onEvent } from '@erp/jobs';
++import { defineJob, enqueueJob, onEvent } from '@erp/jobs';
+ import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+ import { createRecordStore } from '@erp/records';
+ import { systemPolicy } from '@erp/records/system';
+ import { sampleSchema } from '@erp/records/testing';
+ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
++import { insertSql } from '../../../db/test/contract/support.ts';
++import { tenantRows } from '../../../db/test/tenant-rows.ts';
+ import { formatCursor } from '../../../server/src/feed/cursor.ts';
+ import { changesSince } from '../../../server/src/feed/since.ts';
++import { webhooksCleanupRun } from '../../../server/src/jobs/webhooks-cleanup.ts';
++import { redeliver } from '../../../server/src/webhooks/store.ts';
+ import {
+   type AdvanceOptions,
+   advanceRun,
+@@ -137,6 +141,7 @@ const A = {
+   y: newId(),
+   w: newId(),
+   z: newId(),
++  hook: { id: '', jobId: '' },
+   /** The loader's answer once warm at version 2. */
+   warm: { version: 0, ids: [] as string[] },
+ };
+@@ -325,6 +330,40 @@ async function writeMail(tenant: RestoreTestTenant): Promise<string> {
+   });
+ }
+ 
++/** A webhook delivery that waits for its job, as the fan-out leaves one, and its endpoint. */
++async function queueWebhook(tenant: RestoreTestTenant): Promise<{ id: string; jobId: string }> {
++  const { tenantId } = tenant;
++  const endpoint = { ...tenantRows.webhook_endpoints?.(tenantId).row, id: newId() };
++  const id = newId();
++  const jobId = await commitChange(getTenantDb(tenantId), {
++    actor: actorOf(tenant),
++    action: 'swaptest.webhook',
++    object: { kind: 'test', id },
++    authorize: async () => {},
++    validate: async () => {},
++    apply: (tx) => enqueueJob(tx, 'webhooks.deliver', { deliveryId: id }),
++    audit: () => ({}),
++    events: () => [{ topic: 'swaptest.webhook', payload: {} }],
++  });
++  const delivery = {
++    ...tenantRows.webhook_deliveries?.(tenantId).row,
++    id,
++    endpoint_id: endpoint.id,
++    next_at: new Date().toISOString(),
++    outbox_id: jobId,
++  };
++  await onTenant(tenantId, async (qt) => {
++    for (const [table, row] of [
++      ['webhook_endpoints', endpoint],
++      ['webhook_deliveries', delivery],
++    ] as const) {
++      const { text, params } = insertSql(table, row);
++      await qt(text, params);
++    }
++  });
++  return { id, jobId };
++}
++
+ const insertEvent = (
+   qq: (t: string, p?: unknown[]) => Promise<unknown>,
+   tenantId: string,
+@@ -457,6 +496,8 @@ beforeAll(async () => {
+   const warm = await loadConfigInput(a.tenantId);
+   A.warm = { version: warm.version, ids: idsOf(warm.doc) };
+   A.e2 = await writeMail(a);
++  // A webhook delivery that waits for its job, queued after the point.
++  A.hook = await queueWebhook(a);
+   // B: a pending mail event, which stays pending.
+   await writeMail(b);
+   bBefore = await tenantState(b.tenantId);
+@@ -674,6 +715,46 @@ describe('A real run of A', () => {
+     expect(delivered).toEqual([A.e1]);
+   });
+ 
++  it('T09ES07: a webhook delivery that waited has no job left: stuck at the next cleanup, then sent again', async () => {
++    const db = getTenantDb(a.tenantId);
++    const delivery = async () => {
++      const [row] = await onTenant(a.tenantId, (qa) =>
++        qa(
++          `select status, attempts, last_code, outbox_id::text as job from tenant.webhook_deliveries
++            where tenant_id = $1::uuid and id = $2::uuid`,
++          [a.tenantId, A.hook.id],
++        ),
++      );
++      return row;
++    };
++    const clean = (now: Date) =>
++      webhooksCleanupRun(
++        {
++          job: 'webhooks.cleanup',
++          tenantId: a.tenantId,
++          attempt: 1,
++          lastAttempt: false,
++          signal: new AbortController().signal,
++          db,
++          actor: actorOf(a),
++          idempotencyKey: newId(),
++          commit: (change) => commitChange(db, change),
++        },
++        { now },
++      );
++    // Kept as it was; its job is among the events set aside, so nothing will take it up.
++    expect((run.report.outbox as { ids: string[] }).ids).toContain(A.hook.jobId);
++    expect(await delivery()).toMatchObject({ status: 'queued', job: A.hook.jobId });
++    await clean(new Date());
++    expect(await delivery()).toMatchObject({ status: 'queued' });
++    await clean(new Date(Date.now() + 25 * 3_600_000));
++    expect(await delivery()).toMatchObject({ status: 'expired', last_code: 'stuck', job: null });
++    await redeliver(db, actorOf(a), A.hook.id);
++    const again = await delivery();
++    expect(again).toMatchObject({ status: 'queued', attempts: 0, job: expect.any(String) });
++    expect(again?.job).not.toBe(A.hook.jobId);
++  });
++
+   it('T06AS04b: writes one feed.all subject row in the swap transaction; an old cursor answers all', async () => {
+     const rowsOf = (tenantId: string) =>
+       onTenant(tenantId, (qa) =>
+diff --git a/packages/server/src/jobs/webhooks-cleanup.ts b/packages/server/src/jobs/webhooks-cleanup.ts
+index 17b0ad590..21780f394 100644
+--- a/packages/server/src/jobs/webhooks-cleanup.ts
++++ b/packages/server/src/jobs/webhooks-cleanup.ts
+@@ -102,6 +102,8 @@ interface Cursor {
+   due: string;
+   id: string;
+ }
++/** Before every candidate. A plain comparison lets each batch start at its place in the index. */
++const FIRST: Cursor = { due: '-infinity', id: '00000000-0000-0000-0000-000000000000' };
+ 
+ interface Candidate extends Record<string, unknown> {
+   row_id: string;
+@@ -118,7 +120,7 @@ async function noLiveJob(tx: TenantWriteTx, jobId: string | null): Promise<boole
+ 
+ /** Ends the stuck deliveries, batch after batch, until none is left or the run's time is up. */
+ async function expireStuck(ctx: JobContext, before: Date, until: number): Promise<void> {
+-  let after: Cursor | null = null;
++  let after = FIRST;
+   let more = true;
+   while (more && Date.now() < until && !ctx.signal.aborted) {
+     await commitCleanup(ctx, 'stuck', async (tx) => {
+@@ -126,9 +128,9 @@ async function expireStuck(ctx: JobContext, before: Date, until: number): Promis
+         `select id::text as row_id, next_at::text as due, outbox_id::text as job_id
+            from tenant.webhook_deliveries
+           where tenant_id = $1::uuid and status = 'queued' and next_at < $2::timestamptz
+-            and ($3::timestamptz is null or (next_at, id) > ($3::timestamptz, $4::uuid))
++            and (next_at, id) > ($3::timestamptz, $4::uuid)
+           order by next_at, id limit $5 for update skip locked`,
+-        [tx.tenantId, before, after?.due ?? null, after?.id ?? null, WEBHOOK_STUCK_BATCH],
++        [tx.tenantId, before, after.due, after.id, WEBHOOK_STUCK_BATCH],
+       );
+       const last = rows.at(-1);
+       if (last) after = { due: last.due, id: last.row_id };
+diff --git a/packages/server/src/webhooks/pause-alert.ts b/packages/server/src/webhooks/pause-alert.ts
+index 04ba353d4..3c76a433c 100644
+--- a/packages/server/src/webhooks/pause-alert.ts
++++ b/packages/server/src/webhooks/pause-alert.ts
+@@ -2,11 +2,12 @@
+ // of `webhook.pause` `{ endpointId, reason }`, which `webhooks.deliver` writes once per pause.
+ // Each admin of the tenant (`tenantAdmins`) gets one mail, as tenant mail to a member, so a trial
+ // does not hold it. Every admin is tried; a failed send makes the outbox retry the event, and the
+-// idempotency key (event and user) keeps a second copy away from those who have theirs. The mail
+-// names the endpoint, its host and the reason: never the path of the address, a secret or
+-// anything of a record. An endpoint removed meanwhile is nothing to tell about.
++// idempotency key (event and user) keeps a second copy away from those who have theirs. An address
++// the provider refuses for good is over: its row in the email log says so, and no retry would
++// change it. The mail names the endpoint, its host and the reason: never the path of the address, a
++// secret or anything of a record. An endpoint removed meanwhile is nothing to tell about.
+ import { getTenantDb, type OutboxDelivery, type OutboxHandler, platformApi } from '@erp/db';
+-import { sendEmail } from '../adapters/email.ts';
++import { EmailSendError, sendEmail } from '../adapters/email.ts';
+ import { cleanName } from '../email/sender.ts';
+ import { webhookPausedMessage } from '../emails/index.ts';
+ import { tenantAdmins } from '../tenant-admins.ts';
+@@ -57,6 +58,7 @@ export const webhookPauseAlert: OutboxHandler = async (event: OutboxDelivery): P
+         },
+       });
+     } catch (error) {
++      if (error instanceof EmailSendError && !error.transient) continue;
+       failures.push(error);
+     }
+   }
+diff --git a/packages/server/test/procedures/webhooks-support.ts b/packages/server/test/procedures/webhooks-support.ts
+index a9e362a6c..018f6d2f2 100644
+--- a/packages/server/test/procedures/webhooks-support.ts
++++ b/packages/server/test/procedures/webhooks-support.ts
+@@ -9,7 +9,12 @@ import { expect } from 'vitest';
+ import { type TestSession, testApp } from '../../src/testing.ts';
+ import { grantFeatures, inChange } from '../inbox/support.ts';
+ import { HOOK_HOST } from '../webhooks/receiver.ts';
+-import { clearEndpoints, type DeliverBench, deliverBench } from '../webhooks/support.ts';
++import {
++  asTableOwner,
++  clearEndpoints,
++  type DeliverBench,
++  deliverBench,
++} from '../webhooks/support.ts';
+ import { AMOUNT, DEAL, NAME, PROBABILITY, STAGE } from './support.ts';
+ 
+ const id = (n: number) => `0190f300-0000-7000-8000-0000009e40${String(n).padStart(2, '0')}`;
+@@ -186,13 +191,7 @@ export function ownerRows(
+   sql: string,
+   params: unknown[] = [],
+ ): Promise<Record<string, unknown>[]> {
+-  return withConn('migrator', 'tenant', async (c) => {
+-    await c.query('begin');
+-    await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
+-    const rows = await c.query(sql, [db.tenantId, ...params]);
+-    await c.query('commit');
+-    return rows;
+-  });
++  return asTableOwner(db, (c) => c.query(sql, [db.tenantId, ...params]));
+ }
+ 
+ /** The audit entries `webhook.*` a person made, as `action` and `detail`, oldest first. */
+diff --git a/packages/server/test/webhooks/alert.test.ts b/packages/server/test/webhooks/alert.test.ts
+index 6d28d33fb..90f262b4c 100644
+--- a/packages/server/test/webhooks/alert.test.ts
++++ b/packages/server/test/webhooks/alert.test.ts
+@@ -7,7 +7,7 @@ import { newId } from '@erp/db/id';
+ import { registerOutboxHandlers } from '@erp/jobs';
+ import { setUserRoles } from '@erp/permissions/server';
+ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+-import { type EmailMessage, readFakeInbox, sendEmail } from '../../src/adapters/email.ts';
++import { type EmailMessage, readFakeInboxSince, sendEmail } from '../../src/adapters/email.ts';
+ import { outboxHandlers } from '../../src/cron.ts';
+ import { dropTenant, messageRows, setLimits } from '../email/tenant-support.ts';
+ import { DEAL, NAME, ROLE_IDS, STAGE } from '../procedures/support.ts';
+@@ -23,14 +23,21 @@ import {
+ 
+ // The send to these addresses fails once, as a provider that does not answer would.
+ const failing = vi.hoisted(() => new Set<string>());
++// The provider refuses these for good, each time.
++const refused = vi.hoisted(() => ({ addresses: new Set<string>(), times: 0 }));
+ vi.mock('../../src/adapters/email.ts', async (importOriginal) => {
+   const real = await importOriginal<typeof import('../../src/adapters/email.ts')>();
+   return {
+     ...real,
+-    sendEmail: (message: EmailMessage) =>
+-      failing.delete(message.to)
++    sendEmail: (message: EmailMessage) => {
++      if (refused.addresses.has(message.to)) {
++        refused.times += 1;
++        return Promise.reject(new real.EmailSendError('injected', false, 'invalid_to'));
++      }
++      return failing.delete(message.to)
+         ? Promise.reject(new real.EmailSendError('injected', true, 'network_error'))
+-        : real.sendEmail(message),
++        : real.sendEmail(message);
++    },
+   };
+ });
+ 
+@@ -39,6 +46,8 @@ const PATH = 'path-token-9f2c';
+ 
+ const alertHandler = outboxHandlers['webhook.pause'] as OutboxHandler;
+ 
++/** Only mail written since is read: the inbox holds that of all the run's files. */
++const since = Date.now();
+ let b: DeliverBench;
+ let recordId: string;
+ /** The addresses of the two administrators, and of the three other members. */
+@@ -61,6 +70,7 @@ beforeAll(async () => {
+ 
+ afterEach(async () => {
+   failing.clear();
++  refused.addresses.clear();
+   b.receiver.reset();
+   await clearEndpoints(b.db);
+ });
+@@ -80,7 +90,7 @@ async function endpoint(name: string, input: Parameters<DeliverBench['endpoint']
+ 
+ /** The mails about the endpoint `name` to one address. */
+ const mailsTo = async (address: string, name: string) =>
+-  (await readFakeInbox(address)).filter((m) => m.text.includes(`"${name}"`));
++  (await readFakeInboxSince(address, since)).filter((m) => m.text.includes(`"${name}"`));
+ const countFor = async (addresses: string[], name: string) =>
+   Promise.all(addresses.map(async (a) => (await mailsTo(a, name)).length));
+ 
+@@ -173,6 +183,17 @@ describe('a pause after ten failures', () => {
+   });
+ });
+ 
++describe('an administrator whose address the provider refuses for good', () => {
++  it('gets no mail and keeps the others from none; the event is over', async () => {
++    const id = await endpoint('Refused');
++    refused.addresses.add(admins[0] as string);
++    const ran = await failTen(id);
++    expect(ran.filter((r) => r.job === 'on.webhook.pause').map((r) => r.outcome)).toEqual(['done']);
++    expect(refused.times).toBe(1);
++    expect(await countFor(admins, 'Refused')).toEqual([0, 1]);
++  });
++});
++
+ describe('a pause for a role that is gone', () => {
+   it('several deliveries that find it at the same time give one mail per administrator', async () => {
+     const endpointId = await endpoint('Orphaned', { roleId: newId() });
+diff --git a/packages/server/test/webhooks/busy.test.ts b/packages/server/test/webhooks/busy.test.ts
+index f71dfd63b..0e0e9ae13 100644
+--- a/packages/server/test/webhooks/busy.test.ts
++++ b/packages/server/test/webhooks/busy.test.ts
+@@ -12,6 +12,7 @@ import {
+   makeDue,
+   newDelivery,
+   outcomesOf,
++  runDirectly,
+ } from './support.ts';
+ 
+ let b: DeliverBench;
+@@ -33,11 +34,12 @@ afterAll(async () => {
+ }, 30_000);
+ 
+ /** Refuses the commits of `action` as a busy workspace does, `times` times. */
+-function refuse(action: string, times: number): { refused: number } {
++function refuse(action: string, times: number, then = () => {}): { refused: number } {
+   const seen = { refused: 0 };
+   stopCheck = registerPreCommitCheck(async (change) => {
+     if (change.action !== action || seen.refused >= times) return;
+     seen.refused += 1;
++    then();
+     throw new TenantBusyError();
+   });
+   return seen;
+@@ -67,10 +69,18 @@ describe('a workspace that is busy', () => {
+ 
+   it('until every run is cut: seven calls, then interrupted, and nothing counted', async () => {
+     const d = await newDelivery(b);
+-    refuse('webhook.deliver', Number.POSITIVE_INFINITY);
++    let cut = new AbortController();
++    refuse('webhook.deliver', Number.POSITIVE_INFINITY, () => cut.abort(new Error('cut off')));
++    // The runner's own limit cuts the first run off; the run after it waits for the claim's time.
++    expect(outcomesOf(await b.run({ timeLimitMs: 400 }), d.jobId)).toEqual(['failed', 'again']);
+     for (let attempt = 1; attempt <= 7; attempt += 1) {
+-      // The run is cut off, the one after it waits for the claim's time.
+-      expect(outcomesOf(await b.run({ timeLimitMs: 400 }), d.jobId)).toEqual(['failed', 'again']);
++      if (attempt > 1) {
++        // The later ones are cut off by their signal, which is all the runner's limit does.
++        cut = new AbortController();
++        const run = () => runDirectly(b.db, d.jobId, { deliveryId: d.id }, cut.signal);
++        await expect(run()).rejects.toMatchObject({ name: 'AbortError' });
++        expect(await run()).toMatchObject({ again: { afterSeconds: expect.any(Number) } });
++      }
+       expect(b.receiver.received).toHaveLength(attempt);
+       expect(await b.delivery(d.id)).toMatchObject({ status: 'queued', attempts: attempt });
+       await makeDue(b.db, d.id);
+diff --git a/packages/server/test/webhooks/cleanup.test.ts b/packages/server/test/webhooks/cleanup.test.ts
+index 59956484b..8a7563a9a 100644
+--- a/packages/server/test/webhooks/cleanup.test.ts
++++ b/packages/server/test/webhooks/cleanup.test.ts
+@@ -2,11 +2,17 @@
+ // those of an endpoint that is gone are deleted in slices; a queued delivery more than a day past
+ // its time that no job will take up ends `expired`, `stuck`, and can be redelivered, while one
+ // whose job is still open is left alone, however old.
+-import { commitChange, getTenantDb, platformApi, type TenantDb, updateOutboxRow } from '@erp/db';
++import {
++  getTenantDb,
++  platformApi,
++  registerPreCommitCheck,
++  type TenantDb,
++  updateOutboxRow,
++} from '@erp/db';
+ import { newId } from '@erp/db/id';
+-import { enqueueJob, type JobContext, registeredSchedules } from '@erp/jobs';
++import { enqueueJob, registeredSchedules } from '@erp/jobs';
+ import { runJobsUntilIdle } from '@erp/jobs/testing';
+-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { WEBHOOKS_CLEANUP_JOB, webhooksCleanupRun } from '../../src/jobs/webhooks-cleanup.ts';
+ import { seedTenant } from '../../src/testing.ts';
+ import { redeliver } from '../../src/webhooks/store.ts';
+@@ -19,6 +25,7 @@ import {
+   type DeliverBench,
+   deliverBench,
+   deliveriesOf,
++  jobContext,
+   newDelivery,
+   patchRow,
+   runDirectly,
+@@ -54,21 +61,8 @@ const clearDeliveries = (db: TenantDb) =>
+ const actor = () => ({ userId: null, staffId: null, requestId: `job:${newId()}` });
+ 
+ /** One run of the job at `now`, as the runner calls it. */
+-function cleanup(now?: Date, db: TenantDb = b.db) {
+-  const ctx: JobContext = {
+-    job: WEBHOOKS_CLEANUP_JOB,
+-    tenantId: db.tenantId,
+-    attempt: 1,
+-    lastAttempt: false,
+-    signal: new AbortController().signal,
+-    db,
+-    actor: actor(),
+-    event: { id: newId(), topic: 'job.webhooks.cleanup', payload: {}, createdAt: new Date() },
+-    idempotencyKey: newId(),
+-    commit: (change) => commitChange(db, change),
+-  };
+-  return webhooksCleanupRun(ctx, now ? { now } : {});
+-}
++const cleanup = (now?: Date, db: TenantDb = b.db) =>
++  webhooksCleanupRun(jobContext(db, WEBHOOKS_CLEANUP_JOB), now ? { now } : {});
+ 
+ const idsLeft = async (db: TenantDb = b.db) => new Set((await deliveriesOf(db)).map((d) => d.id));
+ /** The audit rows the job wrote. */
+@@ -205,6 +199,31 @@ describe('a queued delivery more than a day past its time', () => {
+     expect(rows.filter((r) => r.status === 'queued').map((r) => r.id)).toHaveLength(open.length);
+   });
+ 
++  it('waits for the next run when this one has looked for 15 seconds', async () => {
++    const endpointId = await b.endpoint();
++    const nextAt = new Date(Date.now() - 25 * HOUR);
++    await seedDeliveries(b.db, { endpointId, rows: 250, nextAt });
++    const ended = async () =>
++      (await deliveriesOf(b.db)).filter((d) => d.status === 'expired' && d.lastCode === 'stuck');
++    const clock = Date.now;
++    let commits = 0;
++    // The clock passes the limit while the first batch of 200 is written, the second commit.
++    const stop = registerPreCommitCheck(async (change) => {
++      if (change.action !== 'webhook.cleanup') return;
++      commits += 1;
++      if (commits === 2) vi.spyOn(Date, 'now').mockImplementation(() => clock() + 15_000);
++    });
++    try {
++      expect(await cleanup()).toBeUndefined();
++    } finally {
++      stop();
++      vi.restoreAllMocks();
++    }
++    expect(await ended()).toHaveLength(200);
++    expect(await cleanup()).toBeUndefined();
++    expect(await ended()).toHaveLength(250);
++  });
++
+   it('is not one that is due in 15 hours or less than a day late', async () => {
+     const endpointId = await b.endpoint();
+     const now = Date.now();
+diff --git a/packages/server/test/webhooks/flood.test.ts b/packages/server/test/webhooks/flood.test.ts
+new file mode 100644
+index 000000000..becd397bb
+--- /dev/null
++++ b/packages/server/test/webhooks/flood.test.ts
+@@ -0,0 +1,151 @@
++// A bulk import of 1,000 records in a workspace with two endpoints: the import sends the database as
++// many statements as without endpoints and leaves one event per record, nothing else; a
++// fan-out is a short run of one event, however large the import was, that adds one delivery with its
++// job per endpoint. Of the 1,000 events the last 100 are fanned out here: each run is alike.
++import { getTenantDb } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { grantTenantFeature } from '@erp/db/testing';
++import { jobByName } from '@erp/jobs';
++import { afterAll, beforeAll, expect, it } from 'vitest';
++import { RECORDS_IMPORT_JOB, runImport } from '../../src/jobs/records-import.ts';
++import { testApp } from '../../src/testing.ts';
++import { WEBHOOKS_FANOUT_JOB } from '../../src/webhooks/events.ts';
++import { DEAL } from '../procedures/support.ts';
++import { ownerRows } from '../procedures/webhooks-support.ts';
++import { countStatements } from '../support/statements.ts';
++import {
++  clearEndpoints,
++  type DeliverBench,
++  deliverBench,
++  jobContext,
++  runDirectly,
++} from './support.ts';
++
++const ROWS = 1000;
++/** The imports they come in, run side by side to save time. */
++const IMPORTS = 4;
++/** The events that are fanned out. */
++const FANNED_OUT = 100;
++/** The rows of the two imports whose statements are compared. */
++const COMPARED = 25;
++/** Runs side by side; a workspace may use four database places at once. */
++const SIDE_BY_SIDE = 4;
++let b: DeliverBench;
++
++beforeAll(async () => {
++  b = await deliverBench();
++  await grantTenantFeature(b.ws.tenantId, 'records.csv');
++}, 60_000);
++
++afterAll(async () => {
++  await b?.close();
++}, 30_000);
++
++/** Stores an import of `rows` deals, as a person starts one; answers its id. */
++async function start(rows: number): Promise<string> {
++  const lines = Array.from({ length: rows }, (_, i) => `Flood ${i},lead\r\n`).join('');
++  const res = await testApp()
++    .as(b.ws.members.admin.session, b.ws.host)
++    .call('records.importStart', { typeId: DEAL, mode: 'create', csv: `name,stage\r\n${lines}` });
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return (res.data as { importId: string }).importId;
++}
++/** One run of the import's job. */
++const importRun = (importId: string) => {
++  const event = {
++    id: newId(),
++    topic: `job.${RECORDS_IMPORT_JOB}`,
++    payload: { importId },
++    createdAt: new Date(),
++  };
++  // The time a slice may take is not what is tested: the clock stands still.
++  return runImport(jobContext(getTenantDb(b.ws.tenantId), RECORDS_IMPORT_JOB, event), {
++    clock: () => 0,
++  });
++};
++/** Runs `work` for every item, `SIDE_BY_SIDE` at a time; answers the longest one in ms. */
++async function each<T>(items: readonly T[], work: (item: T) => Promise<unknown>): Promise<number> {
++  let next = 0;
++  let longest = 0;
++  const worker = async () => {
++    while (next < items.length) {
++      const item = items[next] as T;
++      next += 1;
++      const began = performance.now();
++      await work(item);
++      longest = Math.max(longest, performance.now() - began);
++    }
++  };
++  await Promise.all(Array.from({ length: SIDE_BY_SIDE }, worker));
++  return longest;
++}
++
++it('leaves the saves as they are, and each run short', async () => {
++  const counted = async () => {
++    const importId = await start(COMPARED);
++    return countStatements(async () => {
++      expect(await importRun(importId)).toBeUndefined();
++    });
++  };
++  await counted();
++  const without = await counted();
++  const endpoints = [await b.endpoint(), await b.endpoint({ typeIds: [DEAL] })];
++  const withTwo = await counted();
++  process.stdout.write(`webhooks import statements=${withTwo} without=${without}\n`);
++  expect(without).toBeGreaterThan(COMPARED);
++  expect(withTwo).toBe(without);
++
++  const since = new Date();
++  const imports: string[] = [];
++  for (let i = 0; i < IMPORTS; i += 1) imports.push(await start(ROWS / IMPORTS));
++  await each(imports, async (importId) => expect(await importRun(importId)).toBeUndefined());
++  const events = await ownerRows(
++    b.db,
++    `select id::text as id, payload, created_at from
++       (select * from tenant.outbox union all select * from tenant.outbox_v2) o
++      where tenant_id = $1::uuid and topic = 'record.created' and created_at >= $2::timestamptz
++      order by created_at, id`,
++    [since],
++  );
++  expect(events).toHaveLength(ROWS);
++  const none = await ownerRows(
++    b.db,
++    'select 1 from tenant.webhook_deliveries where tenant_id = $1::uuid',
++  );
++  expect(none).toEqual([]);
++
++  const fanout = jobByName(WEBHOOKS_FANOUT_JOB);
++  const longest = await each(events.slice(-FANNED_OUT), async (e) => {
++    const event = {
++      id: e.id as string,
++      topic: 'record.created',
++      payload: e.payload as { id: string },
++      createdAt: new Date(e.created_at as string),
++    };
++    await fanout?.handler(jobContext(b.db, WEBHOOKS_FANOUT_JOB, event));
++  });
++  // A run may take 20 seconds; one event is two rows and two jobs however large the import was.
++  expect(longest).toBeLessThan(2_000);
++  const made = await ownerRows(
++    b.db,
++    `select d.id::text as id, d.outbox_id::text as job, d.endpoint_id::text as endpoint_id,
++            d.status, d.next_at is not null as timed,
++            exists (select 1 from
++              (select * from tenant.outbox union all select * from tenant.outbox_v2) o
++               where o.tenant_id = d.tenant_id and o.id = d.outbox_id
++                 and o.payload->>'deliveryId' = d.id::text) as has_job
++       from tenant.webhook_deliveries d where d.tenant_id = $1::uuid`,
++  );
++  expect(made).toHaveLength(2 * FANNED_OUT);
++  for (const id of endpoints) {
++    expect(made.filter((d) => d.endpoint_id === id)).toHaveLength(FANNED_OUT);
++  }
++  expect(made.every((d) => d.status === 'queued' && d.timed && d.has_job)).toBe(true);
++
++  // The first of the backlog go out, one call each.
++  const some = made.slice(0, 20);
++  await each(some, (d) => runDirectly(b.db, d.job as string, { deliveryId: d.id as string }));
++  expect(b.receiver.received).toHaveLength(some.length);
++  expect(b.receiver.received.every((r) => r.verified)).toBe(true);
++  await clearEndpoints(b.db);
++}, 20_000);
+diff --git a/packages/server/test/webhooks/leak.test.ts b/packages/server/test/webhooks/leak.test.ts
+index 351ee9e42..cf617b792 100644
+--- a/packages/server/test/webhooks/leak.test.ts
++++ b/packages/server/test/webhooks/leak.test.ts
+@@ -9,8 +9,8 @@
+ // in its error, commits that fail, a job that fails for good, a pause with its mail, a cleanup.
+ // Then every form of the planted values (../connectors/needles.ts, and the key's own bytes) is
+ // searched in every sink: the answers, the requests the receiver got, console, stdout and stderr,
+-// the error reports, the mails, and every row of every table of the database, the sealed box and
+-// the queue included. Each sink is shown to be live by something that must be found in it. The
++// the error reports, the mails, and every table of the database, the sealed box and the queue
++// included: each row version written since before the first secret was made, whoever wrote it. Each sink is shown to be live by something that must be found in it. The
+ // captures are those of ../connectors/leak.test.ts, which keeps them to itself; the search of the
+ // database is this file's own: all schemas at once, a partitioned table by its partitions.
+ //
+@@ -23,7 +23,7 @@ import { configureJobs, enqueueJob, registerOutboxHandlers } from '@erp/jobs';
+ import { resetReportThrottle } from '@erp/jobs/testing';
+ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+ import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
+-import { readFakeInbox } from '../../src/adapters/email.ts';
++import { readFakeInboxSince } from '../../src/adapters/email.ts';
+ import { outboxHandlers } from '../../src/cron.ts';
+ import { withholdJobMessage } from '../../src/jobs/index.ts';
+ import { envelopeOf } from '../../src/middleware/report.ts';
+@@ -44,6 +44,19 @@ import {
+   seedDeliveries,
+ } from './support.ts';
+ 
++/** Every signing secret the process made, those of a `create` or a rotation that failed included. */
++const made = vi.hoisted((): string[] => []);
++vi.mock('../../src/webhooks/sign.ts', async (importOriginal) => {
++  const real = await importOriginal<typeof import('../../src/webhooks/sign.ts')>();
++  const newWebhookSecret = () => {
++    made.push(real.newWebhookSecret());
++    return made.at(-1) as string;
++  };
++  return { ...real, newWebhookSecret };
++});
++
++/** Before the first mail about these endpoints: what the inbox held until then is not read. */
++const startedAt = Date.now();
+ const run = newId().replaceAll('-', '').slice(-12);
+ /** In the path and the query of every endpoint; short, so no rule for long keys hides it. */
+ const PATH_TOKEN = `kc2p${run}`;
+@@ -52,6 +65,9 @@ const FAKE_DSN = 'https://kc2public@sentry.example.test/4242';
+ const urlAt = (host: string) => `https://${host}/in/${PATH_TOKEN}?key=${PATH_TOKEN}`;
+ const URL_HERE = urlAt(HOOK_HOST);
+ 
++const TARGETS = ['platform', 'tenant'] as const;
++type Target = (typeof TARGETS)[number];
++
+ interface Sink {
+   where: string;
+   text: string;
+@@ -62,6 +78,8 @@ const answers: Sink[] = [];
+ const logLines: string[] = [];
+ const reports: string[] = [];
+ 
++/** Per target, the oldest transaction still open before anything was planted (`openSince`). */
++const since = new Map<Target, string>();
+ let b: DeliverBench;
+ let app: ReturnType<typeof testApp>;
+ 
+@@ -136,6 +154,7 @@ beforeAll(async () => {
+       return text.includes(CANARY) ? true : write(chunk, ...rest);
+     }) as never);
+   }
++  for (const target of TARGETS) since.set(target, await openSince(target));
+   b = await deliverBench();
+   registerOutboxHandlers({ 'webhook.pause': outboxHandlers['webhook.pause'] as never });
+   const report = (error: unknown, { requestId }: { requestId: string }) => {
+@@ -172,6 +191,15 @@ function rootsOfSecret(secret: string): string[] {
+   return [...rootsOf(parts[0] as string), Buffer.from(core, 'base64').toString('hex')];
+ }
+ 
++/** The oldest transaction still open: whatever an older one wrote is there already. */
++const openSince = (target: Target): Promise<string> =>
++  withConn('client', target, async (c) => {
++    const [row] = await c.query(
++      'select pg_snapshot_xmin(pg_current_snapshot())::xid::text as oldest',
++    );
++    return String(row?.oldest);
++  });
++
+ interface ScannedTable {
+   table: string;
+   /** The rows (lower case) that hold one of the roots: the only ones a needle can be in. */
+@@ -180,8 +208,10 @@ interface ScannedTable {
+   live: number;
+ }
+ /**
+- * Every row of every table of the database, read as the superuser, whoever owns it. Of
+- * `webhook_endpoints` the column `url` is left out. A table that another file of the run dropped
++ * Every table of the database, read as the superuser, whoever owns the rows. Left out are the row
++ * versions that were there before the first secret and the token's first use (`since`): the values
++ * are random and of this run, so an older version cannot hold one, and the test database keeps
++ * what earlier runs left. Of `webhook_endpoints` the column `url` is left out. A table that another file of the run dropped
+  * after it was listed holds nothing any more.
+  */
+ async function scanDatabase(roots: string[], ids: string[]): Promise<ScannedTable[]> {
+@@ -189,7 +219,7 @@ async function scanDatabase(roots: string[], ids: string[]): Promise<ScannedTabl
+   const scanned = new Set<string>();
+   const out: ScannedTable[] = [];
+   try {
+-    for (const target of ['platform', 'tenant'] as const) {
++    for (const target of TARGETS) {
+       await withConn('client', target, async (c) => {
+         const [me] = await c.query(
+           `select current_database()::text as db, current_setting('is_superuser') as super`,
+@@ -214,8 +244,9 @@ async function scanDatabase(roots: string[], ids: string[]): Promise<ScannedTabl
+                     count(*) filter (where exists (
+                       select 1 from unnest($2::text[]) as n where strpos(y.s, n) > 0))::int as live
+                from "${String(t.schema)}"."${String(t.name)}" x
+-              cross join lateral (select lower((${row})::text) as s offset 0) y`,
+-            [roots, ids],
++              cross join lateral (select lower((${row})::text) as s offset 0) y
++              where age(x.xmin) <= age($3::xid)`,
++            [roots, ids, since.get(target)],
+           );
+           const [found] = await read.catch(async (error: unknown) => {
+             const left = await c.query('select 1 from pg_class where oid = $1::oid', [t.oid]);
+@@ -450,9 +481,13 @@ describe('KC2: a signing secret and the token of an address', () => {
+     await ok('remove', { id: second.id });
+ 
+     const token = formsOf('path token', PATH_TOKEN);
+-    const ofSecrets = secrets.flatMap((s, i) => needlesOf(`secret ${i + 1}`, s));
++    // With those no answer ever gave: of the receiver, two failed creates and a failed rotation.
++    const unseen = made.filter((s) => !secrets.includes(s));
++    expect(unseen.length).toBeGreaterThanOrEqual(4);
++    const planted = [...secrets, ...unseen];
++    const ofSecrets = planted.flatMap((s, i) => needlesOf(`secret ${i + 1}`, s));
+     const needles = [...ofSecrets, ...token];
+-    const roots = [...secrets.flatMap(rootsOfSecret), ...rootsOf(PATH_TOKEN)];
++    const roots = [...planted.flatMap(rootsOfSecret), ...rootsOf(PATH_TOKEN)];
+     const rootless = needles.filter((n) => !roots.some((r) => n.value.toLowerCase().includes(r)));
+     expect(rootless.map((n) => n.label)).toEqual([]);
+     const leaks = (sinks: Sink[], of = needles) =>
+@@ -463,7 +498,7 @@ describe('KC2: a signing secret and the token of an address', () => {
+       { where: 'address of a call', text: url },
+       { where: 'a call', text: JSON.stringify(rest) },
+     ]);
+-    const mails = (await readFakeInbox(b.ws.members.admin.email)).map((mail) => ({
++    const mails = (await readFakeInboxSince(b.ws.members.admin.email, startedAt)).map((mail) => ({
+       where: 'mail',
+       text: JSON.stringify(mail),
+     }));
+@@ -534,7 +569,7 @@ describe('KC2: a signing secret and the token of an address', () => {
+     expect(String(kept?.box)).toContain('"kid"');
+ 
+     // The search finds what it looks for, in each of its forms, and so does the one of the database.
+-    for (const [i, secret] of secrets.entries()) {
++    for (const [i, secret] of planted.entries()) {
+       const key = Buffer.from(secret.slice('whsec_'.length), 'base64');
+       for (const text of [
+         secret,
+diff --git a/packages/server/test/webhooks/path.test.ts b/packages/server/test/webhooks/path.test.ts
+new file mode 100644
+index 000000000..fad9476bd
+--- /dev/null
++++ b/packages/server/test/webhooks/path.test.ts
+@@ -0,0 +1,407 @@
++// The outgoing webhooks from the save to the receiver, across the steps that made them: the role as
++// it is published when the call is made (never a draft), the key switched off and on again, a
++// workspace that may only read or is shut, addresses that lead back to the platform, and a receiver
++// that is slow or answers too much. What a test makes happen goes through the procedures, the
++// published configuration and the jobs; the race cases by table row are in tables.test.ts.
++import { applyDraftOps, getDraft, publish } from '@erp/config/server';
++import type { Json } from '@erp/db';
++import { withConn } from '@erp/db/testing';
++import { egressFromEnv } from '@erp/egress';
++import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
++import { webhooksCleanupRun } from '../../src/jobs/webhooks-cleanup.ts';
++import { deliverJobHooks } from '../../src/jobs/webhooks-deliver.ts';
++import { fanoutJobHooks } from '../../src/jobs/webhooks-fanout.ts';
++import { runtimeReader } from '../../src/middleware/tenant-state.ts';
++import { testApp } from '../../src/testing.ts';
++import { WEBHOOKS_DELIVER_JOB } from '../../src/webhooks/deliver.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { AMOUNT, DEAL, PROBABILITY, STAGE } from '../procedures/support.ts';
++import {
++  newEndpoint,
++  ownerRows,
++  refusals,
++  roleWith,
++  type WebhookBench,
++  webhookBench,
++} from '../procedures/webhooks-support.ts';
++import { unique } from '../request-path/support.ts';
++import {
++  type DeliverySeen,
++  deliveriesOf,
++  endpointOf,
++  eventsOf,
++  jobContext,
++  makeDue,
++  queueDelivery,
++} from './support.ts';
++
++/** The role of the endpoints here: reads every deal, not its amount and probability. */
++const ROLE = roleWith('none');
++const HOUR = 3_600_000;
++let b: WebhookBench;
++let recordId: string;
++
++const freshReaders = () => {
++  deliverJobHooks.runtime = runtimeReader();
++  fanoutJobHooks.runtime = runtimeReader();
++};
++
++beforeAll(async () => {
++  b = await webhookBench();
++  recordId = await b.deal('lead');
++  const row = await b.deals.get(DEAL, recordId);
++  await b.deals.update(DEAL, recordId, {
++    expectedVersion: row?.version as number,
++    values: { [AMOUNT]: { amount: 5_550_123, currency: 'EUR' }, [PROBABILITY]: 40 },
++  });
++  await b.run();
++}, 60_000);
++
++afterEach(async () => {
++  deliverJobHooks.runtime = null;
++  fanoutJobHooks.runtime = null;
++  await b.clear();
++});
++
++afterAll(async () => {
++  await b?.close();
++}, 30_000);
++
++const actor = () => ({
++  userId: b.ws.members.admin.userId,
++  staffId: null,
++  requestId: 'webhooks-path-test',
++});
++/** Changes a role in the draft: its rule for deals, or null to take the role out. */
++async function draftRole(id: string, rule: Json): Promise<void> {
++  const { rev } = (await getDraft(b.db)) ?? { rev: 0 };
++  const body = { name: { en: 'none' }, grants: {}, rules: rule ? { [DEAL]: rule } : {} };
++  const op = rule === null ? { op: 'remove', id } : { op: 'update', id, body };
++  await applyDraftOps(b.db, actor(), { expectedRev: rev, ops: [op] as never });
++}
++async function publishDraft(): Promise<void> {
++  const draft = await getDraft(b.db);
++  if (!draft) throw new Error('no draft');
++  await publish(b.db, actor(), { baseVersion: draft.baseVersion, expectedRev: draft.rev });
++}
++const read = { allow: true };
++const HIDDEN = { [AMOUNT]: 'hidden', [PROBABILITY]: 'hidden' };
++/** The deliveries of an endpoint. */
++const of = async (endpointId: string): Promise<DeliverySeen[]> =>
++  (await deliveriesOf(b.db)).filter((d) => d.endpointId === endpointId);
++const only = async (endpointId: string): Promise<DeliverySeen> => {
++  const rows = await of(endpointId);
++  expect(rows).toHaveLength(1);
++  return rows[0] as DeliverySeen;
++};
++/** The fields of the record the receiver was sent last. */
++const fieldsSent = (): string[] => {
++  const sent = b.receiver.received.at(-1)?.json as
++    | { data: { record: { values: Record<string, unknown> } } }
++    | undefined;
++  return Object.keys(sent?.data.record.values ?? {});
++};
++/** A saved change whose first call the receiver refuses: it waits for its second one. */
++async function waitingRetry(): Promise<{ endpointId: string; deliveryId: string }> {
++  const { id: endpointId } = await b.create();
++  // Every endpoint of the case gets this answer, whichever is called first.
++  b.receiver.intercept = async (req, policy, send) => ({
++    ...(await send(req, policy)),
++    status: 503,
++  });
++  await b.updateDeal(recordId);
++  await b.run();
++  b.receiver.intercept = null;
++  const { id: deliveryId, status } = await only(endpointId);
++  expect(status).toBe('queued');
++  return { endpointId, deliveryId };
++}
++async function secondCall(deliveryId: string): Promise<DeliverySeen> {
++  await makeDue(b.db, deliveryId);
++  await b.run();
++  return b.delivery(deliveryId);
++}
++
++describe('the role as it is published when the call is made', () => {
++  it('a draft that widens it changes nothing; published, the next call shows more', async () => {
++    const { deliveryId } = await waitingRetry();
++    expect(fieldsSent()).not.toContain(AMOUNT);
++    await draftRole(ROLE, { read, fields: { [PROBABILITY]: 'hidden' } });
++    b.receiver.answerWith(503);
++    expect(await secondCall(deliveryId)).toMatchObject({ status: 'queued', attempts: 2 });
++    expect(fieldsSent()).not.toContain(AMOUNT);
++    await publishDraft();
++    expect(await secondCall(deliveryId)).toMatchObject({ status: 'delivered', attempts: 3 });
++    expect(fieldsSent()).toContain(AMOUNT);
++    expect(fieldsSent()).not.toContain(PROBABILITY);
++  });
++
++  it('narrowed: the next call shows less, and none is made for a record out of its reach', async () => {
++    const first = await waitingRetry();
++    expect(fieldsSent()).toContain(AMOUNT);
++    await draftRole(ROLE, { read, fields: HIDDEN });
++    await publishDraft();
++    expect(await secondCall(first.deliveryId)).toMatchObject({ status: 'delivered' });
++    expect(fieldsSent()).not.toContain(AMOUNT);
++    expect(b.receiver.received.at(-1)?.body).not.toContain('5550123');
++
++    const second = await waitingRetry();
++    const calls = b.receiver.received.length;
++    const won = { op: 'eq', left: { field: STAGE }, right: { value: 'won' } };
++    await draftRole(ROLE, { read: { allow: true, when: { v: 1, root: won } }, fields: HIDDEN });
++    await publishDraft();
++    expect(await secondCall(second.deliveryId)).toMatchObject({
++      status: 'skipped',
++      lastCode: 'not_visible',
++      attempts: 1,
++    });
++    expect(b.receiver.received).toHaveLength(calls);
++    await draftRole(ROLE, { read, fields: HIDDEN });
++    await publishDraft();
++  });
++
++  it('removed: nothing is sent, the endpoint pauses once and starts only with a role', async () => {
++    const role = roleWith('field');
++    const { id } = await b.create({ roleId: role });
++    await b.updateDeal(recordId);
++    await b.updateDeal(recordId);
++    await draftRole(role, null);
++    await publishDraft();
++    await b.run();
++    expect((await of(id)).map((d) => [d.status, d.attempts])).toEqual([
++      ['held', 0],
++      ['held', 0],
++    ]);
++    expect(await endpointOf(b.db, id)).toMatchObject({
++      status: 'paused',
++      pausedReason: 'role_gone',
++    });
++    expect(await eventsOf(b.db, 'webhook.pause', id)).toHaveLength(1);
++    expect(refusals(await b.call('resume', { id }))).toEqual(['roleId role_not_found']);
++    expect(b.receiver.received).toEqual([]);
++  });
++});
++
++describe('the key webhooks.core switched off and on again', () => {
++  const setKey = async (on: boolean) => {
++    await overrideFeatures(b.ws.tenantId, { 'webhooks.core': on });
++    freshReaders();
++  };
++
++  it('a retry that comes due later goes on; one that came due meanwhile is stuck, then sent again', async () => {
++    const late = await waitingRetry();
++    const lost = await waitingRetry();
++    const calls = b.receiver.received.length;
++    try {
++      await setKey(false);
++      await b.updateDeal(recordId);
++      await makeDue(b.db, lost.deliveryId);
++      const ran = await b.run();
++      expect(ran.filter((r) => r.job === WEBHOOKS_DELIVER_JOB).map((r) => r.outcome)).toEqual([
++        'skipped',
++      ]);
++      // The save made no delivery and no call; the row waits without a job.
++      expect(await of(late.endpointId)).toHaveLength(2);
++      expect(b.receiver.received).toHaveLength(calls);
++      expect(await b.delivery(lost.deliveryId)).toMatchObject({ status: 'queued', attempts: 1 });
++    } finally {
++      await setKey(true);
++    }
++    expect(await secondCall(late.deliveryId)).toMatchObject({ status: 'delivered', attempts: 2 });
++    await b.run();
++    expect(await b.delivery(lost.deliveryId)).toMatchObject({ status: 'queued', attempts: 1 });
++    const tomorrow = new Date(Date.now() + 25 * HOUR);
++    await webhooksCleanupRun(jobContext(b.db, 'webhooks.cleanup'), { now: tomorrow });
++    expect(await b.delivery(lost.deliveryId)).toMatchObject({
++      status: 'expired',
++      lastCode: 'stuck',
++    });
++    await b.ok('redeliver', { deliveryId: lost.deliveryId });
++    await b.run();
++    expect(await b.delivery(lost.deliveryId)).toMatchObject({ status: 'delivered', attempts: 1 });
++  });
++});
++
++describe('a workspace that has not paid', () => {
++  const overdue = async (days: number | null) => {
++    await withConn('migrator', 'platform', (c) =>
++      c.query(
++        `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
++         values ($1::uuid, now() - make_interval(days => $2::int), now())
++         on conflict (tenant_id) do update set past_due_since = excluded.past_due_since`,
++        [b.ws.tenantId, days],
++      ),
++    );
++    freshReaders();
++  };
++
++  it.each([
++    ['may only read', 15, 'TENANT_READ_ONLY'],
++    ['is shut', 31, 'TENANT_LOCKED'],
++  ])('%s: no call, no new delivery, and no change by a procedure', async (_what, days, code) => {
++    const { endpointId, deliveryId } = await waitingRetry();
++    const calls = b.receiver.received.length;
++    const names = ['create', 'update', 'rotateSecret', 'remove', 'test', 'redeliver', 'resume'];
++    const reads = ['events', 'list', 'deliveries'];
++    try {
++      await overdue(days);
++      // An app of its own: the bench's has the workspace's state of a moment ago.
++      const as = testApp().as(b.sessions.admin, b.ws.host);
++      const answered = await Promise.all(
++        [...names, ...reads].map(async (name) => {
++          const input = name === 'deliveries' ? { endpointId } : { id: endpointId };
++          const res = await as.call(`webhooks.${name}`, input);
++          return [name, res.status, (res.data as { code?: string } | null)?.code];
++        }),
++      );
++      const reading = code === 'TENANT_READ_ONLY' ? [200, undefined] : [402, code];
++      expect(answered).toEqual([
++        ...names.map((name) => [name, 402, code]),
++        ...reads.map((name) => [name, ...reading]),
++      ]);
++      // A write of the platform's own still gives events.
++      await b.updateDeal(recordId);
++      await makeDue(b.db, deliveryId);
++      await b.run();
++    } finally {
++      await overdue(null);
++    }
++    expect(b.receiver.received).toHaveLength(calls);
++    expect(await only(endpointId)).toMatchObject({
++      id: deliveryId,
++      status: 'expired',
++      lastCode: 'workspace_off',
++      attempts: 1,
++    });
++    // It works again: the delivery can be sent.
++    await b.run();
++    await b.ok('redeliver', { deliveryId });
++    await b.run();
++    expect(await b.delivery(deliveryId)).toMatchObject({ status: 'delivered', attempts: 1 });
++  });
++});
++
++describe('an address that leads back to the platform', () => {
++  it('is refused, also when it became a workspace’s own after it was saved', async () => {
++    // A host of this case alone: the domains of all workspaces are one table, and other files run
++    // beside this one. The gate of the test resolves no such name, which tells it was asked.
++    const host = `${unique('later')}.example.test`;
++    const url = `https://${host}/in`;
++    const { id: endpointId } = await b.create({ url });
++    await b.updateDeal(recordId);
++    await b.run();
++    const { id: deliveryId, lastCode } = await only(endpointId);
++    expect(lastCode).toBe('dns_failed');
++    await withConn('migrator', 'platform', (c) =>
++      c.query(
++        `insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
++         values ($1, $2::uuid, 'custom', 'active', now())`,
++        [host, b.ws.tenantId],
++      ),
++    );
++    try {
++      expect(await secondCall(deliveryId)).toMatchObject({
++        status: 'queued',
++        attempts: 2,
++        lastMs: null,
++        lastCode: 'self_host',
++      });
++      expect(await b.ok('test', { id: endpointId })).toEqual({
++        ok: false,
++        code: 'self_host',
++        ms: 0,
++      });
++      const res = await b.call('create', newEndpoint({ url }));
++      expect(refusals(res)).toEqual(['url invalid_url']);
++      expect(JSON.stringify(res.data)).toContain('self_host');
++    } finally {
++      await withConn('migrator', 'platform', (c) =>
++        c.query('delete from platform.tenant_domains where hostname = $1', [host]),
++      );
++    }
++    expect(await secondCall(deliveryId)).toMatchObject({ attempts: 3, lastCode: 'dns_failed' });
++  });
++
++  it('is refused by the gate for the platform’s own hosts and any name of the two domains', async () => {
++    const [app, tenants] = [unique('erp-app'), unique('erp-ws')].map((d) => `${d}.example.test`);
++    const gate = egress();
++    const { id } = await b.create();
++    // The gate as a process builds it from its settings.
++    setEgressForTests(egressFromEnv({ APP_DOMAIN: app, TENANT_DOMAIN: tenants }));
++    try {
++      for (const host of [app, `app.${app}`, `admin.${app}`, `free.${tenants}`]) {
++        const url = `https://${host}/api/rpc/records/create`;
++        const res = await b.call('create', newEndpoint({ url }));
++        expect(refusals(res), host).toEqual(['url invalid_url']);
++        expect(JSON.stringify(res.data), host).toContain('self_host');
++        await ownerRows(
++          b.db,
++          `update tenant.webhook_endpoints set url = $3, host = $4
++            where tenant_id = $1::uuid and id = $2::uuid`,
++          [id, url, host],
++        );
++        expect(await b.ok('test', { id }), host).toEqual({ ok: false, code: 'self_host', ms: 0 });
++      }
++    } finally {
++      setEgressForTests(gate);
++    }
++  });
++});
++
++describe('a receiver that is slow or answers too much', () => {
++  const MARK = 'answer-mark-8d21';
++
++  it('is a failure with its code, by the job and by a test event; nothing of the answer is kept', async () => {
++    const { id } = await b.create();
++    const big = { status: 200, headers: { 'x-mark': MARK }, body: MARK.repeat(80_000) };
++    const cases = [
++      ['response_too_large', big, null],
++      // Above the size of the answer, inside it, and one that never comes.
++      ['http_500', { status: 500, headers: { 'x-mark': MARK }, body: MARK }, 500],
++      ['timeout', { hang: true as const }, null],
++    ] as const;
++    for (const [code, answer, status] of cases) {
++      // The ten seconds of a call are cut to 150 ms here only.
++      b.receiver.intercept = (req, policy, send) =>
++        send(req, code === 'timeout' ? { ...policy, timeoutMs: 150 } : policy);
++      b.receiver.answerWith(answer, answer);
++      const d = await queueDelivery(b.db, { endpointId: id, typeId: DEAL, recordId });
++      await b.run();
++      expect(await b.delivery(d.id), code).toMatchObject({
++        status: 'queued',
++        attempts: 1,
++        lastStatus: status,
++        lastCode: code,
++      });
++      expect((await b.delivery(d.id)).lastMs, code).toBeGreaterThanOrEqual(0);
++      const tested = await b.ok('test', { id });
++      expect(tested, code).toMatchObject({ ok: false, code });
++      expect(JSON.stringify(tested), code).not.toContain(MARK);
++    }
++    const kept = await ownerRows(
++      b.db,
++      `select to_jsonb(d)::text as row from tenant.webhook_deliveries d where tenant_id = $1::uuid
++       union all select to_jsonb(e)::text from tenant.webhook_endpoints e where tenant_id = $1::uuid
++       union all select to_jsonb(a)::text from tenant.audit_log a where tenant_id = $1::uuid
++       union all select to_jsonb(a)::text from tenant.audit_log_v2 a where tenant_id = $1::uuid
++       union all select to_jsonb(o)::text from tenant.outbox o where tenant_id = $1::uuid
++       union all select to_jsonb(o)::text from tenant.outbox_v2 o where tenant_id = $1::uuid`,
++    );
++    expect(kept.length).toBeGreaterThan(10);
++    expect(kept.filter((r) => (r.row as string).includes(MARK))).toEqual([]);
++    expect(await endpointOf(b.db, id)).toMatchObject({ status: 'active', failures: 0 });
++  });
++
++  it('a test event whose body is above the gate’s limit is answered and recorded', async () => {
++    const { id } = await b.create();
++    const gate = egress();
++    // A name has at most 100 characters, so the gate itself is told to find the body too large.
++    b.receiver.intercept = (req, policy, send) =>
++      send({ ...req, body: 'x'.repeat(262_145) }, policy);
++    expect(await b.ok('test', { id })).toMatchObject({ ok: false, code: 'body_too_large' });
++    expect(await only(id)).toMatchObject({ status: 'failed', lastCode: 'body_too_large' });
++    expect(egress()).toBe(gate);
++    expect(b.receiver.received).toEqual([]);
++  });
++});
+diff --git a/packages/server/test/webhooks/support.ts b/packages/server/test/webhooks/support.ts
+index 15d28a66c..9df1d5f52 100644
+--- a/packages/server/test/webhooks/support.ts
++++ b/packages/server/test/webhooks/support.ts
+@@ -8,6 +8,7 @@ import {
+   type Json,
+   OUTBOX_SOURCE,
+   OUTBOX_TABLES,
++  type SqlRunner,
+   type TenantDb,
+   writePointer,
+ } from '@erp/db';
+@@ -38,6 +39,82 @@ import {
+ } from '../procedures/support.ts';
+ import { HOOK_HOST, startWebhookReceiver, type WebhookReceiver } from './receiver.ts';
+ 
++type KeptRole = 'migrator' | 'dispatch';
++interface KeptConn {
++  use<T>(fn: (c: SqlRunner) => Promise<T>): Promise<T>;
++  close(): Promise<void>;
++}
++/** While a `deliverBench` is open: one connection per role. Opening one for each call takes longer than the call. */
++const kept = new Map<KeptRole, KeptConn>();
++let openBenches = 0;
++
++/** Opens a connection that stays open until `close`; its callers take turns. */
++function keepConn(role: KeptRole): KeptConn {
++  let release = () => {};
++  const released = new Promise<void>((resolve) => {
++    release = resolve;
++  });
++  let ended: Promise<void> = Promise.resolve();
++  const conn = new Promise<SqlRunner>((resolve, reject) => {
++    ended = withConn(role, 'tenant', (c) => {
++      resolve(c);
++      return released;
++    });
++    ended.catch(reject);
++  });
++  let turn: Promise<unknown> = conn.catch(() => {});
++  return {
++    use(fn) {
++      const mine = turn.then(async () => fn(await conn));
++      turn = mine.catch(() => {});
++      return mine;
++    },
++    async close() {
++      await turn;
++      release();
++      await ended;
++    },
++  };
++}
++
++/** Runs `fn` on the kept connection of the role; without an open bench on one of its own. */
++function onConn<T>(role: KeptRole, fn: (c: SqlRunner) => Promise<T>): Promise<T> {
++  if (openBenches === 0) return withConn(role, 'tenant', fn);
++  let conn = kept.get(role);
++  if (!conn) {
++    conn = keepConn(role);
++    kept.set(role, conn);
++  }
++  return conn.use(fn);
++}
++
++/** Closes the kept connections with the last bench. */
++async function benchClosed(): Promise<void> {
++  openBenches -= 1;
++  if (openBenches > 0) return;
++  const open = [...kept.values()];
++  kept.clear();
++  await Promise.all(open.map((c) => c.close()));
++}
++
++/**
++ * Runs `fn` as the table owner in one transaction of the tenant. Do not call it, or what uses it
++ * (`ownerRows`, `patchRow`), from inside `fn`: they share the connection and take turns.
++ */
++export const asTableOwner = <T>(db: TenantDb, fn: (c: SqlRunner) => Promise<T>): Promise<T> =>
++  onConn('migrator', async (c) => {
++    await c.query('begin');
++    try {
++      await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
++      const out = await fn(c);
++      await c.query('commit');
++      return out;
++    } catch (error) {
++      await c.query('rollback');
++      throw error;
++    }
++  });
++
+ export interface EndpointInput {
+   name?: string;
+   events?: string[];
+@@ -150,7 +227,7 @@ export const deliveriesOf = (db: TenantDb, recordId?: string): Promise<DeliveryS
+ 
+ /** Takes the tenants' pointers and failures out of the shared queue tables (`afterAll`). */
+ export const clearQueueOf = (tenantIds: readonly string[]): Promise<void> =>
+-  withConn('dispatch', 'tenant', async (c) => {
++  onConn('dispatch', async (c) => {
+     await c.query('delete from jobs.failures where tenant_id = any($1::uuid[])', [tenantIds]);
+     await c.query('delete from jobs.due where tenant_id = any($1::uuid[])', [tenantIds]);
+   });
+@@ -185,14 +262,11 @@ export const patchRow = (
+   id: string,
+   set: string,
+ ): Promise<void> =>
+-  withConn('migrator', 'tenant', async (c) => {
+-    await c.query('begin');
+-    await c.query(`select set_config('app.tenant_id', $1, true)`, [db.tenantId]);
++  asTableOwner(db, async (c) => {
+     await c.query(
+       `update tenant.${table} set ${set} where tenant_id = $1::uuid and id = $2::uuid`,
+       [db.tenantId, id],
+     );
+-    await c.query('commit');
+   });
+ 
+ /** The payloads of the tenant's events of `topic` about the endpoint, oldest first. */
+@@ -243,7 +317,7 @@ export async function makeDue(db: TenantDb, deliveryId: string): Promise<void> {
+       );
+     }
+   });
+-  await withConn('dispatch', 'tenant', (c) =>
++  await onConn('dispatch', (c) =>
+     c.query('delete from jobs.due where tenant_id = $1::uuid and outbox_id = $2::uuid', [
+       db.tenantId,
+       outboxId,
+@@ -292,6 +366,25 @@ export async function queueDelivery(
+   return { id, eventId, jobId };
+ }
+ 
++/** The context the runner gives a handler, for a run beside the harness; `event`: what started it. */
++export const jobContext = (
++  db: TenantDb,
++  job: string,
++  event?: JobContext['event'],
++  signal: AbortSignal = new AbortController().signal,
++): JobContext => ({
++  job,
++  tenantId: db.tenantId,
++  attempt: 1,
++  lastAttempt: false,
++  signal,
++  db,
++  actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
++  ...(event ? { event } : {}),
++  idempotencyKey: `${job}:${event?.id ?? newId()}`,
++  commit: <T>(change: Change<T>) => commitChange(db, change),
++});
++
+ /**
+  * Runs the handler of `webhooks.deliver` for the job `jobId` beside the harness, which runs one
+  * job of a tenant at a time: for two jobs at once, and for a job that is run only here.
+@@ -300,23 +393,12 @@ export async function runDirectly(
+   db: TenantDb,
+   jobId: string,
+   payload: { deliveryId: string } | { resume: string },
+-  signal: AbortSignal = new AbortController().signal,
++  signal?: AbortSignal,
+ ): Promise<unknown> {
+   const job = jobByName(WEBHOOKS_DELIVER_JOB);
+   if (!job) throw new Error('webhooks.deliver is not registered');
+-  const ctx: JobContext = {
+-    job: job.name,
+-    tenantId: db.tenantId,
+-    attempt: 1,
+-    lastAttempt: false,
+-    signal,
+-    db,
+-    actor: { userId: null, staffId: null, requestId: `job:${newId()}` },
+-    event: { id: jobId, topic: `job.${job.name}`, payload, createdAt: new Date() },
+-    idempotencyKey: `${job.name}:${jobId}`,
+-    commit: <T>(change: Change<T>) => commitChange(db, change),
+-  };
+-  return job.handler(ctx);
++  const event = { id: jobId, topic: `job.${job.name}`, payload, createdAt: new Date() };
++  return job.handler(jobContext(db, job.name, event, signal));
+ }
+ 
+ export interface SeededDeliveries {
+@@ -422,6 +504,7 @@ export async function deliverBench(extra: ConfigObject[] = []): Promise<DeliverB
+   resetJobs();
+   registerWebhookJobs();
+   const receiver = await startWebhookReceiver();
++  openBenches += 1;
+   const { db } = ws;
+   const { store: deals } = await principalOf(
+     db,
+@@ -446,6 +529,7 @@ export async function deliverBench(extra: ConfigObject[] = []): Promise<DeliverB
+       await receiver.close();
+       await closeJobsHarness();
+       await clearQueueOf([ws.tenantId]);
++      await benchClosed();
+       resetJobs();
+     },
+   };
+diff --git a/packages/server/test/webhooks/tables.test.ts b/packages/server/test/webhooks/tables.test.ts
+new file mode 100644
+index 000000000..6a034aae4
+--- /dev/null
++++ b/packages/server/test/webhooks/tables.test.ts
+@@ -0,0 +1,578 @@
++// The two tables "Every state and event" of the outgoing webhooks (autobuild/steps/T09E-contract.md
++// section 7), for the rows and columns no other file of this folder covers: what each event does to
++// an endpoint that is active, paused, disabled or gone, and that a job changes a delivery only while
++// it is queued with that job. What must stay is compared as the whole row.
++import { registerPreCommitCheck } from '@erp/db';
++import { newId } from '@erp/db/id';
++import { enqueueJob, jobByName } from '@erp/jobs';
++import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
++import { webhooksCleanupRun } from '../../src/jobs/webhooks-cleanup.ts';
++import { deliverJobHooks } from '../../src/jobs/webhooks-deliver.ts';
++import { runtimeReader } from '../../src/middleware/tenant-state.ts';
++import { WEBHOOKS_DELIVER_JOB } from '../../src/webhooks/deliver.ts';
++import {
++  defineWebhookEvent,
++  removeWebhookEventForTests,
++  WEBHOOKS_FANOUT_JOB,
++} from '../../src/webhooks/events.ts';
++import { inChange } from '../inbox/support.ts';
++import { DEAL } from '../procedures/support.ts';
++import {
++  addRows,
++  newEndpoint,
++  ownerRows,
++  refusals,
++  roleWith,
++  type WebhookBench,
++  webhookBench,
++} from '../procedures/webhooks-support.ts';
++import { HOOK_HOST, OTHER_HOST, signedWith } from './receiver.ts';
++import {
++  asTableOwner,
++  BLIND_ROLE,
++  clearQueueOf,
++  type EndpointInput,
++  endpointOf,
++  eventsOf,
++  jobContext,
++  makeDue,
++  patchRow,
++  queueDelivery,
++  runDirectly,
++} from './support.ts';
++
++/** An event whose body is above the 262,144 bytes the gate sends. */
++const BIG = 'webhooktest.table.big';
++const STATUSES = ['active', 'paused', 'disabled'] as const;
++type Status = (typeof STATUSES)[number];
++/** What a delivery can be besides `queued` with the job that runs. */
++const OTHERS = {
++  gone: null,
++  'queued without a job': `status = 'queued', outbox_id = null`,
++  'queued with another job': `outbox_id = gen_random_uuid()`,
++  held: `status = 'held', next_at = null, outbox_id = null`,
++  delivered: `status = 'delivered', next_at = null, outbox_id = null, delivered_at = now()`,
++  failed: `status = 'failed', next_at = null, outbox_id = null, finished_at = now()`,
++  skipped: `status = 'skipped', next_at = null, outbox_id = null, finished_at = now()`,
++  expired: `status = 'expired', next_at = null, outbox_id = null, finished_at = now()`,
++} as const;
++const others = Object.entries(OTHERS);
++
++const states = runtimeReader();
++let b: WebhookBench;
++let recordId: string;
++
++beforeAll(async () => {
++  b = await webhookBench();
++  recordId = await b.deal('lead');
++  defineWebhookEvent({
++    topic: BIG,
++    feature: 'core',
++    labelKey: 'event.record.created',
++    subject: () => null,
++    payload: async () => ({ text: 'x'.repeat(262_144) }),
++  });
++}, 60_000);
++
++afterEach(async () => {
++  deliverJobHooks.runtime = null;
++  await b.clear();
++  // Jobs that only `runDirectly` ran would be found by the next case.
++  await clearQueueOf([b.ws.tenantId]);
++});
++
++afterAll(async () => {
++  removeWebhookEventForTests(BIG);
++  await b?.close();
++}, 30_000);
++
++/** An endpoint in a status, with three failures counted, as the platform leaves one. */
++const endpointAs = async (status: Status, input: EndpointInput = {}): Promise<string> => {
++  const id = await b.endpoint({ status, failures: 3, roleId: roleWith('none'), ...input });
++  if (status === 'paused') {
++    await patchRow(b.db, 'webhook_endpoints', id, `paused_reason = 'failing'`);
++  }
++  return id;
++};
++const rowOf = async (table: 'webhook_endpoints' | 'webhook_deliveries', id: string) => {
++  const [row] = await ownerRows(
++    b.db,
++    `select to_jsonb(t) as row from tenant.${table} t where tenant_id = $1::uuid and id = $2::uuid`,
++    [id],
++  );
++  return (row?.row ?? null) as Record<string, unknown> | null;
++};
++const endpointRow = (id: string) => rowOf('webhook_endpoints', id);
++const deliveryRow = (id: string) => rowOf('webhook_deliveries', id);
++const removeRow = (table: 'webhook_endpoints' | 'webhook_deliveries', id: string) =>
++  ownerRows(b.db, `delete from tenant.${table} where tenant_id = $1::uuid and id = $2::uuid`, [id]);
++/** Makes a delivery what `set` says; null: gone. */
++const become = (id: string, set: string | null): Promise<unknown> =>
++  set === null
++    ? removeRow('webhook_deliveries', id)
++    : patchRow(b.db, 'webhook_deliveries', id, set);
++/** Runs `fn` as the table owner, in one transaction of the tenant. */
++const asOwner = <T>(fn: (query: Query) => Promise<T>): Promise<T> =>
++  asTableOwner(b.db, (c) => fn((sql, params = []) => c.query(sql, [b.db.tenantId, ...params])));
++type Query = (sql: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
++type Rows = Record<string, Record<string, unknown>>;
++const rowsIn = async (query: Query, ids: readonly string[]): Promise<Rows> => {
++  const rows = await query(
++    `select id::text as id, to_jsonb(d) as row from tenant.webhook_deliveries d
++      where tenant_id = $1::uuid and id = any($2::uuid[])`,
++    [ids],
++  );
++  return Object.fromEntries(rows.map((r) => [r.id, r.row])) as Rows;
++};
++/** The rows as they are now; one that is gone is missing. */
++const deliveryRows = (ids: readonly string[]) => asOwner((query) => rowsIn(query, ids));
++const queue = (endpointId: string, attempts = 0) =>
++  queueDelivery(b.db, { endpointId, typeId: DEAL, recordId, attempts });
++/** The run of a delivery's own job, beside the harness. */
++const runJob = (d: { id: string; jobId: string }) =>
++  runDirectly(b.db, d.jobId, { deliveryId: d.id });
++type Queued = Awaited<ReturnType<typeof queue>>;
++/** A delivery of the endpoint for each of `OTHERS`, still queued with its job. */
++const queueOthers = (
++  endpointId: string,
++  attempts = 0,
++): Promise<[string, string | null, Queued][]> =>
++  Promise.all(others.map(async ([o, change]) => [o, change, await queue(endpointId, attempts)]));
++/** Gives each of them `first`, then the state it is named for; answers the rows. */
++const becomeOthers = (all: [string, string | null, Queued][], first?: string): Promise<Rows> =>
++  asOwner(async (query) => {
++    for (const [, change, { id }] of all) {
++      const row = 'where tenant_id = $1::uuid and id = $2::uuid';
++      for (const set of [first, change]) {
++        if (set) await query(`update tenant.webhook_deliveries set ${set} ${row}`, [id]);
++      }
++      if (change === null) await query(`delete from tenant.webhook_deliveries ${row}`, [id]);
++    }
++    return rowsIn(
++      query,
++      all.map(([, , d]) => d.id),
++    );
++  });
++/** Runs `check` for an endpoint of each status, side by side. */
++const inEach = (check: (status: Status) => Promise<void>) => Promise.all(STATUSES.map(check));
++/** Runs `run` with `act` inside its first transaction of `action`, before any row is locked. */
++async function within<T>(action: string, act: () => Promise<unknown>, run: () => Promise<T>) {
++  let times = 0;
++  const stop = registerPreCommitCheck(async (change) => {
++    if (change.action !== action || times > 0) return;
++    times += 1;
++    await act();
++  });
++  try {
++    return await run();
++  } finally {
++    stop();
++    expect(times).toBe(1);
++  }
++}
++
++describe('an endpoint, by what a person does', () => {
++  it('create: the id is taken whatever the status of who has it', async () => {
++    await inEach(async (status) => {
++      const id = await endpointAs(status);
++      const before = await endpointRow(id);
++      expect(refusals(await b.call('create', newEndpoint({ id }))), status).toEqual([
++        'id id_taken',
++      ]);
++      expect(await endpointRow(id), status).toEqual(before);
++    });
++  });
++
++  it('update of the name, the events, the types and the address: in every status, which stays', async () => {
++    await inEach(async (status) => {
++      const id = await endpointAs(status);
++      const first = await endpointRow(id);
++      const words = { name: 'Other', events: ['record.deleted'], typeIds: [DEAL] };
++      await b.ok('update', { id, expectedVersion: 1, ...words });
++      const { typeIds, ...plain } = words;
++      const second = await endpointRow(id);
++      const stamped = { updated_at: second?.updated_at, updated_by: b.ws.members.admin.userId };
++      expect(second, status).toEqual({
++        ...first,
++        ...plain,
++        type_ids: typeIds,
++        version: 2,
++        ...stamped,
++      });
++      const url = `https://${OTHER_HOST}/moved`;
++      await b.ok('update', { id, expectedVersion: 2, url });
++      const third = await endpointRow(id);
++      expect(third, status).toMatchObject({
++        url,
++        host: OTHER_HOST,
++        status,
++        paused_reason: first?.paused_reason,
++        consecutive_failures: 3,
++      });
++      expect(Date.parse(third?.url_since as string)).toBeGreaterThan(
++        Date.parse(first?.url_since as string),
++      );
++    });
++  });
++
++  it('update of the status to what it is: active keeps its failures, disabled stays', async () => {
++    for (const status of ['active', 'disabled'] as const) {
++      const id = await endpointAs(status);
++      await b.ok('update', { id, expectedVersion: 1, status });
++      expect(await endpointOf(b.db, id)).toEqual({ status, pausedReason: null, failures: 3 });
++    }
++  });
++
++  it('rotateSecret, a test event and remove: in every status', async () => {
++    const ids = {} as Record<Status, string>;
++    const before = {} as Record<Status, Awaited<ReturnType<typeof endpointRow>>>;
++    await inEach(async (status) => {
++      ids[status] = await endpointAs(status);
++      before[status] = await endpointRow(ids[status]);
++    });
++    // Whatever the receiver answers, a test event says nothing about the endpoint.
++    for (const answer of [200, 500]) {
++      b.receiver.answerWith(answer, answer, answer);
++      await inEach(async (status) => {
++        const got = await b.ok('test', { id: ids[status] });
++        expect(got, status).toMatchObject({ ok: answer === 200 });
++        expect(await endpointRow(ids[status]), status).toEqual(before[status]);
++      });
++    }
++    b.receiver.reset();
++    await inEach(async (status) => {
++      const id = ids[status];
++      const { secret } = await b.ok<{ secret: string }>('rotateSecret', { id });
++      const after = await endpointRow(id);
++      expect(after, status).toMatchObject({ status, version: 1, consecutive_failures: 3 });
++      expect(after?.previous_until, status).not.toBeNull();
++      await b.ok('test', { id });
++      const call = b.receiver.received.find(
++        (r) => (r.json as { data: { endpointId: string } }).data.endpointId === id,
++      );
++      expect([secret, b.receiver.secret].map((s) => signedWith(call, s))).toEqual([true, true]);
++      await b.ok('remove', { id });
++      expect(await endpointRow(id), status).toBeNull();
++    });
++  });
++});
++
++describe('an endpoint that is no longer active when the answer is saved', () => {
++  const ends = [
++    ['a 2xx', 0, 200, 'delivered'],
++    ['a last failure', 6, 500, 'failed'],
++    ['a failure that is tried again', 2, 500, 'queued'],
++  ] as const;
++  it.each(ends)('%s changes nothing of it', async (_what, attempts, answer, status) => {
++    const waiting: [string, string][] = [];
++    for (const change of ['paused', 'disabled', 'gone'] as const) {
++      const id = await endpointAs('active', { failures: 9 });
++      const d = await queue(id, attempts);
++      let during: Awaited<ReturnType<typeof endpointRow>> = null;
++      b.receiver.answerWith(answer);
++      b.receiver.intercept = async (req, policy, send) => {
++        if (change === 'gone') await removeRow('webhook_endpoints', id);
++        else await patchRow(b.db, 'webhook_endpoints', id, `status = '${change}'`);
++        during = await endpointRow(id);
++        return send(req, policy);
++      };
++      await runJob(d);
++      expect(await endpointRow(id), change).toEqual(during);
++      expect(await eventsOf(b.db, 'webhook.pause', id), change).toEqual([]);
++      expect(await b.delivery(d.id), change).toMatchObject({ status, attempts: attempts + 1 });
++      if (status === 'queued') waiting.push([d.id, change === 'paused' ? 'held' : 'expired']);
++    }
++    b.receiver.reset();
++    // The next run of one that is tried again follows the endpoint, without a call.
++    for (const [id] of waiting) await makeDue(b.db, id);
++    if (waiting.length > 0) await b.run();
++    for (const [id, end] of waiting) {
++      expect(await b.delivery(id)).toMatchObject({ status: end, attempts: 3 });
++    }
++    expect(b.receiver.received).toEqual([]);
++  });
++
++  it('a role found gone pauses neither a paused one again nor one that was removed', async () => {
++    const cases = [
++      [(id: string) => patchRow(b.db, 'webhook_endpoints', id, `status = 'paused'`), 'held'],
++      [(id: string) => removeRow('webhook_endpoints', id), 'expired'],
++    ] as const;
++    for (const [change, status] of cases) {
++      const id = await endpointAs('active', { roleId: newId() });
++      const d = await queue(id);
++      await within(
++        'webhook.deliver',
++        () => change(id),
++        () => runJob(d),
++      );
++      expect(await b.delivery(d.id)).toMatchObject({ status, attempts: 0 });
++      expect(await eventsOf(b.db, 'webhook.pause', id)).toEqual([]);
++    }
++  });
++});
++
++describe('a delivery that is not queued with the job that runs', () => {
++  const now = `next_at = clock_timestamp()`;
++  /** What the job would do with a delivery of its own, by row of the table. */
++  const situations: [string, EndpointInput | null, string, string?][] = [
++    ['its time has not come', {}, `next_at = now() + interval '1 hour'`],
++    ['the endpoint is gone', null, now],
++    ['the endpoint is disabled', { status: 'disabled' }, now],
++    ['the endpoint is paused', { status: 'paused' }, now],
++    ['the workspace is off', {}, now, 'off'],
++    ['no attempt is left', {}, `attempts = 7`],
++    ['the role is gone', { roleId: newId() }, now],
++    ['the role may not see it', { roleId: BLIND_ROLE }, now],
++    ['the month is used up', {}, now, 'quota'],
++    ['the event is gone', {}, `topic = 'webhook.test'`],
++    ['it could be sent', {}, now],
++  ];
++  it.each(situations)('stays as it is: %s', async (what, input, set, workspace) => {
++    if (workspace) {
++      deliverJobHooks.runtime = {
++        async get(tenantId) {
++          const state = await states.get(tenantId);
++          const limits = { ...state?.limits, 'webhooks.deliveries_month': 0, 'limits.enforce': 1 };
++          return state && (workspace === 'off' ? { ...state, features: [] } : { ...state, limits });
++        },
++      };
++    }
++    const endpointId = input ? await b.endpoint(input) : newId();
++    const endpoint = await endpointRow(endpointId);
++    const all = await queueOthers(endpointId);
++    const before = await becomeOthers(all, set);
++    expect(Object.keys(before)).toHaveLength(all.length - 1);
++    expect(await Promise.all(all.map(([, , d]) => runJob(d))), what).toEqual(
++      all.map(() => undefined),
++    );
++    expect(await deliveryRows(all.map(([, , d]) => d.id))).toEqual(before);
++    expect(await endpointRow(endpointId)).toEqual(endpoint);
++    expect(b.receiver.received).toEqual([]);
++  });
++
++  it('is not claimed when it became so after it was read', async () => {
++    const all = await queueOthers(await b.endpoint());
++    const before: Rows = {};
++    for (const one of all) {
++      const [other, , d] = one;
++      const change = async () => Object.assign(before, await becomeOthers([one]));
++      expect(await within('webhook.claim', change, () => runJob(d)), other).toBeUndefined();
++    }
++    expect(Object.keys(before)).toHaveLength(all.length - 1);
++    expect(await deliveryRows(all.map(([, , d]) => d.id))).toEqual(before);
++    expect(b.receiver.received).toEqual([]);
++  });
++
++  it('is not claimed for an endpoint that stopped after it was read: the job looks again', async () => {
++    for (const change of ['paused', 'disabled', 'gone'] as const) {
++      const endpointId = await b.endpoint();
++      const d = await queue(endpointId);
++      const before = await deliveryRow(d.id);
++      const ran = await within(
++        'webhook.claim',
++        () =>
++          change === 'gone'
++            ? removeRow('webhook_endpoints', endpointId)
++            : patchRow(b.db, 'webhook_endpoints', endpointId, `status = '${change}'`),
++        () => runJob(d),
++      );
++      expect(ran, change).toEqual({ again: { afterSeconds: 1 } });
++      expect(await deliveryRow(d.id), change).toEqual(before);
++    }
++    expect(b.receiver.received).toEqual([]);
++  });
++
++  const answers: [string, number, number, string?][] = [
++    ['a 2xx', 200, 0],
++    ['a failure', 500, 0],
++    ['a last failure', 500, 6],
++    ['a body that is too large', 0, 0, BIG],
++  ];
++  it.each(answers)('is not changed by an answer: %s', async (_what, answer, attempts, topic) => {
++    const endpointId = await b.endpoint({ failures: 9 });
++    const endpoint = await endpointRow(endpointId);
++    const all = await queueOthers(endpointId, attempts);
++    if (topic) {
++      const event = () => inChange(b.db, (tx) => enqueueJob(tx, 'webhooktest.nobody', {}));
++      for (const one of all) {
++        one[2].eventId = await event();
++        const set = `topic = '${topic}', event_id = '${one[2].eventId}'`;
++        await patchRow(b.db, 'webhook_deliveries', one[2].id, set);
++      }
++    }
++    b.receiver.answerWith(...all.map(() => answer));
++    const before: Rows = {};
++    let calls = 0;
++    b.receiver.intercept = async (req, policy, send) => {
++      calls += 1;
++      const mine = all.find(([, , d]) => d.eventId === req.headers?.['webhook-id']);
++      if (mine) Object.assign(before, await becomeOthers([mine]));
++      return send(req, policy);
++    };
++    // Two at a time: a workspace may use four database places at once.
++    for (let i = 0; i < all.length; i += 2) {
++      await Promise.all(all.slice(i, i + 2).map(([, , d]) => runJob(d)));
++    }
++    expect(calls).toBe(all.length);
++    expect(Object.keys(before)).toHaveLength(all.length - 1);
++    expect(await deliveryRows(all.map(([, , d]) => d.id))).toEqual(before);
++    expect(await endpointRow(endpointId)).toEqual(endpoint);
++  });
++
++  it('is left by a second fan-out of its event, of an active and of a paused endpoint', async () => {
++    for (const status of ['active', 'paused'] as const) {
++      const endpointId = await b.endpoint({ status });
++      const all = await queueOthers(endpointId);
++      const before = await becomeOthers(all);
++      const rowsNow = async () => {
++        const rows = await ownerRows(
++          b.db,
++          `select id::text as id, to_jsonb(d) as row from tenant.webhook_deliveries d
++            where tenant_id = $1::uuid and endpoint_id = $2::uuid`,
++          [endpointId],
++        );
++        return Object.fromEntries(rows.map((r) => [r.id, r.row]));
++      };
++      // The event of a row once more, as after a crash of the fan-out behind its commit.
++      const again = async (eventId: string) => {
++        const payload = { typeId: DEAL, id: recordId, version: 1 };
++        const event = { id: eventId, topic: 'record.created', payload, createdAt: new Date() };
++        const ctx = jobContext(b.db, WEBHOOKS_FANOUT_JOB, event);
++        await jobByName(WEBHOOKS_FANOUT_JOB)?.handler(ctx);
++      };
++      for (const [, change, d] of all) if (change !== null) await again(d.eventId);
++      expect(await rowsNow(), status).toEqual(before);
++      // Control: the event whose row is gone makes one.
++      for (const [, change, d] of all) if (change === null) await again(d.eventId);
++      expect(Object.keys(await rowsNow()), status).toHaveLength(all.length);
++      await b.clear();
++    }
++  });
++});
++
++describe('the deliveries of an endpoint, by what a person does', () => {
++  /** One delivery of each kind: with its job, waiting for a `{ resume }` slice, held, and over. */
++  async function oneOfEach(endpointId: string) {
++    const own = await queue(endpointId, 2);
++    const [waiting = ''] = await addRows(b.db, endpointId, { status: 'queued', recordId });
++    await patchRow(b.db, 'webhook_deliveries', waiting, 'next_at = now()');
++    const [held = ''] = await addRows(b.db, endpointId, { status: 'held', recordId });
++    const over: string[] = [];
++    for (const status of ['delivered', 'failed', 'skipped', 'expired']) {
++      over.push(...(await addRows(b.db, endpointId, { status, recordId })));
++    }
++    const all = [own.id, waiting, held, ...over];
++    const rows = await deliveryRows(all);
++    const unchanged = async (ids: readonly string[]) =>
++      expect(await deliveryRows(ids)).toEqual(Object.fromEntries(ids.map((id) => [id, rows[id]])));
++    return { own, waiting, held, over, all, unchanged };
++  }
++
++  it('resume moves the held one only', async () => {
++    const id = await endpointAs('paused');
++    const d = await oneOfEach(id);
++    expect(await b.ok('resume', { id })).toEqual({ queued: 1, expired: 0 });
++    await d.unchanged([d.own.id, d.waiting, ...d.over]);
++    expect(await b.delivery(d.held)).toMatchObject({ status: 'queued', outboxId: null });
++  });
++
++  it('disabling ends what has no job; the job of the other one ends it', async () => {
++    const id = await endpointAs('active');
++    const d = await oneOfEach(id);
++    await b.ok('update', { id, expectedVersion: 1, status: 'disabled' });
++    await d.unchanged([d.own.id, ...d.over]);
++    for (const ended of [d.waiting, d.held]) {
++      expect(await b.delivery(ended)).toMatchObject({
++        status: 'expired',
++        lastCode: 'endpoint_off',
++      });
++    }
++    const refused = await b.call('redeliver', { deliveryId: d.over[0] });
++    expect(refusals(refused)).toEqual(['deliveryId not_redeliverable']);
++    await b.run();
++    expect(await b.delivery(d.own.id)).toMatchObject({
++      status: 'expired',
++      lastCode: 'endpoint_off',
++      attempts: 2,
++    });
++    expect(b.receiver.received).toEqual([]);
++  });
++
++  it('disabled and enabled again before its job ran: it is delivered', async () => {
++    const id = await endpointAs('active');
++    const d = await queue(id);
++    await b.ok('update', { id, expectedVersion: 1, status: 'disabled' });
++    await b.ok('update', { id, expectedVersion: 2, status: 'active' });
++    expect(await b.delivery(d.id)).toMatchObject({ status: 'queued', outboxId: d.jobId });
++    await b.run();
++    expect(await b.delivery(d.id)).toMatchObject({ status: 'delivered', attempts: 1 });
++  });
++
++  it('remove leaves them; the job of the one ends it, the cleanup deletes all', async () => {
++    const id = await endpointAs('active');
++    const d = await oneOfEach(id);
++    await b.ok('remove', { id });
++    await d.unchanged(d.all);
++    await b.run();
++    await d.unchanged([d.waiting, d.held, ...d.over]);
++    expect(await b.delivery(d.own.id)).toMatchObject({
++      status: 'expired',
++      lastCode: 'endpoint_off',
++    });
++    expect(b.receiver.received).toEqual([]);
++    await webhooksCleanupRun(jobContext(b.db, 'webhooks.cleanup'));
++    expect(await deliveryRows(d.all)).toEqual({});
++  });
++
++  it('a new secret and a new address between two attempts: the next claim reads both', async () => {
++    const id = await endpointAs('active');
++    const d = await queue(id);
++    b.receiver.answerWith(500);
++    await b.run();
++    const waiting = await deliveryRow(d.id);
++    const { secret } = await b.ok<{ secret: string }>('rotateSecret', { id });
++    await b.ok('update', { id, expectedVersion: 1, url: `https://${OTHER_HOST}/in` });
++    expect(await deliveryRow(d.id)).toEqual(waiting);
++    await makeDue(b.db, d.id);
++    await b.run();
++    const [first, second] = b.receiver.received;
++    expect([first?.headers.host, second?.headers.host]).toEqual([HOOK_HOST, OTHER_HOST]);
++    expect(second?.headers['webhook-id']).toBe(first?.headers['webhook-id']);
++    const signers = [b.receiver.secret, secret];
++    expect(signers.map((s) => signedWith(first, s))).toEqual([true, false]);
++    expect(signers.map((s) => signedWith(second, s))).toEqual([true, true]);
++    // What was delivered keeps its time, which another new address leaves behind.
++    const { delivered_at: deliveredAt } = (await deliveryRow(d.id)) ?? {};
++    await b.ok('update', { id, expectedVersion: 2, url: `https://${HOOK_HOST}/in` });
++    expect((await deliveryRow(d.id))?.delivered_at).toBe(deliveredAt);
++    expect(Date.parse((await endpointRow(id))?.url_since as string)).toBeGreaterThan(
++      Date.parse(deliveredAt as string),
++    );
++  });
++
++  it('redeliver: refused beside a waiting retry; of two at once one wins, and one job calls', async () => {
++    const id = await endpointAs('active');
++    const d = await queue(id);
++    b.receiver.answerWith(500);
++    await b.run();
++    const waiting = await deliveryRow(d.id);
++    expect(refusals(await b.call('redeliver', { deliveryId: d.id }))).toEqual([
++      'deliveryId not_redeliverable',
++    ]);
++    expect(await deliveryRow(d.id)).toEqual(waiting);
++    // The cleanup ended it although its retry still comes, as after a wrong clock.
++    await become(d.id, OTHERS.expired);
++    const both = await Promise.all([1, 2].map(() => b.call('redeliver', { deliveryId: d.id })));
++    expect(both.map((r) => r.status).sort()).toEqual([200, 422]);
++    const { outboxId } = await b.delivery(d.id);
++    expect(outboxId).not.toBe(waiting?.outbox_id);
++    b.receiver.reset();
++    // The old retry comes first: the row names another job, so it makes no call.
++    await runJob({ id: d.id, jobId: waiting?.outbox_id as string });
++    expect(b.receiver.received).toEqual([]);
++    const ran = await b.run();
++    expect(ran.filter((r) => r.job === WEBHOOKS_DELIVER_JOB && r.ref === outboxId)).toHaveLength(1);
++    expect(b.receiver.received).toHaveLength(1);
++    expect(await b.delivery(d.id)).toMatchObject({ status: 'delivered', attempts: 1 });
++  });
++});

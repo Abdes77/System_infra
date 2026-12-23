@@ -104,7 +104,7 @@ if (mode === 'report') {
     'S097:test:contract-packages/db/test/contract/client-role.test.ts',
     'S096:test-packages/blocks/test/chat',
   ];
-  const base = git('log', '--reverse', '--format=%H', '--grep=^autobuild: plan for erp-final-T09E').split('\n')[0] || 'HEAD';
+  const base = git('merge-base', 'HEAD', 'origin/main').trim() || 'HEAD';
   const was = JSON.parse(git('show', `${base}:tools/accept/suites.json`)).suites;
   const now = json('tools/accept/suites.json').suites;
   const bad = [];
