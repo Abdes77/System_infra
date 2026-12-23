@@ -188,6 +188,9 @@ describe('allowedKindsOf', () => {
     expect(allowedKindsOf(grantsWith('config.edit.data'), [])).toEqual(['record_type', 'field']);
     expect(allowedKindsOf(grantsWith('config.edit.workflows'), ['core'])).toEqual([]);
     expect(allowedKindsOf(grantsWith('config.edit.workflows'), FEATURES)).toEqual(['workflow']);
+    expect(
+      allowedKindsOf(grantsWith('config.edit.workflows'), ['core', 'datasources.core']),
+    ).toEqual(['data_source']);
     expect(allowedKindsOf(grantsWith('config.edit.roles', 'customize'), FEATURES)).toEqual([]);
   });
 });
@@ -338,7 +341,7 @@ describe('proposeDraftOps', () => {
 
   it('T13E case 2: for each allowed-kind set that can occur, with role passed in, no returned operation touches a role', async () => {
     // Every set `allowedKindsOf` can give: each subset of the four edit grants, each gate on or off.
-    const gates = ['builder.theme', 'views.core', 'workflows.core'];
+    const gates = ['builder.theme', 'views.core', 'workflows.core', 'datasources.core'];
     const sets = new Map<string, ObjectKind[]>();
     for (let g = 0; g < 1 << CONFIG_EDIT_GRANT_KEYS.length; g++) {
       const keys = CONFIG_EDIT_GRANT_KEYS.filter((_, i) => g & (1 << i));

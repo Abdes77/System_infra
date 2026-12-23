@@ -26,7 +26,7 @@ const importErrorSchema = z.object({
   field: z.string().nullable(),
   message: z.string(),
 });
-const importStatusSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
+export const importStatusSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
 
 export const records = {
   list: procedure({ ...tenant, effect: 'read', publicApi: true })

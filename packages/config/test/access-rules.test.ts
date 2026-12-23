@@ -515,6 +515,8 @@ const BEFORE: Record<string, string> = {
   'v2/tenant-workflows.json': '4dae959f5d9325e2a4b65dc241b9e685f4ea083acd022ac2f3041619547b8c72',
   // Part 9: views only, and no feature is on, so it resolves as its template.
   'v2/tenant-views.json': '4dae959f5d9325e2a4b65dc241b9e685f4ea083acd022ac2f3041619547b8c72',
+  // The same for data sources (T09FS01).
+  'v2/tenant-data-sources.json': '4dae959f5d9325e2a4b65dc241b9e685f4ea083acd022ac2f3041619547b8c72',
 };
 const BEFORE_USER = '0190f12c-0000-7000-8000-0000000000aa';
 

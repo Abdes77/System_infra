@@ -268,6 +268,21 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   import_chunks: (tenantId) => ({
     row: { tenant_id: tenantId, import_id: newId(), seq: 0, first_row: 0, lines: [] },
   }),
+  import_schedules: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Nightly import',
+      connection_id: newId(),
+      connection_pin: createHash('sha256').update(newId()).digest('hex'),
+      operation: 'request',
+      rows: { format: 'json', pointer: '' },
+      mapping: [{ from: 'name', fieldId: newId() }],
+      type_id: newId(),
+      schedule: { every: 'day', hour: 8, minute: 0, timeZone: 'UTC' },
+      owner_user_id: newId(),
+    },
+  }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
   }),

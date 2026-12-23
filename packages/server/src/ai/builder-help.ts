@@ -59,6 +59,7 @@ import {
   runModelSteps,
 } from '../adapters/model.ts';
 import {
+  DATA_SOURCES_FEATURE,
   featureIssue,
   grantOfKind,
   opKinds,
@@ -87,6 +88,7 @@ const KIND_GATES: Partial<Record<ObjectKind, string>> = {
   theme: THEME_FEATURE,
   view: VIEWS_FEATURE,
   workflow: WORKFLOWS_FEATURE,
+  data_source: DATA_SOURCES_FEATURE,
 };
 
 /**

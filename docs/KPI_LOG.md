@@ -1849,3 +1849,25 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S066 | K5 | signup 5.25 s; provisioning 1.04 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | S081 | K6 | navigation p95 55.2 ms; shell 319.7 kB gzip | target met; visited p95 55.2 ms, hovered p95 34.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TS9AS08a | KR2 | main p50 6219.5 ms; reporting p50 6156.7 ms; -1 % | recorded; target at most 20 % slower: met |
+| 2026-12-22 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 47 ms, p95 1451 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 74 ms, p95 3501 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 64 ms, p95 2076 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 1 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 123 ms, p95 4244 ms; queue empty after 3 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 466 ms, p95 4070 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1847 ms, p95 5432 ms; queue empty after 41 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S066 | K5 | signup 7.01 s; provisioning 1.46 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-22 | S081 | K6 | navigation p95 88.8 ms; shell 320.27 kB gzip | target met; visited p95 88.8 ms, hovered p95 48.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T09FS10 | K1 | 0 leaks (2569 cases, 0 failed; tables 97 of 97, procedures 234 of 234, jobs 51 of 51; 218 s of 240 s) | target met; pnpm kpi:k1 |
+| 2026-12-22 | T09FS10 | K2 | 100 % (13003 of 13003 matrix cases) | target met; pnpm kpi:k2 |
+| 2026-12-22 | T09FS10 | K3 | not measured | no K3 data set here (k3-ready: cannot check, relation perf_seed.marker does not exist); autobuild/kpi.json keeps main's reading |
+| 2026-12-22 | T09FS10 | K4 | 0 failed of 5109; jobs 1534 events, 0 lost, 0 twice | target met; 0950_import_schedules.sql and 0952_imports_schedule_idx.sql applied under load |
+| 2026-12-22 | T09FS10 | K5 | signup 7.01 s; provisioning 1.46 s | target met; main's reading is 6.11 s and 1.3 s |
+| 2026-12-22 | T09FS10 | K6 | navigation p95 88.8 ms; shell 320.27 kB gzip | target met; main's reading is 98.9 ms and 319.71 kB |
+| 2026-12-22 | T09FS10 | K7 | 100 % (70 of 70 fixture cases) | target met; pnpm kpi:k7 |
+| 2026-12-22 | T09FS10 | KA | 190 of 190 browser tests passed, 0 flaky, 0 skipped | target met; pnpm test:e2e, no test added |
+| 2026-12-22 | T09FS10 | KB | 29 of 29 accessibility tests passed, 0 serious or critical | target met; pnpm test:a11y |
+| 2026-12-22 | T09FS10 | KC8 | 24 crashes injected, 0 rows written twice | target met; packages/server/test/import-schedules/once.test.ts (suite data-sources:safety) |
+| 2026-12-22 | T09FS10 | Planted secrets | 0 found | target met; packages/server/test/datasources/leak.test.ts (suite data-sources:safety) |
+| 2026-12-23 | S083 | K4 | 0 failed of 5103; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 36 ms, p95 2302 ms; queue empty after 42 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | S066 | K5 | signup 5.93 s; provisioning 1.13 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 91.8 ms; shell 320.27 kB gzip | target met; visited p95 91.8 ms, hovered p95 42.9 ms; browser test e2e/perf/navigation.spec.ts |

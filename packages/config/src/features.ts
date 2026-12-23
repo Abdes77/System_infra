@@ -326,6 +326,16 @@ export const FEATURES = [
     description:
       "The chat keeps each user's conversations for 90 days and shows records, tables and charts in answers; needs ai.chat; off unless granted",
   },
+  {
+    key: 'datasources.core',
+    description:
+      'Data sources: rows of an outside system through a connection, for blocks; off unless granted',
+  },
+  {
+    key: 'imports.scheduled',
+    description:
+      'Scheduled imports: rows of an outside system written as records on a schedule; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

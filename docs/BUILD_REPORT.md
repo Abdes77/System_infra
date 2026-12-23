@@ -4797,3 +4797,54 @@ After the merge `pnpm test:split` and `pnpm test:legacy` were not run as a whole
 export and store tests (`autobuild/archive/TS9A/reports/TS9A-MERGE.md`). Before it `pnpm test:split` failed 3 tests
 of `packages/server/test/health/ready-route.test.ts`, a file from main that this track did not change;
 that file still fails the same number under split (review of TS9AS09).
+
+## Final build, track T09F
+
+Track T09F built data sources (rows of an outside system through a tenant's connection, `dataSources.rows`, `useDataSourceRows`) and scheduled imports (`importSchedules.*`, the jobs `import_schedules.fire` and `import_schedules.arm`, matching by an indexed field) as data, logic, API procedures and jobs (`docs/ARCHITECTURE.md`, "Data sources and scheduled imports (track T09F)").
+
+Deploy: migrations `tenant/0950_import_schedules.sql` and `tenant/0952_imports_schedule_idx.sql` (`pnpm db:migrate`); no online step, no new account or key.
+
+Off by default: the feature keys `datasources.core` and `imports.scheduled`.
+
+Deferred until the owner's mockups (`autobuild/UI_DEFERRED.md`): the block `datasource.table`, the editor of data sources, the Imports page, the staff view of calls and their browser tests (the block of Q9.97, Q9.98, Q9.103, Q9.105).
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation leaks | 0, everything covered | 0 of 2569 cases; tables 97 of 97, procedures 234 of 234, jobs 51 of 51 | met |
+| K2 permission matrix | 100 % | 13003 of 13003 | met |
+| K3 list and total | not worse | not measured (`perf_seed.marker` does not exist on this machine); `autobuild/kpi.json` keeps main's reading | not measured |
+| K4 failed requests in an upgrade | 0 of at least 5,000 | 0 of 5109; 1534 job events, 0 lost, 0 run twice | met |
+| K5 signup, provisioning | at most 60 s and 5 s; not worse than main | 7.01 s, 1.46 s (main: 6.11 s, 1.3 s) | target met; higher than main's reading |
+| K6 navigation, shell | at most 150 ms and 350 kB; not worse than main | 88.8 ms, 320.27 kB (main: 98.9 ms, 319.71 kB) | target met; navigation better, shell 0.56 kB larger |
+| K7 configuration fixtures | all open | 70 of 70 (main: 69) | met |
+| KA browser suite | 100 % pass | 190 of 190, 0 flaky, 0 skipped | met |
+| KB accessibility | 0 serious or critical | 29 of 29, 0 serious or critical | met |
+| KC8 rows written twice with crashes | 0 | 24 crashes injected, 0 rows twice | met |
+
+No planted connection secret was found in anything the leak tests read. K5 is one reading of one browser test; its noise was not measured. The cause of the 0.56 kB of the shell was not traced.
+
+The acceptance run of T09FS10, once, with these suites:
+
+| Suite | Result | Seconds |
+| --- | --- | --- |
+| data-sources:safety | pass | 29.9 |
+| test:e2e | pass | 2027.4 |
+| test:a11y | pass | 362.8 |
+| frozen:reviewed | pass | 1.2 |
+| e2e-gate:reviewed | pass | 0 |
+| kpi:k1 | pass | 218 |
+| kpi:k2 | pass | 58.4 |
+| kpi:k4 | pass | 236.3 |
+| kpi:k5 | pass | 33.9 |
+| kpi:k6 | pass | 145.4 |
+| kpi:k7 | pass | 16.6 |
+
+A suite that `docs/acceptance/suites.json` holds and that had no row in this report yet (not part of that run; recorded by track T13C):
+
+| Suite | Result | Seconds |
+| --- | --- | --- |
+| kpi:ai | pass | 19.6 |
+
+At closing, with main 4a3dfb7ef merged in: `pnpm verify` exit 0 in 1458 s (59,678 tests), all eleven suites above passed again; K1 took 175.7 s on a new local test database, K4 0 failed of 5103, K5 5.93 s and 1.13 s (under main's reading), K6 91.8 ms and 320.27 kB. During the track one K4 run of T09FS05 lost 1 of 5,116 requests (`ECONNRESET` between the rehearsal's proxy and the old version) and the next lost none; the cause is not proven.
+
+What was not verified: **no real outside system was called**; every call of the tests went to a local test server or a fake. A full `pnpm verify` takes over 1,000 s on the build machines: the run of T09FS10 ended with exit 0 in 1570 s, and the acceptance record of the suite `verify` is older and shows a stop at the 1,000 s limit.

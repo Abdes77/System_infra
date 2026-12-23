@@ -1760,7 +1760,8 @@
         "role": "Role",
         "theme": "Theme",
         "workflow": "Workflow",
-        "view": "View"
+        "view": "View",
+        "data_source": "Data source"
       },
       "reason": {
         "overridden": "the tenant's own version stays",

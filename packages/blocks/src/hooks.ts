@@ -1,7 +1,7 @@
 // The only way a block reaches data (docs/ARCHITECTURE.md §9, SPEC R41): hooks that read the
 // React context `@erp/runtime` provides. Blocks import no API client; the runtime supplies the
 // implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
-import type { ResolvedRecordType, ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/config';
 import type { Plan } from '@erp/formula';
 import type { Expr, Scope as ExprScope } from '@erp/records/expr';
 import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
@@ -512,6 +512,41 @@ export interface ReportsRuntime {
   }): Promise<{ outputId: string }>;
 }
 
+/** The rows of a data source, as `dataSources.rows` answers them (docs/design/part-09.md 4.6). */
+export interface DataSourceRowsState {
+  status: LoadStatus;
+  columns: {
+    key: string;
+    name: Record<string, string>;
+    type: 'text' | 'number' | 'boolean' | 'date' | 'datetime';
+  }[];
+  /** One list of cells per row, in the order of `columns`. */
+  rows: (string | number | boolean | null)[][];
+  /** Whether the outside system answered more rows than these. */
+  truncated: boolean;
+  /** When the outside system answered them (ISO, UTC); null while there are none. */
+  fetchedAt: string | null;
+  /** A `VALIDATION` refusal keeps its `issues` (for example `dataSource` `upstream_status`). */
+  error: BlockDataError | null;
+  /** Asks the server again; it decides from its cache. */
+  refetch(): void;
+}
+
+/** The state of a data source the user is not given, or of a runtime without data sources. */
+export const DATA_SOURCE_UNAVAILABLE: DataSourceRowsState = Object.freeze({
+  status: 'error',
+  columns: [],
+  rows: [],
+  truncated: false,
+  fetchedAt: null,
+  error: Object.freeze({
+    code: 'NOT_FOUND',
+    reason: 'data_source_unavailable',
+    message: 'The data source is not available',
+  }),
+  refetch() {},
+});
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -534,6 +569,18 @@ export interface BlockRuntime {
    * none. A query with a `viewId` reads only a view listed here.
    */
   views?: readonly ResolvedView[];
+  /**
+   * The data sources of the user's configuration (`ResolvedConfig.dataSources`) and their rows;
+   * absent without the feature `datasources.core` or its client.
+   */
+  dataSources?: {
+    list: readonly ResolvedDataSource[];
+    /** A data source not in `list` gives `DATA_SOURCE_UNAVAILABLE` and no call. */
+    useRows(
+      dataSourceId: string,
+      params: Readonly<Record<string, string | number | boolean | null>>,
+    ): DataSourceRowsState;
+  };
   /** A query with a `viewId` is expanded to the view's `records.list` query first. */
   useRecords(query: RecordsQuery | ViewRecordsQuery): RecordsState;
   useRecord(typeId: string, id: string | null): RecordState;
@@ -609,6 +656,23 @@ export function useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState {
 export function useView(viewId: string): ResolvedView | null {
   const views = useBlockRuntime('useView').views;
   return views?.find((v) => v.id === viewId) ?? null;
+}
+/** A data source of the user's configuration by its id; null when the runtime has none. */
+export function useDataSource(dataSourceId: string): ResolvedDataSource | null {
+  const dataSources = useBlockRuntime('useDataSource').dataSources;
+  return dataSources?.list.find((d) => d.id === dataSourceId) ?? null;
+}
+/**
+ * The rows of a data source for the values `params`; `DATA_SOURCE_UNAVAILABLE` when the runtime
+ * offers no data sources. A block that calls it names the feature `datasources.core`: the runtime
+ * member goes only with that feature, and the block boundary then unmounts the block.
+ */
+export function useDataSourceRows(
+  dataSourceId: string,
+  params: Readonly<Record<string, string | number | boolean | null>>,
+): DataSourceRowsState {
+  const dataSources = useBlockRuntime('useDataSourceRows').dataSources;
+  return dataSources ? dataSources.useRows(dataSourceId, params) : DATA_SOURCE_UNAVAILABLE;
 }
 /** The labels of records of one type (reference fields). */
 export function useLabels(typeId: string, ids: readonly string[]): LabelsState {

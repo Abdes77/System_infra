@@ -37,7 +37,7 @@ import {
   type ViewRecordsQuery,
   type ViewTotalsQuery,
 } from '@erp/blocks';
-import type { ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/records/expr';
 import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
@@ -71,6 +71,7 @@ import {
   registerRuntimeClient,
   setFeedPolling,
 } from './cache.ts';
+import { createDataSourcesAccess } from './data-sources.ts';
 import { endedWithoutAnswer, errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
@@ -160,6 +161,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
     rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
   };
+  /**
+   * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
+   * runtime offers `dataSources`, a client without it offers none.
+   */
+  dataSources?: Pick<ContractRouterClient<TenantContract>['dataSources'], 'rows'>;
 };
 
 /** The feature key of the change feed. */
@@ -214,7 +220,15 @@ export interface RuntimeDataProviderProps {
    * view listed here; without them every view read is `view_unavailable`.
    */
   views?: readonly ResolvedView[];
+  /**
+   * The data sources of the configuration (`ResolvedConfig.dataSources`): rows are asked only for
+   * one listed here; without them every data source is `data_source_unavailable`.
+   */
+  dataSources?: readonly ResolvedDataSource[];
 }
+
+/** One object, so that a provider without data sources keeps the same runtime member. */
+const NO_DATA_SOURCES: readonly ResolvedDataSource[] = [];
 
 interface DataContext {
   api: RuntimeApi;
@@ -777,6 +791,7 @@ export function RuntimeDataProvider({
   device,
   dependentsOf,
   views,
+  dataSources,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
     const client = queryClient ?? createRuntimeQueryClient();
@@ -800,6 +815,7 @@ export function RuntimeDataProvider({
         device={device}
         dependentsOf={dependentsOf}
         views={views}
+        dataSources={dataSources}
       >
         {children}
       </MeGate>
@@ -815,6 +831,7 @@ function MeGate({
   device,
   dependentsOf,
   views,
+  dataSources,
 }: {
   api: RuntimeApi;
   children: ReactNode;
@@ -823,6 +840,7 @@ function MeGate({
   device: DeviceBoot | undefined;
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
+  dataSources: readonly ResolvedDataSource[] | undefined;
 }) {
   const client = useQueryClient();
   const me = useQuery({
@@ -1043,6 +1061,17 @@ function MeGate({
     if (!hasMoney || !tenantId) return;
     return watchMoneyChanges(client, tenantId);
   }, [hasMoney, client, tenantId]);
+  // Data sources exist for a tenant with `datasources.core` whose client has `dataSources.rows`
+  // (the memo hangs on `api` for the reason above).
+  const hasDataSources =
+    (features?.includes('datasources.core') ?? false) && api.dataSources?.rows !== undefined;
+  const dataSourcesAccess = useMemo<BlockRuntime['dataSources'] | undefined>(
+    () =>
+      hasDataSources && api.dataSources && tenantId
+        ? createDataSourcesAccess(api.dataSources, tenantId, dataSources ?? NO_DATA_SOURCES)
+        : undefined,
+    [hasDataSources, api, tenantId, dataSources],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1056,6 +1085,7 @@ function MeGate({
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
+            ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1104,6 +1134,7 @@ function MeGate({
       formulasAccess,
       reporter,
       hasMoney,
+      dataSourcesAccess,
     ],
   );
 

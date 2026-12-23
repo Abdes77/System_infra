@@ -1,7 +1,8 @@
 // The fair-use limits of a tenant (docs/design/part-06.md 4.2, track T06C). Pure and browser-safe.
 // Values come from `tenant_runtime.limits` (the plan's, then the tenant override laid over it),
 // read the way `configLimitsOf` reads its keys: a value that is not a positive whole number takes
-// the key's default. A quota key without a value has no default and means "no quota" (`null`).
+// the key's default. The quotas of stored amounts have no default: without a value there is no quota
+// (`null`). The calls of data sources have one, so every tenant has that quota.
 
 /** The keys of the limits, in the plan and in an override. */
 export const FAIR_USE = {
@@ -25,6 +26,10 @@ export const FAIR_USE = {
   importRows: { key: 'import.rows', default: 5000 },
   /** Days a stored chat conversation is kept after its last answer (T13D; the server caps it). */
   aiConversationDays: { key: 'ai.conversationDays', default: 90 },
+  /** Calls of data sources to outside systems per calendar month (UTC). */
+  dataSourceCallsMonth: { key: 'datasources.calls_month', default: 20000 },
+  /** Import schedules of the workspace. */
+  importSchedules: { key: 'imports.schedules', default: 10 },
   /** 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE`. */
   limitsEnforce: { key: 'limits.enforce', default: null },
 } as const;
@@ -41,6 +46,8 @@ export interface FairUse {
   aiTokensMonth: number | null;
   importRows: number;
   aiConversationDays: number;
+  dataSourceCallsMonth: number;
+  importSchedules: number;
   /** 1 enforce, 0 observe, `null` absent. */
   limitsEnforce: 0 | 1 | null;
 }
@@ -60,7 +67,9 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
       | 'ratePortal'
       | 'dbConcurrent'
       | 'importRows'
-      | 'aiConversationDays',
+      | 'aiConversationDays'
+      | 'dataSourceCallsMonth'
+      | 'importSchedules',
   ): number => {
     const v = read(member);
     return positive(v) ? v : FAIR_USE[member].default;
@@ -81,6 +90,8 @@ export function fairUseOf(limits: Readonly<Record<string, number>>): FairUse {
     aiTokensMonth: quota('aiTokensMonth'),
     importRows: orDefault('importRows'),
     aiConversationDays: orDefault('aiConversationDays'),
+    dataSourceCallsMonth: orDefault('dataSourceCallsMonth'),
+    importSchedules: orDefault('importSchedules'),
     limitsEnforce: enforce === 0 || enforce === 1 ? enforce : null,
   };
 }

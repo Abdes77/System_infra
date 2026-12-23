@@ -129,7 +129,7 @@ describe('the classification of the contract', () => {
       records.search config.resolved builder.draftGet builder.versions members.list domains.list
       branding.get signup.status tenants.mine me.get billing.status staffAccess.list
       org.unitsList org.groupsList org.membershipGet connections.types connections.list
-      connections.calls connections.oauth.status emailDomains.list emailSenders.list emailSettings.get emailLog.list
+      connections.calls connections.oauth.status dataSources.rows importSchedules.list emailDomains.list emailSenders.list emailSettings.get emailLog.list
       emailSuppressions.check device.open device.settingsGet offline.settingsGet people.list notifications.list
       notifications.prefsGet notifications.defaultsGet workflows.check records.history
       records.uniqueStatus files.pending files.info files.download approvals.list

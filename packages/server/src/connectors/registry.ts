@@ -57,6 +57,12 @@ export interface ConnectorOperation {
     input: JsonObject,
   ): EgressRequest & { policy?: Partial<EgressPolicy> };
   read(res: EgressResponse, declared?: DeclaredOutput[]): Record<string, Json>;
+  /**
+   * Whether the operation with this input may be called to read rows (a data source, a scheduled
+   * import). Absent means no: a page view or a nightly job must never send a message or cancel a
+   * meeting. Not shown by `connections.types`.
+   */
+  rows?: (input: JsonObject) => boolean;
 }
 
 /**

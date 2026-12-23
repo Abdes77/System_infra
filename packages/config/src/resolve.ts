@@ -10,6 +10,7 @@ import {
   buildAccessPolicy,
   EXPORT_ACTION,
   GRANT_KEYS,
+  type Grants,
   grantsOf,
   intersectPolicies,
   namedRule,
@@ -32,11 +33,13 @@ import {
 import type {
   BlockNode,
   ConfigInput,
+  DataSourceBody,
   EffectiveConfig,
   FieldBody,
   LiveObject,
   ResolvedAccess,
   ResolvedConfig,
+  ResolvedDataSource,
   ResolvedField,
   ResolvedNavItem,
   ResolvedPage,
@@ -343,6 +346,59 @@ function resolveViews(
   return kept;
 }
 
+/** The feature without which no data source is given (§5.12, design part 9, 2.39). */
+const DATA_SOURCES_FEATURE = 'datasources.core';
+
+/**
+ * §5.12: whether a user is given a data source: `datasources.core` is on for the tenant and its
+ * `roles`, if any, name a held role. The one rule: the server asks it again before it gives rows.
+ */
+export function dataSourceKept(
+  body: Pick<DataSourceBody, 'roles'>,
+  heldRoleIds: readonly string[],
+  features: readonly string[],
+): boolean {
+  if (!features.includes(DATA_SOURCES_FEATURE)) return false;
+  return body.roles === undefined || body.roles.some((r) => heldRoleIds.includes(r));
+}
+
+/**
+ * §8.3: whether these published grants give a preview the data sources of the draft: only of a
+ * holder of both `config.edit.workflows` and `config.publish`, who may write a data source and make
+ * it live. The one rule: the server asks it again before it gives rows of a draft.
+ */
+export function previewsDraftSources(grants: Grants): boolean {
+  return grants['config.edit.workflows'] && grants['config.publish'];
+}
+
+/**
+ * §5.12: the data sources of `sources` a user is given, by key, then id: those every one of the
+ * lists `holders` (a user's roles; in a preview as roles these roles too) is given. Built member by
+ * member: the connection, the operation, the input, how rows are read and the roles never reach the
+ * browser, nor does a member a later version adds to the body.
+ */
+function resolveDataSources(
+  sources: readonly Of<'data_source'>[],
+  holders: readonly (readonly RoleDef[])[],
+  features: readonly string[],
+): ResolvedDataSource[] {
+  const held = holders.map((roles) => roles.map((r) => r.id));
+  return sources
+    .filter((s) => held.every((ids) => dataSourceKept(s.body, ids, features)))
+    .sort(byKeyThenId)
+    .map(({ id, key, body }) => ({
+      id,
+      key,
+      name: body.name,
+      params: body.params.map(({ name, type, required }) => ({
+        name,
+        type,
+        ...(required === undefined ? {} : { required }),
+      })),
+      columns: body.columns.map((c) => ({ key: c.key, name: c.name, type: c.type })),
+    }));
+}
+
 /**
  * §5.8: the record types of `effective` as `built` gives them; `roles` are the roles `built` was
  * made of; `schemaOf` gives the schema of `effective` when the caller has made it. The policy is made effective (permissions.md §3.10) when the stack has formulas: a
@@ -564,6 +620,15 @@ function resolve(
     .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
 
   // §5.11
+  // §5.12: in a preview the published ones, whatever the draft says; the draft's only to whoever
+  // may write and publish them, and judged with the published roles too (§8.3).
+  const fromDraft = live === undefined || previewsDraftSources(grantsOf(live.held));
+  const dataSources = resolveDataSources(
+    ofKind(fromDraft ? objects : data.effective.objects, 'data_source'),
+    data.viewed === undefined ? [data.held] : [data.held, data.viewed],
+    input.features,
+  );
+
   const withTypes = (types: ResolvedRecordType[]): ResolvedConfig => {
     const views = features.has(VIEWS_FEATURE)
       ? resolveViews(ofKind(objects, 'view'), types, held)
@@ -577,6 +642,7 @@ function resolve(
       grants,
       ...(homePageId === undefined ? {} : { homePageId }),
       ...(views.length === 0 ? {} : { views }),
+      ...(dataSources.length === 0 ? {} : { dataSources }),
     };
   };
   const config = withTypes(recordTypes);

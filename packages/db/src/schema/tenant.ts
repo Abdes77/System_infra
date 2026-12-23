@@ -655,6 +655,57 @@ export const workflowSchedules = tenantSchema.table(
   (t) => [primaryKey({ columns: [t.tenantId, t.workflowId] })],
 );
 
+/** One row per import that runs on a schedule, from 0950_import_schedules. */
+export const importSchedules = tenantSchema.table(
+  'import_schedules',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    name: text('name').notNull(),
+    connectionId: uuid('connection_id').notNull(),
+    connectionPin: text('connection_pin').notNull(),
+    operation: text('operation').notNull(),
+    input: jsonb('input').notNull().default({}),
+    rows: jsonb('rows').notNull(),
+    mapping: jsonb('mapping').notNull(),
+    typeId: uuid('type_id').notNull(),
+    matchFieldId: uuid('match_field_id'),
+    schedule: jsonb('schedule').notNull(),
+    ownerUserId: uuid('owner_user_id').notNull(),
+    status: text('status').notNull().default('active'),
+    nextAt: at('next_at'),
+    outboxId: uuid('outbox_id'),
+    lastFiredAt: at('last_fired_at'),
+    lastImportId: uuid('last_import_id'),
+    lastCode: text('last_code'),
+    manualFrom: at('manual_from'),
+    manualCount: integer('manual_count').notNull().default(0),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('import_schedules_name_check', sql`char_length(${t.name}) between 1 and 100`),
+    check(
+      'import_schedules_connection_pin_check',
+      sql`char_length(${t.connectionPin}) between 1 and 64`,
+    ),
+    check(
+      'import_schedules_input_check',
+      sql`jsonb_typeof(${t.input}) = 'object' and octet_length(${t.input}::text) <= 16384`,
+    ),
+    check('import_schedules_rows_check', sql`jsonb_typeof(${t.rows}) = 'object'`),
+    check(
+      'import_schedules_mapping_check',
+      sql`case when jsonb_typeof(${t.mapping}) = 'array' then jsonb_array_length(${t.mapping}) between 1 and 100 else false end`,
+    ),
+    check('import_schedules_schedule_check', sql`jsonb_typeof(${t.schedule}) = 'object'`),
+    check('import_schedules_status_check', sql`${t.status} in ('active', 'paused')`),
+    check('import_schedules_last_code_check', sql`char_length(${t.lastCode}) <= 64`),
+  ],
+);
+
 /** One row per incoming-call address of a workflow (0823_workflow_hooks). */
 export const workflowHooks = tenantSchema.table(
   'workflow_hooks',

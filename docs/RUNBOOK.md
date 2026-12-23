@@ -101,6 +101,12 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
+The two files of T11B still need this recovery by hand, because they are written without `if not exists`.
+Since track T09F `pnpm db:migrate` mends an index that a file writes with `create index concurrently if
+not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an invalid index of that name
+and builds it again, and it fails, instead of recording the file, when it cannot
+(`packages/db/src/migrate.ts`).
+
 ### The configuration storage steps (0400 and 0401)
 
 `pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
@@ -2389,3 +2395,42 @@ the replica reruns the read on the database itself without a line.
 **Local.** `pnpm dev:stack` (`dev`, `e2e`) sets `REPORTING_TENANT_DATABASE_URL` to the client role's
 own tenant URL with `application_name=erp_reporting` (a stand-in); `pnpm db:reporting status` in a
 plain shell still prints `no reporting copy is configured`.
+
+## Scheduled imports: a paused or silent schedule
+
+A scheduled import writes records as its **owner**: whoever last created, updated or resumed it (`docs/ARCHITECTURE.md`, "Data sources and scheduled imports").
+
+**Look.** `importSchedules.list` (needs `imports.scheduled` and `config.edit.workflows`) gives each schedule's `status`, `ownerUserId`, `nextAt`, `lastFiredAt`, `lastCode` and its 5 newest imports with their counts. In the database these are `status`, `last_code`, `next_at`, `last_fired_at` and `last_import_id` of `tenant.import_schedules`, and the rows of `tenant.imports` with its `schedule_id`. The row errors of an import are only for whoever owned the schedule when it fired (`records.importStatus`), so a new owner does not see those of earlier imports. An empty `lastCode` means the last firing started an import; look at that import's `failed` count. Each firing that wrote its outcome has an audit row `import_schedule.fire` with the code.
+
+**Act.** `update` and `resume` judge the definition with the caller's rights and make the caller the owner. A support session can `list`, `preview` (it calls outside and writes nothing), `pause` and `remove`, not `create`, `update`, `resume` or `runNow`. `runNow` fires an active schedule once, as its owner, at most 6 times an hour.
+
+Every change of a connection (its name, its address, its secrets, off and on again) changes its pin, so each schedule that uses it pauses with `connection_changed` at its next firing. To lose no firing, an administrator checks the connection and calls `resume` right after the change; `resume` also works on a schedule that is still active.
+
+| `lastCode` | What to do |
+| --- | --- |
+| `owner_gone`, `owner_no_grant` | paused: an administrator who may write the mapped fields resumes it and becomes its owner |
+| `connection_changed` | paused: an administrator checks the connection (above all where it points), resumes and becomes the owner |
+| `invalid_schedule` | paused: `update` it with a sound schedule, then `resume`; `resume` alone is refused |
+| `connection_disabled` | enable the connection. Enabling changes its pin, so the next firing pauses with `connection_changed` and an administrator resumes |
+| `connection_missing` | the connection was removed: `update` the schedule with another one, or `remove` it |
+| `connector_off` | switch the connector's feature on; the schedule goes on by itself |
+| a code of the definition (`unknown_field`, `field_readonly`, `forbidden`, `match_unusable` and the like) | give the owner the right back, or `update` the definition |
+| `upstream_status`, `connect_failed`, `dns_failed` and other codes of the call itself | check the outside system and the connection; the next firing tries again |
+| `upstream_invalid`, `too_large` | does not mend itself: the answer has not the rows the definition names, or is larger than 5 MB. `update` the definition or narrow the call |
+| `secrets_unavailable`, `host_blocked`, `invalid_input` and the like | the platform refused the call: mend the connection and then `resume`, or `update` the definition |
+| `timeout` | the outside system was too slow (a firing has 15 s); narrow what the call asks for |
+| `failed` | an unexpected error or a lost job: look for `job import_schedules.fire failed` in the error reports; the next firing tries again |
+| `still_running` | the import before is not finished: wait; one unfinished after 24 hours is cancelled at the next firing |
+| `too_many_rows` | narrow the call, or raise the tenant's limit `import.rows` |
+| `no_rows` | nothing to do if the outside system has nothing |
+| `quota_exceeded` | the records limit `records.count` is reached: raise it or remove records |
+| `feature_off` | switch on `imports.scheduled` and `records.csv`; it goes on by itself |
+| `workspace_read_only` | settle the workspace's status or billing; it goes on by itself |
+
+**Limits.** Staff with `plans.write` raise a tenant's `imports.schedules` (how many schedules; default 10) and `datasources.calls_month` (calls of `dataSources.rows` and `importSchedules.preview`; default 20,000) with `overrides.setLimit` `{ tenantId, key, value }`; `value: null` removes the override. Firings do not count in `datasources.calls_month`.
+
+**A silent schedule** (active, `nextAt` in the past, nothing fires): check that the job worker runs. `import_schedules.arm` queues a firing for each active schedule without a pending job, after each publish and once a day.
+
+**After a tenant restore** ("Restore one tenant to a past moment") connections stay as they are and schedules go back, so a schedule whose connection changed since that moment pauses with `connection_changed` when it fires; `import_schedules.arm` arms the others.
+
+A schedule that was paused, removed or taken over since the restored moment is again as it was then, so it can be active and have its earlier owner: look through `importSchedules.list` and pause or remove what should not run.
