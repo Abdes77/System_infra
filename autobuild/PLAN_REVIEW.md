@@ -28,3 +28,9 @@ specs are the proof, and it is reported as "not run whole locally". `BuilderApi.
 
 - Order 139: the browser suite runs on GitHub in three parts, each with its own fresh database. The briefs of S06b, S08, S11, S13, S14a and S15a say that a spec file needs nothing another spec file made.
 - Order 143: every Playwright statement is awaited. The note stands in 16 briefs (all but S01a, S01b, S16 and S17); no browser spec of this track was written before the order.
+
+## TUI06S02 replaced by TUI06S02a
+
+The builder of S02 stopped: `no-crm-code` refuses the word "company" in strings under `apps/*/src`, and the brief named such an address, files and
+key. The check is not touched. The names changed in the spec, the plan and the open briefs (`/settings/legal-entities`, `money:entities.menu`,
+`legal-entities.tsx`), and S02a takes over the page that S02 built. For TUI01: the entry's route and label key are these new ones.

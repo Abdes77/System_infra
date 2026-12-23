@@ -70,7 +70,7 @@ Cancel and Save), table of board 13. No control is disabled in a way that loses 
 - **QU06.1** One form drawer for the settings pages of this track (`views/settings/parts/`), over `Sheet`, with unsaved text asked about before closing.
   One progress bar in `@erp/ui` (`role="progressbar"`, value and text), from tokens. Nothing else is added to `@erp/ui`.
 
-### Company (`/settings/company`; feature `money.entities`, grant `customize`)
+### Company (`/settings/legal-entities`; feature `money.entities`, grant `customize`)
 
 - **QU06.2 Legal entities.** A table: name, code, country, base currency, "Default" and "Archived" badges. Add and edit in the
   drawer: name, code, legal name, country, registration number, VAT number, address, base currency, first month of the fiscal year,
@@ -179,7 +179,7 @@ The imported rows go into a type that no other test counts and are removed in bu
 
 ## 5. Files
 
-**Owned:** `apps/client/src/views/settings/{company,currencies,imports}.tsx` and their folders, `views/settings/data-in-pages.tsx` (address, label key, feature, grant and route of the three pages, in one place), `views/settings/parts/`, `views/settings/connections.tsx` (and a file beside it for OAuth); `packages/blocks/src/blocks/datasource.table/` (the folder carries the block's type, `standard.test.ts`),
+**Owned:** `apps/client/src/views/settings/{legal-entities,currencies,imports}.tsx` and their folders, `views/settings/data-in-pages.tsx` (address, label key, feature, grant and route of the three pages, in one place), `views/settings/parts/`, `views/settings/connections.tsx` (and a file beside it for OAuth); `packages/blocks/src/blocks/datasource.table/` (the folder carries the block's type, `standard.test.ts`),
 `packages/blocks/src/blocks/list/CsvTools.tsx` and new files beside it for the import; `packages/blocks/src/fields/` for the amount control in a file of its own; `packages/builder/src/datasource-editor/` and the module behind `@erp/builder/operation-inputs`; `packages/runtime/src/data/money.ts` and a new file for import jobs;
 `packages/ui/src/components/ui/progress.tsx`; catalog namespaces `money`, `datasources`, `imports`; the browser tests of section 4.
 
@@ -190,9 +190,9 @@ of the builder `forms/schema.ts`, `forms/SettingsForm.tsx`, `forms/context.tsx` 
 
 **Existing tests that follow the change** (corrected, never loosened): `tools/ai/test/block-catalogue.test.ts` (one block type more; `pnpm ai:catalogue`; the block's name in `en.json` is the flat key `"datasource.table"` under `builder.pages.block`), `packages/runtime/test/money/queries.test.tsx` (the rate's `day`), the namespace list of `packages/i18n/test/i18n.test.ts`.
 
-**Never touched:** `packages/blocks/src/blocks/form/` and `blocks/detail/` (TUI09, order 100), `views/shell.tsx`, `packages/ui/src/layout/`, `styles.css`, the design packs, `apps/admin` and `e2e/admin` (TUI08, order 109). The three menu entries are asked of TUI01: `/settings/company` (`money:company.menu`, `money.entities`, `customize`), `/settings/currencies` (`money:currencies.menu`, `money.currencies`, `customize`),
+**Never touched:** `packages/blocks/src/blocks/form/` and `blocks/detail/` (TUI09, order 100), `views/shell.tsx`, `packages/ui/src/layout/`, `styles.css`, the design packs, `apps/admin` and `e2e/admin` (TUI08, order 109). The three menu entries are asked of TUI01: `/settings/legal-entities` (`money:entities.menu`, `money.entities`, `customize`), `/settings/currencies` (`money:currencies.menu`, `money.currencies`, `customize`),
 `/settings/imports` (`imports:menu`, `imports.scheduled`, `config.edit.workflows`); they are on the board (order 101). TUI01 adds none (order 104): the track registers them itself, but
-`registerShellEntries` and `apps/client/src/screens/` exist only once TUI01's part A is in main. Until then the three pages stand in `views/settings/data-in-pages.tsx` and nowhere else, so that the later change is one line per page: `apps/client/src/screens/settings.company.tsx`, `settings.currencies.tsx` and `settings.imports.tsx` export the page and its `loadData`,
+`registerShellEntries` and `apps/client/src/screens/` exist only once TUI01's part A is in main. Until then the three pages stand in `views/settings/data-in-pages.tsx` and nowhere else, so that the later change is one line per page: `apps/client/src/screens/settings.legal-entities.tsx`, `settings.currencies.tsx` and `settings.imports.tsx` export the page and its `loadData`,
 and the entries are registered in the modules' own handler files, `packages/server/src/procedures/money.ts` (two) and `import-schedules.ts` (one). When part A is not in main at our closing, the routes stay and the "ready" message says that the pages open by address only.
 
 ## 6. Rows of `UI_DEFERRED.md`
@@ -230,6 +230,8 @@ and the entries are registered in the modules' own handler files, `packages/serv
 - **D4** Imports up to 200 rows stay immediate: a small file should not wait for a worker.
 - **D5** The state of a running import is lost on reload, since no procedure lists one's imports: a finding for the API, not a new procedure.
 - **D6** Findings for the API, written to `autobuild/FINDINGS.md` and not built: whose rights a run had, whether an outside account can renew itself, a source's raw answer, a list of one's own imports, and how many rows a running or cancelled import has created and updated.
+- **D7** The company page has the address `/settings/legal-entities` and the label key `money:entities.menu`, not `/settings/company` (design part 14, 4.4) and
+  `money:company.menu`: `no-crm-code` refuses the word in platform code, and the check stays as it is. The person still reads "Company".
 
 ## 9. Out of scope
 
