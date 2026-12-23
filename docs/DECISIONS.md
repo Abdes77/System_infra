@@ -5687,6 +5687,11 @@ Choices of the steps:
 - TADYS09d: the oldest `adjusted` row above 0 is the one with the earliest day (its `day`, else the UTC day of `created_at`). Money of staff counts for the present month only, so its answer for a month is 0 once that month is over; the rule that an answer stays holds for charges, and for this money inside its month.
 - TADYS09d: a tenant with charges but no `first` has 0 days: there is no order they could belong to. The product makes no such tenant.
 - TADYS09d: `paidDays` reads the stop, the charges and the money of staff in one statement, so a caller without the lock never mixes two moments.
+- TADYS09b: the chain session allowed one import and one line `startFundsPort();` in `createApp` and in `createAdminApp` (contract section 0 item 11, commit ebf73424 on `claude/friendly-knuth-ssi1kl`). The line stands just before `return app;`, apart from the lines of TINB2, TS6A, TS7A, T11E and T11F.
+- TADYS09b: `summary.feeBp` and `feeMinor` go by the fee that is set now, because an order made now agrees to that one; `nextChargeMinor` goes by the fee the renewal will use, the lower of the agreed and the present one.
+- TADYS09b: `nextChargeMinor` is the whole wanted budget and its fee, the most the next charge can be. What will be left over makes it cheaper, but the rule for that (`need`, contract sections 8 and 17.4) comes with S10 and depends on spending that has not happened yet.
+- TADYS09b: `nextChargeOn` is five days before the first month without a `first` or `renewal` that is not void, or today when that day has passed. An unpaid one counts as the charge of its month, as "covered" does in contract section 8. With no next charge it is null and the amount 0.
+- TADYS09b: `stop` uses `settleVoids` of `set-budget.ts`, now exported: an invoice paid just before the stop is counted at once, and when Stripe is silent `stop` still succeeds, since collection has ended with the commit; the void stays unsettled for the job.
 
 ## Preview repair for main
 

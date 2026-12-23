@@ -33,6 +33,7 @@ import {
   reportError,
   secretMatches,
   staffSettingsRefusal,
+  startFundsPort,
 } from '@erp/server';
 import { scrubError, scrubSecrets } from '@erp/server/adapters';
 import { ORPCError, type Router } from '@orpc/server';
@@ -459,5 +460,6 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     },
   );
   app.all('/api/*', (c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
+  startFundsPort();
   return app;
 }

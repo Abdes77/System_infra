@@ -239,7 +239,7 @@ async function decide(
  * Tells Stripe of every void it does not know of, also one an earlier call left behind, and counts
  * the money of one that was paid. False when Stripe did not answer: the job goes on with it.
  */
-async function settleVoids(db: TenantDb, deps: FundsDeps): Promise<boolean> {
+export async function settleVoids(db: TenantDb, deps: FundsDeps): Promise<boolean> {
   try {
     for (const { id, stripeInvoiceId } of await db.read(unsettledVoids)) {
       const settled = await settleVoid(db, id, deps);

@@ -7,7 +7,9 @@ export {
   feeOfTenant,
   resolveFee,
   setFeeOverride,
+  startFundsPort,
 } from './advertising/funds/index.ts';
+export { type FundsPort, fundsPort, registerFundsPort } from './advertising/funds-port.ts';
 export {
   allowedKindsOf,
   BUILDER_MAX_STEPS,

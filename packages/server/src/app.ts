@@ -16,6 +16,7 @@ import {
   localObjectStore,
   MAX_ATTACHMENT_BYTES,
 } from './adapters/object-store.ts';
+import { startFundsPort } from './advertising/funds/index.ts';
 import { authRouter, authWorkspaceOf, type ClientAuth, createAuth } from './auth/index.ts';
 import { routeOf } from './auth/router.ts';
 import { billingChanges } from './billing/index.ts';
@@ -262,6 +263,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
     }),
   );
   app.all('/api/*', (c) => fail(c, 'NOT_FOUND'));
+  startFundsPort();
   return app;
 }
 
