@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmkzSGCBLeHyPxxnwRJ",
   "notes": {
@@ -49,16 +48,15 @@
         "when_its_builder_has_ended": [
           "node autobuild/ab.mjs pause \"gate of a sonnet step\"",
           "gate",
-          "It passed: node autobuild/ab.mjs resume, then node autobuild/ab.mjs next. **But after TAB2S06c stay paused**: merge point M2 stands there (3_merge_points).",
+          "It passed: node autobuild/ab.mjs resume, then node autobuild/ab.mjs next.",
           "It failed and the answer names a next attempt: node autobuild/steps/tab2-checks.mjs opus <step>, then commit \"<step>: next attempt on opus\", node autobuild/ab.mjs resume, node autobuild/ab.mjs next. From then on it is an ordinary opus step.",
           "It failed and the answer says rescue: node autobuild/ab.mjs resume, node autobuild/ab.mjs next, then 4_rescue."
         ]
       },
       "3_merge_points": {
-        "rule": "TAB1 and TAB7 are never merged while their run is not archived, and never at another head than the one the chain session names. No unfinished branch is merged, whatever it already holds.",
-        "M1": "before TAB2S06c: in the list \"when the reviewer has ended\" of TAB2S10b. Merge TAB7 at exactly 198232f0c9e8d54d1135cdcb3fc31b53bf00ca93 (branch claude/final-build-tab7, archived, pull request 146, named by the chain session). Must pass afterwards: node autobuild/steps/tab2-checks.mjs tree TAB7. Then resume, next: part B begins.",
-        "M2": "before TAB2S01b: when the builder of TAB2S06c has ended: node autobuild/ab.mjs pause \"M2: waiting for TAB1\", then gate. Failed: as in 2_sonnet_step. Passed: stay paused, git push origin claude/final-build-tab2, tell the chain session once that parts A and B are done and TAB2 waits for TAB1's head, and end the turn. A check-in changes nothing while no head was named. When the chain session has named TAB1's archived head: merge exactly that commit. Must pass afterwards: node autobuild/steps/tab2-checks.mjs tree TAB1S04b TAB1S06 TAB1S07 TAB1S08 TAB1S09 TAB1S10 TAB1S12 TAB7. When it fails, resume nothing and ask the chain session. This one merge serves all of part C. Then resume, next.",
-        "earlier": "When TAB1's head is named before M1 is reached, merge both there, TAB7 first, run both tree commands, and pass M2 without waiting.",
+        "rule": "TAB1 and TAB7 are merged only at a commit the chain session names, never at another one.",
+        "M1": "before TAB2S06c: merge TAB7 at 198232f0c9e8d54d1135cdcb3fc31b53bf00ca93, then TAB1 at b8be7dfb (its steps to S08c, reviewed; named by the chain session on 23 December 2026, 12:25 UTC; its run files stay out: autobuild/plan.json, state.json, SPEC.md, steps/, reports/). Must pass: tree TAB1S04b TAB1S06 TAB1S07 TAB1S08 TAB7. This serves every step up to TAB2S07b.",
+        "M2": "before TAB2S08: when the reviewer of TAB2S07b has ended: pause \"M2: waiting for TAB1S09\", gate. Passed: merge the commit the chain session named for TAB1S09 (and TAB1S10 if named). Must pass: tree TAB1S09. Not named: stay paused, push, tell the chain session once, end the turn. The same before TAB2S10c for TAB1S10 and before TAB2S11 for TAB1S12.",
         "how": [
           "The run is paused and no step is in progress (`current` in autobuild/state.json is null).",
           "git fetch -q origin claude/final-build-tab7 (or TAB1's branch); git cat-file -e <head>^{commit} must succeed. This clone is shallow: git fetch --unshallow origin once before the first merge, so that the merge finds its common base and `frozen.mjs --reviewed` can look merges up later.",
@@ -108,7 +106,10 @@
       "KTB 2 results, KTB 4 tick and KTB 10 are not in the acceptance list, which stands at its cap; they run in their steps, in TAB2S12 and at closing.",
       "TAB7's contract goes beyond design 7.2 and holds: `watching` is a required member of VerdictInput, `forecast` takes hitShare, challengers, and share and unitsPerDay of the two versions compared; a new verdict is made also after a drop."
     ],
-    "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB10 and KTB2 results again on the merge with main."
+    "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB10 and KTB2 results again on the merge with main.",
+    "review_f_ran_on_fable": [
+      "TAB2S10b"
+    ]
   },
   "requirements": {
     "Q43.201": "Tables 4310 to 4312 and revenue_put, refused as a whole when a row is malformed",
@@ -790,7 +791,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "protect": [

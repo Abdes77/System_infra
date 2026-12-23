@@ -1,6 +1,6 @@
 # TAB2S12 · Acceptance and documents
 
-Needs in the tree: tracks TAB1 (finished) and TAB7, both merged at the heads the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7`.
+Needs in the tree: tracks TAB1 (as far as the chain session named a commit) and TAB7, both merged at the commits the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB1S10 TAB1S12 TAB7`.
 
 ## Outcome
 

@@ -51,8 +51,11 @@ row whose amount would be 0 is not written. A row is written once and never chan
   `floor(afterHours / 24)`. The period's days run from the day of `periodFrom` up to, but without, the day of
   `periodTo`, and are at least one. A row counts `amount × (days in both) / (days of the period)`. So of an amount
   paid for a year, with a goal of 60 days, 60 of 365 days count when the year begins on `D0`.
-- **M11** The part is turned into the goal's currency at the ECB rate of the day of `paidAt`, digits of both
-  currencies respected (`currencyDigits`). Fractions stay exact; the sum over all rows is rounded once, at the end.
+- **M11** The part is turned into the goal's currency at the ECB rate of the day of `paidAt`. A row is in Stripe's
+  smallest unit of its currency (`stripeDigits`: no decimals for BIF, CLP, DJF, GNF, JPY, KMF, KRW, MGA, PYG, RWF,
+  VND, VUV, XAF, XOF and XPF, three for BHD, JOD, KWD, OMR and TND, two for every other, HUF, ISK and UGX included);
+  the value is in the platform's minor unit of the goal's currency (`currencyDigits`); a row in the goal's own
+  currency is turned from the one unit to the other too, without a rate. Fractions stay exact; the sum over all rows is rounded once, at the end.
   The rates are those of the latest stored day not after it; when the currency is not among them, or that day is more
   than 7 days older, the value is null (asked again later).
 - **M12** The value is never below 0. No row at all: 0.

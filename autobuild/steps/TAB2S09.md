@@ -1,6 +1,6 @@
 # TAB2S09 · Isolation: attacks by someone who did not build it, K1, and the required review
 
-Needs in the tree: tracks TAB1 (finished) and TAB7, both merged at the heads the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB7`.
+Needs in the tree: tracks TAB1 (as far as the chain session named a commit) and TAB7, both merged at the commits the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S09 TAB7`.
 
 ## Outcome
 

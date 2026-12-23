@@ -1,6 +1,6 @@
 # TAB2S02b · Migrations 4310 and 4311: the tables of totals
 
-Needs in the tree: track TAB1 (finished), merged at the head the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S04b`. Names quoted from TAB1 come from its briefs, written before some of its steps were built; they are to be checked against the code first; the code wins.
+Needs in the tree: track TAB1 (as far as the chain session named a commit), merged at the head the chain session named. Prove it first: `node autobuild/steps/tab2-checks.mjs tree TAB1S04b`. Names quoted from TAB1 come from its briefs, written before some of its steps were built; they are to be checked against the code first; the code wins.
 
 ## Outcome
 
