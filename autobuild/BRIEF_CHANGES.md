@@ -68,3 +68,6 @@ index d170f87a7..7473ac67b 100644
   (default 200, at most 1,000) itself (TADSS06), and `ads_due_tenants` hands out in the order of `due_at`. TADIS04b does not
   add `dueLimit` and does not touch `packages/jobs/src/{registry,schedules}.ts`; TADIS01 checks it in the merged code;
   TADIS11c uses it.
+- **TADIS09c** (chain session, 23 December 2026, 00:24 UTC): TADS's routes (`4119`) get a further kind `target` for TADC. `matchRoutes`
+  works on a closed list of kinds (`account`, `page`, `form`, `hook`) and leaves every other kind alone, `target` and later ones
+  too. Test: a route `target` older than an hour that no account, Page or form uses stays.
