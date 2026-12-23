@@ -2,7 +2,8 @@
 
 The public API lets a customer's own software call a workspace with plain JSON. It is the same
 contract as the apps use, restricted to the procedures marked public. Design: `docs/design/part-09.md`
-sections 2.3 to 2.12; how it is built: `docs/ARCHITECTURE.md` section 10 ("Public API (track T09D)").
+sections 2.3 to 2.12; how it is built: `docs/ARCHITECTURE.md` section 10 ("Public API (track T09D)") and
+"API keys and the public API (track T09A)".
 
 ## What it is
 
@@ -10,12 +11,15 @@ sections 2.3 to 2.12; how it is built: `docs/ARCHITECTURE.md` section 10 ("Publi
   `POST /api/v1/records/list`. The input is the JSON body; the answer is the JSON output of the
   procedure. The procedures, their rules (permissions, hidden fields, feature keys, locks) and
   their inputs and outputs are those of the apps: nothing is written twice.
-- The operations are the procedures marked `publicApi: true` in their meta. Today these are the
-  eight of `records`: `records.create`, `records.get`, `records.labels`, `records.list`,
-  `records.remove`, `records.search`, `records.totals` and `records.update`.
+- The operations are the procedures marked `publicApi: true` in their meta. Today there are ten: the
+  eight of `records` (`records.create`, `records.get`, `records.labels`, `records.list`,
+  `records.remove`, `records.search`, `records.totals` and `records.update`) and `publicApi.self` and
+  `publicApi.schema`. `publicApi.self` answers which key is calling (`id`, `name`, `expiresAt`), its
+  role and the workspace. `publicApi.schema` answers `{ recordTypes }`: the record types and fields the
+  key's role may see in the published configuration. Both answer a key only.
 - The feature key is `api.keys`; a workspace without it gets `NOT_FOUND`, as for an unknown path.
-- The keys (creating, listing and revoking them) and the `/api/v1` handler come with track T09A.
-  Until then only the document below is served; a call to an operation answers as an unknown path.
+- A member who holds `manageMembers` makes, renames, lists and revokes the keys of a workspace
+  (`apiKeys.*`, on `/api/rpc`; there is no screen yet). A key acts as one role.
 
 ## The document
 
@@ -28,22 +32,59 @@ sections 2.3 to 2.12; how it is built: `docs/ARCHITECTURE.md` section 10 ("Publi
 
 ## Authentication
 
-- Send `Authorization: Bearer <key>`. A key acts as its role: it sees and does what that role may,
-  and hidden fields stay hidden.
+- A key looks like `erpk1_<workspace id, 32 hex>_<key id, 32 hex>_<secret, 43 characters>`. It is shown
+  once, by `apiKeys.create`; the workspace keeps only a hash of the secret and the last four characters. A
+  lost key cannot be read again: revoke it and make a new one.
+- Send it as `Authorization: Bearer <key>` to the workspace's own host. A key is refused on every other
+  host. A key acts as its role: it sees and does what that role may, and hidden fields stay hidden. It is no
+  user: a rule that compares with the signed-in user allows a key nothing.
 - No cookie is accepted under `/api/v1`, and no key is accepted on `/api/rpc` (design 2.7 to 2.9).
   The apps keep their cookie sign-in; the two doors never mix.
+- A key is for programs on a server. A browser page on another origin cannot use it: a call with a
+  foreign `Origin` is refused (`403`) and no CORS headers are sent. Never put a key in a web page.
+- A change is seen at the next call: a revoked or expired key, a changed role, a locked workspace or a
+  switched-off feature.
+
+An example with a made-up, shortened key (the workspace host and the record type id are made up too):
+
+```sh
+KEY='erpk1_0190aaaa…_0190bbbb…_Zm9v…'   # the whole text that apiKeys.create showed
+
+# Which key is this, and what is it allowed to see?
+curl -sS -X POST https://acme.example.com/api/v1/publicApi/self \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{}'
+curl -sS -X POST https://acme.example.com/api/v1/publicApi/schema \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{}'
+
+# List records of one type (take the type id from publicApi/schema).
+curl -sS -X POST https://acme.example.com/api/v1/records/list \
+  -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"typeId":"00000000-0000-7000-8000-000000000001","limit":20}'
+```
+
+### Writing safely twice
+
+`records.create`, `records.update` and `records.remove` take an optional `commandId` (a UUID you choose). If
+an answer is lost, send the same call again with the same `commandId`: the write is done once and the answer
+is repeated. The server keeps command ids for 14 days. The id belongs to the key that sent it: the same id
+from another key, or for another call, is refused with `VALIDATION`, issue `key_reused` at `commandId`, and
+nothing is written or told.
 
 ## Errors
 
 The answer of a refused call is JSON with `code`, `status`, `message` and, for some codes, `data`.
 These are the codes of `ERROR_CODES` in `packages/api-contract/src/errors.ts`, with the statuses of
-the responses in `v1.json`.
+the responses in `v1.json`. `BAD_REQUEST`, `PAYLOAD_TOO_LARGE` and `TOO_MANY_REQUESTS` are answered too; they
+are not in `ERROR_CODES` or `v1.json`.
 
 | Code | Status | Meaning |
 | --- | --- | --- |
-| `UNAUTHENTICATED` | 401 | No valid key. |
-| `FORBIDDEN` | 403 | The key's role may not do this; `data.reason` may say why. |
-| `NOT_FOUND` | 404 | Unknown path, or the workspace lacks the feature. |
+| `UNAUTHENTICATED` | 401 | No valid key: none or malformed, of another workspace, unknown, revoked or expired. The answer is the same for all, with `WWW-Authenticate: Bearer`. |
+| `FORBIDDEN` | 403 | The key's role may not do this (`data.reason` may say why), its role no longer exists, or the call comes from another origin. |
+| `NOT_FOUND` | 404 | An unknown path, a method other than `POST`, a host that is no workspace, a closed workspace or one without `api.keys` or the operation's feature, or a write to a record that is not there for the role (`records.get` answers `null`). |
+| `BAD_REQUEST` | 400 | The body is not JSON or does not fit the operation's input schema. |
+| `PAYLOAD_TOO_LARGE` | 413 | The body is larger than 2 MB. |
+| `TOO_MANY_REQUESTS` | 429 | More than 6,000 calls a minute from one address to one workspace; with `Retry-After`. |
 | `VALIDATION` | 422 | The input is invalid; `data.issues` lists what was refused. |
 | `CONFLICT` | 409 | The write was based on an outdated state; `data.current` and `data.fields` or `data.reason`. |
 | `TENANT_LOCKED` | 402 | The workspace is locked. |
@@ -58,16 +99,33 @@ the responses in `v1.json`.
 | `TENANT_BUSY` | 429 | The workspace has too much work in flight; `data.retryAfterSeconds`, with `Retry-After`. |
 | `QUOTA_EXCEEDED` | 402 | A quota of the workspace is used up; `data.key`, `data.used` and `data.limit`. |
 
+A caller without a valid key learns nothing about paths or payment: it gets `401`. (A well-formed key of a
+workspace that is closed or lacks `api.keys` gets `404`.) The `402` codes are the workspace's payment or
+quota state: `TENANT_LOCKED`, `TENANT_READ_ONLY` (writes only), `QUOTA_EXCEEDED` (also the month's calls).
+
 ## Rate limits and quota (with T06C and T09A)
 
-Limits arrive with the keys. The limit is `rate.key` (calls a minute for one key) and the quota is
-`api.calls_month` (default 100,000 calls a month for a workspace). A call over the limit answers
-`RATE_LIMITED`; a call over the quota answers `QUOTA_EXCEEDED`. Track T06C added `RATE_LIMITED`
-(429), `TENANT_BUSY` (429) and `QUOTA_EXCEEDED` (402) to `errors.ts`, so they are in `v1.json`; the
-workspace's own limits (`rate.tenant`, the front door, the database cap, the quotas of
-`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)") already apply to every public procedure on
-`/api/rpc`. The `/api/v1` handler of T09A charges `rate.key` as T06C's design charges a key caller
-(`chargeRate` with the subject `key`), and defines `api.calls_month`.
+| Limit | Default | What it counts |
+| --- | --- | --- |
+| `rate.key` | 300 a minute | the calls of one key |
+| `rate.tenant` | 6,000 a minute | all requests of the workspace |
+| `api.calls_month` | 100,000 a month | the calls made with keys, per workspace and UTC calendar month |
+| `api.keys_max` | 10 | the keys of a workspace that still work |
+
+A plan or a per-workspace override changes these. There are two `429` codes for a request limit (`TENANT_BUSY`,
+also `429`, is about work in flight, above):
+
+- `RATE_LIMITED`: `rate.key` or `rate.tenant` is used up. `data.scope` says which (`key` or `tenant`) and
+  `data.retryAfterSeconds` when to try again, as `Retry-After` does.
+- `TOO_MANY_REQUESTS`: more than 6,000 calls a minute from one address to one workspace, accepted or not,
+  whatever the workspace's own limits are, and also while limits only observe. It has `Retry-After`.
+
+Answers to an accepted key carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset` (seconds) of
+the bucket with the least left. The workspace's limits (`rate.key`, `rate.tenant`, `api.calls_month`) only
+count until the deployment sets `LIMITS_ENFORCE=1` or the workspace's `limits.enforce` says so; until then they
+refuse nothing. `api.keys_max` is always enforced, when a key is made (`too_many_keys`). A call over the month's
+quota answers `QUOTA_EXCEEDED`. The front door, the database cap and the quotas of `docs/ARCHITECTURE.md`,
+"Tenant limits (track T06C)", apply as on `/api/rpc`.
 
 ## Versioning
 

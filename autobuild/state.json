@@ -4,7 +4,16 @@
   "started_at": "2026-12-21T23:14:01Z",
   "runner": "016VpDmm4U6hRjtTpyW2tg3w",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T09AS16",
+    "phase": "review",
+    "attempt": 2,
+    "base": "7f004cf97ef8bc482fe7b4d939ad0609ed8f9c94",
+    "issued": false,
+    "issued_at": "2026-12-23T13:21:31Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T09AS01": {
       "status": "done",
@@ -125,7 +134,7 @@
     },
     "T09AS16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "T09AS03a": {
       "status": "done",
@@ -176,5 +185,13 @@
   ],
   "watchdog": "trig_01QXfXfsQHmpMKX8hE3hN6EK",
   "runner_started_at": "2026-12-21T23:14:04Z",
-  "taken_over_at": "2026-12-23T09:39:49Z"
+  "taken_over_at": "2026-12-23T09:39:49Z",
+  "last_failure": {
+    "id": "T09AS16",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"sec=$(awk '/^## A leaked API key$/{f=1;next} /^## /{f=0} f' docs/RUNBOOK.md); for w in apiKeys.revoke apiKeys.usage 'last resort' api_key.usage; do printf '%s' \"$sec\" | grep -qF \"$w\" || { echo \"runbook section misses $w\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\nrunbook section misses last resort",
+    "log": "autobuild/logs/T09AS16.build.1.log",
+    "at": "2026-12-23T13:21:31Z"
+  }
 }

@@ -4435,3 +4435,70 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track T09A
+
+Track T09A built the API keys of a workspace and the public API behind them: keys (`erpk1_`) made, renamed, listed
+and revoked with `apiKeys.*`; `POST /api/v1/<group>/<name>` for ten operations (eight of `records`,
+`publicApi.self`, `publicApi.schema`), where a key acts with one role; calls counted per hour and summarised into
+the audit log; limits `rate.key`, `api.calls_month`, `api.keys_max`. Everything is off until `api.keys` is granted.
+No screens (`autobuild/UI_DEFERRED.md`).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T09AS01 | Tables: `tenant.api_keys`, `platform.api_key_hours` and its three functions | done |
+| T09AS02 | The key and the credential registry | done |
+| T09AS03a | Shared request path: moves without a change of behaviour (replaced T09AS03) | done |
+| T09AS04 | Acting as the role | done |
+| T09AS05 | A `commandId` belongs to one key (migration 0902) | done |
+| T09AS06 | The `/api/v1` stage and tenancy.md section 6.8 | done |
+| T09AS07a | `publicApi.self` and `publicApi.schema` (replaced T09AS07) | done |
+| T09AS08 | Limits, metering and the time a key costs | done |
+| T09AS09 | Managing keys: `apiKeys.*` | done |
+| T09AS10 | The hourly summary: job `api_keys.audit` | done |
+| T09AS11 | The ten attack cases (KC1) | done |
+| T09AS12 | The planted key is found nowhere (KC2) | done |
+| T09AS13 | The key matrix (KC3) and K2 | done |
+| T09AS14 | Harden the public API | done |
+| T09AS15a | Acceptance: run and record (T09AS15 was blocked on one check) | done |
+| T09AS16 | Documents describe the public API and its keys | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1515 s (T09AS15, 23 December 2026; 57,910 tests passed, 49 skipped); an earlier run failed on one case of another track (`definer-temp-types.test.ts`, a lock timeout on `feed.expire`), which passed alone and in the second run |
+| `pnpm check` | exit 0, its selftest with 203 fixtures of 37 checks (T09AS16, on these documents) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 53 frozen files match the manifest and are reviewed (T09AS16) |
+| `pnpm kpi:k1 --gate` | 0 leaks, 2551 cases, 0 failed; tables 97 of 97, procedures 232 of 232, jobs 50 of 50 |
+| `pnpm kpi:k2 --gate` | 100 %, 13374 of 13374 matrix cases, the key matrix's 371 among them |
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| api-keys:safety | `pnpm test packages/server/test/api-keys/attacks.test.ts packages/server/test/api-keys/leak.test.ts` | pass, 41 tests passed, 23.3 s (`docs/acceptance/suites.json`) |
+| api-keys:latency | `ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts` | pass, KC9 p95 key 21.3 ms, session 30.4 ms, extra -9.1 ms over 500 calls, 34.7 s (`docs/acceptance/suites.json`) |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KC1 attack cases refused | 100 % | not applicable | 100 % (32 of 32 tests) | met |
+| KC2 planted key found outside its one answer | 0 | not applicable | 0 | met |
+| KC3 hidden fields in a key's answer, full matrix | 0 | not applicable | 0 (371 of 371) | met |
+| KC9 p95 extra time of a key over a session | at most 15 ms | not applicable | -5.6 ms (key 14.4, session 20.0, 500 calls, run alone) | met |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 2510 cases | 0 leaks, 2551 cases | met |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 13003 of 13003 | 100 %, 13374 of 13374 | met |
+| K3 list and total speed | list p95 <= 300 ms, total <= 1000 ms | 47.7 ms, 553.3 ms | 59.8 ms, 917.7 ms | worse in reading, target met |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5111 | 0 failed of 5111 (with `0900`, `0901`, `0902` applied under load) | met; one earlier run of the gate lost 1 request (1 failed of 5110 in `docs/KPI_LOG.md`; `read ECONNRESET`, `autobuild/reports/T09AS15a.md`) |
+| K5 signup and provisioning | <= 60 s, <= 5 s | 6.11 s, 1.3 s | 6.23 s, 3.04 s | worse in reading, target met |
+| K6 navigation and shell | p95 <= 150 ms, shell <= 350 kB | 80.3 ms, 319.71 kB | 72.3 ms, 319.71 kB | met |
+| K7 template fixtures | 100 % | 100 %, 69 of 69 | 100 %, 69 of 69 | met |
+
+KC1 to KC3 and KC9 are rows of `docs/KPI_LOG.md`; the ids are used by other tracks too, so they are not in
+`autobuild/kpi.json`. `kpi:k1` took 219 to 275 s against suite limits of 220 and 240 s: close to or over, no limit
+was raised.
+
+Not verified: a full `pnpm verify` after the documents of T09AS16; the full `pnpm test:e2e` and `pnpm test:a11y`
+(only `e2e/signup.spec.ts` ran, for K5; the track built no screen); the GitHub checks of the
+track's pull request; anything on real hosting (latency there, and the route limiter and `clientIp` behind the
+real proxy).
+
+Deferred screens: `/settings/api` (row T09A of `autobuild/UI_DEFERRED.md`).
+
+Deploy: tenant migrations `0900` and `0902` and platform migration `0901` (no `090x` repair), additive, and before the new build (of the client, which writes the column of `0902`, and of the admin app, whose tenant deletion names the table of `0901`); no new variable, no new start-up check, no online step; everything is off until `api.keys` is granted.

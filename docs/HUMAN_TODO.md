@@ -1103,3 +1103,8 @@ From the designs of part 40 (`docs/design/part-40.md`, section 11, and the notes
    - Confirm: both sentences are in the published notice.
 12.TIMP-9 (**owner**) **Decide how hostile documents are read** (question D12 of `docs/OPEN_QUESTIONS.md`): allow one named file to start a separate process, run a separate small service, or leave documents and photos out for now. Imports from files and from connected platforms do not wait for this.
    - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`. Until then `intake.documents` stays off.
+
+## API keys and the public API (track T09A)
+
+- [ ] **Owner: decide which plans get `api.keys`** (the public API under `/api/v1` and the workspace's API keys). It starts off in every plan. Until then grant it per workspace: staff application, the tenant, Overrides, `api.keys` on. There are no screens for keys yet (`autobuild/UI_DEFERRED.md`); they are made with `apiKeys.create`.
+  - Confirm: the answer is an `OWNER:` line of `docs/DECISIONS.md`.

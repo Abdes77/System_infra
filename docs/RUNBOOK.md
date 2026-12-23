@@ -2241,3 +2241,30 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## A leaked API key
+
+A key that is in a repository, a log, a mail or a screen share is leaked. Act in this order.
+
+1. **Revoke it**: `apiKeys.revoke` with its id (a member holding `manageMembers`; `apiKeys.list` shows the keys
+   with their last four characters). It stops with the next request. This works in a read-only and in a shut
+   workspace, and without the feature `api.keys`.
+2. **See what it did**: `apiKeys.usage` with its id gives the hours of up to 30 days with calls, errors and at
+   most five caller addresses per hour.
+3. **Wait for the audit rows**: the job `api_keys.audit` runs hourly and writes `api_key.usage` rows (hour, calls,
+   errors, addresses) for finished hours. The last hour appears after its end.
+4. **Look for changes**: every change a key made has a request id starting `apikey:<key id>:` in the audit log.
+   The staff application's audit log (`audit.list`) shows `requestId` but cannot filter by it: filter by time
+   and look through the pages (it hides values such as addresses; `apiKeys.usage` or a tenant export shows
+   them).
+5. **Make a new key** for the program that needs one, with the narrowest role that does its job, and replace the
+   old one there.
+
+**Switching `api.keys` off is the last resort.** Do it for the workspace (see "Turn a feature on or off for one
+customer"). Every call with a key answers `404`. Also: the hourly summary stops until the feature is on again, `apiKeys.usage`
+answers `404`, and a key that was not revoked works again when the feature returns. Revoke it anyway.
+
+**After a restore.** A restore of one tenant keeps the live keys, so a revoked key stays revoked. A point-in-time
+recovery of the whole database does not: keys revoked after the recovery moment are active again. Revoke them
+again (the audit log of the time before the recovery, if kept, names them; otherwise check every active key with
+its owner).
