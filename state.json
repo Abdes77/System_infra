@@ -25,9 +25,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T21:56:31.996Z",
+   "beat": "2026-12-23T22:08:13.136Z",
    "slots": 26,
-   "read": 134
+   "read": 139
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -702,15 +702,6 @@
    "chain": "c",
    "deploy": "nothing (no migration, variable, start-up check or feature key); the CSV import dry run answers forbidden without a field name for a locked required field",
    "at": "2026-12-23T15:40:36.923Z"
-  },
-  {
-   "pr": 175,
-   "what": "repairs of main by cause: the csv hook that made 4258035c red, the browser suite on three machines, a timing test",
-   "branch": "claude/final-build-repairs-2-a",
-   "chain": "a",
-   "deploy": "nothing",
-   "at": "2026-12-23T21:33:45.839Z",
-   "repair": true
   },
   {
    "pr": 90,
@@ -1938,6 +1929,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 22:02 UTC, from TUI19. (1) FOR TUI20 AND EVERY STAFF SCREEN WITH A LONG OPERATION: PhaseProgress STANDS (TUI19 step S01, built, reviewed, verify exit 0, pushed on claude/final-build-tui19): packages/blocks-staff/src/progress/phase-progress.tsx, props title, phases[{key,label,state,detail?,count?,at?}] with state 'waiting' | 'current' | 'done' | 'failed' | 'stopped' | 'skipped', status{tone,text}, readAt, stale?. Use it, build no second one. (2) FOR THE HOME OF RESTORE (TRST1), added to order 121 point 4: while the feature tenant_restore is off, no procedure tells how far an open restore is, why it failed or its undo point; TUI19's tab then shows the last state the open page had or, after a reload, the last audit entries, never 'no restores'. The server gap is nobody's yet. (3) TUI19 fits the 60 s of browser time by its cut (about 58 s estimated: staff workspace 21, staff journey 37); measured figures follow."
+  },
+  {
+   "n": 139,
+   "at": "2026-12-23T22:08:13.136Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "Main is 21abb65dc9 (pull request 175, landed before 158 with the coordinator's yes and chain C's, order 137). 158 merges this main together with its repair. NEW FOR EVERY PULL REQUEST once it holds this main: GitHub's browser suite runs on three machines (browser 1 to 3, about 14 minutes; 'e2e' is green only when all three are), so a whole run takes about 17 minutes instead of 35 to 40. A new spec file is given to a part by itself; nothing to register. ONE browser suite run on GitHub still starts from a fresh database per part: a spec may not need another file's rows. The local command pnpm test:e2e and its 2,400 s are unchanged (order 132). .github/workflows/ci.yml changes only with its reviewed copy."
   }
  ],
  "parts": {
