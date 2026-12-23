@@ -1,0 +1,126 @@
+diff --git a/autobuild/SPEC.md b/autobuild/SPEC.md
+index b11082be3..264fb9cfc 100644
+--- a/autobuild/SPEC.md
++++ b/autobuild/SPEC.md
+@@ -106,11 +106,12 @@ currency* is the legal entity's. *Admin* means a member holding the grant `custo
+ | K2 permission matrix | 100 % | `pnpm kpi:k2 --gate` |
+ | K4 upgrade | 0 failed requests of at least 5,000 | `pnpm kpi:k4 --gate` |
+ | K6 bundle | not worse than at the start | `pnpm kpi:k6 --gate` |
+-| KA browser suite | 100 % pass (existing files; no new screen, owner 9 December 2026) | `pnpm test:e2e` |
++| KA browser suite | 100 % pass (every browser test of merged main; this track adds no screen, see "Screens") | `pnpm test:e2e` |
+ 
+ ## What changes for people using the app
+ 
+-At the release: nothing, until staff apply the CRM upgrade and `invoicing.core` is on. Then:
++At the release: nothing to see; the invoice screens come with track TUI12. With them, once staff
++applied the CRM upgrade and `invoicing.core` is on:
+ an "Invoicing" section with Invoices and Products; invoicing fields on companies; a draft invoice
+ with lines whose amounts and VAT show as one types; "Post" gives the next number and locks the
+ invoice; "Create credit note"; payments with the open amount; Settings, Invoicing per company.
+@@ -139,11 +140,13 @@ Each with a `- CONTRACT` line and the review report of its step naming the file.
+ - Buyer details copied at posting through the poster's store (design D16).
+ - A valid VIES check of at most 30 days, or 365 when VIES is unavailable (design D13).
+ 
+-## Screens for later
++## Screens: built by track TUI12
+ 
+-Owner rule of 9 December 2026 (`docs/DECISIONS.md`, builder rule 16 of `autobuild/RULES.md`): no new UI
+-until the owner sends the mockups. The screens below were taken out of this track and are listed in
+-`autobuild/UI_DEFERRED.md`; the data, logic, procedures and jobs they call stay in the steps above.
++The rule of 9 December 2026 (no new UI until the mockups) ended on 23 December 2026 (board order 79,
++`docs/REQUIREMENTS.md` section 23 in `main`). The screens below had been taken out of this track before
++and are rows of `autobuild/UI_DEFERRED.md`; rows already there are built by the tracks of part 59, these
++four by TUI12 (its steps 1 to 5). So this track builds none of them and adds no row; the data, logic,
++procedures and jobs they call stay in the steps above. "Deferred" in this file means: built by TUI12.
+ Existing screens keep working and their tests stay as they are.
+ 
+ | Old step | What the screen must do | API procedures |
+diff --git a/autobuild/plan.json b/autobuild/plan.json
+index b32ba8a33..ebf0e3be6 100644
+--- a/autobuild/plan.json
++++ b/autobuild/plan.json
+@@ -81,7 +81,7 @@
+     {
+       "id": "KA",
+       "name": "Browser suite",
+-      "target": "100 % pass, none skipped (existing files; no new screen)",
++      "target": "100 % pass, none skipped (every browser test of merged main; this track adds no screen, TUI12 does)",
+       "how": "node autobuild/steps/t15i-checks.mjs suite test:e2e, then floor of the same file",
+       "step": "T15IS19"
+     }
+@@ -2683,7 +2683,7 @@
+           "cmd": "node autobuild/steps/t15i-checks.mjs verified T15IS13",
+           "timeout_s": 1800
+         },
+-        "test -z \"$(git status --porcelain -- packages/blocks/src/standard.ts packages/blocks/src/blocks apps)\" || { echo \"a block or an app changed: no new UI\"; exit 1; }",
++        "test -z \"$(git status --porcelain -- packages/blocks/src/standard.ts packages/blocks/src/blocks apps)\" || { echo \"a block or an app changed: the invoice screens are built by TUI12\"; exit 1; }",
+         {
+           "cmd": "node autobuild/steps/t15i-checks.mjs beside packages/blocks/test/invoicing packages/runtime packages/i18n",
+           "timeout_s": 3600
+diff --git a/autobuild/steps/NEEDS.md b/autobuild/steps/NEEDS.md
+index d3c5081c7..6eb86387a 100644
+--- a/autobuild/steps/NEEDS.md
++++ b/autobuild/steps/NEEDS.md
+@@ -106,6 +106,8 @@ node autobuild/ab.mjs resume && node autobuild/ab.mjs next
+ 
+ - **T15DS09 reviewed already after T15IS05b:** do 2a and 2b as one pause (the T15D ref is then that of 2b), and write both lines; after T15IS02b just run `next`.
+ - **`next` was run too early:** the step's first check fails and names what is missing. `pause`, wait for its agent to end, do the merge, `resume`; the step's next attempt passes. In rescue: `retry`, or `replan` with a corrected step. Never `block`: that skips every later step.
++- **Screens (board order 79, 23 December):** the rule "no new UI until the mock-ups" is over, but this plan gets no screen: the four T15I rows of `autobuild/UI_DEFERRED.md` are steps 1 to 5 of **TUI12** (chain C, `docs/design/part-59-screens-first-cut.md` in `main`), which starts when T15I is in `main`. So `main` is not merged earlier for the design; it comes at merge 2b or 3 as planned.
++  When a screen track is in `main` by then, `packages/blocks/src/hooks.ts`, `packages/runtime/src/data/RuntimeDataProvider.tsx` and the lists of `packages/i18n` keep both sides' entries; `T15IMAIN` is read with those screens in it.
+ - **Merge 3, the start reading of K6**, with **every** merge of `main` (also a later one between two steps), alone on the machine:
+ 
+   ```sh
+diff --git a/autobuild/steps/T15IS13.md b/autobuild/steps/T15IS13.md
+index 6254c1832..ce7333b56 100644
+--- a/autobuild/steps/T15IS13.md
++++ b/autobuild/steps/T15IS13.md
+@@ -14,7 +14,7 @@ Never a raised limit, a skip, a retry, or a removed or loosened test. Labels sta
+ 
+ ## Outcome
+ 
+-Blocks built later can calculate, post, credit and pay through `@erp/blocks` (Q15.69). **Data only:** no block, page, visual or registration in `standard.ts`; those are in `autobuild/UI_DEFERRED.md`. **Existing code:** the optional members `useMoney`, `print` and `timeline` of `packages/blocks/src/hooks.ts` and their providers in `packages/runtime/src/data/`.
++Blocks built later can calculate, post, credit and pay through `@erp/blocks` (Q15.69). **Data only:** no block, page, visual or registration in `standard.ts`; those are the T15I rows of `autobuild/UI_DEFERRED.md`, built by track TUI12 on this hook (`docs/DECISIONS.md`, "T15I plan", screens); add no row there. **Existing code:** the optional members `useMoney`, `print` and `timeline` of `packages/blocks/src/hooks.ts` and their providers in `packages/runtime/src/data/`.
+ 
+ - **`packages/blocks/src/hooks.ts`**: `BlockRuntime` gains `invoicing?: InvoicingRuntime`: `useCalculation(id)`, `usePayments(documentId)`, `useTaxCodes(legalEntityId, day?)`, `useSettings(legalEntityId)` as reads with loading and error like their neighbours; `post`, `credit`, `recordPayment`, `voidPayment` as calls that answer the result or the block error with its issues. Types are declared here, as `MoneyContext` is (blocks may not import the server), and a type test in
+   `packages/runtime` holds them to the contract. An exported hook `useInvoicing()` answers null without the member.
+@@ -54,7 +54,7 @@ Does the shell grow (K6: the member must be small; report the change of `pnpm bu
+ 
+ ## Interfaces
+ 
+-- `useInvoicing()` for the deferred blocks `invoicing.lines`, `.summary`, `.payments`.
++- `useInvoicing()` for the blocks `invoicing.lines`, `.summary`, `.payments`, which TUI12 builds.
+ 
+ ## Done when
+ 
+diff --git a/autobuild/steps/T15IS19.md b/autobuild/steps/T15IS19.md
+index 979d5a8e6..2d5212449 100644
+--- a/autobuild/steps/T15IS19.md
++++ b/autobuild/steps/T15IS19.md
+@@ -25,7 +25,7 @@ The KPIs of `autobuild/SPEC.md` are measured on the finished track and recorded
+ | `kpi:k1` | 0 leaks with two more tables, eight procedures and the job |
+ | `kpi:k4` | 0 failed of at least 5,000 requests, 1520 and 1521 applied under load |
+ | `kpi:k6` | navigation at its own target (150 ms; two runs of one build differ by 40 ms, so it is not compared); the shell at most 1.0 kB above `T15IMAIN` |
+-| `test:a11y`, `test:e2e` (KA), then the floor | no serious finding; every existing browser test passes, none skipped; no screen was added |
++| `test:a11y`, `test:e2e` (KA), then the floor | no serious finding; every browser test of the merged `main` passes, none skipped, those of new screens other tracks brought included; this track added no screen (TUI12 builds them) |
+ 
+ **Time never blocks, a failure always does.** A suite that its limit stops with no failed test stays recorded as not met, and the gate runs the same command to its end, which must pass (`suite` of `t15i-checks.mjs`, the form of T14KS07a). Write such a suite under `Not verified:` as "time only: <suite>, <seconds> s of <limit> s". A missed KI1 is reported with its value the same way.
+ 
+diff --git a/autobuild/steps/T15IS20.md b/autobuild/steps/T15IS20.md
+index e0e90cd8d..308fd3696 100644
+--- a/autobuild/steps/T15IS20.md
++++ b/autobuild/steps/T15IS20.md
+@@ -4,11 +4,11 @@
+ 
+ Whoever builds sending, workflows, US tax or the ledger, runs the platform or reads the report finds invoicing described as built (Q15.73). Read the code, not only the design; where they differ, say what the code does. This step changes documents only, so it runs no full `pnpm verify`: the closing run of the track follows directly (`autobuild/CHAIN.md` step 6c). Run `pg_ctlcluster 16 main start` first and leave no process running.
+ 
+-- **`docs/ARCHITECTURE.md`**: a section `## Invoices (track T15I)` at the end: the types and the tables 1520 and 1521; the engine seam (`defineTaxEngine`, `TaxContext`, `needsVatCheck`) and what T15U adds; the calculation and who may ask; the job and why its events end; posting step by step with its lock order, refusals, the VAT-number rule (30 and 365 days), what is copied from whom; credit notes (the credited invoice's tax holds, the open amount, `posted_tax_code` beside the chosen `tax_code`, when an invoice is `reversed` and that its tax rows need not sum to 0 then); payments; settings; roles and actions; the events for parts 16 and 18; the departures from the design; that the screens are deferred. Existing sentences the track made untrue are corrected (`grep -n 'T15I' docs/ARCHITECTURE.md`). Section 10 is done.
+-- **`docs/RUNBOOK.md`**: `## Invoices (track T15I)`: how staff switch it on, in order (CRM upgrade; a workspace's own company fields such as `x_country` or `x_vat_number` do not clash and stay beside the new, empty ones, their values are not copied, so the admin fills the new fields, by import for many; a stored document with a bare key answers `duplicate_key`: what staff do then, from T15IS15's `Upgrade order:`; `money.packs`, pack applied, `finance.tax`, `finance.periods`, `invoicing.core`, the role `finance`); a posting refused for VIES (`vat_check_unavailable`: what to try, when it is accepted, what never to do); a question about a gap or a counter (how to show the series is whole; `setNext` refuses `gap_free`; a posting refused with `number_taken` after a changed pattern); totals of a draft that do not follow (the job); a payment entered wrongly (void).
++- **`docs/ARCHITECTURE.md`**: a section `## Invoices (track T15I)` at the end: the types and the tables 1520 and 1521; the engine seam (`defineTaxEngine`, `TaxContext`, `needsVatCheck`) and what T15U adds; the calculation and who may ask; the job and why its events end; posting step by step with its lock order, refusals, the VAT-number rule (30 and 365 days), what is copied from whom; credit notes (the credited invoice's tax holds, the open amount, `posted_tax_code` beside the chosen `tax_code`, when an invoice is `reversed` and that its tax rows need not sum to 0 then); payments; settings; roles and actions; the events for parts 16 and 18; the departures from the design; that the screens are built by track TUI12 on `useInvoicing()`. Existing sentences the track made untrue are corrected (`grep -n 'T15I' docs/ARCHITECTURE.md`). Section 10 is done.
++- **`docs/RUNBOOK.md`**: `## Invoices (track T15I)`: how staff switch it on, in order (CRM upgrade; a workspace's own company fields such as `x_country` or `x_vat_number` do not clash and stay beside the new, empty ones, their values are not copied, so the admin fills the new fields, by import for many: the template's company forms list their fields one by one and do not show the new ones until TUI12 adds them; a stored document with a bare key answers `duplicate_key`: what staff do then, from T15IS15's `Upgrade order:`; `money.packs`, pack applied, `finance.tax`, `finance.periods`, `invoicing.core`, the role `finance`); a posting refused for VIES (`vat_check_unavailable`: what to try, when it is accepted, what never to do); a question about a gap or a counter (how to show the series is whole; `setNext` refuses `gap_free`; a posting refused with `number_taken` after a changed pattern); totals of a draft that do not follow (the job); a payment entered wrongly (void).
+ - **`docs/HUMAN_TODO.md`** section 1, the two T15I lines of design section 8 (lines 1121 to 1126), at the end of the section with its numbering, each beginning with `(from T15I)` (the gate counts them): which plans get `finance.tax`, `finance.periods`, `invoicing.core` and then the CRM upgrade; a Swedish accountant reads one posted sample invoice of each kind before a customer uses it.
+ - **`docs/HOWTO.md`**: nothing unless a recipe changed; if "Add a named action" or "Add a record type" lacks something this track had to find out, one sentence there.
+-- **`docs/BLOCKS.md`**: nothing (no block); **`autobuild/UI_DEFERRED.md`** lines 112 to 115 already list the four screens of this track: check that the procedure and hook names there are those built, and correct only names.
++- **`docs/BLOCKS.md`**: nothing (no block); **`autobuild/UI_DEFERRED.md`** already has the four T15I rows (`grep -n '^| T15I |'`), which TUI12 builds: check that the procedure and hook names there are those built and correct names. Add no row (board order 79). One addition inside the row of `invoicing_pages.json`: "the company's invoicing fields (`vat_number`, `registration_number`, `country`, `billing_address`, `billing_email`, `peppol_id`, `payment_terms_days`) on the company page and its two forms", which no row names.
+ - **`docs/BUILD_REPORT.md`**: `## Final build, track T15I`: the steps in a line each; a table of K1, K2, K4, K6, KA, KI1, KI2, KD2 with start and end readings (and the log names KINV1 to KINV3); the frozen clauses and their reviews; the independent reviews (rows T15I of `autobuild/FABLE_OWED.md`); the merges; "Not verified"; "Deploy". In existing tables only the cells `node tools/checks/report.mjs` names.
+ 
+ Short, plain sentences in the style of the neighbours. Every command, path and name exists.

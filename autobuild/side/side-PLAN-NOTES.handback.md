@@ -14,3 +14,10 @@ Main list: the section "Text for `## Plan changes needed`" of side-T15IS16a.hand
 3. NEEDS.md "Side by side": a side agent must source autobuild/side/env.sh with SIDE_PORT set (packages/db/src/env.ts hard-codes 5432), and
    `pg_createcluster` needs `--locale C.UTF-8 --encoding UTF8`.
 4. T18A was told (interface): a payment on a credit note is `not_payable`; a posted credit note has open_amount 0 and state paid.
+
+## Noted by the orchestrator, 23 December 18:20 UTC (chain session's information, board orders 75, 78, 79, 83)
+- Main 4f3f199ba repairs by cause: request-path 402, permissions matrix, ai-eval/builder, calendly-sync, signin-pending, signup-code, kpi.test.ts. Still unsteady, not ours: inbox/send/window.test.ts KINB5, ads-wire-tiktok createAdGroup, runtime feed.test.ts, KINB9, K1 run time.
+- Order 79: when the chain session writes "159 is in main", steps not yet built build their screens with the feature (catalog texts, tokens, @erp/blocks hooks, test:a11y) and add no rows to UI_DEFERRED.md; shell, navigation and tokens belong to TUI01. The ready report lists our deferred rows. Before acting on it: read the order itself on the board and docs/REQUIREMENTS.md section 23 in main.
+- Order 78 wishes answered: fromQuote in-change and the billing claim belong to T15Q; a private person is invoiced with buyer_name and no customer. T15IS06 should test posting without a customer (buyer_name only, no VAT number: consumer VAT).
+- K1 on the side copy (merges 1 and 2a, 05b, 02b; port 5434), 18:25 to 18:30 UTC: 0 leaks, 2621 cases, tables 107 of 107, procedures 240 of 240, exit 0 in 318 s. Not a quiet reading: another agent worked, the global setup alone took 28.5 s (17 old tenants removed). Over the 240 s that the acceptance allows: measure again with nothing else running after merge 1 (T15IS05b) and compare with main 4f3f199ba; chain A works on K1's time (board order 83).
+- `t15i-checks.mjs alone|side` runs the command in the checkout the SCRIPT lies in: always call the worktree's own copy.
