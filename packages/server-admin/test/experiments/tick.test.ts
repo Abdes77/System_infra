@@ -153,6 +153,7 @@ describe('the part', () => {
       'rules',
       'experiments',
       'credits',
+      'revenue',
       'health',
       'sweep',
     ]);

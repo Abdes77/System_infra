@@ -480,6 +480,7 @@ describe('no Stripe, no claim', () => {
     expect(defaultFleetParts().map((part) => part.name)).toEqual([
       'isolation',
       'rules',
+      'experiments',
       'credits',
       'revenue',
       'health',

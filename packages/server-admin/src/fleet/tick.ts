@@ -27,7 +27,14 @@ import { isolationPart } from './isolation.ts';
 
 export { FLEET_STOP_MARGIN_MS, fleetErrorCode, STOPPED_FOR_BUDGET };
 
-export type FleetPartName = 'isolation' | 'rules' | 'experiments' | 'credits' | 'revenue' | 'health' | 'sweep';
+export type FleetPartName =
+  | 'isolation'
+  | 'rules'
+  | 'experiments'
+  | 'credits'
+  | 'revenue'
+  | 'health'
+  | 'sweep';
 
 export interface FleetContext {
   /** Every "is it due" decision uses this clock. */
