@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:02:47Z",
   "runner": "01Mqro95aKfv1JPUjGiVzQk7",
   "lean": true,
-  "current": {
-    "id": "TIMPL1S05",
-    "phase": "review",
-    "attempt": 1,
-    "base": "719452079000e0ebe383d8b9ebd6c1a38ea31120",
-    "issued": false,
-    "issued_at": "2026-12-23T18:27:20Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPL1S01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TIMPL1S05": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:17:36Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TIMPL1S06": {
       "status": "todo",
@@ -71,5 +66,6 @@
   ],
   "watchdog": "trig_01UxtDYdZMwonEoi8v414jDE",
   "runner_started_at": "2026-12-22T22:02:49Z",
-  "taken_over_at": "2026-12-23T16:18:34Z"
+  "taken_over_at": "2026-12-23T16:18:34Z",
+  "reason": "step boundary: the brief of S07 follows order 79"
 }
