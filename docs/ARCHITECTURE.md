@@ -6278,7 +6278,8 @@ after the month ended; key `credits_pending:<month>`).
 **The figures of the platform's tests in the tick** (track TAB2, `packages/server-admin/src/experiments/figures.ts`).
 Two steps of the part `experiments`: `due-units` measures the units that are due, one slice per test in turn, and
 `verdicts` goes over the open tests at most every five minutes and works a verdict out only where the totals, the
-whole days, `complete`, the dropped versions or `rev` changed (cursor `<prefix>.experiments.verdicts`). A sixth rule
+whole days, `complete`, the dropped versions or `rev` changed (cursor `<prefix>.experiments.verdicts`). `due-units`
+begins no slice with less time left than the longest slice of the tick took, so the verdicts get the rest. A sixth rule
 stands beside the five above: `experiment_figures_missing` (warning, platform, hourly: more than 2 % of the results of
 an open test never came; key `experiment_figures_missing:<test id>`).
 
@@ -6286,8 +6287,8 @@ an open test never came; key `experiment_figures_missing:<test id>`).
 `experiments.tenant-tick` has the step `figures`: due units, one slice per test in turn for at most 10 seconds, then
 the verdict of every open test, and once of one that ended. It asks to be run again only when it settled or postponed
 a unit and a test that did not fail still has due units. A test whose slice failed comes after all others at the next
-run of the process. More than 2 % missing results are reported once per test and day by the kind and the code
-`experiment_figures_missing`, without a figure or a tenant; there is no fleet alert. `tickTenantTest` does the same for
+run of the process; no answer in what others left of the time is not a failure, unless it failed before. More than
+2 % missing results are reported once per test and day by the kind and the code `experiment_figures_missing`, without a figure or a tenant; there is no fleet alert. `tickTenantTest` does the same for
 one test at once, for a kind that handed in totals, and answers its report.
 
 **Alert text.** The title and body are not stored: `alertText(code, params)` fills them on the

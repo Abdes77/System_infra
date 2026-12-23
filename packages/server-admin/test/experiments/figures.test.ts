@@ -237,6 +237,25 @@ describe('due units', () => {
     ]);
   });
 
+  it('a slow kind gets no slice it has no time for, and is not taken for one that fails', async () => {
+    // A clock on which each slice takes four seconds.
+    let rest = 12_000;
+    measure = async (...args) => {
+      rest -= 4_000;
+      return ones(...args);
+    };
+    const id = await open({ units: crowd('a', 1_501, { from: at(0), step: 0 }) });
+    expect(await run(dueUnitsStep, NOW, () => rest)).toEqual({ units: 1_000, stopped: 'budget' });
+    expect(asked.slices.map(({ limitMs }) => limitMs)).toEqual([10_000, 6_000]);
+    // The two seconds that are left are for the verdicts.
+    expect(await run(verdictsStep, NOW, () => rest)).toEqual({ units: 1 });
+    expect(said()).toEqual([]);
+    // It does not rest: the next tick goes on with it.
+    rest = 12_000;
+    expect(await run(dueUnitsStep, later(NOW, 30_000), () => rest)).toEqual({ units: 501 });
+    expect((await totalsOf(id)).map(({ n }) => n)).toEqual([1_501]);
+  });
+
   it('tests without measure do not block the others, nor does a goal nobody can measure', async () => {
     const units = () => crowd('ab', 2, { from: at(0) });
     const handed = await open({ units: units() }, { kind: KINDS.handed.key });

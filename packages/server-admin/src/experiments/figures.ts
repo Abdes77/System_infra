@@ -68,17 +68,23 @@ export const dueUnitsStep: PlatformTickStep = {
     const resting = restingOf(await readCursor(cursor), now);
     const except = new Set(resting.keys());
     let units = 0;
+    /**
+     * The longest a slice of this tick took. With less than that left none is begun: it would be cut off and look
+     * like a kind that does not answer, and the verdicts would find no time.
+     */
+    let longest = LEAST_MS;
     // One round after the other: each test gets a slice before any gets a second.
     for (;;) {
       const round = await dueTests(now, ALL_TESTS, { except: [...except] });
       if (round.length === 0) return { units };
       for (const testId of round) {
         const rest = left() - FLEET_STOP_MARGIN_MS;
-        if (rest < LEAST_MS) return { units, stopped: STOPPED_FOR_BUDGET };
+        if (rest < longest) return { units, stopped: STOPPED_FOR_BUDGET };
         try {
           const slice = await measurePlatformSlice(testId, now, {
             limitMs: Math.min(rest, MOST_MS),
           });
+          longest = Math.max(longest, rest + FLEET_STOP_MARGIN_MS - left());
           units += slice.settled + slice.postponed;
           // Nothing asked: its goals cannot be measured. Nothing moved: its units are in other hands. Either way it
           // would stay due and be asked until the budget is gone.

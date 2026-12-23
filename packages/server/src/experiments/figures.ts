@@ -51,6 +51,9 @@ function reportFailure(error: unknown): void {
   report(own?.code ?? codeOf(error), typeof kind === 'string' ? kind : null, error);
 }
 
+const isNoAnswer = (error: unknown): boolean =>
+  error instanceof ExperimentError && error.code === 'no_answer';
+
 // ---- the verdict of one test ----
 
 /** The UTC day on which a test was last reported for its missing results, in this process. */
@@ -117,6 +120,7 @@ async function measureDue(
   actor: Actor,
   now: Date,
   left: () => number,
+  signal: AbortSignal,
 ): Promise<{ again: boolean }> {
   const keyOf = (testId: string) => `${db.tenantId}:${testId}`;
   const failureOf = (testId: string) => failedAt.get(keyOf(testId)) ?? 0;
@@ -149,7 +153,18 @@ async function measureDue(
           // Or its units are in the hands of another run: this one would ask again and again.
           if (slice.settled + slice.postponed === 0) except.add(testId);
         } catch (error) {
+          // The run was cut off: what its commit throws then says nothing about the test.
+          if (signal.aborted) {
+            isTimeUp = true;
+            return;
+          }
           except.add(testId);
+          // Others used a part of the time, so a kind that is only slow may answer in the next run, which comes
+          // because there was progress. One that hangs is found out by the first run that measures nothing before it.
+          if (isNoAnswer(error) && moved > 0) {
+            if (failureOf(testId) > 0) failed.add(testId);
+            continue;
+          }
           failed.add(testId);
           noteFailure(keyOf(testId), now);
           reportFailure(error);
@@ -171,13 +186,14 @@ export function figuresStep({ forMs = MEASURE_MS }: { forMs?: number } = {}): Te
     name: 'figures',
     async run({ db, actor, signal, commit: commitOfRun }, now) {
       const commit: Commit = (_db, change) => commitOfRun(change);
-      const { again } = await measureDue(db, commit, actor, now, timer(forMs, signal));
+      const { again } = await measureDue(db, commit, actor, now, timer(forMs, signal), signal);
       // Every open one, also when no total changed: a day may have passed, or a version was dropped.
       for (const testId of await openTenantForVerdict(db, now)) {
         if (signal.aborted) break;
         try {
           await judge(db, commit, actor, testId, now);
         } catch (error) {
+          if (signal.aborted) break;
           reportFailure(error);
         }
       }
@@ -220,7 +236,8 @@ export async function tickTenantTest(
     } catch (error) {
       // Any other error is not of the kind: the caller must know that nothing was written.
       if (!(error instanceof ExperimentError)) throw error;
-      reportFailure(error);
+      // After the first slice the time was only too short for another one.
+      if (i === 0 || !isNoAnswer(error)) reportFailure(error);
       break;
     }
   }

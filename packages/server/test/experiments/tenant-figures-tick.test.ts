@@ -52,6 +52,8 @@ const ones: Measure = async (_read, _goal, units) => new Map(units.map(({ unit }
 const fails: Measure = async () => {
   throw new RangeError('someone@example.com owes 12');
 };
+/** What a kind that took too long is told by. */
+const NO_ANSWER = { code: 'no_answer' };
 const silent: Measure = () => new Promise(() => {});
 /** What the two kinds with `measure` do; each case sets its own. */
 let measure: Measure = ones;
@@ -297,6 +299,55 @@ describe('due units', () => {
     expect(asked).toEqual([early, late]);
   }, 20_000);
 
+  it('a kind that is only slow is not taken for one that fails when others used the time', async () => {
+    other = async (...args) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_700));
+      return ones(...args);
+    };
+    const quick = await open(crowd('ab', 2, { from: at(0) }));
+    const slow = await open(crowd('ab', 2, { from: at(1) }), { kind: KINDS.other.key });
+    expect(await tickFor(3_500)).toEqual({ again: true });
+    expect(asked).toEqual([quick, slow]);
+    expect(await said()).toEqual([]);
+    expect(await tick()).toBeUndefined();
+    expect(await measuredOf(slow)).toBe(4);
+  }, 30_000);
+
+  it('a kind that never answers after others were measured ends the job one run later', async () => {
+    other = silent;
+    const good = await open(crowd('ab', 2, { from: at(0) }));
+    const hangs = await open(crowd('a', 1, { from: at(1) }), { kind: KINDS.other.key });
+    expect(await tickFor(3_500)).toEqual({ again: true });
+    expect(await tickFor(3_500)).toEqual({ again: false });
+    expect(asked).toEqual([good, hangs, hangs]);
+    expect((await said()).join()).toContain('(no_answer)');
+    // It is known now: progress of the others does not bring another run for it.
+    const next = await open(crowd('ab', 2, { from: at(2) }));
+    asked = [];
+    expect(await tickFor(3_500)).toEqual({ again: false });
+    expect(asked).toEqual([next, hangs]);
+  }, 30_000);
+
+  it('a run that is cut off while a kind is asked leaves no mark on its test', async () => {
+    const first = await open(crowd('ab', 2, { from: at(0) }));
+    const second = await open(crowd('ab', 2, { from: at(1) }));
+    const cut = new AbortController();
+    measure = async (...args) => {
+      cut.abort();
+      return ones(...args);
+    };
+    // As the runner does: a run that is over commits nothing.
+    const commit = () => Promise.reject(new Error('the run took too long'));
+    const { ctx } = tickContext(t.tenantId, { signal: cut.signal, commit });
+    expect(await figuresStep().run(ctx, NOW)).toEqual({ again: false });
+    expect(asked).toEqual([first]);
+    expect(await said()).toEqual([]);
+    measure = ones;
+    asked = [];
+    await tick();
+    expect(asked).toEqual([first, second]);
+  });
+
   it('an open test without measure ends the job, though its units are due', async () => {
     const units = crowd('ab', 2, { from: at(0) });
     const id = await open(units, { kind: KINDS.handed.key });
@@ -421,6 +472,21 @@ describe('one test', () => {
     measure = ones;
     const commit = () => Promise.reject(new Error('the connection is gone'));
     await expect(now(id, { commit })).rejects.toThrow('the connection is gone');
+  });
+
+  it('a slice the time is too short for is no failure of the kind', async () => {
+    let calls = 0;
+    measure = (...args) => {
+      calls += 1;
+      return calls === 1 ? ones(...args) : Promise.reject(Object.assign(new Error(), NO_ANSWER));
+    };
+    const id = await open(crowd('a', 501, { from: at(1), step: 0 }));
+    expect(await now(id)).toMatchObject({ units: { a: 500, b: 0 } });
+    expect(calls).toBe(2);
+    expect(await said()).toEqual([]);
+    // The first slice had all the time there is.
+    expect(await now(id)).toMatchObject({ units: { a: 500, b: 0 } });
+    expect((await said()).join()).toContain('(no_answer)');
   });
 
   it('measures nothing once its signal ended, and still answers', async () => {
