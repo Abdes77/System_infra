@@ -25,6 +25,18 @@ procedure below was run on a scratch repository with the real `ab.mjs` and this 
 
 Never pause after TWEMS05 was issued in order to merge: the guard would undo the merge's files and the attempt would count as failed.
 
+### What was done (23 December 2026)
+
+- Steps 3 and 4 went another way: TINB2 was merged from its branch head `b9abb275cb1281f17a4d87e14a2413ad1c61ceba` (pull request 137, in the lane), not from `main`. `main` is merged only at the track's closing.
+- **Check script.** What the track changed was read against the merge base with `origin/main`, which would now count TINB2's work as the track's (it failed on `docs/contracts/records.md` and three documents). `base()` now takes TINB2's commit while the merge base is older,
+  the merge base once it contains TINB2, and the two merged if neither contains the other. All five comparisons use it: files of the track in the full verify, `e2e`, frozen contracts, the catalog, removed lines. A line of others counts as gone when it is no longer in the file; moved lines and empty ones do not
+  (the merge itself dropped three empty lines of `docs/DECISIONS.md`). If a newer TINB2 is ever merged here from its branch, the constant `TINB2` moves with it.
+  Tried on the real tree and on 90 made-up cases: six histories (today; `main` with TINB2 by a merge or squashed, each merged here or not; `main` without TINB2 merged here), each untouched and with a new, deleted and changed browser test, a changed contract, removed and changed lines of others,
+  the track's own lines corrected, and red tests of TINB2 and of the track; a shallow clone too.
+- **Briefs.** TWEMS05 lists the differences seen; a throwaway version of its test ran on the real routes: 18 of 19 cases passed, `W06` failed (lengths are code points, the wire page misread it). TWEMS06 has a ninth attack, `attack-revoked-early:`, and the report line `Early revocation:`; both are in the script.
+  `attack-globals:` stands in `tools/build/test/widget.test.ts`, because the package's typecheck refuses the import of `widget.mjs`. TWEMS07 and TWEMS08 name what they compare with.
+- **`plan.json` changed** (KW3's command, one reason, one milestone title): `replan` before `resume`. `autobuild/SPEC.md` still says `git diff --stat origin/main -- e2e`; the check of TWEMS07 replaces it.
+
 ## Findings
 
 | Finding | Applied | How, or why not |

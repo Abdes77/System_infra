@@ -39,7 +39,7 @@ write}.ts`, `bundle.test.ts`, commit `5e75fe36b576617e6b0c1c77781239d5c18196c1`.
 | --- | --- | --- |
 | KW1 client | every case of Q37.152 passes, on the fake and on the real routes | `pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts` |
 | KW2 bundle | builds; at most 15 KiB gzipped | `pnpm build:widget` and its test |
-| Browser suite | 0 new tests | `git diff --stat origin/main -- e2e` empty |
+| Browser suite | 0 new tests | `node autobuild/steps/twem-checks.mjs code TWEMS07` (no change under `e2e` by this track, compared with TINB2 or `main`, whichever is later) |
 | Whole suite | exit 0 | the full `pnpm verify` in TWEMS07 and at closing; `pnpm test:e2e` once, at closing, before the pull request (`autobuild/CHAIN.md` step 6 c) |
 
 ## What changes for people using the app

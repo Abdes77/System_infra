@@ -3,7 +3,8 @@
 Track TWEM builds `packages/inbox-widget-client` (`@erp/inbox-widget-client`): the logic of the website chat in a
 visitor's browser. No screen, no DOM, no framework, no browser test. Its server is track TINB2.
 
-**Which text wins:** `TWEM-wire.md` (the routes as built), then your brief, then this file, then `autobuild/SPEC.md`,
+**Which text wins:** in group B first the real routes and the lines `grep "contract drift:" docs/DECISIONS.md` (TWEMS05 writes them), because
+`TWEM-wire.md` stays as it was read and is known to be wrong in places. Then `TWEM-wire.md` (the routes as built), then your brief, then this file, then `autobuild/SPEC.md`,
 then the design. Requirement texts: `autobuild/SPEC.md`, "Requirements" (Q37.150 to Q37.153).
 
 ## 1. Two groups
@@ -11,15 +12,17 @@ then the design. Requirement texts: `autobuild/SPEC.md`, "Requirements" (Q37.150
 - **Group A**, TWEMS01 to TWEMS04: built before TINB2 is in `main`. No file may import, read or name as a path
   anything only TINB2 brings (`packages/server/src/inbox/widget/`, `packages/server/src/routes/inbox-widget.ts`,
   `packages/server/test/inbox/widget/`). The contract is `autobuild/steps/TWEM-wire.md`. Do not look for TINB2's branch.
-- **Group B**, TWEMS05 to TWEMS08: the run is paused after TWEMS04 and goes on when `main` **with TINB2** was merged into this
-  branch and the briefs were compared with it (`autobuild/PLAN_REVIEW.md`, "The pause").
+- **Group B**, TWEMS05 to TWEMS08: the run is paused after TWEMS04 and went on when **TINB2** was merged into this
+  branch and the briefs were compared with it (`autobuild/PLAN_REVIEW.md`, "The pause"). It came from its branch head `b9abb275c`, not from `main`, which is
+  merged only at the track's closing. So never compare with `origin/main` to see what this track changed: compare with `b9abb275c`, as `twem-checks.mjs` does.
 
 ## 2. Working rules
 
 - While working: `pnpm test packages/inbox-widget-client`, `pnpm exec biome check --write packages/inbox-widget-client`.
 - Test files start with `// @vitest-environment node`. Time in tests is a fake clock passed in; no test waits for real
   time, none reads `autobuild/` or `docs/`.
-- `docs/DECISIONS.md` is 2 MB: `tail -n 20` and append at its very end, under `## Final build, track TWEM`; never open it whole.
+- `docs/DECISIONS.md` is 2 MB: `tail -n 20` and append at its very end, each line beginning `- TWEMS0<n>: `; never open it whole.
+  Since the merge the heading `## Final build, track TWEM` stands further up, and TINB2's lines, which have no heading of their own, after it: add no second heading, move nothing.
 - Rule 14: the plan searched. No installed package holds this protocol client; `esbuild` is installed. Unless your
   brief says otherwise the report line is `Rule 14: nothing generic in this step`.
 - Port source, read-only: `/home/user/abdes77/customer-support/packages/widget-embed`, commit

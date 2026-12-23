@@ -36,7 +36,7 @@
       "id": "KW3",
       "name": "New browser tests",
       "target": "0",
-      "how": "git diff --stat origin/main...HEAD -- e2e prints nothing",
+      "how": "twem-checks.mjs code TWEMS07 finds no file of e2e that differs from what the track stands on (TINB2's commit until main contains it, then the merge base with main)",
       "step": "TWEMS07"
     }
   ],
@@ -47,7 +47,7 @@
     },
     {
       "id": "B",
-      "title": "Group B: proof on TINB2's routes, review, acceptance, documents, after main with TINB2 was merged"
+      "title": "Group B: proof on TINB2's routes, review, acceptance, documents, after TINB2 was merged into this branch"
     }
   ],
   "steps": [
@@ -294,7 +294,7 @@
       "kind": "integrate",
       "model": "opus",
       "effort": "high",
-      "why": "Group B: runs the contract cases and the client on TINB2's routes and database, so main with TINB2 must be merged. Across packages and on the database, therefore Opus at high; reviewed because it decides which side of a difference is right.",
+      "why": "Group B: runs the contract cases and the client on TINB2's routes and database, so TINB2 must be merged here (done, from its branch head b9abb275c). Across packages and on the database, therefore Opus at high; reviewed because it decides which side of a difference is right.",
       "depends_on": [
         "TWEMS02",
         "TWEMS03",

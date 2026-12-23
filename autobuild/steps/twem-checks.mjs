@@ -17,6 +17,8 @@ const BUNDLE = 'tools/build/test/widget.test.ts';
 const KEEP = '.tmp/twem';
 const MIN_FILES = 1200;
 const UNKNOWN = '(no file named)';
+/** TINB2's branch head as merged into this branch (c56cd73f2), before `main` had it. */
+const TINB2 = 'b9abb275cb1281f17a4d87e14a2413ad1c61ceba';
 
 const words = (s) => s.trim().split(/\s+/).map((w) => `${w}:`);
 const W = Array.from({ length: 19 }, (_, i) => `W${String(i + 1).padStart(2, '0')}`);
@@ -29,7 +31,7 @@ const TAGS = {
     other-tab clock-jump stop stop-start`),
   TWEMS04: words('bundle-size bundle-one-global bundle-only-create-client bundle-runs bundle-quiet bundle-no-storage bundle-self-contained bundle-same-twice'),
   TWEMS05: [...W.map((w) => `real ${w}`), ...words('constants shapes client-real')],
-  TWEMS06: words('attack-other-origin attack-token-visible attack-storage attack-answers attack-markup attack-two-visitors attack-flood attack-globals'),
+  TWEMS06: words('attack-other-origin attack-token-visible attack-storage attack-answers attack-markup attack-two-visitors attack-flood attack-globals attack-revoked-early'),
 };
 const FILES = {
   TWEMS01: [PKG], TWEMS02: [PKG], TWEMS03: [PKG], TWEMS04: [PKG, BUNDLE],
@@ -43,7 +45,7 @@ const LINES = {
   TWEMS03: ['Copied files:', 'Shared ground changed:'],
   TWEMS04: ['Copied files:', 'KW2:', 'Plan changes needed:'],
   TWEMS05: ['Contract drift:', 'Drift proof:', 'For the chain session:', 'Plan changes needed:'],
-  TWEMS06: ['Findings:'],
+  TWEMS06: ['Findings:', 'Early revocation:'],
   TWEMS07: ['Whole suite:', 'KW1:', 'KW2:', 'Not verified:', 'Copied files:', 'Owed at closing: pnpm test:e2e', 'Deploy: nothing'],
   TWEMS08: [],
 };
@@ -56,7 +58,40 @@ const git = (...a) => execFileSync('git', a, { encoding: 'utf8', maxBuffer: 1 <<
 const list = (s) => s.split('\n').filter(Boolean);
 const grep = (pattern, ...paths) => list(spawnSync('git', ['grep', '--untracked', '-nE', pattern, '--', ...paths], { encoding: 'utf8' }).stdout);
 const untracked = () => list(git('ls-files', '-o', '--exclude-standard'));
-const base = () => git('merge-base', 'origin/main', 'HEAD').trim();
+const isAncestor = (a, b) => spawnSync('git', ['merge-base', '--is-ancestor', a, b]).status === 0;
+const unshallow = () => { if (git('rev-parse', '--is-shallow-repository').trim() === 'true') git('fetch', '-q', '--unshallow', 'origin'); };
+let found;
+/**
+ * What the track stands on: everything of others that was merged into this branch. That is TINB2's commit while `main` has not got it,
+ * and the merge base with `main` once that contains it. If neither contains the other, it is the two merged, as git does it.
+ */
+const base = () => {
+  if (found) return found;
+  unshallow();
+  const all = list(git('merge-base', '--all', 'origin/main', 'HEAD'));
+  if (isAncestor(TINB2, 'HEAD') && !all.includes(TINB2)) all.push(TINB2);
+  const [first, ...rest] = all.filter((a) => !all.some((b) => b !== a && isAncestor(a, b)));
+  found = first;
+  for (const other of rest) {
+    // Ends with 1 on a conflict; the tree then holds both sides between markers.
+    const tree = spawnSync('git', ['merge-tree', '--write-tree', found, other], { encoding: 'utf8' }).stdout.split('\n')[0];
+    found = git('-c', 'user.name=twem-checks', '-c', 'user.email=twem-checks@invalid', 'commit-tree', tree, '-p', found, '-p', other, '-m', 'base').trim();
+  }
+  return found;
+};
+/** The lines of others that are no longer in a file: taken out or changed, not moved. An empty line says nothing (the merge of TINB2 itself dropped three). */
+const goneFrom = (file) => {
+  const now = new Map();
+  for (const l of read(file).split('\n')) now.set(l, (now.get(l) ?? 0) + 1);
+  const gone = [];
+  for (const l of git('show', `${base()}:${file}`).split('\n')) {
+    if (!l.trim() || /^(<{7} |={7}$|>{7} )/.test(l)) continue;
+    const left = now.get(l) ?? 0;
+    if (left) now.set(l, left - 1);
+    else gone.push(l);
+  }
+  return gone;
+};
 const trackFiles = () => new Set([UNKNOWN, ...list(git('diff', '--name-only', base())), ...untracked()]);
 const isCode = (f) => !/^(docs|autobuild)\//.test(f) && !f.endsWith('.md');
 const stepCode = () => [...new Set([...list(git('diff', '--name-only', 'HEAD')), ...untracked()])].filter(isCode).sort();
@@ -108,7 +143,7 @@ const groupA = () => {
   const hits = grep('@erp/server|/server/(src|test)/', PKG, 'tools/build/widget.mjs', BUNDLE);
   if (hits.length) bad.push(`group A names server code: ${hits.join(', ')}`);
 };
-const sameAsMain = (what, ...paths) => {
+const notOurs = (what, ...paths) => {
   const hits = [...list(git('diff', '--name-only', base(), '--', ...paths)), ...list(git('ls-files', '-o', '--exclude-standard', '--', ...paths))];
   if (hits.length) bad.push(`${what}: ${hits.join(', ')}`);
 };
@@ -125,16 +160,16 @@ const code = {
   },
   TWEMS02: groupA,
   TWEMS03() { groupA(); row(`${PKG}/src/client.ts`); },
-  TWEMS04() { groupA(); row('tools/build/widget.mjs'); sameAsMain('the catalog changed', 'pnpm-workspace.yaml'); },
+  TWEMS04() { groupA(); row('tools/build/widget.mjs'); notOurs('the catalog changed', 'pnpm-workspace.yaml'); },
   TWEMS05() {
     if (!existsSync('packages/server/src/routes/inbox-widget.ts')) bad.push('TINB2 is not in this branch');
     serverUntouched();
   },
   TWEMS06: serverUntouched,
   TWEMS07() {
-    if (git('rev-parse', '--is-shallow-repository').trim() === 'true') git('fetch', '-q', '--unshallow', 'origin');
-    sameAsMain('browser tests changed', 'e2e');
-    sameAsMain('frozen contracts changed', 'docs/contracts', ':(glob)packages/*/test/contract/**');
+    unshallow();
+    notOurs('browser tests changed', 'e2e');
+    notOurs('frozen contracts changed', 'docs/contracts', ':(glob)packages/*/test/contract/**');
     const users = grep('@erp/inbox-widget-client', 'apps', ':(glob)packages/*/src/**', `:!${PKG}`);
     if (users.length) bad.push(`imported by ${users.join(', ')}`);
     for (const k of ['KW1', 'KW2']) if (!new RegExp(`^\\|[^|]*\\| TWEMS07 \\| ${k} \\|.*target met`, 'm').test(read('docs/KPI_LOG.md'))) bad.push(`docs/KPI_LOG.md has no row of TWEMS07 with ${k} and "target met"`);
@@ -154,9 +189,9 @@ const code = {
     if (!/^\| TWEM \|.*second origin/m.test(read('autobuild/UI_DEFERRED.md'))) bad.push('the TWEM row of UI_DEFERRED does not name the first check in a real browser on a second origin');
     row(`${PKG}/src/client.ts`);
     row('tools/build/widget.mjs');
-    // Against main, not HEAD: the reviewer may correct what the builder wrote, nobody what others wrote.
+    // Against what the track stands on, not HEAD: the reviewer may correct what the builder wrote, nobody what others wrote.
     const docs = [...Object.keys(need), 'THIRD_PARTY.md', 'docs/DECISIONS.md'];
-    for (const l of list(git('diff', '--numstat', base(), '--', ...docs))) { const [, gone, f] = l.split('\t'); if (gone !== '0') bad.push(`${f}: ${gone} lines of main removed or changed`); }
+    for (const f of docs) { const gone = goneFrom(f); if (gone.length) bad.push(`${f}: ${gone.length} lines of others removed or changed: "${gone[0].slice(0, 120)}"`); }
   },
 };
 
