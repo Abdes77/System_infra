@@ -137,9 +137,9 @@ function cellReader(table: SourceTable): (position: number) => Cells {
 
 // ---- O1: the type
 
-const MIN_SCORE = 0.5;
-const MIN_MARGIN = 0.1;
-/** Scores are sums of decimals: 0.5 is not 0.1 above 0.4 to the last bit. */
+const MIN_SCORE = 0.45;
+const MIN_MARGIN = 0.05;
+/** Scores are sums of decimals: 0.6 is not 0.05 above 0.55 to the last bit. */
 const isAtLeast = (value: number, limit: number) => value > limit - 1e-9;
 
 /** The first type by score, when it is good enough and clearly ahead of the second. */
@@ -173,6 +173,35 @@ function typeOf(
   const others = profiles.filter((profile) => !isBareName(profile, dictionary));
   if (others.length === profiles.length) return type;
   return clearType(others, targets, dictionary) === type ? type : null;
+}
+
+// ---- a type given by the caller
+
+/** Table name -> `typeKey` of a target. */
+type GivenTypes = Readonly<Record<string, string>>;
+
+const MAX_GIVEN = 80;
+
+/** Any value as a text; an object may refuse to become one. */
+function textOf(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return typeof value;
+  }
+}
+
+/** The target the caller gave a table, or what was given instead of one; null when nothing was. */
+function givenType(
+  given: GivenTypes | undefined,
+  table: string,
+  targets: ReadonlyMap<string, TargetType>,
+): { target: TargetType } | { given: string } | null {
+  if (given === undefined || !Object.hasOwn(given, table)) return null;
+  const value: unknown = given[table];
+  if (typeof value !== 'string') return { given: cut(textOf(value), MAX_GIVEN) };
+  const target = targets.get(value);
+  return target === undefined ? { given: value } : { target };
 }
 
 // ---- O4: choices
@@ -682,12 +711,17 @@ function openColumns(
  * The plan the rules can make of some tables, and what they leave open for the AI and the person,
  * in the order of the tables and their columns. The plan passes `planSchema` and has no error in
  * `planIssues`. `profiles` are those of `detectColumns` for the same table.
+ *
+ * `types` gives tables their type, by table name: such a table is not ranked, and everything else
+ * goes on as if the rules had found that type. A `typeKey` that is no target is never replaced by
+ * a ranked type: the table is open, with what was given.
  */
 export function proposePlan(input: {
   tables: { table: SourceTable; profiles: ColumnProfile[] }[];
   targets: TargetType[];
   dictionary: Dictionary;
   hints?: ProposeHints;
+  types?: GivenTypes;
 }): { plan: IntakePlan; open: OpenItem[] } {
   const { tables, dictionary } = input;
   const hints = readHints(input.hints);
@@ -695,14 +729,16 @@ export function proposePlan(input: {
     ...target,
     fields: firstOfEachKey(target.fields),
   }));
-  const types = new Map(targets.map((target) => [target.key, target]));
+  const byKey = new Map(targets.map((target) => [target.key, target]));
   const names = new Set(['']); // a plan names no table without a name, and each name once
   const all: Proposed[] = [];
   const results = tables.map(({ table, profiles }) => {
     const isNew = !names.has(table.name);
     names.add(table.name);
+    const said = givenType(input.types, table.name, byKey);
+    if (said !== null && 'given' in said) return { table, profiles, given: said.given };
     if (!isNew || all.length === LIMITS.objects) return { table, profiles };
-    const target = types.get(typeOf(profiles, targets, dictionary) ?? '');
+    const target = said?.target ?? byKey.get(typeOf(profiles, targets, dictionary) ?? '');
     if (target === undefined) return { table, profiles };
     const proposed = proposeTable(table, profiles, target, dictionary, hints);
     all.push(proposed);
@@ -711,10 +747,10 @@ export function proposePlan(input: {
   placeFields(all);
   fitBytes(all);
   const kept = new Set(all);
-  const open = results.flatMap(({ table, profiles, proposed }): OpenItem[] =>
+  const open = results.flatMap(({ table, profiles, proposed, given }): OpenItem[] =>
     proposed !== undefined && kept.has(proposed)
       ? openColumns(table, profiles, proposed)
-      : [{ kind: 'type_unknown', table: table.name }],
+      : [{ kind: 'type_unknown', table: table.name, ...(given !== undefined && { given }) }],
   );
   return { plan: toPlan(all), open };
 }

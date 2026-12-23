@@ -101,6 +101,33 @@ describe('tools/kpi/intake.ts', () => {
     }
   });
 
+  it('write: KIMP2b carries both fresh readings with their limits, and how the pair was chosen', () => {
+    const limits = { right: LIMITS.right, wrong: LIMITS.wrong, type: LIMITS.type };
+    const reading = (right: number, wrong: number, type: number) =>
+      `gave right fields ${right} % (limit: at least ${limits.right} %), ` +
+      `wrong fields ${wrong} % (limit: at most ${limits.wrong} %), ` +
+      `right types ${type} % (limit: at least ${limits.type} %)`;
+    const missed = changed((s) => {
+      s.mapping.fresh = { ...s.mapping.fresh, rightShare: 49.2, wrongShare: 1.6, typeShare: 66.6 };
+    });
+    for (const scores of [good(), missed]) {
+      call(['--step', 'S1'], scores);
+      const { KIMP2a, KIMP2b, KIMP9 } = readKpi(root);
+      expect(KIMP2b.pass).toBe(scores !== missed);
+      for (const text of [
+        `0.5 and 0.1 ${reading(33.3, 1.6, 47.6)}`,
+        `0.45 and 0.05, kept, ${reading(49.2, 1.6, 66.6)}`,
+        'Both pairs of limits were fixed before the fresh tables were measured and the better of ' +
+          'the two was kept, so their figure is slightly favourable.',
+      ]) {
+        expect(KIMP2b.detail).toContain(text);
+        expect(logRows().at(-2)).toContain(text);
+      }
+      expect(KIMP2b.detail).not.toMatch(/[|\n]/);
+      expect(`${KIMP2a.detail}${KIMP9.detail}`).not.toContain('favourable');
+    }
+  });
+
   it('write: a missed type and a missed fresh figure each give pass false', () => {
     const cases: [(s: Scores) => void, string][] = [
       [(s) => (s.mapping.all.typeShare = 79.9), 'KIMP2b all type: 79.9 %'],
