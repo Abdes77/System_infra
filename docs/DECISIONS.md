@@ -6002,3 +6002,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADMS18a: at a reading "in doubt" is `sending` or `unknown`; money in that is `failed` by `silence` has not arrived, money back that is `failed` by `silence` has not returned.
 - TADMS18a: a row of cause `loss` counts only when `done`, with its exact `delta_minor`, whatever its `is_transfer`.
 - TADMS18a: `nextBase` never moves the base for a month that is not later than the one kept.
+- TADM orchestrator (23 December 2026, chain C): the track goes on on `claude/final-build-tadm-c`. Steps whose needs are done and that share no file are built side by side in lanes (`autobuild/steps/lane.sh`: a git worktree and a PostgreSQL of its own per lane), then brought into the branch one after the other, each with its own checks, its own full `pnpm verify` and its own independent review. Only the order of the free steps in the plan changed. Rejected: one full verify for several steps (fewer runs than the plan promised).
+- TADM orchestrator: `kpi.test.ts` repaired by cause with commit 43b7ef9c6 (already in `main`), taken in unchanged.
