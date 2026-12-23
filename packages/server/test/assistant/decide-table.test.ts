@@ -231,6 +231,33 @@ describe('a permit is what its variant says', () => {
     );
   });
 
+  it('has the values one step from a comparable kind: not finite, money with more, no texts', () => {
+    // Without them a `permitCovers` passes that takes every number equal to itself (`NaN` is not),
+    // everything with an amount and a currency, or every list.
+    const near: Record<string, (value: unknown) => boolean> = {
+      'a number that equals itself and is not finite': (value) =>
+        typeof value === 'number' && !Number.isNaN(value) && !Number.isFinite(value),
+      'money with a member more': (value) =>
+        typeof value === 'object' &&
+        value !== null &&
+        'amount' in value &&
+        'currency' in value &&
+        Object.keys(value).length > 2,
+      'a list of something else than texts': (value) =>
+        Array.isArray(value) && value.length > 0 && value.every((m) => typeof m !== 'string'),
+    };
+    const uncomparable = cases.filter((c) => c.variant === 'value_uncomparable');
+    const few = Object.entries(near).filter(
+      ([, is]) =>
+        uncomparable.filter(
+          (c) =>
+            c.change.values.some(({ value }) => is(value)) &&
+            c.permit?.changes[0]?.values.some(({ value }) => is(value)),
+        ).length < 20,
+    );
+    expect(few.map(([name]) => name)).toEqual([]);
+  });
+
   it('shares no list and no amount with the change, so an equal value is another object', () => {
     const shared = cases.filter((c) => {
       if (c.variant === 'value_uncomparable') return false;

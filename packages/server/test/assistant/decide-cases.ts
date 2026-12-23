@@ -114,12 +114,19 @@ const TEXTS = ['Lost', 'Won', 'Acme', 'Bo', 'Göteborg', 'مرحبا', '2026-12-
 const LIST_TEXTS = ['new', 'warm', 'cold', 'north', 'south', 'vip'] as const;
 const CURRENCIES = ['EUR', 'SEK', 'USD', 'AED'] as const;
 
-/** Equal to look at on both sides, and none of the kinds the design calls comparable. */
+/**
+ * Equal to look at on both sides, and none of the kinds the design calls comparable. The last three
+ * each stand one step from a kind that is: a number that is not finite (unlike `NaN` it equals
+ * itself), money with a member more, a list of something else than texts.
+ */
 const UNCOMPARABLE: readonly unknown[] = [
   { address: { street: 'Main street 1', city: 'Oslo' } },
   { rows: [{ text: 'one' }, { text: 'two' }] },
   Number.NaN,
   () => 'Lost',
+  Number.POSITIVE_INFINITY,
+  { amount: 500, currency: 'EUR', note: 'net' },
+  [1, 2],
 ];
 
 // ---------- values ----------
