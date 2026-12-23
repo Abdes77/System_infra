@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": {
-    "id": "TS7BS11",
-    "phase": "review",
-    "attempt": 1,
-    "base": "aa9894be464d0110b5e268ab8c0430e40612a9ac",
-    "issued": false,
-    "issued_at": "2026-12-23T15:02:15Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7BS01": {
       "status": "done",
@@ -104,8 +95,12 @@
       "review": "applied"
     },
     "TS7BS11": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T15:36:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS7BS12": {
       "status": "done",
@@ -181,5 +176,6 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z"
+  "runner_started_at": "2026-12-22T23:48:11Z",
+  "reason": "between steps: add the warning for the last accepting database to autobuild/steps/TS7BS11b.md, then resume"
 }
