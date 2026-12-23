@@ -3,17 +3,8 @@
   "status": "running",
   "started_at": "2026-12-21T23:14:01Z",
   "runner": "016VpDmm4U6hRjtTpyW2tg3w",
-  "lean": false,
-  "current": {
-    "id": "T09AS14",
-    "phase": "review",
-    "attempt": 1,
-    "base": "4be6b440cdcd77b5a88569a55f3f6df84b938871",
-    "issued": false,
-    "issued_at": "2026-12-23T02:39:02Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "lean": true,
+  "current": null,
   "steps": {
     "T09AS01": {
       "status": "done",
@@ -120,8 +111,12 @@
       "review": "applied"
     },
     "T09AS14": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T10:41:35Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T09AS15": {
       "status": "todo",
@@ -168,7 +163,7 @@
     "T09AS15",
     "T09AS16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01QXfXfsQHmpMKX8hE3hN6EK",
   "runner_started_at": "2026-12-21T23:14:04Z",
   "last_failure": {
     "id": "T09AS07",
