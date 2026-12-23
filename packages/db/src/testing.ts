@@ -300,6 +300,16 @@ export async function poolProbe<R extends Row = Row>(
   return rows.map((row) => ({ ...row })) as unknown as R[];
 }
 
+/**
+ * Test seam: closes the connections of the pool `getTenantDb` uses for that tenant database and
+ * role, each once its queries have finished; the next query opens one again. For a test that
+ * fills a whole pool on purpose to look at every connection (`poolProbe` ten times at once): left
+ * idle they stay open for 20 seconds, beside the pools of every other test process.
+ */
+export async function closeTenantPool(databaseId: string, role?: DbRole): Promise<void> {
+  await tenantPool(databaseId, role ?? currentDbRole()).close();
+}
+
 export { LOCAL_SUPERUSER };
 
 // ---------- the scratch template ----------

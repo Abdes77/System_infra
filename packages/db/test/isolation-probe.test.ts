@@ -13,7 +13,13 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { DbRole } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
 import { type IsolationProbeOptions, type IsolationReport, probeIsolation } from '../src/index.ts';
-import { poolProbe, tenantDatabases, unsafeDbEnv, withConn } from '../src/testing.ts';
+import {
+  closeTenantPool,
+  poolProbe,
+  tenantDatabases,
+  unsafeDbEnv,
+  withConn,
+} from '../src/testing.ts';
 import { SCRATCH_TIMEOUT_MS, scratchDatabases } from './dated/scratch.ts';
 
 const SCHEMA = 'tenant_selftest';
@@ -140,6 +146,9 @@ async function probe(opts: IsolationProbeOptions = {}): Promise<IsolationReport>
         ),
       ),
     );
+    // Ten connections for each role and database: open all at once, with the pools of the other
+    // test processes, they are more than a server with 100 connections has left.
+    await closeTenantPool(db.id, role);
     expect(settings.flat().map((r) => r.t ?? '')).toEqual(settings.map(() => ''));
   }
   expect(await snapshot()).toEqual(before);

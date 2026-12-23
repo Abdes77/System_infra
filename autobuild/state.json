@@ -4,7 +4,16 @@
   "started_at": "2026-12-18T10:19:56Z",
   "runner": "01LiNex3ADxEFTwcEbVKWKhW",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TVSP2S05e",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0521aeb9e20373e11d27ea28982e29fc8bb56c09",
+    "issued": false,
+    "issued_at": "2026-12-23T01:01:54Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TVSP2S01": {
       "status": "done",
@@ -88,7 +97,7 @@
     },
     "TVSP2S05e": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     }
   },
   "known": [
