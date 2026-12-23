@@ -26,6 +26,7 @@ import {
   ID_PATTERN,
   LANGUAGE_PATTERN,
   type ResolvedRecordType,
+  viewFieldRefs,
 } from '@erp/config';
 import { ForbiddenError, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -221,8 +222,13 @@ function referenceIssue(ctx: Access, type: ReadableType, leaf: Leaf): ScreenIssu
     case 'filter':
       return filterFault(ctx, type, value);
     case 'view': {
-      const known = ctx.config.views?.some((v) => v.id === value && v.typeId === type.seen.id);
-      return known ? null : 'not_available';
+      // The configuration gives no view that names a field it hides; one that names a field only
+      // the policy hides (F-38) is no view of this person either.
+      const view = ctx.config.views?.find((v) => v.id === value && v.typeId === type.seen.id);
+      const seen = view
+        ? viewFieldRefs(view).every(({ field }) => visibleFieldType(type.seen, field) !== undefined)
+        : false;
+      return seen ? null : 'not_available';
     }
     case 'record':
       // Whether it can be read is asked by whoever has the store.

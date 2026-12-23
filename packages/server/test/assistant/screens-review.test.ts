@@ -4,6 +4,8 @@
 // holds them, so it knows nothing of the member's units and groups. The policy knows them, and
 // refuses a role whose condition gets more ids than it may hold (permissions.md 2.6). What only
 // that role showed is then hidden by the policy alone, and the record store follows the policy.
+// A saved view the configuration gives such a member may name a field hidden that way: no block of a
+// screen has a view yet, so it is judged with a block made for the test, as in `screens.test.ts`.
 import type { ScreenDoc } from '@erp/api-contract/screen';
 import {
   type ConfigObject,
@@ -17,8 +19,14 @@ import { buildAccessPolicy, ROLE_VARS_MAX_IDS } from '@erp/permissions';
 import { filterIssue } from '@erp/records';
 import { effectivePolicy } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
-import { checkScreen, type ScreenContext, trimScreen } from '../../src/assistant/screens.ts';
-import { contextOf, JOB, TYPE, USER, WORLD } from './screens-support.ts';
+import {
+  checkScreen,
+  checkScreenWith,
+  type ScreenBlocks,
+  type ScreenContext,
+  trimScreen,
+} from '../../src/assistant/screens.ts';
+import { contextOf, JOB, TYPE, USER, VIEW, WORLD } from './screens-support.ts';
 
 type Settings = Record<string, unknown>;
 type Cut = Awaited<ReturnType<typeof trimScreen>>;
@@ -47,7 +55,30 @@ const EVERY_JOB = role('every_job', {
   read: { allow: true },
   fields: { [JOB.price]: 'hidden', [JOB.due]: 'hidden', [JOB.hours]: 'hidden' },
 });
-const STACK = { ...WORLD, doc: { schemaVersion: 2, objects: [OF_UNITS, EVERY_JOB] } } as const;
+/** A view whose condition tells what the price of a job holds. */
+const DEAR_JOBS = {
+  id: newId(),
+  kind: 'view',
+  key: 'dear_jobs',
+  rev: 1,
+  body: {
+    name: { en: 'Dear jobs' },
+    typeId: TYPE.job,
+    columns: [JOB.title],
+    filter: {
+      v: 1,
+      root: {
+        op: 'gt',
+        left: { field: JOB.price },
+        right: { value: { amount: 100_000, currency: 'EUR' } },
+      },
+    },
+  },
+} as ConfigObject;
+const STACK = {
+  ...WORLD,
+  doc: { schemaVersion: 2, objects: [OF_UNITS, EVERY_JOB, DEAR_JOBS] },
+} as const;
 
 /** A member of `count` units with both roles, resolved as `loadAccess` and `accessFor` do it. */
 function memberOf(count: number): ScreenContext {
@@ -134,5 +165,34 @@ describe('F-38: a field only the policy hides', () => {
       expect(checkScreen(few, draft(type, of(field)))).toHaveProperty('screen');
       expect((await trimScreen(few, draft(type, of(field)))).removed).toBe(0);
     }
+  });
+
+  it('a saved view that names such a field is answered as a view that never existed', () => {
+    const uuid = { type: 'string', format: 'uuid' };
+    const settings = { type: 'object', properties: { typeId: uuid, viewId: uuid } };
+    const entry = { type: 'viewer', feature: 'core', version: 1, title: 'Viewer', settings };
+    const refs = { typeId: { is: 'type' }, viewId: { is: 'view' } } as const;
+    const blocks: ScreenBlocks = new Map([['viewer', { entry, refs }]]);
+    const viewer = (of: ScreenContext, viewId: string) =>
+      checkScreenWith(
+        of,
+        { title: 'x', root: { type: 'viewer', settings: { typeId, viewId } } },
+        blocks,
+      );
+
+    // The configuration gives the view, with its condition on the price, to both members.
+    const few = memberOf(1);
+    for (const member of [ctx, few]) {
+      expect(member.config.views?.map((v) => v.id)).toContain(DEAR_JOBS.id);
+    }
+    const unknown = viewer(ctx, newId());
+    expect(unknown).toEqual({
+      issues: [{ path: 'root.settings.viewId', code: 'not_available' }],
+    });
+    expect(viewer(ctx, DEAR_JOBS.id)).toEqual(unknown);
+    // A view of fields the policy leaves stays, and so does this one where both roles count.
+    expect(viewer(ctx, VIEW.openJobs)).toHaveProperty('screen');
+    expect(viewer(few, DEAR_JOBS.id)).toHaveProperty('screen');
+    expect(viewer(few, newId())).toEqual(unknown);
   });
 });
