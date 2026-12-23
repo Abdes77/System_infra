@@ -6,8 +6,8 @@
 // store and the DNS check are `../sso/domains.ts`.
 //
 // `signin.ssoList`, `signin.ssoSave` and `signin.ssoRemove` (2.16, 4.3; step T12ES06a) have the
-// feature `signin.sso` in their meta; the two writes need the same fresh sign-in. The rules and
-// the store are `../sso/connections.ts`; the default roles go through the role check of
+// feature `signin.sso` in their meta; the two writes need the same fresh sign-in, and a support
+// session saves no connection (`FORBIDDEN`), though it may remove one. The rules and the store are `../sso/connections.ts`; the default roles go through the role check of
 // `members.setRoles`.
 //
 // `signin.scimTokens`, `signin.scimTokenCreate` and `signin.scimTokenRevoke` (2.21, 4.3; step
@@ -182,6 +182,8 @@ export const signinCompany = {
 
   ssoSave: impl.signin.ssoSave.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
+      // A support session ends after an hour; an identity provider its staff member names does not.
+      if (tenantContext(context).actor.staffId) throw errors.FORBIDDEN();
       const t = freshContext(context);
       const saved = await saveSsoConnection(t.db, t.actor, input, (ids) =>
         checkRoles(t, ids, errors),

@@ -16,6 +16,7 @@
  * - `saml_unsolicited`: the answer names no request this browser made here in the last ten minutes
  *   (a sign-in begun at the identity provider's own page).
  * - `saml_encrypted`: the assertion is encrypted: turn assertion encryption off at the provider.
+ * - `saml_weak_signature`: the answer is signed or digested with SHA-1: choose SHA-256 at the provider.
  * - `saml_replayed`: the assertion signed someone in before.
  * - `seat_limit`: the person would be added, but no seat is free.
  */
@@ -31,6 +32,7 @@ export type SsoRefusalCode =
   | 'sso_response_invalid'
   | 'saml_unsolicited'
   | 'saml_encrypted'
+  | 'saml_weak_signature'
   | 'saml_replayed'
   | 'seat_limit';
 

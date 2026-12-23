@@ -1,7 +1,7 @@
 // Whether a person who came in through single sign-on belongs to the tenant (docs/design/part-12.md
 // 2.19, step T12ES07a). A member goes on. Anyone else is added on their first sign-on (`jit`) while a
 // seat is free, with the connection's default roles; not while the tenant's directory feed is on: the
-// directory then decides who is a member.
+// directory then decides who is a member. Nor, once the feed is off, someone it had taken out.
 import { effectiveConfig, rolesOf } from '@erp/config';
 import { loadConfigInput } from '@erp/config/server';
 import { type Actor, getTenantDb, type TenantDb } from '@erp/db';
@@ -41,6 +41,22 @@ export async function scimTokensActive(
     );
     return rows.length > 0;
   });
+}
+
+/**
+ * Whether the directory took the person out and never gave them back: their row is inactive or a
+ * tombstone. That holds also once every token is revoked, whatever the tenant's features say then.
+ */
+async function removedByDirectory(db: TenantDb, userId: string): Promise<boolean> {
+  const rows = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.directory_users
+        where tenant_id = $1::uuid and user_id = $2::uuid
+          and (not active or deleted_at is not null)`,
+      [tx.tenantId, userId],
+    ),
+  );
+  return rows.length > 0;
 }
 
 /** The connection's default roles that the tenant still defines, at most what one person may hold. */
@@ -133,7 +149,8 @@ export async function addMembership(
 /**
  * Makes sure `userId` is a member of the tenant; `added` says whether this call made them one. The
  * limits and features are read now, not from the request path's cache. Throws `SsoRefused`:
- * `sso_not_member` (the directory feed is on, or the connection adds nobody), `seat_limit` (no free
+ * `sso_not_member` (the directory feed is on, the connection adds nobody, or the directory took the
+ * person out and no administrator invited them since), `seat_limit` (no free
  * seat, or a workspace whose payment stage takes no new member), `sso_connection_changed`.
  */
 export async function ensureMembership(
@@ -148,10 +165,16 @@ export async function ensureMembership(
   if (!state || !connection.jit || (await scimTokensActive(db, state.features))) {
     throw new SsoRefused('sso_not_member');
   }
+  const invited = () => invitedHere(tenantId, userId, auth);
+  // An invitation is newer than what the directory said, for its removal cancels the open ones: an
+  // administrator wants them back.
+  if ((await removedByDirectory(db, userId)) && !(await invited())) {
+    throw new SsoRefused('sso_not_member');
+  }
   if (!(await db.read((tx) => openConnection(tx, connection)))) {
     throw new SsoRefused('sso_connection_changed');
   }
-  await requireSeat(tenantId, state, () => invitedHere(tenantId, userId, auth), auth);
+  await requireSeat(tenantId, state, invited, auth);
   const roleIds = await defaultRoles(
     tenantId,
     connection.defaultRoleIds,

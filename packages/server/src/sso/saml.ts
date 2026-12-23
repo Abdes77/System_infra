@@ -6,7 +6,8 @@
 // answer names our request. Everything else is read from the assertion that signature covers
 // (`getAssertion`), never from the response around it: the NameID, the one bearer confirmation that names our
 // ACS, our request and an end of its validity (the library accepts another recipient, fact S7), and
-// the assertion's id. That an id is used once is ./replay.ts, in the transaction of the sign-in.
+// the assertion's id. An answer signed or digested with SHA-1 is refused, though the library takes
+// it. That an id is used once is ./replay.ts, in the transaction of the sign-in.
 import { randomBytes } from 'node:crypto';
 import {
   type CacheProvider,
@@ -98,6 +99,24 @@ function refusalOf(cause: unknown): SsoRefused {
   return new SsoRefused(code, { cause });
 }
 
+/** The algorithms of XML signatures built on SHA-1, for the signature and for the digest. */
+const SHA1 = /http:\/\/www\.w3\.org\/2000\/09\/xmldsig#(?:rsa-|hmac-)?sha1\b/;
+
+/**
+ * Whether the answer names SHA-1. The library verifies such a signature and does not say which
+ * algorithm it used, so the names are looked for in the whole text: an attribute has the value it was
+ * verified with only when the text holds it, letter by letter or as character references. What
+ * a signature does not cover may name it too, and is refused as well.
+ */
+function namesSha1(xml: string): boolean {
+  const plain = xml.replace(/&#(?:x([0-9a-f]+)|([0-9]+));/gi, (_, hex?: string, dec?: string) => {
+    const code = hex === undefined ? Number(dec) : Number.parseInt(hex, 16);
+    // Only the characters of an algorithm's name matter here.
+    return code < 0x80 ? String.fromCharCode(code) : ' ';
+  });
+  return SHA1.test(plain);
+}
+
 /** What we read of the assertion as the library parsed it. */
 interface ParsedAssertion {
   $?: { ID?: string };
@@ -187,7 +206,8 @@ export const samlProtocol: SsoProtocol = {
     if (!requestId || input.get('RelayState') !== state) throw new SsoRefused('sso_state_invalid');
     const SAMLResponse = input.get('SAMLResponse') ?? '';
     // Decoded as the library decodes it.
-    if (Buffer.from(SAMLResponse, 'base64').toString('utf8').split('<').length > SAML_MAX_TAGS) {
+    const xml = Buffer.from(SAMLResponse, 'base64').toString('utf8');
+    if (xml.split('<').length > SAML_MAX_TAGS) {
       throw invalid('the answer has too many elements');
     }
     let profile: Profile | null;
@@ -198,6 +218,9 @@ export const samlProtocol: SsoProtocol = {
       throw refusalOf(cause);
     }
     if (!profile) throw invalid('the answer signs nobody in');
+    if (namesSha1(xml)) {
+      throw invalid('choose SHA-256 at the identity provider, not SHA-1', 'saml_weak_signature');
+    }
     const assertion = deliveredTo(acsUrl(ctx), requestId, profile);
     return claimsOf(connection.claimMap, profile, assertion);
   },

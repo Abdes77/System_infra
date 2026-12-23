@@ -46,6 +46,8 @@ export type SsoStatus = 'draft' | 'active' | 'disabled';
 export const CLAIM_KEYS = ['email', 'name', 'groups'] as const;
 export type ClaimMap = Partial<Record<(typeof CLAIM_KEYS)[number], string>>;
 
+/** Each answer of the provider is checked against every certificate until one fits. */
+const MAX_CERTIFICATES = 10;
 const NAME_MAX = 100;
 
 /** A stored connection. `oidc.clientSecret` is the sealed box: for `openClientSecret` only. */
@@ -323,6 +325,8 @@ function wantedOf(
     if (!httpsUrl(ssoUrl)) refuse('saml.ssoUrl', 'saml_sso_url_https');
     if (certificates.length === 0 || certificates.includes(null)) {
       refuse('saml.certificates', 'saml_certificate_invalid');
+    } else if (certificates.length > MAX_CERTIFICATES) {
+      refuse('saml.certificates', 'too_many_certificates');
     }
     saml = {
       entityId,

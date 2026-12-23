@@ -11,14 +11,18 @@
 //   once, whatever order they end in, the last write of the row decides.
 // - Last, an active user gets the roles, units and groups the tenant's map gives their directory
 //   groups (./mapping.ts).
-import { type Actor, getTenantDb, platformApi } from '@erp/db';
+import { type Actor, commitChange, getTenantDb, OUTBOX_SOURCE, platformApi } from '@erp/db';
 import { recordChange } from '../auth/changes.ts';
 import {
   type ClientAuth,
-  cancelInvitationsOf,
+  cancelInvitations,
+  cancelledInvitation,
+  type InvitationRef,
+  invitationsOf,
   invitedHere,
   isMember,
   removeOrganizationMember,
+  tenantMember,
 } from '../auth/index.ts';
 import { runtimeReader } from '../middleware/tenant-state.ts';
 import { findPerson } from '../sso/identity.ts';
@@ -77,30 +81,111 @@ export async function provisionUser(
   await betweenDatabases?.();
 }
 
-/** The removal itself, of a person by their account. */
+// ---------- the records of a removal ----------
+//
+// The membership and the invitations go in the platform's database, their audit rows are in the
+// tenant's: a failure in between would leave a removal nobody recorded, and the next try finds
+// nothing left to record. So what is about to go is noted first (`scim.access.remove`, which the audit
+// log keeps too). A try that finds an active user who is no member looks in the notes, for as long as
+// the outbox keeps them (two weeks), for a removal without its row, and writes it.
+
+const NOTE = 'scim.access.remove';
+
+const recordMember = (tenantId: string, actor: Actor, userId: string, memberId: string) =>
+  recordChange(tenantId, actor, 'member.remove', memberId, { userId });
+const recordInvitation = (tenantId: string, actor: Actor, { id, email }: InvitationRef) =>
+  recordChange(tenantId, actor, 'invitation.cancel', id, { email });
+
+/** Notes what a removal is about to take. */
+async function noteRemoval(
+  tenantId: string,
+  userId: string,
+  actor: Actor,
+  what: { memberId: string | null; invitationIds: string[] },
+): Promise<void> {
+  const detail = { userId, ...what };
+  await commitChange(getTenantDb(tenantId), {
+    actor,
+    action: NOTE,
+    object: { kind: 'user', id: userId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async () => {},
+    audit: () => detail,
+    events: () => [{ topic: NOTE, payload: detail }],
+  });
+}
+
+/** Writes what an earlier try removed from the person and could not record. */
+async function recordLost(
+  tenantId: string,
+  userId: string,
+  actor: Actor,
+  auth: ClientAuth | undefined,
+): Promise<void> {
+  const lost = await getTenantDb(tenantId).read((tx) =>
+    tx.query<{ topic: string; id: string }>(
+      `with noted as (
+         select o.payload from ${OUTBOX_SOURCE} o
+          where o.tenant_id = $1::uuid and o.topic = '${NOTE}' and o.payload ->> 'userId' = $2),
+       gone as (
+         select 'member.remove' as topic, payload ->> 'memberId' as id from noted
+         union
+         select 'invitation.cancel', i.id
+           from noted cross join lateral jsonb_array_elements_text(payload -> 'invitationIds') i(id))
+       select g.topic, g.id from gone g
+        where g.id is not null and not exists (
+          select 1 from ${OUTBOX_SOURCE} o
+           where o.tenant_id = $1::uuid and o.topic = g.topic and o.payload ->> 'id' = g.id)
+        order by g.topic desc, g.id`,
+      [tx.tenantId, userId],
+    ),
+  );
+  for (const { topic, id } of lost) {
+    // The caller has just found the person without a membership.
+    if (topic === 'member.remove') await recordMember(tenantId, actor, userId, id);
+    else {
+      const cancelled = await cancelledInvitation(tenantId, id, auth);
+      if (cancelled) await recordInvitation(tenantId, actor, cancelled);
+    }
+  }
+}
+
+/**
+ * The removal itself, of a person by their account; `first`: the pass before the row is written, the
+ * one with which a repeated request begins.
+ */
 async function removePerson(
   tenantId: string,
   userId: string,
   actor: Actor,
-  { auth, betweenDatabases }: ProvisionOptions,
+  { auth, betweenDatabases, first = false }: ProvisionOptions & { first?: boolean },
 ): Promise<void> {
-  let cancelled: { id: string; email: string }[] = [];
+  const member = await tenantMember(tenantId, userId, auth);
+  // An open invitation is a way in for someone who is no member, and the directory's own create
+  // leaves it open.
+  const invitations = await invitationsOf(tenantId, userId, auth);
+  if (member || invitations.length > 0) {
+    await noteRemoval(tenantId, userId, actor, {
+      memberId: member?.memberId ?? null,
+      invitationIds: invitations.map(({ id }) => id),
+    });
+  } else if (first && (await storedUser(getTenantDb(tenantId), 'user_id', userId))?.active) {
+    // The row is written last: it would not say `active` had the try before this one ended.
+    await recordLost(tenantId, userId, actor, auth);
+  }
+
+  let cancelled: InvitationRef[] = [];
   let memberId: string | null = null;
   try {
-    // An open invitation is a way in for someone who is no member, and the directory's own create
-    // leaves it open.
-    cancelled = await cancelInvitationsOf(tenantId, userId, auth);
+    cancelled = await cancelInvitations(invitations, auth);
     // The membership before the sessions, so a sign-in beside this request finds no member.
     memberId = await removeOrganizationMember(tenantId, userId, auth);
     await platformApi().signin_sessions_end_in_tenant(userId, tenantId);
   } finally {
-    // Also when a later one failed: the next try finds nothing left and could not write them.
-    if (memberId !== null) {
-      await recordChange(tenantId, actor, 'member.remove', memberId, { userId });
-    }
-    for (const { id, email } of cancelled) {
-      await recordChange(tenantId, actor, 'invitation.cancel', id, { email });
-    }
+    // Also when a later one failed.
+    if (memberId !== null) await recordMember(tenantId, actor, userId, memberId);
+    for (const invitation of cancelled) await recordInvitation(tenantId, actor, invitation);
   }
   await betweenDatabases?.();
   await removeAccess(tenantId, userId, actor);
@@ -108,8 +193,8 @@ async function removePerson(
 
 /**
  * Takes the person of a directory user out of the tenant, whatever the row says (a deleted one too):
- * open invitation, membership, sessions, roles, units and groups. Everything is looked for again on every call, so a
- * repeated one finishes what a failure left. The row is the caller's to write.
+ * open invitation, membership, sessions, roles, units and groups. Everything is looked for again on
+ * every call, so a repeated one finishes what a failure left. The row is the caller's to write.
  */
 export async function deprovision(
   tenantId: string,
@@ -182,8 +267,10 @@ export function provisioningHooks({
       await seated(() => requireRoom(tenantId, invited, ctx.auth));
     },
     async beforeUserWritten(ctx, { userId, active }) {
+      const actor = scimActor(ctx.tokenId);
+      const options = { ...optionsOf(ctx), first: true };
       const apply = active ? provisionUser : removePerson;
-      await apply(ctx.db.tenantId, userId, scimActor(ctx.tokenId), optionsOf(ctx));
+      await apply(ctx.db.tenantId, userId, actor, options);
     },
     onUserCreated: follow,
     onUserActiveChanged: follow,

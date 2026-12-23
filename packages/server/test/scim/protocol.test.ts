@@ -21,6 +21,7 @@ import { APP_HOST, seedPlan, unique } from '../request-path/support.ts';
 import { rows, userOf, verifyDomain } from '../sso/support.ts';
 
 const USER = 'urn:ietf:params:scim:schemas:core:2.0:User';
+const GROUP = 'urn:ietf:params:scim:schemas:core:2.0:Group';
 const ENTERPRISE = 'urn:ietf:params:scim:schemas:extension:enterprise:2.0:User';
 const PATCH_OP = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';
 const LIST = 'urn:ietf:params:scim:api:messages:2.0:ListResponse';
@@ -190,11 +191,17 @@ describe('discovery', () => {
       meta: { location: `${base}/ServiceProviderConfig` },
     });
     const types = await ask<ListBody>(a, 'GET', '/ResourceTypes', 200);
-    expect(types).toMatchObject({ schemas: [LIST], totalResults: 1 });
-    expect(types.Resources[0]).toMatchObject({ id: 'User', endpoint: '/Users', schema: USER });
+    expect(types).toMatchObject({ schemas: [LIST], totalResults: 2 });
+    expect(types.Resources).toMatchObject([
+      { id: 'User', endpoint: '/Users', schema: USER },
+      { id: 'Group', endpoint: '/Groups', schema: GROUP },
+    ]);
     expect(await ask(a, 'GET', '/ResourceTypes/User', 200)).toEqual(types.Resources[0]);
+    expect(await ask(a, 'GET', '/ResourceTypes/Group', 200)).toEqual(types.Resources[1]);
     const schemas = await ask<ListBody>(a, 'GET', '/Schemas', 200);
-    expect(schemas.Resources.map((s) => s.id)).toEqual([USER]);
+    expect(schemas.Resources.map((s) => s.id)).toEqual([USER, GROUP]);
+    const group = await ask<{ attributes: { name: string }[] }>(a, 'GET', `/Schemas/${GROUP}`, 200);
+    expect(group.attributes.map((x) => x.name)).toEqual(['displayName', 'members']);
     const schema = await ask<{ attributes: { name: string }[] }>(a, 'GET', `/Schemas/${USER}`, 200);
     expect(schema.attributes.map((x) => x.name)).toEqual([
       'userName',
@@ -337,7 +344,7 @@ describe('create, get and delete', () => {
     expect(await directoryRows(a)).toEqual([]);
   });
 
-  it('deletes to a tombstone that answers 404 and never comes back', async () => {
+  it('deletes to a tombstone that answers 404 until the user is created again', async () => {
     const userName = address(a);
     const body = entraUser(userName);
     const { id } = await create(a, body);
@@ -354,17 +361,28 @@ describe('create, get and delete', () => {
     await refused(a, 'DELETE', `/Users/${id}`, 404, undefined);
     expect(await listed(a, '')).toMatchObject({ totalResults: 0, Resources: [] });
     expect((await filtered(a, `userName eq "${userName}"`)).totalResults).toBe(0);
-    // The same create again, and another user taking the address.
-    await refused(a, 'POST', '/Users', 409, 'uniqueness', { body });
+    // Another user taking the address.
     const other = await create(a, entraUser(address(a)));
     await refused(a, 'PATCH', `/Users/${other.id}`, 409, 'uniqueness', {
       body: patchOf({ op: 'replace', path: 'userName', value: userName }),
     });
     expect((await directoryRows(a)).filter((r) => r.active)).toMatchObject([{ id: other.id }]);
-    expect((await auditOf(a, id)).map((r) => r.action)).toEqual([
+    // Created again, they live again: the same id, what this request says and nothing else.
+    const again = entraUser(userName, { displayName: undefined, name: { familyName: 'Alm' } });
+    const back = await create(a, again);
+    expect(back).toMatchObject({ id, active: true, externalId: again.externalId });
+    expect(back.name).toEqual({ familyName: 'Alm' });
+    expect(back).not.toHaveProperty('displayName');
+    expect(back.meta.version).toBe('W/"3"');
+    expect(await ask(a, 'GET', `/Users/${id}`, 200)).toEqual(back);
+    await refused(a, 'POST', '/Users', 409, 'uniqueness', { body });
+    const audit = await auditOf(a, id);
+    expect(audit.map((r) => r.action)).toEqual([
       'scim.user.create',
       'scim.user.delete',
+      'scim.user.create',
     ]);
+    expect(audit[2]?.detail).toMatchObject({ revived: true });
   });
 
   it('answers 404 for an id that is none', async () => {

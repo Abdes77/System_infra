@@ -1,10 +1,9 @@
 // What the SCIM server says of itself (docs/design/part-12.md 2.21; RFC 7643 sections 5 to 7; step
 // T12ES12a): `ServiceProviderConfig`, `ResourceTypes` and `Schemas`. They name only what the server
-// does; the type and schema of `Groups` (./groups.ts) are still to be added to the two lists
-// (docs/DECISIONS.md, T12ES13). `base` is the address of the SCIM server on the host the request came
-// on.
+// does (./users.ts, ./groups.ts). `base` is the address of the SCIM server on the host the request
+// came on.
 import { MAX_PAGE } from './list.ts';
-import { USER_SCHEMA } from './patch.ts';
+import { GROUP_SCHEMA, USER_SCHEMA } from './patch.ts';
 
 const CONFIG_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig';
 const RESOURCE_TYPE_SCHEMA = 'urn:ietf:params:scim:schemas:core:2.0:ResourceType';
@@ -31,27 +30,31 @@ export const serviceProviderConfig = (base: string) => ({
   meta: { resourceType: 'ServiceProviderConfig', location: `${base}/ServiceProviderConfig` },
 });
 
+const resourceType = (base: string, id: string, description: string, schema: string) => ({
+  schemas: [RESOURCE_TYPE_SCHEMA],
+  id,
+  name: id,
+  endpoint: `/${id}s`,
+  description,
+  schema,
+  schemaExtensions: [],
+  meta: { resourceType: 'ResourceType', location: `${base}/ResourceTypes/${id}` },
+});
+
 export const resourceTypes = (base: string) => [
-  {
-    schemas: [RESOURCE_TYPE_SCHEMA],
-    id: 'User',
-    name: 'User',
-    endpoint: '/Users',
-    description: 'A person the directory gives access to the workspace',
-    schema: USER_SCHEMA,
-    schemaExtensions: [],
-    meta: { resourceType: 'ResourceType', location: `${base}/ResourceTypes/User` },
-  },
+  resourceType(base, 'User', 'A person the directory gives access to the workspace', USER_SCHEMA),
+  resourceType(base, 'Group', 'A group of the directory', GROUP_SCHEMA),
 ];
 
 interface Attribute {
   name: string;
-  type: 'string' | 'boolean' | 'complex';
+  type: 'string' | 'boolean' | 'complex' | 'reference';
   description: string;
   multiValued?: boolean;
   required?: boolean;
   mutability?: 'readWrite' | 'readOnly';
   uniqueness?: 'none' | 'server';
+  referenceTypes?: string[];
   subAttributes?: object[];
 }
 
@@ -123,13 +126,59 @@ const USER_ATTRIBUTES = [
   }),
 ];
 
+const GROUP_ATTRIBUTES = [
+  attribute({
+    name: 'displayName',
+    type: 'string',
+    description: 'The name of the group',
+    required: true,
+  }),
+  attribute({
+    name: 'members',
+    type: 'complex',
+    description: 'The users in the group, never another group',
+    multiValued: true,
+    subAttributes: [
+      attribute({ name: 'value', type: 'string', description: 'The id of the user' }),
+      attribute({
+        name: '$ref',
+        type: 'reference',
+        description: 'The address of the user',
+        mutability: 'readOnly',
+        referenceTypes: ['User'],
+      }),
+      attribute({
+        name: 'display',
+        type: 'string',
+        description: 'The name of the user',
+        mutability: 'readOnly',
+      }),
+      attribute({
+        name: 'type',
+        type: 'string',
+        description: 'Always User',
+        mutability: 'readOnly',
+      }),
+    ],
+  }),
+];
+
+const schema = (
+  base: string,
+  id: string,
+  name: string,
+  description: string,
+  attributes: object[],
+) => ({
+  schemas: [SCHEMA_SCHEMA],
+  id,
+  name,
+  description,
+  attributes,
+  meta: { resourceType: 'Schema', location: `${base}/Schemas/${id}` },
+});
+
 export const schemas = (base: string) => [
-  {
-    schemas: [SCHEMA_SCHEMA],
-    id: USER_SCHEMA,
-    name: 'User',
-    description: 'User account',
-    attributes: USER_ATTRIBUTES,
-    meta: { resourceType: 'Schema', location: `${base}/Schemas/${USER_SCHEMA}` },
-  },
+  schema(base, USER_SCHEMA, 'User', 'User account', USER_ATTRIBUTES),
+  schema(base, GROUP_SCHEMA, 'Group', 'Group', GROUP_ATTRIBUTES),
 ];

@@ -671,3 +671,77 @@ proposal is the control against injected text.
 Proof: `packages/server/test/ai/builder-help.test.ts`, `builder-help-matrix.test.ts`,
 `ai-builder.test.ts`, `packages/server/test/permissions/ai-builder-grants.test.ts`,
 `packages/server-admin/test/templates/ai-propose.test.ts`.
+
+## Company sign-on and directory provisioning (track T12E)
+
+Added by T12ES16, the security pass over the finished flows of track T12E (design
+`docs/design/part-12.md` 2.16 to 2.22, 5.2 and 5.4; review reports `autobuild/reports/T12ES03.review.md`
+to `T12ES14.review.md`). What is new: a workspace names its own identity provider (OpenID Connect or
+SAML), whose word opens a session on that workspace's host, and gives its directory a bearer token
+with which it makes and removes members. Actors: the admin of a company's identity provider or
+directory, who may be hostile to every other workspace; a stranger with a browser; the holder of an
+old session, link code or token; a staff member in a support session.
+
+What no way in gets past: `resolveIdentity` or `confirmLink` (the address is of a domain this
+workspace proved, the subject is known, new, or proven by the mailed code), `ensureMembership`, and
+the session hook, which makes a session with `methods = ['sso']` for the tenant and host of the
+request only and looks at the connection again once the row exists. The connection is always read from
+the database of the request's own tenant.
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| OpenID Connect start and callback (T12E) | a forged, foreign, replayed or expired answer; a stolen code; an issuer that stands for every directory (Microsoft's `common`); an open redirect through `next` | the signed ten-minute cookie binds `state`, `nonce` and the PKCE verifier to this browser, host, connection and version; the library checks issuer, audience, nonce, expiry and signature; the discovery document must name one issuer; `safeNext` | `packages/server/test/sso/sso-takeover.test.ts`, `packages/server/test/sso/oidc-flow.test.ts`, `packages/server/test/sso/sso-library-facts.test.ts` |
+| SAML start, assertion consumer service and metadata (T12E) | an unsigned, wrapped, expired, replayed or unsolicited answer; one for another audience or recipient; a signature on SHA-1, or on the response alone; an answer that keeps the process busy | the assertion we read carries its own signature by a certificate of the connection; audience, `Recipient`, `InResponseTo` and validity (60 s of skew) are read from the signed bytes; one use per assertion (`tenant.sso_replay`, in the transaction of the sign-in); SHA-1 refused; at most 4,000 tags, 256 KB and ten certificates | `packages/server/test/sso/sso-takeover.test.ts`, `packages/server/test/sso/saml-flow.test.ts`, `packages/server/test/sso/harden.test.ts` |
+| `POST /api/sso/saml/acs` without the origin check (T12E) | a page of another site posts a form: sign-in of the visitor as somebody else, or a change in their name | exactly this method and path are exempt, for the identity provider's page posts from its own origin; in place of the check: the signed cookie of a sign-in this browser began here, its relay state, and an assertion that names that request; the route reads no session and changes nothing else | `packages/server/test/sso/saml-flow.test.ts` |
+| The link code (T12E) | a company's identity provider takes over the account of an existing person by naming their address; guessing the code; a code used for another subject, connection or workspace, or after the subject was linked | six digits mailed to the address, ten minutes, five tries counted by the statement that reads them, five codes an hour per address, stored as a hash bound to the link; the address must still be of a verified domain; a code never moves an existing identity, and a change of the identity provider deletes the codes | `packages/server/test/sso/identity.test.ts`, `packages/server/test/sso/sso-takeover.test.ts`, `packages/server/test/sso/harden.test.ts` |
+| Membership on first sign-on, JIT (T12E) | a person nobody let in becomes a member; more members than seats; one the directory took out comes back once its tokens are revoked | only with `jit` on and no active directory token; seat limit and payment stage read now; default roles that still exist only; a person whose directory row is inactive or deleted is refused unless an administrator invited them since | `packages/server/test/sso/session.test.ts`, `packages/server/test/sso/harden.test.ts` |
+| The session of a sign-on (T12E) | a session of company A used at workspace B, on the platform address, or handed over; a change of the global person or their credentials | tenant and host set by the server; another tenant's host and the platform address answer 401; `handoffRefusal` refuses `sso`; the authenticator routes refuse such a session; nothing writes an existing `auth.user` or a credential | `packages/server/test/sso/sso-takeover.test.ts`, `packages/server/test/sso/session.test.ts`, `packages/server/test/sso/harden.test.ts` |
+| Verified domains and their daily recheck (T12E) | a workspace asserts addresses of a domain it does not own, or no longer owns; a look-alike domain | a TXT record with a token per workspace and domain; checked daily, unverified after seven days without it; the domain is asked at every sign-in and every directory write, as it was sent | `packages/server/test/sso/domains.test.ts`, `packages/server/test/sso/harden.test.ts`, `packages/server/test/isolation/sso.test.ts` |
+| `sso_required` and the break-glass member (T12E) | a person of a verified domain goes round the company's identity provider; an administrator locks everybody out | asked by the session hook before and after the row, by `tenants.handoff` and at the redemption; ended sessions counted first; counts only while a connection is active; the saving administrator must keep a way in, and the break-glass member a method | `packages/server/test/sso/policy.test.ts` |
+| A connection saved, switched off or removed, and the disable handler (T12E) | sessions, identities or codes of an old identity provider outlive it; a sign-in under way slips through; a staff member leaves an identity provider behind; the event of one tenant ends another's sessions | the identities and codes go in the transaction of the change, whose row every sign-in locks at the version it began with; `on.sso.connection.disabled` ends the event's own tenant's `sso` sessions; a support session saves no connection (`FORBIDDEN`) | `packages/server/test/sso/harden.test.ts`, `packages/server/test/sso/connections.test.ts`, `packages/server/test/isolation/sso.test.ts` |
+| SCIM tokens (T12E) | a guessed, stolen, old or foreign token; a token read from the database, a log or by staff; bad tokens that spend a workspace's budget | 48 random bytes shown once, stored as SHA-256 and found by the hash inside the host's tenant, so no comparison depends on the secret; at most two, revoked for good at the next request; not made by a support session; 60 refusals a minute per address and host, 600 requests a minute per tenant counted after the token | `packages/server/test/scim/tokens.test.ts`, `packages/server/test/scim/protocol.test.ts`, `packages/server/test/scim/harden.test.ts` |
+| SCIM users (T12E) | a directory reaches a person of another workspace or changes their account; a person deactivated keeps a session, invitation, hand-off or role; a removal nobody recorded; a deleted person comes back unasked | only addresses of verified domains, only this tenant's membership; membership, open invitations, sessions, roles, units and groups are gone before the answer, also in an unpaid workspace; the next try ends what a failure left and writes its audit rows; a deleted row lives again only by an explicit create, with a seat and without what it had | `packages/server/test/scim/deprovision.test.ts`, `packages/server/test/scim/harden.test.ts`, `packages/server/test/isolation/sso.test.ts` |
+| SCIM groups and the mapping (T12E) | a group or a target of another tenant; a role nobody may give; a change by hand that goes round the directory, or a kind taken from everybody by mistake | groups, users, units and user groups looked up in the tenant, roles by the check of `members.setRoles`; only members the directory manages and kinds the map names; changes by hand refused (`directory_managed`); the map is read by one statement | `packages/server/test/scim/mapping.test.ts`, `packages/server/test/scim/groups.test.ts`, `packages/server/test/scim/directory-managed.test.ts`, `packages/server/test/isolation/sso.test.ts` |
+| The four sign-in functions of migration `1204` (T12E) | SQL run as `erp_client` ends sessions or widens a policy: `signin_sessions_apply_policy`, `signin_sessions_end_weak`, `signin_sessions_end_method`, `signin_sessions_sso_required` | security definer with a fixed search path, each limited to one tenant id (or one user id) and never a support session; a domain is compared exactly; no token is returned | `packages/db/test/signin-company.test.ts`, `packages/server/test/isolation/client-functions.test.ts` |
+| The outgoing calls of OpenID Connect (T12E) | a tenant makes the server call a private address, or a host that gets the client secret | every call through the gate (`ssoFetch`): https, port 443, public addresses, no redirect, ten seconds; only the issuer's host and those its discovery document names; the stored secret does not follow an issuer to another host | `packages/server/test/sso/connections.test.ts`, `packages/server/test/sso/sso-library-facts.test.ts` |
+
+Residual risks, admitted:
+
+- **The client role** can end the single sign-on sessions of a tenant id it knows (row CF-10 above):
+  a nuisance, not a leak.
+- **A tenant restore** brings back `user_roles`, `user_org_units` and `user_group_members` as they were,
+  while the directory's tables and the platform's memberships stay as they are. A member may so have a
+  role again that the directory has since taken away, until their next directory change. A hook in the
+  restore itself would live in `packages/server-admin`, which track T12E does not touch: open in
+  `autobuild/FINDINGS.md` (T12ES16). Remedy until then: after a tenant restore, re-run provisioning
+  from the identity provider, or save the group mapping again.
+- **The company's identity provider and directory are trusted for their own workspace.** Whoever runs
+  them can sign in there as any of its people whose address is in the verified domains and who
+  confirmed the link, and can remove every member, the only owner included. They reach no other
+  workspace and no global account.
+- **A first create whose row could not be written** leaves a member without a role whom no directory row
+  names yet. The directory's next try completes it; if it never tries again, an administrator removes the
+  person by hand (`packages/server/test/scim/harden.test.ts`, case 7).
+- **Bad tokens sent to a workspace's own host from an address its directory also uses** (a cloud
+  directory's customers share them) delay that directory by up to a minute at a time. Those on another
+  workspace's host do not. Requests sent at once may pass the count of 60 before it is full: each costs
+  a lookup and opens nothing, for a token is 48 random bytes. The count is per server process.
+- **The policy when the deployment changes its methods**: a stored policy of `sso` and `password` leaves
+  `sso` alone once the deployment stops offering passwords, for the break-glass member too. And when a
+  workspace loses `signin.sso` and gets it back while its policy still says `sso_required`, sessions made
+  meanwhile end only at the next recheck of its domains, the next save of the policy, or their own limits.
+- **Seats**: two first sign-ins at the last free seat at the same moment can both pass the count, as two
+  invitations can.
+- **A gap of milliseconds** between reading what a directory-managed member has and writing it: a change
+  of their units by hand in between is lost.
+- **Broken XML** in an answer makes the XML library write warnings to the server's log; the limit on tags
+  and on requests bounds how many.
+- **No real identity provider or directory was tried**: the proof is the stand-in (`docs/HUMAN_TODO.md`,
+  9.T12E-1 to 9.T12E-3).
+
+Repaired by this pass, each with a case that fails without it (`packages/server/test/sso/harden.test.ts`,
+`packages/server/test/scim/harden.test.ts`): SHA-1 in SAML answers; any number of certificates on a
+connection; a support session that saved a connection; a person the directory had taken out who came
+back by single sign-on; an unused invitation that let a removed member back in; a membership left by a
+reactivation whose row was not written; removals without their audit row; a deleted person who could
+never be created again.

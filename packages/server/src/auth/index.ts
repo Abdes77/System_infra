@@ -65,11 +65,14 @@ export {
  */
 export const authWorkspaceOf = workspaceOf;
 export {
-  cancelInvitationsOf,
+  cancelInvitations,
+  cancelledInvitation,
   countSeats,
   findMember,
+  type InvitationRef,
   type InvitationRow,
   invitationsInLastDay,
+  invitationsOf,
   inviteMember,
   isMember,
   listInvitations,
@@ -81,6 +84,7 @@ export {
   removeMember,
   removeOrganizationMember,
   revokeInvitation,
+  tenantMember,
   type UserTenant,
   userNames,
   userTenants,

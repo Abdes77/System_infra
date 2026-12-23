@@ -144,11 +144,11 @@ export const signinCompany = {
   /**
    * Creates (no `id`) or changes (`id` and `version`) a connection; on a change an omitted part
    * keeps what is stored, the part of the other protocol is not read. `SIGNIN_REQUIRED`
-   * (`reason: 'fresh'`) for a sign-in older than 15 minutes, `NOT_FOUND` for an unknown `id`,
-   * `CONFLICT` for a stale `version`, `VALIDATION` with the issue codes `version_required`,
+   * (`reason: 'fresh'`) for a sign-in older than 15 minutes, `FORBIDDEN` for a support session,
+   * `NOT_FOUND` for an unknown `id`, `CONFLICT` for a stale `version`, `VALIDATION` with the issue codes `version_required`,
    * `name`, `protocol_fixed`, `oidc_issuer_https`, `oidc_client_id`, `oidc_client_secret` (missing
    * on a new connection, or on a change that moves the issuer to another host), `saml_sso_url_https`,
-   * `saml_entity_id`, `saml_certificate_invalid`, `claim_map_key`, `secret_key_missing`,
+   * `saml_entity_id`, `saml_certificate_invalid`, `too_many_certificates` (more than ten), `claim_map_key`, `secret_key_missing`,
    * `oidc_discovery_failed` (saved `active` only), and those of `members.setRoles` for the
    * default roles (path `roleIds`: `unknown_role`, `out_of_range`). A change of the issuer, the
    * client id or any SAML setting unlinks everybody from the connection; that, and every way out

@@ -4,10 +4,13 @@
 import { ForbiddenError, ValidationError, type ValidationIssue } from '@erp/db';
 import { rolesPerUserLimit } from '@erp/permissions';
 import { getUserRoleIds, removeOrgMember, setUserRoles } from '@erp/permissions/server';
+import { recordChange } from '../auth/changes.ts';
 import {
+  cancelInvitations,
   countSeats,
   findMember,
   invitationsInLastDay,
+  invitationsOf,
   inviteMember,
   listInvitations,
   listMembers,
@@ -200,6 +203,12 @@ export const members = {
           if (!(error instanceof ValidationError)) throw error;
         });
         throw errors.NOT_FOUND();
+      }
+      // An invitation they never used (they joined by single sign-on or through the directory) would
+      // let them back in, with the roles it names.
+      const open = await invitationsOf(t.tenant.id, input.userId, t.auth);
+      for (const { id, email } of await cancelInvitations(open, t.auth)) {
+        await recordChange(t.tenant.id, t.actor, 'invitation.cancel', id, { email });
       }
       // The roles go with the membership, so a person invited again starts with none.
       if ((await getUserRoleIds(t.db, input.userId)).length > 0) {

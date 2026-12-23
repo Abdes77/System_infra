@@ -223,7 +223,7 @@ export async function findMember(
 /**
  * Every pending invitation of the tenant, read from the library's own store in one read sized by
  * a count (as `listTenantMembers`). Only after the library allowed the caller to list them, or for
- * server code without a caller that shows them to nobody (`cancelInvitationsOf`).
+ * server code without a caller that shows them to nobody (`invitationsOf`).
  */
 async function pendingInvitations(
   tenantId: string,
@@ -413,24 +413,42 @@ export async function removeOrganizationMember(
   return member.memberId;
 }
 
+/** An invitation as the audit log names it. */
+export interface InvitationRef {
+  id: string;
+  email: string;
+}
+
 /**
- * Cancels the open invitations of the tenant to the user's address, for a caller without a session
- * (the tenant's directory): an open one lets a person who is no member sign in and join. Returns
- * those cancelled; the caller records `invitation.cancel`.
+ * The pending invitations of the tenant to the user's address, or none when none of them is open. An
+ * open one lets a person who is no member sign in and join. Server code; it needs no session.
  */
-export async function cancelInvitationsOf(
+export async function invitationsOf(
   tenantId: string,
   userId: string,
   auth?: ClientAuth,
-): Promise<{ id: string; email: string }[]> {
-  const { adapter, internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
+): Promise<InvitationRef[]> {
+  const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
   const email = (await internalAdapter.findUserById(userId))?.email?.trim().toLowerCase() ?? '';
   // Asked first: most people have none, and the list below is all of the tenant's.
   if (email === '' || !(await platformApi().signin_invitation_open(tenantId, email))) return [];
-  const cancelled: { id: string; email: string }[] = [];
-  for (const invitation of await pendingInvitations(tenantId, auth)) {
-    if (invitation.email.toLowerCase() !== email) continue;
-    // As the library's own cancellation: only while it is still pending.
+  return (await pendingInvitations(tenantId, auth))
+    .filter((invitation) => invitation.email.toLowerCase() === email)
+    .map(({ id, email: address }) => ({ id, email: address }));
+}
+
+/**
+ * Cancels those of `invitations` that are still pending, as the library's own cancellation does, and
+ * returns them; the caller records `invitation.cancel`.
+ */
+export async function cancelInvitations(
+  invitations: readonly InvitationRef[],
+  auth?: ClientAuth,
+): Promise<InvitationRef[]> {
+  if (invitations.length === 0) return [];
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const cancelled: InvitationRef[] = [];
+  for (const invitation of invitations) {
     const done = await adapter.incrementOne({
       model: 'invitation',
       where: [
@@ -440,9 +458,24 @@ export async function cancelInvitationsOf(
       increment: {},
       set: { status: 'canceled' },
     });
-    if (done) cancelled.push({ id: invitation.id, email: invitation.email });
+    if (done) cancelled.push(invitation);
   }
   return cancelled;
+}
+
+/** The address of an invitation of the tenant that was cancelled, or null for any other. */
+export async function cancelledInvitation(
+  tenantId: string,
+  id: string,
+  auth?: ClientAuth,
+): Promise<InvitationRef | null> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const found = await adapter.findOne<LibraryInvitation & { organizationId: string }>({
+    model: 'invitation',
+    where: [{ field: 'id', value: id }],
+  });
+  if (found?.organizationId !== tenantId || found.status !== 'canceled') return null;
+  return { id: found.id, email: found.email };
 }
 
 /** The tenants the signed-in user is a member of, with the hostname stored by provisioning. */
