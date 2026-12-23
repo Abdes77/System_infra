@@ -584,14 +584,6 @@
    "at": "2026-12-23T02:19:29.149Z"
   },
   {
-   "pr": 138,
-   "track": "T20C",
-   "branch": "claude/final-build-t20c",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-23T03:30:47.094Z"
-  },
-  {
    "pr": 139,
    "track": "TADW",
    "branch": "claude/final-build-tadw",
