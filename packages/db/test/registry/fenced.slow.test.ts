@@ -91,16 +91,27 @@ interface Proxy {
   gone(): Promise<void>;
   /** Ends every connection and resets each new one: `ECONNRESET` before the server speaks. */
   resetting(): void;
+  /** Ends every connection, agrees to TLS on each new one and hangs up in its handshake. */
+  hangingUp(): void;
 }
 
 async function proxy(): Promise<Proxy> {
   const target = platformUrlFor('client');
   const open = new Set<Socket>();
   let resets = false;
+  let hangsUp = false;
   const server: Server = createServer((socket) => {
     socket.on('error', () => {});
     if (resets) {
       socket.once('data', () => socket.resetAndDestroy());
+      return;
+    }
+    if (hangsUp) {
+      // The request for TLS is answered with yes, the handshake that follows with the end.
+      socket.once('data', () => {
+        socket.once('data', () => socket.destroy());
+        socket.write('S');
+      });
       return;
     }
     const upstream = connect(Number(target.port || 5432), target.hostname);
@@ -124,6 +135,10 @@ async function proxy(): Promise<Proxy> {
       }),
     resetting: () => {
       resets = true;
+      cut();
+    },
+    hangingUp: () => {
+      hangsUp = true;
       cut();
     },
   };
@@ -522,6 +537,43 @@ describe('a side that does not answer', () => {
     expect(endpoint.reads).toBe(0);
     expect((await db.read(seen)).database).toBe(names.new);
     expect(endpoint.reads).toBe(1);
+  });
+
+  it('a side that hangs up during the TLS handshake: a transaction moves on', async () => {
+    const way = await proxy();
+    way.hangingUp();
+    const old = new URL(urlOf('old', way.port));
+    old.searchParams.set('sslmode', 'require');
+    const { databaseId, tenantId } = await place(old.toString());
+    await databaseUrl(databaseId, 'client');
+    const error = await rejection(openTenantPool(databaseId, 'client'));
+    expect(error.code).toBe('ECONNRESET');
+    expect(error.syscall).toBeUndefined();
+    resetRegistryCaches();
+    await databaseUrl(databaseId, 'client');
+    await seal(databaseId, urlOf('new'));
+    endpoint.reads = 0;
+    expect((await getTenantDb(tenantId, 'client').read(seen)).database).toBe(names.new);
+    expect(endpoint.reads).toBe(1);
+  });
+
+  it('a refused caller that drops the credential during the re-read: both reach the new side', async () => {
+    const { databaseId, tenantId } = await place(urlOf('old', closedPort));
+    await databaseUrl(databaseId, 'client');
+    await seal(databaseId, urlOf('new'));
+    endpoint.reads = 0;
+    let refused: Promise<string> | undefined;
+    endpoint.during = async () => {
+      expect(forgetCredential(databaseId, 'client', undefined, urlOf('old', closedPort))).toBe(
+        true,
+      );
+      // Its own lookup is slower than the re-read, so that one ends while it is under way.
+      endpoint.during = () => new Promise((resolve) => setTimeout(resolve, 300));
+      refused = databaseUrl(databaseId, 'client');
+    };
+    expect((await getTenantDb(tenantId, 'client').read(seen)).database).toBe(names.new);
+    expect(await refused).toBe(urlOf('new'));
+    expect(endpoint.reads).toBe(2);
   });
 
   it('an unchanged credential: the first error, and a hundred calls in 5 seconds read it once', async () => {

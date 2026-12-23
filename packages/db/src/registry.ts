@@ -59,8 +59,11 @@ interface Entry<T> {
 
 const lists = new Map<string, Entry<DatabaseEntry[]>>();
 const credentials = new Map<string, Entry<string | null>>();
-/** The last `rereadCredential` of each credential: when it began, and its end (never a failure). */
-const rereads = new Map<string, { at: number; done: Promise<void> }>();
+/**
+ * The last `rereadCredential` of each credential: when it began, and the URL it read (null when it
+ * read none; never a failure).
+ */
+const rereads = new Map<string, { at: number; done: Promise<string | null> }>();
 /**
  * The kind of each database the lists named, by platform URL, role and id; kept past the list's
  * 60 seconds (a database never changes its kind), so a pool opened later still gets its size.
@@ -238,7 +241,9 @@ export function forgetCredential(
  * and takes what is cached. The cached credential stays until another one was read, so a platform
  * database that does not answer either changes nothing; this never throws for it.
  * `read` tells whether this call asked the platform database, `moved` whether the credential is
- * another one than `silent` now.
+ * another one than `silent` now. While another caller's lookup is still under way (it was refused
+ * and dropped the credential meanwhile), what the re-read answered decides: the caller then waits
+ * for that lookup, which began later.
  */
 export async function rereadCredential(
   databaseId: string,
@@ -248,33 +253,34 @@ export async function rereadCredential(
 ): Promise<{ read: boolean; moved: boolean }> {
   if (role === 'dispatch') return { read: false, moved: false };
   const key = openedKey(databaseId, role, env);
-  const moved = (): boolean => {
-    const url = credentials.get(key)?.settled?.value;
+  const moved = (reread: string | null = null): boolean => {
+    const settled = credentials.get(key)?.settled;
+    const url = settled ? settled.value : reread;
     return typeof url === 'string' && url !== silent;
   };
   if (moved()) return { read: false, moved: true };
   const at = clock();
   const last = rereads.get(key);
   if (last && last.at + CREDENTIAL_REREAD_MS > at) {
-    await last.done;
-    return { read: false, moved: moved() };
+    return { read: false, moved: moved(await last.done) };
   }
   const before = credentials.get(key);
   const done = readCredential(databaseId, role, env).then(
     (url) => {
       // What another caller cached meanwhile was read later than this one: it stays.
-      if (url === null || credentials.get(key) !== before) return;
-      credentials.set(key, {
-        expiresAt: clock() + CREDENTIAL_TTL_MS,
-        value: Promise.resolve(url),
-        settled: { value: url },
-      });
+      if (url !== null && credentials.get(key) === before) {
+        credentials.set(key, {
+          expiresAt: clock() + CREDENTIAL_TTL_MS,
+          value: Promise.resolve(url),
+          settled: { value: url },
+        });
+      }
+      return url;
     },
-    () => {},
+    () => null,
   );
   rereads.set(key, { at, done });
-  await done;
-  return { read: true, moved: moved() };
+  return { read: true, moved: moved(await done) };
 }
 
 /** The URL the environment of `role` names for `databaseId` (any case), else undefined. */

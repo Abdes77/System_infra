@@ -129,11 +129,14 @@ export function failedToConnect(error: unknown): boolean {
 /**
  * Whether `error` says that a connection broke, or was ended by the server. It may have carried a
  * statement, so a caller repeats something after it only where it had sent nothing but `begin`.
+ * An `ECONNRESET` counts without a `syscall` too: Node gives it none when the other side hangs up
+ * during the TLS handshake, which every hosted database has.
  */
 export function connectionLost(error: unknown): boolean {
   if (!(error instanceof Error) || raisedInTransaction(error)) return false;
   const { code, syscall, severity } = error as Error & Failure;
   if (typeof code !== 'string') return false;
+  if (code === 'ECONNRESET') return true;
   if (SOCKET_CODES.has(code)) return typeof syscall === 'string';
   return DRIVER_CLOSED.has(code) || (SERVER_CODES.has(code) && typeof severity === 'string');
 }

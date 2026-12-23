@@ -155,6 +155,7 @@ describe('the kinds of a connection failure', () => {
     ['the connect timeout', driverError('CONNECT_TIMEOUT'), ['failedToConnect']],
     ['a server that starts', serverError('57P03', 'FATAL'), ['failedToConnect', 'connectionLost']],
     ['a reset while reading', socketError('ECONNRESET', 'read'), ['connectionLost']],
+    ['a hang-up in the TLS handshake', driverError('ECONNRESET'), ['connectionLost']],
     ['a timeout while reading', socketError('ETIMEDOUT', 'read'), ['connectionLost']],
     ['a closed connection', driverError('CONNECTION_CLOSED'), ['connectionLost']],
     ['a backend that was ended', serverError('57P01', 'FATAL'), ['connectionLost']],
