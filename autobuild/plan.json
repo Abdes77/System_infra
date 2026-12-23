@@ -1,7 +1,7 @@
 {
   "version": 1,
   "project": "erp-final-tady",
-  "branch": "claude/final-build-tady",
+  "branch": "claude/final-build-tady-c",
   "verify": "pnpm verify",
   "verify_timeout_s": 1000,
   "max_attempts": 4,
@@ -10,7 +10,7 @@
     "sonnet",
     "opus"
   ],
-  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex15go1CQAPNbHyPUEa",
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro97h7X2dv59y2fK62er",
   "requirements": {
     "Q41.501": "Tables ads_funds (insert only), ads_charges, ads_funding, ads_refunds: tenant first, protected, unique keys, restore kind keep",
     "Q41.502": "platform.ads_fees and the definer function ads_fee_of by the definer rules; advertising.read for the role support",
