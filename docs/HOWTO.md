@@ -289,6 +289,14 @@ with `finish(name, errors, summary)` from `tools/checks/lib.mjs`. Add an entry t
 arguments. Add at least one fixture folder under `tools/checks/fixtures/<name>/<case>/` (the
 case folder is the root the check scans; an `expect.txt` there holds text the failure must
 contain) so `pnpm check:selftest` proves it fails when it should. Run `pnpm check`.
+The self-test starts the check once per fixture and passes `--no-build`, `--no-database` and
+`--dist=client-dist`: a check that builds or needs a database leaves that out for a fixture. Keep
+the start of a check cheap (`pnpm check:selftest` has 60 s for all).
+
+A promise in test code that is neither awaited nor returned is refused by `pnpm lint`
+(`noFloatingPromises` in the overrides of `biome.json`, held by
+`tools/checks/test/floating-promises.test.ts`): await `fc.assert(...)`, `expect(...).rejects` and a
+helper that returns them.
 
 ## Add a workflow step type
 
