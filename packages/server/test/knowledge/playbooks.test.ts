@@ -163,6 +163,10 @@ describe('the override store', () => {
     // Allowed by the schema, but no JSON column holds it, or not in 65,536 bytes.
     const notStorable = [{ path: 'vocabulary', code: 'playbook_not_storable' }];
     expect(await set('vocabulary', [{ term: 'Nul\u0000l', definition: 'x' }])).toEqual(notStorable);
+    // Half a surrogate pair: another error of the database (22P02) than the NUL's (22P05).
+    expect(await set('vocabulary', [{ term: 'Half \ud83d', definition: 'x' }])).toEqual(
+      notStorable,
+    );
     const large = Array.from({ length: 40 }, (_, i) => ({
       term: `Term ${i}`,
       definition: '\u754c'.repeat(600),

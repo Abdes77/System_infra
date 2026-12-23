@@ -7,8 +7,8 @@
 // US dollars, stated with `amountText`; a snapshot names its trade instead of a segment id and
 // slug; whether the norms may reach the customer is `InboxAiSettings.playbook.usePriceNorms` (the
 // source's `pricing.disclosure` and `pricing.use_playbook_ranges`, which this inbox has not); the
-// trade is `InboxAiSettings.playbook.trade`. No playbook is stored yet: the turn uses the
-// built-in placeholder of the trade (`effectivePlaybook(null, trade)`).
+// trade is `InboxAiSettings.playbook.trade`. The turn passes the published playbook of that trade
+// (`playbookFor`, TKNW2S07), or null for the built-in placeholder (`effectivePlaybook(null, trade)`).
 //
 // The playbook section is the second part of the system prompt, shared by every business of the
 // trade with the same pricing choice. A playbook is written from web research and edited by
