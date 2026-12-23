@@ -882,5 +882,19 @@ check-in it created itself).
   named in the ready report). **Design session**: 49, 55 and 57 reviewed and pushed, 53 in its
   last repair; it adds one section each to the specs of T17I (supplier payment in a change,
   with an origin) and T15Q (createDraftInChange), decided yes.
+- 23 December 2026, 19:30 UTC: **the designs of parts 49, 53, 55 and 57 are ready**: branch
+  `claude/parts-49-53-55-57-design`, head 8ad5d831, 57 files, 36 tracks and 434 steps (part 49
+  TBUY1 to 6, 75 steps; part 53 TFIN1 to 14, 157; part 55 TRNT1 to 7, 96; part 57 TFIG1 to 9,
+  106), each part independently reviewed and repaired, 20 open questions with their defaults
+  built. Its session (session_01Mqro99TxYgCg66TaoSsSfa) is parked and archived with nothing
+  unpushed. **Still to do before the pull request**: (a) wait until the design of part 48 is in
+  the lane (order 75 point 5), wake the session once to compare its port files with it; (b) an
+  independent review of the last repair round and of the two added sections in the specs of
+  T17I and T15Q; (c) a fresh branch from main with the 57 files only (order 81: the branch's
+  history holds the commits with the owner's PDF files), the shared files by hunks; (d) then the
+  pull request, the lane, and the holds of order 61 lifted. **TUI17** (the inbox and meetings,
+  part 59) claimed and started at 19:15 on `claude/final-build-tui17` from main 507155d4
+  (session_01Mqro99HeRzV6vraUPcnS3H); it writes its own spec from the first cut. TUI06 and TUI18
+  take the next two free places. TADH: the staff screen "Manager accounts" is TADO's (order 93).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
