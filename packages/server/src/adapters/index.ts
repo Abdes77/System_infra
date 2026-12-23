@@ -88,6 +88,8 @@ export {
   type MockFixture,
   type MockStep,
   type ModelMessage,
+  type ModelStepsInput,
+  type ModelStepsResult,
   type ModelStop,
   type ModelToolCall,
   type ModelToolResult,
@@ -95,7 +97,12 @@ export {
   type ModelTurn,
   ModelUnavailableError,
   type ModelUsage,
+  modelHooks,
+  runModelSteps,
+  type StepPrompt,
+  type StepsMessage,
   setMockFixtures,
+  stepsModelReady,
   type TextAnswer,
 } from './model.ts';
 export {
@@ -148,3 +155,4 @@ export {
   type ViesQuery,
   viesAdapter,
 } from './vies.ts';
+export { type WebSearchOptions, webSearchTool } from './web-search.ts';

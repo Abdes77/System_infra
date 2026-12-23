@@ -4,7 +4,9 @@
 // `packages/ai/src/prompt/build.ts`, owner's own code). Changes: the input is `TurnInput`; the
 // result is the AI SDK's form for `inboxModelTurn` (`system` one string, `messages` the SDK's
 // `ModelMessage`s) plus the prompt version; the tools are not part of it (`turnTools` of
-// `../tools/definitions.ts` gives them to the turn); knowledge facts are left out; the history is
+// `../tools/definitions.ts` gives them to the turn); the knowledge facts are the business's core
+// facts in the business section when knowledge is on (TKNW2S01), the rest reach the model through
+// the tool `look_up_facts`, not the turn context; the history is
 // the lead's last `conversation.historyMessages` messages; the turn context is always the last
 // block of the final user message (the AI SDK's Anthropic provider takes no system message after
 // the conversation started), so `withOperatorNote` and the system channel are not ported, and
@@ -23,6 +25,7 @@
 // Customer text, names and lead fields reach the model only inside data blocks: the messages in
 // `<customer_message>` tags and the name in the turn context, both with `dataText`/`dataLine`.
 import type { ModelMessage } from 'ai';
+import type { PromptFact } from '../../../knowledge/index.ts';
 import type { TurnInput } from '../contract.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { renderBusinessBlock } from './business-block.ts';
@@ -50,15 +53,23 @@ export interface TurnPrompt extends RenderedPrompt {
 const NO_NEW_MESSAGE =
   '<conversation_note>There is no new customer message. The turn context says what this turn is for.</conversation_note>';
 
+/** What the system text is built from besides the settings. */
+export interface SystemBlockOptions {
+  readonly core?: CorePrompt | undefined;
+  readonly playbook?: PlaybookSnapshot | null | undefined;
+  /** The business's core facts when knowledge is on (TKNW2S01); null or absent: off. */
+  readonly coreFacts?: readonly PromptFact[] | null | undefined;
+}
+
 /** The three parts of the system text: core prompt, playbook, business section. */
 export function buildSystemBlocks(
   settings: InboxAiSettings,
-  options: Pick<RenderOptions, 'core' | 'playbook'> = {},
+  options: SystemBlockOptions = {},
 ): [core: string, playbook: string, business: string] {
   return [
     (options.core ?? CURRENT_REPLY_PROMPT).text,
     renderPlaybookBlock(options.playbook ?? null, settings),
-    renderBusinessBlock(settings),
+    renderBusinessBlock(settings, options.coreFacts ?? null),
   ];
 }
 
@@ -78,7 +89,12 @@ export function renderTurnPrompt(input: TurnInput, options: RenderOptions = {}):
       { type: 'text', text: renderTurnContext(input, situation) },
     ],
   } satisfies ModelMessage);
-  return { system: buildSystemBlocks(settings, options).join('\n\n'), messages };
+  const { core, playbook } = options;
+  const coreFacts = input.coreFacts ?? null;
+  return {
+    system: buildSystemBlocks(settings, { core, playbook, coreFacts }).join('\n\n'),
+    messages,
+  };
 }
 
 let version: string | undefined;

@@ -684,6 +684,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  // Playbook overrides (TKNW2, migration 3710). One row per section: the factory's is `commonJobs`.
+  knowledge_playbook_overrides: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      section: 'commonJobs',
+      content: ['Boiler service'],
+      base_version: 1,
+    },
+  }),
   // Customer portal (T20A, migration 2000). Codes and sessions name their portal user.
   portal_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
   portal_users: (tenantId) => ({ row: portalUserRow(tenantId) }),

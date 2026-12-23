@@ -644,6 +644,11 @@ export interface PlatformApi {
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
   /**
+   * The published industry playbook of a segment (a trade): its version and document only; null
+   * when the segment has none. Platform data of no tenant, the same for every caller (TKNW2).
+   */
+  knowledge_playbook_published(segment: string): Promise<KnowledgePlaybookPublished | null>;
+  /**
    * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
    * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
    * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
@@ -788,6 +793,12 @@ export interface ModuleSettingPresetRow {
   module: string;
   key: string;
   value: Json;
+}
+
+/** What `knowledge_playbook_published` answers: the published version and its document. */
+export interface KnowledgePlaybookPublished {
+  version: number;
+  document: Json;
 }
 
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */

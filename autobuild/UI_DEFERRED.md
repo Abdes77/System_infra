@@ -359,3 +359,12 @@ The row of "Screens for later" in `autobuild/SPEC.md` of track TWEM (owner rule 
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | TWEM | the screen's own step | The widget on the customer's website: bubble, panel, start form (before `start`), messages with retry and discard of a failed one, input, upload (`uploadStart` and `fileId` are still missing in the client), greeting, built on `@erp/inbox-widget-client`; the route that serves the script (`dist/widget.js` of `pnpm build:widget`), with its embed snippet and a version in its address. First check of that step, because no real browser ran in TWEM: the built script on a second origin in a real browser (start, send, reply, expired token, `429`) | widget routes of TINB2 |
+
+### Track TKNW2 (knowledge in AI answers, playbooks), added by TKNW2S10
+
+The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW2 (owner rule of 9 December 2026, builder rule 16), with the lines of the step reports. The procedures they call are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TKNW2 | TKNW2S10 | Staff, playbooks by segment: list the segments with their published version; start a generation and see it run or fail with its code; compare the versions of a segment (issues, completeness, difference to the published one, research pages); edit a document into a new draft; publish a draft. Source titles come from web pages and are shown as plain text. A list of versions without their documents may be needed first (TKNW2-06-1) | `staff.playbooks.list`, `staff.playbooks.generate`, `staff.playbooks.edit`, `staff.playbooks.publish` (`staff.playbooks.*`) |
+| TKNW2 | TKNW2S10 | Tenant, the playbook of its segment by section (published or built-in placeholder, own sections marked, a stored section that is no longer valid shown as such); replace or reset a section; the segment chosen through the AI settings' trade (`inbox.ai.settings.*` needs the feature `inbox.ai.reply`; without it a workspace stays on the general placeholder). Needs catalog texts for the refusal codes `schema`, `money_outside_price_norms`, `instruction_text`, `duplicate`, `playbook_not_storable` | `knowledge.playbook.get`, `knowledge.playbook.override`, `knowledge.playbook.reset` (`knowledge.playbook.*`), `inbox.ai.settings.get`, `inbox.ai.settings.set` |

@@ -77,7 +77,8 @@ const allowed = {
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
-  'packages/knowledge': [],
+  // The currency check of the price norms (TKNW2S03), in `src/playbooks/` only.
+  'packages/knowledge': [T('money')],
   'packages/formula': [],
   'packages/i18n': [],
   'packages/money': [],
@@ -201,6 +202,7 @@ const allowed = {
     T('script-sandbox'),
     T('settings-registry'),
     T('regions'),
+    T('knowledge'),
   ],
   'packages/blocks-staff': [T('blocks')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON

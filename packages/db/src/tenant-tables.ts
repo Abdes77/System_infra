@@ -65,6 +65,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   knowledge_sources: { restore: 'restore' },
   knowledge_items: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
+  // TKNW2: the tenant's own sections of the industry playbook are its configuration.
+  knowledge_playbook_overrides: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at

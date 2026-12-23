@@ -1379,6 +1379,35 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
+5. An automation with a model loop gives the model `look_up_facts: lookUpFactsTool(tenantId, seen, options)` with the run's tenant, only when the run's runtime features include `knowledge.core`. Facts placed in a prompt go through `factsBlock`; `seen` (the facts the tool returned), with the facts the prompt held, is what the run may state. Build one tool per run (it counts its calls) and set your own texts in `options`. Without a model loop, call `retrieveKnowledge` or `coreFacts`. Write no second look-up tool.
+6. An automation that asks a model about a trade reads `playbookFor(tenantId, segment)` with the run's tenant, only when the run's runtime features include `knowledge.playbooks`; the segment is `tradeSegment` of the workspace's trade, today the inbox setting `playbook.trade`. It answers the published playbook with the workspace's own sections, or null (then use `placeholderPlaybook(trade)`). Give it to the model as data.
+
+## Publish a playbook
+
+Staff need `templates.read` to look and `templates.write` to change; nothing else is granted.
+
+1. Make sure generation can run: `ANTHROPIC_API_KEY` and `AI_MODEL` are set on the admin project (else `staff.playbooks.generate` answers `playbook_search_unavailable`) and on the staff worker, and the staff worker runs (`pnpm worker:staff`, without `FLEET_TICKS=off`). The admin cron route does not generate.
+2. Call `staff.playbooks.generate` with `segment` (a slug such as `roofing`), `name` and, when useful, `description` and `regions`. One segment has one generation at a time (`playbook_generation_running`), three may run at once (`playbook_generation_busy`).
+   - Use the segment a trade leads to (`tradeSegment`): `roofing`, `hvac`, `plumbing`, `electrical` or `remodeling` for those trades, never another name of them. A playbook published as `plumbers` or `electrician` is accepted, but no workspace ever reads it.
+3. Watch `staff.playbooks.list` with the segment until the version is `draft`, or `failed` with `playbook_search_unavailable`, `playbook_refused`, `playbook_no_document`, `playbook_invalid_document` or `playbook_model_failed`. The staff worker's log has one line per pass.
+   - That line is written for a pass that worked on a generation, once per attempt; a pass that found nothing waiting writes none.
+4. Review the draft: its `issues`, its `completeness`, the research pages, and `diff` against the published version. Source titles come from web pages; treat them as plain text.
+5. Correct it with `staff.playbooks.edit` (`document`, and `basedOn` the version you edited); this makes a new draft.
+6. Publish with `staff.playbooks.publish` (`segment`, `version`). Only a draft is published; the one published before becomes `retired`.
+
+What a workspace then does:
+
+1. Grant it `knowledge.playbooks` (it starts off).
+   - Staff do this with `overrides.setFeature` for one workspace or `plans.setFeature` for a plan; both need `plans.write`, which the staff permissions above do not include.
+2. Set the trade in the AI settings (`inbox.ai.settings.set`, `playbook.trade`; this needs `inbox.ai.reply`). The trade names the segment: "Pest control" reads `pest-control`.
+   - A trade must make a slug that starts with a letter and holds only a to z, digits and hyphens, at most 40 characters (no &, no ø or é): "Heating and cooling" reads `hvac`, "Heating & cooling" reads nothing. `knowledge.playbook.get` answers the `segment` it found, or null.
+3. Replace a section with `knowledge.playbook.override` and follow the published one again with `knowledge.playbook.reset` (grant `customize`); `knowledge.playbook.get` shows what is in force.
+   - The own sections are in force only while a playbook is published for the segment. Until then the inbox uses the built-in placeholder without them (`placeholder: true`); they are kept and apply once one is published.
+4. The inbox then shows the model the published playbook with those sections. Price norms are shown to the model, and can reach a customer as general figures, only when `playbook.usePriceNorms` is on.
+
+To switch it off without a deployment: for one workspace `overrides.setFeature` with `knowledge.playbooks` off, for a whole plan `plans.setFeature`; the inbox is back on the built-in placeholder from the next turn, and the stored sections stay. To stop the research runner, start the staff worker with `FLEET_TICKS=off` (this also stops the fleet and rollout ticks); a waiting generation stays `generating` until a runner takes it.
+
+A workspace with its own override of `knowledge.playbooks` keeps it when the plan changes: switch that override off too, or remove it (`enabled: null`).
 
 ## Add a dated table
 

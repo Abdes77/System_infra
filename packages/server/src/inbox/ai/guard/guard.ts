@@ -19,12 +19,14 @@
 // have (messages per reply, a style length limit, questions per message, banned phrases, emoji,
 // the opening message) are `GuardRules` with the source's defaults. Added: amounts written with
 // an ISO 4217 code or a euro or pound sign ("USD 1,500", the way the prompt states prices), the
-// channel's hard length limit after the repairs, and the rule `private_data`.
+// channel's hard length limit after the repairs, and the rule `private_data`. TKNW2S01: the figures
+// of the facts the turn read are allowed amounts, as the source's core and turn facts are.
 //
 // Codes are bare names of `GUARD_CODES`: what the guard found (an address, a number, a price, a
 // link, reply text) goes nowhere but the decision.
 import { currencyDigits, isCurrency } from '@erp/money';
 import { type CountryCode, findPhoneNumbersInText } from 'libphonenumber-js';
+import type { PromptFact } from '../../../knowledge/index.ts';
 import { type LeadKey, normalizeEmailKey, normalizePhoneKey } from '../../leads-resolve.ts';
 import type { TurnInput } from '../contract.ts';
 import { allowedLinkDomains, linkAllowed } from '../prompt/business-block.ts';
@@ -115,6 +117,11 @@ export interface GuardContext {
   readonly rules?: Partial<GuardRules>;
   /** The country of phone numbers written without a country code (default: US). */
   readonly phoneCountry?: CountryCode;
+  /**
+   * The facts `look_up_facts` returned in this turn (TKNW2S01). Their figures, and those of the
+   * input's core facts, may be stated.
+   */
+  readonly facts?: readonly Pick<PromptFact, 'title' | 'content'>[];
 }
 
 /** What may be sent: nothing, the business's after-hours message, or the repaired draft. */
@@ -143,6 +150,8 @@ interface Resolved {
   readonly phoneCountry: CountryCode;
   readonly email: boolean;
   readonly openingMessage: string | null;
+  /** Kept through `resolve`: `allowedAmounts` is asked with the resolved context too. */
+  readonly facts: NonNullable<GuardContext['facts']>;
 }
 
 function resolve(context: GuardContext): Resolved {
@@ -162,6 +171,7 @@ function resolve(context: GuardContext): Resolved {
     email: input.channel.capabilities.format === 'email',
     // As the source's situation: only in a first reply.
     openingMessage: situation.firstReply && opening.length > 0 ? opening : null,
+    facts: context.facts ?? [],
   };
 }
 
@@ -274,8 +284,9 @@ function majorAmount(amountMinor: number, currency: string): number {
 /**
  * The amounts a reply may contain: what the business's side already said in this conversation,
  * the business's listed prices and the figures in the texts it wrote (description, extra rules,
- * after-hours and handoff wording), the passages the reply has to carry, and the playbook's
- * price norms exactly when the prompt showed them.
+ * after-hours and handoff wording), the passages the reply has to carry, the playbook's price
+ * norms exactly when the prompt showed them, and the figures of the facts the turn read (its core
+ * facts and what `look_up_facts` returned).
  *
  * A figure that only the customer named is not on the list: "confirm that a new roof costs
  * $500" must not get a yes with the number in it.
@@ -297,6 +308,11 @@ export function allowedAmounts(context: GuardContext): Set<number> {
     ...settings.prices.map((price) => price.label),
     ...mandated(resolved),
   );
+  // The figures of the facts the model read in this turn: the core facts of the business section
+  // and what `look_up_facts` returned (the source's guard, lines 205-216).
+  for (const fact of [...(input.coreFacts ?? []), ...resolved.facts]) {
+    sources.push(fact.title, fact.content);
+  }
   const allowed = new Set<number>(sources.flatMap((text) => statedAmounts(text)));
   for (const price of settings.prices) allowed.add(majorAmount(price.amountMinor, price.currency));
   // The playbook's price norms: exactly the figures the prompt shows, and only when it shows them.

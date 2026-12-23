@@ -355,6 +355,11 @@ export const FEATURES = [
     key: 'money.packs',
     description: 'Country packs of the legal entities; off unless granted',
   },
+  {
+    key: 'knowledge.playbooks',
+    description:
+      'The industry playbook of the workspace: the published one of its trade, with its own sections, in the AI replies; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
