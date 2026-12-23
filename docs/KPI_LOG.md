@@ -1736,3 +1736,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T14KS01 | K6 | navigation p95 84.2 ms; shell 319.03 kB gzip | target met; visited p95 84.2 ms, hovered p95 47.8 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | T14KS07a | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 37 ms, p95 1003 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | T14KS07a | K6 | navigation p95 58.6 ms; shell 319.03 kB gzip | target met; visited p95 58.6 ms, hovered p95 35 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T14K | K4 | 0 failed of 5115; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2714 ms, p95 5967 ms; queue empty after 8 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | T14K | K6 | navigation p95 76.7 ms; shell 319.73 kB gzip | target met; visited p95 76.7 ms, hovered p95 48.5 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T14K | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 132 ms, p95 3167 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |

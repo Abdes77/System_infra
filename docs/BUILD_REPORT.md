@@ -163,7 +163,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
-| kpi:ai | `pnpm kpi:ai --gate` | pass | 13.7 | the AI KPI (track T13C; reading of `docs/acceptance/suites.json`, row added by track T14K because the report check reads every entry) |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI KPI (track T13C; reading of `docs/acceptance/suites.json`, row added by track T14K because the report check reads every entry) |
 
 ## Requirements
 
@@ -4507,7 +4507,7 @@ Track T14K put country packs into a workspace: the table `tenant.country_pack_en
 - T14KS07: acceptance run, replaced by T14KS07a because one of its gate checks matched its own shell.
 - T14KS08: these documents.
 
-The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (`docs/acceptance/suites.json`). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
+The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51,998 tests passed, 48 skipped). The gate of T14KS07a then ran `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1` (217.4 s), `kpi:k2`, `kpi:k4`, `kpi:k6`, `test:a11y` (29 passed) and `test:e2e`; all passed (readings recorded at commit e174d698b; `docs/acceptance/suites.json` now holds those of the closing run). `kpi:k1` took 211 to 247 s during this track, close to or above its 240 s limit in `accept:run`.
 
 | KPI | Start | End (T14KS07a) | Verdict |
 | --- | --- | --- | --- |
@@ -4516,6 +4516,8 @@ The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51
 | K4 upgrade | 0 failed of 5109 (T14KS01) | 0 failed of 5109; jobs 0 lost, 0 twice; migration 1420 applied under load | pass |
 | K6 feel | shell 319.03 kB, navigation p95 84.2 ms (T14KS01) | shell 319.03 kB, navigation p95 58.6 ms | pass |
 | KA browser suite | 190 passed, 0 failed | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
+
+**Closing run** (after the merge of main 7cdb25467, commit bf1f6c610): `pnpm verify` exit 0 in 1565 s (59,352 tests passed, 48 skipped); K1 0 leaks in 2532 cases (tables 97/97, procedures 229/229, jobs 49/49; 235.4 s); K2 13015 of 13015; K4 0 failed of 5115, latency p50 2714 ms and p95 5967 ms (a repeat on the same code: 0 failed of 5114, p50 132 ms, p95 3167 ms; p50 was 37 ms at T14KS07a, and `docs/KPI_LOG.md` holds the same spread, 20 to 6561 ms, for runs of 18 to 22 December with no failed request; latency has no target in K4 and the cause of the spread is not known); K6 navigation p95 76.7 ms, shell 319.73 kB; `test:a11y` 29 passed; `test:e2e` 190 passed, 0 failed. The hosted deployment was not tested.
 
 **Frozen clause changed:** `docs/contracts/tenancy.md` §1.4 (`tenant.country_pack_entities` without `DELETE`; record line in `docs/DECISIONS.md`; review `autobuild/reports/T14KS01.review.md`).
 
