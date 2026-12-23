@@ -6371,3 +6371,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TWS7S08: `diffSites` carries changed facts on the first `replaceText` of a section; facts alone give `replaceContent`. It moves only what must move (the longest run that already stands in order stays).
 - TWS7S08: for a document with an id or a page key twice (the check refuses it) `diffSites` leaves out what cannot be applied, and does not throw.
 - TWS7S08: (review) when something must move, `diffSites` moves what is new or changed rather than what is equal in both documents, also where that takes more moves: the list names nothing equal that could stay.
+- TWS7S09: the check `egress-only` leaves out exactly the browser places of `packages/site` (`src/client/**`, `src/parts/<key>/client.ts`, `src/parts/chat/browser.ts`, `src/parts/chat/browser/**`); what they may import is held by the new check `site-script`.
+- TWS7S09: the menu also closes on `pointerup` outside (a phone sends no `click` to the document for a tap on plain text) and stays open when the focus goes nowhere (`focusout` without `relatedTarget`); Escape is read on the document.
+- TWS7S09: `site-script` looks for the sinks in the code as esbuild prints it without comments, in every file of the browser places (imported or not) and in every workspace file of a bundle; `pnpm build:site-script` also exits 1 over a limit.
+- TWS7S09: `tools/kpi/sites/kws2.mjs` and `quick.mjs` serve the built script (`builtScript` of `lib.mjs`), so the readings are of the page as it is sent.

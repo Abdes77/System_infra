@@ -12,6 +12,10 @@
 // list or a browser package. `node:module` (createRequire) and `process.getBuiltinModule` would
 // load any of these past the import rules, so server code may use neither; elsewhere a call with
 // a mail client's name as its argument (`createRequire(import.meta.url)('nodemailer')`) fails.
+// The browser code of a public site is no server code: it asks our own address, and the headers of
+// its pages let it reach nothing else. Exactly these places of packages/site are left out:
+// src/client/**, src/parts/<key>/client.ts, src/parts/chat/browser.ts and src/parts/chat/browser/**
+// (the check `site-script` holds what they may import).
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import {
@@ -84,8 +88,12 @@ function readAllow() {
 
 // ---- which file is what ----
 
+const SITE_BROWSER =
+  /^packages\/site\/src\/(client\/.*|parts\/[^/]+\/client\.ts|parts\/chat\/browser\.ts|parts\/chat\/browser\/.*)$/;
+
 /** Server code the network rules read. */
 function inServerScope(rel) {
+  if (SITE_BROWSER.test(rel)) return false;
   const [top, name, sub] = rel.split('/');
   if (top === 'packages') return sub === 'src' && !BROWSER_PACKAGES.has(name);
   if (top === 'apps') return name === 'worker' || sub === 'server' || sub === 'api';

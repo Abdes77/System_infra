@@ -201,6 +201,15 @@ export function picturesOf(value, found = new Map()) {
   return found;
 }
 
+// ---------- the browser script ----------
+
+/** The browser script of a site as `pnpm build:site-script` builds it, from the sources of `root`. */
+export async function builtScript(root) {
+  const { buildSiteScripts } = await import('../../build/site-script.mjs');
+  const [site] = await buildSiteScripts({ root, write: false });
+  return site.contents;
+}
+
 // ---------- the server ----------
 
 /** The headers of the design (part 45) on every answer. */
@@ -226,8 +235,8 @@ function fileOf(type, content) {
  * `{ key, doc, data?, languages? }`, under `/<key>/` and gives its pages in the languages asked for
  * (all of the document without them), each with its address and its weights:
  * `{ origin, add(site) -> [{ site, page, path, language, url, html, weight }] }`.
- * `browser` draws the pictures the documents show. `script`: the browser script; none is built
- * before TWS7S09, and an empty file stands in for it.
+ * `browser` draws the pictures the documents show. `script`: the browser script (`builtScript`);
+ * without it an empty file stands in.
  */
 export async function startServer(defer, { root, site, browser, script = '' }) {
   const { renderPage, siteCss, SITE_FONTS } = site;
