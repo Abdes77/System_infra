@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T23:17:47.153Z",
+   "beat": "2026-12-23T23:26:53.165Z",
    "slots": 26,
    "read": 155
   },
@@ -698,6 +698,15 @@
    "chain": "c",
    "deploy": "nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)",
    "at": "2026-12-23T18:27:20.059Z"
+  },
+  {
+   "pr": 181,
+   "what": "repairs of main by cause: the timing case that made d13f1e20 red, K1 under its limit, tests that could not fail, check:selftest",
+   "branch": "claude/final-build-repairs-3-a",
+   "chain": "a",
+   "deploy": "nothing",
+   "at": "2026-12-23T23:26:53.165Z",
+   "repair": true
   },
   {
    "pr": 166,
