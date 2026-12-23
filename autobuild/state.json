@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T22:11:03Z",
+  "runner": "016VpDmpDZsXQBHox3V1EeZa",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TUI10S01",
+    "TUI10S02",
+    "TUI10S03",
+    "TUI10S04",
+    "TUI10S05",
+    "TUI10S06",
+    "TUI10S07",
+    "TUI10S08",
+    "TUI10S09",
+    "TUI10S10",
+    "TUI10S11",
+    "TUI10S12",
+    "TUI10S13",
+    "TUI10S14",
+    "TUI10S15",
+    "TUI10S16",
+    "TUI10S17",
+    "TUI10S18",
+    "TUI10S19",
+    "TUI10S20"
+  ],
+  "watchdog": null
+}
