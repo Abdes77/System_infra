@@ -170,7 +170,58 @@ export const consultancy: SiteDoc = {
         sv: 'Energikartläggning, investeringsplaner, stöd vid inköp av utrustning och årlig uppföljning.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'services-faq',
+          part: 'faq',
+          variant: 'open',
+          facts: [],
+          content: {
+            title: { en: 'Before you ask for a survey', sv: 'Innan du beställer en kartläggning' },
+            items: [
+              {
+                question: {
+                  en: 'Do we have to close any part of the building?',
+                  sv: 'Måste vi stänga någon del av byggnaden?',
+                },
+                answer: {
+                  en: 'No. The meters are fitted while the building is in use.',
+                  sv: 'Nej. Mätarna monteras medan byggnaden används.',
+                },
+              },
+              {
+                question: { en: 'What do you need from us?', sv: 'Vad behöver ni av oss?' },
+                answer: {
+                  en: 'Three things:\n\n- the energy bills of the last two years\n- drawings, if you have them\n- somebody who knows the plant room',
+                  sv: 'Tre saker:\n\n- energifakturorna för de senaste två åren\n- ritningar, om ni har dem\n- någon som känner till driftutrymmena',
+                },
+              },
+              {
+                question: { en: 'Do you sell equipment?', sv: 'Säljer ni utrustning?' },
+                answer: {
+                  en: 'No. We are paid by you alone, as [our way of working](approach) describes.',
+                  sv: 'Nej. Det är bara du som betalar oss, så som [vårt arbetssätt](approach) beskriver.',
+                },
+              },
+            ],
+          },
+        },
+        {
+          id: 'services-cta',
+          part: 'cta',
+          variant: 'box',
+          facts: [],
+          content: {
+            title: { en: 'Which of the four do you need?', sv: 'Vilken av de fyra behöver du?' },
+            text: {
+              en: 'Half an hour on the telephone is usually enough to tell.',
+              sv: 'En halvtimme på telefon brukar räcka för att avgöra det.',
+            },
+            action: { label: { en: 'Arrange a call', sv: 'Boka ett samtal' }, to: 'contact' },
+            secondAction: { label: { en: 'How we work', sv: 'Så arbetar vi' }, to: 'approach' },
+          },
+        },
+      ],
     },
     {
       key: 'approach',
@@ -210,7 +261,98 @@ export const consultancy: SiteDoc = {
         sv: 'Ingenjörer och ekonomer som själva har drivit fastigheter.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'team-people',
+          part: 'team',
+          variant: 'list',
+          facts: [],
+          content: {
+            title: { en: 'Who writes your report', sv: 'Vem som skriver din rapport' },
+            intro: {
+              en: 'Four people, each of whom has run a building before advising on one.',
+              sv: 'Fyra personer som alla har drivit en fastighet innan de började ge råd om en.',
+            },
+            members: [
+              {
+                name: 'Dr Priya Raman',
+                role: { en: 'Building physics', sv: 'Byggnadsfysik' },
+                text: {
+                  en: 'Ran the estate of a hospital for nine years.',
+                  sv: 'Ansvarade för ett sjukhus fastigheter i nio år.',
+                },
+                picture: null,
+                phone: '+44 20 7946 0128',
+                email: 'priya@quillmoor.example.com',
+              },
+              {
+                name: 'Tom Ashworth',
+                role: { en: 'Heating and ventilation', sv: 'Värme och ventilation' },
+                text: {
+                  en: 'Engineer, and once the caretaker of a school.',
+                  sv: 'Ingenjör och tidigare vaktmästare på en skola.',
+                },
+                picture: null,
+                phone: null,
+                email: 'tom@quillmoor.example.com',
+              },
+              {
+                name: 'Sofia Berg',
+                role: { en: 'Economics', sv: 'Ekonomi' },
+                text: {
+                  en: 'Works out when a measure has paid for itself.',
+                  sv: 'Räknar ut när en åtgärd har betalat sig.',
+                },
+                picture: null,
+                phone: null,
+                email: 'sofia@quillmoor.example.com',
+              },
+              {
+                name: 'Daniel Okafor',
+                role: { en: 'Measurement', sv: 'Mätteknik' },
+                text: {
+                  en: 'Fits the meters and reads what they say.',
+                  sv: 'Monterar mätarna och tolkar vad de visar.',
+                },
+                picture: null,
+                phone: null,
+                email: 'daniel@quillmoor.example.com',
+              },
+            ],
+          },
+        },
+        {
+          id: 'team-quotes',
+          part: 'quotes',
+          variant: 'cards',
+          facts: ['quote-school-2026'],
+          content: {
+            title: null,
+            quotes: [
+              {
+                text: {
+                  en: 'The report told us what not to buy, which was worth more than the rest.',
+                  sv: 'Rapporten talade om vad vi inte skulle köpa, och det var värt mer än allt annat.',
+                },
+                who: 'Facilities manager, a primary school',
+                source: { en: 'Letter of June 2026', sv: 'Brev från juni 2026' },
+              },
+            ],
+          },
+        },
+        {
+          id: 'team-cta',
+          part: 'cta',
+          variant: 'plain',
+          facts: [],
+          content: {
+            title: { en: 'Talk to one of us', sv: 'Prata med en av oss' },
+            text: null,
+            action: { label: { en: 'Contact the office', sv: 'Kontakta kontoret' }, to: 'contact' },
+            secondAction: null,
+          },
+        },
+      ],
     },
     {
       key: 'contact',
@@ -221,7 +363,34 @@ export const consultancy: SiteDoc = {
         sv: 'Berätta om din byggnad. Det första samtalet är gratis och förbinder dig inte till något.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'contact-ways',
+          part: 'contact',
+          variant: 'cards',
+          facts: [],
+          content: {
+            title: { en: 'Call, write or visit', sv: 'Ring, skriv eller hälsa på' },
+            intro: null,
+            address: '1 Example Street\nLondon EC1A 0AA\nUnited Kingdom',
+            phone: '+44 20 7946 0127',
+            email: 'office@quillmoor.example.com',
+            map: null,
+          },
+        },
+        {
+          id: 'contact-area',
+          part: 'area',
+          variant: 'tags',
+          facts: [],
+          content: {
+            title: { en: 'Where we measure', sv: 'Här mäter vi' },
+            intro: null,
+            places: ['London', 'Kent', 'Surrey', 'Essex', 'Hertfordshire', 'Berkshire'],
+            map: null,
+          },
+        },
+      ],
     },
     {
       key: 'legal',

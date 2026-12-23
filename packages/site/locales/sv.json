@@ -10,6 +10,8 @@
   "frame.nav": "Huvudmeny",
   "frame.privacy": "Integritet",
   "frame.skip": "Hoppa till innehållet",
+  "gallery.strip": "Bilder, rulla i sidled",
+  "gallery.stripNamed": "Bilder, rulla i sidled: {title}",
   "hours.closed": "Stängt",
   "hours.days": "{from} till {to}",
   "hours.everyDay": "alla dagar",

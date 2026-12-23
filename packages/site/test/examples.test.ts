@@ -3,7 +3,15 @@ import { dirOf } from '@erp/i18n/text';
 import { describe, expect, it } from 'vitest';
 import { EXAMPLE_SITES } from '../src/examples/index.ts';
 import * as site from '../src/index.ts';
-import { fieldsOf, PARTS, SITE_LIMITS, siteDocSchema } from '../src/index.ts';
+import {
+  checkSite,
+  fieldsOf,
+  PARTS,
+  renderPage,
+  SITE_LIMITS,
+  siteDocSchema,
+} from '../src/index.ts';
+import { testBase } from './render/read.ts';
 
 it('there are three, and the package itself does not export them', () => {
   expect(EXAMPLE_SITES.map((s) => [s.key, s.doc.languages])).toEqual([
@@ -35,7 +43,44 @@ it('between them they show every variant of every part', () => {
   expect([...shown].sort()).toEqual(all.sort());
 });
 
+it('one page has eight sections or more', () => {
+  const most = EXAMPLE_SITES.flatMap(({ doc }) => doc.pages.map((page) => page.sections.length));
+  expect(Math.max(...most)).toBeGreaterThanOrEqual(8);
+});
+
+// Reviews appear only as quotes: no star and no figure of rating, in no page.
+it('no page shows a star or says anything of a rating', () => {
+  const said = /[★☆⭐✭✮✯✰🌟]|\brating\b|ratingValue|aggregateRating/iu;
+  for (const { doc } of EXAMPLE_SITES) {
+    for (const language of doc.languages) {
+      for (const page of doc.pages) {
+        const html = renderPage({ doc, pageKey: page.key, language, data: {}, base: testBase() });
+        expect([page.key, language, said.exec(html)?.[0]]).toEqual([page.key, language, undefined]);
+      }
+    }
+  }
+});
+
 describe.each(EXAMPLE_SITES)('$key', ({ doc, imageIds }) => {
+  it('has four pages or more with something on them', () => {
+    expect(doc.pages.filter(({ sections }) => sections.length > 0).length).toBeGreaterThanOrEqual(
+      4,
+    );
+  });
+
+  it('passes the check with what the parts themselves ask for, and without a note', () => {
+    const result = checkSite(doc, {
+      features: PARTS.flatMap(({ feature }) => feature ?? []),
+      entitlements: PARTS.flatMap(({ entitlement }) => entitlement ?? []),
+      imageIds: new Set(imageIds),
+    });
+    expect(result).toMatchObject({ ok: true });
+    const notes = result.ok ? result.notes.map(({ code }) => code) : [];
+    for (const code of ['translation_missing', 'quotes_without_fact', 'front_page_missing']) {
+      expect(notes).not.toContain(code);
+    }
+  });
+
   it('opens with a hero that has an action, and has sections on another page too', () => {
     expect(doc.pages[0]?.sections[0]).toMatchObject({
       part: 'hero',

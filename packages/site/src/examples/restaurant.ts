@@ -151,6 +151,64 @@ export const restaurant: SiteDoc = {
           },
         },
         {
+          id: 'home-gallery',
+          part: 'gallery',
+          variant: 'grid',
+          facts: [],
+          content: {
+            title: { ar: 'من مطبخنا', en: 'From our kitchen', sv: 'Ur vårt kök' },
+            pictures: [
+              {
+                picture: {
+                  image: 'restaurant-meze',
+                  alt: {
+                    ar: 'أطباق مازة صغيرة على مائدة خشبية',
+                    en: 'Small plates of meze on a wooden table',
+                    sv: 'Små mezetallrikar på ett träbord',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: {
+                  ar: 'المازة كما تُقدَّم مساءً',
+                  en: 'Meze as we serve it in the evening',
+                  sv: 'Mezen så som vi serverar den på kvällen',
+                },
+              },
+              {
+                picture: {
+                  image: 'restaurant-grill',
+                  alt: {
+                    ar: 'أسياخ لحم فوق الفحم',
+                    en: 'Skewers over glowing charcoal',
+                    sv: 'Spett över glödande kol',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: {
+                  ar: 'الأسياخ على الفحم',
+                  en: 'Skewers on the charcoal',
+                  sv: 'Spetten på kolgrillen',
+                },
+              },
+              {
+                picture: {
+                  image: 'restaurant-knafeh',
+                  alt: {
+                    ar: 'صينية كنافة خارجة من الفرن',
+                    en: 'A tray of knafeh fresh from the oven',
+                    sv: 'En form med knafeh direkt ur ugnen',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: null,
+              },
+            ],
+          },
+        },
+        {
           id: 'home-story',
           part: 'text',
           variant: 'picture',
@@ -176,6 +234,52 @@ export const restaurant: SiteDoc = {
               width: 1600,
               height: 1200,
             },
+          },
+        },
+        {
+          id: 'home-quotes',
+          part: 'quotes',
+          variant: 'single',
+          facts: ['quote-guestbook-2026'],
+          content: {
+            title: { ar: 'من دفتر الضيوف', en: 'From our guest book', sv: 'Ur gästboken' },
+            quotes: [
+              {
+                text: {
+                  ar: 'ذكّرني الخبز بفرن جدتي في دمشق.',
+                  en: 'The bread reminded me of my grandmother’s oven in Damascus.',
+                  sv: 'Brödet påminde mig om min mormors ugn i Damaskus.',
+                },
+                who: 'Rima K.',
+                source: {
+                  ar: 'دفتر الضيوف، أبريل 2026',
+                  en: 'Guest book, April 2026',
+                  sv: 'Gästboken, april 2026',
+                },
+              },
+              {
+                text: {
+                  ar: 'جئنا ثمانية أشخاص وخرجنا جميعًا سعداء.',
+                  en: 'Eight of us came, and all eight left happy.',
+                  sv: 'Vi kom åtta personer och alla gick nöjda hem.',
+                },
+                who: 'Erik',
+                source: {
+                  ar: 'بطاقة تركها على الطاولة',
+                  en: 'A card left on the table',
+                  sv: 'Ett kort som låg kvar på bordet',
+                },
+              },
+              {
+                text: {
+                  ar: 'المتبل وحده يستحق الزيارة.',
+                  en: 'The moutabal alone is worth the visit.',
+                  sv: 'Bara moutabalen är värd besöket.',
+                },
+                who: null,
+                source: null,
+              },
+            ],
           },
         },
         {
@@ -414,6 +518,26 @@ export const restaurant: SiteDoc = {
             map: 'https://maps.example.com/?q=Exempeltorget+3',
           },
         },
+        {
+          id: 'visit-area',
+          part: 'area',
+          variant: 'tags',
+          facts: [],
+          content: {
+            title: {
+              ar: 'نوصّل طلبات المناسبات إلى',
+              en: 'We deliver catering to',
+              sv: 'Vi levererar catering till',
+            },
+            intro: {
+              ar: 'للطلبات من خمسة عشر شخصًا فأكثر، قبل الموعد بثلاثة أيام.',
+              en: 'For fifteen people or more, ordered three days ahead.',
+              sv: 'För femton personer eller fler, beställt tre dagar i förväg.',
+            },
+            places: ['Malmö', 'Lund', 'Lomma', 'Burlöv', 'Staffanstorp', 'Vellinge'],
+            map: 'https://maps.example.com/?q=Malmo',
+          },
+        },
       ],
     },
     {
@@ -430,7 +554,122 @@ export const restaurant: SiteDoc = {
         sv: 'Ett eget rum för trettio gäster och menyer att dela på.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'groups-team',
+          part: 'team',
+          variant: 'list',
+          facts: [],
+          content: {
+            title: {
+              ar: 'من يستقبل مجموعتكم',
+              en: 'Who looks after your party',
+              sv: 'De som tar hand om ert sällskap',
+            },
+            intro: null,
+            members: [
+              {
+                name: 'Samira Haddad',
+                role: { ar: 'مسؤولة الحجوزات', en: 'Bookings', sv: 'Bokningar' },
+                text: {
+                  ar: 'ترتّب معكم القائمة والمقاعد ومواعيد التقديم.',
+                  en: 'Plans the menu, the seating and the timing with you.',
+                  sv: 'Planerar menyn, placeringen och tiderna med er.',
+                },
+                picture: {
+                  image: 'restaurant-samira',
+                  alt: {
+                    ar: 'سميرة حداد عند مدخل المطعم',
+                    en: 'Samira Haddad at the door of the restaurant',
+                    sv: 'Samira Haddad i restaurangens entré',
+                  },
+                  width: 1200,
+                  height: 1200,
+                },
+                phone: '+46 40 628 04 22',
+                email: 'groups@narenj.example.com',
+              },
+              {
+                name: 'Karim Nassar',
+                role: { ar: 'الطاهي', en: 'Chef', sv: 'Kock' },
+                text: {
+                  ar: 'يطهو للمناسبات منذ اثني عشر عامًا.',
+                  en: 'Has cooked for celebrations for twelve years.',
+                  sv: 'Har lagat mat till fester i tolv år.',
+                },
+                picture: null,
+                phone: null,
+                email: null,
+              },
+            ],
+          },
+        },
+        {
+          id: 'groups-faq',
+          part: 'faq',
+          variant: 'open',
+          facts: [],
+          content: {
+            title: {
+              ar: 'أسئلة عن المناسبات',
+              en: 'Questions about celebrations',
+              sv: 'Frågor om fester',
+            },
+            items: [
+              {
+                question: {
+                  ar: 'كم ضيفًا تتسع الغرفة؟',
+                  en: 'How many guests fit in the room?',
+                  sv: 'Hur många gäster får plats i rummet?',
+                },
+                answer: {
+                  ar: 'حتى **ثلاثين ضيفًا** جلوسًا.',
+                  en: 'Up to **thirty guests** seated.',
+                  sv: 'Upp till **trettio sittande gäster**.',
+                },
+              },
+              {
+                question: {
+                  ar: 'هل يمكن إحضار كعكة خاصة بنا؟',
+                  en: 'May we bring our own cake?',
+                  sv: 'Får vi ta med en egen tårta?',
+                },
+                answer: {
+                  ar: 'نعم، أخبرونا بذلك عند الحجز. نقدّم الأطباق والشوك من دون رسوم.',
+                  en: 'Yes, tell us when you book. Plates and forks are free of charge.',
+                  sv: 'Ja, säg till när ni bokar. Tallrikar och gafflar kostar ingenting.',
+                },
+              },
+            ],
+          },
+        },
+        {
+          id: 'groups-cta',
+          part: 'cta',
+          variant: 'band',
+          facts: [],
+          content: {
+            title: {
+              ar: 'هل تخططون لمناسبة؟',
+              en: 'Are you planning a celebration?',
+              sv: 'Planerar ni en fest?',
+            },
+            text: {
+              ar: 'اتصلوا بنا قبل أسبوع على الأقل.',
+              en: 'Call us at least a week ahead.',
+              sv: 'Ring oss minst en vecka i förväg.',
+            },
+            action: {
+              label: { ar: 'اتصلوا بنا', en: 'Call us', sv: 'Ring oss' },
+              to: 'tel:+46 40 628 04 21',
+            },
+            secondAction: {
+              label: { ar: 'قائمة الطعام', en: 'See the menu', sv: 'Se menyn' },
+              to: 'menu',
+            },
+          },
+        },
+      ],
     },
     {
       key: 'legal',

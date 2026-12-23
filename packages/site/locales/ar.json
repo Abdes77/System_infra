@@ -10,6 +10,8 @@
   "frame.nav": "القائمة الرئيسية",
   "frame.privacy": "الخصوصية",
   "frame.skip": "انتقل إلى المحتوى",
+  "gallery.strip": "صور، مرِّروا جانبيًا",
+  "gallery.stripNamed": "صور، مرِّروا جانبيًا: {title}",
   "hours.closed": "مغلق",
   "hours.days": "من {from} إلى {to}",
   "hours.everyDay": "كل يوم",

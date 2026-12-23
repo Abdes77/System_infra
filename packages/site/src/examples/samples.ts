@@ -2,20 +2,32 @@
 // generator of hostile documents starts from them where a schema has a rule across its fields.
 // Invented companies and people. Texts in `en` and `ar`; the test `test/parts/conformance.test.ts`
 // says what else a sample must hold.
+import { areaSamples } from '../parts/area/sample.ts';
 import { contactSamples } from '../parts/contact/sample.ts';
+import { ctaSamples } from '../parts/cta/sample.ts';
+import { faqSamples } from '../parts/faq/sample.ts';
+import { gallerySamples } from '../parts/gallery/sample.ts';
 import { heroSamples } from '../parts/hero/sample.ts';
 import { hoursSamples } from '../parts/hours/sample.ts';
 import { legalSamples } from '../parts/legal/sample.ts';
+import { quotesSamples } from '../parts/quotes/sample.ts';
 import { servicesSamples } from '../parts/services/sample.ts';
+import { teamSamples } from '../parts/team/sample.ts';
 import { textSamples } from '../parts/text/sample.ts';
 
 /** Part key -> contents its schema accepts, at least one with every member filled: one line a part. */
 export const SAMPLES: Readonly<Record<string, readonly unknown[]>> = {
+  area: areaSamples,
   contact: contactSamples,
+  cta: ctaSamples,
+  faq: faqSamples,
+  gallery: gallerySamples,
   hero: heroSamples,
   hours: hoursSamples,
   legal: legalSamples,
+  quotes: quotesSamples,
   services: servicesSamples,
+  team: teamSamples,
   text: textSamples,
 };
 

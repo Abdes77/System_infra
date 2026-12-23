@@ -145,6 +145,68 @@ export const craftsman: SiteDoc = {
           },
         },
         {
+          id: 'home-gallery',
+          part: 'gallery',
+          variant: 'strip',
+          facts: [],
+          content: {
+            title: { sv: 'Nyligen byggt', en: 'Recently built' },
+            pictures: [
+              {
+                picture: {
+                  image: 'craftsman-pantry',
+                  alt: {
+                    sv: 'Skafferi i vitoljad ask med öppna hyllor',
+                    en: 'A pantry in white-oiled ash with open shelves',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: { sv: 'Skafferi i Mölndal', en: 'A pantry in Mölndal' },
+              },
+              {
+                picture: {
+                  image: 'craftsman-bench',
+                  alt: {
+                    sv: 'Platsbyggd bänk under ett fönster',
+                    en: 'A fitted bench under a window',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: {
+                  sv: 'Sittbänk med lådor i Majorna',
+                  en: 'A window seat with drawers in Majorna',
+                },
+              },
+              {
+                picture: {
+                  image: 'craftsman-door',
+                  alt: { sv: 'En restaurerad ytterdörr i ek', en: 'A restored front door in oak' },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: {
+                  sv: 'Ytterdörr från 1912, lagad och oljad',
+                  en: 'A front door from 1912, repaired and oiled',
+                },
+              },
+              {
+                picture: {
+                  image: 'craftsman-shelves',
+                  alt: {
+                    sv: 'Bokhylla från golv till tak runt en dörr',
+                    en: 'A bookcase from floor to ceiling around a door',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: null,
+              },
+            ],
+          },
+        },
+        {
           id: 'home-workshop',
           part: 'text',
           variant: 'picture',
@@ -167,6 +229,75 @@ export const craftsman: SiteDoc = {
               width: 1600,
               height: 1200,
             },
+          },
+        },
+        {
+          id: 'home-quotes',
+          part: 'quotes',
+          variant: 'cards',
+          facts: ['quote-holm-2026', 'quote-stairs-2025'],
+          content: {
+            title: { sv: 'Så här skrev några kunder', en: 'What some customers wrote' },
+            quotes: [
+              {
+                text: {
+                  sv: 'Köket kom på den dag ni sa, och lådorna går fortfarande lika lätt.',
+                  en: 'The kitchen arrived on the day you said, and the drawers still run as smoothly.',
+                },
+                who: 'Karin Holm',
+                source: { sv: 'Mejl till oss, mars 2026', en: 'E-mail to us, March 2026' },
+              },
+              {
+                text: {
+                  sv: 'Ni sa rakt ut att vi inte behövde byta hela trappan. Det sparade oss mycket pengar.',
+                  en: 'You told us plainly that we did not need a new staircase. That saved us a lot of money.',
+                },
+                who: 'Johan och Amir',
+                source: { sv: 'Brev till verkstaden', en: 'A letter to the workshop' },
+              },
+            ],
+          },
+        },
+        {
+          id: 'home-area',
+          part: 'area',
+          variant: 'list',
+          facts: [],
+          content: {
+            title: { sv: 'Här arbetar vi', en: 'Where we work' },
+            intro: {
+              sv: 'Vi åker upp till en halvtimme från verkstaden. Bor du längre bort, fråga oss först.',
+              en: 'We drive up to half an hour from the workshop. If you live further away, ask us first.',
+            },
+            places: [
+              'Göteborg',
+              'Mölndal',
+              'Partille',
+              'Kungälv',
+              'Lerum',
+              'Härryda',
+              'Öckerö',
+              'Ale',
+            ],
+            map: 'https://maps.example.com/?q=Goteborg',
+          },
+        },
+        {
+          id: 'home-cta',
+          part: 'cta',
+          variant: 'band',
+          facts: [],
+          content: {
+            title: {
+              sv: 'Har du något som behöver byggas?',
+              en: 'Is there something you want built?',
+            },
+            text: {
+              sv: 'Det första besöket kostar ingenting.',
+              en: 'The first visit costs nothing.',
+            },
+            action: { label: { sv: 'Boka ett hembesök', en: 'Book a home visit' }, to: 'contact' },
+            secondAction: { label: { sv: 'Ring oss', en: 'Call us' }, to: 'tel:+46 31 390 06 12' },
           },
         },
         {
@@ -301,6 +432,59 @@ export const craftsman: SiteDoc = {
             picture: null,
           },
         },
+        {
+          id: 'services-faq',
+          part: 'faq',
+          variant: 'folded',
+          facts: [],
+          content: {
+            title: { sv: 'Vanliga frågor', en: 'Common questions' },
+            items: [
+              {
+                question: { sv: 'Hur lång är väntetiden?', en: 'How long is the wait?' },
+                answer: {
+                  sv: 'Just nu **åtta till tio veckor** för kök och tre veckor för mindre lagningar.',
+                  en: 'At present **eight to ten weeks** for kitchens and three weeks for small repairs.',
+                },
+              },
+              {
+                question: { sv: 'Får vi rotavdrag?', en: 'Can we deduct the work from our tax?' },
+                answer: {
+                  sv: 'Arbetet ger oftast rätt till rotavdrag. Vi drar av det på fakturan och sköter ansökan.',
+                  en: 'The labour usually qualifies for the Swedish home improvement deduction. We take it off the invoice and apply for it.',
+                },
+              },
+              {
+                question: {
+                  sv: 'Vad behöver ni veta innan besöket?',
+                  en: 'What do you need to know before the visit?',
+                },
+                answer: {
+                  sv: 'Gärna:\n\n- några bilder\n- ungefärliga mått\n- när du vill att det ska vara klart',
+                  en: 'If you can:\n\n- a few pictures\n- rough measurements\n- when you would like it finished',
+                },
+              },
+            ],
+          },
+        },
+        {
+          id: 'services-cta',
+          part: 'cta',
+          variant: 'box',
+          facts: [],
+          content: {
+            title: { sv: 'Osäker på vad det kostar?', en: 'Not sure what it costs?' },
+            text: {
+              sv: 'Skicka några bilder så får du en första uppskattning inom en vecka.',
+              en: 'Send a few pictures and you will have a first estimate within a week.',
+            },
+            action: {
+              label: { sv: 'Skicka bilder', en: 'Send pictures' },
+              to: 'mailto:hej@kvistholm.example.com',
+            },
+            secondAction: null,
+          },
+        },
       ],
     },
     {
@@ -312,7 +496,110 @@ export const craftsman: SiteDoc = {
         en: 'Four joiners, one workshop on Hisingen and timber from sawmills in Västergötland.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'about-team',
+          part: 'team',
+          variant: 'cards',
+          facts: [],
+          content: {
+            title: { sv: 'Vi som bygger', en: 'The people who build' },
+            intro: {
+              sv: 'Du pratar med samma person från första måttet till sista listen.',
+              en: 'You talk to the same person from the first measurement to the last moulding.',
+            },
+            members: [
+              {
+                name: 'Anna Kvist',
+                role: { sv: 'Snickarmästare', en: 'Master joiner' },
+                text: {
+                  sv: 'Ritar kök och tar hand om de gamla fönstren.',
+                  en: 'Draws the kitchens and looks after the old windows.',
+                },
+                picture: {
+                  image: 'craftsman-anna',
+                  alt: { sv: 'Anna Kvist vid hyvelbänken', en: 'Anna Kvist at her workbench' },
+                  width: 1200,
+                  height: 900,
+                },
+                phone: '+46 31 390 06 13',
+                email: 'anna@kvistholm.example.com',
+              },
+              {
+                name: 'Mehdi Rahimi',
+                role: { sv: 'Trappsnickare', en: 'Stair joiner' },
+                text: {
+                  sv: 'Har byggt trappor i femton år.',
+                  en: 'Has built staircases for fifteen years.',
+                },
+                picture: {
+                  image: 'craftsman-mehdi',
+                  alt: {
+                    sv: 'Mehdi Rahimi mäter en trappa',
+                    en: 'Mehdi Rahimi measuring a staircase',
+                  },
+                  width: 1200,
+                  height: 900,
+                },
+                phone: null,
+                email: 'mehdi@kvistholm.example.com',
+              },
+              {
+                name: 'Liv Andersson',
+                role: { sv: 'Lärling', en: 'Apprentice' },
+                text: null,
+                picture: null,
+                phone: null,
+                email: null,
+              },
+            ],
+          },
+        },
+        {
+          id: 'about-gallery',
+          part: 'gallery',
+          variant: 'grid',
+          facts: [],
+          content: {
+            title: { sv: 'I verkstaden', en: 'In the workshop' },
+            pictures: [
+              {
+                picture: {
+                  image: 'craftsman-workshop',
+                  alt: {
+                    sv: 'En snickare hyvlar en ekplanka i verkstaden',
+                    en: 'A joiner planes an oak board in the workshop',
+                  },
+                  width: 1600,
+                  height: 1200,
+                },
+                caption: {
+                  sv: 'Varje bräda hyvlas för hand till sist',
+                  en: 'Every board is finished with a hand plane',
+                },
+              },
+              {
+                picture: {
+                  image: 'craftsman-timber',
+                  alt: { sv: 'Virke på tork i höga staplar', en: 'Timber drying in tall stacks' },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: { sv: 'Virket vilar i sex veckor', en: 'The timber rests for six weeks' },
+              },
+              {
+                picture: {
+                  image: 'craftsman-tools',
+                  alt: { sv: 'Stämjärn uppradade på en vägg', en: 'Chisels in a row on a wall' },
+                  width: 1500,
+                  height: 1000,
+                },
+                caption: null,
+              },
+            ],
+          },
+        },
+      ],
     },
     {
       key: 'contact',

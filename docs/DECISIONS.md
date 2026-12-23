@@ -6356,3 +6356,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TWS7S05b: `CatalogText` of the kit takes elements as values, so that a text of the catalog can hold a link, a `time` or a `bdi` around a foreign word; without `bdi` a Swedish address in an Arabic sentence can change its order.
 - TWS7S05b: an entry of `PRIVACY_TOPICS` also has `paragraphs` (key of the text and the detail it `needs`): the test of the catalogs wants every key written out in the code. A paragraph whose detail is empty is left out, so an unfinished site has no sentence with a gap. Each detail is said once.
 - TWS7S05b: the consultancy has its legal details and privacy text on one page (`full`), the other two on two pages. The descriptions of the privacy pages no longer promise to say how long data is kept, which the text does not.
+- TWS7S06: the scrolling strip of `gallery` is a `section` named "Pictures, scroll sideways: <title>" from the catalog, so that two strips of one page have different names (two landmarks with one name are a fault); two strips without a title would still share one.
+- TWS7S06: `area` uses the rule of `contact` for a map link (`isWebLink`, now exported) and its catalog text `contact.map`, instead of a second copy of each.
+- TWS7S06: the grid of `gallery` has one column on a phone, because the kit's size `third` asks for a file as wide as the window there.
+- TWS7S06: in `cta` `band` the second action is an outline in `onMain`; the quiet button of the page looked the same as the first one there.

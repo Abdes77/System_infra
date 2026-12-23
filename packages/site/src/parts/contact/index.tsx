@@ -21,7 +21,7 @@ export type ContactContent = {
   map: string | null;
 };
 
-const isWebLink = (to: string): boolean => {
+export const isWebLink = (to: string): boolean => {
   const address = readAddress(to);
   return address?.kind === 'link' && address.href.startsWith('https:');
 };

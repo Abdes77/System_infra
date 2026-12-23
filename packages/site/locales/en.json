@@ -10,6 +10,8 @@
   "frame.nav": "Main menu",
   "frame.privacy": "Privacy",
   "frame.skip": "Skip to the content",
+  "gallery.strip": "Pictures, scroll sideways",
+  "gallery.stripNamed": "Pictures, scroll sideways: {title}",
   "hours.closed": "Closed",
   "hours.days": "{from} to {to}",
   "hours.everyDay": "Every day",
