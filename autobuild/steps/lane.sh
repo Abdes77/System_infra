@@ -6,12 +6,13 @@
 #   lane.sh run <n> <cmd>...    a short run in lane n (waits while a full run goes; at most SLOTS at once)
 #   lane.sh main <cmd>...       a short run in the main checkout, under the same lock
 #   lane.sh full <cmd>...       a run that has the machine alone (the full pnpm verify), in the main checkout
+#                               (a machine restart ends the namespaces and databases: "up" brings them back, the work in the lane stays)
 #   lane.sh down <n>            stop the database of lane n and remove the worktree; refuses as reset does
 set -uo pipefail
 MAIN=$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)
 case "$MAIN" in */tadm-lanes/*) MAIN=${LANE_MAIN:-/home/user/System_infra} ;; esac
 BASE=${LANE_BASE:-/var/tmp/tadm-lanes}
-SLOTS=${LANE_SLOTS:-3}
+SLOTS=${LANE_SLOTS:-2}
 L=$BASE/lock
 mkdir -p "$L"
 cmd=${1:-}; shift || true

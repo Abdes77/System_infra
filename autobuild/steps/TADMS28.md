@@ -74,3 +74,7 @@ and nothing of a customer leaks.
 
 By an agent that did not see the work, on Opus at high effort. Pick ten cases: would the test fail if the protection were taken out?
 Try it for three. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS20b: in this repository's fast-check (5.0.1) `fc.assert` returns a promise: every property test awaits it.

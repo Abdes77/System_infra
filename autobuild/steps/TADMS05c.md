@@ -97,3 +97,8 @@ writes what it saw; and staff's alerts read from one place what was spent after 
 
 By an agent that did not see the work, on Opus at high effort. Get an account that is open out of `ads_watch_next`, or a closed one
 past it for good; learn a tenant from any answer. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS04: checks of 4121 that rows must satisfy besides the brief's: `waiting` and `held` have a tenant, `asked_at` and `seen_at`; every state but `waiting` has `taken_at`; `waiting` has no external id; `freed` has `freed_at` and `closed_at`; a `used` or `freed` row without an external id has no tenant (set both in one statement); `need_minor` stands with `need_at`; `left_minor` with `left_currency` and `left_at`; ids have 1 to 100 visible ASCII characters without a space.
+- TADMS20b: in this repository's fast-check (5.0.1) `fc.assert` returns a promise: every property test awaits it.

@@ -74,3 +74,7 @@ at the same moment cannot both succeed.
 By an agent that did not see the work, on Opus at high effort. Read the table against the spec row by row. Find a path that leaves a
 request that has an account without that account, or that begins again although `barred_at` is set. A reviewer does not run the full
 `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS20b: in this repository's fast-check (5.0.1) `fc.assert` returns a promise: every property test awaits it.

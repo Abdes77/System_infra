@@ -73,3 +73,7 @@ nothing is asked twice or opened by a loop.
 By an agent that did not see the work, on Opus at high effort. Stop and start a tenant in a loop, change its trade, budget and
 settings between two runs, and count requests, tasks and events. A reviewer does not run the full `pnpm verify` (contract section
 1).
+
+## From steps that were built before
+
+- TADMS04: `ads_slot_take` answers `shut` without writing anything (nobody queues at a closed platform) and refuses any isolation level but read committed; `ads_slot_used` is also false when the tenant has no place or its place holds another account id.

@@ -71,3 +71,7 @@ left lying is taken up within half an hour.
 
 By an agent that did not see the work, on Opus at high effort. Count what one minute costs with 5,000 tenants. Follow an id of
 tenant B through the look of tenant A. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS20b: an entry that TikTok lists 5 days late can stay unseen for up to about 12 days after the money moved, because `readListFrom` looks 48 hours back and 35 days once a week (Q41.1242), while Q41.1282 counts 8 days. The model counts the 8 days from the listing. Reach further back in the daily look if that is cheap; else say so in the report.

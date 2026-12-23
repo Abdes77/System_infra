@@ -63,7 +63,7 @@ share no file are built side by side, also with a database: `autobuild/steps/lan
   `Verify:`; it does not touch `docs/DECISIONS.md` or `autobuild/FINDINGS.md`: its lines stand in its report under
   `Lines for docs/DECISIONS.md:` and `Lines for autobuild/FINDINGS.md:`, ready to be copied. It leaves its work uncommitted.
 - **In the main checkout** a reviewer or builder runs such commands as `autobuild/steps/lane.sh main <command>...`.
-- `lane.sh` lets at most three short runs go at once and keeps all of them out while a full run (`lane.sh full`) goes. A command that
+- `lane.sh` lets at most two short runs go at once and keeps all of them out while a full run (`lane.sh full`) goes. A command that
   waits is not stuck: a full run takes up to half an hour. Start it in the background, go on writing or reading, and look again in
   calls of under ten minutes. Never go around the lock.
 - **Slow commands side by side.** Every test and check still runs, as often as before; only the waiting gets shorter. Commands that do
