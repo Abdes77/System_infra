@@ -69,7 +69,9 @@ No chain is in charge. Each one follows the same rules on the same board, so eac
 alone what to start, and their decisions never collide.
 
 - Every track has a **home** chain: chain B the tracks the owner gave it on 17 December 2026,
-  chain C accounting (parts 14 to 18), chain D part 40, chain E part 41, chain A the rest. A new part's home is the chain that
+  chain C accounting (parts 14 to 18), chain D part 40, chain E part 41, chain A the rest. Of the
+  owner's plan of 22 December 2026 (`docs/plan/OWNER_PLAN_2026-12-22.md`): parts 42 and 47 chain B,
+  parts 43 and 46 chain A, parts 39 and 44 chain E, part 45 chain D. A new part's home is the chain that
   designs it. The home says who builds a track first, not who builds it at all.
 - **What to start** is what `node autobuild/coord.mjs next --chain <c>` prints, from the top:
   what another chain waits for; work an away chain left at least half done; the chain's own free
@@ -111,6 +113,11 @@ the rule works from what can be seen:
 - **Its work waits for it when the reset is near.** If the account's reset is 12 hours away or
   less, or lies less than 6 hours behind, nothing the chain left is taken: it is back before a
   copy of its half-built track would be finished, and the same work would be done twice.
+- **Only to keep places busy** (the owner, 22 December 2026: "only give it's tracks to other
+  accounts if they need more work to keep all their available sessions busy"): a chain that works
+  fills its places with its own free tracks first and takes an away chain's work only for a
+  place that would otherwise stay idle. Where `next` still lists an away chain's half-done work
+  above the chain's own, the chain follows this rule; the keeper brings `next` into line.
 - **Otherwise the chains that work take what it left**, in the order of `next`: its free tracks,
   and its claimed tracks once their branch has been quiet for 6 hours. So a chain stopped on
   Wednesday with a reset on Tuesday loses nothing but time: the other accounts carry its tracks
@@ -295,9 +302,8 @@ stricter; where it is looser, this section holds.
 3. No test, check or limit is weakened, skipped or raised to get a pass (`CLAUDE.md`). A test
    that fails now and then is a finding for the keeper, never a retry until green.
 4. A change to tenant isolation, sign-in or permissions ships only after an independent review
-   that did not see the work (`docs/REQUIREMENTS.md` section 12). A review that was owed to a
-   stronger model and done by another is listed in `autobuild/FABLE_OWED.md`; the list is worked
-   off, never dropped.
+   that did not see the work (`docs/REQUIREMENTS.md` section 12). Which model does it is section 13; what
+   `autobuild/FABLE_OWED.md` still owes is worked off as section 13 says, never dropped.
 5. A track closes only with `pnpm verify` exit 0, `pnpm test:e2e` passing and its KPIs measured,
    all on its branch with the current `main` merged in.
 6. **One gate into `main` for every chain:** GitHub's `verify` and `e2e` green on the head that
@@ -328,6 +334,95 @@ figures. It needs no chain and changes nothing.
 - It is an estimate: a step that fails and is built again costs more than one step, and three
   accounts at full speed finish in a third of the weeks only while no track waits long for
   another.
+
+## 12. Standing rules of the owner (orders 10 and 11 of 22 December 2026)
+
+- **The owner speaks in one place.** He uses the first account only. Two conversations there are
+  his: the *coordinator* (runs the build: watches the three accounts and their usage, records his
+  day-to-day orders) and the *planning conversation* (what he wants, the plan). Both write orders
+  with `--chain owner`; such an order is his word in every chain.
+- **The way back to him** is the board: `order "NEEDS THE OWNER: <what, and the default taken>"
+  --chain <c> --scope owner`. Nothing waits for his answer (section 9).
+- **Check-ins of a chain session are never switched off** except by the coordinator. A pause is a
+  hold on the board (section 2), not a stopped check-in. A chain passes a new order to its track
+  sessions within the hour.
+- **The first account must never run out of usage**, because it carries the coordinator. The
+  coordinator reads the account's weekly usage; when it nears the limit it stops chain A's
+  building (`away a --until <reset> --chain owner --order 11`) and the two other accounts take
+  chain A's tracks as section 2 says. Chain A's places stay at 10. His timing: until he says he
+  has used his reset, the account is never out between 20:00 and 10:00 GMT; after that, never
+  before its weekly reset on Tuesday 16:00 GMT.
+- **No account runs out of Fable usage** (section 13).
+
+- **No part comes first** (the owner, 22 December 2026: "just do everything at once [...] regardless
+  of what gets built first"). `priority` in the catalog only breaks a tie between two free tracks.
+
+## 13. Which model does what
+
+The owner's rule of 22 December 2026: the best result, and never a dearer model than the job
+needs; Fable where it is required and nowhere else. It replaces the rule of 9 December 2026 that
+kept every Fable review for the very end.
+
+| Work | Model and effort |
+| --- | --- |
+| Reading, searching, collecting facts for another session; watch and usage checks | Sonnet |
+| A build step that follows a written spec in one package, with tests named | Sonnet, medium |
+| A build step across packages, on the database, on concurrency, or one that failed once | Opus, high |
+| The plan of a track; the design of a part; a track session; a chain session | Opus (plan and design: high; track session: default; chain session: medium) |
+| The review of a step, by an agent that did not see the work | Opus, high |
+| **Required on Fable** (next list) | Fable, high |
+
+Fable is required for, and only for:
+
+1. the independent review, before the merge, of a change to **tenant isolation, sign-in or
+   permissions** (`docs/REQUIREMENTS.md` section 12), which includes each user's own fields and
+   pages (part 47) and what the assistant may do for a user (part 46);
+2. the review of code that **moves or limits money**: charges, advertising spending limits,
+   prices applied by a test;
+3. the review of the **guards** of parts 43 and 44: the hard limits, the check before a version
+   acts, and the automatic return to the previous version;
+4. one review of the **design of a new part** before it is cut into tracks.
+
+Everything else that an earlier rule gave to Fable is done on Opus at high effort by an agent
+that did not see the work, and that is final.
+
+- **`autobuild/FABLE_OWED.md`.** A line whose subject is in the list above is still owed and is
+  done on Fable, spread over the weeks by the chain whose account has room; every other line is
+  closed as "done on Opus, sufficient by the rule of 22 December 2026". The keeper sorts the list
+  once; each chain then works its own lines.
+- **Fable usage never runs out.** A chain starts a Fable review only while its account's Fable
+  usage for the week is under 70 %; above that the review is written to `autobuild/FABLE_OWED.md`
+  with the track, done on Opus so that the merge does not wait, and done again on Fable after
+  the reset. The usage is read from the session's own rate-limit events (the coordinator's
+  runbook says how).
+- A track's plan names the model and effort of each step; a reviewer who finds a step on a
+  dearer model than this table gives sends the plan back.
+
+## 14. Just the context a session needs
+
+The owner's rule of 22 December 2026: work efficiently, "every session having just the context it
+needs".
+
+- **A track session** reads `CLAUDE.md`, its own `autobuild/specs/<track>/SPEC.md`, the sections
+  of the part's design its spec names, and the files its plan names. It does not read
+  `docs/DECISIONS.md`, other parts' designs or this file's history; what it needs from them is
+  quoted in its spec by the session that planned it.
+- **A build or review agent** gets one step: the step's text, the files it names, the commands
+  that prove it. Not the plan, not the track's history.
+- **A chain session** reads the board and its own file. It reads no code; when it needs a fact
+  from the code it sends a Sonnet agent and keeps the answer.
+- **Long reading** (a large file, a search over the repository, a log) is always given to a
+  Sonnet agent that returns the few lines that matter.
+- A session that has grown long hands over by a written note in its track's folder and a fresh
+  session continues from the note, not from the old conversation.
+
+## 15. Scale and reliability are part of every design
+
+The bar of `docs/REQUIREMENTS.md` sections 1 and 8 (thousands of tenants, tables of hundreds of
+millions of rows, 99.9 % availability, no waiting while navigating) holds for every new part.
+The design of a part says, with a measured KPI for each: what happens at 5,000 tenants; what
+happens when a job is killed half-way or runs twice; what the part costs the app's normal pages
+(nothing); and how it is switched off for one tenant and for all without a deployment.
 
 ## Joining
 

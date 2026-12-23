@@ -1,5 +1,5 @@
 // The comment permission matrix of part 07, track T07C (docs/design/part-07.md section 5, "K2
-// cases"; autobuild/specs/T07C/SPEC.md Q7.51; KPI K2 beside the frozen `../contract/matrix.test.ts`).
+// cases"; autobuild/archive/T07C/SPEC.md Q7.51; KPI K2 beside the frozen `../contract/matrix.test.ts`).
 // Commenting needs only the right to read the record: every comment operation answers exactly when
 // the caller's record store answers `get(typeId, recordId)`. The cases are the read rule {allowed,
 // condition true for the record, condition false for the record, denied} by the operation

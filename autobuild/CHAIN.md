@@ -148,7 +148,8 @@ already checked out. Before any database command: `pg_ctlcluster 16 main start`.
    difference 8, says, until the keeper has `pnpm verify` back under 1,000 s. It runs
    `node autobuild/ab.mjs validate` until there are no errors.
    Rules on top of the planning guide:
-   - No step, review or critic runs on `fable` ("Fable reviews wait for the owner"); never `max`.
+   - Each step names its model and effort by the table of `autobuild/COORDINATION.md` section 13; on
+     `fable` only the reviews that section lists; never `max`.
      Steps are ordered by what they depend on, not by the model that runs them.
    - Every change to tenant isolation, sign-in or permissions has a review by an agent that
      did not see the work.
@@ -247,17 +248,16 @@ and their tests stay as they are. Every screen a track would have built goes to
 `autobuild/UI_DEFERRED.md`; tracks that are only UI wait at the end (priority 5). Builder rule 16
 of `autobuild/RULES.md`.
 
-## Fable reviews wait for the owner (owner, 9 December 2026)
+## Fable reviews wait for the owner (replaced on 22 December 2026)
 
-Until the owner's conversation says the Fable pass may run, no agent is started on `fable`: no
-Fable review step, no Fable second look, no catch-up track (`TFR…`). Wherever a plan, a brief or
-this file names `fable`, the step runs on `opus` at `high` instead, and the build goes on. The
-reviews the rules require before a merge still happen on Opus at `high`, by an agent that did not
-see the work: the independent review of every change to tenant isolation, sign-in or permissions
-(`docs/REQUIREMENTS.md` section 12) and of every frozen-contract change. Each review that would
-have run on Fable gets one line in the track's `autobuild/FABLE_OWED.md` (step, what Fable was
-to do, the commits) and, at closing, in the trunk's `autobuild/FABLE_OWED.md` (one list for the
-whole build: track, step, why). The Fable pass over that list runs only when the owner says so.
+`autobuild/COORDINATION.md` section 13 holds in place of the rule of 9 December 2026: which model
+does what, the four kinds of review that must run on Fable at `high` (tenant isolation, sign-in and
+permissions; money; the guards of parts 43 and 44; the design of a new part), and the ceiling of
+70 % of the account's weekly Fable usage, read from the session's own rate-limit events. Above the
+ceiling, or when the figure cannot be read, the review runs on `opus` at `high` by an agent that did
+not see the work, and gets one line in the track's `autobuild/FABLE_OWED.md` (step, what Fable was to
+do, the commits); at closing its open lines go to the trunk's list. Every other review on Opus is
+final.
 
 ## Reuse before port (owner, 15 December 2026)
 

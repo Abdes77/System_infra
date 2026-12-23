@@ -37,7 +37,7 @@ block and form defaults (T10C) and the money package (T14P).
 T11B (tenant list for thousands of tenants, two usage meters, isolation probe) and T01B (fast
 lists: list page 31.5 ms against 300 ms) are in main, merged by the owner's conversation on
 each track's own checks (GitHub's checks are off until the billing is fixed; the skipped
-checks are listed in autobuild/DEFERRED_CI.md).
+checks are listed in autobuild/DEFERRED_CI.md, closed the same day and since removed).
 
 ## 8 December 2026, 11:20 UTC
 
@@ -247,3 +247,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 00:47 UTC: TWEM: 4 of 8 done early, waits for TINB2 (tell it; TINB2 changed its session limits in d2e6dc323, TWEMS05 takes that in).
 - 2026-12-23 01:15 UTC: chain B away (silent over 6 h, its account resets Thursday 21:00 UTC): taken over on copies: T12D (finished; pull request 134 replaces 118, in the lane; Fable permission review running), T13D session_016VpDmkeC6GEREkKNcWi6KF, T12G session_016VpDmo3QR4ndL45odEYJs2. Waiting for needs besides the earlier ones: TS6E (TS6B, TS6D, T11F). Order 23: 121, 123, 125, 126, 128, 129, 130 land inside 119.
 - 2026-12-23 01:30 UTC: T12D: independent Fable review of the permissions: OK TO MERGE, no MUST, six SHOULD; four are repaired on claude/final-build-t12d-a while it waits in the lane (a formula that widens the publisher's own rule; stripping a greater role; invitations of a demoted admin; export right for mailed documents), two become findings (org.* rights before `org.units` enters a plan; repeated provision).
+- 2026-12-23 02:05 UTC: the owner approved 119; it is in main (dac7efae) with the plan and the designs of parts 39 and 43 to 46. T12D's repairs approved by the Fable reviewer, pushed to pull request 134.
