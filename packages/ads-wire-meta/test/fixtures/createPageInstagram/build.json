@@ -1,0 +1,19 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/pages-ig-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "The page shows this request with the token alone and names no kind of token; the empty JSON body is our form of it.",
+  "input": {
+    "pageId": "3001"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/3001/page_backed_instagram_accounts?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {},
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

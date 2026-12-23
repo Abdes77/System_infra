@@ -3,7 +3,7 @@
 import { checkKind, checkName, parseCreated } from './create.ts';
 import { imageHash, webLink } from './media.ts';
 import { actPath, digits, postRequest } from './request.ts';
-import type { CreateAdInput, WireOperations } from './wire.ts';
+import type { CreateAdInput, WireContext, WireOperations, WireRequest } from './wire.ts';
 
 const STATUS: ReadonlyMap<CreateAdInput['status'], string> = new Map([
   ['active', 'ACTIVE'],
@@ -129,32 +129,42 @@ function storyOf(input: CreateAdInput): object {
   };
 }
 
+/**
+ * The request of an ad with its creative, for `createAd` and for `createAdOnInstagram`. `beside`
+ * stands in the story directly beside the Page.
+ */
+export function adRequest(
+  ctx: WireContext,
+  input: CreateAdInput,
+  beside: { instagram_user_id?: string },
+): WireRequest {
+  checkName(input.name, input.marker);
+  checkKind(input.campaignKind);
+  const status = STATUS.get(input.status);
+  if (!status) throw new TypeError(`an ad cannot start as ${input.status}`);
+  for (const name of ['paths', 'longHeadlines', 'logos', 'productIds'] as const) {
+    if (input[name].length > 0) throw new TypeError(`an ad at Meta has no ${name}`);
+  }
+  if (ctx.identityId === null) throw new TypeError('an ad needs the Page');
+  // `businessName` is not sent: Meta shows the name of the Page.
+  return postRequest(
+    `${actPath(ctx.accountId)}/ads`,
+    {},
+    {
+      name: input.name,
+      adset_id: digits(input.adGroupId),
+      status,
+      creative: {
+        object_story_spec: { page_id: digits(ctx.identityId), ...beside, ...storyOf(input) },
+        ...NO_CHANGES,
+      },
+    },
+    { repeatKey: input.requestId },
+  );
+}
+
 export const createAd: WireOperations['createAd'] = {
   effect: 'change',
-  build: (ctx, input) => {
-    checkName(input.name, input.marker);
-    checkKind(input.campaignKind);
-    const status = STATUS.get(input.status);
-    if (!status) throw new TypeError(`an ad cannot start as ${input.status}`);
-    for (const name of ['paths', 'longHeadlines', 'logos', 'productIds'] as const) {
-      if (input[name].length > 0) throw new TypeError(`an ad at Meta has no ${name}`);
-    }
-    if (ctx.identityId === null) throw new TypeError('an ad needs the Page');
-    // `businessName` is not sent: Meta shows the name of the Page.
-    return postRequest(
-      `${actPath(ctx.accountId)}/ads`,
-      {},
-      {
-        name: input.name,
-        adset_id: digits(input.adGroupId),
-        status,
-        creative: {
-          object_story_spec: { page_id: digits(ctx.identityId), ...storyOf(input) },
-          ...NO_CHANGES,
-        },
-      },
-      { repeatKey: input.requestId },
-    );
-  },
+  build: (ctx, input) => adRequest(ctx, input, {}),
   parse: parseCreated,
 };

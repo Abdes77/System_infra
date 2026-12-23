@@ -1,0 +1,15 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "The page shows this read with these two fields.",
+  "input": {},
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/act_1001?fields=default_dsa_payor%2Cdefault_dsa_beneficiary&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

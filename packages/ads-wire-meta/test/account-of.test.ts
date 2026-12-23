@@ -4,7 +4,7 @@ import { accountOf } from '../src/account-of.ts';
 import { bareNumber } from '../src/json.ts';
 import { getRequest, postRequest } from '../src/request.ts';
 import type { WireRequest } from '../src/wire.ts';
-import { EFFECTS } from './conformance/run.ts';
+import { EFFECTS, EXTRA_EFFECTS } from './conformance/run.ts';
 import { fixtureFiles } from './fixture-files.ts';
 
 /** Q41.708 for every operation; a list for the files that differ, by the end of their name. */
@@ -47,6 +47,12 @@ const EXPECTED: Record<string, string | null | Record<string, string | null>> = 
   findAccounts: '2001',
   requestIdentity: '2001',
   identityState: '2001',
+  // The extras (Q41.1544): the two that name a Page act on no account.
+  readDsaDefaults: '1001',
+  setDsaDefaults: '1001',
+  readPageInstagram: null,
+  createPageInstagram: null,
+  createAdOnInstagram: '1001',
 };
 
 type Build = { request: Omit<WireRequest, 'body'> & { body?: object } };
@@ -59,9 +65,10 @@ const get = (rest: string): WireRequest => ({
 });
 
 describe('accountOf', () => {
-  it('account-of: all 31 operations have an expected answer and a build fixture', () => {
-    expect(Object.keys(EXPECTED).sort()).toEqual(Object.keys(EFFECTS).sort());
-    expect(new Set(builds.map(([file]) => file.split('/')[0])).size).toBe(31);
+  it('account-of: all 31 operations and the 5 extras have an expected answer and a build fixture', () => {
+    const all = Object.keys({ ...EFFECTS, ...EXTRA_EFFECTS });
+    expect(Object.keys(EXPECTED).sort()).toEqual(all.sort());
+    expect(new Set(builds.map(([file]) => file.split('/')[0])).size).toBe(36);
   });
 
   it.each(builds)('account-of: %s', (file, { request }) => {

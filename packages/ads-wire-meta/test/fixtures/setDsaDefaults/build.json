@@ -1,0 +1,23 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "The page lists both parameters of the change and wants both or none.",
+  "input": {
+    "payor": "Example Ads Ltd",
+    "beneficiary": "Example Plumbing"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json"
+    },
+    "body": {
+      "default_dsa_payor": "Example Ads Ltd",
+      "default_dsa_beneficiary": "Example Plumbing"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

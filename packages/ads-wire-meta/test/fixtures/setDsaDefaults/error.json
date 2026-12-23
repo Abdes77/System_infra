@@ -1,0 +1,32 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Code 100 is in the page's list as \"Invalid parameter\". No page names the HTTP status.",
+  "input": {
+    "payor": "Example Ads Ltd",
+    "beneficiary": "Example Plumbing"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Invalid parameter",
+        "type": "OAuthException",
+        "code": 100,
+        "fbtrace_id": "Aexample41"
+      }
+    }
+  },
+  "error": {
+    "class": "invalid",
+    "code": "100",
+    "message": "Invalid parameter",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

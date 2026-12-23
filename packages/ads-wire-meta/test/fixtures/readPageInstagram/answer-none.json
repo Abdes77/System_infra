@@ -1,0 +1,21 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/pages-ig-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "The page says \"an empty response\" and shows none.",
+  "input": {
+    "pageId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": []
+    }
+  },
+  "value": {
+    "id": null
+  }
+}

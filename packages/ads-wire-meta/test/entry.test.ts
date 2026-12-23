@@ -4,10 +4,11 @@ import { describe, expect, it } from 'vitest';
 import type { AdsWire, WireManager, WireOperations, WireResult } from '../src/index.ts';
 import * as entry from '../src/index.ts';
 import { defaultContext as ctx } from './conformance/context.ts';
-import { EFFECTS } from './conformance/run.ts';
+import { EFFECTS, EXTRA_EFFECTS } from './conformance/run.ts';
 import { fixtureFiles } from './fixture-files.ts';
 
 const { wire, WIRE_NOTES, PAGE_TOKEN_OPERATIONS, OPEN_QUESTION_LABEL } = entry;
+const { metaAds, metaInstagram, META_EXTRA_NOTES } = entry;
 
 const PRESENT = [
   ...['listAccounts', 'getAccount', 'listIdentities', 'listObjects', 'getObject', 'findByMarker'],
@@ -17,12 +18,20 @@ const PRESENT = [
   ...['listConversions', 'createConversion', 'sendResults'],
 ];
 const OF_MANAGER = ['createAccount', 'findAccounts', 'requestIdentity', 'identityState'];
+const OF_ADS = ['readDsaDefaults', 'setDsaDefaults'];
+const OF_INSTAGRAM = ['readPageInstagram', 'createPageInstagram', 'createAdOnInstagram'];
+const extras = { ...metaAds, ...metaInstagram } as Record<string, { effect: string }>;
 const all = { ...wire.operations, ...wire.manager } as Record<string, { effect: string }>;
 
 describe('the entry', () => {
   it('entry-members: it exports the wire, its notes and two constants, nothing else', () => {
-    const names = ['OPEN_QUESTION_LABEL', 'PAGE_TOKEN_OPERATIONS', 'WIRE_NOTES', 'wire'];
-    expect(Object.keys(entry).sort()).toEqual(names);
+    const names = [
+      'META_EXTRA_NOTES',
+      'OPEN_QUESTION_LABEL',
+      'PAGE_TOKEN_OPERATIONS',
+      'WIRE_NOTES',
+    ];
+    expect(Object.keys(entry).sort()).toEqual([...names, 'metaAds', 'metaInstagram', 'wire']);
     expect(OPEN_QUESTION_LABEL).toBe('Message');
   });
 
@@ -50,6 +59,20 @@ describe('the entry', () => {
       parse: expect.any(Function),
     });
     expect(all[name]?.effect).toBe(EFFECTS[name]);
+  });
+
+  it('entry-members: the two objects beside the wire', () => {
+    expect(Object.keys(metaAds)).toEqual(OF_ADS);
+    expect(Object.keys(metaInstagram)).toEqual(OF_INSTAGRAM);
+  });
+
+  it.each([...OF_ADS, ...OF_INSTAGRAM])('entry-members: the effect of the extra %s', (name) => {
+    expect(extras[name]).toEqual({
+      effect: name.startsWith('read') ? 'read' : 'change',
+      build: expect.any(Function),
+      parse: expect.any(Function),
+    });
+    expect(extras[name]?.effect).toBe(EXTRA_EFFECTS[name]);
   });
 
   it.each([
@@ -92,6 +115,26 @@ describe('the notes', () => {
     expect(sources).toContainEqual(expect.objectContaining({ page, read }));
     expect(confirmed).toBe(sources.every((fixture) => fixture.confirmed));
     expect(note).toMatch(/^\S.{40,}\.$/);
+  });
+
+  const extraNotes: Record<string, Source & { note: string }> = META_EXTRA_NOTES;
+
+  it('entry-notes: one for each extra', () => {
+    expect(Object.keys(META_EXTRA_NOTES)).toEqual([...OF_ADS, ...OF_INSTAGRAM]);
+  });
+
+  it.each([...OF_ADS, ...OF_INSTAGRAM])('entry-notes: page, day and confirmed of %s', (name) => {
+    const sources = sourcesOf(name);
+    const { page, read, confirmed, note } = extraNotes[name] ?? {};
+    expect(sources).toContainEqual(expect.objectContaining({ page, read }));
+    expect(confirmed).toBe(sources.every((fixture) => fixture.confirmed));
+    expect(note).toMatch(/^\S.{40,}\.$/);
+  });
+
+  it.each(OF_INSTAGRAM)('entry-notes: %s is unused and shut out by the door', (name) => {
+    expect(extraNotes[name]?.note).toContain('no kind of token');
+    expect(extraNotes[name]?.note).toContain('Nothing calls it');
+    expect(extraNotes[name]?.note).toContain('page_backed_instagram_accounts through');
   });
 
   it.each<[string, string, ...(string | RegExp)[]]>([

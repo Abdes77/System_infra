@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-23",
+  "confirmed": true,
+  "note": "The page shows this answer; the account is invented.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "default_dsa_payor": "payor2",
+      "default_dsa_beneficiary": "bene2",
+      "id": "act_1001"
+    }
+  },
+  "value": {
+    "payor": "payor2",
+    "beneficiary": "bene2"
+  }
+}

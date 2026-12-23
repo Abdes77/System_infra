@@ -1,0 +1,17 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/pages-ig-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "The page shows this read with other fields (username, profile_pic) and names no kind of token; we ask for the id alone.",
+  "input": {
+    "pageId": "3001"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://graph.facebook.com/v27.0/3001/page_backed_instagram_accounts?fields=id&appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}"
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

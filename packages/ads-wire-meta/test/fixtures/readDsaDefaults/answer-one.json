@@ -1,0 +1,21 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Made up to test us: the page says Meta never keeps only one of the two.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "default_dsa_payor": "payor2",
+      "id": "act_1001"
+    }
+  },
+  "value": {
+    "payor": "payor2",
+    "beneficiary": null
+  }
+}

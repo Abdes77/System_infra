@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "The page says that two empty texts unset the names; how they are read then stands nowhere.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "default_dsa_payor": "",
+      "default_dsa_beneficiary": "",
+      "id": "act_1001"
+    }
+  },
+  "value": {
+    "payor": null,
+    "beneficiary": null
+  }
+}

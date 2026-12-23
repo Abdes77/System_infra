@@ -1,0 +1,52 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/pages-ig-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "Made up to test us: the page always has the id. Without it a 200 proves nothing, and the ad may exist, so the outcome is open. Code and text are ours. The number has the wrong name.",
+  "input": {
+    "campaignId": "4001",
+    "adGroupId": "5001",
+    "name": "Spring ad [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "finalUrl": "https://example.com/l/k3x9m2p7q4wd",
+    "businessName": "Example Café",
+    "headlines": ["Fresh coffee & cake"],
+    "longHeadlines": [],
+    "descriptions": ["Open every day"],
+    "primaryTexts": ["Our \"Café\" is open again.\nCome in: 20 % off in January."],
+    "paths": [],
+    "callToAction": "learn_more",
+    "images": [
+      {
+        "platformId": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+        "ratio": "1.91:1"
+      }
+    ],
+    "logos": [],
+    "videos": [],
+    "leadFormId": null,
+    "phone": null,
+    "productIds": [],
+    "requestId": "d0000000000000000000000000000001",
+    "instagramUserId": "17841400000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "ad_id": "6001"
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "unreadable",
+    "message": "Meta's answer cannot be read: id is missing",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}

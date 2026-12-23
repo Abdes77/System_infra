@@ -1,0 +1,20 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "No page shows an account without the names; Meta leaves empty fields out of an answer as a rule.",
+  "input": {},
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "id": "act_1001"
+    }
+  },
+  "value": {
+    "payor": null,
+    "beneficiary": null
+  }
+}

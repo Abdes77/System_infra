@@ -1,0 +1,22 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "The page names success as the return type of a change and shows no answer of this one.",
+  "input": {
+    "payor": "Example Ads Ltd",
+    "beneficiary": "Example Plumbing"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "success": true
+    }
+  },
+  "value": {
+    "ok": true
+  }
+}

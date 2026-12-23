@@ -1,4 +1,7 @@
 export { PAGE_TOKEN_OPERATIONS } from './constants.ts';
+export { type MetaDsaDefaults, metaAds } from './dsa.ts';
+export { META_EXTRA_NOTES } from './extra-notes.ts';
+export { metaInstagram } from './instagram.ts';
 export { OPEN_QUESTION_LABEL } from './leads.ts';
 export { WIRE_NOTES } from './notes.ts';
 export { wire } from './registry.ts';

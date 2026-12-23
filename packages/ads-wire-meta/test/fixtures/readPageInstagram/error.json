@@ -1,0 +1,31 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/pages-ig-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "No page lists the errors of this request; code 200 is Meta's usual \"Permissions error\".",
+  "input": {
+    "pageId": "3001"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "error": {
+        "message": "Permissions error",
+        "type": "OAuthException",
+        "code": 200,
+        "fbtrace_id": "Aexample40"
+      }
+    }
+  },
+  "error": {
+    "class": "permission",
+    "code": "200",
+    "message": "Permissions error",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "not_applied"
+  }
+}

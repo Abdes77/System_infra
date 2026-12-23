@@ -1,0 +1,25 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/instagram/ads-api/guides/pages-ig-account",
+  "read": "2026-12-23",
+  "confirmed": false,
+  "note": "The page says that an account object with an ID comes back and shows no answer.",
+  "input": {
+    "pageId": "3001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "data": [
+        {
+          "id": "17841400000000001"
+        }
+      ]
+    }
+  },
+  "value": {
+    "id": "17841400000000001"
+  }
+}

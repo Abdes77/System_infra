@@ -40,6 +40,15 @@ export const EFFECTS: Readonly<Record<string, 'read' | 'change'>> = {
 };
 export const OPERATION_NAMES: readonly string[] = Object.keys(EFFECTS);
 
+/** The operations outside the contract (Q41.1544): `metaAds` and `metaInstagram`. */
+export const EXTRA_EFFECTS: Readonly<Record<string, 'read' | 'change'>> = {
+  readDsaDefaults: 'read',
+  setDsaDefaults: 'change',
+  readPageInstagram: 'read',
+  createPageInstagram: 'change',
+  createAdOnInstagram: 'change',
+};
+
 /** Any operation of the wire; the input is what the fixture holds. */
 export interface AnyOperation {
   effect: string;
@@ -409,15 +418,21 @@ function checkOpen(open: unknown, truth: Record<'fixtures' | 'code', string[]>):
  * @param operations the built operations, the account's and the manager's together
  * @param files the text of each fixture by its path below `test/fixtures`
  * @param open the content of `open.json`
+ * @param of the operations the run is about and the name in its line
  */
 export function runConformance(
   operations: AnyOperations,
   files: Readonly<Record<string, string>>,
   open: unknown,
+  { effects, label }: { effects: typeof EFFECTS; label: string } = {
+    effects: EFFECTS,
+    label: 'KAD14 meta',
+  },
 ): Conformance {
+  const names = Object.keys(effects);
   const problems: string[] = [];
   const failed = new Set<string>();
-  const kinds = new Map<string, Set<Kind>>(OPERATION_NAMES.map((name) => [name, new Set()]));
+  const kinds = new Map<string, Set<Kind>>(names.map((name) => [name, new Set()]));
   const built = (name: string) => Object.hasOwn(operations, name) && Boolean(operations[name]);
   const fail = (name: string, found: string[], at = name) => {
     if (found.length > 0) failed.add(name);
@@ -425,10 +440,10 @@ export function runConformance(
   };
 
   for (const name of Object.keys(operations)) {
-    if (!OPERATION_NAMES.includes(name)) problems.push(`${name}: not an operation of this wire`);
+    if (!names.includes(name)) problems.push(`${name}: not an operation of this wire`);
   }
-  for (const name of OPERATION_NAMES) {
-    if (built(name)) fail(name, differences(EFFECTS[name], operations[name]?.effect, 'effect'));
+  for (const name of names) {
+    if (built(name)) fail(name, differences(effects[name], operations[name]?.effect, 'effect'));
   }
   for (const [path, text] of Object.entries(files).sort(([a], [b]) => (a < b ? -1 : 1))) {
     const m = /^([^/]+)\/(build|answer|error)(?:-[a-z0-9-]+)?\.json$/.exec(path);
@@ -452,18 +467,18 @@ export function runConformance(
     if (operation) fail(name, runFixture(operation, fixture), path);
   }
 
-  const lacksFixtures = OPERATION_NAMES.filter((name) => kinds.get(name)?.size !== KINDS.length);
-  const lacksCode = OPERATION_NAMES.filter((name) => !built(name));
+  const lacksFixtures = names.filter((name) => kinds.get(name)?.size !== KINDS.length);
+  const lacksCode = names.filter((name) => !built(name));
   problems.push(...checkOpen(open, { fixtures: lacksFixtures, code: lacksCode }));
 
-  const complete = OPERATION_NAMES.filter(
+  const complete = names.filter(
     (name) => !lacksFixtures.includes(name) && !lacksCode.includes(name) && !failed.has(name),
   );
-  const left = OPERATION_NAMES.filter((name) => !complete.includes(name));
-  const total = OPERATION_NAMES.length;
+  const left = names.filter((name) => !complete.includes(name));
+  const total = names.length;
   const percent = Math.floor((complete.length * 100) / total);
   const line =
-    `KAD14 meta: ${complete.length} of ${total} operations complete (${percent} %)` +
+    `${label}: ${complete.length} of ${total} operations complete (${percent} %)` +
     (left.length > 0 ? `; open: ${left.join(', ')}` : '');
   return { problems, complete, line };
 }

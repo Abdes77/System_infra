@@ -10,13 +10,13 @@ import type {
   WireResponse,
   WireResult,
 } from '../src/index.ts';
-import { WIRE_NOTES, wire } from '../src/index.ts';
+import { metaAds, metaInstagram, WIRE_NOTES, wire } from '../src/index.ts';
 import { digits } from '../src/request.ts';
 import currencies from '../src/vendor/currencies.json' with { type: 'json' };
 import { errorOf, goodOf, queryOf, respond, unreadable } from './answer.ts';
 import { brokenAnswers, FAKE_TOKEN } from './broken.ts';
 import { defaultContext } from './conformance/context.ts';
-import { EFFECTS } from './conformance/run.ts';
+import { EFFECTS as CONTRACT_EFFECTS, EXTRA_EFFECTS } from './conformance/run.ts';
 import {
   adGroupInput,
   bid,
@@ -33,10 +33,14 @@ interface AnyOperation {
   build(ctx: WireContext, input: unknown): WireRequest;
   parse(ctx: WireContext, input: unknown, response: WireResponse): WireAnswer<unknown>;
 }
-const operations = { ...wire.operations, ...wire.manager } as unknown as Record<
-  string,
-  AnyOperation
->;
+const operations = {
+  ...wire.operations,
+  ...wire.manager,
+  ...metaAds,
+  ...metaInstagram,
+} as unknown as Record<string, AnyOperation>;
+// The extras last, so that the seeds of the others stay as they were.
+const EFFECTS = { ...CONTRACT_EFFECTS, ...EXTRA_EFFECTS };
 const NAMES = Object.keys(EFFECTS);
 const op = (name: string): AnyOperation => {
   const found = operations[name];
@@ -285,9 +289,13 @@ describe('placeholders and links', () => {
 /** What an answer must say before a change counts as made, read here once more and by itself. */
 const PROOF: Record<string, (json: Input, value: Input, text: string, sent: number) => boolean> = {
   ...Object.fromEntries(
-    ['createCampaign', 'createAdGroup', 'createAd', 'createLeadForm', 'createConversion'].map(
-      (name) => [name, (json: Input, { id }: Input, text: string) => isProof(json.id, id, text)],
-    ),
+    [
+      ...['createCampaign', 'createAdGroup', 'createAd', 'createLeadForm', 'createConversion'],
+      ...['createPageInstagram', 'createAdOnInstagram'],
+    ].map((name) => [
+      name,
+      (json: Input, { id }: Input, text: string) => isProof(json.id, id, text),
+    ]),
   ),
   uploadVideo: (json, { id }, text) =>
     isProof(json.id, id, text) || isProof(json.video_id, id, text),
@@ -762,11 +770,11 @@ describe('the size of a request', () => {
 });
 
 describe('the key against repeats', () => {
-  const CREATORS = ['createCampaign', 'createAdGroup', 'createAd'];
+  const CREATORS = ['createCampaign', 'createAdGroup', 'createAd', 'createAdOnInstagram'];
   it.each([
     ...['a\nb', 'a\r\nx-evil: 1', 'a\n', '{{secret:oauthAccessToken}}', 'x'.repeat(129), '', ' '],
     ...['é', '٣', 'a,b', 'a\u0000', undefined, null, 5, ['abc'], { a: 1 }],
-  ])('harden: the requestId %j throws in the three operations that send it', (requestId) => {
+  ])('harden: the requestId %j throws in every operation that sends it', (requestId) => {
     for (const name of CREATORS) {
       const { ctx, input } = of(name);
       expect(() => op(name).build(ctx, { ...input, requestId }), name).toThrow(TypeError);
