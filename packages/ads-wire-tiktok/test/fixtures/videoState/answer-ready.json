@@ -1,0 +1,62 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1740050161973250",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "displayable: \"Whether it can be displayed on the platform.\""
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "id": "v0a0000g0000made0up0video0001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000008",
+      "data": {
+        "list": [
+          {
+            "format": "mp4",
+            "preview_url": "https://media.example.com/made-up/preview",
+            "file_name": "mk1234567890-9x16.mp4",
+            "video_cover_url": "https://media.example.com/made-up/cover.image",
+            "height": 1280,
+            "width": 720,
+            "bit_rate": 1594584,
+            "create_time": "2026-12-22T15:00:01Z",
+            "modify_time": "2026-12-22T15:00:01Z",
+            "signature": "000102030405060708090a0b0c0d0e0f",
+            "duration": 5.312,
+            "video_id": "v0a0000g0000made0up0video0001",
+            "material_id": "7400000000000000102",
+            "allowed_placements": [
+              "PLACEMENT_TOPBUZZ",
+              "PLACEMENT_TIKTOK",
+              "PLACEMENT_HELO",
+              "PLACEMENT_PANGLE"
+            ],
+            "allow_download": true,
+            "size": 1058804,
+            "displayable": true
+          }
+        ]
+      }
+    }
+  },
+  "value": {
+    "state": "ready"
+  }
+}
