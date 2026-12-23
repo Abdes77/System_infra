@@ -33,6 +33,7 @@ import {
 import type { AppEnv, RequestContext } from './middleware/context.ts';
 import { errorResponse, fail, internalError, tenantBusyResponse } from './middleware/errors.ts';
 import { hostStage } from './middleware/host.ts';
+import { PRIVATE_PATHS, privatePathStage } from './middleware/private-paths.ts';
 import { type ErrorReporter, reportError } from './middleware/report.ts';
 import {
   OPEN_ROUTE_LIMITS,
@@ -168,6 +169,7 @@ export function createApp(deps: AppDeps = {}): Hono<AppEnv> {
   // 1. request id and error mapping.
   app.use('/api/*', requestIdStage());
   app.use('/api/*', securityHeadersStage());
+  for (const path of PRIVATE_PATHS) app.use(path, privatePathStage());
   // No answer of a procedure is ever cached (design part 13, 4.1; the device key travels in
   // one): also a refusal written before the procedure stage (foreign origin, body too large,
   // build check, unknown host) and a 500 of `onError` for an error thrown outside a handler.

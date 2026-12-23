@@ -33,30 +33,64 @@ export interface PaymentRow {
 export interface PaymentPurpose {
   key: string;
   paid(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
+  /** The payer chose a method that pays later. */
+  waiting(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
+  /** Over without money. */
   expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
   refunded(tx: TenantWriteTx, p: PaymentRow, amountMinor: number): Promise<void>;
+  /** The payer's bank asks the money back, or has decided. */
+  disputed(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
+  /** Money came in, but not the sum that was agreed. */
+  differs(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
 }
 
 /** The function `definePaymentPurpose`. */
 export type DefinePaymentPurpose = (p: PaymentPurpose) => PaymentPurpose;
 
+/** One line of a payment; its price holds the tax. */
+export interface PaymentLine {
+  name: string;
+  quantity: number;
+  unitMinor: number;
+  kind: 'item' | 'delivery';
+}
+
 export interface PreparePaymentInput {
   purpose: string;
+  /** An id: up to 100 letters, digits, `.`, `_`, `:` and `-`. It is kept in audit rows. */
   referenceId: string;
   commandId: string;
   currency: string;
-  lines: { name: string; quantity: number; unitMinor: number }[];
+  lines: PaymentLine[];
   email: string | null;
   automaticTax: boolean;
+  /** Both https, on an active address of the tenant's own sites. */
   successUrl: string;
   cancelUrl: string;
 }
+
+/**
+ * Why no payment starts, for a sentence before anything is ordered: the tenant takes no payments
+ * now, the tenant is restricted or shut for not paying us, or this process cannot make (or no
+ * longer make) the address.
+ */
+export type PreparePaymentRefusal = 'account_not_ready' | 'tenant_restricted' | 'pay_key_missing';
+
+export type PreparedPayment =
+  | { ok: true; paymentId: string; payUrl: string }
+  | { ok: false; code: PreparePaymentRefusal };
 
 /** The function `preparePayment`: writes the row inside the caller's change and calls nobody. */
 export type PreparePayment = (
   tx: TenantWriteTx,
   input: PreparePaymentInput,
-) => Promise<{ paymentId: string; payUrl: string }>;
+) => Promise<PreparedPayment>;
+
+/** The function `forgetPayer`: empties the e-mail address of the payments of one reference. */
+export type ForgetPayer = (
+  tx: TenantWriteTx,
+  of: { purpose: string; referenceId: string },
+) => Promise<void>;
 
 export interface RefundPaymentInput {
   paymentId: string;

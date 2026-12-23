@@ -1,0 +1,15 @@
+{
+  "title": "Payment",
+  "back": "Go back",
+  "why": {
+    "paid": "This payment has been made, and there is nothing more to pay.",
+    "partly_refunded": "This payment has been made, and part of it has been paid back.",
+    "refunded": "This payment has been made and paid back.",
+    "disputed": "This payment has been made, and there is nothing more to pay.",
+    "expired": "This payment has ended without being paid.",
+    "late": "The time for this payment is over.",
+    "closed": "This payment cannot be made at the moment.",
+    "unavailable": "The payment page cannot be reached at the moment, please try again shortly.",
+    "busy": "There have been too many requests, please try again shortly."
+  }
+}

@@ -1,5 +1,5 @@
-// The payment tables of a tenant (TWS9S02b, autobuild/SPEC.md Q45.903, Q45.904 and Q45.907):
-// `tenant.payments` and `tenant.payment_tokens` (4531), `tenant.payment_events` (4532) and
+// The payment tables of a tenant (TWS9S02b, TWS9S12, autobuild/SPEC.md Q45.903, Q45.904 and
+// Q45.907): `tenant.payments` (4531), `tenant.payment_events` (4532) and
 // `tenant.payment_refunds` (4533), written by plain SQL as erp_client inside a tenant context.
 // The database itself holds the rules: the state follows from the facts, what was agreed never
 // changes, a fact is set once, and the own refunds of a payment never exceed what was paid, also
@@ -17,7 +17,7 @@ const UNIQUE = '23505';
 const NOT_NULL = '23502';
 const FOREIGN = '23503';
 const LOCK_TIMEOUT = '55P03';
-const TABLES = ['payments', 'payment_tokens', 'payment_events', 'payment_refunds'];
+const TABLES = ['payments', 'payment_events', 'payment_refunds'];
 const AT = '2030-01-07T09:00:00Z';
 const LATER = '2030-01-08T09:00:00Z';
 const AMOUNT = 1000;
@@ -142,7 +142,7 @@ describe('tenant.payments: a new row', () => {
       'the longest values',
       {
         purpose: `a${'9_.z'.repeat(9)}abc`,
-        reference_id: 'r'.repeat(200),
+        reference_id: `R${'9._:-'.repeat(19)}abcd`,
         amount_minor: 99999999,
         success_url: url(2000),
         cancel_url: url(2000),
@@ -151,7 +151,6 @@ describe('tenant.payments: a new row', () => {
         look_at: AT,
       },
     ],
-    ['an end just after the opening', { opens_until: AT, expires_at: '2030-01-07T09:00:00.001Z' }],
   ])('takes %s', async (_what, over) => {
     await everywhere(async (c, tenant) => {
       expect(await insert(c, 'payments', rowOf('payments', tenant, over))).toBe('ok');
@@ -165,7 +164,16 @@ describe('tenant.payments: a new row', () => {
     ['a purpose of 41 characters', { purpose: 'a'.repeat(41) }],
     ['a purpose ending in a newline', { purpose: 'order\n' }],
     ['an empty reference', { reference_id: '' }],
-    ['a reference of 201 characters', { reference_id: 'r'.repeat(201) }],
+    ['a reference of 101 characters', { reference_id: 'r'.repeat(101) }],
+    ['a reference with a space', { reference_id: 'order 7' }],
+    ['a reference that is an e-mail address', { reference_id: 'person@example.test' }],
+    ['a reference that starts with a sign', { reference_id: '-7' }],
+    ['a reference ending in a newline', { reference_id: 'order\n' }],
+    ['a token hash in capitals', { pay_token_hash: 'A'.repeat(64) }],
+    ['a token hash of 63 characters', { pay_token_hash: 'a'.repeat(63) }],
+    ['a token hash of 65 characters', { pay_token_hash: 'a'.repeat(65) }],
+    ['a token hash ending in a newline', { pay_token_hash: `${'a'.repeat(64)}\n` }],
+    ['a token in clear', { pay_token_hash: 'aZ09_-'.repeat(8).slice(0, 43) }],
     ['no amount', { amount_minor: 0 }],
     ['a negative amount', { amount_minor: -1 }],
     ['an amount of 100000000', { amount_minor: 100000000 }],
@@ -177,7 +185,6 @@ describe('tenant.payments: a new row', () => {
     ['a cancel_url of 2001 characters', { cancel_url: url(2001) }],
     ['an account id with a dash', { account_id: 'acct-1' }],
     ['an empty account id', { account_id: '' }],
-    ['an end equal to the opening', { opens_until: AT, expires_at: AT }],
     ['an alarm code of 65 characters', { alarm_code: 'a'.repeat(65) }],
   ])('refuses %s (23514)', async (_what, over) => {
     await everywhere(async (c, tenant) => {
@@ -210,7 +217,14 @@ describe('tenant.payments: a new row', () => {
   it('needs every value that was agreed, and gives the defaults', async () => {
     const required = [
       ...['purpose', 'reference_id', 'command_id', 'amount_minor', 'currency', 'lines'],
-      ...['automatic_tax', 'success_url', 'cancel_url', 'account_id', 'opens_until', 'expires_at'],
+      ...[
+        'automatic_tax',
+        'success_url',
+        'cancel_url',
+        'account_id',
+        'pay_token_hash',
+        'pay_until',
+      ],
     ];
     await everywhere(async (c, tenant) => {
       for (const column of required) {
@@ -237,10 +251,10 @@ describe('tenant.payments: a new row', () => {
     });
   });
 
-  it('is one per command, session and intent of a tenant; another tenant may have the same', async () => {
+  it('is one per command, token, session and intent of a tenant; another tenant may have the same', async () => {
     const [command, session, intent] = [newId(), `cs_${newId()}`, `pi_${newId()}`];
     const facts = { session_id: session, intent_id: intent };
-    const same = { command_id: command };
+    const same = { command_id: command, pay_token_hash: hash() };
     await committed(async (a, target) => {
       const b = newTenantId();
       await inTenant('client', target, a, (c) => payment(c, a, facts, same), true);
@@ -250,7 +264,9 @@ describe('tenant.payments: a new row', () => {
         await purgeTenant(b);
       }
       await inTenant('client', target, a, async (c) => {
-        expect(await insert(c, 'payments', rowOf('payments', a, same))).toBe(UNIQUE);
+        for (const one of [{ command_id: command }, { pay_token_hash: same.pay_token_hash }]) {
+          expect(await insert(c, 'payments', rowOf('payments', a, one))).toBe(UNIQUE);
+        }
         const id = await payment(c, a);
         expect(await update(c, 'payments', id, { session_id: session })).toBe(UNIQUE);
         expect(await update(c, 'payments', id, { intent_id: intent })).toBe(UNIQUE);
@@ -346,17 +362,18 @@ describe('tenant.payments: a change', () => {
     success_url: 'https://other.example.test/',
     cancel_url: 'https://other.example.test/',
     account_id: 'acct_other',
-    opens_until: '2030-01-07T21:00:00Z',
-    expires_at: '2030-01-08T23:00:00Z',
+    pay_token_hash: hash(),
+    pay_until: '2030-01-07T23:00:00Z',
     created_at: AT,
   };
   const ONCE: [string, JsonValue, JsonValue, string][] = [
     ['session_id', 'cs_1', 'cs_2', 'started'],
+    ['session_url', 'https://pay.example.test/1', 'https://pay.example.test/2', 'started'],
     ['intent_id', 'pi_1', 'pi_2', 'started'],
     ['paid_at', AT, LATER, 'paid'],
     ['expired_at', AT, LATER, 'expired'],
   ];
-  const FREE = ['session_url', 'refunded_minor', 'dispute_state', 'state', 'alarm_code'].concat(
+  const FREE = ['refunded_minor', 'dispute_state', 'state', 'alarm_code'].concat(
     ['looked_at', 'look_at', 'updated_at'],
     ['email', 'dispute_count'],
   );
@@ -397,6 +414,15 @@ describe('tenant.payments: a change', () => {
       expect(await update(c, 'payments', id, { [k]: two })).toBe(DENIED);
       expect(await update(c, 'payments', id, { [k]: null })).toBe(DENIED);
       expect(await update(c, 'payments', id, { [k]: null, state: 'started' })).toBe(DENIED);
+    });
+  });
+
+  it('takes the address of the page after its session, and then no other', async () => {
+    await everywhere(async (c, tenant) => {
+      const id = await payment(c, tenant, { session_id: 'cs_1' });
+      const page = { session_id: 'cs_1', session_url: 'https://pay.example.test/1' };
+      expect(await update(c, 'payments', id, page)).toBe('ok');
+      expect(await update(c, 'payments', id, { session_url: 'https://evil.test/' })).toBe(DENIED);
     });
   });
 
@@ -467,25 +493,7 @@ describe('tenant.payments: a change', () => {
   });
 });
 
-describe('tenant.payment_tokens and tenant.payment_events', () => {
-  it('store the hash of a token, not a token; one row per hash, several per payment', async () => {
-    await everywhere(async (c, tenant) => {
-      const id = await payment(c, tenant);
-      const token = (token_hash: string, over: JsonObject = {}) =>
-        insert(c, 'payment_tokens', { tenant_id: tenant, token_hash, payment_id: id, ...over });
-      const one = hash();
-      expect(await token(one)).toBe('ok');
-      expect(await token(hash())).toBe('ok');
-      expect(await token(one)).toBe(UNIQUE);
-      const bad = [one.toUpperCase(), one.slice(1), `${one}0`, `${one.slice(1)}g`, `${one}\n`];
-      for (const value of [...bad, 'aZ09_-'.repeat(8).slice(0, 43)]) {
-        expect(await token(value), value).toBe(CHECK);
-      }
-      expect(await token(hash(), { payment_id: null })).toBe(NOT_NULL);
-      expect(await token(hash(), { payment_id: newId() })).toBe(FOREIGN);
-    });
-  });
-
+describe('tenant.payment_events', () => {
   it('store an event once, with one of the three outcomes', async () => {
     await everywhere(async (c, tenant) => {
       const id = await payment(c, tenant);
@@ -746,27 +754,26 @@ describe('several connections', () => {
     });
   });
 
-  it('a token does not wait for a payment that is locked `for no key update` and changed', async () => {
+  it('an event does not wait for a payment that is locked `for no key update` and changed', async () => {
     await committed(async (tenant, target) => {
       const id = await inTenant('client', target, tenant, (c) => payment(c, tenant), true);
-      const token = () =>
+      const event = () =>
         inTenant(
           'client',
           target,
           tenant,
           async (c) => {
             await c.query(`set local lock_timeout = '2s'`);
-            const row = { tenant_id: tenant, token_hash: hash(), payment_id: id };
-            return insert(c, 'payment_tokens', row);
+            return insert(c, 'payment_events', rowOf('payment_events', tenant, { payment_id: id }));
           },
           true,
         );
       const lock = (c: SqlRunner, strength: string) =>
         c.query(`select 1 from tenant.payments where id = $1::uuid for ${strength}`, [id]);
-      // The other lock would hold the token up: this is what the rule of the track avoids.
+      // The other lock would hold the event up: this is what the rule of the track avoids.
       await inTenant('client', target, tenant, async (c) => {
         await lock(c, 'update');
-        expect(await token()).toBe(LOCK_TIMEOUT);
+        expect(await event()).toBe(LOCK_TIMEOUT);
       });
       await inTenant(
         'client',
@@ -774,21 +781,21 @@ describe('several connections', () => {
         tenant,
         async (c) => {
           await lock(c, 'no key update');
-          expect(await token()).toBe('ok');
+          expect(await event()).toBe('ok');
           const facts = { session_id: 'cs_1', intent_id: 'pi_1', ...PAID };
           expect(await update(c, 'payments', id, facts)).toBe('ok');
-          expect(await token()).toBe('ok');
+          expect(await event()).toBe('ok');
         },
         true,
       );
       const rows = await inTenant('client', target, tenant, (c) =>
         c.query(
-          `select p.state, count(*)::int as tokens
-             from tenant.payments p join tenant.payment_tokens t on t.payment_id = p.id
+          `select p.state, count(*)::int as events
+             from tenant.payments p join tenant.payment_events t on t.payment_id = p.id
             group by p.state`,
         ),
       );
-      expect(rows).toEqual([{ state: 'paid', tokens: 2 }]);
+      expect(rows).toEqual([{ state: 'paid', events: 2 }]);
     });
   });
 });
@@ -797,9 +804,8 @@ describe('the rights and the tenant', () => {
   /** One row in each table, as erp_client; the id of the payment. */
   const seed = async (c: SqlRunner, tenant: string): Promise<string> => {
     const id = await payment(c, tenant, PAID);
-    for (const table of ['payment_tokens', 'payment_events']) {
-      expect(await insert(c, table, rowOf(table, tenant, { payment_id: id }))).toBe('ok');
-    }
+    const event = rowOf('payment_events', tenant, { payment_id: id });
+    expect(await insert(c, 'payment_events', event)).toBe('ok');
     expect(await insert(c, 'payment_refunds', refundRow(tenant, id))).toBe('ok');
     return id;
   };
@@ -811,7 +817,7 @@ describe('the rights and the tenant', () => {
     return out;
   };
 
-  it('no app role deletes a payment, an event or a refund, or changes an event or a token', async () => {
+  it('no app role deletes a payment, an event or a refund, or changes an event', async () => {
     for (const role of ['client', 'admin'] as const) {
       await everywhere(async (c, tenant) => {
         await seed(c, tenant);
@@ -826,17 +832,13 @@ describe('the rights and the tenant', () => {
         }
         expect(got, role).toEqual({
           payments: ['ok', 'ok', DENIED, DENIED],
-          payment_tokens: ['ok', DENIED, DENIED, 'ok'],
           payment_events: ['ok', DENIED, DENIED, DENIED],
           payment_refunds: ['ok', 'ok', DENIED, DENIED],
         });
         // Nor through an insert that turns into an update.
-        for (const t of ['payment_tokens', 'payment_events']) {
-          const { text, params } = insertSql(t, rowOf(t, tenant));
-          const key = t === 'payment_tokens' ? 'token_hash' : 'event_id';
-          const change = `${text} on conflict (tenant_id, ${key}) do update set created_at = now()`;
-          expect(await attempt(c, change, params), t).toBe(DENIED);
-        }
+        const { text, params } = insertSql('payment_events', rowOf('payment_events', tenant));
+        const change = `${text} on conflict (tenant_id, event_id) do update set created_at = now()`;
+        expect(await attempt(c, change, params)).toBe(DENIED);
       }, role);
     }
   });
@@ -846,7 +848,7 @@ describe('the rights and the tenant', () => {
       const id = await inTenant('client', target, a, (c) => seed(c, a), true);
       const b = newTenantId();
       await inTenant('client', target, b, async (c) => {
-        expect(await counts(c)).toEqual([0, 0, 0, 0]);
+        expect(await counts(c)).toEqual([0, 0, 0]);
         for (const t of TABLES) {
           const over = t === 'payments' ? {} : { payment_id: id };
           expect(await insert(c, t, rowOf(t, a, over)), t).toBe(DENIED);
@@ -857,7 +859,7 @@ describe('the rights and the tenant', () => {
         expect(await insert(c, 'payment_refunds', refundRow(b, id))).toBe(DENIED);
         expect(await insert(c, 'payment_refunds', refundRow(a, id))).toBe(DENIED);
       });
-      expect(await inTenant('client', target, a, counts)).toEqual([1, 1, 1, 1]);
+      expect(await inTenant('client', target, a, counts)).toEqual([1, 1, 1]);
     });
   });
 
@@ -865,11 +867,11 @@ describe('the rights and the tenant', () => {
     const tenant = newTenantId();
     for (const { target } of tenantDatabases()) {
       await inTenant('client', target, tenant, (c) => seed(c, tenant), true);
-      expect(await inTenant('migrator', target, tenant, counts)).toEqual([1, 1, 1, 1]);
+      expect(await inTenant('migrator', target, tenant, counts)).toEqual([1, 1, 1]);
     }
     await purgeTenant(tenant);
     for (const { target } of tenantDatabases()) {
-      expect(await inTenant('migrator', target, tenant, counts)).toEqual([0, 0, 0, 0]);
+      expect(await inTenant('migrator', target, tenant, counts)).toEqual([0, 0, 0]);
     }
   });
 
@@ -877,7 +879,7 @@ describe('the rights and the tenant', () => {
     await everywhere(async (c, tenant) => {
       const row = rowOf('payments', tenant, { ...PAID, session_id: 'cs_1' });
       expect(await insert(c, 'payments', row)).toBe('ok');
-      const moved = { expires_at: '2031-01-01T00:00:00Z', created_at: AT };
+      const moved = { pay_until: '2031-01-01T00:00:00Z', created_at: AT };
       expect(await update(c, 'payments', String(row.id), moved)).toBe('ok');
       expect(await update(c, 'payments', String(row.id), { state: 'expired' })).toBe(CHECK);
       const refund = refundRow(tenant, String(row.id), { state: 'failed', amount_minor: AMOUNT });
@@ -901,13 +903,12 @@ describe('the catalog', () => {
       expect(Object.fromEntries(rows.map((r) => [r.name, short(r.def)]))).toEqual({
         payments_pkey: 'unique (tenant_id, id)',
         payments_command_idx: 'unique (tenant_id, command_id)',
+        payments_pay_token_idx: 'unique (tenant_id, pay_token_hash)',
         payments_session_idx: 'unique (tenant_id, session_id) WHERE (session_id IS NOT NULL)',
         payments_intent_idx: 'unique (tenant_id, intent_id) WHERE (intent_id IS NOT NULL)',
         payments_look_idx: "(tenant_id, look_at) WHERE (state = 'started'::text)",
         payments_reference_idx: '(tenant_id, purpose, reference_id)',
         payments_opened_idx: '(tenant_id, created_at) WHERE (session_id IS NOT NULL)',
-        payment_tokens_pkey: 'unique (tenant_id, token_hash)',
-        payment_tokens_payment_idx: '(tenant_id, payment_id, created_at)',
         payment_events_pkey: 'unique (tenant_id, event_id)',
         payment_events_payment_idx: '(tenant_id, payment_id, at)',
         payment_refunds_pkey: 'unique (tenant_id, id)',

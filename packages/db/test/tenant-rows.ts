@@ -39,8 +39,8 @@ function paymentRow(tenantId: string): JsonObject & { id: string } {
     success_url: 'https://shop.example.test/thanks',
     cancel_url: 'https://shop.example.test/cart',
     account_id: 'acct_test',
-    opens_until: '2030-01-07T22:00:00Z',
-    expires_at: '2030-01-07T23:00:00Z',
+    pay_token_hash: createHash('sha256').update(newId()).digest('hex'),
+    pay_until: '2030-01-07T22:00:00Z',
     state: 'started',
   };
 }
@@ -597,17 +597,6 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   // Tenant payments (TWS9, migrations 4531 to 4533). The refund is one made at the provider: an own
   // one is refused while its payment is not paid, and a new payment never is.
   payments: (tenantId) => ({ row: paymentRow(tenantId) }),
-  payment_tokens: (tenantId) => {
-    const payment = paymentRow(tenantId);
-    return {
-      parents: [{ table: 'payments', row: payment }],
-      row: {
-        tenant_id: tenantId,
-        token_hash: createHash('sha256').update(newId()).digest('hex'),
-        payment_id: payment.id,
-      },
-    };
-  },
   payment_events: (tenantId) => {
     const payment = paymentRow(tenantId);
     return {

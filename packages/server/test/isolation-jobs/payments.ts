@@ -23,7 +23,11 @@ import type { JobCaseIds, JobEntry, JobInputs } from './types.ts';
 
 const nothing = async () => {};
 const PURPOSE = 'test.isolation';
-definePaymentPurpose({ key: PURPOSE, paid: nothing, expired: nothing, refunded: nothing });
+definePaymentPurpose({
+  key: PURPOSE,
+  ...{ paid: nothing, waiting: nothing, expired: nothing },
+  ...{ refunded: nothing, disputed: nothing, differs: nothing },
+});
 
 const accountOf = (tenantId: string) => `k1acct_${tenantId.replaceAll('-', '')}`;
 const sessionOf = (paymentId: string) => `cs_k1_${paymentId.replaceAll('-', '')}`;
@@ -35,12 +39,12 @@ async function plantPayment(tenantId: string): Promise<string> {
     tenantId,
     `insert into tenant.payments
        (tenant_id, id, purpose, reference_id, command_id, amount_minor, currency, lines,
-        automatic_tax, success_url, cancel_url, account_id, opens_until, expires_at, session_id,
+        automatic_tax, success_url, cancel_url, account_id, pay_token_hash, pay_until, session_id,
         session_url, look_at, state)
      values ($1::uuid, $2::uuid, $3, 'order', $4::uuid, 1000, 'SEK',
              '[{"name": "Chair", "quantity": 1, "unitMinor": 1000}]', false,
              'https://shop.example.test/', 'https://shop.example.test/', $5,
-             now() + interval '20 hours', now() + interval '21 hours', $6,
+             encode(sha256($2::text::bytea), 'hex'), now() + interval '1 hour', $6,
              'https://pages.stripe.example/', now() - interval '2 hours', 'started')`,
     [tenantId, id, PURPOSE, newId(), accountOf(tenantId), sessionOf(id)],
   );

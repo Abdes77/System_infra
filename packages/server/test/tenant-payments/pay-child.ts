@@ -4,12 +4,15 @@
 // where the process ends: `provider` (the test kills it while the stand-in holds the request) or
 // `committed` (it kills itself when the page is stored and the answer has not left it). It prints
 // `opening <pid>` first; a line `answered` means that nothing killed it.
+import { setPaymentSeamsForTests } from '../../src/tenant-payments/seams.ts';
 import { testApp } from '../../src/testing.ts';
+import { testSeams } from './support.ts';
 
 const { url, killed } = JSON.parse(process.argv[2] ?? '{}') as {
   url: string;
   killed: 'provider' | 'committed';
 };
+setPaymentSeamsForTests(testSeams);
 const app = testApp();
 console.log(`opening ${process.pid}`);
 const answer = await app.fetch(new Request(url));

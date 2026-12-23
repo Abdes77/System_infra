@@ -35,6 +35,7 @@ import {
   type AppRig,
   effectsOf,
   onEffect,
+  outboxOf,
   type Started,
   setStored,
   startPaymentsRig,
@@ -49,6 +50,8 @@ const childFile = fileURLToPath(new URL('./look-child.ts', import.meta.url));
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
+/** From the start of a payment to the look after the end of its page: 60, 35 and 5 minutes. */
+const PAGE_OVER = 100 * MINUTE;
 const PAID_ONCE = [['paid', 'paid']];
 const EXPIRED_ONCE = [['expired', 'expired']];
 
@@ -165,9 +168,8 @@ async function makeDue(p: Started) {
     c.query('update jobs.due set run_at = now() where outbox_id = any($1::uuid[])', [ids]),
   );
 }
-/** The clock: the page of the payment ended. */
-const pageOver = (p: Started) =>
-  setStored(p, `opens_until = now() - interval '2 hours', expires_at = now() - interval '1 hour'`);
+/** The clock: the page of the payment ended, 35 minutes after its address did. */
+const pageOver = (p: Started) => setStored(p, `pay_until = now() - interval '95 minutes'`);
 const started = (p: Started, ago: string) => setStored(p, `created_at = now() - interval '${ago}'`);
 
 // ---- runs ----
@@ -287,10 +289,10 @@ describe('payments.look', () => {
     expect(rig.sent).toEqual([]);
   });
 
-  it('nobody opened it yet: after its page would end', async () => {
+  it('nobody opened it yet: 5 minutes after its address ends', async () => {
     const p = await rig.start(shop);
     expect(await look(p)).toBe('done');
-    await expectNext(p, 23 * HOUR + 5 * MINUTE);
+    await expectNext(p, HOUR + 5 * MINUTE);
     expect(rig.sent).toEqual([]);
     expect(await storedPayment(p)).toMatchObject({ state: 'started', looked_at: null });
     expect(await auditOfLooks(p)).toEqual([
@@ -315,6 +317,44 @@ describe('payments.look', () => {
     expect(await topicsOf(p)).toEqual(['test.effect', 'payments.expired']);
     await expectNone(p);
     expect(rig.sent).toEqual([]);
+  });
+
+  it('an opening that began in time is waited for: nothing ends for 5 minutes', async () => {
+    const p = await rig.start(shop);
+    await setStored(p, `pay_until = now() - interval '4 minutes 50 seconds'`);
+    expect(await look(p)).toBe('done');
+    await expectNext(p, 10_000);
+    expect(await storedPayment(p)).toMatchObject({ state: 'started' });
+    await setStored(p, `pay_until = now() - interval '5 minutes'`);
+    expect(await look(p)).toBe('done');
+    expect(await effectsOf(p)).toEqual(EXPIRED_ONCE);
+    // What nobody asked for leaves ids and codes, no sum.
+    const { referenceId, purpose } = p.input;
+    expect((await outboxOf(p)).at(-1)).toEqual({
+      topic: 'payments.expired',
+      payload: { paymentId: p.paymentId, purpose, referenceId },
+    });
+    expect((await auditOfLooks(p)).at(-1)).toEqual({
+      outcome: 'expired',
+      referenceId,
+      nextLookAt: null,
+    });
+  });
+
+  it('it ends while Stripe makes its page: one end, and nobody is sent to the page', async () => {
+    const p = await rig.start(shop);
+    const ends = async () => {
+      await setStored(p, `pay_until = now() - interval '6 minutes'`);
+      expect(await look(p)).toBe('done');
+      return undefined;
+    };
+    const stop = rig.connect.onRequest(({ op, phase }) =>
+      op === 'sessions.create' && phase === 'done' ? ends() : undefined,
+    );
+    const res = await rig.app.fetch(new Request(p.payUrl)).finally(stop);
+    expect([res.status, res.headers.get('location')]).toEqual([200, null]);
+    expect(await storedPayment(p)).toMatchObject({ state: 'expired', session_id: null });
+    expect(await effectsOf(p)).toEqual(EXPIRED_ONCE);
   });
 
   it('it was opened between the read and the lock: it is not given up, and Stripe is asked', async () => {
@@ -345,16 +385,13 @@ describe('payments.look', () => {
     expect(await effectsOf(late)).toEqual(PAID_ONCE);
   });
 
-  it('still open at Stripe: in 2 hours, at the end of the page, then once a day', async () => {
+  it('still open at Stripe: after the end of the page, then once a day', async () => {
     const p = await rig.opened(shop);
     expect(await look(p)).toBe('done');
-    await expectNext(p, 2 * HOUR);
+    await expectNext(p, PAGE_OVER);
     expect(readSessions()).toEqual([p.sessionId]);
     expect(await storedPayment(p)).toMatchObject({ looked_at: expect.any(Date) });
-    await setStored(
-      p,
-      `opens_until = now() + interval '1 minute', expires_at = now() + interval '1 hour'`,
-    );
+    await setStored(p, `pay_until = now() + interval '25 minutes'`);
     expect(await look(p)).toBe('done');
     await expectNext(p, HOUR + 5 * MINUTE);
     // A bank takes its time.
@@ -667,10 +704,11 @@ describe('a look that got lost', () => {
       t.tenantId,
       `insert into tenant.payments
          (tenant_id, id, purpose, reference_id, command_id, amount_minor, currency, lines,
-          automatic_tax, success_url, cancel_url, account_id, opens_until, expires_at, look_at, state)
+          automatic_tax, success_url, cancel_url, account_id, pay_token_hash, pay_until,
+          look_at, state)
        select tenant_id, gen_random_uuid(), purpose, reference_id, gen_random_uuid(), amount_minor,
-              currency, lines, automatic_tax, success_url, cancel_url, account_id, opens_until,
-              expires_at, look_at, state
+              currency, lines, automatic_tax, success_url, cancel_url, account_id,
+              encode(sha256(gen_random_uuid()::text::bytea), 'hex'), pay_until, look_at, state
          from tenant.payments, generate_series(1, 210)
         where tenant_id = $1::uuid and id = $2::uuid`,
       [t.tenantId, p.paymentId],
@@ -926,7 +964,7 @@ describe('a worker that is killed with SIGKILL', () => {
       const committed = moment === 'after';
       expect(await effectsOf(p)).toEqual(committed && paid ? PAID_ONCE : []);
       // A payment that is still started has its look already, with the commit.
-      if (committed && !paid) await expectNext(p, 2 * HOUR);
+      if (committed && !paid) await expectNext(p, PAGE_OVER);
       else await expectNone(p);
 
       // The queue finds that the run is gone, and gives the job to the next worker.
@@ -944,6 +982,6 @@ describe('a worker that is killed with SIGKILL', () => {
     expect(await storedPayment(p)).toMatchObject({ state: paid ? 'paid' : 'started' });
     expect(await effectsOf(p)).toEqual(paid ? PAID_ONCE : []);
     if (paid) await expectNone(p);
-    else await expectNext(p, 2 * HOUR);
+    else await expectNext(p, PAGE_OVER);
   });
 });

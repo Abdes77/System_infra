@@ -52,11 +52,14 @@ import {
   type PreparePaymentInput,
   preparePayment,
 } from '../../packages/server/src/tenant-payments/index.ts';
+import { setPaymentSeamsForTests } from '../../packages/server/src/tenant-payments/seams.ts';
 import { seedTenant, signInAs, testApp } from '../../packages/server/src/testing.ts';
 import {
   giveAccount,
   type PaymentsRig,
+  prepared,
   setPayments,
+  testSeams,
 } from '../../packages/server/test/tenant-payments/support.ts';
 import { parseForm, startStripeMock } from '../stripe-mock/server.mjs';
 
@@ -110,8 +113,11 @@ function definePurpose(): void {
   definePaymentPurpose({
     key: PURPOSE,
     paid: (tx, p) => effect(tx, p, 'paid', p.amountMinor),
+    waiting: async () => {},
     expired: (tx, p) => effect(tx, p, 'expired', p.amountMinor),
     refunded: (tx, p, amountMinor) => effect(tx, p, 'refunded', amountMinor),
+    disputed: async () => {},
+    differs: async () => {},
   });
 }
 
@@ -378,12 +384,13 @@ function startPayment(tenantId: string, input: PreparePaymentInput) {
 
 async function app(): Promise<void> {
   definePurpose();
+  setPaymentSeamsForTests(testSeams);
   const client = testApp();
 
   async function answer(req: IncomingMessage, body: Buffer): Promise<Response> {
     if (req.url === '/kpi/start') {
       const { tenantId, input } = JSON.parse(body.toString());
-      return Response.json(await startPayment(tenantId, input));
+      return Response.json(prepared(await startPayment(tenantId, input)));
     }
     if (req.url === '/kpi/sign-in') {
       const { email, host } = JSON.parse(body.toString());

@@ -22,8 +22,8 @@ export function paymentRow(row: Row): PaymentRow {
 }
 
 /**
- * The row of a payment under its lock. `for no key update`, never `for update`: a token, an event
- * or a refund inserted meanwhile takes a key-share lock on the payment and must not wait (4531).
+ * The row of a payment under its lock. `for no key update`, never `for update`: an event or a
+ * refund inserted meanwhile takes a key-share lock on the payment and must not wait (4531).
  */
 export async function lockPayment(tx: TenantWriteTx, paymentId: string): Promise<Row> {
   const [row] = await tx.query(
@@ -35,6 +35,15 @@ export async function lockPayment(tx: TenantWriteTx, paymentId: string): Promise
   if (row === undefined) throw new Error('payments: no such payment');
   return row;
 }
+
+// ---- the end of the page ----
+
+/**
+ * When the page at the provider ends: 35 minutes after the pay address stops making one. The
+ * provider wants at least 30, also for a page made in the last minute. Always of the stored row,
+ * because the request for the page must be the same every time.
+ */
+export const pageEnd = (payUntil: Date): Date => new Date(payUntil.getTime() + 35 * 60_000);
 
 // ---- alarms ----
 

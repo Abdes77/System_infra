@@ -2150,8 +2150,9 @@ export const payments = tenantSchema.table(
     successUrl: text('success_url').notNull(),
     cancelUrl: text('cancel_url').notNull(),
     accountId: text('account_id').notNull(),
-    opensUntil: at('opens_until').notNull(),
-    expiresAt: at('expires_at').notNull(),
+    /** The SHA-256 of the token of its pay address in hex, never the token (4531). */
+    payTokenHash: text('pay_token_hash').notNull(),
+    payUntil: at('pay_until').notNull(),
     sessionId: text('session_id'),
     sessionUrl: text('session_url'),
     intentId: text('intent_id'),
@@ -2172,7 +2173,10 @@ export const payments = tenantSchema.table(
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
     check('payments_purpose_check', sql`${t.purpose} ~ '^[a-z][a-z0-9_.]{0,39}$'`),
-    check('payments_reference_id_len', sql`char_length(${t.referenceId}) between 1 and 200`),
+    check(
+      'payments_reference_id_check',
+      sql`${t.referenceId} ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$'`,
+    ),
     check('payments_amount_check', sql`${t.amountMinor} between 1 and 99999999`),
     check('payments_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
     check('payments_lines_check', sql`jsonb_typeof(${t.lines}) = 'array'`),
@@ -2183,7 +2187,7 @@ export const payments = tenantSchema.table(
       'payments_account_id_check',
       sql`char_length(${t.accountId}) between 1 and 100 and ${t.accountId} ~ '^[A-Za-z0-9_]+$'`,
     ),
-    check('payments_expires_check', sql`${t.expiresAt} > ${t.opensUntil}`),
+    check('payments_pay_token_hash_check', sql`${t.payTokenHash} ~ '^[0-9a-f]{64}$'`),
     check('payments_session_id_len', sql`char_length(${t.sessionId}) between 1 and 255`),
     check('payments_intent_id_len', sql`char_length(${t.intentId}) between 1 and 255`),
     check(
@@ -2208,6 +2212,7 @@ export const payments = tenantSchema.table(
       end`,
     ),
     uniqueIndex('payments_command_idx').on(t.tenantId, t.commandId),
+    uniqueIndex('payments_pay_token_idx').on(t.tenantId, t.payTokenHash),
     uniqueIndex('payments_session_idx')
       .on(t.tenantId, t.sessionId)
       .where(sql`${t.sessionId} is not null`),
@@ -2217,27 +2222,6 @@ export const payments = tenantSchema.table(
     index('payments_look_idx').on(t.tenantId, t.lookAt).where(sql`${t.state} = 'started'`),
     index('payments_reference_idx').on(t.tenantId, t.purpose, t.referenceId),
     index('payments_opened_idx').on(t.tenantId, t.createdAt).where(sql`${t.sessionId} is not null`),
-  ],
-);
-
-/** The tokens of a payment's pay addresses: the SHA-256 of each in hex, never the token (4531). */
-export const paymentTokens = tenantSchema.table(
-  'payment_tokens',
-  {
-    tenantId: uuid('tenant_id').notNull(),
-    tokenHash: text('token_hash').notNull(),
-    paymentId: uuid('payment_id').notNull(),
-    createdAt: at('created_at').notNull().defaultNow(),
-  },
-  (t) => [
-    primaryKey({ columns: [t.tenantId, t.tokenHash] }),
-    check('payment_tokens_hash_check', sql`${t.tokenHash} ~ '^[0-9a-f]{64}$'`),
-    foreignKey({
-      name: 'payment_tokens_tenant_id_payment_id_fkey',
-      columns: [t.tenantId, t.paymentId],
-      foreignColumns: [payments.tenantId, payments.id],
-    }),
-    index('payment_tokens_payment_idx').on(t.tenantId, t.paymentId, t.createdAt),
   ],
 );
 

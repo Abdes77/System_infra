@@ -602,6 +602,8 @@ export function paymentsEnv(base, { folder }) {
   for (const name of Object.keys(env)) {
     if (/^(STRIPE|RESEND)_/.test(name)) delete env[name];
   }
+  // Of this measurement alone: without it no payment starts.
+  env.SITES_SIGNING_KEY = 'kpi-sites-signing-key-0123456789abcdef';
   return env;
 }
 
@@ -989,8 +991,8 @@ class Histories {
       commandId: crypto.randomUUID(),
       currency: plan.currency,
       lines: [
-        { name: 'Things', quantity: 2, unitMinor: plan.amountMinor / 4 },
-        { name: 'Delivery', quantity: 1, unitMinor: plan.amountMinor / 2 },
+        { name: 'Things', quantity: 2, unitMinor: plan.amountMinor / 4, kind: 'item' },
+        { name: 'Delivery', quantity: 1, unitMinor: plan.amountMinor / 2, kind: 'delivery' },
       ],
       email: 'payer@example.test',
       automaticTax: false,
@@ -1009,7 +1011,8 @@ class Histories {
     const one = async (child) => {
       const answer = await this.ask(h, child, { method: 'GET', host, path });
       if (answer === null) return;
-      if (answer.status !== 303 && answer.status !== 503) {
+      // 200: a sentence instead of a page, as when the feature was switched off.
+      if (![200, 303, 503].includes(answer.status)) {
         throw new Error(`the pay address answered ${answer.status}`);
       }
       const page = /\/connect\/checkout\/(\w+)$/.exec(answer.headers.location ?? '');
@@ -1444,9 +1447,8 @@ const moveClock = (ms) =>
   sql.begin(async (tx) => {
     const by = tx`make_interval(secs => ${ms / 1000}::float8)`;
     await tx`update tenant.payments
-                set created_at = created_at - ${by}, opens_until = opens_until - ${by},
-                    expires_at = expires_at - ${by}, look_at = look_at - ${by},
-                    looked_at = looked_at - ${by}`;
+                set created_at = created_at - ${by}, pay_until = pay_until - ${by},
+                    look_at = look_at - ${by}, looked_at = looked_at - ${by}`;
     await tx`update tenant.payment_refunds set updated_at = updated_at - ${by}`;
     for (const table of ['tenant.outbox', 'tenant.outbox_v2']) {
       await tx`update ${tx(table)} set available_at = available_at - ${by}

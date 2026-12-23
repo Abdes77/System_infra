@@ -3,24 +3,37 @@
 //
 // The request to the provider is made of the stored row alone and carries the payment id as its
 // idempotency key, so whoever repeats it (a double click, the next visit after a killed process)
-// gets the same page. The browser is sent there only after the page is stored. The provider keeps
-// a key for 24 hours; an address that has no page yet opens for 22.
+// gets the same page. The browser is sent there only after the page is stored, and what is stored
+// is decided under the payment's lock when the provider has answered: a payment that ended
+// meanwhile sends nobody there. The provider keeps a key for 24 hours; an address makes a page for
+// one (`pay_until`).
 import { type Actor, commitChange, getTenantDb, type Row, type TenantWriteTx } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import { PaymentProviderError } from './errors.ts';
-import { payTokenHash, startingAccount } from './prepare.ts';
+import type { PayPageCase } from './pay-page.ts';
+import { isPayToken, payTokenHash } from './pay-token.ts';
+import { PAY_PATH, startingAccount } from './prepare.ts';
 import { type CheckoutInput, paymentProvider } from './provider/index.ts';
-import { lockPayment, type PaymentAlarmCode, paymentAlarm, reportPaymentAlarm } from './rows.ts';
+import {
+  lockPayment,
+  type PaymentAlarmCode,
+  pageEnd,
+  paymentAlarm,
+  reportPaymentAlarm,
+} from './rows.ts';
+import type { PaymentState } from './types.ts';
 
-/** 32 bytes in base64url. */
-const TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** How the route is named wherever it is told of: the token never leaves it (Q45.908). */
+export const PAY_ROUTE = `${PAY_PATH}/:token`;
+
+/** Where an opened address leads: to the page at the provider, or to a sentence and the way back. */
+type Destination =
+  | { kind: 'redirect'; location: string }
+  | { kind: 'page'; why: Exclude<PayPageCase, 'busy'>; cancelUrl: string };
 
 /** What an opened address answers; `not_found` says nothing of why. */
-export type OpenedPayment =
-  | { kind: 'not_found' }
-  | { kind: 'redirect'; location: string }
-  | { kind: 'unavailable' };
+export type OpenedPayment = { kind: 'not_found' } | Destination;
 
 export interface OpenPaymentOptions {
   requestId: string;
@@ -37,29 +50,33 @@ interface StoredPayment extends Row {
   automatic_tax: boolean;
   success_url: string;
   cancel_url: string;
-  expires_at: Date;
+  pay_until: Date;
   session_id: string | null;
   session_url: string | null;
-  state: string;
+  state: PaymentState;
 }
 
-/** Where a payment sends the browser by what is stored; null: it is started and has no page. */
-function destination(p: StoredPayment): string | null {
-  if (p.state === 'started') return p.session_url;
-  return p.state === 'expired' ? p.cancel_url : p.success_url;
+const redirect = (location: string): Destination => ({ kind: 'redirect', location });
+const sentence = (
+  p: StoredPayment,
+  why: Extract<Destination, { kind: 'page' }>['why'],
+): Destination => ({ kind: 'page', why, cancelUrl: p.cancel_url });
+
+/** Where a payment leads by what is stored; null: it is started and has no page. */
+function destination(p: StoredPayment): Destination | null {
+  if (p.state !== 'started') return sentence(p, p.state);
+  return p.session_url === null ? null : redirect(p.session_url);
 }
 
-/** The payment of a token of this tenant, and whether its address no longer makes a page. */
+/** The payment of a token of this tenant, and whether the time of its address is over. */
 async function paymentOfToken(
   tenantId: string,
   token: string,
 ): Promise<(StoredPayment & { too_late: boolean }) | null> {
   const [row] = await getTenantDb(tenantId).read((tx) =>
     tx.query<StoredPayment & { too_late: boolean }>(
-      `select p.*, p.opens_until <= now() as too_late
-         from tenant.payment_tokens t
-         join tenant.payments p on p.tenant_id = t.tenant_id and p.id = t.payment_id
-        where t.tenant_id = $1::uuid and t.token_hash = $2`,
+      `select *, pay_until <= now() as too_late from tenant.payments
+        where tenant_id = $1::uuid and pay_token_hash = $2`,
       [tx.tenantId, payTokenHash(token)],
     ),
   );
@@ -69,28 +86,28 @@ async function paymentOfToken(
 // ---- storing what the provider answered ----
 
 interface Step {
-  location: string;
+  to: Destination;
   /** What was written. */
   wrote: 'opened' | PaymentAlarmCode;
 }
 
 /** Thrown by a change that has nothing to write, so that it leaves no audit row and no event. */
 class NothingToWrite extends Error {
-  constructor(readonly location: string) {
+  constructor(readonly to: Destination) {
     super('nothing to write');
   }
 }
 
 /**
- * Decides on the payment under its lock and stores that in one change; answers where the browser
- * goes.
+ * Decides on the payment under its lock and stores that in one change; answers where the address
+ * leads.
  */
 async function decided(
   tenantId: string,
   paymentId: string,
   options: OpenPaymentOptions,
   decide: (tx: TenantWriteTx, p: StoredPayment) => Promise<Step>,
-): Promise<string> {
+): Promise<Destination> {
   const { requestId } = options;
   const actor: Actor = { userId: null, staffId: null, requestId };
   let step: Step;
@@ -112,24 +129,24 @@ async function decided(
       ],
     });
   } catch (error) {
-    if (error instanceof NothingToWrite) return error.location;
+    if (error instanceof NothingToWrite) return error.to;
     throw error;
   }
   if (step.wrote !== 'opened') {
     await reportPaymentAlarm({ tenantId, paymentId, code: step.wrote, requestId }, options.report);
   }
-  return step.location;
+  return step.to;
 }
 
-/** Raises an alarm of the payment, once, and sends the browser to `location`. */
+/** Raises an alarm of the payment, once, and leads to `to`. */
 async function alarmed(
   tx: TenantWriteTx,
   p: StoredPayment,
   code: PaymentAlarmCode,
-  location: string,
+  to: Destination,
 ): Promise<Step> {
-  if (!(await paymentAlarm(tx, p.id, code))) throw new NothingToWrite(location);
-  return { location, wrote: code };
+  if (!(await paymentAlarm(tx, p.id, code))) throw new NothingToWrite(to);
+  return { to, wrote: code };
 }
 
 /** Stores the page of a payment, once; one that was paid or expired meanwhile stays as it is. */
@@ -140,7 +157,7 @@ async function keepPage(
 ): Promise<Step> {
   if (p.state === 'started' && p.session_id !== null && p.session_id !== page.sessionId) {
     // One key gives one page, so this cannot be. The payer goes to the page that is stored.
-    return alarmed(tx, p, 'session_mismatch', p.session_url ?? p.cancel_url);
+    return alarmed(tx, p, 'session_mismatch', destination(p) ?? sentence(p, 'closed'));
   }
   const known = destination(p);
   if (known !== null) throw new NothingToWrite(known);
@@ -149,14 +166,14 @@ async function keepPage(
       where tenant_id = $1::uuid and id = $2::uuid`,
     [tx.tenantId, p.id, page.sessionId, page.url],
   );
-  return { location: page.url, wrote: 'opened' };
+  return { to: redirect(page.url), wrote: 'opened' };
 }
 
-/** The provider will never make the page: an alarm, and the payer goes back. */
+/** The provider will never make the page: an alarm. */
 async function noPage(tx: TenantWriteTx, p: StoredPayment): Promise<Step> {
   const known = destination(p);
   if (known !== null) throw new NothingToWrite(known);
-  return alarmed(tx, p, 'session_refused', p.cancel_url);
+  return alarmed(tx, p, 'session_refused', sentence(p, 'closed'));
 }
 
 // ---- opening ----
@@ -170,7 +187,7 @@ const LASTING = new Set(['replayed_failure', 'idempotency_error']);
 
 /**
  * Opens a pay address of the tenant, whose id the caller takes from the host. A token that is
- * malformed, unknown or another tenant's gives the same `not_found`. `unavailable`: the provider
+ * malformed, unknown or another tenant's gives the same `not_found`. With `unavailable` the provider
  * did not answer, nothing is stored, and the same address works later.
  */
 export async function openPayment(
@@ -178,21 +195,18 @@ export async function openPayment(
   token: string,
   options: OpenPaymentOptions,
 ): Promise<OpenedPayment> {
-  if (!TOKEN.test(token)) return { kind: 'not_found' };
+  if (!isPayToken(token)) return { kind: 'not_found' };
   const payment = await paymentOfToken(tenantId, token);
   if (payment === null) return { kind: 'not_found' };
-  const redirect = (location: string): OpenedPayment => ({ kind: 'redirect', location });
 
+  if (payment.state === 'started' && payment.too_late) return sentence(payment, 'late');
   const known = destination(payment);
-  if (known !== null) return redirect(known);
-  if (payment.too_late) return redirect(payment.cancel_url);
-  const account = await startingAccount(tenantId);
-  if ('off' in account || account.accountId !== payment.account_id) {
-    return redirect(payment.cancel_url);
-  }
+  if (known !== null) return known;
+  // The billing stage of the tenant is not asked: a payment that was started may be finished.
+  if ((await startingAccount(tenantId)) !== payment.account_id) return sentence(payment, 'closed');
   const provider = paymentProvider();
   // Without its key the feature is switched off in this deployment.
-  if (provider === null) return redirect(payment.cancel_url);
+  if (provider === null) return sentence(payment, 'closed');
 
   let page: { sessionId: string; url: string };
   try {
@@ -206,15 +220,17 @@ export async function openPayment(
       automaticTax: payment.automatic_tax,
       successUrl: payment.success_url,
       cancelUrl: payment.cancel_url,
-      expiresAt: payment.expires_at,
+      expiresAt: pageEnd(payment.pay_until),
     });
   } catch (error) {
     if (!(error instanceof PaymentProviderError)) throw error;
     // The provider's code only: without it nobody could tell a wrong key of the platform, which
     // answers 503 to every payer, from an outage.
-    console.error(`payments pay: request ${options.requestId}: ${scrubError(error)}`);
-    if (error.kind === 'unavailable' && !LASTING.has(error.code)) return { kind: 'unavailable' };
-    return redirect(await decided(tenantId, payment.id, options, noPage));
+    console.error(`${PAY_ROUTE}: request ${options.requestId}: ${scrubError(error)}`);
+    if (error.kind === 'unavailable' && !LASTING.has(error.code)) {
+      return sentence(payment, 'unavailable');
+    }
+    return decided(tenantId, payment.id, options, noPage);
   }
-  return redirect(await decided(tenantId, payment.id, options, (tx, p) => keepPage(tx, p, page)));
+  return decided(tenantId, payment.id, options, (tx, p) => keepPage(tx, p, page));
 }

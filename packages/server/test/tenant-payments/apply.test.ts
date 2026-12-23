@@ -30,7 +30,7 @@ import {
   storedPayment,
   topicsOf,
 } from './payments-rig.ts';
-import { type PayingTenant, payingTenant } from './support.ts';
+import { type PayingTenant, payingTenant, prepared } from './support.ts';
 
 const actor: Actor = { userId: null, staffId: null, requestId: 'payments-apply-test' };
 let rig: AppRig;
@@ -283,15 +283,15 @@ describe('at once', () => {
     expect(Object.keys(await eventsOf(p))).toHaveLength(3);
   });
 
-  it('an address of the payment can be made while its handler runs', async () => {
+  it('the address of the payment can be given out again while its handler runs', async () => {
     const p = await rig.start(shop);
     let payUrl = '';
     // With `for update` on the payment this would wait for the lock of the transaction it is in.
     onEffect(async () => {
-      payUrl = (await inChange(shop.db, (tx) => preparePayment(tx, p.input))).payUrl;
+      payUrl = prepared(await inChange(shop.db, (tx) => preparePayment(tx, p.input))).payUrl;
     });
     await apply(p, paid(p));
-    expect(payUrl).toContain('/api/pay/');
+    expect(payUrl).toBe(p.payUrl);
     expect(await storedPayment(p)).toMatchObject({ state: 'paid' });
   });
 });

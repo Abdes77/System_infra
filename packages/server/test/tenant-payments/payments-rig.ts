@@ -22,6 +22,7 @@ import {
   type PaymentsRig,
   payingTenant,
   paymentInput,
+  prepared,
   startRig,
 } from './support.ts';
 
@@ -47,8 +48,11 @@ async function effect(tx: TenantWriteTx, p: PaymentRow, kind: EffectKind, extra:
 definePaymentPurpose({
   key: TEST_PURPOSE,
   paid: (tx, p) => effect(tx, p, 'paid'),
+  waiting: async () => {},
   expired: (tx, p) => effect(tx, p, 'expired'),
   refunded: (tx, p, amountMinor) => effect(tx, p, 'refunded', { amountMinor }),
+  disputed: async () => {},
+  differs: async () => {},
 });
 
 // ---- what is stored ----
@@ -274,7 +278,7 @@ export async function startPaymentsRig(
     purpose = TEST_PURPOSE,
   ): Promise<Started> {
     const input = paymentInput(purpose, extra);
-    const { paymentId, payUrl } = await commitChange(t.db, {
+    const made = await commitChange(t.db, {
       actor: { userId: null, staffId: null, requestId: newId() },
       action: 'test.order',
       object: { kind: 'test', id: newId() },
@@ -284,6 +288,7 @@ export async function startPaymentsRig(
       audit: () => ({}),
       events: () => [{ topic: 'test.ordered', payload: {} }],
     });
+    const { paymentId, payUrl } = prepared(made);
     return { t, paymentId, payUrl, input };
   }
 

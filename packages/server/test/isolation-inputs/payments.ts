@@ -16,7 +16,11 @@ import type { ProcedureInputs } from './types.ts';
 
 const nothing = async () => {};
 const PURPOSE = 'test.isolation_refund';
-definePaymentPurpose({ key: PURPOSE, paid: nothing, expired: nothing, refunded: nothing });
+definePaymentPurpose({
+  key: PURPOSE,
+  ...{ paid: nothing, waiting: nothing, expired: nothing },
+  ...{ refunded: nothing, disputed: nothing, differs: nothing },
+});
 const AMOUNT = 1_000;
 
 /**
@@ -33,18 +37,19 @@ export async function plantPaidPayment(
     tenantId,
     `insert into tenant.payments
        (tenant_id, id, purpose, reference_id, command_id, amount_minor, currency, lines,
-        automatic_tax, success_url, cancel_url, account_id, opens_until, expires_at, session_id,
+        automatic_tax, success_url, cancel_url, account_id, pay_token_hash, pay_until, session_id,
         intent_id, paid_at, looked_at, created_at, state)
      values ($1::uuid, $2::uuid, $3, $4, $5::uuid, $6::bigint, 'SEK',
              jsonb_build_array(jsonb_build_object(
-               'name', $4::text, 'quantity', 1, 'unitMinor', $6::bigint)), false,
+               'name', $10::text, 'quantity', 1, 'unitMinor', $6::bigint)), false,
              'https://shop.example.test/', 'https://shop.example.test/', $7,
-             now() - interval '9 days 2 hours', now() - interval '9 days 1 hour', $8, $9,
+             encode(sha256($2::text::bytea), 'hex'), now() - interval '9 days 23 hours', $8, $9,
              now() - interval '10 days', now() - interval '10 days', now() - interval '10 days',
              'paid')`,
     [
-      ...[tenantId, id, PURPOSE, `${sentinel} order`, newId(), AMOUNT, accountId],
+      ...[tenantId, id, PURPOSE, `order:${sentinel}`, newId(), AMOUNT, accountId],
       ...[`cs_k1_${id.replaceAll('-', '')}`, `pi_k1_${id.replaceAll('-', '')}`],
+      `${sentinel} order`,
     ],
   );
   return id;

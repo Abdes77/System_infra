@@ -20,7 +20,7 @@ export {
 } from './jobs.ts';
 export { lookAgain, lookDaily, sendRefund } from './look.ts';
 export { type OpenedPayment, openPayment } from './open.ts';
-export { preparePayment } from './prepare.ts';
+export { forgetPayer, preparePayment } from './prepare.ts';
 export { definePaymentPurpose, paymentPurpose } from './purposes.ts';
 export { refundPayment } from './refunds.ts';
 export type * from './types.ts';

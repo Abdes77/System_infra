@@ -150,7 +150,6 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TWS9: money that moved at the provider, its events (a repeated one is not worked off again),
   // its refunds and the hashes of its pay addresses.
   payments: { restore: 'keep' },
-  payment_tokens: { restore: 'keep' },
   payment_events: { restore: 'keep' },
   payment_refunds: { restore: 'keep' },
   imports: { restore: 'restore' },

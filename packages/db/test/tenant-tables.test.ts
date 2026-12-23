@@ -97,21 +97,21 @@ describe('the kinds of design part 38, 2.4', () => {
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   // TWS9S02b: money that moved at the provider is never rewound.
-  const PAYMENTS_KEEP = ['payments', 'payment_tokens', 'payment_events', 'payment_refunds'];
-  it('keeps the four payment tables (TWS9)', () => {
+  const PAYMENTS_KEEP = ['payments', 'payment_events', 'payment_refunds'];
+  it('keeps the three payment tables (TWS9)', () => {
     expect(PAYMENTS_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(
       PAYMENTS_KEEP.map(() => 'keep'),
     );
   });
 
-  it('keeps the change log and the feed epoch, 42 keep in all (T06A, T11A, T19A, T20A, T05, TWS9)', () => {
+  it('keeps the change log and the feed epoch, 41 keep in all (T06A, T11A, T19A, T20A, T05, TWS9)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(42);
+    expect(of('keep')).toHaveLength(41);
   });
 
   it('has 53 restore, 36 keep, two counters, two transient and one guard', () => {
     expect(of('restore')).toHaveLength(53);
-    // T06A's two tables and TWS9's four are counted by the cases before this one.
+    // T06A's two tables and TWS9's three are counted by the cases before this one.
     const others = [...FEED_KEEP, ...PAYMENTS_KEEP];
     expect(of('keep').filter((t) => !others.includes(t))).toHaveLength(36);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');

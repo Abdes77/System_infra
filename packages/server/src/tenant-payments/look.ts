@@ -28,6 +28,7 @@ import { PAYMENTS_REFUND_JOB, resumeRefund } from './refunds.ts';
 import {
   lockPayment,
   type PaymentAlarmCode,
+  pageEnd,
   paymentAlarm,
   paymentRow,
   reportPaymentAlarm,
@@ -66,9 +67,19 @@ const isTheRuns = (ctx: JobContext, error: unknown): boolean =>
 
 // ---- the next look ----
 
+/**
+ * A pay address is over for a payment without a page this long after it stopped making one: longer
+ * than an opening that began in time can take (Q45.911). No transaction stays open while the
+ * provider is asked, so the opening decides under the lock when it has its answer.
+ */
+const OPENING_MINUTES = 5;
+
 /** Milliseconds by the database's clock; `old`: started more than 14 days ago. */
 interface Clock {
   now: number;
+  /** When the pay address stops making a page. */
+  payUntil: number;
+  /** When the page at the provider ends. */
   expires: number;
   old: boolean;
 }
@@ -76,11 +87,11 @@ interface Clock {
 /** What a look came to while the payment stays `started`, and when the next one is; null: none. */
 const NEXT_LOOK = {
   /** Nobody opened its address yet. */
-  not_opened: ({ expires }) => expires + 5 * MINUTE,
+  not_opened: ({ payUntil }) => payUntil + OPENING_MINUTES * MINUTE,
   /** The provider knows no end yet. After the page ended a bank can still take days. */
   open: ({ now, expires, old }) => {
     if (old) return null;
-    return now < expires ? Math.min(now + 2 * HOUR, expires + 5 * MINUTE) : now + DAY;
+    return now < expires ? expires + 5 * MINUTE : now + DAY;
   },
   not_configured: ({ now }) => now + 6 * HOUR,
   failed: ({ now, old }) => (old ? null : now + HOUR),
@@ -100,8 +111,8 @@ async function setNextLook(
   paymentId: string,
   outcome: keyof typeof NEXT_LOOK,
 ): Promise<NextLook> {
-  const [row] = await tx.query<{ now: Date; expires_at: Date; old: boolean; quiet: boolean }>(
-    `select now() as now, expires_at, created_at < now() - interval '14 days' as old,
+  const [row] = await tx.query<{ now: Date; pay_until: Date; old: boolean; quiet: boolean }>(
+    `select now() as now, pay_until, created_at < now() - interval '14 days' as old,
             alarm_code is null as quiet
        from tenant.payments where tenant_id = $1::uuid and id = $2::uuid`,
     [tx.tenantId, paymentId],
@@ -109,7 +120,8 @@ async function setNextLook(
   if (row === undefined) throw new Error('payments: no such payment');
   const due = NEXT_LOOK[outcome]({
     now: row.now.getTime(),
-    expires: row.expires_at.getTime(),
+    payUntil: row.pay_until.getTime(),
+    expires: pageEnd(row.pay_until).getTime(),
     old: row.old,
   });
   const at = due === null ? null : new Date(due);
@@ -169,9 +181,9 @@ async function changed(
         nextLookAt: next?.at?.toISOString() ?? null,
       }),
       events: ({ outcome, payment }) => {
-        const { purpose, referenceId, amountMinor, currency } = payment;
+        const { purpose, referenceId } = payment;
         const topic = outcome === 'expired' ? 'payments.expired' : 'payments.checked';
-        return [{ topic, payload: { paymentId, purpose, referenceId, amountMinor, currency } }];
+        return [{ topic, payload: { paymentId, purpose, referenceId } }];
       },
     });
   } catch (error) {
@@ -236,9 +248,10 @@ async function compare(
 async function look(ctx: JobContext, paymentId: string): Promise<void> {
   const [p] = await ctx.db.read((tx) =>
     tx.query<{ state: string; account_id: string; session_id: string | null; over: boolean }>(
-      `select state, account_id, session_id, expires_at <= now() as over
+      `select state, account_id, session_id,
+              pay_until + make_interval(mins => $3::int) <= now() as over
          from tenant.payments where tenant_id = $1::uuid and id = $2::uuid`,
-      [tx.tenantId, paymentId],
+      [tx.tenantId, paymentId, OPENING_MINUTES],
     ),
   );
   if (p === undefined || p.state !== 'started') return;

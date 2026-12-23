@@ -18,11 +18,38 @@ import {
   type PaymentProvider,
   paymentProvider,
 } from '../../src/tenant-payments/provider/index.ts';
-import type { PreparePaymentInput } from '../../src/tenant-payments/types.ts';
+import {
+  type CountStranger,
+  type IsActiveSiteAddress,
+  setPaymentSeamsForTests,
+} from '../../src/tenant-payments/seams.ts';
+import type {
+  PreparedPayment,
+  PreparePaymentInput,
+  PreparePaymentRefusal,
+} from '../../src/tenant-payments/types.ts';
 
 export const STRIPE_HOST = 'api.stripe.com';
 /** The key of a deployment, as the tests plant it. */
 export const PLANTED_KEY = 'sk_test_planted7Qm4XzR9connect';
+
+/** The key of the pay addresses, as the tests plant it. */
+export const PLANTED_SITES_KEY = 'test-sites-signing-key-0123456789abcdef';
+
+/** The hosts that are active addresses of every tenant's sites in these tests. */
+export const SITE_HOSTS: ReadonlySet<string> = new Set([
+  'shop.example.test',
+  'localhost',
+  'shop.localhost',
+  '127.0.0.1',
+  '[::1]',
+]);
+/** What TWS18 and TWS1 will give: everybody is let through, and the hosts above are active. */
+export const testSeams: { countStranger: CountStranger; isActiveSiteAddress: IsActiveSiteAddress } =
+  {
+    countStranger: async () => ({ allowed: true, retryAfter: null }),
+    isActiveSiteAddress: async (_tenantId, hostname) => SITE_HOSTS.has(hostname),
+  };
 
 export type StripeMock = Awaited<ReturnType<typeof startStripeMock>>;
 
@@ -47,7 +74,7 @@ export interface PaymentsRig {
   /** What arrived through the gate; empty for `standin`. */
   sent: SentRequest[];
   delivered: Delivered[];
-  /** Points this process at the rig: its environment and its gate. */
+  /** Points this process at the rig: its environment, its gate and `testSeams`. */
   use(): void;
   close(): Promise<void>;
 }
@@ -56,6 +83,7 @@ const VARIABLES = [
   'STRIPE_CONNECT_SECRET_KEY',
   'STRIPE_CONNECT_WEBHOOK_SECRET',
   'STRIPE_MOCK_URL',
+  'SITES_SIGNING_KEY',
 ] as const;
 
 const certificate = (name: string) =>
@@ -135,6 +163,8 @@ export async function startRig(
     delivered,
     use() {
       clearPaymentsEnv();
+      process.env.SITES_SIGNING_KEY = PLANTED_SITES_KEY;
+      setPaymentSeamsForTests(testSeams);
       if (bridge === null) {
         process.env.STRIPE_MOCK_URL = mock.url;
       } else {
@@ -151,10 +181,11 @@ export async function startRig(
   };
 }
 
-/** Nothing configured, and the process's own gate. */
+/** Nothing configured, the process's own gate, and the seams as they are shipped. */
 export function clearPaymentsEnv(): void {
   for (const name of VARIABLES) delete process.env[name];
   setEgressForTests(null);
+  setPaymentSeamsForTests(null);
 }
 
 /** An account that takes cards and is paid out. */
@@ -209,6 +240,25 @@ export async function setPayments(tenantId: string, on: boolean): Promise<void> 
   });
 }
 
+/** Puts a tenant where not paying the platform leads, by the age of its unpaid invoice. */
+export async function setStage(
+  tenantId: string,
+  stage: 'ok' | 'restricted' | 'shut',
+): Promise<void> {
+  const days = { ok: null, restricted: 20, shut: 60 }[stage];
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.tenant_billing (tenant_id, past_due_since, updated_at)
+       values ($1::uuid, now() - make_interval(days => $2::int), now())
+       on conflict (tenant_id) do update
+         set past_due_since = excluded.past_due_since, updated_at = now()`,
+      [tenantId, days],
+    ),
+  );
+  const now = await platformApi().billing_stage(tenantId);
+  if (now.stage !== stage) throw new Error(`the tenant is ${now.stage}, not ${stage}`);
+}
+
 export interface PayingTenant {
   tenantId: string;
   host: string;
@@ -246,8 +296,8 @@ export function paymentInput(
     commandId: newId(),
     currency: 'SEK',
     lines: [
-      { name: 'Chair & table', quantity: 2, unitMinor: 10_000 },
-      { name: 'Delivery', quantity: 1, unitMinor: 4_950 },
+      { name: 'Chair & table', quantity: 2, unitMinor: 10_000, kind: 'item' },
+      { name: 'Delivery', quantity: 1, unitMinor: 4_950, kind: 'delivery' },
     ],
     email: 'payer@example.test',
     automaticTax: false,
@@ -255,6 +305,12 @@ export function paymentInput(
     cancelUrl: 'https://shop.example.test/basket',
     ...extra,
   };
+}
+
+/** The payment that was prepared; a refusal is a failure. */
+export function prepared(p: PreparedPayment): { paymentId: string; payUrl: string } {
+  if (!p.ok) throw new Error(`preparePayment refused: ${p.code satisfies PreparePaymentRefusal}`);
+  return p;
 }
 
 /** The token of a pay address. */

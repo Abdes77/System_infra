@@ -1,12 +1,16 @@
 -- Tenant payments (track TWS9, docs/design/part-45.md section 4, Q45.903): a payment a tenant
--- takes from its own customer through its own connected account, and the tokens of its pay
--- addresses. The database holds the rules: `state` always follows from the facts beside it (a
--- check), what was agreed never changes, and a fact, once there, stays (the guard below).
+-- takes from its own customer through its own connected account. The database holds the rules:
+-- `state` always follows from the facts beside it (a check), what was agreed never changes, and a
+-- fact, once there, stays (the guard below).
 --
--- Locks: the tables of 4531 to 4533 reference `tenant.payments`, and such a reference takes a
+-- The pay address: `pay_token_hash` is the SHA-256 of its token, never the token. The token is
+-- derived from the payment and a key of the server (tenant-payments/pay-token.ts), so the same
+-- address can be given out again. It makes a page until `pay_until`, an hour after the start.
+--
+-- Locks: the tables of 4532 and 4533 reference `tenant.payments`, and such a reference takes a
 -- key-share lock on the payment. So every lock on a payment, here and in all code of the track,
 -- is `for no key update`, never `for update`: it shuts out a second writer and does not hold up
--- the insert of a token. `session_id` and `intent_id` are unique by partial indexes for the same
+-- the insert of an event. `session_id` and `intent_id` are unique by partial indexes for the same
 -- reason: an update of a column of a plain unique index takes the stronger lock.
 create table tenant.payments (
   tenant_id uuid not null,
@@ -22,8 +26,8 @@ create table tenant.payments (
   success_url text not null,
   cancel_url text not null,
   account_id text not null,
-  opens_until timestamptz not null,
-  expires_at timestamptz not null,
+  pay_token_hash text not null,
+  pay_until timestamptz not null,
   session_id text,
   session_url text,
   intent_id text,
@@ -42,7 +46,9 @@ create table tenant.payments (
   updated_at timestamptz not null default now(),
   primary key (tenant_id, id),
   constraint payments_purpose_check check (purpose ~ '^[a-z][a-z0-9_.]{0,39}$'),
-  constraint payments_reference_id_len check (char_length(reference_id) between 1 and 200),
+  -- An id and not a text, because it goes into audit rows, which nobody can erase.
+  constraint payments_reference_id_check
+    check (reference_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$'),
   constraint payments_amount_check check (amount_minor between 1 and 99999999),
   constraint payments_currency_check check (currency ~ '^[A-Z]{3}$'),
   constraint payments_lines_check check (jsonb_typeof(lines) = 'array'),
@@ -51,7 +57,7 @@ create table tenant.payments (
   constraint payments_cancel_url_len check (char_length(cancel_url) <= 2000),
   constraint payments_account_id_check
     check (char_length(account_id) between 1 and 100 and account_id ~ '^[A-Za-z0-9_]+$'),
-  constraint payments_expires_check check (expires_at > opens_until),
+  constraint payments_pay_token_hash_check check (pay_token_hash ~ '^[0-9a-f]{64}$'),
   constraint payments_session_id_len check (char_length(session_id) between 1 and 255),
   constraint payments_intent_id_len check (char_length(intent_id) between 1 and 255),
   constraint payments_refunded_check
@@ -76,6 +82,7 @@ create table tenant.payments (
   )
 );
 create unique index payments_command_idx on tenant.payments (tenant_id, command_id);
+create unique index payments_pay_token_idx on tenant.payments (tenant_id, pay_token_hash);
 create unique index payments_session_idx on tenant.payments (tenant_id, session_id)
   where session_id is not null;
 create unique index payments_intent_idx on tenant.payments (tenant_id, intent_id)
@@ -112,14 +119,16 @@ begin
   end if;
   if (new.tenant_id, new.id, new.purpose, new.reference_id, new.command_id, new.amount_minor,
       new.currency, new.lines, new.automatic_tax, new.success_url, new.cancel_url,
-      new.account_id, new.opens_until, new.expires_at, new.created_at)
+      new.account_id, new.pay_token_hash, new.pay_until, new.created_at)
      is distinct from
      (old.tenant_id, old.id, old.purpose, old.reference_id, old.command_id, old.amount_minor,
       old.currency, old.lines, old.automatic_tax, old.success_url, old.cancel_url,
-      old.account_id, old.opens_until, old.expires_at, old.created_at) then
+      old.account_id, old.pay_token_hash, old.pay_until, old.created_at) then
     raise exception 'what was agreed for a payment never changes' using errcode = '42501';
   end if;
+  -- The session may be known before the address of its page, so each is set for itself.
   if (old.session_id is not null and new.session_id is distinct from old.session_id)
+     or (old.session_url is not null and new.session_url is distinct from old.session_url)
      or (old.intent_id is not null and new.intent_id is distinct from old.intent_id)
      or (old.paid_at is not null and new.paid_at is distinct from old.paid_at)
      or (old.expired_at is not null and new.expired_at is distinct from old.expired_at) then
@@ -136,20 +145,3 @@ end
 $fn$;
 create trigger payments_guard before insert or update on tenant.payments
   for each row execute function tenant_fn.payments_guard();
-
--- The tokens of the pay addresses of a payment: the SHA-256 of each, never the token. Not a
--- column of the payment: a caller that prepares the same payment again gets a working address,
--- and a stored hash cannot give the first one back.
-create table tenant.payment_tokens (
-  tenant_id uuid not null,
-  token_hash text not null,
-  payment_id uuid not null,
-  created_at timestamptz not null default now(),
-  primary key (tenant_id, token_hash),
-  constraint payment_tokens_hash_check check (token_hash ~ '^[0-9a-f]{64}$'),
-  foreign key (tenant_id, payment_id) references tenant.payments (tenant_id, id)
-);
-create index payment_tokens_payment_idx
-  on tenant.payment_tokens (tenant_id, payment_id, created_at);
-select tenant_fn.protect('tenant.payment_tokens');
-revoke update on tenant.payment_tokens from erp_client, erp_admin;
