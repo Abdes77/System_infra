@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-22T02:13:42Z",
   "runner": "01Mqro95myf4sutiVSZQ11ai",
   "lean": true,
@@ -140,5 +140,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPV1S10.md) says:\n# TIMPV1S10: Documents\n\nEvery section of the brief is written. One \"Done when\" item cannot hold: three files outside the plan's list of the\ntrack changed since `main`. TIMPV1S05a changed them (the key list and the two test plans); this step may not touch\nthem and they cannot be reverted without breaking the tests. The fix is in the plan check, not in the documents.\n\n## What the orchestrator has to do\n\nAdd these three paths to the allow list of the step's \"files outside the track\" check in `autobuild/plan.json`, as\nTIMPV1S05a's own plan did for them:\n\n- `packages/api-contract/test/contract.test.ts`\n- `packages/server/src/testing.ts`\n- `packages/server/test/billing/support.ts`\n\nTheir diff against the merge base 869ea4c4 is only `intake.pipedrive` in the key list and the title, and the\n`intake.*` exclusion with its comment in the two test plans (commit 30e93cac4; `git diff` read). Nothing else needs\nto change; the other ten checks of the step pass on the working tree.\n\n## Done when\n\nThe commands are the step's eleven checks of `autobuild/plan.json`, run in order after the last edit.\n\n| Item | Check | Result |\n| --- | --- | --- |\n| Each section exists once, with the words the gate look",
     "log": null,
     "at": "2026-12-23T09:12:38Z"
-  }
+  },
+  "finished_at": "2026-12-23T09:22:44Z"
 }
