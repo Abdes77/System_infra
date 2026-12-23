@@ -21,7 +21,7 @@ The simulator also behaves like Microsoft, TikTok and LinkedIn, each difference 
 
 ## Do not change
 
-- The tests of TADSS08a.
+- The tests of TADSS08a and 08c.
 - What section 3 of the contract file lists; every file of another track; autobuild/ but for your report and FINDINGS.md.
 
 ## Interfaces and what is settled
@@ -47,7 +47,8 @@ The simulator also behaves like Microsoft, TikTok and LinkedIn, each difference 
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/microsoft.test.ts
   packages/server/test/advertising/sim/tiktok.test.ts packages/server/test/advertising/sim/linkedin.test.ts
   packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts
-  packages/server/test/advertising/sim/meta.test.ts` passes, and so do the other commands of the plan for this step
+  packages/server/test/advertising/sim/meta.test.ts packages/server/test/advertising/sim/meta-cap.test.ts` passes, and so do the
+  other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS08b` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS08b` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,

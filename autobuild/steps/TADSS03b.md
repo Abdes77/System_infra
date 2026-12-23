@@ -30,8 +30,8 @@ key and a state that contradicts its own columns.
 
 ## Interfaces and what is settled
 
-- Columns: Q41.1114 and design section 7. `ads_plan_versions` is insert only for both app roles (revoke update and delete,
-  `client-role.extras.json`).
+- Columns: Q41.1114 and design section 7. A version never changes: UPDATE on `ads_plan_versions` is revoked from both app roles
+  (`client-role.extras.json`).
 - Added by the plan: `ads_changes.unapplied int not null default 0`, how often a read-back found the change not done: the limit of 5
   (Q41.1154) counts this in code and never for a safety change. `ads_plans.running_version int`, null until a launch, set by launch
   only: `current_version` moves with every save. `ads_changes.cancel_reason text`, only in state `cancelled`.
@@ -52,12 +52,19 @@ key and a state that contradicts its own columns.
   set together, only in `waiting` or `failed`; `holds_account` only in `waiting` with a need. `need` has the format of
   `wait_reason`. Index `(tenant_id, account_id) where holds_account`. New reasons (`plan_moved_on`, `overtaken`, `claim_gone`) need
   nothing: every reason is checked by its form only.
+- **Who may delete** (as TADSS03a began it; a DECISIONS line, differs from "insert only" of Q41.1114): on `ads_plans`,
+  `ads_plan_versions` and `ads_changes` **`erp_client` keeps DELETE**, because its daily cleaning (`core/keep.ts`, TADSS22a,
+  Q41.1119) removes changes after 25 months and plans with their versions 25 months after their end; **revoked from `erp_admin`**,
+  which never deletes one. A deleted tenant's rows go with `tenant_fn.purge_tenant`, which needs no grant.
+- **`ads_changes.open_step jsonb`**, null or exactly `{ key, at }`, two texts, at most 300 characters in all, only in `sending` and
+  `unknown` (TADF2): the changing step that was last about to be sent. Written by TADSS10c, read by TADSS17.
 
 ## Done when
 
 - both `db:migrate` commands run twice without a change
 - `ads-changes-tables.test.ts`: one row per constraint; fifty inserts of one `change_key` at once leave one row; versions cannot be
-  updated or deleted by either role; `protect`
+  updated by either role; the rights of both roles on each table are exactly those named, DELETE tried by each; `open_step` in each
+  state, too long, with another member; `protect`
 - `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-changes-tables.test.ts packages/db/test/tenant-tables.test.ts`
   passes, and so do the other commands of the plan for this step: `pnpm db:migrate`

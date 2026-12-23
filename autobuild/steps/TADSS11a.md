@@ -81,9 +81,12 @@ by one tenant even when a process dies half way.
   only): an agency's sign-in lists the Pages of several customers. The route `page` is claimed, looked for and given back at all
   three with the text of `namedAs(identity)` of the platform, handed in as a function (default: the id itself; several texts joined
   by `~`), so that two spellings of one identity collide. Everything said of the `page` above holds for each.
+- **`active` needs an `external_id`** (review of TADSS03a: the table accepts a row without one, and the unique indexes then see no
+  collision). `setAccountStatus` and every function that writes an account refuse `active` without it.
 
 ## Done when
 
+- `active` without an `external_id` is refused, for a new row and for a change of status
 - two tenants with two spellings of one identity at TikTok and at LinkedIn: one gets it, given back at the end of the account;
   `closed_at` at every closing; `tidyRoutes` claims back neither the `page` of a managed account nor anything of an account in
   `lost_access`; `advertising.account.changed` once for a row registered `active`, an activation and a closing

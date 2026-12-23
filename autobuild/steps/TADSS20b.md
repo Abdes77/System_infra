@@ -50,9 +50,15 @@ follows its share.
 - The cap is computed from `shareLeft` (TADSS13b), the same function a binding's check before a start sees as
   `facts.account.shareLeftMinor` (Q41.1519). An end day that is null is due: `set_end_day` gives every ad group that is not removed
   its end (Q41.1546, 6).
+- **A cap is proposed only from a reading of level `account` that is at most 60 minutes old** (TADF2): older or incomplete:
+  `figures` is made due now, and the cap is proposed by the run after it (`end_days` made due by the completed reading), not from
+  the old amount.
+- While a `set_account_cap` of the account is in flight or half done (`isCapUnderWay`, TADSS15a), no second one is proposed: it is
+  brought to its end first.
 
 ## Done when
 
+- the cap: a reading of 59 and of 61 minutes; a reading that fails; a second proposal while the first is `unknown`
 - an ad set without an end, added by a person to a campaign of ours, gets one
 - 40 simulated days at Google with a full, a movable and a small budget: how often and when it moved (for the movable one at most
   once a month, always on the 1st to 3rd) and that no day ran without an end

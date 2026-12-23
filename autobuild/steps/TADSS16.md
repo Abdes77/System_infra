@@ -37,8 +37,9 @@ state the spec names.
   from `itemAfter`; it writes `budget_since`, `budget_previous_max`, `end_day_moved`, `ads_budget_days`. When it fails the row stays
   `sending`. The first applied `set_status active` of an account sets `first_active_at`, once. A `partial` change that ends `failed`
   is settled first.
-- **Meta's first `set_account_cap`** takes `spentMinor` from our own figures (campaign sums of the account plus
-  `spent_archived_minor`), never from `getAccount`, which answers `cap: null` and says nothing about spending (NOTES, TADF).
+- **Meta's first `set_account_cap`** takes `spentMinor` from `accountSpent` (TADSS22a: level `account` plus archive, never campaign
+  sums; null: no cap is sent, a read is made due and the change waits, `stale`), never from `getAccount`, which answers `cap: null`
+  and says nothing about spending (NOTES, TADF).
 - **LinkedIn's `DATE_TOO_EARLY`** on a create that starts today (nothing was made): a `done` entry `start_day` with tomorrow in the
   account's zone is stored and the change is `again`; a second time it is `failed`, `start_too_early`, without the alarm
   `our_mistake`. The key does not change.

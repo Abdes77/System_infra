@@ -54,6 +54,8 @@ A change is judged on what is true at that moment and marked as being sent, in o
 - A `partial` change that is refused is settled by `settlePartial` (TADSS15d) in the claim's own transaction. For `open_group` the
   group is then paused.
 - Basis `runner` passes the modes: a pause with it goes through in `automatic`, `approve` and `suggest`.
+- A cap that is under way (`isCapUnderWay`) is not refused by a stop: it waits (`account`), and TADSS17's read-back of it goes on,
+  because reading is never stopped. No new `cap` request leaves while the stop stands.
 
 ## Done when
 

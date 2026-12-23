@@ -35,7 +35,8 @@ The spending of every account is read when it is due, by whichever way its platf
   (first day of the week that holds the 1st of the month, in the account's zone), for a **managed** one the day it was opened
   (`opened_at`); it is the `mustStartBy` of `completeRead` (TADSS22a). A gap over 28 days is closed by several runs of one reading,
   and only its end moves `figures_read_at`.
-- `levelsNeeded`: `campaign`, and `account` at a platform that hides campaigns (TikTok).
+- `levelsNeeded`: `campaign`, and `account` at a platform that hides campaigns (TikTok) **and for every managed account at Meta**,
+  whose cap is compared with it (TADF2).
 - `figures.ts` (pages) and `report.ts` (submit, poll with 20 s doubled to 5 minutes, at most 2 hours, download at once; `done`
   without a link: no rows). "Too much data" (`100/1487534`, `response_too_large`, `truncated`) asks for half the days, down to one.
 - **At TikTok, and wherever the wire offers it, level `account` is read beside `campaign`**: campaigns that are in no list spend too
@@ -59,7 +60,8 @@ The spending of every account is read when it is due, by whichever way its platf
 - an account connected on the 20th with 900 spent since the 1st and a limit of 1,000: after the first reading the guard refuses a
   raise that needs more than the 100 left
 - the job dead for 5 days, then one `watch`: the guard's verdict counts every day in between
-- TikTok: spending of an unlisted campaign is in the account's row
+- TikTok: spending of an unlisted campaign is in the account's row; a managed account at Meta: level `account` missing for one day
+  leaves the reading incomplete
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/figures.test.ts
   packages/server/test/advertising/sync/report.test.ts packages/server/test/advertising/sync/spans.test.ts` passes, and so do the
   other commands of the plan for this step: `pnpm kpi:k1 --gate`

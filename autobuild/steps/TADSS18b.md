@@ -42,6 +42,7 @@ A plan is launched, launched again as a new version, and ended, without a second
   `waiting`, `ready`, not `partial`) of an older version of that plan that the new one does not want, such as the `create_ad` of a
   dropped ad, is `cancelled`, reason `plan_moved_on`. `sending`, `unknown` and `partial` are finished; what they make is paused by
   TADSS16b.
+- A `set_account_cap` that is under way is no change of a plan's version and is never cancelled here (`isCapUnderWay`, TADSS15a).
 
 ## Done when
 

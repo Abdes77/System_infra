@@ -44,10 +44,17 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 - `markerSettleMinutes`: the minutes between the two complete lists that prove nothing was made (default 1).
 - Only `unapplied` is counted to 5; `again`, waits and reads that went well are not (TADSS15a).
 - A create found here passes `plan_moved_on` of TADSS16b.
+- **The step in doubt is rebuilt, never guessed** (TADF2): `nextStep` is asked with `ctx.now` = `open_step.at`, the entries that
+  stood in `done` at that moment and, for `doneFor`, the row's `sent_at` as the start of that run. It must have the same key as
+  `open_step`. Another key, null or a throw: alarm `our_mistake`, once, the row stays `unknown`, so its money is counted; **no other
+  step is ever sent in its place**. A pause is excepted as always: it is sent again.
+- Without an `open_step` no changing request had left: the change goes back to `ready` and nothing is counted as unapplied.
 
 ## Done when
 
-- `start` lost at LinkedIn with the group active: not `applied` before the campaign itself is
+- `start` lost at LinkedIn with the group active: not `applied` before the campaign itself is; a step whose key or input depends on
+  the clock, killed after the send and read back an hour later, across midnight too: the same step is rebuilt; a `nextStep` that
+  gives another key: the alarm, `unknown`, nothing sent
 - a `value` step that reads back no, then yes after 60 seconds; five times no: `failed`, `gave_up`
 - one attack case of your own (contract section 4) in group `lying-platform`: a person copies our campaign, marker included, before
   the read-back: managed and connected

@@ -45,9 +45,11 @@ and a pause that fails is tried until it works.
 - A pause that LinkedIn answers with class `invalid` is read back before it counts as failed: read as `paused`, `DRAFT` too, it is
   confirmed; read as active it is tried again. No other class and no other status is treated so (`autobuild/steps/TADS-part-a.md`,
   C, Q41.1589).
+- A stop cancels no cap that is under way (`isCapUnderWay`, TADSS15a): it is read back and ended, and sends nothing new.
 
 ## Done when
 
+- a stop while a cap is `unknown`, and between two of its steps: not cancelled, read back, ended
 - the pause of a draft at LinkedIn
 - `advertisingStopped`: never started, on, stopped by the tenant and by staff, `off` after a stop, started again, `all` stopped,
   `all` sealed, one platform only (null), the platform database down

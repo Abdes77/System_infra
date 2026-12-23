@@ -1,4 +1,4 @@
-# TADSS08a · Simulated platform: frame, Google, Meta
+# TADSS08a · Simulated platform: frame, Google
 
 - Mark: needs TADK and TADH. Exactly: `createSimPlatform` of `@erp/ads/simulate`; `setFakeWire`, `SendAnswer`, the checks in
   `transport/accounts.ts` and `request.ts`; the requests of `test/advertising/transport/requests.ts` as examples. Read what TADSS01
@@ -7,8 +7,8 @@
 
 ## Outcome
 
-Tests can run the whole server against a platform that spends as much as it may, loses answers, lags, and behaves like Google or
-like Meta, without any real wire.
+Tests can run the whole server against a platform that spends as much as it may, loses answers, lags, and behaves like Google,
+without any real wire.
 
 ## Read
 
@@ -21,7 +21,7 @@ like Meta, without any real wire.
 
 ## Owns
 
-- packages/server/test/advertising/sim/{wire,platform,world,fates,google,meta}.ts, sim/{frame,google,meta}.test.ts
+- packages/server/test/advertising/sim/{wire,platform,world,fates,google}.ts, sim/{frame,google}.test.ts
 
 ## Do not change
 
@@ -39,24 +39,20 @@ like Meta, without any real wire.
 - Traits are switchable. Google: opaque ids `<campaign>~<budget>~<kind>` that change with the budget's owner; one request for ad
   group and ad of Performance Max (`joins`); an empty first page with a cursor; `invalid` after a harmless read, also for its own
   refusals (`gender_not_supported`, `keyword_not_supported`, `currency_not_valid`, `lead_form_not_supported`, `phone_not_supported`,
-  interest targets on Demand Gen). Meta: end day per ad set; pictures as bytes; budgets read back lower by less than one whole unit;
-  `cap: null` until a cap is set, and what was spent told only beside a cap; the errors 613/1487632 and 613/4841018 for one object
-  as class `rate`; 100/1487534 "too much data".
+  interest targets on Demand Gen).
 - `sim/world.ts`: a tenant with accounts, rows, features and the clock, for all later tests. `startWorld()` gives each test **file**
   a scratch database of its own (contract section 4) with the row of `platform.ads_test_clock`, so that simulated days, failures and
   stops of one file never reach another.
-- For Part A (`autobuild/steps/TADS-part-a.md`): at Google a swapped budget seen by a read; at Meta an ad set without an end added
-  by a person, one archived between two runs, a `stop_time` that says something else than the ad sets; at every platform a person's
-  copy of a campaign, marker included, that shows up at once or 20 minutes late, and `paced` after any step.
+- For Part A (`autobuild/steps/TADS-part-a.md`): at Google a swapped budget seen by a read; at every platform a person's copy of a
+  campaign, marker included, that shows up at once or 20 minutes late, and `paced` after any step.
 
 ## Done when
 
 - `frame.test.ts`: every fate; the same seed gives the same requests; a swapped account id is refused by the door, not by the
   simulator; the truth equals `createSimPlatform`'s
-- `google.test.ts`, `meta.test.ts`: one test per trait, on and off
+- `google.test.ts`: one test per trait, on and off
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/frame.test.ts
-  packages/server/test/advertising/sim/google.test.ts packages/server/test/advertising/sim/meta.test.ts` passes, and so do the other
-  commands of the plan for this step
+  packages/server/test/advertising/sim/google.test.ts` passes, and so do the other commands of the plan for this step
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and `node autobuild/steps/tads-checks.mjs scope`, `attacks
   --step TADSS08a` exit 0; last, **builder only**, `node autobuild/steps/tads-checks.mjs save TADSS08a` (the full `pnpm verify`;
   contract section 1) ends with exit 0 and the report has its line `Verify: exit 0 in <s> s`; the report has the lines `Rule 14:`,
@@ -64,7 +60,7 @@ like Meta, without any real wire.
 
 ## Out of scope
 
-- Microsoft, TikTok, LinkedIn (TADSS08b); product code.
+- Meta (TADSS08c). Microsoft, TikTok, LinkedIn (TADSS08b); product code.
 
 ## Review
 

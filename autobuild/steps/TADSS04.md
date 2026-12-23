@@ -48,12 +48,17 @@ What exists at a platform, what we found or uploaded there, what it cost per day
   (`noteConversion`, TADSS10a); `ads_objects.data` is an object of at most 64 KiB; `ads_assets.asset_key` is free text of 1 to 200
   characters, because TADC writes `results:<…>`.
 - What design section 7 already names (`structure_read_at`, `read_back_at`, `missing_reads`, `seen_at`, `data`) is not made twice.
+- **Who may delete** (as TADSS03a and 03b; a DECISIONS line): on `ads_figures` and `ads_reads` **`erp_client` keeps DELETE** for its
+  daily cleaning (`core/keep.ts`, TADSS22a, Q41.1119: 25 months, 90 days), revoked from `erp_admin`. On `ads_objects`,
+  `ads_budget_days` and `ads_assets` DELETE is **revoked from both**: an object that is gone is `removed`, a budget day is what the
+  guard counts, and a forgotten asset becomes `state` `none` (TADSS09b). `tenant_fn.purge_tenant` needs no grant.
 
 ## Done when
 
 - `ready` is refused for a campaign and accepted for a conversion; `results:x` is a key
 - both `db:migrate` commands run twice without a change
-- `ads-objects-tables.test.ts`: one row per constraint, `protect` for all five, 10^15 clicks fit
+- `ads-objects-tables.test.ts`: one row per constraint, `protect` for all five, the rights of both roles exactly as named, 10^15
+  clicks fit
 - `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - `node autobuild/steps/tads-checks.mjs tests packages/db/test/ads-objects-tables.test.ts packages/db/test/tenant-tables.test.ts`
   passes, and so do the other commands of the plan for this step: `pnpm db:migrate`

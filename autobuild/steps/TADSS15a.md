@@ -57,6 +57,11 @@ change gets into the journal and what is in it comes later (TADSS15b).
   together; every other move clears them.
 - `wakeWaiting(tx, { reasons, accountId?, now })`: sets `next_at` = `now` on the waiting rows with these reasons and answers their
   ids: TADSS14 and TADSS22b call it after a complete read.
+- `sending` and `unknown` are the only states with `open_step`; every move out of them sets it null. `noteOpenStep(tx, { id,
+  attempt, key, at })` writes it, only when the attempt is still ours.
+- **`isCapUnderWay(row)`**: a `set_account_cap` whose `steps` or `open_step` holds the key `cap`. Such a row is never cancelled: not
+  by `cancelOpen`, a newer cap, a stop, a newer plan version or its age; `moveChange` refuses `cancelled` for it. The platform may
+  already hold the new cap, so it is read back and ended first (TADF2).
 
 ## Done when
 
@@ -65,7 +70,8 @@ change gets into the journal and what is in it comes later (TADSS15b).
 - twenty workers move one row at once: one gets it; A claims, the row is claimed again by B, A's late record answers null
 - a safety change through 50 attempts; a change with 12 `again` still ends `applied`; the fifth `unapplied` ends one that is no
   safety change
-- a partial row is not refused, failed or cancelled without `partial: false`
+- a partial row is not refused, failed or cancelled without `partial: false`; a cap with the key `cap` in `steps` or in `open_step`
+  is never cancelled, one without it is; `open_step` is null after every move out of `sending` and `unknown`
 - a random walk of 2,000 moves (seeded) never breaks a constraint of the table
 - the audit row and event hold no platform message (a marked text)
 - `node autobuild/steps/tads-checks.mjs free` passes

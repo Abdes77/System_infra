@@ -37,6 +37,7 @@ the figures of the guard.
   from. Rounded down, never below 0; the shares of all managed accounts together never exceed what is left after `openMinor` of lead
   finding. **Null** for a connected account, without a funds row, or when anything is unknown. TADSS16 puts it into
   `facts.account.shareLeftMinor`; TADSS20b's cap uses this same function.
+- What an account has spent is `accountSpent` (TADSS22a), the figures of level `account`; null there is null here.
 
 ## Done when
 

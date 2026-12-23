@@ -45,6 +45,7 @@ Failures that pile up stop raising everywhere, staff are alarmed, and a lost job
 - **Never counted**, because nothing was sent or a person is needed (`autobuild/steps/TADS-part-a.md`, A, `ErrorVerdict` and point
   4): `not_confirmed` before a start, the verdicts `plan_limit` and `person`, and our own refusals (`AdsRefusal`). They would else
   stop every tenant at that platform.
+- The sweep never cancels a cap that is under way, however old (`isCapUnderWay`, TADSS15a).
 
 ## Done when
 

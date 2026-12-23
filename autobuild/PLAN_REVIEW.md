@@ -2,7 +2,7 @@
 
 Written by the planning agent on 22 December 2026. Three critics read the first plan (60 steps): A architecture, B step design, C
 model and cost. Their findings, the chain session's points and what five later specs expect of this track are taken in below. The plan
-has 67 steps now: 17 free, 50 after TADK and TADH are in `main`. `node autobuild/ab.mjs validate`: no errors, no warnings. The
+has 68 steps now: 17 free, 51 after TADK and TADH are in `main`. `node autobuild/ab.mjs validate`: no errors, no warnings. The
 second and last round stands at the end; where it changes a line of the first, the second round is right.
 
 ## Decided before the critics
@@ -190,3 +190,12 @@ Decided by the plan: the alarm code `change_stuck` (05d, 16b) for the waits that
 With two objects under one marker, TADSS17 removes the younger in a managed account only (Q41.1154), never in a connected one; one that
 shows up late (14b) is never removed.
 
+## Third batch, 23 December 2026: TADF2 (Meta), and who may delete
+
+- 1, spending of an account from level `account`, never sums of campaigns, null when a day is missing: TADSS22a (`accountSpent`), used by 09b, 13b, 16; 22b reads that level for managed accounts at Meta.
+- 2, a cap only from an account reading of at most 60 minutes: TADSS20b.
+- 3, the simulated cap of Meta: new step **TADSS08c** (Meta and its cap), cut from 08a, which keeps the frame and Google.
+- 4, `ads_changes.open_step`: column 03b, written 15a and 10c, the step in doubt rebuilt from it 17.
+- 5, a cap that is under way is never cancelled: TADSS15a (`isCapUnderWay`), 15c, 18b, 19c, 20b, 24a.
+- 6, the landing address of an ad with a lead form is not compared: TADSS14b.
+- TADSS03a revoked DELETE from both app roles on its four tables: right, no step deletes there. TADSS22a does delete elsewhere (Q41.1119), so `erp_client` keeps DELETE on `ads_plans`, `ads_plan_versions`, `ads_changes` (03b), `ads_figures` and `ads_reads` (04); `erp_admin` has it nowhere; `ads_objects`, `ads_budget_days`, `ads_assets` have it for nobody. The plan's older "versions: insert only, delete revoked" would have broken the cleaning; a forgotten asset is now marked, not deleted (09b).

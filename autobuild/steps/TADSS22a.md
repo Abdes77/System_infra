@@ -48,10 +48,16 @@ spent" shrinking. How the pages are fetched comes later (TADSS22b).
 - It answers the campaign ids that have a figure and no row in `ads_objects`: the caller makes structure due.
 - `core/keep.ts`: `clearOld(db, actor, { now })`, slices of 1,000, answers `{ more }`: figures and changes older than 25 months,
   reads 90 days, versions with their plan, plans 25 months after `ended`; never a change in `sending`, `unknown` or with `partial`.
-  Before figures of a day go, their `campaign` sum (at TikTok the `account` sum when it is higher) is added to
-  `spent_archived_minor` in the same transaction.
+  Before figures of a day go, their sum of level `account` is added (Q41.1119), the `campaign` sum only for a day that has no row of
+  level `account`; it is added to `spent_archived_minor` in the same transaction.
 - Nothing here knows settle hours (the kernel's).
 - `ads_figures.read_at` stays readable per row: `figuresOf` (TADSS25b) gives it to later tracks.
+- `clearOld` runs as `erp_client`, the only app role that may delete, and only on `ads_figures`, `ads_reads`, `ads_changes`,
+  `ads_plans`, `ads_plan_versions` (TADSS03b, 04). Versions go before their plan, in one transaction. **`core/keep.ts` is the only
+  file of the track that deletes from a `tenant.ads_*` table**: a search in the test holds that.
+- **`accountSpent(db | tx, accountId): Promise<number | null>`** here: everything ever spent by an account, `spent_archived_minor`
+  plus the figures of level `account`, **never a sum of campaigns** (TADF2: Meta compares its cap with the account's own figure); 0
+  when no campaign ever ran, null when a day since the first one has no row of level `account`. A row of 0 is a row.
 
 ## Done when
 
@@ -61,7 +67,8 @@ spent" shrinking. How the pages are fetched comes later (TADSS22b).
   TikTok without level `account`; an account connected on the 20th and never read: a span from the 20th leaves `figures_read_at`
   null, one from the given first day sets it; 10^15 clicks; tenant B sees nothing
 - `keep.test.ts`: the sum of archive and rows is the same before and after each slice, also when it is stopped between slices;
-  changes in flight stay
+  changes in flight stay; the deletes run as `erp_client`, versions with their plan; `accountSpent` with a day missing, without a
+  campaign, over archive and rows
 - `free` passes
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sync/figures-store.test.ts
   packages/server/test/advertising/keep.test.ts` passes, and so do the other commands of the plan for this step

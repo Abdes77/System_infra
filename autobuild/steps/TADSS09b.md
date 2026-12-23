@@ -30,7 +30,8 @@ widening it.
 
 - `core/assets.ts`: the reads `findTargets` as steps, the choice of an answer (exactly one that fits every part the plan names,
   compared without case and marks, else `place_unclear`), `targets_not_found`, words left out noted in `noted`, a radius without a
-  search, entries used for 90 days (`now`), forgotten when a create names them `notFound`.
+  search, entries used for 90 days (`now`), forgotten when a create names them `notFound`: the row becomes `state` `none` without
+  its id (no app role may delete it), and a `none` is always looked for again.
 - `core/facts.ts`: `loadFacts(db, change, …): ApplyFacts` from rows of this account only: goal, campaign, group, mirror rows,
   assets, media (a `clean` file of the tenant; at most 6 MiB for bytes; a link for one hour), marker, `requestId` (first 32
   characters of the change key).
@@ -43,10 +44,10 @@ widening it.
 - **Part A** (`autobuild/steps/TADS-part-a.md`, A). `findPlace` of a binding replaces `findTargets` for a place: null asks again in
   1 minute, `{ refused }` ends the change like `refuse(code)`. A step's `asset` becomes a row of `ads_assets` in the transaction
   that stores the step (a function here, called by TADSS10c).
-- `loadFacts` also fills `account` (`origin`; `spentMinor` from our own figures, 0 when no campaign ever ran, null when a day is
-  missing; `shareLeftMinor` null here, TADSS16 fills it), `advertiser` (null members until TADM has them, never a guess), `joined`,
-  `language`, `phones`, and `conversions`: the rows of `ads_assets` of this account, kind `dataset`, whose key begins with
-  `results:`. `carried` is the run's, not a row's. Only for the kinds of change that need them.
+- `loadFacts` also fills `account` (`origin`; `spentMinor` is `accountSpent` of TADSS22a: level `account` only, 0 when no campaign
+  ever ran, null when a day is missing; `shareLeftMinor` null here, TADSS16 fills it), `advertiser` (null members until TADM has
+  them, never a guess), `joined`, `language`, `phones`, and `conversions`: the rows of `ads_assets` of this account, kind `dataset`,
+  whose key begins with `results:`. `carried` is the run's, not a row's. Only for the kinds of change that need them.
 
 ## Done when
 

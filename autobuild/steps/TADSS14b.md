@@ -38,12 +38,15 @@ name and a way to end it.
   budget or a pause. One name at all platforms.
 - **A second object that shows up late** under the marker of a create that is `applied`: alarm `created_twice`, once; **nothing is
   removed or paused**, and it is not `ours`: a copy made by a person carries our marker.
+- **The landing address of an ad that has a lead form is not compared**: the platform answers one of its own (Meta
+  `https://fb.me/`). The rule goes by the form, not by the platform's name; every other field of that ad is compared.
 
 ## Done when
 
 - managed and connected treatment of a changed status, budget and end day
-- a budget whose word vanishes at one platform: need and alarm within one structure read, one alarm a day over three days, both gone
-  with the word back
+- an ad with a lead form and another address: no difference, with another status: one; an ad without a form and another address:
+  one; a budget whose word vanishes at one platform: need and alarm within one structure read, one alarm a day over three days, both
+  gone with the word back
 - a second campaign with our marker 20 minutes late: one alarm, both run on, the newer one is an item of somebody else
 - the attack cases of TADSS14 on changes by others are run here (contract section 4: their `step` moves)
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/outside.test.ts` passes, and so do the other commands

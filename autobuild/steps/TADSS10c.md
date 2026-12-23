@@ -42,6 +42,9 @@ never sends a raising request that is not the last.
   `pauseInstead: true` and TADSS16 pauses the campaign. A change that is `partial` is settled as half done instead, with its alarm.
 - `idsOf` of the binding says which id belongs to which `planKey`; the default is one id for one change.
 - **With none of the new members a binding behaves as before**: a test compares the requests of the five simulated wires.
+- **Before each step with `effect: 'change'` is sent**, its key and `adsNow()` are written to `open_step` in a short transaction of
+  its own (`noteOpenStep`, TADSS15a; null: no longer ours, nothing is sent). The transaction that records that step clears it; so
+  does an answer that proves nothing was sent (`not_sent`, a refusal while it is built). Reads write none.
 
 ## Done when
 
@@ -50,7 +53,8 @@ never sends a raising request that is not the last.
 - `apply-waits.test.ts`: `waitWhen` that ends, `confirm` that says no, then yes, `fineWhen` with its alarm, `carry` lost with the
   process, `paced` between a read and the change that uses its id (a create and a cap go on in the next run; a start begins again
   with its first read)
-- two composed ids in one change, a raising extra without `raises`: nothing is sent
+- `open_step` stands before the request leaves (looked up from inside the simulated platform) and is gone after its record, after
+  `paced` and after a refusal; two composed ids in one change, a raising extra without `raises`: nothing is sent
 - LinkedIn: `open_group`, then `start`, and `paced` after each of the five steps; a tie that fails with `transient` leaves its
   create whole
 - `node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/apply.test.ts

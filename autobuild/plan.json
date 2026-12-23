@@ -1682,7 +1682,7 @@
   },
   {
    "id": "TADSS08a",
-   "title": "[needs TADK and TADH] Simulated platform: frame, Google, Meta",
+   "title": "[needs TADK and TADH] Simulated platform: frame, Google",
    "milestone": "M2",
    "kind": "test",
    "model": "opus",
@@ -1700,7 +1700,7 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts packages/server/test/advertising/sim/meta.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts",
      "timeout_s": 1200
     },
     {
@@ -1743,13 +1743,13 @@
    ]
   },
   {
-   "id": "TADSS08b",
-   "title": "[needs TADK and TADH] Simulated platform: Microsoft, TikTok, LinkedIn",
+   "id": "TADSS08c",
+   "title": "[needs TADK and TADH] Simulated platform: Meta and its cap",
    "milestone": "M2",
    "kind": "test",
-   "model": "sonnet",
+   "model": "opus",
    "effort": "high",
-   "why": "The frame and two examples exist, every trait is listed here and has a test on and off, so sonnet follows them; opus at high compares the result with the wires' notes.",
+   "why": "The cap is the one hard limit a platform keeps for us, and it works in odd ways; a simulator that is too kind would hide exactly the mistakes that cost money.",
    "depends_on": [
     "TADSS08a"
    ],
@@ -1762,7 +1762,69 @@
      "timeout_s": 120
     },
     {
-     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/microsoft.test.ts packages/server/test/advertising/sim/tiktok.test.ts packages/server/test/advertising/sim/linkedin.test.ts packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts packages/server/test/advertising/sim/meta.test.ts",
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/meta.test.ts packages/server/test/advertising/sim/meta-cap.test.ts packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts",
+     "timeout_s": 1200
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs attacks --step TADSS08c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs report TADSS08c 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs verified TADSS08c",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tads-checks.mjs",
+    "autobuild/specs"
+   ]
+  },
+  {
+   "id": "TADSS08b",
+   "title": "[needs TADK and TADH] Simulated platform: Microsoft, TikTok, LinkedIn",
+   "milestone": "M2",
+   "kind": "test",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "The frame and two examples exist, every trait is listed here and has a test on and off, so sonnet follows them; opus at high compares the result with the wires' notes.",
+   "depends_on": [
+    "TADSS08c"
+   ],
+   "covers": [
+    "Q41.1190"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs needs tadk tadh",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tads-checks.mjs tests packages/server/test/advertising/sim/microsoft.test.ts packages/server/test/advertising/sim/tiktok.test.ts packages/server/test/advertising/sim/linkedin.test.ts packages/server/test/advertising/sim/frame.test.ts packages/server/test/advertising/sim/google.test.ts packages/server/test/advertising/sim/meta.test.ts packages/server/test/advertising/sim/meta-cap.test.ts",
      "timeout_s": 1200
     },
     {
@@ -1945,6 +2007,7 @@
    "effort": "high",
    "why": "A place that is guessed or dropped spends a customer's money in the wrong country; the rules need careful matching and tests of unclear answers.",
    "depends_on": [
+    "TADSS22a",
     "TADSS09c",
     "TADSS10a"
    ],
