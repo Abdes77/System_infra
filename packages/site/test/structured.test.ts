@@ -311,15 +311,40 @@ describe('the business', () => {
     }
   });
 
-  it('takes no address of a newer value where `contact` shows none', () => {
+  it('has the hours of the first section of the site on every page', () => {
+    const doc = copy('restaurant');
+    const hours = doc.pages.flatMap((p: Doc) => p.sections).find((s: Doc) => s.part === 'hours');
+    const second = structuredClone(hours);
+    second.id = 'second-hours';
+    second.content.days = week;
+    doc.pages.at(-1).sections.push(second);
+    const first = periods(graphIn(example('restaurant'), 'visit'));
+    expect(first?.length).toBe(10);
+    for (const page of doc.pages) {
+      if (!page.noindex) expect(periods(graphIn(doc, page.key))).toEqual(first);
+    }
+  });
+
+  it('has the name of the site when the legal details have none', () => {
+    const doc = copy('restaurant');
+    doc.legal.companyName = '';
+    expect(businessOf(graphIn(doc, 'home')).name).toBe(doc.name);
+  });
+
+  it('takes nothing of a newer value that `contact` leaves out', () => {
     const doc = copy('restaurant');
     for (const page of doc.pages) {
       for (const s of page.sections) {
-        if (s.part === 'contact') Object.assign(s.content, { address: null, phone: null });
+        if (s.part === 'contact')
+          Object.assign(s.content, { address: null, phone: null, email: null });
       }
     }
     const business = businessOf(graphIn(doc, 'visit', { data }));
-    expect([business.address, business.telephone]).toEqual([doc.legal.address, doc.legal.phone]);
+    expect([business.address, business.telephone, business.email]).toEqual([
+      doc.legal.address,
+      doc.legal.phone,
+      doc.legal.email,
+    ]);
   });
 });
 
@@ -349,6 +374,29 @@ describe('breadcrumbs', () => {
     ]);
   });
 
+  it('take the default language, then the name of the site, for a title that is missing', () => {
+    const partly = structuredClone(doc);
+    const titled = (key: string) => partly.pages.find((p: Doc) => p.key === key);
+    const [main, other] = partly.languages;
+    titled('mid').title = { [main]: 'Only here' };
+    titled('top').title = {};
+    expect(crumbs(graphIn(partly, 'deep', { language: other }))?.map((c) => c[1])).toEqual([
+      doc.pages[0].title[other],
+      partly.name,
+      'Only here',
+      doc.pages.find((p: Doc) => p.key === 'deep').title[other],
+    ]);
+  });
+
+  it('are left out when the page is the only step, or has no path', () => {
+    const lone = structuredClone(doc);
+    lone.pages[0].path = '/start';
+    expect(crumbs(graphIn(lone, 'top'))).toBeUndefined();
+    const lost = structuredClone(doc);
+    lost.pages.find((p: Doc) => p.key === 'deep').path = 7;
+    expect(crumbs(graphIn(lost, 'deep'))).toBeUndefined();
+  });
+
   it('are not on the front page', () => {
     expect(crumbs(graphIn(doc, 'home'))).toBeUndefined();
   });
@@ -372,6 +420,19 @@ describe('the questions', () => {
   it('are those the page shows, the answers without the marks of Markdown', () => {
     expect(asked(graphIn(doc, 'services'))).toEqual([
       ['What?', 'Head\nBold and slanted code, a page, no page.\none\ntwo'],
+    ]);
+  });
+
+  it('take the default language where the language of the page has no text', () => {
+    const [main, other] = doc.languages;
+    const partly = structuredClone(doc);
+    partly.pages
+      .find((p: Doc) => p.key === 'services')
+      .sections.find((s: Doc) => s.part === 'faq').content.items = [
+      { question: { [main]: 'Q main', [other]: 'Q other' }, answer: { [main]: 'A main' } },
+    ];
+    expect(asked(graphIn(partly, 'services', { language: other }))).toEqual([
+      ['Q other', 'A main'],
     ]);
   });
 
