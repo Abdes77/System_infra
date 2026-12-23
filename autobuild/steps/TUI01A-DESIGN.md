@@ -13,6 +13,8 @@ with the clause (`docs/HOWTO.md`, "How to change a frozen contract").
   `/settings/navigation`). That is what "the member's own choice" means in BRIEF.md 6.3; it is complete.
 - Page tabs are the block `tabs`. The company's own menu is the `nav_item`s of its app, filtered by the server
   (`config.resolved`). `me.get` is polled, and `device.open` answers the same `buildMe`.
+- `registry` stays one exported constant of `apps/client/src/views/shell.tsx`, created once: the staff workspace (TUI19) adds a block to it.
+  No step of part A changes `apps/client/src/main.tsx`.
 
 ## 2. The registry (server, built by S01)
 
@@ -33,7 +35,7 @@ export interface ShellEntry {
   place: 'menu' | 'user' | 'settings';
   labelKey: string;                              // a catalog key, 'connectors:menu'
   opens: { route: string } | { page: string };   // page: the key of a page of the company's app (place 'menu')
-  feature: FeatureKey;
+  feature: FeatureKey | readonly FeatureKey[];   // a list means any one of them is enough (S03)
   right?: ShellRight;                            // absent: every member
   order: number;                                 // equal numbers: by key
   icon?: NavIconName;                            // section 4
@@ -45,6 +47,12 @@ export interface KnownCounts { inboxUnread?: number; approvalsOpen?: number }  /
 ```
 
 An entry with `opens.page` is drawn by the company's own `nav_item`; the registry adds only its number and its lock.
+**A list of features** (built by S03). The module is on when one of them is in `ctx.features`. It lacks the module, and can be locked, only
+when none is. The rules of the lock then read "one of them" wherever they say "the feature": a public plan offers it when it contains one
+of them; the plan in force has it when it contains one of them, so nothing is sold twice; the reason is `trial` when the trial leaves out one
+that the plan in force contains. A key the trial leaves out but the plan does not contain is no reason. A module
+sold apart with a list needs a text (`aboutKey`) that is true with any one of them. An empty list is refused when it is registered.
+
 A record-type right whose type is not in the company's app: an open entry is not answered; a locked one is answered to
 holders of `customize` only.
 

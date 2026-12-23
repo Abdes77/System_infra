@@ -241,12 +241,12 @@
     },
     {
       "id": "TUI01S03",
-      "title": "The frame as the mock-ups show it: icons, numbers, locks, groups, phone sizes",
+      "title": "The frame as the mock-ups show it: icons, numbers, locks, groups, phone sizes, right to left; several features at one entry",
       "milestone": "A2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Look, accessibility and right-to-left of the part every screen stands in, across four packages, so opus at high with an opus review; component tests of both apps, four browser specs and the size of the shell check it, and the fable review of S04 reads how the menu is put together.",
+      "why": "Look, accessibility and right-to-left of the part every screen stands in, across packages, and one rule of the server's entries, so opus at high with an opus review; component tests of both apps, the shell's server tests, seven browser specs and the size of the shell check it. How the menu is put together and who sees an entry with several features is read again on fable in the review of S04.",
       "depends_on": [
         "TUI01S02"
       ],
@@ -260,7 +260,7 @@
       "checks": [
         "node autobuild/steps/tui01-checks.mjs report TUI01S03",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui packages/i18n packages/runtime/test/render packages/runtime/test/nav packages/blocks/test/layout apps/client/test apps/admin/test",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui packages/i18n packages/runtime/test/render packages/runtime/test/nav packages/blocks/test/layout packages/server/test/shell packages/server/test/procedures/me.test.ts apps/client/test apps/admin/test",
           "timeout_s": 1200
         },
         {
@@ -280,8 +280,8 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm test:e2e e2e/navigation.spec.ts e2e/crm.spec.ts e2e/rtl.spec.ts e2e/a11y/admin.spec.ts",
-          "timeout_s": 1500
+          "cmd": "pnpm test:e2e e2e/navigation.spec.ts e2e/crm.spec.ts e2e/rtl.spec.ts e2e/modal.spec.ts e2e/a11y/admin.spec.ts e2e/a11y/connections.spec.ts e2e/a11y/role-apps.spec.ts",
+          "timeout_s": 2400
         }
       ],
       "review": {
@@ -317,10 +317,72 @@
         "tools/verify-run.mjs",
         "autobuild/steps",
         "tools/accept",
-        "packages/server",
         "packages/api-contract",
         "packages/config",
-        "templates"
+        "templates",
+        "packages/server/src/access-explain.ts",
+        "packages/server/src/activity",
+        "packages/server/src/adapters",
+        "packages/server/src/ai",
+        "packages/server/src/ai-limit.ts",
+        "packages/server/src/app.ts",
+        "packages/server/src/auth",
+        "packages/server/src/billing",
+        "packages/server/src/binding",
+        "packages/server/src/branding.ts",
+        "packages/server/src/comments",
+        "packages/server/src/config-edit-rules.ts",
+        "packages/server/src/connectors",
+        "packages/server/src/context.ts",
+        "packages/server/src/cron.ts",
+        "packages/server/src/custom-domains.ts",
+        "packages/server/src/datasources",
+        "packages/server/src/delegation.ts",
+        "packages/server/src/design.ts",
+        "packages/server/src/device",
+        "packages/server/src/domain-events.ts",
+        "packages/server/src/domain-rules.ts",
+        "packages/server/src/domain.ts",
+        "packages/server/src/email",
+        "packages/server/src/emails",
+        "packages/server/src/feed",
+        "packages/server/src/files",
+        "packages/server/src/health",
+        "packages/server/src/import-schedules",
+        "packages/server/src/imports",
+        "packages/server/src/inbox",
+        "packages/server/src/index.ts",
+        "packages/server/src/jobs",
+        "packages/server/src/knowledge",
+        "packages/server/src/limits",
+        "packages/server/src/middleware",
+        "packages/server/src/money",
+        "packages/server/src/network-policy.ts",
+        "packages/server/src/network.ts",
+        "packages/server/src/notifications",
+        "packages/server/src/offline",
+        "packages/server/src/packs",
+        "packages/server/src/portal",
+        "packages/server/src/print",
+        "packages/server/src/procedures",
+        "packages/server/src/provision.ts",
+        "packages/server/src/reports",
+        "packages/server/src/routes",
+        "packages/server/src/schedule",
+        "packages/server/src/settings-module",
+        "packages/server/src/shutdown.ts",
+        "packages/server/src/sql-like.ts",
+        "packages/server/src/staff-access.ts",
+        "packages/server/src/tenant-admins.ts",
+        "packages/server/src/testing.ts",
+        "packages/server/src/totals",
+        "packages/server/src/usage-sweep.ts",
+        "packages/server/src/usage.ts",
+        "packages/server/src/workflows",
+        "packages/server/src/shell/rights.ts",
+        "packages/server/src/shell/plans.ts",
+        "packages/server/src/shell/settings.ts",
+        "packages/server/src/shell/navigation.ts"
       ],
       "skip_verify": true
     },
@@ -331,7 +393,7 @@
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "The brief writes the step out fully, in one app and with its tests named, so sonnet at medium builds it; the review is on fable at high because it covers the whole client half of who sees what: the route gate, the module page, the menu and the billing button (COORDINATION.md section 13, list item 1). When the account's Fable usage is at 70 % or more, the review runs on opus at high instead and gets one line in FABLE_OWED.md (COORDINATION.md section 13).",
+      "why": "The brief writes the step out fully, in one app and with its tests named, so sonnet at medium builds it; the review is on fable at high because it covers the whole client half of who sees what: the route gate, the module page, the menu and the billing button, and with it the server's rule for an entry with several features from S03 (COORDINATION.md section 13, list item 1). When the account's Fable usage is at 70 % or more, the review runs on opus at high instead and gets one line in FABLE_OWED.md (COORDINATION.md section 13).",
       "depends_on": [
         "TUI01S03"
       ],
