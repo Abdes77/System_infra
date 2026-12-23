@@ -18,6 +18,7 @@ What TS7BS08 to TS7BS16 built without TS6B works with its code: one way to migra
 
 - repairs in the files this track made or changed, and their tests; tools/checks/fixtures/ci-workflow/deploy-na-*; docs/DECISIONS.md
 - only if a migration of this track cannot live beside TS6B's: a new additive platform file 3113 to 3119
+- for item 7: packages/db/src/region-sweep.ts, packages/db/src/registry.ts, and the two test files it names
 
 ## Do not change
 
@@ -31,7 +32,8 @@ What TS7BS08 to TS7BS16 built without TS6B works with its code: one way to migra
 4. **Lists.** `localDatabaseIds` and `localDispatchIds` (this track, client code) stay apart from TS6B's `servedDatabaseIds` in packages/server-admin (states) and `migratorDatabaseIds`. If track TS6C came with the merge: its `database_tenants` walks stay (they are per database), its fallback on `sweep_tenants` goes through `sweepLocalTenants`, its list of lanes through `localDispatchIds`.
 5. **Track T12D's founder repair**, when `provisionState` is in packages/server/src/provision.ts now and the report of TS7BS12 says `T12D: not in the tree`: do what TS7BS12's brief says under "It prints a line" of the item on T12D, tests included. Not there yet: write `T12D: not in the tree` in the report; the closing merge then owes it (ORCHESTRATOR_NOTES.md, "Closing").
 6. **CI.** The job `migrate` is TS6B's, the job `deploy` this track's. The fixtures `deploy-na-*` hold a whole ci.yml: give them the merged job `migrate`, so that each still fails for its own reason only and its `expect.txt` stays.
-7. **Judge the list** of autobuild/reports/TS7B-name-check-2.md. Report: `Names compared:` (each difference: right, or what is true) and `Plan changes needed:` (per file: old text, new text; or `none`). Do not edit a brief.
+7. **One bad credential** (autobuild/reports/TS7BS13.review.md, "Left as it is"): today one sealed credential of a region that does not open makes `localDatabaseIds` fall back to the ids of the environment, which in North America is none: no feed expiry and no role check for the healthy databases of that region. Leave out that database alone, with one log line that names its id and never the credential, and go on with the others; the whole-list fallback stays for a list that cannot be read. An unsafe role on a healthy database is refused all the same. Do it in packages/db/src/region-sweep.ts (or beside `tenantDatabaseIds` in registry.ts, whose answer for its other callers stays as it is). Test in packages/db/test/regions/role-safety.test.ts and packages/server/test/regions/database-loops.test.ts: `ca1`'s credential broken, `na1`'s feed is expired and an unsafe role on `na1` is refused.
+8. **Judge the list** of autobuild/reports/TS7B-name-check-2.md. Report: `Names compared:` (each difference: right, or what is true) and `Plan changes needed:` (per file: old text, new text; or `none`). Do not edit a brief.
 
 ## Rules
 
