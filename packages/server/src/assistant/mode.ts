@@ -76,8 +76,13 @@ export function assistantModeReader(
   return async (now = Date.now()) => {
     const cached = knownWithin(now, CACHE_MS);
     if (cached !== null) return cached;
+    const asked = Date.now();
     reading ??= readOnce(now);
-    return (await reading) ?? knownWithin(now, LAST_KNOWN_MS) ?? 'off';
+    const mode = await reading;
+    if (mode !== null) return mode;
+    // The wait for the failed read counts too: the last value may have become too old meanwhile.
+    const waited = Math.max(0, Date.now() - asked);
+    return knownWithin(now + waited, LAST_KNOWN_MS) ?? 'off';
   };
 }
 

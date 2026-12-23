@@ -63,6 +63,19 @@ describe('assistantMode', () => {
     expect(state.reads).toBe(5);
   });
 
+  it('counts the wait for a failed read, so no value is answered past its 5 minutes', async () => {
+    let hangs = false;
+    const mode = assistantModeReader({
+      read: () => (hangs ? new Promise<string>(() => {}) : Promise.resolve('on')),
+      readTimeoutMs: 100,
+    });
+    expect(await mode(T0)).toBe('on');
+    hangs = true;
+    // Asked 20 ms before the end, answered about 100 ms later; the second call joins the read.
+    const late = T0 + 5 * MINUTE - 20;
+    expect(await Promise.all([mode(late), mode(late)])).toEqual(['off', 'off']);
+  });
+
   it('is off when nothing was ever read, also when the reader throws at once', async () => {
     const { state, mode } = stored('on');
     state.fails = true;
