@@ -14,7 +14,8 @@ A full `pnpm verify` takes 1,150 to 1,900 s on this container, longer than a gat
 that the **builder** made:
 
 - `pg_ctlcluster 16 main start` first. **Once, last**, when every other "Done when" item holds:
-  `mkdir -p .tmp; nohup node autobuild/steps/tads-checks.mjs save <step id> > .tmp/save.log 2>&1 &`. Wait for it in
+  `mkdir -p .tmp; nohup flock .tmp/machine.lock node autobuild/steps/tads-checks.mjs save <step id> > .tmp/save.log 2>&1 &`
+  (the lock waits for the short runs of the second lane and keeps them out while the full run goes). Wait for it in
   calls of under ten minutes; never end your turn while it runs. It writes `autobuild/reports/<step id>.verify.json`
   (never edit it) and prints `Verify: exit 0 in <s> s (…)`: copy that line to the start of a line of your report.
   A code change after it makes it void (`verified` fails); a change of a document does not.
@@ -22,6 +23,13 @@ that the **builder** made:
   does not touch: run that file alone; when it passes alone, write it at the end of `autobuild/FINDINGS.md` (id
   `TADS-F<n>`, file, test, how many runs) and in the report, and run `save` again. A step never closes on a red run.
 - A full run has the container to itself: no second test run, server or browser beside it. One step is built at a time.
+- **Slow commands side by side** (chain C, 23 December 2026). Every test and check still runs, as often as before; only the waiting gets
+  shorter. Commands that do not depend on each other go into one call, each with its own log and exit code:
+  `for p in typecheck lint check; do (node tools/verify.mjs --only $p > .tmp/only-$p.log 2>&1; echo "$p exit $?") & done; wait` takes 80 s
+  here in place of one after the other. Long test folders are split into two runs that share no file, at most two test runs at once (four
+  CPUs); test files that build their own scratch database, or watch time limits, go in one of the two, not in both. Look at every exit
+  code. A script you write to check or measure ends in about a minute, unless a reliable answer needs longer. Never beside a full run.
+  When a run fails under this load on a time limit, run that file alone before you call it a failure or a pass.
 - **The long proofs** (KAD1, KAD2, KAD3, KAD11, KAD12) run through `node autobuild/steps/tads-checks.mjs proof <name>`, which
   records a run with a hash of all code. On exactly the same code the gate takes the record; after any change it runs again.
 - Never raise a limit, loosen, skip or remove a test, or add a retry or a timeout. A test ends in under 5 s.
