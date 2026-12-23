@@ -147,17 +147,22 @@ function tenantIsFull(lane: Lane, tenantId: string): boolean {
  */
 async function drainAsWorker(
   queue: Queue,
-  options: { tenantIds: readonly string[]; timeLimitMs: number | undefined; maxPasses: number },
+  options: {
+    tenantIds: readonly string[];
+    timeLimitMs: number | undefined;
+    maxPasses: number;
+    /** What the whole `runJobsUntilIdle` counted, over all its drains. */
+    count: { passes: number };
+  },
   batches: RanJob[][],
 ): Promise<boolean> {
-  const { tenantIds, timeLimitMs, maxPasses } = options;
+  const { tenantIds, timeLimitMs, maxPasses, count } = options;
   const lanes = WORK_QUEUES.map(
     (name): Lane => ({ name, running: new Set(), fetching: false, ready: true }),
   );
   const settleLane = lanes.find((l) => l.name === SETTLE_QUEUE) as Lane;
   const underWay = new Set<Promise<void>>();
   let failure: { error: unknown } | null = null;
-  let passes = 0;
   let worked = false;
   // Something may have written a pointer since the last dispatch began.
   let due = true;
@@ -173,7 +178,7 @@ async function drainAsWorker(
   };
   const didWork = (): void => {
     worked = true;
-    if (++passes > maxPasses) {
+    if (++count.passes > maxPasses) {
       throw new Error(`runJobsUntilIdle: still busy after ${maxPasses} passes`);
     }
   };
@@ -281,7 +286,8 @@ export async function runJobsUntilIdle(options: RunJobsUntilIdleOptions): Promis
   const queues = await harnessQueues();
   if (options.concurrent) {
     const batches: RanJob[][] = [];
-    const drain = { tenantIds, timeLimitMs: options.timeLimitMs, maxPasses };
+    const count = { passes: 0 };
+    const drain = { tenantIds, timeLimitMs: options.timeLimitMs, maxPasses, count };
     let worked = true;
     while (worked) {
       worked = false;

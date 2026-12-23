@@ -2,7 +2,8 @@
 // queues run side by side and the jobs of one fetch at once, never more than the queue's own
 // limits give one worker (`perWorker`) and one tenant (`perTenant`); a failure leaves the job
 // beside it alone, an event waits for no backlog of another queue, and what ran comes back in the
-// order of the fetch. Without the option jobs run one after the other. The jobs meet at a gate, so no case depends on how long something takes.
+// order of the fetch. Without the option jobs run one after the other. The jobs meet at a gate or
+// wait for each other, so no case depends on how long something takes.
 import type { Actor } from '@erp/db';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -177,20 +178,32 @@ describe('runJobsUntilIdle, option concurrent', () => {
 
   it('the queues run side by side; what ran comes back in the order of the fetches', async () => {
     const meet = gate(2);
-    const automation = jobOn('automation', meet);
+    const second = tenants[1] as TestTenant;
     const interactive = jobOn('interactive', meet);
+    // The first tenant's job waits for the interactive one. That one's event is written by the
+    // second tenant's job, so its fetch comes after both, however long any fetch takes.
+    const automation = jobOn('automation', async (ctx) => {
+      if (ctx.tenantId === second.tenantId) await write(second, interactive);
+      else await meet();
+    });
     await write(first(), automation);
-    await write(first(), interactive);
+    await write(second, automation);
     const ran = await runJobsUntilIdle({ tenantIds: ids(), concurrent: true });
-    expect(ran.map((r) => [r.job, r.outcome])).toEqual([
-      [automation, 'done'],
-      [interactive, 'done'],
+    expect(ran.map((r) => [r.job, r.tenantId, r.outcome])).toEqual([
+      [automation, first().tenantId, 'done'],
+      [automation, second.tenantId, 'done'],
+      [interactive, second.tenantId, 'done'],
     ]);
   });
 
   it('dispatches past the backlog of another queue, and leaves no event unsettled', async () => {
     const order: string[] = [];
-    const automation = jobOn('automation', async () => {
+    // The backlog stands until all six interactive jobs ran: a dispatch that waited for it would
+    // never bring the last three.
+    const automation = jobOn('automation', async (ctx) => {
+      while (order.filter((o) => o === 'interactive').length < 6 && !ctx.signal.aborted) {
+        await pause();
+      }
       order.push('automation');
     });
     // `harnesstest.noise` has no subscriber: an `@settle` job in `interactive` closes it. A second
@@ -250,6 +263,18 @@ describe('runJobsUntilIdle, option concurrent', () => {
     const ran = await runJobsUntilIdle({ tenantIds: ids(), concurrent: true });
     expect(ended).toEqual([...written].reverse());
     expect(ran.map((r) => r.ref)).toEqual(written);
+  });
+
+  it('gives up after `maxPasses`, and the next call goes on with what was left', async () => {
+    let endless = true;
+    const topic = jobOn('interactive', async () => (endless ? { again: {} } : undefined));
+    const written = await write(first(), topic);
+    await expect(
+      runJobsUntilIdle({ tenantIds: ids(), concurrent: true, maxPasses: 5 }),
+    ).rejects.toThrow('still busy after 5 passes');
+    endless = false;
+    const ran = await runJobsUntilIdle({ tenantIds: ids(), concurrent: true });
+    expect(ran.map((r) => [r.ref, r.outcome])).toEqual([[written, 'done']]);
   });
 
   it('a job that fails leaves the one beside it alone and is tried again', async () => {
