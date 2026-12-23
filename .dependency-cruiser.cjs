@@ -14,6 +14,7 @@ const folders = [
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
+  'packages/automations',
   'packages/blocks',
   'packages/blocks-staff',
   'packages/builder',
@@ -74,6 +75,7 @@ const allowed = {
   'packages/inbox-widget-client': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
+  'packages/automations': [],
   'packages/ads-wire-tiktok': [],
   'packages/db': [],
   'packages/egress': [],
