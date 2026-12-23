@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T21:02:25Z",
+  "runner": "01Mqro976GX6bw2K7HWqg7i7",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TUI09S01",
+    "TUI09S02",
+    "TUI09S03",
+    "TUI09S04",
+    "TUI09S05",
+    "TUI09S06",
+    "TUI09S07",
+    "TUI09S08",
+    "TUI09S09",
+    "TUI09S10",
+    "TUI09S11",
+    "TUI09S12",
+    "TUI09S13",
+    "TUI09S14",
+    "TUI09S15",
+    "TUI09S16",
+    "TUI09S17",
+    "TUI09S18",
+    "TUI09S19"
+  ],
+  "watchdog": null
+}
