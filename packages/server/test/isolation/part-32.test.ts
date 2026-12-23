@@ -91,6 +91,7 @@ const ROLES = {
   author: { id: newId(), grants: { 'config.edit.pages': true }, rules: everyType },
   narrowAuthor: { id: newId(), grants: { 'config.edit.pages': true }, rules: narrow },
   reader: { id: newId(), grants: {}, rules: everyType },
+  narrowReader: { id: newId(), grants: {}, rules: narrow },
 };
 type Person = keyof typeof ROLES;
 
@@ -211,7 +212,7 @@ beforeAll(async () => {
   registerServerJobs();
   [a, b] = await Promise.all([
     side('alpha', 1_000, 0, ['author']),
-    side('beta', 5_000_000, 5, ['author', 'narrowAuthor', 'reader']),
+    side('beta', 5_000_000, 5, ['author', 'narrowAuthor', 'reader', 'narrowReader']),
   ]);
 }, 60_000);
 afterAll(async () => {
@@ -547,9 +548,11 @@ describe('the advice of a total that is not stored', () => {
       const plain = await totalsAs(b, person, query);
       expect(Object.keys(plain).sort()).toEqual(['groups', 'truncated']);
       expect(told, reason).toEqual(plain);
-      // A member without a `config.*` grant asks in vain, with either value of the header.
+      // A member without a `config.*` grant, under the same read rule (else `scope` would not
+      // arise), asks in vain, with either value of the header.
+      const member = person === 'narrowAuthor' ? 'narrowReader' : 'reader';
       for (const header of [PREVIEW, { 'x-config-preview': 'live' }]) {
-        expect(await totalsAs(b, 'reader', query, header), reason).not.toHaveProperty('advice');
+        expect(await totalsAs(b, member, query, header), reason).toEqual(plain);
       }
     }
   });
