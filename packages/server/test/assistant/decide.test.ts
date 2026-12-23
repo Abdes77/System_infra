@@ -237,6 +237,13 @@ describe('permitCovers', () => {
     }
   });
 
+  it('never covers a value with a member more, in the entry, in the change or in both', () => {
+    const more = { ...change(), values: [{ fieldId: 'stage', value: 'Lost', mode: 'append' }] };
+    expect(permitCovers(permit({ ...more, used: false }), change())).toBeNull();
+    expect(permitCovers(permit(entry()), more)).toBeNull();
+    expect(permitCovers(permit({ ...more, used: false }), more)).toBeNull();
+  });
+
   it('never covers a create that names a record, also when the entry names it', () => {
     const wanted: PlannedChange = { ...change(), kind: 'create' };
     expect(permitCovers(permit({ ...wanted, used: false }), wanted)).toBeNull();
