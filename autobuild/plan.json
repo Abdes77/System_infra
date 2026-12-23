@@ -35,91 +35,91 @@
       "name": "Isolation leaks",
       "target": "0; one more tenant table, seven more procedures and one more job covered",
       "how": "pnpm accept:run --only kpi:k1 in the gate of T09AS15; pnpm kpi:k1 --gate in T09AS01, T09AS03a, T09AS06, T09AS09 and T09AS14",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %, the key matrix included",
       "how": "pnpm accept:run --only kpi:k2 in the gate of T09AS15; pnpm kpi:k2 --gate in T09AS13",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "K4",
       "name": "Failed requests during an upgrade",
       "target": "0 of at least 5,000",
       "how": "pnpm accept:run --only kpi:k4 in the gate of T09AS15; in T09AS14 too when it adds a migration",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "K3",
       "name": "List and total speed",
       "target": "at target, not worse than on main",
       "how": "pnpm accept:run --only kpi:k3 and t09a-checks.mjs kpis in the gate of T09AS15 (not a reading without a ready record index)",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "K5",
       "name": "Signup and provisioning",
       "target": "at target, not worse than on main",
       "how": "pnpm accept:run --only kpi:k5 and t09a-checks.mjs kpis in the gate of T09AS15",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target (no screen added)",
       "how": "pnpm accept:run --only kpi:k6 in the gate of T09AS15",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "K7",
       "name": "Template fixtures",
       "target": "100 %, not worse than on main",
       "how": "pnpm accept:run --only kpi:k7 and t09a-checks.mjs kpis in the gate of T09AS15",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "KC1",
       "name": "API key attack cases refused",
       "target": "100 % of the ten cases (case 9 is KC2)",
       "how": "T09AS11 (attacks.test.ts); suite api-keys:safety; row in docs/KPI_LOG.md (other tracks use the id, so not in autobuild/kpi.json)",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "KC2",
       "name": "Planted key found outside its one answer",
       "target": "0",
       "how": "T09AS12 (leak.test.ts); suite api-keys:safety; row in docs/KPI_LOG.md",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "KC3",
       "name": "Key answers holding a field hidden from the role",
       "target": "0 over the full matrix",
       "how": "T09AS13; from the detail of K2, which runs matrix.test.ts with KC3_FULL=1; row in docs/KPI_LOG.md",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "KC9",
       "name": "Extra time of a key request",
       "target": "p95 at most 15 ms over 500 calls",
       "how": "ERP_KC9=1 latency.test.ts: a hard gate in T09AS08 and T09AS14; suite api-keys:latency at acceptance, where a miss is recorded as missed; row in docs/KPI_LOG.md",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, at least the floor; no new browser test",
       "how": "pnpm accept:run --only test:e2e in the gate of T09AS15 and at closing",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     },
     {
       "id": "KB",
       "name": "Accessibility",
       "target": "0 serious or critical",
       "how": "pnpm accept:run --only test:a11y in the gate of T09AS15",
-      "step": "T09AS15"
+      "step": "T09AS15a"
     }
   ],
   "milestones": [
@@ -1600,7 +1600,7 @@
       "skip_verify": true
     },
     {
-      "id": "T09AS15",
+      "id": "T09AS15a",
       "title": "Acceptance: run and record",
       "milestone": "M5",
       "kind": "accept",
@@ -1635,14 +1635,14 @@
           "timeout_s": 600
         },
         "for k in KC1 KC2 KC3 KC9; do test \"$(grep -c \"| T09AS15 | $k |\" docs/KPI_LOG.md)\" = 1 || { echo \"docs/KPI_LOG.md needs exactly one T09AS15 row for $k\"; exit 1; }; done",
-        "for l in 'KC1:' 'KC2:' 'KC3:' 'KC9:' 'Room:' 'Close to the limit:' 'Before (main):'; do grep -qF \"$l\" autobuild/reports/T09AS15.md || { echo \"report lacks $l\"; exit 1; }; done",
-        "for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14; do test -s autobuild/reports/T09AS$i.review.md || { echo \"missing review of T09AS$i\"; exit 1; }; done",
+        "for l in 'KC1:' 'KC2:' 'KC3:' 'KC9:' 'Room:' 'Close to the limit:' 'Before (main):'; do grep -qF \"$l\" autobuild/reports/T09AS15a.md || { echo \"report lacks $l\"; exit 1; }; done",
+        "for i in 01 02 03a 04 05 06 07a 08 09 10 11 12 13 14; do test -s autobuild/reports/T09AS$i.review.md || { echo \"missing review of T09AS$i\"; exit 1; }; done",
         "test -z \"$(git diff --stat origin/main...HEAD -- e2e)\"",
         {
           "cmd": "pnpm check",
           "timeout_s": 600
         },
-        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS15.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.]+ s' autobuild/reports/T09AS15a.md || { echo 'report line \"Verify: exit 0 in <s> s\" from a full pnpm verify is missing'; exit 1; }",
         {
           "cmd": "ids=$(node autobuild/steps/t09a-checks.mjs donors) && test -n \"$ids\" && pnpm accept:run --only \"$ids,api-keys:safety\" --strict",
           "timeout_s": 900
@@ -1734,7 +1734,7 @@
       "effort": "medium",
       "why": "Added sections in named places with every fact taken from code and recorded readings; checks prove the sections exist and that nothing of other tracks went, and a sonnet review at medium (the spec's choice) compares the text with the code. No code changes, so pnpm check replaces verify.",
       "depends_on": [
-        "T09AS15"
+        "T09AS15a"
       ],
       "covers": [
         "Q9.21",

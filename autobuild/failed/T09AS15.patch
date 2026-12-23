@@ -1,0 +1,44 @@
+diff --git a/docs/KPI_LOG.md b/docs/KPI_LOG.md
+index 4f33af262..e4f1fb5e4 100644
+--- a/docs/KPI_LOG.md
++++ b/docs/KPI_LOG.md
+@@ -1728,3 +1728,7 @@ fails unless this table has a row for that KPI.
+ | 2026-12-22 | TADN | K6 | navigation p95 86 ms; shell 319.67 kB gzip | target met; visited p95 86 ms, hovered p95 62.8 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
+ | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
++| 2026-12-23 | T09AS15 | KC1 | 100 % of the attack cases refused (32 of 32 tests) | T09A API keys: target met; `packages/server/test/api-keys/attacks.test.ts` |
++| 2026-12-23 | T09AS15 | KC2 | 0 found outside its one answer | T09A API keys: target met; `packages/server/test/api-keys/leak.test.ts`, 9 of 9 tests |
++| 2026-12-23 | T09AS15 | KC3 | 0 hidden fields in a key's answer (key matrix 371 of 371) | T09A API keys: target met; the full matrix, from `pnpm kpi:k2 --gate` |
++| 2026-12-23 | T09AS15 | KC9 | p95 extra -5.6 ms (key 14.4 ms, session 20 ms, 500 calls) | T09A API keys: target met (at most 15 ms); `packages/server/test/api-keys/latency.test.ts`, run alone |
+diff --git a/tools/accept/suites.json b/tools/accept/suites.json
+index f90d03826..66fef5d44 100644
+--- a/tools/accept/suites.json
++++ b/tools/accept/suites.json
+@@ -371,7 +371,7 @@
+       "id": "S098:test-packages/blocks/test/print",
+       "command": "pnpm test packages/blocks/test/print",
+       "step": "S098",
+-      "timeout": 120,
++      "timeout": 30,
+       "extras": true
+     },
+     {
+@@ -577,6 +577,18 @@
+       "command": "pnpm kpi:ai --gate",
+       "step": "T13CS07",
+       "timeout": 120
++    },
++    {
++      "id": "api-keys:safety",
++      "command": "pnpm test packages/server/test/api-keys/attacks.test.ts packages/server/test/api-keys/leak.test.ts",
++      "step": "T09AS15",
++      "timeout": 30
++    },
++    {
++      "id": "api-keys:latency",
++      "command": "ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts",
++      "step": "T09AS15",
++      "timeout": 60
+     }
+   ]
+ }
