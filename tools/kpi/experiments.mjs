@@ -19,7 +19,7 @@
 // machine runs two processes stay its own. Readings go to autobuild/kpi.json and docs/KPI_LOG.md
 // (step from `KTB_STEP`). One that broke or was cut off at the deadline (1,000 s for both together;
 // `KTB_DEADLINE_S` can only shorten it) is `value: null, pass: false`. Exit: 1 when a measurement
-// broke; with `--gate` also 1 when a target is missed; else 0.
+// broke or the database was not dropped; with `--gate` also 1 when a target is missed; else 0.
 //
 // `--fault overwrite|early-ack` (KTB2 only) plants a fault that KTB2 must find in 200 histories:
 // exit 0 when it was found, 1 when not; no reading is recorded. Histories that broke are written to
@@ -163,10 +163,10 @@ const ktb2Detail = (sum) =>
 
 /**
  * What is wrong with one history, by unit. `acks`: every answer a process gave; `none`: units the
- * engine refused, though the test takes units all the time; `rows`: what is stored at the end;
- * `people`: the visitors who became persons.
+ * engine refused, though the test takes units all the time; `cut`: units of a call that was killed
+ * before their answer; `rows`: what is stored at the end; `people`: the visitors who became persons.
  */
-export function judge({ acks, none, rows, people }) {
+export function judge({ acks, none, cut, rows, people }) {
   const lost = new Set(none);
   const doubled = new Set();
   const changed = new Set();
@@ -180,6 +180,11 @@ export function judge({ acks, none, rows, people }) {
     if (own.length > 1) doubled.add(unit);
     if (new Set([...heard, ...own].map(what)).size > 1) changed.add(unit);
   }
+  // Stored by a call that was cut off before its answer: no fault, but proof of where kills land.
+  // Any other row without an answer is one nobody asked for: a second row of some unit.
+  const unheard = [...stored.keys()].filter((unit) => !answers.has(unit));
+  const cutOff = new Set(cut);
+  for (const unit of unheard) if (!cutOff.has(unit)) doubled.add(unit);
   // Whoever has a row counts exactly once: a visitor who became a person, with that person.
   const partOf = new Map(
     people.flatMap(({ visitor, person }) => [
@@ -196,8 +201,7 @@ export function judge({ acks, none, rows, people }) {
   }
   return {
     compared: answers.size,
-    // Stored by a call that was cut off before its answer: no fault, but proof of where kills land.
-    unheard: [...stored.keys()].filter((unit) => !answers.has(unit)).length,
+    unheard: unheard.length,
     lost: [...lost],
     doubled: [...doubled],
     changed: [...changed],
@@ -388,6 +392,20 @@ function dropDatabase() {
   psql(`drop database if exists ${DATABASE} with (force)`);
 }
 
+/**
+ * The drop at the end of a run. One that fails (the server is gone) is said and answered with false:
+ * thrown, it would keep the readings from being written, and the last good ones would stay.
+ */
+export function droppedAtEnd(drop = dropDatabase) {
+  try {
+    drop();
+    return true;
+  } catch (error) {
+    console.error(`kpi:experiments: ${DATABASE} not dropped: ${error.message}`);
+    return false;
+  }
+}
+
 function run(file) {
   return new Promise((resolve, reject) => {
     const proc = start(['--import', 'tsx', join(repoRoot, file)], ['ignore', 'ignore', 'inherit']);
@@ -480,6 +498,7 @@ async function runHistory({ keeper, pool, usual, sql, seed, index, early }) {
   const meeting = new Meeting();
   const acks = [];
   const none = [];
+  const cut = [];
   const acked = new Set();
   /** The units each side is asking the engine for now. */
   const inCall = [[], []];
@@ -526,7 +545,8 @@ async function runHistory({ keeper, pool, usual, sql, seed, index, early }) {
       for (const { unit } of child.acks) acked.add(unit);
       const left = asks.filter((ask) => !heard.has(ask.unit));
       if (answer && left.length > 0) throw new Error('a call ended without an answer for a unit');
-      return answer ? [] : left;
+      cut.push(...left.map((ask) => ask.unit));
+      return left;
     };
 
     /** After a kill: counts it, and goes on with another child. */
@@ -576,7 +596,7 @@ async function runHistory({ keeper, pool, usual, sql, seed, index, early }) {
   await growing;
   const rows = [...(await rowsOf(sql, plan))];
   await keeper.get('end', { testId, tenantId });
-  return { plan, seen, acks, none, rows, people };
+  return { plan, seen, acks, none, cut, rows, people };
 }
 
 async function measureKtb2({ seed, fault }) {
@@ -683,7 +703,7 @@ async function main() {
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
       stopAll();
-      dropDatabase();
+      droppedAtEnd();
       process.exit(1);
     });
   }
@@ -691,6 +711,7 @@ async function main() {
   log(`${kpis.join(', ')}${fault ? ` with the fault ${fault}` : ''}, seed ${seed}`);
   const readings = {};
   let failure = null;
+  let dropped = false;
   try {
     await withDeadline(buildDatabase(), left());
     for (const id of kpis) {
@@ -702,17 +723,17 @@ async function main() {
     console.error(error);
   } finally {
     stopAll();
-    dropDatabase();
+    dropped = droppedAtEnd();
   }
 
   if (fault) {
     const sum = readings.KTB2;
     const found = sum?.broken > 0;
     log(`fault ${fault}: ${found ? 'found' : 'NOT found'}${sum ? `; ${ktb2Detail(sum)}` : ''}`);
-    process.exit(found ? 0 : 1);
+    process.exit(found && dropped ? 0 : 1);
   }
   const entries = kpis.map((id) => saveReading(id, readings[id] ?? brokenReading(failure), seed));
-  process.exit(exitCodeOf(entries, gate));
+  process.exit(dropped ? exitCodeOf(entries, gate) : 1);
 }
 
 if (isMain(import.meta.url)) await main();

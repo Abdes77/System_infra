@@ -15,7 +15,8 @@
 //           `CALL <no>` just before the engine is called and, only after its answer came back,
 //           `ACK <unit> <version> <stage>` with what is stored, or `NONE <unit>` when nothing is.
 //
-// The process ends when its input ends, so none outlives a harness that was killed.
+// The process ends when its input ends, so none outlives a harness that was killed; `even`, which
+// uses no database, first counts to its end.
 import { writeSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { pathToFileURL } from 'node:url';

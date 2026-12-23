@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T02:36:42Z",
   "runner": "016VpDmmWtaaiGDgoP9vfcCs",
   "lean": true,
-  "current": {
-    "id": "TAB1S10",
-    "phase": "review",
-    "attempt": 2,
-    "base": "5e7165d3b8e32fb4ad1444761cddecdc9c93ba5b",
-    "issued": false,
-    "issued_at": "2026-12-23T17:21:31Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB1S01": {
       "status": "done",
@@ -112,8 +103,12 @@
       "review": "applied"
     },
     "TAB1S10": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T19:57:39Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAB1S11": {
       "status": "todo",
@@ -156,13 +151,5 @@
     "TAB1S13"
   ],
   "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
-  "runner_started_at": "2026-12-23T02:36:44Z",
-  "last_failure": {
-    "id": "TAB1S10",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "The agent changed files it must not touch: autobuild/steps/tab1-checks.mjs (protected for this step: make the code satisfy these files instead of changing them); autobuild/steps/tab1-verify.sh (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/experiments/stories (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/experiments/memory-home.ts (protected for this step: make the code satisfy these files instead of changing them); packages/server-admin/test/experiments/stories.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/records/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); tools/contract-baseline.json (protected for this step: make the code satisfy these files instead of changing them); tools/contract-frozen.json (protected for this step: make the code satisfy these files instead of changing them); packages (protected for this step: make the code satisfy these files instead of changing them); apps (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
-    "log": null,
-    "at": "2026-12-23T17:20:32Z"
-  }
+  "runner_started_at": "2026-12-23T02:36:44Z"
 }

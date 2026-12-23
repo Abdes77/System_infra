@@ -2,10 +2,11 @@
 // (each at its target, past it, and from a measurement too small to mean anything), what counts as
 // a broken history, the plans of the histories, the deadline and the environment of the children.
 // The measurement itself (the database, the processes, the kills) is not run here.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { seeded } from '../../../packages/ads-signals/test/random.ts';
 import {
   DATABASE,
+  droppedAtEnd,
   experimentsEnv,
   judge,
   KPIS,
@@ -152,6 +153,7 @@ describe('a history', () => {
   const whole = {
     acks: [ack('u'), ack('u'), ack('v', 'b', 2), ack('p', 'b', 2)],
     none: [] as string[],
+    cut: ['x'],
     // `x` was stored by a call whose answer nobody heard.
     rows: [row('u'), row('v', 'b', 2, false), row('p', 'b', 2), row('x')],
     people,
@@ -172,6 +174,10 @@ describe('a history', () => {
     expect(found).toEqual({ ...none, doubled: ['u'] });
   });
 
+  it('finds a row under a name nobody asked for', () => {
+    expect(judge({ ...whole, cut: [] })).toEqual({ ...none, doubled: ['x'] });
+  });
+
   it('finds a row with another version or stage than acknowledged, and two different answers', () => {
     for (const other of [row('u', 'b'), row('u', 'a', 2)]) {
       const found = judge({ ...whole, rows: [other, ...whole.rows.slice(1)] });
@@ -185,7 +191,7 @@ describe('a history', () => {
 
   it('finds a person who counts twice, not at all, or has another version than the visitor', () => {
     const withRows = (v: ReturnType<typeof row>, p: ReturnType<typeof row>) =>
-      judge({ ...whole, acks: [], rows: [v, p] });
+      judge({ ...whole, acks: [], cut: ['v', 'p'], rows: [v, p] });
     const nothing = { ...none, compared: 0, unheard: 2 };
     expect(withRows(row('v'), row('p'))).toEqual({ ...nothing, doubled: ['p'] });
     expect(withRows(row('v', 'a', 1, false), row('p', 'a', 1, false))).toEqual({
@@ -254,6 +260,17 @@ describe('the run', () => {
     await expect(withDeadline(new Promise(() => {}), 20)).rejects.toThrow(/deadline/);
     await expect(withDeadline(Promise.resolve('done'), 1000)).resolves.toBe('done');
     await expect(withDeadline(Promise.reject(new Error('broke')), 1000)).rejects.toThrow('broke');
+  });
+
+  it('goes on to its readings when the database cannot be dropped', () => {
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const gone = () => {
+      throw new Error('psql failed: no server');
+    };
+    expect(droppedAtEnd(gone)).toBe(false);
+    expect(said).toHaveBeenCalledWith(expect.stringMatching(/not dropped: .*no server/));
+    said.mockRestore();
+    expect(droppedAtEnd(() => {})).toBe(true);
   });
 
   it('gives its children only its own database, and the mode of a software test', () => {
