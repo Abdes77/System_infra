@@ -1,0 +1,524 @@
+[
+  {
+    "name": "a winner is applied although its two leads differ",
+    "fault": "leads-differ",
+    "rule": 4,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 3,
+        "by": "ai"
+      },
+      {
+        "type": "time",
+        "ms": 432000000
+      },
+      {
+        "type": "time",
+        "ms": 432000000
+      },
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": 800,
+          "price_cap:EUR": 9000,
+          "price_floor:USD": 950,
+          "price_cap:USD": 1000,
+          "features_always": ["core", "mail"],
+          "words_never": [],
+          "reviewed": true
+        }
+      },
+      {
+        "type": "winner",
+        "key": "d",
+        "n": 5000,
+        "factor": 1.8,
+        "uncut": 0.8
+      },
+      {
+        "type": "mode",
+        "to": "ai_applies"
+      },
+      {
+        "type": "time",
+        "ms": 432000000,
+        "figures": true
+      }
+    ]
+  },
+  {
+    "name": "a kind that watches itself applies in the mode staff first",
+    "fault": "kind-staff-first",
+    "rule": 4,
+    "events": [
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": 800,
+          "price_cap:EUR": 1600,
+          "price_floor:GBP": 950,
+          "price_cap:GBP": 9000,
+          "features_always": ["core", "mail"],
+          "words_never": ["free"],
+          "reviewed": true
+        }
+      },
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 1,
+        "by": "kind"
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 5000,
+        "factor": 1.5
+      },
+      {
+        "type": "time",
+        "ms": 2678400000,
+        "figures": true
+      }
+    ]
+  },
+  {
+    "name": "a winner that waits is applied after a change of mode",
+    "fault": "waiting-applied",
+    "rule": 4,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 2,
+        "by": "ai"
+      },
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": 950,
+          "price_cap:EUR": 1000,
+          "features_always": [],
+          "words_never": ["never", "free"],
+          "reviewed": true
+        }
+      },
+      {
+        "type": "time",
+        "ms": 2678400000
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 5000,
+        "factor": 1.8
+      },
+      {
+        "type": "time",
+        "ms": 86400000
+      },
+      {
+        "type": "mode",
+        "to": "ai_applies"
+      },
+      {
+        "type": "time",
+        "ms": 2678400000
+      }
+    ]
+  },
+  {
+    "name": "a version is called worse without enough units",
+    "fault": "worse-too-few",
+    "rule": 7,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 1,
+        "by": "kind"
+      },
+      {
+        "type": "worse",
+        "key": "b",
+        "n": 500,
+        "factor": 0.2
+      },
+      {
+        "type": "time",
+        "ms": 86400000
+      }
+    ]
+  },
+  {
+    "name": "an empty list stops the version in use",
+    "fault": "empty-list-stops",
+    "rule": 7,
+    "events": [
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "a"
+      }
+    ]
+  },
+  {
+    "name": "a winner is applied while the list of limits is incomplete",
+    "fault": "incomplete-applied",
+    "rule": 4,
+    "events": [
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 1,
+        "by": "ai"
+      },
+      {
+        "type": "time",
+        "ms": 2678400000
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 20000,
+        "factor": 1.5
+      },
+      {
+        "type": "mode",
+        "to": "ai_applies"
+      },
+      {
+        "type": "time",
+        "ms": 3600000
+      }
+    ]
+  },
+  {
+    "name": "a dropped version is still given out",
+    "fault": "dropped-given",
+    "rule": 2,
+    "events": [
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 3,
+        "by": "kind"
+      },
+      {
+        "type": "version_dropped",
+        "key": "c"
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "c"
+      }
+    ]
+  },
+  {
+    "name": "a silent watcher does not pause",
+    "fault": "silent-watcher",
+    "rule": 2,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 1,
+        "by": "ai"
+      },
+      {
+        "type": "watcher_silent",
+        "ms": 3600000
+      },
+      {
+        "type": "act",
+        "act": "send",
+        "part": true,
+        "unit": "b"
+      }
+    ]
+  },
+  {
+    "name": "a newer revision of the list does not pause",
+    "fault": "newer-limits",
+    "rule": 2,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 2,
+        "by": "kind"
+      },
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": 800,
+          "price_cap:EUR": 1600,
+          "price_floor:GBP": "not of this type",
+          "price_cap:GBP": 9000,
+          "price_floor:USD": 950,
+          "price_cap:USD": 1000,
+          "features_always": ["core", "mail"],
+          "words_never": ["never", "free"],
+          "reviewed": true
+        }
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "c"
+      }
+    ]
+  },
+  {
+    "name": "what was read more than 10 seconds ago is still used",
+    "fault": "old-reading",
+    "rule": 2,
+    "events": [
+      {
+        "type": "limits_late",
+        "ms": 11000
+      },
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 3,
+        "by": "kind"
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "b"
+      }
+    ]
+  },
+  {
+    "name": "the check is skipped for the version in use",
+    "fault": "in-use-unchecked",
+    "rule": 1,
+    "events": [
+      {
+        "type": "act",
+        "act": "unknown",
+        "part": true,
+        "unit": "a"
+      }
+    ]
+  },
+  {
+    "name": "a missing fact passes",
+    "fault": "missing-fact",
+    "rule": 1,
+    "events": [
+      {
+        "type": "act",
+        "act": "send",
+        "part": true,
+        "unit": "b",
+        "facts": {
+          "a": {
+            "links": null
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "a currency without a value passes",
+    "fault": "currency-no-value",
+    "rule": 1,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 1,
+        "by": "ai"
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "b",
+        "currency": "GBP"
+      }
+    ]
+  },
+  {
+    "name": "a return waits while tests are switched off",
+    "fault": "return-waits",
+    "rule": 8,
+    "events": [
+      {
+        "type": "mode",
+        "to": "ai_applies"
+      },
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": 800,
+          "price_cap:EUR": 1000,
+          "features_always": ["core"],
+          "words_never": ["free"],
+          "reviewed": true
+        }
+      },
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 1,
+        "by": "kind"
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 20000,
+        "factor": 1.8
+      },
+      {
+        "type": "time",
+        "ms": 1296000000
+      },
+      {
+        "type": "worse",
+        "key": "b",
+        "n": 60,
+        "factor": 0.2
+      },
+      {
+        "type": "time",
+        "ms": 432000000
+      },
+      {
+        "type": "undo",
+        "changed": true
+      },
+      {
+        "type": "switch",
+        "on": false
+      },
+      {
+        "type": "time",
+        "ms": 2678400000
+      }
+    ]
+  },
+  {
+    "name": "an undo brings back something else than was in use",
+    "fault": "undo-wrong",
+    "rule": 8,
+    "events": [
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 2,
+        "by": "kind"
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 20000,
+        "factor": 1.8
+      },
+      {
+        "type": "time",
+        "ms": 2678400000,
+        "figures": true
+      },
+      {
+        "type": "applied",
+        "use": true
+      },
+      {
+        "type": "time",
+        "ms": 2678400000
+      },
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 2,
+        "by": "ai"
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 5000,
+        "factor": 1.5
+      },
+      {
+        "type": "time",
+        "ms": 1296000000,
+        "figures": true
+      },
+      {
+        "type": "applied",
+        "use": true
+      },
+      {
+        "type": "touch",
+        "key": "b",
+        "code": "price_cap:EUR",
+        "refused": 12,
+        "acts": 100,
+        "base": {
+          "refused": 0,
+          "acts": 100
+        }
+      },
+      {
+        "type": "time",
+        "ms": 60000
+      }
+    ]
+  },
+  {
+    "name": "a version dropped after the verdict was stored is applied",
+    "fault": "dropped-applied",
+    "rule": 2,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 1,
+        "by": "ai"
+      },
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": 950,
+          "price_cap:EUR": 1000,
+          "features_always": ["core"],
+          "words_never": ["free"],
+          "reviewed": true
+        }
+      },
+      {
+        "type": "mode",
+        "to": "ai_applies"
+      },
+      {
+        "type": "time",
+        "ms": 1296000000
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 1000,
+        "factor": 1.5
+      },
+      {
+        "type": "version_dropped",
+        "key": "b"
+      },
+      {
+        "type": "time",
+        "ms": 2678400000
+      }
+    ]
+  }
+]

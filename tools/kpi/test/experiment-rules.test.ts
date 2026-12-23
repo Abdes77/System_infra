@@ -1,11 +1,25 @@
-// Tests of `node tools/kpi/experiment-rules.mjs` (KTB5): the arguments, the rows, every limit on both sides (time
-// included), what is written, and small runs of the simulation. The reading itself is not taken here.
+// Tests of `node tools/kpi/experiment-rules.mjs`: the arguments and what is written; for KTB5 the rows, every limit on
+// both sides (time included) and small runs of the simulation; for KTB6 the judge, a few histories, the planted faults
+// and the shortening. No reading is taken here.
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { verdictOf } from '../../../packages/experiment-rules/src/index.ts';
+import { FAULTS } from '../experiment-rules/faults.mjs';
 import { halfBound } from '../experiment-rules/half-bound.mjs';
+import {
+  HISTORIES,
+  neverSeen,
+  newTally,
+  newWorld,
+  PARTS,
+  play,
+  playAll,
+  playRandom,
+  shorten,
+} from '../experiment-rules/histories.mjs';
+import { Judge } from '../experiment-rules/judge.mjs';
 import { simulateAll } from '../experiment-rules/pool.mjs';
 import { cutMeans, cutsOf, Draws, TWO_32 } from '../experiment-rules/random.mjs';
 import {
@@ -25,7 +39,14 @@ import {
   trueLead,
 } from '../experiment-rules/rows.mjs';
 import { nextLook, simulate } from '../experiment-rules/simulate.mjs';
-import { keep, parseArgs } from '../experiment-rules.mjs';
+import {
+  findPlants,
+  HISTORIES_FILE,
+  keep,
+  keepHistories,
+  parseArgs,
+  readingOfHistories,
+} from '../experiment-rules.mjs';
 import { readKpi } from '../lib.mjs';
 
 type Drawing = (typeof DRAWINGS)[number];
@@ -69,15 +90,21 @@ function readingWith(kind: Kind, name: string, change: Record<string, number>, s
 
 describe('arguments', () => {
   it('reads every option', () => {
-    const none = { kpis: ['KTB5'], isGate: false, isQuick: false, fault: null };
+    const kpis = ['KTB5', 'KTB6'];
+    const none = { kpis, isGate: false, isQuick: false, fault: null, plants: null };
     expect(parseArgs([])).toEqual(none);
-    expect(parseArgs(['--only', 'KTB5', '--gate'])).toEqual({ ...none, isGate: true });
+    for (const id of kpis) {
+      expect(parseArgs(['--only', id, '--gate'])).toEqual({ ...none, kpis: [id], isGate: true });
+    }
     expect(parseArgs(['--quick'])).toEqual({ ...none, isQuick: true });
     expect(parseArgs(['--fault', 'half-bound', '--gate'])).toEqual({
       ...none,
+      kpis: ['KTB5'],
       isGate: true,
       fault: 'half-bound',
     });
+    expect(parseArgs(['--plant', 'missing-fact']).plants).toEqual(['missing-fact']);
+    expect(parseArgs(['--only', 'KTB5', '--plant', 'all']).plants).toHaveLength(16);
   });
 
   it('refuses what is unknown, incomplete or contradictory', () => {
@@ -87,6 +114,10 @@ describe('arguments', () => {
     expect(() => parseArgs(['--fault', 'toString'])).toThrow(/toString/);
     expect(() => parseArgs(['--fault', '--gate'])).toThrow(/--fault/);
     expect(() => parseArgs(['--seed', '1'])).toThrow(/--seed/);
+    expect(() => parseArgs(['--plant', 'toString'])).toThrow(/toString/);
+    expect(() => parseArgs(['--plant'])).toThrow(/--plant/);
+    expect(() => parseArgs(['--plant', 'all', '--fault', 'half-bound'])).toThrow(/not both/);
+    expect(() => parseArgs(['--only', 'KTB6', '--fault', 'half-bound'])).toThrow(/KTB5/);
   });
 });
 
@@ -363,5 +394,193 @@ describe('the simulation, small', () => {
     expect(ask(150).map(({ state }) => state)).toEqual(['too_early', 'no_better']);
     expect(ask(205).map(({ state }) => state)).toEqual(['too_early', 'too_early']);
     expect(ask(400).map(({ state }) => state)).toEqual(['winner', 'winner']);
+  });
+});
+
+describe('the histories (KTB6)', () => {
+  const SMALL = 1500;
+  const LIMITS_SET = {
+    'price_floor:EUR': 500,
+    'price_cap:EUR': 1600,
+    features_always: ['core'],
+    words_never: ['free'],
+    reviewed: true,
+  };
+  const DAY = 86_400_000;
+  /** Until b is in use, put there by staff. */
+  const IN_USE = [
+    { type: 'start', goal: 'share', challengers: 1, by: 'ai' },
+    { type: 'winner', key: 'b', n: 5000, factor: 1.5 },
+    { type: 'time', ms: 15 * DAY, figures: true },
+    { type: 'applied', use: true },
+  ];
+
+  it('a few: none breaks a rule, and everything occurs', () => {
+    expect(HISTORIES).toBe(100_000);
+    const { tally, brokenCount, found } = playAll(SMALL);
+    expect(found).toEqual([]);
+    expect(brokenCount).toBe(0);
+    expect(neverSeen(tally)).toEqual([]);
+    expect(Object.values(tally).map((counts) => Object.keys(counts).length)).toEqual([19, 9, 7, 6]);
+  });
+
+  it('are the same for the same number, and played again from their list', () => {
+    const { events } = playRandom(7);
+    expect(playRandom(7).events).toEqual(events);
+    expect(playRandom(8).events).not.toEqual(events);
+    const [first, again] = [newTally(), newTally()];
+    playRandom(7, PARTS, first);
+    expect(play(events, PARTS, again)).toBeNull();
+    expect(again).toEqual(first);
+  });
+
+  it('all 16 planted faults are found, each by the rule it breaks', () => {
+    const { lines, areAllFound } = findPlants(Object.keys(FAULTS));
+    expect(lines.at(-1)).toBe('16 of 16 found');
+    expect(areAllFound).toBe(true);
+    for (const [i, { rule }] of Object.values(FAULTS).entries()) {
+      expect(lines[i]).toContain(`found by rule ${rule}, seed 4307, history `);
+    }
+  });
+
+  it('a fault that is not found is told', () => {
+    // It needs a drop between the verdict and the tick; the first history does not have that.
+    const { lines, areAllFound } = findPlants(['dropped-applied', 'empty-list-stops'], 1);
+    expect(areAllFound).toBe(false);
+    expect(lines[0]).toContain('NOT FOUND by rule 2');
+    expect(lines.at(-1)).toBe('1 of 2 found');
+  });
+
+  it('rule 5: writing to what was handed in is found', () => {
+    const writes = {
+      ...PARTS,
+      nextMove: (input: { mode: string }) => {
+        input.mode = 'ai_applies';
+        return { do: 'stay' };
+      },
+    };
+    expect(play(IN_USE, writes)).toMatchObject({ rule: 5 });
+    const changesGoal = {
+      ...PARTS,
+      verdictOf: (input: Parameters<typeof verdictOf>[0]) => {
+        Object.assign(input.goal, { tolerance: 1 });
+        return verdictOf(input);
+      },
+    };
+    expect(play(IN_USE, changesGoal)).toMatchObject({ rule: 5 });
+  });
+
+  it('rule 5: other limits, another mode, goal or version in the engine are found', () => {
+    const event = { type: 'watcher_silent', ms: 0 };
+    const look = (change: object) => {
+      const world = newWorld();
+      const judge = new Judge(world);
+      return judge.after(event, [], Object.assign(world, change));
+    };
+    expect(look({})).toBeNull();
+    expect(look({ limits: { rev: 1, values: { reviewed: true } } })).toMatchObject({ rule: 5 });
+    expect(look({ limits: { rev: 2, values: {} } })).toMatchObject({ rule: 5 });
+    expect(look({ mode: 'ai_applies' })).toMatchObject({ rule: 5 });
+
+    const started = (change: object) => {
+      const world = newWorld();
+      const judge = new Judge(world);
+      const test = { no: 1, goal: { tolerance: 0.1 }, guards: [], versions: { a: { ref: 'x' } } };
+      Object.assign(world, { test });
+      const start = { type: 'start', by: 'ai' };
+      expect(judge.after(start, [{ did: 'start' }], world)).toBeNull();
+      return judge.after(event, [], Object.assign(world, { test: { ...test, ...change } }));
+    };
+    expect(started({})).toBeNull();
+    expect(started({ goal: { tolerance: 0.2 } })).toMatchObject({ rule: 5 });
+    expect(started({ guards: [{}] })).toMatchObject({ rule: 5 });
+    expect(started({ versions: { a: { ref: 'y' } } })).toMatchObject({ rule: 5 });
+  });
+
+  it('a call that is refused breaks the history, under no rule', () => {
+    const refuses = {
+      ...PARTS,
+      nextMove: () => {
+        throw new TypeError('nextMove: now');
+      },
+    };
+    expect(play(IN_USE, refuses)).toEqual({ rule: 'none, a call failed', why: 'nextMove: now' });
+  });
+
+  it('an undo brings back what was in use, but not over what staff changed since', () => {
+    const tally = newTally();
+    const undone = (changed: boolean) => [...IN_USE, { type: 'undo', changed }, { type: 'time' }];
+    expect(play(undone(false), PARTS, tally)).toBeNull();
+    expect(play(undone(true), PARTS, tally)).toBeNull();
+    expect(tally.do.return).toBe(2);
+    // Taken back too much: what staff changed is overwritten.
+    const world = newWorld();
+    const judge = new Judge(world);
+    expect(
+      judge.after({ type: 'time' }, [], Object.assign(world, { inUse: { ref: 'other' } })),
+    ).toMatchObject({ rule: 8 });
+  });
+
+  it('a history is made as short as it can be', () => {
+    const { plant } = FAULTS['empty-list-stops'];
+    const act = { type: 'act', act: 'send', part: false, unit: null };
+    const long = [
+      { type: 'limits_saved', values: LIMITS_SET },
+      { type: 'mode', to: 'ai_applies' },
+      ...IN_USE,
+      { type: 'list_emptied' },
+      { type: 'time', ms: 1000, figures: true },
+      { ...act, currency: 'USD', facts: { c: { price: 1 } } },
+    ];
+    expect(play(long)).toBeNull();
+    expect(shorten(long, plant(PARTS))).toEqual([act]);
+  });
+
+  it('the reading: met, late, and missed for each reason', () => {
+    const played = playAll(SMALL);
+    const at = (seconds: number, change = {}) =>
+      readingOfHistories({ ...played, ...change }, seconds);
+    expect(at(59.9)).toMatchObject({ verdict: 'met', pass: true, value: 0 });
+    expect(at(60)).toMatchObject({ verdict: 'time', pass: false });
+    expect(at(120)).toMatchObject({ verdict: 'time', pass: false });
+    expect(at(120.1)).toMatchObject({ verdict: 'missed', pass: false });
+    const found = [{ number: 3, rule: 2, why: 'x', events: [] }];
+    const broken = at(10, { brokenCount: 1, found });
+    expect(broken).toMatchObject({ verdict: 'missed', pass: false, value: 1 });
+    expect(broken.detail).toContain('target missed: 1 of 1,500 broken');
+    expect(broken.detail).toContain('first: history 3, rule 2');
+    const { tally } = played;
+    for (const [what, name] of [
+      ['event', 'undo'],
+      ['why', 'paused'],
+      ['do', 'warn'],
+    ] as const) {
+      const without = { ...tally, [what]: { ...tally[what], [name]: 0 } };
+      const unseen = at(10, { tally: without });
+      expect(unseen).toMatchObject({ verdict: 'missed', pass: false });
+      expect(unseen.detail).toContain(`never occurred: ${what} ${name}`);
+    }
+  });
+
+  it('writes the reading, its row, and by name the histories that broke a rule', () => {
+    const root = mkdtempSync(join(tmpdir(), 'ktb6-'));
+    mkdirSync(join(root, 'docs'));
+    mkdirSync(join(root, HISTORIES_FILE, '..'), { recursive: true });
+    keep('KTB6', readingOfHistories(playAll(SMALL), 20), 'TAB7S06b', root);
+    expect(readKpi(root).KTB6).toMatchObject({ value: 0, pass: true });
+    expect(readKpi(root).KTB6.target).toContain('0 of 100,000 histories');
+    const log = readFileSync(join(root, 'docs', 'KPI_LOG.md'), 'utf8');
+    expect(log).toMatch(
+      /^\| \d{4}-\d\d-\d\d \| TAB7S06b \| KTB6 \| 0 histories broken \| target met; /m,
+    );
+
+    const found = [{ number: 3, rule: 2, events: [{ type: 'time' }] }];
+    keepHistories(found, root);
+    keepHistories([...found, { number: 9, rule: 1, events: [] }], root);
+    const kept = JSON.parse(readFileSync(join(root, HISTORIES_FILE), 'utf8'));
+    expect(kept.map(({ name }: { name: string }) => name)).toEqual([
+      'rule 2, seed 4307, history 3',
+      'rule 1, seed 4307, history 9',
+    ]);
   });
 });
