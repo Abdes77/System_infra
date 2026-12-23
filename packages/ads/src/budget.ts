@@ -295,11 +295,12 @@ function withBudget(input: GuardInput, change: Change, toMinor: number, canRead:
 /**
  * The largest daily budget the item can be given now for which the guard finds none of the four caps and not
  * `funds`: one that raises nothing, or one for which all of them hold. 0 when there is none, and for an item
- * that is not found. It is never over the account's limit, unless the item has more already.
+ * that is not found. It is never over the account's limit, unless the item has more already or is made with more.
  *
  * Without `endDay` the end day of a campaign at Google with this budget cannot be moved in the same month. With
  * it, both changes fit when they are made on one day: first the budget, and once that is confirmed the end day.
- * For an item that also has a lifetime budget the answer with `endDay` can be lower than the largest, never higher.
+ * The answer with `endDay` can be lower than the largest, never higher, where the move raises nothing with a higher
+ * budget only: seldom, for an item with a lifetime budget too, or at Google in the last minutes of a day.
  *
  * While the tenant's accounts are in two months, the total of an account that is still in the older one is not
  * known, and the answer is the largest budget that raises nothing: often lower than the present one, and 0 at
@@ -321,14 +322,18 @@ export function largestBudget(
   const ledger = openLedger(whole);
   const [account] = ledger.accounts.get(accountId) ?? [];
   if (account === undefined) return 0;
-  const present = account.items.find(({ id }) => id === objectId)?.dailyMinor ?? null;
-  const fromMinor = present !== null && isWhole(present) ? present : 0;
-  const { limitMinor } = account;
-  const high = Math.max(fromMinor, limitMinor !== null && isWhole(limitMinor) ? limitMinor : 0);
+  const amount = (minor: number | null | undefined): number =>
+    typeof minor === 'number' && isWhole(minor) ? minor : 0;
+  const listed = account.items.find(({ id }) => id === objectId);
+  const fromMinor = amount(listed?.dailyMinor);
 
   const budgetOf = (toMinor: number) =>
     changeOf(account, { kind: 'set_budget', objectId, fromMinor, toMinor });
-  if (weigh(ledger, budgetOf(0)).target === null) return 0;
+  const { target } = weigh(ledger, budgetOf(0));
+  if (target === null) return 0;
+  // of a campaign that is only being made, the budget it is made with
+  const made = listed ? [] : target.creates.map(({ campaign }) => amount(campaign.dailyMinor));
+  const high = Math.max(fromMinor, amount(account.limitMinor), ...made);
   const canRead = ledger.books.has(accountId);
   const fits = (toMinor: number): boolean => {
     const change = budgetOf(toMinor);
@@ -428,9 +433,10 @@ function costUntil({ now, inFlight }: StateInput, payer: Payer, day: string): Ac
  *
  * Counted are all campaigns that run or may run, each ending on that day; at Google with what moving its end day
  * there now costs. The guard also counts that a move may fail: it refuses one while the campaigns can cost more
- * than the funds as they are. A campaign that ends on the day given already needs no move, and at Google a move to
- * the same day can cost more than was counted. Funds have no month, so it is no matter that accounts may be in
- * two of them.
+ * than the funds as they are. It judges one move after another, so it can refuse one campaign a later end day while
+ * another still ends after the day given: first the moves to an earlier day, then, once they are confirmed, the
+ * others. A campaign that ends on the day given already needs no move, and at Google a move to the same day can
+ * cost more than was counted. Funds have no month, so it is no matter that accounts may be in two of them.
  */
 export function fundedUntil(input: Omit<GuardInput, 'changes' | 'approved'>): string | null {
   const { accounts, funds } = input;

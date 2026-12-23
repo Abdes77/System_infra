@@ -87,7 +87,8 @@ describe('largestBudget with an end day', () => {
     const every = everyBudget(input, 'a', endDay);
     const most = largestBudget(input, 'a', 'c', endDay);
     const wanted = Math.max(0, every.lastIndexOf(true));
-    // a lifetime budget can make the move cost nothing more with a higher daily budget only; then the lower one
+    // the move can raise nothing with a higher daily budget only; then the lower one. These states have it with a
+    // lifetime budget; without one it needs a change in the last minutes of a day (2 of some 88,000 states)
     if (input.accounts[0]?.items[0]?.lifetimeLeftMinor === null) expect(most).toBe(wanted);
     else expect(most).toBeLessThanOrEqual(wanted);
     if (!every.includes(true)) return;
@@ -191,6 +192,27 @@ describe('largestBudget by hand', () => {
       moneyAgainst({ ...input, inFlight }, budgetChange(input, 'a', toMinor, 'a/c1'));
     expect([most > 1000, caps(most), caps(most + 1)]).toStrictEqual([true, [], ['month_cap']]);
     expect(largestBudget({ ...input, inFlight }, 'a', 'a/c1', '2027-02-10')).toBe(most);
+  });
+
+  it('gives a campaign that is only being made what it is made with where there is no limit', () => {
+    const input = inAccount(e3(40_000), { items: [], spend: [] });
+    const inFlight = [changeOf('a', createOf('c1', 500, '2027-02-05'))];
+    const noTotal = { ...input.total, limitMinor: null };
+    for (const state of [
+      { ...inAccount(input, { limitMinor: null }), inFlight },
+      { ...inAccount(input, { limitMinor: 300 }), inFlight, total: noTotal },
+    ]) {
+      const verdictOf = (toMinor: number) => {
+        const change = budgetChange(state, 'a', toMinor, 'a/c1');
+        const { verdict, reasons } = answerTo(state, change);
+        return [verdict, ...reasons];
+      };
+      expect(largestBudget(state, 'a', 'a/c1')).toBe(500);
+      expect([verdictOf(500), verdictOf(501)]).toStrictEqual([
+        ['allowed'],
+        ['refused', 'no_limit'],
+      ]);
+    }
   });
 
   it('is the largest that raises nothing where the amounts cannot be compared', () => {

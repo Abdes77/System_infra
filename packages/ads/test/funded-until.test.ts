@@ -7,7 +7,13 @@ import { fundedUntil } from '../src/budget.ts';
 import { addDays, dayStart, localDayAt } from '../src/calendar.ts';
 import { CAPABILITIES } from '../src/capabilities.ts';
 import type { GuardAccount, GuardInput, GuardItem } from '../src/guard.ts';
-import { endDayChange, moneyAgainst, type StateInput, smallState } from './budget-inputs.ts';
+import {
+  afterChange,
+  endDayChange,
+  moneyAgainst,
+  type StateInput,
+  smallState,
+} from './budget-inputs.ts';
 import { broken, changeOf, createOf, deepFreeze, guardInput } from './guard-inputs.ts';
 import { referenceItemAfter, referenceWorstCase } from './reference/spend.ts';
 import { rowsOf } from './spend-items.ts';
@@ -215,6 +221,23 @@ describe('fundedUntil by hand', () => {
     // a connected account is not paid from the funds and has no part in it
     const theirs = { ...west, origin: 'connected' as const };
     expect(fundedUntil(input(4000, [east, theirs]))).toBe('2027-01-17');
+  });
+
+  it('is a day for several campaigns when the moves to an earlier day go first', () => {
+    for (const platform of ['amazon', 'google'] as const) {
+      const [early] = running({}).items.map((item) => ({ ...item, endDay: '2027-01-17' })) as [
+        GuardItem,
+      ];
+      const items = [early, { ...early, id: 'd', endDay: '2027-01-27' }];
+      const input = stateOf(28_000, { platform, items });
+      // 2 campaigns, 2 budgets a day, 7 days; as they are it is 2 and 12 days, also 28,000
+      expect(fundedUntil(input)).toBe('2027-01-22');
+      const later = endDayChange(input, 'a', '2027-01-22', 'c');
+      const nearer = endDayChange(input, 'a', '2027-01-22', 'd');
+      expect(moneyAgainst(input, later)).toStrictEqual(['funds']);
+      expect(moneyAgainst(input, nearer)).toStrictEqual([]);
+      expect(moneyAgainst(afterChange(input, nearer), later)).toStrictEqual([]);
+    }
   });
 
   it('counts a campaign without an end day, one in flight, and none that is over or paused', () => {
