@@ -174,6 +174,20 @@ describe('valueFaults', () => {
     expect(faults({ cap: 15 }, [NUMBER, narrow])).toEqual([{ path: 'cap', code: 'above_max' }]);
   });
 
+  it('takes no value for a limit that is fixed, also when it names a type for staff', () => {
+    const both: LimitSpec = { ...NUMBER, value: { fixed: 1, staff: true, type: 'number' } };
+    expect(faults({ cap: 1 }, [both])).toEqual([{ path: 'cap', code: 'unknown_code' }]);
+  });
+
+  it('accepts only the key the checks read', () => {
+    for (const key of ['EUR', ':EUR', 'floor::EUR', 'floor:EUR:EUR', 'floor:EUR\n', 'Floor:EUR']) {
+      expect(faults({ [key]: 1 })).toEqual([{ path: key, code: 'unknown_code' }]);
+    }
+    const values = { 'floor:EUR': 1 };
+    expect(faults(values)).toEqual([]);
+    expect(missingCodes([PRICE], values, ['EUR'])).toEqual([]);
+  });
+
   it('reads own members only', () => {
     expect(faults(Object.create({ nothing: 1 }))).toEqual([]);
   });

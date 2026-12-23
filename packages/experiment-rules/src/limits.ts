@@ -2,7 +2,7 @@
 // let through on purpose: with `'skip'` (the version in use) a staff limit without a value does not stop it.
 import type { Facts, FactValue, LimitAnswer, LimitSpec, StaffLimits } from './contract.ts';
 
-type StaffSpec = LimitSpec & { value: Extract<LimitSpec['value'], { staff: true }> };
+export type StaffSpec = LimitSpec & { value: Extract<LimitSpec['value'], { staff: true }> };
 type Refusal = Extract<LimitAnswer, { ok: false }>;
 
 const isText = (value: unknown): value is string => typeof value === 'string';
@@ -23,10 +23,10 @@ export const isOfType = (type: StaffSpec['value']['type'], value: unknown): bool
 };
 
 /**
- * The key and the value of a staff limit; `checkFacts` and `missingCodes` both ask here. No `value`: the staff set
- * none, or (`wrong`) one of another type. A limit per currency without a currency has no value.
+ * The key and the value of a staff limit; `checkFacts`, `missingCodes` and `valueFaults` ask here. No `value`: the
+ * staff set none, or (`wrong`) one of another type. A limit per currency without a currency has no value.
  */
-function staffLimit(
+export function staffLimit(
   spec: StaffSpec,
   values: Readonly<Record<string, FactValue>>,
   currency: unknown,

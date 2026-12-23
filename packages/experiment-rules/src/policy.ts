@@ -13,9 +13,9 @@ import type {
   StaffLimits,
   Verdict,
 } from './contract.ts';
-import { isOfType } from './limits.ts';
+import { isOfType, type StaffSpec, staffLimit } from './limits.ts';
 
-type StaffValue = Extract<LimitSpec['value'], { staff: true }>;
+type StaffValue = StaffSpec['value'];
 
 const isMode = (value: unknown): value is Mode => value === 'staff_first' || value === 'ai_applies';
 
@@ -37,12 +37,15 @@ export function modeInForce(input: {
 
 const CURRENCY = /^[A-Z]{3}$/;
 
-/** Whether staff write a value of `spec` under `key`; a limit fixed in code takes none. */
-function takes(spec: LimitSpec, key: string): boolean {
-  if (!('staff' in spec.value)) return false;
-  if (spec.value.per !== 'currency') return key === spec.code;
-  const prefix = `${spec.code}:`;
-  return key.startsWith(prefix) && CURRENCY.test(key.slice(prefix.length));
+/**
+ * Whether staff write a value of `spec` under `key`; a limit fixed in code takes none. `staffLimit` says which key is
+ * read, so that a key that is accepted here is the one the checks look for.
+ */
+function takes(spec: LimitSpec, key: string): spec is StaffSpec {
+  if ('fixed' in spec.value) return false;
+  const currency = key.slice(-3);
+  if (spec.value.per === 'currency' && !CURRENCY.test(currency)) return false;
+  return staffLimit(spec as StaffSpec, {}, currency).key === key;
 }
 
 /** What is wrong with `value` for this limit, or null. A bound that cannot be compared with refuses. */
@@ -67,10 +70,10 @@ export function valueFaults(
     fail('valueFaults', 'values');
   }
   return Object.keys(values).flatMap((path) => {
-    const named = specs.filter((spec) => takes(spec, path));
+    const named = specs.filter((spec): spec is StaffSpec => takes(spec, path));
     if (named.length === 0) return [{ path, code: 'unknown_code' }];
     for (const spec of named) {
-      const code = faultOf(spec.value as StaffValue, values[path]);
+      const code = faultOf(spec.value, values[path]);
       if (code !== null) return [{ path, code }];
     }
     return [];
