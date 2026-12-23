@@ -4453,6 +4453,11 @@ Closing with T09F, on main 7e474636 (23 December 2026, b8ab9ea5c): `pnpm verify`
 19,008, K3 list p95 32.9 ms and grouped total 674.7 ms, the slow import test 3 of 3. T09F's own tests
 pass unedited.
 
+After the repairs of the second review (23 December 2026, c8cc43b56, `main` still 7e474636): `pnpm
+verify` exit 0 in 1,796 s (72,507 tests passed, 50 skipped), K1 0 leaks in 2,806 cases, K2 19,008 of
+19,008, the slow import test 3 of 3. K3 and the browser tests were not run again: the repairs touch
+neither the list path nor a screen.
+
 Screens this track owes: none. Whether removing a connection in use warns first is the owner's
 choice (above); `connectionUses` gives such a warning its numbers.
 
