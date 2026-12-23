@@ -41,6 +41,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 134, T12D, chain a. Deploy: nothing
 7. Pull request 128, chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only), chain e. Deploy: nothing
 8. Pull request 135, TLFR, chain e. Deploy: nothing
+9. Pull request 136, T14K, chain c. Deploy: tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step
 
 ## Who builds what
 
@@ -137,7 +138,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-23T02:10Z, orders read 26 of 26; 20 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 26; 10 places
-- c: last heard from 2026-12-23T02:16Z, orders read 26 of 26; 13 places
+- c: last heard from 2026-12-23T02:19Z, orders read 26 of 26; 13 places
 - d: last heard from 2026-12-22T22:50Z, orders read 19 of 26; 16 places
 - e: last heard from 2026-12-23T02:09Z, orders read 26 of 26; 20 places
 
