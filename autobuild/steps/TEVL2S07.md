@@ -88,3 +88,11 @@ Ten more conversations measure whether a lead is judged as the business's own ru
 Common file sections 2 and 3: slow commands side by side, `pg_ctlcluster 16 main start` before
 database commands, every server stopped, no `e2e/` change, no screen, existing code first, nothing
 from n8n, no model identifier in comments.
+
+## Added on 23 December 2026 (from the chain session)
+
+TINB4 was given two findings of this track: the safety sentence before the AI disclosure in a first
+emergency reply, and emergencies written after hours. Read in the merged code whether it built them.
+If the after-hours emergency is built, add a scenario for it (an emergency that starts outside office
+hours under the `after_hours` profile) with its expected outcome. Keep `emergency_safety_first` and
+`disclosure_first` strict in either case. If one was not built, say so in the report; loosen nothing.
