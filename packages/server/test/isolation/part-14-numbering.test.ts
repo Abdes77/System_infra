@@ -8,7 +8,7 @@
 // B changes. Case 13: creates and a raise in A move A's counters only.
 import './faults.ts';
 import { newId } from '@erp/db/id';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { testApp } from '../../src/testing.ts';
 import {
   addEntity,
@@ -56,7 +56,14 @@ beforeAll(async () => {
     side({ ...SHARED }, 'ACOMP'),
     side({ ...SHARED, x_of_b: { id: N.ofB, numbering: { prefix: 'ONLYB-' } } }, 'BCOMP'),
   ]);
-  // B's values are far from any A has, so one that reached A would show.
+}, 120_000);
+// B's counters are the same at the start of every case, also after a case whose control moved them.
+// Their values are far from any A has, so one that reached A would show.
+beforeEach(async () => {
+  await inTenant(b, 'delete from tenant.record_counter_scopes where tenant_id = $1::uuid', [
+    b.tenantId,
+  ]);
+  await inTenant(b, 'delete from tenant.record_counters where tenant_id = $1::uuid', [b.tenantId]);
   await addScopes(b, N.fiscal, { [`FY2026|${b.entityId}`]: 7331 });
   await addScopes(b, N.perCustomer, { [`|${b.customerId}`]: 7332, '|': 7333 });
   await inTenant(
@@ -65,7 +72,7 @@ beforeAll(async () => {
      values ($1::uuid, $2::uuid, $3::uuid, 7334)`,
     [b.tenantId, N.plain, BILL],
   );
-}, 120_000);
+});
 
 /** Everything the tenant holds, as `part-14.test.ts` compares it. */
 const holdings = (t: Side) =>

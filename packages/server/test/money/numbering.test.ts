@@ -10,6 +10,7 @@ import type { Change, TenantDb, TenantWriteTx } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { pollUntil } from '@erp/db/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { listCounters, type NumberingContext } from '../../src/money/numbering.ts';
 import { testApp } from '../../src/testing.ts';
 import {
   addEntity,
@@ -307,6 +308,68 @@ describe('money.numbering.list over counters of records that are not readable', 
     expect(shown((await list(ws)).counters)).toEqual([[mine, 3, '2025-00003']]);
     await addScopes(ws, id, gone(1));
     expect(await list(ws)).toEqual({ counters: [], more: false });
+  });
+
+  it('numbering bound: the rows of a field are read by one statement, and records are asked for only until the answer is full', async () => {
+    const id = newId();
+    const field = (id: string, key: string, rest: object) => ({
+      id,
+      key,
+      name: { en: key },
+      type: 'text',
+      ...rest,
+    });
+    const type = (id: string, fields: object[]) => ({ id, key: 'x', storage: 'json', fields });
+    const autoNumber = { pattern: '{YYYY}-{seq}', perFieldId: F.customer };
+    const types = [
+      type(BILL, [
+        field(F.customer, 'x_customer', { type: 'reference', targetTypeId: CUSTOMER }),
+        field(id, 'x_no', { autoNumber }),
+      ]),
+      type(CUSTOMER, []),
+    ];
+    const rows = Array.from({ length: 2000 }, () => {
+      const per = newId();
+      return { scope: `2026|${per}`, period: '2026', per, next_value: '2' };
+    });
+    /** The list over those rows, of whose records the caller reads the ones `reads` says. */
+    const listed = async (reads: (id: string) => boolean) => {
+      const statements: string[] = [];
+      const asked: number[] = [];
+      const tx = {
+        tenantId: newId(),
+        query: async (sql: string) => {
+          statements.push(sql);
+          return rows;
+        },
+      };
+      const ctx = {
+        db: { read: (run: (t: typeof tx) => unknown) => run(tx) },
+        schema: { types },
+        policy: { types: {}, all: { read: { allow: true }, hidden: [], readonly: [] } },
+        store: {
+          getMany: async (_type: string, ids: string[]) => {
+            asked.push(ids.length);
+            return ids.filter(reads).map((id) => ({ id }));
+          },
+        },
+      };
+      const { counters, more } = await listCounters(ctx as unknown as NumberingContext);
+      return { statements: statements.length, asked, found: counters.length, more };
+    };
+    const pages = (n: number) => Array.from({ length: n }, () => 200);
+    expect(await listed(() => true)).toEqual({
+      statements: 1,
+      asked: pages(2),
+      found: 200,
+      more: true,
+    });
+    expect(await listed(() => false)).toEqual({
+      statements: 1,
+      asked: pages(10),
+      found: 0,
+      more: false,
+    });
   });
 });
 

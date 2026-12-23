@@ -201,15 +201,15 @@ interface ScopeRow extends Record<string, unknown> {
 }
 
 /**
- * One page of the counter rows of a field that its pattern can produce, by the form of their
- * period and the values `pers` their second part may have (`records`: any id), newest period
- * first, then by that part, after the row `after`.
+ * The first `COUNTER_ROWS_SCANNED_MAX` counter rows of a field that its pattern can produce, by the
+ * form of their period and the values `pers` their second part may have (for a reference: any id),
+ * newest period first, then by that part. One statement: no index gives this order, so each
+ * statement reads and sorts every counter of the field.
  */
-function scopePage(
+function scopeRows(
   db: TenantDb,
   target: PatternField,
   pers: readonly string[],
-  after: ScopeRow | undefined,
 ): Promise<ScopeRow[]> {
   return db.read((tx) =>
     tx.query<ScopeRow>(
@@ -221,9 +221,8 @@ function scopePage(
                 where tenant_id = $1::uuid and field_id = $2::uuid
                   and strpos(scope, '|') > 0) c
         where period ~ $3 and (per = any($4::text[]) or ($5::boolean and per ~ $6))
-          and ($7::text is null or period < $7::text or (period = $7::text and per > $8::text))
         order by period desc, per
-        limit ${GET_MANY_IDS_MAX}`,
+        limit ${COUNTER_ROWS_SCANNED_MAX}`,
       [
         tx.tenantId,
         target.field.id,
@@ -231,8 +230,6 @@ function scopePage(
         pers,
         countsRecords(target.per),
         UUID_FORM,
-        after?.period ?? null,
-        after?.per ?? null,
       ],
     ),
   );
@@ -266,11 +263,11 @@ async function patternCounters(
         : [];
   const stored = await storedScopes(ctx.db, target.field.id, current);
 
+  const found = await scopeRows(ctx.db, target, pers);
   const rows: ScopeRow[] = [];
-  let scanned = 0;
-  let last: ScopeRow | undefined;
-  while (rows.length < want && scanned < COUNTER_ROWS_SCANNED_MAX) {
-    const page = await scopePage(ctx.db, target, pers, last);
+  // Which records are readable is asked for as many rows as the answer needs, no more.
+  for (let i = 0; i < found.length && rows.length < want; i += GET_MANY_IDS_MAX) {
+    const page = found.slice(i, i + GET_MANY_IDS_MAX);
     const ids = countsRecords(target.per) ? page.map((r) => r.per).filter((per) => per !== '') : [];
     const readable = await records.among(target.per?.targetTypeId, ids);
     for (const row of page) {
@@ -281,9 +278,6 @@ async function patternCounters(
       }
       rows.push(row);
     }
-    scanned += page.length;
-    last = page[page.length - 1];
-    if (page.length < GET_MANY_IDS_MAX) break;
   }
 
   // The first `want` of both lists together are among the first `want` rows and all missing scopes.

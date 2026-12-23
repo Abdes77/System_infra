@@ -1,5 +1,5 @@
-// A light workspace for the counters of numbered fields (step T14NS02), used by numbering.test.ts,
-// by isolation/part-14-numbering.test.ts (K1) and by permissions/test/matrix/part-14-numbering.test.ts
+// A light workspace for the counters of numbered fields (step T14NS02), used by numbering.test.ts
+// and numbering-hardening.test.ts, by isolation/part-14-numbering.test.ts (K1) and by permissions/test/matrix/part-14-numbering.test.ts
 // (K2): a tenant without a template, with one bill type, one customer type and the members a case
 // asks for. The ids are fixed per run of a file, so two workspaces of a file share their
 // configuration ids as two tenants on one template do. Entities and counter rows are written past
@@ -82,6 +82,8 @@ export interface WorkspaceSpec {
   numbers: Record<string, { id: string; numbering: Numbering }>;
   /** Members besides the admin, each with a role of its own. */
   roles?: Record<string, RoleSpec>;
+  /** Makes `payer` a required company too, as a pattern with `{FY}` counted per it needs. */
+  payerRequired?: boolean;
   /** Feature keys on for the tenant; default the one of the counters. */
   features?: string[];
 }
@@ -127,7 +129,10 @@ export async function numberWorkspace(spec: WorkspaceSpec): Promise<NumberWorksp
         fieldOn(BILL, F.title, 'x_title', {}),
         fieldOn(BILL, F.date, 'x_date', { type: 'date' }),
         fieldOn(BILL, F.company, 'x_company', { type: 'legalEntity', required: true }),
-        fieldOn(BILL, F.payer, 'x_payer', { type: 'legalEntity' }),
+        fieldOn(BILL, F.payer, 'x_payer', {
+          type: 'legalEntity',
+          ...(spec.payerRequired ? { required: true } : {}),
+        }),
         fieldOn(BILL, F.kind, 'x_kind', {
           type: 'choice',
           options: [
@@ -193,6 +198,8 @@ export interface EntityInit {
   month?: number;
   zone?: string;
   archived?: boolean;
+  /** Whether it is the tenant's default entity; a tenant has one at most. */
+  isDefault?: boolean;
 }
 export async function addEntity(
   ws: { tenantId: string },
@@ -203,9 +210,19 @@ export async function addEntity(
   await inTenant(
     ws,
     `insert into tenant.legal_entities
-       (tenant_id, id, code, name, base_currency, fiscal_year_start_month, time_zone, archived_at)
-     values ($1::uuid, $2::uuid, $3, $3, 'EUR', $4::int, $5, case when $6::boolean then now() end)`,
-    [ws.tenantId, id, code, init.month ?? 1, init.zone ?? 'UTC', init.archived === true],
+       (tenant_id, id, code, name, base_currency, fiscal_year_start_month, time_zone, archived_at,
+        is_default)
+     values ($1::uuid, $2::uuid, $3, $3, 'EUR', $4::int, $5, case when $6::boolean then now() end,
+             $7::boolean)`,
+    [
+      ws.tenantId,
+      id,
+      code,
+      init.month ?? 1,
+      init.zone ?? 'UTC',
+      init.archived === true,
+      init.isDefault === true,
+    ],
   );
   return id;
 }

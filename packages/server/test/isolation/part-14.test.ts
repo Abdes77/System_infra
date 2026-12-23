@@ -14,13 +14,16 @@
 // tenant. Case 1: the reference rates, as the client
 // role. A second put of a stored day changes nothing; each batch of the inputs is refused whole
 // with INVALID_BATCH and stores nothing; the table itself refuses every verb (42501). The inputs
-// are in packages/server/test/isolation-inputs/money.ts. Case 10 (a world of its own, with a
+// are in packages/server/test/isolation-inputs/money.ts. Case 10 (same world, with a
 // `legalEntity` field in A, before case 9): `records.create` and `records.update` in A with B's
 // entity id are VALIDATION `unknown_entity`, the answer for a random id, and write nothing. Case 11
 // (same world): a CSV import in A with B's entity code or id, in the request, its dry run and the
 // job `records.import`, is the row error `unknown_entity` of a random value and writes no record.
 // Case 1 owns the codes QB? and the weekdays 75 to 100 days back: before and after, the migrator deletes
 // its codes on any day and every row on a day of its band.
+// The cases of one world pass in any order: each reads its own fingerprints of A and B just before
+// what it tries and compares them just after, takes the versions it sends from `refresh`, and
+// what a case leaves behind (a field, a record, an entity, a rate it sets again) no other case reads.
 import './faults.ts';
 import { readFileSync } from 'node:fs';
 import { applyDraftOps, getDraft, listVersions, publish } from '@erp/config/server';
@@ -29,10 +32,11 @@ import { newId } from '@erp/db/id';
 import { createTestTenant, grantTenantFeature, purgeTenant, withConn } from '@erp/db/testing';
 import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
 import { getEntity, listEntities } from '@erp/records/entities';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OnlineStepContext } from '../../../db/src/contract.ts';
 import { loadSteps } from '../../../db/src/online.ts';
 import { tenantDbFor } from '../../../db/src/tenant-db.ts';
+import { heldConn } from '../../../db/test/held-conn.ts';
 import { fxAdapter } from '../../src/adapters/fx.ts';
 import { registerServerJobs } from '../../src/jobs/index.ts';
 import { fxFetchJob, fxFetchMemory } from '../../src/money/fx-fetch.ts';
@@ -65,12 +69,14 @@ import { callAs } from './api.ts';
 import { tenantRows } from './registry.ts';
 import { changed, createWorld, fingerprint, leaksOf, refresh, type World } from './world.ts';
 
+/** Kept open between the reads that case 1 repeats around every refusal. */
+const platformConn = heldConn('migrator', 'platform');
 const migrator = (text: string, params: unknown[] = []) =>
-  withConn('migrator', 'platform', (c) => c.query(text, params));
+  platformConn.run((c) => c.query(text, params));
 const asClient = platformApi('client');
 const seedActor = { userId: null, staffId: null, requestId: 'k1-part-14-seed' };
 const app = testApp();
-/** One world for the cases that need one (2, 4 and 5), built once. */
+/** One world for every case that needs one (2, 4 to 8, 10 and 11), built once. */
 let built: Promise<World> | undefined;
 const theWorld = (): Promise<World> => {
   built ??= createWorld(app);
@@ -100,6 +106,11 @@ beforeAll(async () => {
 afterAll(cleanUp);
 
 describe('part 14: reference rates as the client role', () => {
+  // Every case starts from the one stored row, also after the control stored its own.
+  beforeEach(() =>
+    migrator('delete from platform.fx_rates x where x.currency = $1', [fxValidItem(days).currency]),
+  );
+
   it('part 14 case 1: a second put of a stored day returns 0 and the row is unchanged', async () => {
     const before = await migrator(OWN_ROWS);
     expect(before.map((r) => [r.day, r.currency, r.rate])).toEqual([
@@ -673,7 +684,7 @@ describe('part 14: the legalEntity field', () => {
   };
 
   beforeAll(async () => {
-    w = await createWorld(app);
+    w = await theWorld();
     const draft = await getDraft(w.a.db);
     const view = await applyDraftOps(w.a.db, seedActor, {
       expectedRev: draft?.rev ?? 0,

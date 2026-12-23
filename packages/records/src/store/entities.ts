@@ -139,7 +139,9 @@ export function entitiesIn(
  * that waited for it reads the row it committed. `for key share` conflicts with nothing weaker: the
  * plain updates of a row (`setDefaultEntity` on the old default, `lockEntityCurrency`) neither wait
  * for the caller nor make it wait, so two entities locked one after the other cannot deadlock with
- * them.
+ * them. That holds for a caller that took no plain lock before: a transaction that updated one entity
+ * (`lockEntityCurrency`) and then locks another here can deadlock with `setDefaultEntity`, which
+ * holds the new default and waits for the old one. Such a transaction takes its numbers first.
  */
 export function lockEntitiesIn(
   tx: TenantWriteTx,
