@@ -1,0 +1,110 @@
+// The JSON kept with a move in `progress` (docs/design/part-33.md 3.2). Read it only through
+// `progressOf`: a damaged value never stops a run.
+
+export interface UnfitValue {
+  recordId: string;
+  /** When it was found, ISO 8601. */
+  at: string;
+}
+
+export interface MoveProgress {
+  stage?: string;
+  cursor?: string;
+  copied: number;
+  total: number;
+  /** Sequence numbers are decimal strings, as the driver gives `bigint`. */
+  copiedSeq: string;
+  verifiedSeq: string;
+  checkCursor?: string;
+  countCursor?: string;
+  countedAt?: string;
+  rounds?: number;
+  windowMs?: number;
+  lockWaitMs?: number;
+  sliceAt?: string;
+  emptying?: boolean;
+  cleanCursor?: string;
+  /** Field ids whose key is still to be taken out of `extra`. */
+  strip?: string[];
+  fillCursor?: string;
+  /** Keyed by field id. */
+  unfit?: Record<string, UnfitValue>;
+  configVersion?: number;
+  /** The staff requests already acted on, by their time. */
+  answered: { confirmedAt?: string; cancelAt?: string; retryAt?: string };
+  /** A request or a move closed without one on the way. */
+  withdrawn?: { code: string | null; at: string };
+}
+
+type Json = Record<string, unknown>;
+
+const isObject = (v: unknown): v is Json =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+/** A time as a string that `Date` reads. */
+const time = (v: unknown): string | undefined =>
+  typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : undefined;
+const count = (v: unknown): number | undefined =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined;
+const sequence = (v: unknown): string | undefined =>
+  typeof v === 'string' && /^\d+$/.test(v) ? v : undefined;
+
+/** The members of `v` that have a value. */
+function present<T extends object>(v: T): Partial<T> {
+  return Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined)) as Partial<T>;
+}
+
+function unfitOf(v: unknown): MoveProgress['unfit'] {
+  if (!isObject(v)) return undefined;
+  const entries: [string, UnfitValue][] = [];
+  for (const [fieldId, entry] of Object.entries(v)) {
+    if (!isObject(entry)) continue;
+    const recordId = text(entry.recordId);
+    const at = time(entry.at);
+    if (recordId !== undefined && at !== undefined) entries.push([fieldId, { recordId, at }]);
+  }
+  return Object.fromEntries(entries);
+}
+
+function withdrawnOf(v: unknown): MoveProgress['withdrawn'] {
+  if (!isObject(v)) return undefined;
+  const at = time(v.at);
+  return at === undefined ? undefined : { code: text(v.code) ?? null, at };
+}
+
+/** The progress in `json`; a member of the wrong kind takes its default (0, absent). */
+export function progressOf(json: unknown): MoveProgress {
+  const v: Json = isObject(json) ? json : {};
+  const answered: Json = isObject(v.answered) ? v.answered : {};
+  return {
+    ...present({
+      stage: text(v.stage),
+      cursor: text(v.cursor),
+      checkCursor: text(v.checkCursor),
+      countCursor: text(v.countCursor),
+      countedAt: time(v.countedAt),
+      rounds: count(v.rounds),
+      windowMs: count(v.windowMs),
+      lockWaitMs: count(v.lockWaitMs),
+      sliceAt: time(v.sliceAt),
+      emptying: typeof v.emptying === 'boolean' ? v.emptying : undefined,
+      cleanCursor: text(v.cleanCursor),
+      strip: Array.isArray(v.strip)
+        ? v.strip.filter((x): x is string => typeof x === 'string')
+        : undefined,
+      fillCursor: text(v.fillCursor),
+      unfit: unfitOf(v.unfit),
+      configVersion: count(v.configVersion),
+      withdrawn: withdrawnOf(v.withdrawn),
+    }),
+    copied: count(v.copied) ?? 0,
+    total: count(v.total) ?? 0,
+    copiedSeq: sequence(v.copiedSeq) ?? '0',
+    verifiedSeq: sequence(v.verifiedSeq) ?? '0',
+    answered: present({
+      confirmedAt: time(answered.confirmedAt),
+      cancelAt: time(answered.cancelAt),
+      retryAt: time(answered.retryAt),
+    }),
+  };
+}
