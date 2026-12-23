@@ -119,8 +119,9 @@ function generate(next: () => number, id: number): Document {
   const payments = () => events.filter((e) => e.source === 'payment').length;
 
   if (next() < 0.12) {
-    // Paid, credited at another rate, the payment voided.
+    // Paid, credited at another rate, the payment voided; every third payment is never posted.
     add('payment', total);
+    (events[0] as Source).broken = next() < 1 / 3;
     add('credit_note', total);
     voidOne(live()[0] as Source);
   } else {
@@ -270,6 +271,10 @@ function run(doc: Document, next: () => number, tally: Tally): string | null {
     if (!answer.ok) return `${job.sourceId}: ${answer.issue.code}`;
     if (!isDeepStrictEqual(settlement(input, MAP), answer)) return `${job.sourceId}: repeat`;
     if (entryTotals(answer.lines).difference !== 0) return `${job.sourceId}: unbalanced`;
+    const booked = answer.lines
+      .filter((l) => l.accountId === 'a1510')
+      .reduce((sum, l) => sum + l.debit - l.credit, effect);
+    if (booked !== answer.receivableBase) return `${job.sourceId}: lines give ${booked}`;
 
     const reverses =
       job.source === 'payment_void' && find('payment', job.sourceId)?.state === 'posted';
@@ -301,7 +306,8 @@ function run(doc: Document, next: () => number, tally: Tally): string | null {
       }
     }
 
-    // What the closing lines in force wrote off, against the bound of rounding and exchange.
+    // What the closing lines in force put on the receivable: the credit notes' exchange difference
+    // with the other sign, and at most 1 of rounding per source.
     const live = recorded.filter(
       (s) => s.source !== 'payment_void' && !(s.source === 'payment' && s.voided),
     );
@@ -315,9 +321,14 @@ function run(doc: Document, next: () => number, tally: Tally): string | null {
           converted(s.amount, doc.currency, doc.base, s.rate),
         0,
       );
-    if (Math.abs(closing) > live.length + Math.abs(exchange)) {
+    if (Math.abs(closing + exchange) > live.length) {
       return `${job.sourceId}: closed ${closing} with exchange ${exchange}`;
     }
+  }
+  // Whatever ran last, nothing is left; only a void whose job failed settles later, at its retry.
+  const voidFailed = recorded.some((s) => s.source === 'payment_void' && s.state === 'failed');
+  if (openNow() === 0 && everyAccounted() && !voidFailed && rows() !== 0) {
+    return `${rows()} left at the end`;
   }
   return null;
 }
