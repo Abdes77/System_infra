@@ -39,7 +39,7 @@ import {
   type TenantState,
 } from '../middleware/context.ts';
 import { fail, retryAfterOf, tenantBusyResponse } from '../middleware/errors.ts';
-import { withRetryAfter } from '../middleware/hosting.ts';
+import { hostingRefusal, hostingRefusalResponse, withRetryAfter } from '../middleware/hosting.ts';
 import { procedureErrors } from '../middleware/procedure-errors.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { FreshRuntimeReader } from '../middleware/runtime.ts';
@@ -167,7 +167,8 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     if (!served(known)) return fail(c, 'NOT_FOUND');
     setTenantWorkLimit(tenant.id, tenantWorkSettingsOf(known.limits));
 
-    // A read that fails throws: the app's `onError` answers 500, or 429 for the database cap.
+    // A read that fails throws, so a good key is never called bad: `TENANT_MOVING` while the
+    // workspace moves, `SERVICE_UNAVAILABLE` for a lost connection, 429 for the database cap, else 500.
     const { kind, text } = credential;
     const principal = await askKind(kind, text, (k) => k.verify(text, tenant.id));
     if (!principal) return unauthenticated(c);
@@ -211,7 +212,7 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
       status = response.status;
       return response;
     } catch (error) {
-      // The app's `onError` answers the database cap with 429, everything else with 500.
+      // The database cap is answered with 429, everything else with a 500 or 503.
       if (error instanceof TenantBusyError) status = 429;
       throw error;
     } finally {
@@ -279,6 +280,18 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
     let response: Response;
     try {
       response = await answer(c);
+    } catch (error) {
+      // The cap on database work or the tenant's database itself (a move or restore) refused a
+      // check: answered here, as in `authorizeProcedure`, so the answer has the `RateLimit-*`
+      // headers of the charges already made. A lost connection is the app's `onError`'s (503).
+      const requestId = c.get('requestId');
+      if (error instanceof TenantBusyError) {
+        response = tenantBusyResponse(error.retryAfterSeconds, requestId);
+      } else if (hostingRefusal(error)) {
+        response = hostingRefusalResponse(requestId);
+      } else {
+        throw error;
+      }
     } finally {
       overOfTenantWork(c.req.raw, c.get('host').tenant?.id);
     }

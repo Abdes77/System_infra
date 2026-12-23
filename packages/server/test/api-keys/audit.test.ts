@@ -3,7 +3,15 @@
 // platform rows older than 100 days. Its clock is the test's: two days in the past, so that the
 // database's own clock (which the prune goes by) is after every hour written here.
 // `commitChange` and `platformApi` are the real ones, watched.
-import { AUDIT_TABLES, commitChange, getTenantDb, OUTBOX_TABLES, platformApi } from '@erp/db';
+import {
+  AUDIT_TABLES,
+  commitChange,
+  getTenantDb,
+  OUTBOX_TABLES,
+  platformApi,
+  TenantMovedError,
+  TenantMovingError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { type JobContext, jobByName, registeredSchedules } from '@erp/jobs';
@@ -315,6 +323,41 @@ describe('api_keys.audit', () => {
       expect(await runs(t)).toEqual(['done']);
       expect(watch.commits).toBe(0);
       expect(await written(t)).toEqual(all);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'while the workspace moves nothing is written, moved on or pruned; afterwards each hour once',
+    async () => {
+      const t = await tenant();
+      const [key = ''] = await keys(t, 1, hour(10));
+      const hours = [hour(3), hour(2), hour(1)];
+      await used(t, key, [new Date(DAY - 200 * DAY_MS), ...hours]);
+      const setState = (state: string) =>
+        withConn('migrator', 'tenant', (c) =>
+          c.query('select hosting.set_state($1::uuid, $2::text, $3::text)', [
+            t,
+            state,
+            state === 'moved' ? 'elsewhere' : null,
+          ]),
+        );
+      // `read_only` refuses the write, `moved` the read of the keys already.
+      for (const state of ['read_only', 'moved']) {
+        await setState(state);
+        await expect(apiKeysAuditRun(context(t), { now: ORDINARY })).rejects.toThrow(
+          state === 'moved' ? TenantMovedError : TenantMovingError,
+        );
+      }
+      await setState('active');
+      expect(await written(t)).toEqual([]);
+      expect(await auditedUntil(t, key)).toBe(hour(10).toISOString());
+      // The counts stand in the platform's database, which a move leaves where it is.
+      expect(await hourRows(t)).toHaveLength(4);
+
+      expect(await runs(t)).toEqual(['done']);
+      expect(await written(t)).toEqual(expected(key, hours));
+      expect(await hourRows(t)).toEqual(hours.map((h) => h.toISOString()));
     },
     CASE_MS,
   );

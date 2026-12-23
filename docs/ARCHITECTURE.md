@@ -8839,8 +8839,15 @@ same order as in `middleware/rpc.ts`: after the tenant's rate, before the caller
 payment stage, the feature and the quota. From outside even the `404` of a workspace closed since its kept state
 was read (step 6) gives way to it. A refused credential stays the one `401`, and no list is read for it. The refused
 call counts in the hour of its key, so a leaked key used from outside is seen in `apiKeys.usage`; it counts in no
-metric or quota, and not in the key's rate. A failed read of the list is a `500`. A workspace without
-`signin.network` pays no statement.
+metric or quota, and not in the key's rate. A failed read of the list ends the request with an error. A workspace
+without `signin.network` pays no statement.
+**A moving workspace or a lost database** answers as on `/api/rpc` (sections 4 and 11), in the plain shape:
+`503 TENANT_MOVING` when the tenant's database refuses the request (a write while it is `read_only`; everything
+while it is `moved`, `incoming` or `restored`), `503 SERVICE_UNAVAILABLE` when a connection fails, whichever read
+finds it: the key, the list, the workspace's state, the role. It is never the `401` of a bad key, and no key is let
+through on an older state. Where the read of the key itself fails, a good and a bad key of the workspace get the
+same answer; a text that names no key of it stays `401`. The mapping is `middleware/procedure-errors.ts` around the
+handler, the stage's own `catch` and `onError` before it.
 **Plain errors:** `plainAnswerStage` wraps all of `/api/v1/*` and removes the `{ json, meta }` envelope of
 `/api/rpc` from every error, those of the shared stages and of `onError` included; answers carry
 `Cache-Control: private, no-store` unless they say otherwise. A handler gets the request's headers without the
@@ -8871,7 +8878,11 @@ resolved configuration of members.
 SHA-256 of the secret, last four characters, status, end, `audited_until`, version. `platform.api_key_hours`
 (migration `0901`): per key and UTC hour calls, errors and at most five addresses (from `clientIp`), reached by
 `erp_client` only through `api_key_usage_add`, `api_key_usage_of` and `api_key_usage_prune`, and `keep` in
-`RESTORE_OUTSIDE`. Migration `0902` adds `tenant.command_log.actor_principal`, so a `commandId` belongs to the key
+`RESTORE_OUTSIDE`. When a tenant moves to another database, `tenant.api_keys` goes with it like every tenant table
+(design part 30, 5.4; a row left behind would be a key that no longer works), and `hosting.enter` refuses the old
+database before any row is read, so no key is ever looked up where its row is gone. `platform.api_key_hours` stays:
+it is in the platform's database, keyed by tenant and key id, and the calls of the move (refused writes included)
+count on. The standby copies both tables (`tools/standby/tables.mjs` skips neither). Migration `0902` adds `tenant.command_log.actor_principal`, so a `commandId` belongs to the key
 that sent it (records.md §6.14).
 
 **Metering and modes** (`api-keys/usage.ts`). The rate buckets are `rate.tenant` and `rate.key` (300 a minute by
@@ -8884,7 +8895,11 @@ time and what ends meanwhile is summed into the next.
 **The job** `api_keys.audit` (`jobs/api-keys-audit.ts`, queue `bulk`, feature `api.keys`, hourly): one audit row
 `api_key.usage` (hour, calls, errors, addresses) per key and finished UTC hour with calls, written with
 `commitChange` and tracked in `audited_until`, so no hour is written twice; then platform rows older than 100 days
-are deleted.
+are deleted. While the tenant moves the run ends with an error and is tried again: nothing is written,
+`audited_until` stays and nothing is pruned, so each hour is written once after the move. The numbers of the row
+count calls of the key that is its object, never records, so there is no record type for it to name (the rule of
+`auditDetailsFor`, track T12G), and `audit.list` shows it whole to the holder of `manageMembers`, who reads the same
+in `apiKeys.usage`. The rows of what a key writes name their type and are masked like a member's.
 
 **Managing keys**: `apiKeys.*` and `publicApi.*` are in section 10.
 
