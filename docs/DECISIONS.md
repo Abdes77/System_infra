@@ -6372,3 +6372,9 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TLFKS12b: every character that Unicode calls ignorable is `instruction`, so also the variation sign in some emoji: hidden text can be carried in them.
 - TLFKS12b: a bare host name counts as a link when its ending is a real one, as mail programs do, so a business called `Name.se` cannot be named that way in a letter.
 - TLFKS12b: (review) `April`, `May`, `June` and `August` after a greeting word are people; `Dear Sirs`, `Bonjour Messieurs` and `Dear Business Owner` greet nobody. `svara direkt på` ("answer this letter directly") is no pressure. A link with a user name is looked for before and after full-width signs are folded, since a browser does not read `／` as a slash.
+- TLFKS13: the first pinned hashes of the finder stand in `packages/finder/src/data/rule-hashes.json`, one for each of the 12 open rows of `LAW`; no country is approved by them.
+- TLFKS13: in every language the text of the duty `who` says plainly that the letter is commercial (marketing) and from whom (Sweden, Finland and Norway ask that it is recognisable as such); the table's duties are unchanged and `is_advertising` stays for the United States.
+- TLFKS13: `stopPage` with no facts shows `gone` as its only paragraph and keeps the rights, the complaint line and the button: the rights hold without the data.
+- TLFKS13: the fixed texts print days as `YYYY-MM-DD`; a web address for `finishLetter` is `http` or `https` without white space.
+- TLFKS13: `ruleParts` of `src/internal/rule.ts` takes the functions that make the texts as an argument, so `fixed.ts` and it do not import each other and tests can change one of them.
+- TLFKS13: the British authority is named "Information Commission (ICO)", as GOV.UK wrote it on 23 December 2026 (ico.org.uk itself answered 403); the United States line is the Federal Trade Commission with reportfraud.ftc.gov (consumer.ftc.gov and ftc.gov answered 403).
