@@ -3,7 +3,7 @@
 // brands. Pure. Where a rule cannot decide, the answer is null.
 import { comparable } from '@erp/knowledge';
 import type { BusinessFact } from './knowledge.ts';
-import { withoutPersons } from './persons.ts';
+import { isPersonal, withoutPersons } from './persons.ts';
 import type { Found } from './proven.ts';
 import { finder, read, sentencesOf } from './sentences.ts';
 import customers from './words/customers.json' with { type: 'json' };
@@ -57,8 +57,15 @@ function nameIn(piece: string, opens: boolean): string | null {
   let start = 0;
   let last: { words: string[]; start: number } | null = null;
   let broken = true;
+  /** Where the first word stands: a bullet or a dash before it is none. */
+  let opening = -1;
+  let count = 0;
   tokens.forEach((token, at) => {
     const word = token.replaceAll(EDGES, '');
+    if (word !== '') {
+      if (opening < 0) opening = at;
+      count += 1;
+    }
     if (!/^[\p{Lu}\p{Lt}\p{N}]/u.test(word)) {
       broken = true;
       return;
@@ -74,9 +81,12 @@ function nameIn(piece: string, opens: boolean): string | null {
   if (!last) return null;
   const { words, start: from } = last as { words: string[]; start: number };
   // "We sell paint": the word that opens a sentence has its capital for that alone.
-  if (opens && from === 0 && words.length === 1 && tokens.length > 1) return null;
+  if (opens && from === opening && words.length === 1 && count > 1) return null;
   const name = words.join(' ');
-  return /\p{L}/u.test(name) ? name : null;
+  // A telephone number or an e-mail address is no brand (Q41.1405), and as one it would stay in
+  // `what`. In lower case nothing else of a name reads as a person: "John Deere" stays.
+  const reachable = isPersonal(name.toLowerCase(), { kind: 'services', names: [] });
+  return /\p{L}/u.test(name) && !reachable ? name : null;
 }
 
 /** The names the caller gives, then those the facts `brands` list; equal ones once. */

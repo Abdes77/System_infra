@@ -55,6 +55,29 @@ describe('language', () => {
     expect(new Set(lists.flat().map(comparable)).size).toBe(180);
   });
 
+  it.each([
+    ['$95 per hour', 'per'],
+    ['Naperville, IL', 'il'],
+    ['Est. 1998', 'est'],
+    ['Des Moines', 'des'],
+    ['Concrete pour', 'pour'],
+    ['Tool and die', 'die'],
+    ['Dos horas', 'dos'],
+    ['Os ayudamos', 'os'],
+  ])('does not take "%s" for another language', (content, word) => {
+    expect(languages.other).not.toContain(word);
+    expect(languageOf([fact('pricing', 'Info', content)])).not.toBe('other');
+  });
+
+  it.each([
+    'Nous réparons votre toiture avec soin.',
+    'Wir reparieren Ihre Heizung und sind auch am Abend da.',
+    'Siamo una ditta di idraulici e la nostra officina è anche a Milano.',
+    'Limpamos a sua casa com muito cuidado, em São Paulo.',
+  ])('knows another language: %s', (content) => {
+    expect(languageOf([fact('services', 'Info', content)])).toBe('other');
+  });
+
   const english = fact('faq', 'About', 'We are open for you and the family');
   const spanish = fact('faq', 'Sobre', 'Estamos en la ciudad para usted');
 
@@ -192,6 +215,18 @@ describe('brands', () => {
     expect(listed('We sell paint.')).toEqual([]);
     expect(listed('Norcrest.')).toEqual(['Norcrest']);
     expect(listed('We have 20 years.')).toEqual([]);
+    expect(listed('- We sell paint.\n• Norcrest')).toEqual(['Norcrest']);
+  });
+
+  it('takes no telephone number and no e-mail address, so none stays in what', () => {
+    expect(listed('Norvane 813-555-0142, Sales@norvane.example, John Deere.')).toEqual([
+      'John Deere',
+    ]);
+    const facts = [
+      fact('brands', 'Brands', 'Dealer: 813-555-0142 Norvane.'),
+      fact('services', 'Heaters', 'We fix heaters. Ring 813-555-0142 Norvane.', 'b'),
+    ];
+    expect(whatOf(facts, [])?.value).toBe('Heaters. We fix heaters.');
   });
 
   it('puts the names given first, equal ones once', () => {

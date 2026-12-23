@@ -71,6 +71,51 @@ describe('a restricted trade', () => {
     expect(find([fact(content)]).restricted).toEqual([trade]);
   });
 
+  it.each([
+    ['housing', 'Luxury apartments downtown'],
+    ['housing', 'Assisted living for your parents'],
+    ['housing', 'Corporate housing'],
+    ['housing', 'We buy homes for cash'],
+    ['housing', 'Townhomes for rent'],
+    ['housing', 'Servicios inmobiliarios'],
+    ['housing', 'Alquiler de pisos'],
+    ['housing', 'Renta de departamentos'],
+    ['housing', 'Casas a la venta'],
+    ['housing', 'Compra y venta de inmuebles'],
+    ['employment', 'Employee leasing'],
+    ['employment', 'Executive recruitment'],
+    ['employment', 'Permanent placement of nurses'],
+    ['employment', 'Au pair agency'],
+    ['employment', 'Resume writing'],
+    ['employment', 'Agencia de contratación'],
+    ['employment', 'Reclutamiento de enfermeras'],
+    ['employment', 'Dotación de personal'],
+    ['employment', 'Trabajo temporal'],
+    ['employment', 'Búsqueda de empleo'],
+    ['credit', 'Equipment financing'],
+    ['credit', 'Buy here pay here'],
+    ['credit', 'Bail bondsman'],
+    ['credit', 'Hard money for builders'],
+    ['credit', 'Credit restoration'],
+    ['credit', 'Cooperativa de crédito'],
+    ['credit', 'Financiamiento de autos'],
+    ['credit', 'Créditos para negocios'],
+    ['credit', 'Monte de piedad'],
+    ['credit', 'Reparamos su crédito'],
+    ['political', 'Political consultants'],
+    ['political', 'Political strategy'],
+    ['political', 'Voter mobilization'],
+    ['political', 'Opposition research'],
+    ['political', 'Lobbyists'],
+    ['political', 'Asesores políticos'],
+    ['political', 'Estrategia electoral'],
+    ['political', 'Candidata a la alcaldía'],
+    ['political', 'Partidos políticos'],
+    ['political', 'Propaganda electoral'],
+  ])('%s, by a trade that a reviewer named: %s', (trade, content) => {
+    expect(find([fact(content)]).restricted).toEqual([trade]);
+  });
+
   it('is taken on one hit anywhere: any fact, a title, the inbox trade', () => {
     expect(find([fact('We offer loans.', 'faq')]).restricted).toEqual(['credit']);
     expect(find([{ ...fact('Hello.', 'team'), title: 'Real estate' }]).restricted).toEqual([
@@ -110,6 +155,20 @@ describe('a restricted trade', () => {
     'We repair pump housing and gear boxes.',
     'We are always lending a hand.',
     'Limpiamos su casa.',
+    'We clean apartments and rental properties.',
+    'Tables and chairs for rent.',
+    'Join our team and apply today.',
+    'See our job openings.',
+    'Email campaigns for shops.',
+    'Voted best plumber of the city.',
+    'We work with your property manager.',
+    'Licensed, bonded and insured.',
+    'Aceptamos tarjetas de crédito.',
+    'Trabajamos con empeño.',
+    'Buscamos personal.',
+    'Campañas de marketing.',
+    'Salón de fiestas en renta.',
+    'Contamos con seguros y fianzas.',
   ])('is not in: %s', (content) => {
     expect(find([fact(content)]).restricted).toEqual([]);
   });
