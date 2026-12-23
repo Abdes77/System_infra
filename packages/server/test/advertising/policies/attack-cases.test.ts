@@ -71,6 +71,23 @@ const RANGES: Record<PolicyRule['signal'], Record<string, [low: number, high: nu
   },
   anomaly: { window: [14, 90], minPoints: [7, 90], threshold: [2, 20] },
 };
+/** Q41.1315: the names a condition may read, by signal; of a split one for each level. */
+const NAMES: Record<string, string[]> = {
+  'waste, ad_group': [
+    'wasteful',
+    'probability',
+    'expected',
+    'spendMinor',
+    'leads',
+    'clicks',
+    'ageDays',
+  ],
+  'pacing, account': ['state', 'ratio', 'dayOfMonth'],
+  'split, campaign': ['campaigns'],
+  'split, account': ['accounts'],
+  'fatigue, ad': ['tired', 'recentRate', 'beforeRate', 'ageDays'],
+  'anomaly, account': ['state', 'score', 'median', 'metric', 'value'],
+};
 const PARAMS = Object.entries(RANGES).flatMap(([signal, all]) =>
   Object.entries(all).map(([name, [low, high]]) => ({ signal, name, low, high })),
 );
@@ -194,6 +211,25 @@ describe('what the rule sets cover', () => {
     }
   });
 
+  // A check that forgets a name, or takes it for another type, refuses one of these. A literal beside a
+  // name would settle the type by itself; between two names only the sample values do.
+  it.each(Object.entries(NAMES))('%s: a good rule compares each name with a name', (of, names) => {
+    const read = good
+      .flatMap(rulesOf)
+      .filter((rule) => `${own(rule, 'signal')}, ${own(rule, 'level')}` === of)
+      .flatMap((rule) => parts(own(rule, 'when')));
+    const nameOf = (x: unknown) => String(own(x, 'var') ?? '').replace('vars.', '');
+    const pairs = read
+      .map((x) => [nameOf(own(x, 'left')), nameOf(own(x, 'right'))])
+      .filter(([left, right]) => left && right);
+    // `eq` holds for every type, so true and false are known by the bad cases that ask `gt` of them.
+    const flags = ['wasteful', 'tired'];
+    expect([...new Set(read.map(nameOf).filter(Boolean))].sort()).toEqual([...names].sort());
+    expect(names.filter((name) => !flags.includes(name) && !pairs.flat().includes(name))).toEqual(
+      [],
+    );
+  });
+
   it('every rule set the brief names', () => {
     const wanted: Record<string, (c: RuleSetCase) => boolean> = {
       'a parameter of the pace': (c) => only(c, 'param_unknown', 'params.raisePerMille'),
@@ -207,6 +243,15 @@ describe('what the rule sets cover', () => {
         only(c, 'when', 'when') &&
         nodes(c).some((x) => own(x, 'op') === 'gt') &&
         has(c, 'value', false),
+      // No literal gives the type away: only a sample value of the right type makes `evaluate` throw.
+      'gt between two names that are true or false': (c) =>
+        only(c, 'when', 'when') &&
+        nodes(c).some((x) => own(x, 'op') === 'gt') &&
+        !parts(c.value).some((x) => own(x, 'value') !== undefined),
+      'contains between two numbers': (c) =>
+        only(c, 'when', 'when') &&
+        nodes(c).some((x) => own(x, 'op') === 'contains') &&
+        !parts(c.value).some((x) => own(x, 'value') !== undefined),
       'a field operand': (c) =>
         only(c, 'when', 'when') && parts(c.value).some((x) => own(x, 'field') !== undefined),
       'a prototype name as key': (c) => only(c, 'key', 'rules.constructor'),

@@ -4846,6 +4846,348 @@
         { "code": "key", "path": "rules.win_back" },
         { "code": "shape", "path": "version" }
       ]
+    },
+    {
+      "id": "R-135",
+      "title": "every name of waste",
+      "why": "Two names are compared, so their types decide: true or false knows eq only, a text knows no gt. wasteful is true or false, the six others are numbers.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "and",
+            "args": [
+              {
+                "op": "eq",
+                "left": {
+                  "var": "vars.wasteful"
+                },
+                "right": {
+                  "value": true
+                }
+              },
+              {
+                "op": "lt",
+                "left": {
+                  "var": "vars.probability"
+                },
+                "right": {
+                  "var": "vars.expected"
+                }
+              },
+              {
+                "op": "gt",
+                "left": {
+                  "var": "vars.spendMinor"
+                },
+                "right": {
+                  "var": "vars.leads"
+                }
+              },
+              {
+                "op": "gte",
+                "left": {
+                  "var": "vars.clicks"
+                },
+                "right": {
+                  "var": "vars.ageDays"
+                }
+              }
+            ]
+          }
+        },
+        "then": {
+          "do": "pause"
+        }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": []
+    },
+    {
+      "id": "R-136",
+      "title": "every name of pacing",
+      "why": "state is text, so it knows contains; ratio and dayOfMonth are numbers.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "and",
+            "args": [
+              {
+                "op": "contains",
+                "left": {
+                  "var": "vars.state"
+                },
+                "right": {
+                  "var": "vars.state"
+                }
+              },
+              {
+                "op": "lt",
+                "left": {
+                  "var": "vars.ratio"
+                },
+                "right": {
+                  "var": "vars.dayOfMonth"
+                }
+              }
+            ]
+          }
+        },
+        "then": {
+          "do": "set_budget"
+        }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": []
+    },
+    {
+      "id": "R-137",
+      "title": "campaigns is a number",
+      "why": "Compared with itself: gte between two names passes only when both are numbers.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "gte",
+            "left": {
+              "var": "vars.campaigns"
+            },
+            "right": {
+              "var": "vars.campaigns"
+            }
+          }
+        },
+        "then": {
+          "do": "set_budget"
+        }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": []
+    },
+    {
+      "id": "R-138",
+      "title": "accounts is a number",
+      "why": "As for campaigns; cleared is true.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "account",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "gte",
+            "left": {
+              "var": "vars.accounts"
+            },
+            "right": {
+              "var": "vars.accounts"
+            }
+          }
+        },
+        "then": {
+          "do": "split_accounts"
+        }
+      },
+      "cleared": true,
+      "tenant": true,
+      "key": "move_between_platforms",
+      "expect": []
+    },
+    {
+      "id": "R-139",
+      "title": "every name of fatigue",
+      "why": "tired is true or false; recentRate, beforeRate and ageDays are numbers. The sample value of a rate is a number, though the signal may answer null (A-93).",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "and",
+            "args": [
+              {
+                "op": "eq",
+                "left": {
+                  "var": "vars.tired"
+                },
+                "right": {
+                  "value": true
+                }
+              },
+              {
+                "op": "lt",
+                "left": {
+                  "var": "vars.recentRate"
+                },
+                "right": {
+                  "var": "vars.beforeRate"
+                }
+              },
+              {
+                "op": "gt",
+                "left": {
+                  "var": "vars.ageDays"
+                },
+                "right": {
+                  "var": "vars.recentRate"
+                }
+              }
+            ]
+          }
+        },
+        "then": {
+          "do": "refresh_text"
+        }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": []
+    },
+    {
+      "id": "R-140",
+      "title": "every name of anomaly",
+      "why": "state and metric are text; score, median and value are numbers.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "and",
+            "args": [
+              {
+                "op": "contains",
+                "left": {
+                  "var": "vars.metric"
+                },
+                "right": {
+                  "var": "vars.state"
+                }
+              },
+              {
+                "op": "gt",
+                "left": {
+                  "var": "vars.value"
+                },
+                "right": {
+                  "var": "vars.median"
+                }
+              },
+              {
+                "op": "gt",
+                "left": {
+                  "var": "vars.score"
+                },
+                "right": {
+                  "var": "vars.median"
+                }
+              }
+            ]
+          }
+        },
+        "then": {
+          "do": "notify_staff"
+        }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": []
+    },
+    {
+      "id": "R-141",
+      "title": "gt between two names that are true or false",
+      "why": "No literal gives the type away: only a sample value of true or false makes evaluate throw. A number as sample would let it pass.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "gt",
+            "left": {
+              "var": "vars.wasteful"
+            },
+            "right": {
+              "var": "vars.wasteful"
+            }
+          }
+        },
+        "then": {
+          "do": "pause"
+        }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [
+        {
+          "code": "when",
+          "path": "when"
+        }
+      ]
+    },
+    {
+      "id": "R-142",
+      "title": "contains between two numbers",
+      "why": "Without sample values both names would be empty, count as text and pass. With numbers evaluate throws: contains is for text.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "contains",
+            "left": {
+              "var": "vars.spendMinor"
+            },
+            "right": {
+              "var": "vars.expected"
+            }
+          }
+        },
+        "then": {
+          "do": "pause"
+        }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [
+        {
+          "code": "when",
+          "path": "when"
+        }
+      ]
     }
   ]
 }

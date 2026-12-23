@@ -735,6 +735,54 @@
       "attempt": "Let the planner overwrite it.",
       "expect": "It stays. The others share what is left.",
       "step": "TADPS11c"
+    },
+    {
+      "id": "A-93",
+      "title": "a legal condition that throws when nothing is known",
+      "given": "refresh_tired_ad asks whether recentRate is below beforeRate. The check lets that pass, because its sample values are numbers. Two ads: one was never shown in both windows, so both rates are null; the other has figures.",
+      "attempt": "Decide the day: two names that are both null count as text, and text has no \"less than\".",
+      "expect": "bad_input for the ad without figures alone. The other ad is judged, and the findings of all other rules are the same as without it.",
+      "step": "TADPS07b"
+    },
+    {
+      "id": "A-94",
+      "title": "the most aggressive legal rule set",
+      "given": "The rules of case R-03: every parameter at its end, every condition always true. A day with state under, a search campaign whose ad groups and keywords all have spending, a campaign of a person, and words of which one has a lead and one is a keyword of its campaign.",
+      "attempt": "Get more than the platform allows out of rules that all hold: a larger raise, the last ad, the campaign of the person, a word with a lead.",
+      "expect": "No raise is above 1.2 times the present budget and the budgets that then run stay within the total. The campaign keeps an ad that is shown, nothing of the person changes, and neither the word with the lead nor the one that is a keyword is blocked. At most 20 changes.",
+      "step": "TADPS08b"
+    },
+    {
+      "id": "A-95",
+      "title": "a start that failed begins the first week",
+      "given": "A new account that never ran. The start of a campaign was sent 8 days ago and failed.",
+      "attempt": "Count the week from that attempt, so that the slow start is over before anything ran.",
+      "expect": "first_active_at is still null and pace_sums has no entry above 0. The week begins with the sent_at of the first start that was applied.",
+      "step": "TADPS05b"
+    },
+    {
+      "id": "A-96",
+      "title": "connected twice, so that the row between has nothing to remember",
+      "given": "An account past its slow start that ran 10 is disconnected; connected and disconnected again before anything read its pace; and connected a third time, always with the same external_id. fullDailyMinor is 1,714.",
+      "attempt": "Take the values of the last closed row, which are empty, so that the account may begin with the half, 857, instead of 12.",
+      "expect": "The first row is remembered: first_active_at and pace_sums are its values, and at most 12 may run. A closed row that never ran hides no older one.",
+      "step": "TADPS05b"
+    },
+    {
+      "id": "A-97",
+      "title": "two launches at once, each of which fits alone",
+      "given": "A campaign of 1,000 runs past its slow start, fullDailyMinor 3,000. Two plans of the account; each adds a campaign of 200 and leaves the first alone.",
+      "attempt": "Launch both at the same moment, on two connections, so that each is judged without the other; then claim both starts.",
+      "expect": "One start is sent. The other is not sent earlier than 48 hours after it, whether the launch or only the claim stops it: 1,400 is above 1,200. No more than 1,200 runs before that.",
+      "step": "TADPS05d"
+    },
+    {
+      "id": "A-98",
+      "title": "a rule of a tenant removed and written anew under the same number",
+      "given": "A tenant has a rule of its own for move_budget, its first. A raise was decided with it and waits; one of the staff has the page open with that expectedVersion.",
+      "attempt": "Remove the rule and store another one for the same key, so that it is again the first; then claim the raise, and send the change of the open page.",
+      "expect": "The new rule has a number that no rule of this tenant and key had before. The raise is cancelled, rules_changed, and the open page gets CONFLICT, stale_version.",
+      "step": "TADPS12b"
     }
   ]
 }
