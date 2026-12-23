@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T13:20:45Z",
   "runner": "01Mqro95M3DWyr8BuQuc3c5j",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU2S02a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "6c2c30126cc01fa861f9fa7ae398c4e4182ccf25",
+    "issued": false,
+    "issued_at": "2026-12-23T16:31:30Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU2S01": {
       "status": "done",
@@ -61,7 +70,7 @@
     },
     "TIMPU2S02a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true,
       "corrected": 1
     }
@@ -89,6 +98,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU2S02.md) says:\nWritten by the orchestrator from the builder's own finding (the builder worked in a worktree of its own).\n\nThe brief fixes the opening system text byte for byte, and that text holds the word \"company\". The check\n`no-crm-code` refuses the word in a string under `packages/*/src`. The two cannot both hold: keeping the bytes in\n`request.ts` fails `pnpm check`, and moving them into a data file only hides them from the check.\n\nWhat is wrong is the brief, one word: \"a person, a company, a booking\" must read \"a person, a firm, a booking\".\nEverything else of the step is built and passes its tests.",
     "log": null,
     "at": "2026-12-23T16:25:26Z"
-  },
-  "reason": "correcting the hash in the plan check of S02a"
+  }
 }
