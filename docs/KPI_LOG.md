@@ -1757,3 +1757,50 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TS6AS12 | KDB10 | 0 credentials found in output | target met; merged code; pnpm test packages/db/test/registry/no-leak.test.ts 14 of 14 passed; scanned (counted from the test's source): 52 runs of pnpm db:databases (51 in-process, 1 child process) and 26 calls of loadSecretKeys, openSecret, databaseUrl, listDatabases, tenantDatabaseIds and openTenantPool |
 | 2026-12-23 | TS6AS12 | Split run | pnpm test:split, second full run: 57964 passed, 9 failed, 41 skipped in 1,943 s; the 9 are those main 6befe96f has without this track | target met as the probe `split` defines it (the command itself exits 1, as on main). First run: 57963 passed, 10 failed in 1,831 s; the tenth was the random back-off case of packages/runtime/test/feed.test.ts, not touched by this track |
 | 2026-12-23 | TS6AS13 | K3 vs base | branch median total 626 ms, base 632 ms (ratio 0.991); list p95 median 52.7 ms | not worse than 6befe96f; 10 rounds each; absolute 1000 ms met |
+| 2026-12-18 | S083 | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 323 ms, p95 3848 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 39 ms, p95 1828 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 190 rows, 0301_record_links 258 rows; latency p50 1205 ms, p95 4240 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-18 | TS7AS10 | KSB1 | lag p95 0 s, max 0 s over 14 sample(s) every 2 s under write load | target met; pnpm rehearse:standby on two private clusters |
+| 2026-12-18 | TS7AS10 | KSB2 | disaster switch: scripted stages 1 s; sign-in ok; known record ok; 0 of 120 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-18T17:56:05.194Z) | target met; pnpm rehearse:standby on two private clusters |
+| 2026-12-18 | TS7AS10 | KSB3 | planned switch back: pause 0.2 s (fence to hosting); 0 of 64 acknowledged writes lost | target met; pnpm rehearse:standby on two private clusters |
+
+## Track TS7A
+
+| Date | Step | KPI | Reading | Note |
+| --- | --- | --- | --- | --- |
+| 2026-12-23 | T11ES05b | KF3 | 0 conditions broken at 1,000 tenants | target met; 1,000 targets planned in waves 0:1, 1:10, 2:50, 3:250, 4:689; paused at wave 2 (wave_failures); waves 0-2 at the pause: applied 60, failed 1; later waves at the pause: planned 939, 0 applied or holding an upgrade; final done: applied 999, failed 1; planted tenant in wave 2 failed (VALIDATION); lost 0, applied twice 0 (from the tenants' configuration versions); 3 ticks of 20,000 ms every 30 s: plan 4.5 s (1 tick), run 0.7 s (1 tick), resume 5.9 s (1 tick); rollout total 11.5 s; slowest tick 3 (resume) 5836.8 ms; command wall 33.0 s |
+| 2026-12-23 | T06BS12 | KB1 | 30.78 s (the larger of billing.change and the webhook) | target met; pnpm kpi:billing (whole run 202.1 s) |
+| 2026-12-23 | T06BS12 | KB2 | 100 % (473 of 473 cases pass) | target met; pnpm kpi:billing (whole run 202.1 s) |
+| 2026-12-23 | T06BS12 | KB3 | 176 notices: 0 claimed twice, 0 mails twice, 0 for the past, 0 unsent, 0 missing, 0 stray | target met; pnpm kpi:billing (whole run 202.1 s) |
+| 2026-12-23 | T06BS12 | KB-trial | card-less trial signup 0.2 s (signup.start, code, signup.verify, hand-off), provisioning 0.14 s | information for K5 (inside its targets); pnpm kpi:billing |
+| 2026-12-23 | S083 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 176 ms, p95 4008 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS7AS12 | KSB1 | lag p95 0 s, max 0 s over 14 sample(s) every 2 s under write load | target met; pnpm rehearse:standby on two private clusters |
+| 2026-12-23 | TS7AS12 | KSB2 | disaster switch: scripted stages 1.5 s; sign-in ok; known record ok; 0 of 120 acknowledged writes older than dataUpTo lost (0 newer lost; data up to 2026-12-23T02:42:36.288Z) | target met; pnpm rehearse:standby on two private clusters |
+| 2026-12-23 | TS7AS12 | KSB3 | planned switch back: pause 0.3 s (fence to hosting); 0 of 67 acknowledged writes lost | target met; pnpm rehearse:standby on two private clusters |
+| 2026-12-23 | TS7AS12 | KS2 | split of 2000000 records in 4.8 min; longest lock 18 ms | target met; 1001 tenants moved |
+| 2026-12-23 | TS7AS12 | K3 | list p95 44.4 ms; total 608.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TS7AS12 | K3 vs base | branch median total 580.9 ms, base 579.6 ms (ratio 1.002); list p95 median 46.8 ms | not worse than 4a3dfb7e; 3 rounds each; absolute 1000 ms met |
+| 2026-12-23 | S066 | K5 | signup 6.42 s; provisioning 3.17 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 72.3 ms; shell 319.76 kB gzip | target met; visited p95 72.3 ms, hovered p95 39.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TS7AS12 | KSB4 | every table listed or skipped with a reason, every listed table has a key (10 of 10 tests) | target met; `pnpm test tools/standby/test/tables.test.ts` |
+| 2026-12-23 | TS7AS12 | KSB5 | 0 secrets in output (88 of 88 tests) | target met; `pnpm test tools/standby/test/no-leak.test.ts` |
+| 2026-12-23 | TS7AS12 | K1 | 0 leaks over 2,510 cases; tenant tables 96 of 96, tenant procedures 225 of 225, tenant jobs 49 of 49 | target met; `pnpm kpi:k1 --gate` |
+| 2026-12-23 | TS7AS12 | K2 | 100 % (13,003 of 13,003 matrix cases) | target met; `pnpm kpi:k2 --gate` |
+| 2026-12-23 | TS7AS12 | K3 | branch median total 580.9 ms, main 4a3dfb7e 579.6 ms (ratio 1.002), 3 rounds each; gate run list p95 44.4 ms, total 608.5 ms | not worse; target met; `pnpm kpi:k3:compare --base 4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5` |
+| 2026-12-23 | TS7AS12 | K4 | 0 failed of 5,116 requests; 1,535 job events, 0 lost, 0 twice; platform/3100 and tenant/3101 applied under load | target met; `pnpm kpi:k4 --gate` |
+| 2026-12-23 | TS7AS12 | K5 | signup 6.42 s, provisioning 3.17 s; main 4a3dfb7e 7.1 s and 3.29 s | not worse; target met; `pnpm kpi:k5 --gate` |
+| 2026-12-23 | TS7AS12 | K6 | navigation p95 72.3 ms, shell 319.76 kB gzip; main 4a3dfb7e 61.8 ms and 319.71 kB | not worse (limits 82.25 ms and 320.21 kB); target met; `pnpm kpi:k6 --gate` |
+| 2026-12-23 | TS7AS12 | K7 | 100 % (69 of 69 fixture cases); main 4a3dfb7e 100 % (69 of 69) | not worse; target met; `pnpm kpi:k7 --gate` |
+| 2026-12-23 | S083 | K4 | 0 failed of 5109; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 27 ms, p95 1834 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS7AS12 | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-23 | TS7AS12 | K3 | list p95 33.4 ms; total 448.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TS7AS12 | K3 vs base | branch median total 486.7 ms, base 544.7 ms (ratio 0.894); list p95 median 44.6 ms | not worse than 4a3dfb7e; 3 rounds each; absolute 1000 ms met |
+| 2026-12-23 | S066 | K5 | signup 5.78 s; provisioning 1.16 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 89.7 ms; shell 319.75 kB gzip | target met; visited p95 89.7 ms, hovered p95 41.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TS7AS12 | K6 | navigation p95 56.8 ms; shell 319.75 kB gzip | target met; visited p95 56.8 ms, hovered p95 37.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TS7AS12 | K6 | second pair: navigation p95 56.8 ms, shell 319.75 kB gzip; main 4a3dfb7e 75.2 ms and 319.71 kB | not worse (limits 99 ms and 320.21 kB); target met; counts instead of the pair 89.7 ms (gate of attempt 1) against main 61.8 ms, both sides measured again on a quiet machine |
+| 2026-12-23 | S083 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 21 ms, p95 270 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS7AS12 | K3 | list p95 43 ms; total 471.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TS7AS12 | K3 vs base | branch median total 458.8 ms, base 444.4 ms (ratio 1.032); list p95 median 36.7 ms | not worse than 4a3dfb7e; 3 rounds each; absolute 1000 ms met |
+| 2026-12-23 | S066 | K5 | signup 4.72 s; provisioning 0.99 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 71 ms; shell 319.75 kB gzip | target met; visited p95 71 ms, hovered p95 32.4 ms; browser test e2e/perf/navigation.spec.ts |

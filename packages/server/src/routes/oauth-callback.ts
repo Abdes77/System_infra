@@ -14,6 +14,7 @@
 // hand-off redemption) and echoes nothing of the request but, on the forward, the state and code
 // the finish needs. Neither route logs its query string; a thrown error is logged only through
 // `scrubError`.
+import { isDbUnavailable } from '@erp/db';
 import { scrubError } from '../adapters/scrub.ts';
 import {
   finishOAuthFlow,
@@ -23,7 +24,7 @@ import {
 } from '../connectors/oauth/callback.ts';
 import { OAUTH_CALLBACK_PATH, OAUTH_FINISH_PATH } from '../connectors/oauth/redirect.ts';
 import { platformAppHost, resolveWorkspace } from '../domain.ts';
-import { fail, internalError } from '../middleware/errors.ts';
+import { fail, internalError, serviceUnavailable } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
 
 const PRIVATE: Readonly<Record<string, string>> = {
@@ -71,7 +72,12 @@ export const oauthCallbackRoute: RouteModule = {
         return location === null ? invalidState() : redirect(location);
       } catch (error) {
         console.error(`oauth callback: ${scrubError(error)}`);
-        return privately(internalError(c.get('requestId')));
+        // Nothing was used up by the peek: while the database refuses connections (design part 31,
+        // 2.10) the same address works again shortly.
+        const requestId = c.get('requestId');
+        return privately(
+          isDbUnavailable(error) ? serviceUnavailable(requestId) : internalError(requestId),
+        );
       }
     });
 

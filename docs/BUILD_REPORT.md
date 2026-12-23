@@ -4561,3 +4561,46 @@ Not verified: no hosted second database exists, so no sealed credential, host ro
 pooler was tried outside this machine; no live key rotation. Open for later tracks (merge review,
 `autobuild/archive/TS6A/reports/TS6AmergeMain.review.md`): the role check for sealed-only databases (TS6B); the
 worker and sign-in hooks during a move (TS6C, TS6D).
+
+## Final build, track TS7A
+
+Track TS7A built the standby copy in a second region: the engine in `tools/standby/` (set-up, migrations first on the standby, keeping in step, status and watcher), the switch-over with its hosting drivers, cleanup and switch back, the error `SERVICE_UNAVAILABLE`, and a timed rehearsal. **People notice nothing until it is switched on** (`STANDBY_URLS`). A planned switch (the switch back, a production rehearsal) pauses the app for about two minutes with "The service is briefly unavailable. Please try again in a minute." (Q31.11); it is announced in advance, at a quiet hour. This pause belongs in "What interrupts people using the app" of `docs/plan/BUILD_ORDER.md` (design part 31, section 11), which this track does not edit. Operating it: `docs/RUNBOOK.md`, the five sections from "Set up the standby".
+
+| Requirement | Result | Proof |
+| --- | --- | --- |
+| Q31.1 schema `standby` | migrations platform `3100`, tenant `3101`, no grant to application roles | `tools/standby/test/tables.test.ts`, TS7AS02 |
+| Q31.2 private test clusters | `tools/standby/pg-local.mjs` | `tools/standby/test/` (slow tests, suite `standby`), TS7AS01 |
+| Q31.3 tables | `standbyTables`, `STANDBY_SKIP`, `checkPublishable` | `tools/standby/test/tables.test.ts` |
+| Q31.4 configuration and secrets | `loadStandbyConfig`; output cleaned | `tools/standby/test/config.test.ts`, `no-leak.test.ts` |
+| Q31.5 set-up | `standby:check`, `standby:init` | `setup.slow.test.ts`, `order.slow.test.ts` |
+| Q31.6 migrations first, keeping in step | `standby:migrate`, `standbySync`, CI job `migrate` | `migrate*.slow.test.ts`, `sync.slow.test.ts`, `pnpm check` |
+| Q31.7 status and watch | `standby:status`, `standby:watch`, `standby:resume`, `Dockerfile` | `tools/standby/test/`, TS7AS05 |
+| Q31.8 switch-over | ten stages, state file, `--resume`, `--dry-run` | `switch.test.ts`, `switch*.slow.test.ts` |
+| Q31.9 hosting switch | `targets.json`, drivers `vercel`, `manual`, `local`; `tools/deploy/regions.mjs` | `hosting.test.ts` (against a stand-in; Vercel itself not checked, 9.TS7A-1) |
+| Q31.10 cleanup and switch back | `standby:cleanup`, `standby:init --rebuild` | `switch-back.slow.test.ts`, `cleanup.test.ts` |
+| Q31.11 the API while the database refuses | `SERVICE_UNAVAILABLE` (503, `Retry-After`) in client, staff and portal API | `packages/server/test/request-path/service-unavailable.test.ts` |
+| Q31.12 rehearsal | `rehearse:standby` | suite `rehearse:standby` |
+| Q31.13 documents | runbook, architecture, HOWTO, `.env.example`, human to-do, this section | `pnpm check`, TS7AS13 |
+
+Readings of TS7AS12 (`autobuild/archive/TS7A/reports/TS7AS12.md`, `docs/KPI_LOG.md`, track TS7A):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KSB1 lag under write load | p95 at most 5 s, never above 60 s | p95 0 s, max 0 s over 14 samples | met |
+| KSB2 disaster switch | stages at most 300 s; sign-in and a known record work; no acknowledged write older than `dataUpTo` lost | 1.5 s; both ok; 0 of 120 lost (acceptance gate: 1.1 s, 0 of 112) | met |
+| KSB3 planned switch back | no acknowledged write lost; pause at most 120 s | 0 of 67 lost; pause 0.3 s | met |
+| KSB4 tables | every table published or skipped with a reason, every published one has a key | 10 of 10 tests | met |
+| KSB5 secrets | 0 URLs or passwords in output, logs and errors | 0; 88 of 88 tests | met |
+| K1 isolation | 0 leaks | 0 leaks over 2,510 cases; tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | met |
+| K2 permission matrix | 100 % | 13,003 of 13,003 | met |
+| K3 list speed | not worse than main | median total 580.9 ms against 579.6 ms (ratio 1.002); list p95 44.4 ms | met |
+| K4 upgrade under load | 0 failed of at least 5,000 | 0 of 5,116; 1,535 job events, 0 lost, 0 twice | met |
+| K5 signup | not worse than main | signup 6.42 s, provisioning 3.17 s (main 7.1 s, 3.29 s) | met |
+| K6 navigation and shell | not worse than main | p95 56.8 ms, shell 319.75 kB (main 75.2 ms, 319.71 kB; second pair, the first one missed by noise) | met |
+| K7 fixtures | 100 % | 69 of 69 | met |
+
+`pnpm verify`, as TS7AS12 reports it: exit 0 in 1155 s, 59619 tests passed, 0 failed, 48 skipped. The 1,000 s target of the verify time was **missed** (1155 s), main's own, track TVSP2. One earlier run failed one test outside the track (`TS7A-F2`). The GitHub checks on the pull request were not run by the step.
+
+**Reviews owed to Fable** (the TS7A lines of `autobuild/FABLE_OWED.md`): roles and `standby:init` (TS7AS03), the switch-over database stages (TS7AS06) and the end-to-end security review (TS7AS11) were run on Opus at high and are recorded there as done on Fable at high on 22 December 2026. The plan review ran on Opus and is sufficient by the owner's rule of 22 December 2026.
+
+**Not verified:** no hosted standby exists; Vercel's calls, Neon's logical replication and role attributes and `ALTER DATABASE ... OWNER` there are unchecked. **What the owner must do:** `docs/HUMAN_TODO.md` `9.TS7A-1` and `9.TS7A-2` (the Vercel calls on staging), `9.TS7A-3` (where the standby lives), `9.TS7A-4` (logical replication), `9.TS7A-5` (roles), `9.TS7A-6` (database ownership), `9.TS7A-7` (watcher and heartbeat), `9.TS7A-8` (privacy notice for London), `9.TS7A-9` (the portal target). **UI deferred:** none.

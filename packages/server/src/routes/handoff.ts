@@ -14,7 +14,8 @@
 // session exists, the tenant's own database gets its row of `tenant.staff_access` (docs/design/
 // part-01.md 2.10): no row, no session. On the staff workspace's host (design part 19, 2.36) no
 // hand-off is redeemed: they go to the tenant's own host, so the answer is 404 and the token is
-// not spent.
+// not spent. While the database refuses connections the answer is the API's 503 only as long as
+// the token is unspent; a connection lost after `handoff_redeem` is a 500 (design part 31, 2.10).
 import { createHash } from 'node:crypto';
 import { commitChange, getTenantDb, type Handoff, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
@@ -38,6 +39,7 @@ import {
 import { instanceOf } from '../auth/instance.ts';
 import { hasAuthenticator } from '../auth/signin-hooks.ts';
 import { sessionState } from '../auth/signin-session.ts';
+import { afterSpent } from '../auth/unavailable.ts';
 import type { AppEnv, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
 import type { RouteModule } from './types.ts';
@@ -249,8 +251,13 @@ export const handoffRoute: RouteModule = {
       if (host.workspace || !tenant || !TOKEN.test(token)) return fail(c, 'NOT_FOUND');
       const handoff = await platformApi().handoff_redeem(sha256(token));
       if (!handoff) return fail(c, 'NOT_FOUND');
-      if (handoff.kind === 'support') return redeemSupport(c, tenant, handoff);
-      return redeemSelf(c, tenant, handoff, auth);
+      // The token is spent from here on: a database connection lost now is a 500, not the 503 that
+      // asks the browser to load the same address again (design part 31, 2.10).
+      return afterSpent('handoff', () =>
+        handoff.kind === 'support'
+          ? redeemSupport(c, tenant, handoff)
+          : redeemSelf(c, tenant, handoff, auth),
+      );
     });
   },
 };

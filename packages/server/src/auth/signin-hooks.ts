@@ -89,6 +89,7 @@ import {
   writeStep,
 } from './signin-step.ts';
 import type { AuthDeps, SecurityNotice } from './types.ts';
+import { noting } from './unavailable.ts';
 
 /** The context the library passes to its hooks, as far as these hooks read it. */
 export interface SessionHookContext {
@@ -285,7 +286,7 @@ export function sessionCreateHooks(
     // ./signin-policy.ts and `signin_sessions_apply_policy` read it: a session that proved the
     // emailed code and then registered a passkey (design 2.11) holds both, and a passkeys-only
     // host accepts it.
-    const { policy, version } = await policyOf(tenantId, deps);
+    const { policy, version } = await noting(() => policyOf(tenantId, deps));
     if (!effective.some((m) => acceptsFirst(policy, m))) {
       throw refuse('method_not_allowed', 'this sign-in method is not accepted here');
     }
