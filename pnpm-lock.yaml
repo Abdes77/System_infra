@@ -1364,6 +1364,9 @@ importers:
       '@erp/inbox-widget-client':
         specifier: workspace:*
         version: link:../inbox-widget-client
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.11(hono@4.13.23)
       '@simplewebauthn/server':
         specifier: 'catalog:'
         version: 13.3.3
