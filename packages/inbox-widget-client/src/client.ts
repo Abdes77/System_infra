@@ -113,7 +113,7 @@ interface Run {
   /** Lists in a row that ended `unreachable` or `server`, and `unreachable` alone. */
   failures: number;
   unreachable: number;
-  /** No good list since the last good session call. */
+  /** No list was answered or failed since the last good session call. */
   unlisted: boolean;
   pollPause: Timer;
   /** Runs during a `retry-after` of the list. */
@@ -130,6 +130,8 @@ interface Run {
   checkPause: Timer;
   /** That wait is a `retry-after`. */
   checkLimited: boolean;
+  /** Someone asked during the session call under way: if it fails, the next one comes soon. */
+  checkSoon: boolean;
 }
 
 /** What the last session call left to answer `start` from. */
@@ -340,12 +342,17 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       end(r, 'refused');
       return publish();
     }
-    r.checkPause.set(
-      outcome.kind === 'limited' ? outcome.retryAfterMs : backoff(CHECK_BACKOFF, r.checks++),
-      () => {
-        if (r.recovering) void check(r);
-      },
-    );
+    const soon = r.checkSoon && outcome.kind !== 'ok';
+    r.checkSoon = false;
+    let wait: number;
+    if (outcome.kind === 'limited') wait = outcome.retryAfterMs;
+    else {
+      wait = backoff(CHECK_BACKOFF, r.checks++);
+      if (soon) wait = CHECK_APART;
+    }
+    r.checkPause.set(wait, () => {
+      if (r.recovering) void check(r);
+    });
     if (outcome.kind === 'ok') {
       accept(r, outcome.value, offered, sent);
       r.recovering = false;
@@ -374,7 +381,12 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   /** Someone waits for the session check: it comes now, or as soon as it may. */
   const hurry = (r: Run): void => {
-    if (r.checking || r.checkLimited) return;
+    if (r.checking) {
+      // The call under way may have begun before the network was back.
+      r.checkSoon = true;
+      return;
+    }
+    if (r.checkLimited) return;
     const since = clock.now() - r.checkedAt;
     if (since < 0 || since >= CHECK_APART) void check(r);
     else r.checkPause.set(CHECK_APART - since, () => void check(r));
@@ -425,10 +437,11 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
 
   function listFailed(r: Run, outcome: Exclude<Outcome<ListResponse>, { kind: 'ok' }>): void {
     if (outcome.kind === 'refused') {
-      if (r.unlisted) end(r, 'refused');
+      if (r.unlisted || unproven) end(r, 'refused');
       else recover(r);
       return;
     }
+    r.unlisted = false;
     r.unreachable = outcome.kind === 'unreachable' ? r.unreachable + 1 : 0;
     if (outcome.kind === 'limited') {
       const wait = outcome.retryAfterMs;
@@ -499,7 +512,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
   const enqueue = (r: Run, own: OwnMessage): Promise<PostResponse> =>
     new Promise((resolve, reject) => {
       r.jobs.push({ own, second: false, resolve, reject });
-      if (r.recovering) hurry(r);
+      if (r.recovering || r.checking) hurry(r);
       else pump(r);
       publish();
     });
@@ -534,6 +547,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
             checkedAt: Number.NEGATIVE_INFINITY,
             checkPause: new Timer(clock),
             checkLimited: false,
+            checkSoon: false,
           };
           shared = open(run);
           starting = shared;
@@ -578,7 +592,7 @@ export function createWidgetClient(options: WidgetClientOptions): WidgetClient {
       const r = run;
       if (!r?.started) return;
       if (value) {
-        if (r.recovering) hurry(r);
+        if (r.recovering || r.checking) hurry(r);
         else poll(r);
       } else if (!same && r.pollPause.running) {
         pollAfter(r, listPause(r));

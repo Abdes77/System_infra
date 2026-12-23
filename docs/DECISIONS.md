@@ -5957,3 +5957,5 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TWEMS03: a failed message whose first attempt was lost stays matchable after a `retry` that fails too, and one listed message takes the place of at most one failed one. While a send with the same text is under way the match waits for its answer, which tells whose message it is.
 - TWEMS03: `stop` and `refused` tell the listener once more, with the waiting messages `failed`; the one under way counts as lost, so after `start` the server's version can take its place.
 - TWEMS03: a retried message keeps its id `local:<n>`, so the page can keep its element.
+- TWEMS03 (review): a send, or `setVisible(true)`, during a session check that then fails also moves the next check to 3 s after it, once: the call under way may have begun before the network was back, and the wait can be 300 s.
+- TWEMS03 (review): "the first list after a good check" is meant literally: a readable `401` after a list that merely failed leads to a new check, unless the session is a new one that has not worked yet; then it is `refused`.

@@ -162,6 +162,59 @@ describe('offline and back', () => {
     expect(p.status()).toBe('live');
   });
 
+  it('offline-and-back: a send or the online event during a session call that fails is not left to the long wait', async () => {
+    const asks: ((p: Page) => unknown)[] = [
+      (p) => p.client.send('hello'),
+      (p) => p.client.setVisible(true),
+    ];
+    for (const ask of asks) {
+      const w = createWorld();
+      const p = w.page();
+      await p.open();
+      w.server.setOffline(true);
+      // The waits have grown to 300 s; this call began before the network was back and hangs.
+      await w.advance(700 * SECOND);
+      let hanging = 0;
+      p.wire.via = (kind, go) => {
+        if (kind !== 'session') return go();
+        hanging++;
+        return new Promise(() => {});
+      };
+      while (hanging === 0) await w.advance(SECOND);
+      const asked = ask(p);
+      const checks = p.of('session').length;
+      p.wire.via = (_kind, go) => go();
+      w.server.setOffline(false);
+      // Given up after 15 s, then 3 s.
+      await w.advance(16 * SECOND);
+      expect(p.of('session')).toHaveLength(checks);
+      expect(p.status()).toBe('reconnecting');
+      await w.advance(3 * SECOND);
+      expect(p.of('session')).toHaveLength(checks + 1);
+      expect(p.status()).toBe('live');
+      await asked;
+    }
+  });
+
+  it('offline-and-back: asking during a session call shortens one wait only', async () => {
+    const w = createWorld();
+    const p = w.page();
+    await p.open();
+    w.server.setOffline(true);
+    p.wire.via = async (kind, go) => {
+      if (kind === 'session') {
+        await new Promise<void>((resolve) => w.clock.setTimeout(resolve, SECOND));
+      }
+      return go();
+    };
+    await w.advance(6 * SECOND);
+    expect(p.of('session')).toHaveLength(2);
+    p.client.setVisible(true);
+    await w.advance(60 * SECOND);
+    // Each call takes 1 s: 3 s after the first, then the wait has grown as usual.
+    expect(p.gaps('session', 1)).toEqual([4, 13, 25]);
+  });
+
   it('offline-and-back: a session call that is limited waits its retry-after, sends too', async () => {
     const w = createWorld();
     let limited = false;
@@ -272,6 +325,36 @@ describe('a dead session', () => {
     expect(p.status()).toBe('live');
     await w.advance(3 * SECOND);
     expect(p.of('list').at(-1)).toMatchObject({ at: 6, token: p.token() });
+  });
+
+  it('expired-readable: a session that ends while the lists fail is renewed, not refused for good', async () => {
+    const w = createWorld();
+    const p = w.page({ through: readable });
+    await p.open();
+    p.wire.via = listDown;
+    // Checks at 6, 12, 24, 48 and 96 s; the list of 156 s fails without one.
+    await w.advance(160 * SECOND);
+    const checks = p.of('session').length;
+    expect(p.of('list').at(-1)?.at).toBeGreaterThan(p.of('session').at(-1)?.at as number);
+    w.server.revoke(p.token());
+    p.wire.via = (_kind, go) => go();
+    await w.advance(120 * SECOND);
+    expect(p.status()).toBe('live');
+    expect(p.of('session')).toHaveLength(checks + 1);
+    await p.client.send('hello');
+    expect(w.server.messages()).toHaveLength(1);
+  });
+
+  it('one-new-session: a new session refused after a failed list stops, without another', async () => {
+    const w = createWorld();
+    const p = w.page({ through: readable });
+    p.wire.via = listDown;
+    await p.open();
+    w.server.revoke(p.token());
+    p.wire.via = (_kind, go) => go();
+    await w.advance(HOUR);
+    expect(p.of('session')).toHaveLength(1);
+    expect(p.status()).toBe('refused');
   });
 
   it('expired-readable: a refused send recovers and goes out once more', async () => {
