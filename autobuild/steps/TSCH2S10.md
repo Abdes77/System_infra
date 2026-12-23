@@ -152,3 +152,9 @@ branch holds. Nothing other tracks wrote may have changed. A duplicate named as 
 - **BUILD_REPORT, acceptance:** two runs; the first was red in one browser test (Connectors page), repaired by TSCH2S09a with main's own
   change; the second is green.
 - `autobuild/FINDINGS.md`: add to the line `TSCH2-09-2` that the seven suites were run again and passed (TSCH2S09b).
+
+## For the reviewer: one line outside the documents
+
+`.env.example` line 252 names the old scope `calendar.readonly` for the Google live token. Correct that comment to the scopes the
+connector asks for since F-3731, and check that `docs/HUMAN_TODO.md` 12.TSCH2-1 and 12.TSCH2-2 and the live tests say the same. Only
+the comment changes.
