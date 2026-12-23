@@ -137,6 +137,31 @@ describe('check:migrations, a column each side fills by itself', () => {
     ]);
   });
 
+  it('refuses an update as the cure on a tenant table and names the online step', () => {
+    const r = run({
+      '0001_tenant.sql':
+        'alter table tenant.t add column c timestamptz default now();\n' +
+        'update tenant.t set c = now();\n' +
+        'alter table "tenant"."t" add column d uuid default gen_random_uuid();\n' +
+        'update "tenant"."t" set d = gen_random_uuid();\n',
+      '0002_form_that_works.sql':
+        'alter table tenant.t add column e timestamptz;\n' +
+        'alter table tenant.t alter column e set default now();\n',
+      '0003_new_table.sql':
+        'create table tenant.n (tenant_id uuid, id uuid, primary key (tenant_id, id));\n' +
+        'alter table tenant.n add column at timestamptz not null default now();\n',
+      '0004_other_schema.sql':
+        'alter table tenant_x.t add column c timestamptz default now();\n' +
+        'update tenant_x.t set c = now();\n',
+    });
+    expect(r.status).toBe(1);
+    expect(r.found).toEqual(['0001_tenant.sql:1 tenant.t.c', '0001_tenant.sql:3 tenant.t.d']);
+    expect(r.stderr).toContain(
+      'column c of tenant.t fills itself differently on the primary and the standby: add it without a default, then set the default, and fill the existing rows with an online step (an update in a migration reaches no row of a tenant table; docs/HOWTO.md, "Add a migration")',
+    );
+    expect(r.stderr).not.toContain('update every row');
+  });
+
   it('exempts the two old columns in their own files only', () => {
     const old = {
       '0104_launch_domain_safety.sql': 'requested_at',

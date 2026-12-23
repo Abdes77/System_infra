@@ -180,16 +180,22 @@ protected with `tenant_fn.protect`; add its row factory to `packages/db/test/ten
 Run `pnpm db:migrate`. Never edit a migration that was applied.
 A new tenant table also needs its restore kind: see "Add a tenant table".
 
-The standby copies rows, not structure (`docs/RUNBOOK.md`, "Set up the standby"). A new column on a table with rows whose default is made on the spot (`now()`, `gen_random_uuid()`, `nextval()`, an identity) gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it. Write it in this form (`pnpm standby:init --rebuild` makes a pair equal again):
+The standby copies rows, not structure (`docs/RUNBOOK.md`, "Set up the standby"). A new column on a table with rows whose default is made on the spot (`now()`, `gen_random_uuid()`, `nextval()`, an identity) gets other values on each side and nothing copies them; `pnpm check:migrations` refuses it (`pnpm standby:init --rebuild` makes a pair equal again). Add the column without a default, then set the default. How the existing rows are filled depends on the table:
 
-```sql
-alter table tenant.things add column seen_at timestamptz;
--- For a platform table. On a tenant table leave this update out: it changes no row (see below).
-update tenant.things set seen_at = now();
-alter table tenant.things alter column seen_at set default now();
-```
+- A platform table: an `update` in the same migration, between the two. The standby gets the values by the copy.
 
-On a tenant table the `update` of a migration changes no row and raises no error: `tenant_fn.protect` forces row security on `erp_migrator` too, and a migration has no tenant. `pnpm check:migrations` cannot see that. There the migration only adds the column and sets the default, and an online step ("Add an online step") fills the existing rows with `forEachTenant` on the primary; the standby gets them by the copy.
+  ```sql
+  alter table platform.things add column seen_at timestamptz;
+  update platform.things set seen_at = now();
+  alter table platform.things alter column seen_at set default now();
+  ```
+
+- A tenant table: an online step ("Add an online step"), which fills them with `forEachTenant` on the primary; the standby gets them by the copy. The migration holds no `update`: it would change no row and raise no error, because `tenant_fn.protect` forces row security on `erp_migrator` too, and a migration has no tenant.
+
+  ```sql
+  alter table tenant.things add column seen_at timestamptz;
+  alter table tenant.things alter column seen_at set default now();
+  ```
 
 ## Add an online step
 

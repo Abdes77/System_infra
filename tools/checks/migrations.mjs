@@ -7,10 +7,16 @@
 //
 // It also fails on a new column of an existing table whose default is made on the spot (`now()`,
 // `gen_random_uuid()`, a sequence, an identity): the primary and the standby each fill their rows
-// by themselves, replication sends nothing of it, and the two keep different values unseen. An
-// `update` of that column later in the same file is copied, so it passes; the check cannot see
-// whether that update reaches every row. Nor does it see SQL inside a dollar-quoted body, a
-// default that calls a function of our own, or a string such as 'now' cast to a time.
+// by themselves, replication sends nothing of it, and the two keep different values unseen. The way
+// that works adds the column without a default and sets the default afterwards; the rows that exist
+// are filled in between by an `update` in the same file (platform and other tables), or later by an
+// online step (tables of schema `tenant`; docs/HOWTO.md, "Add a migration").
+// An `update` of the column later in the same file is copied, so the default passes with it; the
+// check cannot see whether that update reaches every row. On a table of schema `tenant` it reaches
+// none, without an error (forced row security hides the rows from the migrator), so there it does
+// not count. Not seen: such an update of a tenant column that was added without a default, SQL
+// inside a dollar-quoted body, a default that calls a function of our own, a string such as 'now'
+// cast to a time, and a tenant table named without its schema.
 import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,6 +55,9 @@ const newColumn =
 // Where the next constraint of the column starts, its default has ended.
 const nextConstraint = /\b(?:constraint|check|references|unique|primary|generated|not\s+null)\b/;
 
+// A table whose rows row security hides from an `update` in a migration.
+const ofTenant = (table) => table.startsWith('tenant.');
+
 // The columns a file adds to an existing table that each side of a standby pair fills by itself.
 function columnsPerSide(text) {
   const sql = text
@@ -73,7 +82,9 @@ function columnsPerSide(text) {
       if (!ownSequence.test(rest) && !perSide.test(value)) continue;
       const c = column.replaceAll('$', '\\$');
       const updated = `\\bupdate\\s+(?:only\\s+)?${named}(?:[\\s*]+\\w+){0,2}[\\s*]+set\\b(?:[^;]*?,)?\\s*(?:${c}|\\((?:[^()]*,)?\\s*${c}\\s*(?:,[^()]*)?\\))\\s*=(?!>)`;
-      if (!new RegExp(updated).test(sql.slice(end))) found.push({ line, table, column });
+      if (ofTenant(table) || !new RegExp(updated).test(sql.slice(end))) {
+        found.push({ line, table, column });
+      }
     }
   }
   return found;
@@ -93,8 +104,11 @@ for (const rel of files) {
   const text = readFileSync(join(root, rel), 'utf8');
   for (const { line, table, column } of columnsPerSide(text)) {
     if (exempt.has(`${rel} ${column}`)) continue;
+    const cure = ofTenant(table)
+      ? 'add it without a default, then set the default, and fill the existing rows with an online step (an update in a migration reaches no row of a tenant table; docs/HOWTO.md, "Add a migration")'
+      : 'add it without a default, update every row, then set the default';
     errors.push(
-      `${rel}:${line}: column ${column} of ${table} fills itself differently on the primary and the standby: add it without a default, update every row, then set the default`,
+      `${rel}:${line}: column ${column} of ${table} fills itself differently on the primary and the standby: ${cure}`,
     );
   }
   const noTransaction = /^\s*-- erp:no-transaction\s*$/m.test(
