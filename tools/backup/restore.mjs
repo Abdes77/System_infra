@@ -20,8 +20,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
+import { backupSecrets, backupSources, secretsOf } from './databases.mjs';
 import { pgChildEnv, pgEnv } from './pg.mjs';
-import { cleaner, parseDatabases } from './run.mjs';
+import { cleaner } from './run.mjs';
 import { latestCopy, openStore, StoreError } from './store.mjs';
 
 /** A refused or failed restore; its message is clean of secrets. */
@@ -36,32 +37,9 @@ export class RestoreError extends Error {
   }
 }
 
-// ---- Secrets ----
+export { secretsOf };
 
-/**
- * The texts of a connection URL (or, with `address`, of a heartbeat address) that must never be
- * printed: the URL, its password as written and decoded and, for an address, host and path.
- */
-export function secretsOf(url, { address = false } = {}) {
-  if (!url) return [];
-  const out = [url];
-  try {
-    const u = new URL(url);
-    for (const p of [u.password, u.searchParams.get('password')]) {
-      if (!p) continue;
-      out.push(p);
-      try {
-        out.push(decodeURIComponent(p));
-      } catch {
-        // not percent-encoded
-      }
-    }
-    if (address) out.push(`${u.host}${u.pathname}${u.search}`, `${u.host}${u.pathname}`);
-  } catch {
-    // not a URL: the text itself is the secret
-  }
-  return out;
-}
+// ---- Secrets ----
 
 /** A copy of an error with a clean message and no cause, stack or other properties to leak. */
 export function cleanError(e, clean) {
@@ -462,17 +440,25 @@ function parseArgs(argv) {
 }
 
 /** The command; resolves to the exit code. */
-export async function runRestore({ argv = [], env = process.env, log = console.log } = {}) {
-  const raw = String(env.BACKUP_DATABASES ?? '');
-  const clean = cleaner([
-    ...raw.split(',').flatMap((entry) => secretsOf(entry.slice(entry.indexOf('=') + 1).trim())),
+export async function runRestore({
+  argv = [],
+  env = process.env,
+  log = console.log,
+  sources = backupSources,
+} = {}) {
+  const secrets = [
+    ...backupSecrets(env),
     ...argv.flatMap((a) => (a.startsWith('--to=') ? secretsOf(a.slice(5)) : [])),
     ...argv.flatMap((a, i) => (argv[i - 1] === '--to' ? secretsOf(a) : [])),
-  ]);
+  ];
+  let clean = cleaner(secrets);
+  const say = (line) => log(clean(line));
   try {
     const args = parseArgs(argv);
     if (!args.to) throw new RestoreError('FAILED', `--to <url> is needed; ${USAGE}`);
-    const databases = raw.trim() ? parseDatabases(raw) : [];
+    const found = await sources(env, { optional: true });
+    clean = cleaner([...secrets, ...found.secrets]);
+    const { databases } = found;
     let name = args.name;
     if (!name) {
       if (databases.length !== 1) {
@@ -490,10 +476,23 @@ export async function runRestore({ argv = [], env = process.env, log = console.l
       env.BACKUP_STORE,
       env.BACKUP_REGION ? { region: env.BACKUP_REGION } : {},
     );
-    await restoreCopy({ store, name, date: args.date, to: args.to, databases, log });
-    return 0;
+    // A source without an address cannot be compared with the target. The restore goes on (the
+    // target must be empty anyway, and a lost database is when a restore is needed), but exits 1.
+    const unknown = databases.filter((d) => d.error !== undefined);
+    for (const d of unknown) {
+      say(`restore: FAILED: cannot compare the target with ${d.name}: ${d.error}`);
+    }
+    await restoreCopy({
+      store,
+      name,
+      date: args.date,
+      to: args.to,
+      databases: databases.filter((d) => d.error === undefined),
+      log: say,
+    });
+    return unknown.length > 0 ? 1 : 0;
   } catch (e) {
-    log(clean(`restore: FAILED: ${e instanceof Error ? e.message : String(e)}`));
+    say(`restore: FAILED: ${e instanceof Error ? e.message : String(e)}`);
     return 1;
   }
 }

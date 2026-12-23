@@ -15,10 +15,12 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import postgres from 'postgres';
 import { checkOptions } from './args.mjs';
+import { BackupError, backupSecrets, backupSources, secretsOf } from './databases.mjs';
 import { pgChildEnv } from './pg.mjs';
 import { keysFor, openStore, StoreError, sidecarKey } from './store.mjs';
 
-const NAME = /^[a-z0-9][a-z0-9-]*$/;
+export { parseDatabases } from './databases.mjs';
+export { BackupError };
 
 /** The role cannot read past row-level security, so the copy would miss tenant rows. */
 export class BackupRoleError extends Error {
@@ -33,44 +35,9 @@ export class BackupRoleError extends Error {
   }
 }
 
-/** A failed copy; its message is clean of secrets. */
-export class BackupError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = 'BackupError';
-  }
-}
-
 // ---- Secrets ----
 
 const URL_PATTERN = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi;
-
-/**
- * The texts of a connection or heartbeat URL that must never be printed; for a heartbeat
- * (`address`) also its host and path, which are the secret there.
- */
-function secretsOf(url, { address = false } = {}) {
-  if (!url) return [];
-  const out = [url];
-  try {
-    const u = new URL(url);
-    for (const p of [u.password, u.searchParams.get('password')]) {
-      if (p) out.push(p);
-      try {
-        if (p) out.push(decodeURIComponent(p));
-      } catch {
-        // not percent-encoded
-      }
-    }
-    if (address) {
-      // The path and query of a heartbeat carry its token.
-      out.push(`${u.host}${u.pathname}${u.search}`, `${u.host}${u.pathname}`);
-    }
-  } catch {
-    // not a URL: the text itself is the secret
-  }
-  return out;
-}
 
 /** A function that removes every secret and every URL from a text. */
 export function cleaner(secrets) {
@@ -94,34 +61,6 @@ function cleanError(e, clean) {
       : new BackupError(message || 'failed');
   out.stack = `${out.name}: ${out.message}`;
   return out;
-}
-
-// ---- Configuration ----
-
-/** `name=url,name=url` to `[{ name, url }]`. Error messages never repeat an entry's text. */
-export function parseDatabases(text) {
-  const entries = String(text ?? '')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  if (entries.length === 0) throw new BackupError('BACKUP_DATABASES names no database');
-  const seen = new Set();
-  return entries.map((entry, i) => {
-    const at = entry.indexOf('=');
-    const name = at > 0 ? entry.slice(0, at).trim() : '';
-    const url = at > 0 ? entry.slice(at + 1).trim() : '';
-    if (!NAME.test(name)) {
-      throw new BackupError(
-        `BACKUP_DATABASES entry ${i + 1} is not name=url with a name matching ^[a-z0-9][a-z0-9-]*$`,
-      );
-    }
-    if (!/^postgres(ql)?:\/\//.test(url)) {
-      throw new BackupError(`BACKUP_DATABASES entry "${name}" has no postgres:// URL`);
-    }
-    if (seen.has(name)) throw new BackupError(`BACKUP_DATABASES names "${name}" twice`);
-    seen.add(name);
-    return { name, url };
-  });
 }
 
 // ---- The database ----
@@ -299,24 +238,25 @@ export async function runBackup({
   now = () => new Date(),
   fetch = globalThis.fetch,
   log = console.log,
+  sources = backupSources,
   ...rest
 } = {}) {
-  const raw = String(env.BACKUP_DATABASES ?? '');
   const heartbeat = env.BACKUP_HEARTBEAT_URL || '';
-  const clean = cleaner([
-    ...raw.split(',').flatMap((entry) => secretsOf(entry.slice(entry.indexOf('=') + 1).trim())),
-    ...secretsOf(heartbeat, { address: true }),
-  ]);
+  const secrets = [...backupSecrets(env), ...secretsOf(heartbeat, { address: true })];
+  let clean = cleaner(secrets);
   const say = (line) => log(clean(line));
 
   try {
-    const databases = parseDatabases(raw);
+    const found = await sources(env);
+    clean = cleaner([...secrets, ...found.secrets]);
+    const { databases } = found;
     if (!env.BACKUP_STORE) throw new BackupError('BACKUP_STORE is not set');
     const store = openStore(env.BACKUP_STORE, { now });
 
     const failed = [];
-    for (const { name, url } of databases) {
+    for (const { name, url, error } of databases) {
       try {
+        if (error !== undefined) throw new BackupError(String(error));
         const { keys } = await backupDatabase({ name, url, store, now, ...rest });
         say(
           keys.length === 0

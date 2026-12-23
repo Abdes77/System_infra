@@ -14,6 +14,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { logRow } from '../kpi/k3.mjs';
 import { checkOptions } from './args.mjs';
+import { backupSecrets, backupSources } from './databases.mjs';
 import {
   assertRole,
   cleanError,
@@ -24,7 +25,7 @@ import {
   tableNames,
   withSql,
 } from './restore.mjs';
-import { cleaner, parseDatabases } from './run.mjs';
+import { cleaner } from './run.mjs';
 import { openStore } from './store.mjs';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -74,21 +75,26 @@ export async function verifyCopies({
   root = repoRoot,
   kpi = false,
   now = () => new Date(),
+  sources = backupSources,
 } = {}) {
-  const raw = String(env.BACKUP_DATABASES ?? '');
   const heartbeat = env.BACKUP_VERIFY_HEARTBEAT_URL || '';
   const scratch = env.BACKUP_SCRATCH_URL || '';
-  const clean = cleaner([
-    ...raw.split(',').flatMap((entry) => secretsOf(entry.slice(entry.indexOf('=') + 1).trim())),
+  const secrets = [
+    ...backupSecrets(env),
     ...secretsOf(scratch),
     ...secretsOf(heartbeat, { address: true }),
-  ]);
+  ];
+  let clean = cleaner(secrets);
   const say = (line) => log(clean(line));
   const started = Date.now();
   let prepared = false;
 
   try {
-    const databases = parseDatabases(raw);
+    const found = await sources(env);
+    clean = cleaner([...secrets, ...found.secrets]);
+    const { databases } = found;
+    // Those with an address; one with an `error` fails below.
+    const reachable = databases.filter((d) => d.error === undefined);
     if (!env.BACKUP_STORE) throw new RestoreError('FAILED', 'BACKUP_STORE is not set');
     if (!scratch) throw new RestoreError('FAILED', 'BACKUP_SCRATCH_URL is not set');
     const store = openStore(
@@ -96,21 +102,22 @@ export async function verifyCopies({
       env.BACKUP_REGION ? { region: env.BACKUP_REGION } : {},
     );
     // Before anything is sent: the scratch database is neither a source nor someone else's.
-    refuseSource(scratch, databases);
+    refuseSource(scratch, reachable);
     // The role first: one that cannot restore past row-level security never empties anything.
     await withSql(scratch, assertRole);
     await assertUsable(scratch);
     prepared = true;
 
     const failed = [];
-    for (const { name } of databases) {
+    for (const { name, error } of databases) {
       try {
+        if (error !== undefined) throw new RestoreError('FAILED', String(error));
         await empty(scratch, { marker: true });
         const r = await restoreCopy({
           store,
           name,
           to: scratch,
-          databases,
+          databases: reachable,
           owners: false,
           ignoreTables: [MARKER],
           log: say,
