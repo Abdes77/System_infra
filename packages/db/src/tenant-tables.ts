@@ -169,6 +169,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   rt_invoice_line: { restore: 'guard' },
   rt_invoice_tax: { restore: 'guard' },
   document_renders: { restore: 'guard' },
+  // T18L: journal entries and their lines are fixed once posted; their issued numbers with them.
+  rt_ledger_entry: { restore: 'guard' },
+  rt_ledger_line: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content.
   restore_stage: { restore: 'transient' },

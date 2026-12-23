@@ -29,6 +29,11 @@ function draftInvoiceRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id: newId(), type_id: newId(), legal_entity_id: newId() };
 }
 
+/** A draft journal entry of `tenantId`; its legal entity is an id, checked only when it is posted. */
+function draftEntryRow(tenantId: string): JsonObject & { id: string } {
+  return { tenant_id: tenantId, id: newId(), type_id: newId(), legal_entity_id: newId() };
+}
+
 /** A row of a table whose rows belong to an invoice, with its draft invoice as the parent. */
 function ofDraftInvoice(tenantId: string): TenantRows {
   const invoice = draftInvoiceRow(tenantId);
@@ -358,6 +363,15 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   ledger_settings: (tenantId) => ({ row: { tenant_id: tenantId, legal_entity_id: newId() } }),
+  // The journal (1802): a draft entry, and a line of one.
+  rt_ledger_entry: (tenantId) => ({ row: draftEntryRow(tenantId) }),
+  rt_ledger_line: (tenantId) => {
+    const entry = draftEntryRow(tenantId);
+    return {
+      row: { tenant_id: tenantId, id: newId(), type_id: newId(), entry_id: entry.id },
+      parents: [{ table: 'rt_ledger_entry', row: entry }],
+    };
+  },
   period_locks: (tenantId) => ({
     row: {
       tenant_id: tenantId,

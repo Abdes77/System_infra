@@ -2242,6 +2242,130 @@ export const ledgerSettings = tenantSchema.table(
   ],
 );
 
+// The journal of part 18 (migration 1802_ledger_journal). Triggers hold it together: an entry is
+// posted only when it balances, a posted entry and its lines never change.
+export const rtLedgerEntry = tenantSchema.table(
+  'rt_ledger_entry',
+  {
+    ...systemColumns,
+    kind: text('kind').notNull().default('manual'),
+    status: text('status').notNull().default('draft'),
+    number: text('number'),
+    legalEntityId: uuid('legal_entity_id'),
+    entryDate: date('entry_date'),
+    description: text('description'),
+    reference: text('reference'),
+    source: text('source'),
+    sourceId: text('source_id'),
+    sourceRef: text('source_ref'),
+    reversesId: uuid('reverses_id'),
+    reversedById: uuid('reversed_by_id'),
+    currency: text('currency'),
+    total: bigint('total', { mode: 'number' }),
+    totalCurrency: text('total_currency'),
+    postedAt: at('posted_at'),
+    postedBy: uuid('posted_by'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_ledger_entry_version_min', sql`${t.version} >= 1`),
+    check('rt_ledger_entry_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_ledger_entry_kind_check', sql`${t.kind} ~ '^[a-z][a-z_]{0,29}$'`),
+    check('rt_ledger_entry_status_check', sql`${t.status} in ('draft', 'posted', 'reversed')`),
+    check('rt_ledger_entry_source_check', sql`${t.source} ~ '^[a-z][a-z_]{0,29}$'`),
+    check(
+      'rt_ledger_entry_source_id_check',
+      sql`${t.sourceId} ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$'`,
+    ),
+    check('rt_ledger_entry_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('rt_ledger_entry_total_pair', sql`(${t.total} is null) = (${t.totalCurrency} is null)`),
+    index('rt_ledger_entry_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_ledger_entry_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('rt_ledger_entry_number_key')
+      .on(t.tenantId, t.legalEntityId, t.number)
+      .where(sql`${t.number} is not null`),
+    uniqueIndex('rt_ledger_entry_source_key')
+      .on(t.tenantId, t.sourceId, t.kind)
+      .where(sql`${t.sourceId} is not null and ${t.deletedAt} is null`),
+    index('rt_ledger_entry_date_idx')
+      .on(t.tenantId, t.legalEntityId, t.entryDate)
+      .where(sql`${t.status} <> 'draft' and ${t.deletedAt} is null`),
+  ],
+);
+
+/** `legalEntityId` to `entryNumber`, `posted`, `balance` and `vatRole` are written at posting. */
+export const rtLedgerLine = tenantSchema.table(
+  'rt_ledger_line',
+  {
+    ...systemColumns,
+    entryId: uuid('entry_id'),
+    position: numeric('position'),
+    accountId: uuid('account_id'),
+    description: text('description'),
+    debit: bigint('debit', { mode: 'number' }),
+    debitCurrency: text('debit_currency'),
+    credit: bigint('credit', { mode: 'number' }),
+    creditCurrency: text('credit_currency'),
+    amountCurrency: bigint('amount_currency', { mode: 'number' }),
+    amountCurrencyCurrency: text('amount_currency_currency'),
+    costCenterId: uuid('cost_center_id'),
+    projectId: uuid('project_id'),
+    partnerId: uuid('partner_id'),
+    vatNumber: text('vat_number'),
+    taxCode: text('tax_code'),
+    legalEntityId: uuid('legal_entity_id'),
+    entryDate: date('entry_date'),
+    entryKind: text('entry_kind'),
+    entryNumber: text('entry_number'),
+    posted: boolean('posted').notNull().default(false),
+    balance: bigint('balance', { mode: 'number' }),
+    balanceCurrency: text('balance_currency'),
+    vatRole: text('vat_role'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_ledger_line_version_min', sql`${t.version} >= 1`),
+    check('rt_ledger_line_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_ledger_line_debit_pair', sql`(${t.debit} is null) = (${t.debitCurrency} is null)`),
+    check('rt_ledger_line_credit_pair', sql`(${t.credit} is null) = (${t.creditCurrency} is null)`),
+    check(
+      'rt_ledger_line_amount_currency_pair',
+      sql`(${t.amountCurrency} is null) = (${t.amountCurrencyCurrency} is null)`,
+    ),
+    check(
+      'rt_ledger_line_balance_pair',
+      sql`(${t.balance} is null) = (${t.balanceCurrency} is null)`,
+    ),
+    check('rt_ledger_line_tax_code_check', sql`${t.taxCode} ~ '^[A-Z0-9_]{1,12}$'`),
+    check(
+      'rt_ledger_line_vat_role_check',
+      sql`${t.vatRole} in ('sales_base', 'sales_tax', 'purchase_base', 'purchase_tax')`,
+    ),
+    index('rt_ledger_line_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_ledger_line_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_ledger_line_parent_idx').on(t.tenantId, t.entryId).where(sql`${t.deletedAt} is null`),
+    index('rt_ledger_line_account_idx')
+      .on(t.tenantId, t.legalEntityId, t.accountId, t.entryDate)
+      .where(sql`${t.posted} and ${t.deletedAt} is null`),
+    index('rt_ledger_line_date_idx')
+      .on(t.tenantId, t.legalEntityId, t.entryDate)
+      .where(sql`${t.posted} and ${t.deletedAt} is null`),
+    index('rt_ledger_line_tax_idx')
+      .on(t.tenantId, t.legalEntityId, t.taxCode, t.entryDate)
+      .where(sql`${t.posted} and ${t.taxCode} is not null and ${t.deletedAt} is null`),
+  ],
+);
+
 // The closed periods of each legal entity (part 15, migration 1511_period_locks); the guards of
 // posted documents read them.
 export const periodLocks = tenantSchema.table(

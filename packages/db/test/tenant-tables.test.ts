@@ -97,6 +97,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T18LS01 adds the chart of accounts, the ledger balances and the ledger settings as `restore`.
   // T15D adds `period_locks` as `keep` (T15DS01): a restore must never open a closed period.
   // T15DS02 adds the three invoice tables and `document_renders` as `guard`.
+  // T18LS02 adds the journal entries and their lines as `guard`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   it('keeps the change log and the feed epoch, 39 keep in all (T06A, T11A, T19A, T20A, T05, T15D)', () => {
@@ -104,7 +105,7 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(39);
   });
 
-  it('has 57 restore, 37 keep, two counters, two transient and five guard', () => {
+  it('has 57 restore, 37 keep, two counters, two transient and seven guard', () => {
     expect(of('restore')).toHaveLength(57);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(37);
@@ -126,6 +127,8 @@ describe('the kinds of design part 38, 2.4', () => {
       'rt_invoice_line',
       'rt_invoice_tax',
       'document_renders',
+      'rt_ledger_entry',
+      'rt_ledger_line',
     ]);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(

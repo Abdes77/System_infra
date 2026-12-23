@@ -3,7 +3,7 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2510 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49"
+    "detail": "2593 cases, 0 failed; tenant tables covered 107 of 107; tenant procedures covered 233 of 233; tenant jobs covered 49 of 49"
   },
   "K2": {
     "value": 100,
@@ -21,7 +21,7 @@
     "value": 0,
     "target": "0 failed of >= 5000; 0 jobs lost or run twice",
     "pass": true,
-    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
+    "detail": "0 failed of 5111 requests (60/s over 85 s; A 1091, B 4020; latency p50 51 ms, p95 2709 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1072 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: tenant/1420_money_country_packs.sql, tenant/1510_documents_guards.sql, tenant/1511_period_locks.sql, tenant/1512_invoicing_tables.sql, tenant/1513_document_renders.sql, tenant/1800_ledger_accounts.sql, tenant/1801_ledger_balances.sql, tenant/1802_ledger_journal.sql, tenant/1803_ledger_settings.sql (release before: main at 49bf32549760)"
   },
   "K5": {
     "value": 6.11,

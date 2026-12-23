@@ -17,3 +17,5 @@ Written by the orchestrator from each closed step's report and review; read by T
 - T18LS13: `isRealDay` of `packages/server/src/money/rates.ts` is exported now (one word outside "Owns").
 - T18LS13: with `expectedVersion` left out, two writers at once both succeed, the second on top of the first; one `CONFLICT` only when both send a version.
 - T18LS13: the settings page must send only changed roles: a role whose account was switched off since is refused with `inactive_account` (for `autobuild/UI_DEFERRED.md`, T18LS26).
+- T18LS12a: `fullLedgerReader` ignores named actions: T18S (ledger files) must call it with `actionPolicy(policy, 'export')`, or a person who may read but not export counts as a full reader. To be named in the part "interfaces" of `docs/ARCHITECTURE.md` and in the closing message.
+- T18LS12a: a needed field that is computed or has `autoNumber` makes every reader fall to the records engine (closed on purpose; no needed field is one today).
