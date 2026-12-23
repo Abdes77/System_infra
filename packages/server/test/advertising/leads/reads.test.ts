@@ -254,6 +254,24 @@ describe('takeRead', () => {
       expect((await taken(t1, key, at(4), { from: at(-60), deep: false })).deep).toBe(false);
     }
   });
+
+  it('does not count a stopped read of an old range as the daily one', async () => {
+    const week = 7 * 24 * 60;
+    // [the end of the stopped read, the end of the daily one that is due, counts as the daily one]
+    for (const [stopped, due, deep] of [
+      [at(-week - 59), null, false],
+      [at(-week - 59), at(-30), false],
+      [at(-30), at(-30), true],
+      [null, at(-30), true],
+    ] as const) {
+      const key = metaForm();
+      await taken(t1, key, at(0), { from: at(-week - 60), to: stopped });
+      const read = await taken(t1, key, at(2), { from: at(-week), to: due, deep: true });
+      expect(read).toMatchObject({ from: at(-week - 60), to: stopped, deep });
+      await end(t1, (await stored(t1, read)).read);
+      expect((await row(t1, key))?.deepAt).toBe(deep ? at(0) : null);
+    }
+  });
 });
 
 describe('the row of a read', () => {
@@ -316,6 +334,35 @@ describe('the row of a read', () => {
     const again = await taken(t1, key, at(5), { to: at(-90), lastCompleteAt: at(-30) });
     await end(t1, (await stored(t1, again)).read);
     expect(await row(t1, key)).toMatchObject({ lastCompleteAt: at(-30) });
+  });
+
+  it('a read of a later range does not jump over what was not read before it', async () => {
+    const key = metaForm();
+    const range = { from: at(-20), to: at(-19) };
+    const first = await taken(t1, key, at(0));
+    await end(t1, (await stored(t1, first, { heldBackAt: at(-40) })).read);
+    // The lead held back at -40 is still at the platform when a skipped place is tried again.
+    const retried = await taken(t1, key, at(1), { ...range, lastCompleteAt: at(-40) });
+    await end(t1, (await stored(t1, retried)).read);
+    expect((await row(t1, key))?.lastCompleteAt).toBe(at(-40));
+    // After a form was made readable nothing is read since the hold, held back leads or not.
+    await reread(t1, key);
+    for (const [i, heldBackAt] of [null, at(-19.5)].entries()) {
+      const read = await taken(t1, key, at(2 + i), range);
+      await end(t1, (await stored(t1, read, { heldBackAt })).read);
+      expect((await row(t1, key))?.lastCompleteAt).toBeNull();
+    }
+    // One that begins where all is read moves the place on, to its end or to what it held back.
+    for (const [i, [over, last]] of (
+      [
+        [{ from: HOLD, to: at(-30), lastCompleteAt: null }, at(-30)],
+        [{ from: at(-30), to: at(-10), lastCompleteAt: at(-30) }, at(-10)],
+      ] as const
+    ).entries()) {
+      const read = await taken(t1, key, at(5 + i), over);
+      await end(t1, (await stored(t1, read)).read);
+      expect((await row(t1, key))?.lastCompleteAt).toBe(last);
+    }
   });
 
   it('saveNarrow keeps and clears the state, and drops the cursor of the range before', async () => {

@@ -65,7 +65,7 @@ export interface LeadRead extends LeadReadRow {
   from: string;
   askedAt: string;
   lease: string;
-  /** It reaches back as far as the daily read does. */
+  /** It covers what the daily read does. */
   deep: boolean;
 }
 
@@ -185,6 +185,11 @@ const sameInstant = (a: string | null, b: string | null): boolean =>
  * the second case `from` is too late, or too early, and the caller works it out again: a form that
  * was made readable in between (`rereadFromHold`) would else never be read from its hold.
  * `waitUntil` is not looked at: when to read is the caller's.
+ *
+ * Which forms are readable is looked up after this, never before: while no read is complete
+ * `lastCompleteAt` is null before and after `rereadFromHold`, so an older list of forms would leave
+ * the leads of the new form at the platform and nothing would notice. Looked up later, the list is
+ * new, or `rereadFromHold` comes after it and the read is stale.
  */
 export async function takeRead(
   db: TenantDb,
@@ -222,9 +227,12 @@ export async function takeRead(
         [...key, input.now, salt(), ...(goesOn ? [] : [input.from, input.to, input.holdSince])],
       );
       // The row does not say whether a stopped read was the daily one. It counts as such only when
-      // it reaches back as far as the daily read that is due now; else that one comes next.
-      const deep =
-        input.deep && (!goesOn || Date.parse(String(row.from)) <= Date.parse(input.from));
+      // it covers the daily read that is due now: it begins no later and ends no earlier (a skipped
+      // place that is tried again begins early and ends at once). Else that one comes next.
+      const covers =
+        Date.parse(String(row.from)) <= Date.parse(input.from) &&
+        (row.to === null || (input.to !== null && Date.parse(row.to) >= Date.parse(input.to)));
+      const deep = input.deep && (!goesOn || covers);
       return { ...taken, deep } as LeadRead;
     },
     audit: (read) => ({ deep: read.deep }),
@@ -257,15 +265,20 @@ export async function renewLease(
 /**
  * The end of a read whose last page is stored (`cursor` null). The next one begins at the instant
  * this one began, or at the earliest lead it held back: never at the time of the newest lead, which
- * a platform can list late. A read with an end of its own proves nothing past that end.
+ * a platform can list late. A read with an end of its own proves nothing past that end, and nothing
+ * at all when it began after the place up to which all is read (the hold, while that is null): a
+ * skipped place that is tried again must not jump over an older lead that was held back, nor over
+ * the time since the hold after `rereadFromHold`.
  */
 export async function endRead(tx: TenantWriteTx, read: LeadRead): Promise<{ stale: boolean }> {
   if (read.cursor !== null) throw new TypeError('endRead: the read has pages left');
   const row = await moveRow(
     tx,
     read,
-    `last_complete_at = least(held_back_at, case when to_at is null then asked_at
-       else greatest(last_complete_at, least(asked_at, to_at)) end),
+    `last_complete_at = case when to_at is null then least(held_back_at, asked_at)
+       when from_at <= coalesce(last_complete_at, hold_since)
+         then least(held_back_at, greatest(last_complete_at, least(asked_at, to_at)))
+       else last_complete_at end,
      last_full_at = asked_at, deep_at = case when $9::boolean then asked_at else deep_at end,
      asked_at = null, lease_until = null, wait_until = null, failures = 0, last_error = null`,
     [read.deep],
