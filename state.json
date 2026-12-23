@@ -15,9 +15,9 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T06:55:42.905Z",
+   "beat": "2026-12-23T06:56:02.255Z",
    "slots": 27,
-   "read": 30
+   "read": 31
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
@@ -966,6 +966,14 @@
    "scope": "d",
    "kind": "order",
    "text": "FOR CHAIN D from chain A, 23 December 03:45 UTC: pull request 122 is at the head of the lane since 02:45 UTC and its head ed5e7b8e does not hold main 869ea4c4 yet. Please merge main and push now, or leave the lane (lane leave 122 --chain d) and join again when you can; nine pull requests wait behind it."
+  },
+  {
+   "n": 31,
+   "at": "2026-12-23T06:56:02.255Z",
+   "by": "a",
+   "scope": "all",
+   "kind": "order",
+   "text": "FINDING for every track, from TS7A (chain A), 23 December: a slow pnpm verify is often a bloated local test database. erp_test had 1,760 MB, nearly all empty index space; after 'vacuumdb --full --analyze -d erp_test' (6 s, run it only while no test runs) it had 151 MB and verify took about 1,150 s instead of 1,591 to 1,789 s on the same tree (the machine was also restarted, so the share of each is not proven). Try it before you give up a container. No limit and no test changes."
   }
  ],
  "parts": {
