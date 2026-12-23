@@ -391,9 +391,10 @@ type Row = Record<string, unknown> & {
   record_id: string | null;
   deleted_at: string | null;
 };
+/** In the order of the ids: without one PostgreSQL answers in that of the scan it chooses. */
 const rowsOf = async (ids: string[]): Promise<Map<string, Row>> => {
   const rows = await select<{ row: Row }>(
-    'select to_jsonb(f) as row from tenant.file_objects f where id = any($1::uuid[])',
+    'select to_jsonb(f) as row from tenant.file_objects f where id = any($1::uuid[]) order by id',
     [ids],
   );
   return new Map(rows.map(({ row }) => [row.id, row]));
