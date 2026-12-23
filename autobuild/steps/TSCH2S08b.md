@@ -92,3 +92,12 @@ ran on `fable`, write no row. The gate compares the rows with the plan.
 Review only the repairs and rows this step made (its diff since TSCH2S08a's commit): each repair is correct, has a test that
 fails without it and weakens no earlier test; every finding entry and FABLE_OWED row is honest. A duplicate of existing code
 is a MUST finding. Do not read `autobuild/reports/TSCH2S08b.md` before you have formed your own findings.
+
+## Independence
+
+The reviewers of TSCH2S01 and TSCH2S02 both saw the builder's report before they had formed their own findings. This step is the
+independent review that counts: form your findings from the briefs and the diff first, and open no file of `autobuild/reports/`
+(not by a search over the folder either) until they are written down. Say in the report that you did.
+
+Check that no event of another tenant's booking is ever left out of a tenant's busy time (the brief of TSCH2S04, "From the review
+of TSCH2S02").

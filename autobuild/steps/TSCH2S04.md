@@ -133,3 +133,22 @@ own findings. Write only your review report.
   Graph writes seven decimals and no `Z`: store every span from `toISOString()`.
 - The database does not refuse an impossible date or an `end` at or before its `start`. The code that writes the spans does, with a
   test for both.
+
+## From the review of TSCH2S02 (decided by the orchestrator, 22 December 2026)
+
+- **An event is the platform's own only when it matches a booking of this tenant.** The id (Google) or the extended property
+  (Microsoft) alone is not enough: a guest's copy, or a calendar that two tenants both connected, would carry another tenant's
+  mark and its time would not block. This replaces "the provider leaves out the platform's own events" above. The busy sync leaves
+  an event out only if its booking has a row in this tenant's `schedule_holds` (any state); every other event blocks its time,
+  marked or not. Change `readBusyEvents` / `busyEvents` of both providers so the job can decide this (for example the event's
+  own booking id or event id is returned and the job filters; it is never stored in `busy_cache`). It may cost at most one query
+  per run. Tests, for both vendors: an own event with this tenant's booking is not busy; the same event read by a tenant without
+  that booking is busy; an unmarked event is busy.
+- Consequence, for `docs/DECISIONS.md` (`TSCH2S04:` line) and for TSCH2S10's RUNBOOK lines: after a tenant restore, an event whose
+  booking no longer exists blocks its time until someone deletes it in the calendar. It blocks more, never less.
+- An empty title, a title over 1,024 characters and a description over 8,192 are `invalid_input` and not transient: cut the texts
+  to the connector's limits before `create_event`, with a test.
+- `invalid_answer` and `schedule_calendar_too_many_events` concern the calendar, not one booking: they never set a hold's
+  `calendar_error_code`.
+- Google can answer an exhausted quota with 403. `callConnector` shows the status only, so such a run ends as a refused calendar;
+  the next scheduled run must try again by itself.

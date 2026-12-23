@@ -33,7 +33,7 @@ Examine, in this order, each with the code path named:
 4. The caller rule and the lock (`packages/server/src/schedule/holds.ts`, `book.ts`): a caller's one future booking is checked
    under the settings row lock, before the write, in the same transaction; `callerBookings` re-checks ids through the store.
 5. Busy spans (`schedule/calendars/busy.ts`, `slots.ts`, `book.ts`): `calendarBusy` is required and reaches `bookSlot`'s
-   re-check, not only the offer; a stale or refused calendar blocks more, never less; own events are not counted twice.
+   re-check, not only the offer; a stale or refused calendar blocks more, never less; own events are not counted twice, and only a booking of the same tenant makes an event "own".
 6. Reuse (owner, 15 December 2026): no duplicate of a tool runner or model loop beside TINB3's `turnTools` and
    `inboxModelTurn`, of a slot search or preference parser beside `@erp/scheduling`, of a booking path beside `bookSlot`, of a
    booking rule in the inbox beside `booking-callers.ts`, of a token scheme beside the portal's. A duplicate is a MUST finding: replace it with the existing code.
@@ -89,3 +89,12 @@ session:` (`autobuild/CHAIN.md` rule 7); flakes and timings near a limit also a 
 Review only the repairs this step made (its diff since TSCH2S07c's commit): each is correct, has a test that fails without
 it, weakens no earlier test, and every finding entry is honest. A duplicate of existing code is a MUST finding. Do not read
 `autobuild/reports/TSCH2S08a.md` before you have formed your own findings.
+
+## Independence
+
+The reviewers of TSCH2S01 and TSCH2S02 both saw the builder's report before they had formed their own findings. This step is the
+independent review that counts: form your findings from the briefs and the diff first, and open no file of `autobuild/reports/`
+(not by a search over the folder either) until they are written down. Say in the report that you did.
+
+Check that no event of another tenant's booking is ever left out of a tenant's busy time (the brief of TSCH2S04, "From the review
+of TSCH2S02").

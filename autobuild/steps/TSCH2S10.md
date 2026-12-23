@@ -129,3 +129,5 @@ documents (or a reuse line that is not true) is a MUST finding: correct it.
 
 - `docs/RUNBOOK.md`, this track's section: if building the index of `3733` is cut off, drop the invalid index before running the
   migration again (`if not exists` skips it, and the file is then recorded as applied).
+- `docs/RUNBOOK.md`: after a tenant restore, a calendar event whose booking no longer exists blocks its time until it is deleted in
+  the calendar by hand (the decision in the brief of TSCH2S04). This replaces any line that says such events are left out.
