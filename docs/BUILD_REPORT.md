@@ -5479,3 +5479,51 @@ again on this tree; GitHub's checks on the pull request are the full run.
 **After the merge of main 7e4746361** (track T14K; reviewed in `autobuild/archive/T14F/reports/T14FmergeMain2.review.md`): typecheck, lint, check and both
 `--reviewed` checks exit 0; the tests of the touched packages pass; K1 0 leaks over 2,804 cases; K2 19,019 of 19,019. The full
 `pnpm verify`, `pnpm test:e2e`, K3 and K6 were not run again on this tree.
+
+## Final build, track T15P
+
+Track T15P built the tax-provider adapter that T15U (invoicing in the United States) will call: the contract `TaxProvider` with its four failure kinds and input checks (`packages/server/src/adapters/tax-provider.ts`), a fake driver on files with an invented fixture (`tax-provider-fake.ts`), the Stripe Tax driver through the outgoing-call gate (`tax-provider-stripe.ts`), and the choice by `TAX_PROVIDER` with its start-up check in five places (`tax-provider-choice.ts`). It adds no table, migration, screen or procedure and logs nothing. The design is in `docs/ARCHITECTURE.md`, "Tax-provider adapter (track T15P)"; the operator's page is `docs/RUNBOOK.md`, "Tax provider down: US invoices wait as drafts (track T15P)"; the owner's and Claude's checks are items 9.T15P-1 to 9.T15P-3 and the line under 5.1 of `docs/HUMAN_TODO.md`.
+
+Requirements of `autobuild/SPEC.md`:
+
+| Requirement | Status | Proof |
+| --- | --- | --- |
+| Q15.120 The interface | met (T15PS01a, T15PS04) | `packages/server/test/adapters/tax-provider.test.ts` (`contract`), `packages/server/src/adapters/tax-provider.type-cases.ts` |
+| Q15.121 The fake | met (T15PS02) | `packages/server/test/adapters/tax-provider.test.ts` (`fake`, `fake driver`), `node autobuild/steps/t15p-cases.mjs fake` |
+| Q15.122 The Stripe driver | met against recorded answers (T15PS03, T15PS04, T15PS06); no call to Stripe | `packages/server/test/adapters/tax-provider-stripe.test.ts`, `tax-provider.test.ts` (`stripe_tax`) |
+| Q15.123 Choice | met (T15PS05) | `packages/server/test/adapters/tax-provider-config.test.ts` |
+| Q15.124 Proof | met (T15PS02 to T15PS07a) | KTP1: 17 shared cases on both drivers, 113 driver tests, 0 failed, the leak test passed |
+| Q15.125 Documents | met (T15PS08) | `node tools/checks/runbook.mjs`, `node tools/checks/report.mjs`, `node autobuild/steps/t15p-cases.mjs doc-lines` |
+
+Measures (readings of `autobuild/reports/T15PS07a.md`, the acceptance step T15PS07; entries of `autobuild/kpi.json` and `docs/acceptance/suites.json`):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KTP1 shared cases on both drivers | 100 % of the cases on both drivers; 0 secrets or addresses in logs | fake 17 cases, stripe_tax 17 cases, 113 driver tests, 0 failed; leak test passed | pass |
+| K1 tenant isolation | 0 leaks | 0 leaks, 2296 cases, 0 failed; tenant tables covered 91 of 91; tenant procedures covered 204 of 204; tenant jobs covered 46 of 46 | pass |
+| K2 permission matrix | not run (no change to permissions) | not run | not run (no change to permissions) |
+| K3 list and total speed | not run (no change to lists or records) | not run | not run (no change to lists or records) |
+| K4 migration under load | not run (no change to migrations) | not run | not run (no change to migrations) |
+| K5 signup and provisioning | not run (no change to signup) | not run | not run (no change to signup) |
+| K6 navigation and shell | not run (no change to screens) | not run | not run (no change to screens) |
+| K7 template fixtures | not run (no change to templates) | not run | not run (no change to templates) |
+
+Acceptance suites of this track, as recorded in `docs/acceptance/suites.json` (T15PS07a ran `check:selftest`, `kpi:k1` and `verify`; the other suites are as last recorded on the branch):
+
+| Suite | Result | Note |
+| --- | --- | --- |
+| check:selftest | pass | 29.2 s on the run of T15PS07a (entry 30.2 s) |
+| kpi:k1 | pass | 183.4 s |
+| verify | fail | 1001.1 s: timed out at the 1,000 s limit, time only; every test line in its tail is a pass (see `docs/DECISIONS.md`, "T15P verify time"); the gate ran the same phases separately (typecheck, lint, check, the tests in two shards) at every step |
+
+`pnpm test:e2e` passed on the final code: 190 passed (34.7 min), 0 failed. Its entry in `docs/acceptance/suites.json` still reads the earlier run of 18 December 2026 (184 passed); the 190 is the reading of `autobuild/reports/T15PS07a.md`.
+
+After the merge of main b97228fc on 23 December 2026 (this replaces the readings above): `pnpm verify` exit 0 in 1,936.8 s (72,588 tests passed, 51 skipped, 0 failed); `pnpm test:e2e` 190 passed, 0 failed (2,135.8 s); KTP1 17 shared cases on both drivers and 113 driver tests, 0 failed; `check:selftest` pass (45.1 s); `kpi:k1` stopped at its 240 s limit in the acceptance run and passed run directly (222 s, 0 leaks, 2776 cases). Since that day a missing `STRIPE_TAX_API_KEY` no longer stops a start: the provider is off and says so (`docs/DECISIONS.md`, "T15P: without its key the tax provider is off, the start is not refused").
+
+Not verified:
+
+- No call to Stripe was made. The request and answer shapes were checked only against the types of the installed SDK (`stripe` 23.2.0, API version `2026-11-18.endive`) and against an independent recording written field by field from `Tax.Calculation` (T15PS06). `stripe/openapi` was not reachable: `gh api repos/stripe/openapi/contents/openapi` was refused, because GitHub access is limited to this repository.
+- Unverified until a live account shows it: the HTTP status of `stripe_tax_inactive` and `customer_tax_location_invalid`; whether a nontaxable line carries breakdown entries; whether a taxable line in an unregistered state carries `not_collecting` entries or none; whether a line of amount 0 is accepted; Stripe's error for an over-reversal and for a reference reused after the 24-hour life of an idempotency key (item 9.T15P-3).
+- The live check `TAX_PROVIDER=stripe pnpm test:live tax-provider` was skipped: no key and no connected account (item 9.T15P-2; it needs item 9.T15P-1 first).
+- The full `pnpm verify` did not finish inside its 1,000 s limit on this container (time only); it runs again at the track's closing.
+- Steps not reviewed independently: T15PS07a (the acceptance step) and T15PS08 (this document step). T15PS01 was re-applied as T15PS01a, whose review covers it; T15PS02 to T15PS06 each have a `.review.md`.

@@ -182,6 +182,19 @@
     "pass": true,
     "detail": "200 tenants, 50 sweeps, 5 kills with SIGKILL of a worker that had sent notices while notices were open: 9389 (9 sent, 3 open), 9447 (11 sent, 4 open), 9493 (8 sent, 8 open), 9533 (20 sent, 4 open), 9579 (8 sent, 4 open); 176 notices claimed and 176 mails; 0 claimed twice, 0 mails twice per notice key and recipient, 0 recipients without their mail, 0 mails for notices before the migration (98 notices), 0 left unsent, 0 mails of no claimed notice; card-less trial signup 0.13 s (signup.start, code, signup.verify, hand-off), provisioning 0.09 s; K5's targets signup <= 60 s, provisioning <= 5 s: inside"
   },
+  "KTP1": {
+    "value": {
+      "cases": 17,
+      "fake": 17,
+      "stripe_tax": 17,
+      "driverTests": 113,
+      "failed": 0,
+      "leakTest": "passed"
+    },
+    "target": "100 % of shared cases on both drivers; 0 secrets or addresses in logs",
+    "pass": true,
+    "detail": "fake 17 cases, stripe_tax 17 cases, 113 driver tests, all passed (packages/server/test/adapters/tax-provider.test.ts, packages/server/test/adapters/tax-provider-stripe.test.ts); the leak test \"leak: the key nowhere, the address only in the request body, the account only in its header\" passed"
+  },
   "KF3": {
     "value": 0,
     "target": "1,000 tenants: 0 targets lost, 0 applied twice; the planted failure in wave 2 pauses before wave 3; finished after resume; duration recorded",
