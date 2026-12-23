@@ -55,6 +55,11 @@ const FAULTY: [string, () => TestKind, string][] = [
       }),
     'goals',
   ],
+  [
+    'goals that answer later, and fail',
+    () => base({ goals: (async () => Promise.reject(new Error('broken'))) as never }),
+    'goals',
+  ],
   ['an act twice', () => base({ acts: ['show', 'show'] }), 'acts[1]'],
   ['a limit code twice', () => base({ limits: [limit, limit] }), 'limits[1].code'],
   ['no list of acts', () => base({ acts: undefined as unknown as string[] }), ''],

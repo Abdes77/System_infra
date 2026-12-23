@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:36:42Z",
   "runner": "016VpDmmWtaaiGDgoP9vfcCs",
   "lean": true,
-  "current": {
-    "id": "TAB1S04b",
-    "phase": "review",
-    "attempt": 1,
-    "base": "e4372a3d2f64d618beed7e043a5b353c9f7e9588",
-    "issued": false,
-    "issued_at": "2026-12-23T05:55:05Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAB1S01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "none"
     },
     "TAB1S04b": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T06:37:43Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TAB1S05": {
       "status": "todo",
@@ -115,6 +110,5 @@
     "TAB1S13"
   ],
   "watchdog": "trig_012kL3smjorSjQSGsTPjNvrW",
-  "runner_started_at": "2026-12-23T02:36:44Z",
-  "reason": "gate of a sonnet step"
+  "runner_started_at": "2026-12-23T02:36:44Z"
 }

@@ -111,6 +111,8 @@ function faultsOf(kind: TestKind): Fault[] {
   let goals: readonly Goal[];
   try {
     goals = kind.goals(subject);
+    // An `async` goals is refused below (`goals: type`); its rejection would end a hosted process.
+    void Promise.resolve(goals).catch(() => {});
   } catch {
     return [{ path: 'goals', code: 'throws' }];
   }
