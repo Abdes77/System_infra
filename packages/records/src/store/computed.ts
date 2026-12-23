@@ -11,8 +11,8 @@
 //
 // Values from other records (design 2.21, 2.25, 3.3; records.md §1.9): `computeJobValues` computes
 // and stores `job` fields as the system, through `systemReader`, and keeps `tenant.formula_links`;
-// `recomputeJobs` is `RecordStore.recompute`. Rules and `job` values are the only uses of
-// `systemPolicy()` here.
+// `recomputeJobs` is `RecordStore.recompute`. Rules, `job` values and `systemReads`
+// (`system-read.ts`) are the only uses of `systemPolicy()` here.
 //
 // Computed on read (design 2.21, 4.7; records.md §1.9): `readComputed` evaluates the `read`
 // fields of the records the caller may read, through the caller's own store and policy.
@@ -1484,9 +1484,13 @@ const READ_SAVEPOINT = 'erp_system_read';
  * and the guard's savepoint name), each inside a savepoint that is rolled back after it, so the
  * settings a read makes for its transaction (`readSettings`, the parallel workers of `totals`)
  * do not outlive it and a refused read leaves the write's transaction usable. What it returns
- * is never handed to the caller of the write: only rules and `job` values read it.
+ * is never handed to the caller of the write: only rules and `job` values read it, and platform
+ * code through `systemReads` (`system-read.ts`), which answers for whom it reads.
  */
-export function systemReader(ctx: StoreContext, tx: TenantReadTx): SystemReader {
+export function systemReader(
+  ctx: Omit<StoreContext, 'db' | 'policy'>,
+  tx: TenantReadTx,
+): SystemReader {
   let queue: Promise<unknown> = Promise.resolve();
   const restore = async (): Promise<void> => {
     await tx.query(`rollback to savepoint ${READ_SAVEPOINT}`);
