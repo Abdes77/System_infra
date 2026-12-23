@@ -72,6 +72,10 @@ order. Several items change frozen contract files: the owner gave standing conse
    - (from T12B) Decide which plans hold the feature key `org.units` (the Organisation and Groups
      pages; nobody's access changes until track T12C), and how to give it to one customer
      meanwhile (an override in the admin app). Confirm with `pnpm check`.
+   - (from T12G) Decide which plans hold the feature key `audit.log` (tenants' admins read and
+     export their audit log through the API; the page waits for the owner's mockups,
+     `autobuild/UI_DEFERRED.md` T12G), and how to give it to one customer meanwhile (an override in
+     the admin app). Confirm with `pnpm check`.
    - (from T07AS15) Decide which plans hold `notifications.inbox`, `notifications.email` and
      `notifications.push`; all three start off. Keep them off until the screens listed for T07A in
      `autobuild/UI_DEFERRED.md` are built: the emails link to `/inbox?n=<id>` and
@@ -211,9 +215,13 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    part 3, section 8). This waits for the AWS keys and your yes to spend; nothing else is needed from you.
    Claude, at go-live, with the stored key, creates the bucket in `eu-central-1`: private ("block all
    public access" on), versioning on, a lifecycle rule that deletes non-current versions after 30
-   days, and a CORS rule that allows `PUT` from the app's domains with the headers `content-type`,
+   days, and a CORS rule that allows `PUT` from any origin (`*`) with the headers `content-type`,
    `content-length`, `x-amz-checksum-sha256` and `if-none-match` (the last one because the upload
-   link is signed with `If-None-Match: *`; without it the browser's upload is refused).
+   link is signed with `If-None-Match: *`; without it the browser's upload is refused). Any origin,
+   not only the app's domains (amended for track TINB2): a visitor of the website chat uploads a
+   file from the customer's own website, whose address the bucket cannot know beforehand. Nothing
+   is opened by it: the signed upload link is the only way in, it carries no cookie, and it is
+   given only to a member who is signed in or to a visitor whose website the channel allows.
    - Confirm: the bucket shows "Bucket and objects not public"; `pnpm test:live files` passes (item 9.T03-1).
 2.12 (from T03) **An access key for that bucket.** Waits for the AWS keys. Claude, at go-live, with the
    stored key, creates a key that may only `PutObject`, `GetObject`, `DeleteObject`,
@@ -233,6 +241,16 @@ are **done by Claude at go-live with the stored key**, not by you, except where 
    018). Open a Cloudflare account, subscribe to Workers for Platforms (about $25 a month) and create the dispatch
    namespace `erp-scripts` (item 9.T19A-2 deploys into it). Yes to spend: owner.
    - Confirm: the dashboard lists the namespace `erp-scripts`.
+
+2.TS9A-1 (from TS9AS09, track TS9A) **A read replica for reports** (Neon, no new account): in each
+tenant database's Neon project, add a read replica (Branches, Add read replica). Put its pooled URL
+for `erp_client` into `REPORTING_TENANT_DATABASE_URL` (or `REPORTING_TENANT_DATABASE_URL_<ID>`) in the
+client project and on the worker host. Confirm with `pnpm db:reporting status` (`usable=yes`, lag a
+few seconds). Check in Neon's documentation that `pg_last_wal_replay_lsn()` answers on a replica; if
+not, the status says `lag=unknown` and exports still work, from the database itself. After a standby
+was promoted, the variable must be changed.
+   - Confirm: `pnpm db:reporting status` shows `usable=yes` for each configured database
+     (`docs/RUNBOOK.md`, "Reporting copy").
 
 ## 3. Database roles and the direct URL for migrations
 
@@ -416,6 +434,12 @@ explains each one in one line. Make each secret fresh, for example with
    - Confirm: after the redeploy, `/api/health` answers 200 and `GET /api/signin/options` on the platform address lists the methods you named.
 5.T15V-1 (from T15VS10, track T15V) **Variables of the VIES and access-point adapters**, in the client project and the worker's environment: `VIES_SOURCE` (`vies` in production by default, `fixture`, `off`), `VIES_URL` (only to point at a mirror); `EINVOICE_SOURCE` (empty gives `fixture` when `APP_ENV` is `development` or `test` and off otherwise, which T15S reads as "Peppol unavailable"; set `storecove` once the account of item 1.T15V-1 exists), `STORECOVE_URL` (empty: `https://api.storecove.com/api/v2`), `STORECOVE_API_KEY` (a secret: only in the hosting secrets, never in a file that is committed). Claude sets them at go-live with the stored hosting access; the key comes from the owner (item 1.T15V-1).
    - Confirm: after the redeploy `/api/health` answers 200; `EINVOICE_SOURCE` is `storecove` only once the key is set.
+
+5.TS9A-1 (from TS9AS09, track TS9A) **Variables of the reporting copy**, in the client project and on the
+worker host: `REPORTING_TENANT_DATABASE_URL[_<ID>]`, `REPORTING_MAX_LAG_SECONDS` (300),
+`REPORTING_STATEMENT_TIMEOUT_MS` (30000). All optional: without a URL every read runs on the database
+itself.
+   - Confirm: after the redeploy `/api/health` answers 200.
 
 ## 6. First migration, seed and first deployment
 
@@ -687,6 +711,29 @@ Each needs an account from item 2. The commands run from a computer with the rep
    `pnpm test:live scripts`: it deploys a script that returns a constant, runs it, runs one that tries another
    host, and removes both. Skipped in the build because no Cloudflare account exists.
    - Confirm: the command passes, and the Workers Logs of the namespace show no console output of the scripts.
+9.TINB2-1 (from TINB2S02, track TINB2) **Check the Graph API version `v27.0` in `packages/server/src/inbox/meta/graph.ts` against Meta's changelog.**
+   The build could reach only npm and GitHub, so the version was kept from the owner's
+   customer-support repository. Open developers.facebook.com/docs/graph-api/changelog; when `v27.0`
+   is no longer available, or a newer one is wanted, change `DEFAULT_GRAPH_API_VERSION` there.
+   - Confirm: the version in the file is one Meta's changelog lists as available.
+9.TINB2-2 (from TINB2S03, track TINB2) **Live Meta connector check.** Needs a Meta app (developers.facebook.com,
+   My Apps, Create app, type Business) with the WhatsApp, Messenger and Instagram products added and
+   App Review passed for `whatsapp_business_messaging`, `whatsapp_business_management`,
+   `pages_messaging` and `instagram_manage_messages`; on its WhatsApp, API Setup page a test number,
+   its phone number ID and WhatsApp Business account ID, and a token (a system user token of
+   Business Settings, System users, with the app and the account assigned). Set
+   `META_LIVE_ACCESS_TOKEN`, `META_LIVE_PHONE_NUMBER_ID` and `META_LIVE_BUSINESS_ACCOUNT_ID`, then run
+   `pnpm test:live inbox-meta`: it reads the account's numbers (the test number must be one) and the
+   first page of its message templates through the outgoing-call gate. Skipped in the build because
+   no Meta app exists.
+   - Confirm: the command passes.
+   - Also missing before real traffic (added by TINB2S14): set on the server `META_APP_ID` (the app's id),
+     `META_APP_SECRET` (App settings, Basic) and `META_WEBHOOK_VERIFY_TOKEN` (a long random text you
+     choose), and in the app's webhook settings enter `https://<app host>/api/inbox/hooks/meta` with
+     that token (`docs/HOWTO.md`, "Connect a Meta channel"). Without them every Meta delivery is refused.
+     Which does what: without the secret every delivery is refused; without the verify token Meta's
+     check of the webhook address is refused; the app's id refuses nothing, it tells the platform's
+     own Messenger sends from a person's reply in Meta's app.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template
@@ -736,6 +783,52 @@ Each needs an account from item 2. The commands run from a computer with the rep
    was written from memory too.
    - Confirm: you compared the labels, their order, the quoting and code page 437 with the format
      description and say which differ, or that all agree.
+9.TS7A-1 (from TS7AS07) **The Vercel calls of the switch-over.** Confirm `pnpm standby:switch --planned --driver vercel` against a staging project once (`docs/RUNBOOK.md`, 'Timed rehearsal of the switch-over'), and write the time into `docs/KPI_LOG.md`; then twice a year.
+   The build checked the paths and fields against `@vercel/sdk` only, through a local stand-in
+   (`tools/standby/test/fake-vercel.ts`). Unchecked calls: `POST /v10/projects/{id}/env?upsert=true`
+   on a variable shared with preview; `PATCH /v9/projects/{id}` with
+   `resourceConfig.functionDefaultRegions` and whether a redeploy (`POST /v13/deployments` with
+   `deploymentId`) of a prebuilt deployment honours it over the `regions` of vercel.json; the
+   commit under `meta.githubCommitSha` of `GET /v7/deployments`; `PATCH /v12/deployments/{id}/cancel`;
+   and the command-line fallback (`tools/deploy/regions.mjs` on a temporary checkout, then
+   `vercel@68.9.0 pull`, `build --prod`, `deploy --prebuilt --prod`). Needs `VERCEL_TOKEN`,
+   `VERCEL_ORG_ID`, the staging project ids in `VERCEL_CLIENT_PROJECT_ID` and
+   `VERCEL_ADMIN_PROJECT_ID`, `STANDBY_HOSTING_REGION`, `APP_DOMAIN` and every
+   `SWITCH_<TARGET>_<VARIABLE>`.
+   - Confirm: both staging projects serve from the region, `/api/health` answers 200, and the
+     switch report's time is in `docs/KPI_LOG.md`.
+9.TS7A-2 (from TS7AS11a) **The function region Vercel reports.** During the staging check of item
+   9.TS7A-1, confirm that `GET /v13/deployments/{id}` names the function region of a production
+   deployment in `regions` (`["fra1"]` before the switch, `["lhr1"]` after it), for a deployment made
+   by the API and for one made by the command line. The build checked the field against
+   `@vercel/sdk@1.28.78` only, through a local stand-in. When Vercel names other or more regions, the
+   check before a planned switch does not refuse a forgotten `STANDBY_HOSTING_REGION`.
+   - Command, with the staging project's values: `VERCEL_TOKEN=… STANDBY_HOSTING_REGION=lhr1 pnpm standby:switch --planned --dry-run --driver vercel`
+   - Confirm: with the region production runs in, the command says that the target already runs there and exits 1; with another region it passes.
+
+9.TS7A-3 (from TS7AS13) **Where the standby lives (D10).** When you decide, create a PostgreSQL 16 database there (Neon in London, or Amazon RDS in Stockholm, Paris or Dublin), in the hosting region you will switch to; tell Claude Code, which sets it up with `docs/RUNBOOK.md`, 'Set up the standby'.
+   - Confirm: `pnpm standby:status` says `streaming` for every pair.
+9.TS7A-4 (from TS7AS13) **Logical replication on the primary's host.** Neon: switch on logical replication in the project's settings. It cannot be undone and restarts the database once: do it at a quiet hour. Vendor behaviour from memory, not checked.
+   - Confirm: `show wal_level;` on the primary says `logical`.
+9.TS7A-5 (from TS7AS13) **The replication roles.** As the host's admin role, create `erp_replicator` on the primary (`LOGIN REPLICATION BYPASSRLS`, `GRANT pg_read_all_data`) and on the standby (`LOGIN BYPASSRLS`, `GRANT pg_create_subscription, pg_read_all_data, pg_write_all_data, pg_monitor`, `GRANT CREATE ON DATABASE`), and `GRANT pg_signal_backend TO erp_migrator` on the primary. The sides swap at a switch back, so give both hosts both sets. Whether Neon allows each attribute is not checked.
+   - Confirm: `pnpm standby:check` prints `standby:check ok` for every pair.
+9.TS7A-6 (from TS7AS13) **Ownership of the databases.** With the roles: `ALTER DATABASE <name> OWNER TO erp_migrator` on the primary and on the standby, as the host's admin role, because the fence of a switch revokes `CONNECT` and that does nothing on a database `erp_migrator` does not own (item 3.1 says that at Neon another role owns it). Whether Neon allows it is **not checked**.
+   - Confirm: `pnpm standby:check` no longer names `owner of the database`.
+9.TS7A-7 (from TS7AS13) **The watcher.** Run `tools/standby/Dockerfile` as a small always-on container in the standby's region with the `STANDBY_*` variables and the migrator's database variables of the primaries; create a heartbeat `standby-lag` (period 1 minute, grace 1 minute) at the uptime service and set `STANDBY_HEARTBEAT_URL`.
+   - Confirm: the heartbeat stays green, and turns red two minutes after the container is stopped.
+9.TS7A-8 (from TS7AS13) **Privacy notice for a standby in London.** If the standby is in London: the privacy notice and the data-processing agreement say that a copy of EU data is kept in the UK (adequacy decision until 27 December 2031, from the plan, not checked).
+   - Confirm: both texts say it before the standby is set up.
+9.TS7A-9 (from TS7AS13) **The portal project and the switch-over.** When you create the hosting project `portal` ("Portals", item 1): tell Claude Code, which adds the target `portal` to the switch-over; until then a switch leaves the portal at the old database.
+   - Confirm: the plan printed by `pnpm standby:switch --disaster` names `portal` among the hosting targets.
+
+9.TS9A-1 (from TS9AS09, track TS9A) On the hosted database: export 50,000 rows as CSV with the replica
+configured and confirm in Neon's monitoring that the reads ran on the replica's compute.
+   - Confirm: the monitoring of the replica shows the reads, and the log has no `reporting.fallback` line.
+9.TS9A-2 (from TS9AS09, track TS9A) On the first hosted run with the replica, check that `erp_client` can
+run `pg_control_system()` on both sides (the two `psql` commands are in `docs/RUNBOOK.md`, "Reporting
+copy"). When neither side can, the proof that the URL is a copy is the weaker one.
+   - Confirm: both commands print the same `system_identifier`, or both are refused and that is noted in
+     `docs/DECISIONS.md`.
 
 ## 10. CI workflow
 
@@ -765,6 +858,7 @@ runs no online steps.
    raise the spending limit for Actions. The workflow now runs on pull requests and on pushes to
    `main` only, so far fewer runs are made than before.
    - Confirm: the checks `verify` and `e2e` of the newest pull request start and turn green.
+10.4 (from TS10A) **Generated migrations.** The workflow `generated-migrations` runs `pnpm db:migrate --generated` every hour with the migrator secret. While GitHub runs no jobs, run it by hand when the page 'Large record types' shows a type waiting for its table. Confirm: `pnpm db:typemoves status` lists no pending request.
 
 ## 11. Notes kept from the build
 
@@ -796,6 +890,8 @@ runs no online steps.
 
 11.T12C-1 (from T12C; Claude at go-live, not owner work) **Put `access.rules` in the plans**: the key starts off; Claude adds it to the plans that should offer rules by unit, group and link as a staff-app setting at go-live.
 
+11.T12D-1 (from T12D; Claude at go-live, not owner work) **Put `access.explain` in the plans** that should offer the "Check access" answer: the key starts off; the screen comes with the owner's mockups. `access.tags` does not exist yet: it comes with the deferred builder screens (`autobuild/UI_DEFERRED.md`), so there is nothing to add to a plan for it now.
+
 11.3 (from T10AS15) **`print.templates` and `print.emails` are off for every plan.** New feature keys
    start off: no plan has them until staff give them in the admin app (plans, or an override per
    customer). Until then print templates, previews, the PDF and e-mail templates do not answer.
@@ -815,6 +911,9 @@ runs no online steps.
 
 11.PREVIEW-1 (from the preview repair for main, 22 December 2026) **In a preview, new record types and fields hold no data until you publish them.** The builder's preview still shows your new and changed pages, menus and colours at once. A new field is shown at its place, empty and locked: it can be filled in, sorted and filtered by after you publish it. A new record type shows no records yet. A preview never shows or changes more than the person's current rights allow, whatever the draft says about roles. Nothing to do.
    - Confirm: you know that you publish first to try out a new record type, field or role.
+
+11.5 (from TWEMS06, track TWEM; Claude, no work for you) **After you give the website chat a new key, a visitor who opened the chat in that same moment may have to reload.** Such a page shows "reconnecting" and its messages fail, and are marked as failed, until the page is loaded again, the page restarts the chat, or 12 hours have passed. The browser cannot tell "ended" from "offline" there, and asking for a new session each time would flood the server. If it should end sooner: the server gives the refusal of the website chat a sign the page can read (finding F-TWEM-1), which changes what a stranger's website can learn and needs its own review.
+   - Confirm: nothing to do; you know that turning the key ends every visitor's conversation, and that a reload always helps.
 
 ## 12. Before the first paying customer
 
@@ -1001,6 +1100,11 @@ runs no online steps.
 - [ ] Autobuild could not build step T06CS11b "Acceptance: run the track's commands and record the readings": its builder reported BLOCKED again after a rescue. Two readings are worse than the start by the tolerance, though every target is met: K3 compare (command 3) and K5 (command 4). All else passed. Nothing was repaired (protected). Start = 363f031ce3807478308a9b669b12726fc52d312c (parent of the "T06C: plan" commit). Left out because they depend on it: T06CS12. Brief: autobuild/steps/T06CS11b.md. Its partial work is saved as autobuild/failed/T06CS11b.patch (apply with "git apply").
    - Closed at the track's closing (owner, 18 December 2026: a step stopped only by timing is closed with a note): every target was met; the documents of T06CS12 were written and K3, K5, K6 and K7 were measured again against main (`docs/BUILD_REPORT.md`, "Final build, track T06C"). The paths above are now under `autobuild/archive/T06C/`.
 
+12.T12F-1 (from T12F; Claude at go-live, not owner work) **Confirm on Vercel that `x-forwarded-for` is overwritten with the client's address** (written from memory): send a request with a made-up `x-forwarded-for` and compare the `address` of `signin.networkGet` (on a test workspace with the key `signin.network` on; without it the call answers `NOT_FOUND`) with your public address; do it once more through one custom domain that is proxied, to see which address arrives.
+   - Confirm: the made-up value never shows; what a proxied domain shows is written under `docs/RUNBOOK.md`, "Network allow-lists (track T12F)".
+12.T12F-2 (from T12F; owner's choice) **Decide which plans hold `signin.network`** (network allow-lists). Until then no plan does.
+   - Confirm: the decision is a `- OWNER:` line of `docs/DECISIONS.md`.
+
 ## Portals
 
 Track T20A (design `docs/design/part-20.md`, section 8; line 4 belongs to T20E). The provider details
@@ -1185,3 +1289,15 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the text's version is noted.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
+
+## Stored AI conversations (track T13D)
+
+From `docs/design/part-13.md`, section 8.
+
+12.T13D-1 (**owner, with the privacy notice**, before `ai.history` is switched on for a customer) Privacy notice and data-processing agreement: AI conversations are stored per user for 90 days by default (`ai.conversationDays`).
+   - Confirm: the line is in both published texts.
+
+## Several databases (track TS6A)
+
+- **TS6A-1** Before the first database with stored credentials: generate 32 random bytes (`openssl rand -base64 32`), set `DATABASE_SECRET_KEYS=k1:<value>` in both Vercel projects and as a GitHub Actions secret. Keep a copy in the password manager: without it the stored credentials cannot be opened. The portal project and the two job workers need it too: docs/HOWTO.md, "Register a database and its credentials", names every place.
+- **TS6A-2** Run `pnpm db:databases set --id main --host neon --provider-ref '{"projectId":"<id>"}'` once (branches for exports and restores).

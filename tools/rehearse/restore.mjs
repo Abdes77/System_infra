@@ -240,6 +240,8 @@ async function main() {
   // 3. Export, close, delete one tenant.
   Object.assign(process.env, rehearsalEnv);
   const { exportTenant, deleteTenant } = await import('../../packages/server-admin/src/index.ts');
+  // A rehearsal, no staff request: the archive is read on the tenant's admin-role database.
+  const { getTenantDb } = await import('../../packages/db/src/index.ts');
   const idOf = (sub) =>
     psql(`select id from platform.tenants where subdomain = '${sub}'`, {
       db: SOURCE,
@@ -266,7 +268,7 @@ async function main() {
   const chunks = [];
   const sink = new PassThrough();
   sink.on('data', (c) => chunks.push(c));
-  await exportTenant(acme, sink);
+  await exportTenant(acme, sink, getTenantDb(acme, 'admin'));
   const entries = readTar(gunzipSync(Buffer.concat(chunks)));
   const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}');
   check('export has a manifest of acme', manifest.tenantId === acme, `${entries.size} entries`);

@@ -1,0 +1,3477 @@
+[
+  {
+    "name": "broken stands before a version shown worse",
+    "why": "section 3, line 1: broken before all else",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 240, "squares": 240, "hits": 240 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [{ "shares": { "a": 50, "b": 50 }, "counts": { "a": 140, "b": 60 } }],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 240], [0, 1760]] }] },
+    "expect": { "state": "broken", "winner": null, "drop": [], "leads": {}, "leadsDiffer": false }
+  },
+  {
+    "name": "broken stands before a winner, by the second of three counts",
+    "why": "section 3, line 1: broken before all else",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [
+        { "shares": { "a": 50, "b": 50 }, "counts": { "a": 101, "b": 99 } },
+        { "shares": { "a": 50, "b": 50 }, "counts": { "a": 250, "b": 150 } },
+        { "shares": { "a": 50, "b": 50 }, "counts": { "a": 410, "b": 390 } }
+      ],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }] },
+    "expect": { "state": "broken", "winner": null, "drop": [], "leads": {}, "leadsDiffer": false }
+  },
+  {
+    "name": "counts that are uneven within chance change nothing",
+    "why": "section 3, line 1: broken before all else; else the next lines",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [{ "shares": { "a": 50, "b": 50 }, "counts": { "a": 115, "b": 85 } }],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }] },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0269050148658,
+          "high": 0.113094985134,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "worse without enough: nothing is dropped",
+    "why": "section 3, line 2: worse needs enough, without it nothing is worse",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 290, "sum": 60, "squares": 60, "hits": 60 },
+            "b": { "n": 290, "sum": 5, "squares": 5, "hits": 5 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 60], [0, 230]], "b": [[1, 5], [0, 285]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 580,
+          "lead": -0.189655172414,
+          "low": -0.267253252175,
+          "high": -0.112057092653,
+          "enough": false,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "worse before minDays: dropped, and no challenger is left",
+    "why": "section 3, line 2: worse; minDays is not asked. Line 3",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 240, "squares": 240, "hits": 240 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 3,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 240], [0, 1760]] }] },
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 0 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": -0.08,
+          "low": -0.117261619002,
+          "high": -0.0427383809983,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "ahead on the winner goal and worse on a guard goal: dropped by the guard",
+    "why": "section 3, line 2: worse by guard goal i, goal is i + 1 [S6]",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 330, "squares": 330, "hits": 330 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }],
+      "guards": [[{ "a": [[1, 200], [0, 1800]], "b": [[1, 330], [0, 1670]] }]]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.065,
+          "low": -0.101955989215,
+          "high": -0.0280440107851,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 1 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0269050148658,
+          "high": 0.113094985134,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "worse on a guard goal without enough there: not dropped, and the winner stands",
+    "why": "section 3, line 2: worse: without enough for that goal nothing is worse",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 140, "sum": 5, "squares": 5, "hits": 5 },
+                "b": { "n": 140, "sum": 60, "squares": 60, "hits": 60 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }],
+      "guards": [[{ "a": [[1, 5], [0, 135]], "b": [[1, 60], [0, 80]] }]]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 280,
+          "lead": -0.392857142857,
+          "low": -0.549837029222,
+          "high": -0.235877256492,
+          "enough": false,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0269050148658,
+          "high": 0.113094985134,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "worse on the second guard goal only, before minDays",
+    "why": "section 3, line 2: worse by guard goal i, goal is i + 1 [S6]; minDays is not asked",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 205, "squares": 205, "hits": 205 }
+              }
+            }
+          ]
+        },
+        {
+          "goal": {
+            "measure": "share",
+            "better": "more",
+            "baseline": 0.5,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 1000, "squares": 1000, "hits": 1000 },
+                "b": { "n": 2000, "sum": 800, "squares": 800, "hits": 800 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 410, "squares": 410, "hits": 410 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 2,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 410], [0, 1590]] }],
+      "guards": [
+        [{ "a": [[1, 200], [0, 1800]], "b": [[1, 205], [0, 1795]] }],
+        [{ "a": [[1, 1000], [0, 1000]], "b": [[1, 800], [0, 1200]] }]
+      ]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.0025,
+          "low": -0.0374316694402,
+          "high": 0.0324316694402,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.1,
+          "low": -0.15760895213,
+          "high": -0.0423910478705,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 2 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.005,
+          "low": -0.0358450983536,
+          "high": 0.0458450983536,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "worse on the winner goal and on a guard goal: listed once, with goal 0",
+    "why": "section 3, line 2: worse, the first goal that shows it worse [S6]",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 330, "squares": 330, "hits": 330 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 240, "squares": 240, "hits": 240 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 240], [0, 1760]] }],
+      "guards": [[{ "a": [[1, 200], [0, 1800]], "b": [[1, 330], [0, 1670]] }]]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.065,
+          "low": -0.101955989215,
+          "high": -0.0280440107851,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 0 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": -0.08,
+          "low": -0.117261619002,
+          "high": -0.0427383809983,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "two challengers worse by different goals, a third goes on: both in drop, in the order of the keys",
+    "why": "section 3, line 2: worse, and line 6 for the one left",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 25, "b": 25, "c": 25, "d": 25 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 360, "squares": 360, "hits": 360 },
+                "c": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "d": { "n": 2000, "sum": 190, "squares": 190, "hits": 190 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 25, "b": 25, "c": 25, "d": 25 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 410, "squares": 410, "hits": 410 },
+            "c": { "n": 2000, "sum": 240, "squares": 240, "hits": 240 },
+            "d": { "n": 2000, "sum": 420, "squares": 420, "hits": 420 }
+          }
+        }
+      ],
+      "challengers": ["b", "c", "d"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        {
+          "a": [[1, 400], [0, 1600]],
+          "b": [[1, 410], [0, 1590]],
+          "c": [[1, 240], [0, 1760]],
+          "d": [[1, 420], [0, 1580]]
+        }
+      ],
+      "guards": [
+        [
+          {
+            "a": [[1, 200], [0, 1800]],
+            "b": [[1, 360], [0, 1640]],
+            "c": [[1, 200], [0, 1800]],
+            "d": [[1, 190], [0, 1810]]
+          }
+        ]
+      ]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.08,
+          "low": -0.12148500006,
+          "high": -0.0385149999398,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": 0,
+          "low": -0.0358673347697,
+          "high": 0.0358673347697,
+          "enough": true,
+          "uncutLead": null
+        },
+        "d": {
+          "units": 4000,
+          "lead": 0.005,
+          "low": -0.0304653103588,
+          "high": 0.0404653103588,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 1 }, { "key": "c", "goal": 0 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.005,
+          "low": -0.040426154992,
+          "high": 0.050426154992,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": -0.08,
+          "low": -0.121440763966,
+          "high": -0.0385592360345,
+          "enough": true,
+          "uncutLead": null
+        },
+        "d": {
+          "units": 4000,
+          "lead": 0.01,
+          "low": -0.0356340079349,
+          "high": 0.0556340079349,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "one guard goal is judged with 0.0125: worse",
+    "why": "section 3, line 2: worse, e = 0.0125 / (c · number of guard goals), here 0.0125 / 1",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 273, "squares": 273, "hits": 273 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 410, "squares": 410, "hits": 410 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 410], [0, 1590]] }],
+      "guards": [[{ "a": [[1, 200], [0, 1800]], "b": [[1, 273], [0, 1727]] }]]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.0365,
+          "low": -0.0716977951759,
+          "high": -0.00130220482414,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 1 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.005,
+          "low": -0.0358450983536,
+          "high": 0.0458450983536,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "the same guard goal beside a second one is judged with 0.00625: not worse",
+    "why": "section 3, line 2: worse, e = 0.0125 / (c · number of guard goals), here 0.0125 / 2",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 273, "squares": 273, "hits": 273 }
+              }
+            }
+          ]
+        },
+        {
+          "goal": {
+            "measure": "share",
+            "better": "more",
+            "baseline": 0.5,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 1000, "squares": 1000, "hits": 1000 },
+                "b": { "n": 2000, "sum": 1010, "squares": 1010, "hits": 1010 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 410, "squares": 410, "hits": 410 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 410], [0, 1590]] }],
+      "guards": [
+        [{ "a": [[1, 200], [0, 1800]], "b": [[1, 273], [0, 1727]] }],
+        [{ "a": [[1, 1000], [0, 1000]], "b": [[1, 1010], [0, 990]] }]
+      ]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.0365,
+          "low": -0.0738917406684,
+          "high": 0.000891740668436,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      {
+        "b": {
+          "units": 4000,
+          "lead": 0.005,
+          "low": -0.0528984516434,
+          "high": 0.0628984516434,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.005,
+          "low": -0.0358450983536,
+          "high": 0.0458450983536,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "three at the start, one dropped earlier: c stays 3 and the lead is not proven",
+    "why": "section 3, line 2: worse, e = 0.025 / c with [S4]: c from the shares in stages, here 0.025 / 3",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 25, "b": 25, "c": 25, "d": 25 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 493, "squares": 493, "hits": 493 },
+            "c": { "n": 2000, "sum": 404, "squares": 404, "hits": 404 },
+            "d": { "n": 300, "sum": 40, "squares": 40, "hits": 40 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        {
+          "a": [[1, 400], [0, 1600]],
+          "b": [[1, 493], [0, 1507]],
+          "c": [[1, 404], [0, 1596]],
+          "d": [[1, 40], [0, 260]]
+        }
+      ]
+    },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.0465,
+          "low": -0.000572198611468,
+          "high": 0.0935721986115,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": 0.002,
+          "low": -0.0433001392584,
+          "high": 0.0473001392584,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "the same totals of a test that began with two: c is 2 and b wins",
+    "why": "section 3, line 2: worse, e = 0.025 / c with [S4], here 0.025 / 2; line 4",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 25, "b": 25, "c": 25, "d": 0 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 493, "squares": 493, "hits": 493 },
+            "c": { "n": 2000, "sum": 404, "squares": 404, "hits": 404 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 400], [0, 1600]], "b": [[1, 493], [0, 1507]], "c": [[1, 404], [0, 1596]] }
+      ]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.0465,
+          "low": 0.00110808391625,
+          "high": 0.0918919160838,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": 0.002,
+          "low": -0.0416831119101,
+          "high": 0.0456831119101,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "the totals of a version that is just worse, not watched",
+    "why": "section 3, line 2: worse, e = 0.025 / c",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 318, "squares": 318, "hits": 318 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 318], [0, 1682]] }] },
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 0 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": -0.041,
+          "low": -0.0800061966274,
+          "high": -0.00199380337261,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "the same totals beside a second challenger that has no share yet: c is 2, not worse",
+    "why": "section 3, line 2: worse, e = 0.025 / c with [S4]: c is the number of challengers where fewer have a share, here 0.025 / 2",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 318, "squares": 318, "hits": 318 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 318], [0, 1682]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": -0.041,
+          "low": -0.0828324855758,
+          "high": 0.000832485575791,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": { "units": 0, "lead": 0, "low": 0, "high": 0, "enough": false, "uncutLead": null }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "the same totals while watching: half the error, not worse",
+    "why": "section 3, line 2: worse, in watching 0.0125 / c",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 318, "squares": 318, "hits": 318 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 5,
+      "minDays": 14,
+      "complete": false,
+      "watching": true
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 318], [0, 1682]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": -0.041,
+          "low": -0.0828324855758,
+          "high": 0.000832485575791,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "while watching a guard goal keeps its error of 0.0125: worse",
+    "why": "section 3, line 2: worse, the guard error is the same in watching",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 273, "squares": 273, "hits": 273 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 410, "squares": 410, "hits": 410 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 5,
+      "minDays": 14,
+      "complete": false,
+      "watching": true
+    },
+    "values": {
+      "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 410], [0, 1590]] }],
+      "guards": [[{ "a": [[1, 200], [0, 1800]], "b": [[1, 273], [0, 1727]] }]]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.0365,
+          "low": -0.0716977951759,
+          "high": -0.00130220482414,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 1 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.005,
+          "low": -0.038804629404,
+          "high": 0.048804629404,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "the same guard goal in a test with two challengers is judged with 0.00625: not worse",
+    "why": "section 3, line 2: worse, e = 0.0125 / (c · number of guard goals), here 0.0125 / 2",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 50, "b": 50, "c": 50 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 273, "squares": 273, "hits": 273 },
+                "c": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50, "c": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 410, "squares": 410, "hits": 410 },
+            "c": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 400], [0, 1600]], "b": [[1, 410], [0, 1590]], "c": [[1, 400], [0, 1600]] }
+      ],
+      "guards": [
+        [{ "a": [[1, 200], [0, 1800]], "b": [[1, 273], [0, 1727]], "c": [[1, 200], [0, 1800]] }]
+      ]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": -0.0365,
+          "low": -0.0738917406684,
+          "high": 0.000891740668436,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": 0,
+          "low": -0.0347395052326,
+          "high": 0.0347395052326,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.005,
+          "low": -0.038804629404,
+          "high": 0.048804629404,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": 0,
+          "low": -0.0436015714639,
+          "high": 0.0436015714639,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "while watching the winner is still ahead: winner again",
+    "why": "section 3, line 4: ahead, also in watching",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 14,
+      "minDays": 14,
+      "complete": false,
+      "watching": true
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }] },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0237824627908,
+          "high": 0.116217537209,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "no challenger is given any more",
+    "why": "section 3, line 3: no challenger left",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": { "a": { "n": 900, "sum": 180, "squares": 180, "hits": 180 } }
+        }
+      ],
+      "challengers": [],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 180], [0, 720]] }] },
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "both challengers are worse",
+    "why": "section 3, line 2: worse for each; line 3: no challenger left",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 34, "b": 33, "c": 33 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 240, "squares": 240, "hits": 240 },
+            "c": { "n": 2000, "sum": 250, "squares": 250, "hits": 250 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": true,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 400], [0, 1600]], "b": [[1, 240], [0, 1760]], "c": [[1, 250], [0, 1750]] }
+      ]
+    },
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 0 }, { "key": "c", "goal": 0 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": -0.0812121212121,
+          "low": -0.121073195144,
+          "high": -0.0413510472807,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": -0.0761363636364,
+          "low": -0.11625673969,
+          "high": -0.0360159875829,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "ahead on the very day of minDays: the winner",
+    "why": "section 3, line 4: ahead, days ≥ minDays",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 14,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }] },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0269050148658,
+          "high": 0.113094985134,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "ahead before minDays: too early",
+    "why": "section 3, line 4: ahead, else too_early",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 13,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0269050148658,
+          "high": 0.113094985134,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "ahead before minDays, and no result is still to come: undecided",
+    "why": "section 3, line 4: ahead, and undecided when complete",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 13,
+      "minDays": 14,
+      "complete": true,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }] },
+    "expect": {
+      "state": "undecided",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0269050148658,
+          "high": 0.113094985134,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "ahead with all results in: the winner, complete changes nothing",
+    "why": "section 3, line 4: ahead; undecided when complete only where the winner is refused, and line 6 comes later",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": true,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]] }] },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.07,
+          "low": 0.0269050148658,
+          "high": 0.113094985134,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "better 'less': the version with fewer is the winner",
+    "why": "section 3, line 4: ahead, with the sign of 'less' of section 2",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "less",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 80, "b": 20 },
+          "totals": {
+            "a": { "n": 8000, "sum": 1600, "squares": 1600, "hits": 1600 },
+            "b": { "n": 2000, "sum": 250, "squares": 250, "hits": 250 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 1600], [0, 6400]], "b": [[1, 250], [0, 1750]] }] },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 10000,
+          "lead": 0.075,
+          "low": 0.0457206371998,
+          "high": 0.1042793628,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "two ahead: the larger lead wins",
+    "why": "section 3, line 4: ahead, the one with the largest lead",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 34, "b": 33, "c": 33 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 520, "squares": 520, "hits": 520 },
+            "c": { "n": 2000, "sum": 560, "squares": 560, "hits": 560 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 400], [0, 1600]], "b": [[1, 520], [0, 1480]], "c": [[1, 560], [0, 1440]] }
+      ]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "c",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.0609090909091,
+          "low": 0.014955294974,
+          "high": 0.106862886844,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": 0.0812121212121,
+          "low": 0.0345575613593,
+          "high": 0.127866681065,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "two ahead with equal leads: b before c",
+    "why": "section 3, line 4: ahead, equal ones: b before c before d",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 34, "b": 33, "c": 33 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 },
+            "c": { "n": 2000, "sum": 540, "squares": 540, "hits": 540 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 400], [0, 1600]], "b": [[1, 540], [0, 1460]], "c": [[1, 540], [0, 1460]] }
+      ]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.0710606060606,
+          "low": 0.0247517972446,
+          "high": 0.117369414877,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": 0.0710606060606,
+          "low": 0.0247517972446,
+          "high": 0.117369414877,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "the largest lead of all is dropped by a guard: the next one ahead wins",
+    "why": "section 3, line 4: ahead, a challenger left",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [
+        {
+          "goal": {
+            "measure": "share",
+            "better": "less",
+            "baseline": 0.1,
+            "tolerance": 0.1,
+            "uncutBaseline": null
+          },
+          "stages": [
+            {
+              "shares": { "a": 34, "b": 33, "c": 33 },
+              "totals": {
+                "a": { "n": 2000, "sum": 200, "squares": 200, "hits": 200 },
+                "b": { "n": 2000, "sum": 190, "squares": 190, "hits": 190 },
+                "c": { "n": 2000, "sum": 360, "squares": 360, "hits": 360 }
+              }
+            }
+          ]
+        }
+      ],
+      "stages": [
+        {
+          "shares": { "a": 34, "b": 33, "c": 33 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 520, "squares": 520, "hits": 520 },
+            "c": { "n": 2000, "sum": 600, "squares": 600, "hits": 600 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 400], [0, 1600]], "b": [[1, 520], [0, 1480]], "c": [[1, 600], [0, 1400]] }
+      ],
+      "guards": [
+        [{ "a": [[1, 200], [0, 1800]], "b": [[1, 190], [0, 1810]], "c": [[1, 360], [0, 1640]] }]
+      ]
+    },
+    "guards": [
+      {
+        "b": {
+          "units": 4000,
+          "lead": 0.00507575757576,
+          "low": -0.0292741525919,
+          "high": 0.0394256677434,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": -0.0812121212121,
+          "low": -0.12155723055,
+          "high": -0.0408670118745,
+          "enough": true,
+          "uncutLead": null
+        }
+      }
+    ],
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [{ "key": "c", "goal": 1 }],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.0609090909091,
+          "low": 0.014955294974,
+          "high": 0.106862886844,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 4000,
+          "lead": 0.101515151515,
+          "low": 0.0541960684598,
+          "high": 0.14883423457,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "a larger lead that is not proven does not stand before a proven one",
+    "why": "section 3, line 4: ahead means enough and low > 0",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 48, "b": 48, "c": 4 },
+          "totals": {
+            "a": { "n": 2400, "sum": 480, "squares": 480, "hits": 480 },
+            "b": { "n": 2400, "sum": 600, "squares": 600, "hits": 600 },
+            "c": { "n": 200, "sum": 52, "squares": 52, "hits": 52 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 480], [0, 1920]], "b": [[1, 600], [0, 1800]], "c": [[1, 52], [0, 148]] }
+      ]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4800,
+          "lead": 0.05,
+          "low": 0.00817608024075,
+          "high": 0.0918239197593,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 2600,
+          "lead": 0.06,
+          "low": -0.0498005941575,
+          "high": 0.169800594158,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "low above 0 without enough is not ahead",
+    "why": "section 3, line 4: ahead needs enough; line 6",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.05,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 290, "sum": 5, "squares": 5, "hits": 5 },
+            "b": { "n": 290, "sum": 60, "squares": 60, "hits": 60 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 5], [0, 285]], "b": [[1, 60], [0, 230]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 580,
+          "lead": 0.189655172414,
+          "low": 0.112057092653,
+          "high": 0.267253252175,
+          "enough": false,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "ahead and inside the band before minDays: too early, never no difference",
+    "why": "section 3, line 4: ahead [S11]: while one is ahead the answer is never no_difference",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.8,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 2000, "sum": 400, "squares": 400, "hits": 400 },
+            "b": { "n": 2000, "sum": 500, "squares": 500, "hits": 500 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 10,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 400], [0, 1600]], "b": [[1, 500], [0, 1500]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 4000,
+          "lead": 0.05,
+          "low": 0.00755718341015,
+          "high": 0.0924428165899,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "amount: both leads are above 0 and close: the winner, leads do not differ",
+    "why": "section 3, line 4: ahead, uncutLead not below 0; leadsDiffer",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 2220000, "squares": 21180000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 3330000, "squares": 31770000000, "hits": 450 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }],
+      "uncut": [
+        { "a": [[5000, 220], [14000, 80], [0, 2700]], "b": [[5000, 330], [14000, 120], [0, 2550]] }
+      ]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 110.473542005,
+          "high": 389.526457995,
+          "enough": true,
+          "uncutLead": 370
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "amount: the uncut lead is below 0: too early",
+    "why": "section 3, line 4: ahead, else too_early",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 3300000, "squares": 41700000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2430000, "squares": 14670000000, "hits": 450 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }],
+      "uncut": [
+        { "a": [[5000, 100], [14000, 200], [0, 2700]], "b": [[5000, 430], [14000, 20], [0, 2550]] }
+      ]
+    },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 110.473542005,
+          "high": 389.526457995,
+          "enough": true,
+          "uncutLead": -290
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "amount: the uncut lead is below 0 and all results are in: undecided",
+    "why": "section 3, line 4: ahead, and undecided when complete",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": true,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 3300000, "squares": 41700000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2430000, "squares": 14670000000, "hits": 450 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }],
+      "uncut": [
+        { "a": [[5000, 100], [14000, 200], [0, 2700]], "b": [[5000, 430], [14000, 20], [0, 2550]] }
+      ]
+    },
+    "expect": {
+      "state": "undecided",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 110.473542005,
+          "high": 389.526457995,
+          "enough": true,
+          "uncutLead": -290
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "amount: without a second total nobody wins",
+    "why": "section 3, line 4: ahead, uncutLead is null",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 110.473542005,
+          "high": 389.526457995,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "amount: an uncut lead of exactly 0 is not below 0: the winner",
+    "why": "section 3, line 4: ahead, a number not below 0",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 2150000, "squares": 15950000000, "hits": 350 },
+            "b": { "n": 3000, "sum": 2150000, "squares": 10750000000, "hits": 430 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }],
+      "uncut": [{ "a": [[5000, 300], [13000, 50], [0, 2650]], "b": [[5000, 430], [0, 2570]] }]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 110.473542005,
+          "high": 389.526457995,
+          "enough": true,
+          "uncutLead": 0
+        }
+      },
+      "leadsDiffer": true
+    }
+  },
+  {
+    "name": "amount: the largest lead has an uncut lead below 0: the second does not take its place",
+    "why": "section 3, line 4: ahead [S11]: the largest is chosen first and then checked",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 34, "b": 33, "c": 33 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 },
+            "c": { "n": 3000, "sum": 2500000, "squares": 12500000000, "hits": 500 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 34, "b": 33, "c": 33 },
+          "totals": {
+            "a": { "n": 3000, "sum": 2850000, "squares": 33150000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 4050000, "squares": 45450000000, "hits": 450 },
+            "c": { "n": 3000, "sum": 2590000, "squares": 14210000000, "hits": 500 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [
+        {
+          "a": [[5000, 300], [0, 2700]],
+          "b": [[5000, 450], [0, 2550]],
+          "c": [[5000, 500], [0, 2500]]
+        }
+      ],
+      "uncut": [
+        {
+          "a": [[5000, 150], [14000, 150], [0, 2700]],
+          "b": [[5000, 250], [14000, 200], [0, 2550]],
+          "c": [[5000, 490], [14000, 10], [0, 2500]]
+        }
+      ]
+    },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 253.787878788,
+          "low": 104.006276726,
+          "high": 403.569480849,
+          "enough": true,
+          "uncutLead": 410.539215686
+        },
+        "c": {
+          "units": 6000,
+          "lead": 338.383838384,
+          "low": 184.327921066,
+          "high": 492.439755702,
+          "enough": true,
+          "uncutLead": -83.5011883541
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "amount: a version shown worse is dropped without any second total",
+    "why": "section 3, line 2: worse; the uncut lead is asked only for a winner. Line 3",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 750000, "squares": 3750000000, "hits": 150 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 4,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 150], [0, 2850]] }] },
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 0 }],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": -250,
+          "low": -361.121740327,
+          "high": -138.878259673,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "amount: the two leads differ by a little less than the tolerance",
+    "why": "section 3, leadsDiffer: more than the tolerance, below it",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 2400000, "squares": 24600000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 3375000, "squares": 32625000000, "hits": 450 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }],
+      "uncut": [
+        { "a": [[5000, 200], [14000, 100], [0, 2700]], "b": [[5000, 325], [14000, 125], [0, 2550]] }
+      ]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 110.473542005,
+          "high": 389.526457995,
+          "enough": true,
+          "uncutLead": 325
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "amount: the two leads differ by a little more than the tolerance",
+    "why": "section 3, leadsDiffer: more than the tolerance, above it",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 2400000, "squares": 24600000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 3348000, "squares": 32112000000, "hits": 450 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }],
+      "uncut": [
+        { "a": [[5000, 200], [14000, 100], [0, 2700]], "b": [[5000, 328], [14000, 122], [0, 2550]] }
+      ]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 110.473542005,
+          "high": 389.526457995,
+          "enough": true,
+          "uncutLead": 316
+        }
+      },
+      "leadsDiffer": true
+    }
+  },
+  {
+    "name": "amount: a baseline of 0 makes the difference no finite number: the leads differ",
+    "why": "section 3, leadsDiffer: also true when that is not a finite number",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 0,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 2400000, "squares": 24600000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 3510000, "squares": 35190000000, "hits": 450 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }],
+      "uncut": [
+        { "a": [[5000, 200], [14000, 100], [0, 2700]], "b": [[5000, 310], [14000, 140], [0, 2550]] }
+      ]
+    },
+    "expect": {
+      "state": "winner",
+      "winner": "b",
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 101.213309665,
+          "high": 398.786690335,
+          "enough": true,
+          "uncutLead": 370
+        }
+      },
+      "leadsDiffer": true
+    }
+  },
+  {
+    "name": "amount: leads that differ are told only for a winner",
+    "why": "section 3, leadsDiffer: only for a winner of measure amount",
+    "input": {
+      "goal": {
+        "measure": "amount",
+        "better": "more",
+        "baseline": 500,
+        "tolerance": 0.1,
+        "uncutBaseline": 800
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 1500000, "squares": 7500000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2250000, "squares": 11250000000, "hits": 450 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 6,
+      "minDays": 14,
+      "complete": false,
+      "watching": false,
+      "uncut": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 3000, "sum": 2400000, "squares": 24600000000, "hits": 300 },
+            "b": { "n": 3000, "sum": 2430000, "squares": 14670000000, "hits": 450 }
+          }
+        }
+      ]
+    },
+    "values": {
+      "stages": [{ "a": [[5000, 300], [0, 2700]], "b": [[5000, 450], [0, 2550]] }],
+      "uncut": [
+        { "a": [[5000, 200], [14000, 100], [0, 2700]], "b": [[5000, 430], [14000, 20], [0, 2550]] }
+      ]
+    },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 6000,
+          "lead": 250,
+          "low": 110.473542005,
+          "high": 389.526457995,
+          "enough": true,
+          "uncutLead": 10
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "both ends inside the band, with enough, before minDays: no difference",
+    "why": "section 3, line 5: no difference; it does not ask for minDays",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.5,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 10000, "sum": 5000, "squares": 5000, "hits": 5000 },
+            "b": { "n": 10000, "sum": 5040, "squares": 5040, "hits": 5040 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 9,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 5000], [0, 5000]], "b": [[1, 5040], [0, 4960]] }] },
+    "expect": {
+      "state": "no_difference",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 20000,
+          "lead": 0.004,
+          "low": -0.0202872111451,
+          "high": 0.0282872111451,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "both ends inside the band and all results in: no difference, not undecided",
+    "why": "section 3, line 5: no difference stands before line 6, complete",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.5,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 10000, "sum": 5000, "squares": 5000, "hits": 5000 },
+            "b": { "n": 10000, "sum": 5040, "squares": 5040, "hits": 5040 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": true,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 5000], [0, 5000]], "b": [[1, 5040], [0, 4960]] }] },
+    "expect": {
+      "state": "no_difference",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 20000,
+          "lead": 0.004,
+          "low": -0.0202872111451,
+          "high": 0.0282872111451,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "both ends inside a wide band without enough: too early",
+    "why": "section 3, line 5: no difference [S12]: enough is asked",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.02,
+        "tolerance": 2.5,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 700, "sum": 14, "squares": 14, "hits": 14 },
+            "b": { "n": 700, "sum": 14, "squares": 14, "hits": 14 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 14], [0, 686]], "b": [[1, 14], [0, 686]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 1400,
+          "lead": 0,
+          "low": -0.0231490604653,
+          "high": 0.0231490604653,
+          "enough": false,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "one end outside the band: too early",
+    "why": "section 3, line 5: no difference, high < tolerance · m; line 6",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.5,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 8000, "sum": 4000, "squares": 4000, "hits": 4000 },
+            "b": { "n": 8000, "sum": 4200, "squares": 4200, "hits": 4200 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 4000], [0, 4000]], "b": [[1, 4200], [0, 3800]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 16000,
+          "lead": 0.025,
+          "low": -0.00189912657848,
+          "high": 0.0518991265785,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "the low end outside the band: too early",
+    "why": "section 3, line 5: no difference, low > −tolerance · m; line 6",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.5,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 8000, "sum": 4000, "squares": 4000, "hits": 4000 },
+            "b": { "n": 8000, "sum": 3800, "squares": 3800, "hits": 3800 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 4000], [0, 4000]], "b": [[1, 3800], [0, 4200]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 16000,
+          "lead": -0.025,
+          "low": -0.0518991265785,
+          "high": 0.00189912657848,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "one challenger inside the band, the other not: too early",
+    "why": "section 3, line 5: no difference, every challenger left",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.5,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 45, "b": 45, "c": 5 },
+          "totals": {
+            "a": { "n": 9000, "sum": 4500, "squares": 4500, "hits": 4500 },
+            "b": { "n": 9000, "sum": 4520, "squares": 4520, "hits": 4520 },
+            "c": { "n": 1000, "sum": 505, "squares": 505, "hits": 505 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 4500], [0, 4500]], "b": [[1, 4520], [0, 4480]], "c": [[1, 505], [0, 495]] }
+      ]
+    },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 18000,
+          "lead": 0.00222222222222,
+          "low": -0.0249164227106,
+          "high": 0.029360867155,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 10000,
+          "lead": 0.005,
+          "low": -0.0543959243012,
+          "high": 0.0643959243012,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "one challenger is dropped, the other inside the band: no difference",
+    "why": "section 3, line 2: worse; line 5: no difference, every challenger left",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.5,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 34, "b": 33, "c": 33 },
+          "totals": {
+            "a": { "n": 10000, "sum": 5000, "squares": 5000, "hits": 5000 },
+            "b": { "n": 10000, "sum": 4300, "squares": 4300, "hits": 4300 },
+            "c": { "n": 10000, "sum": 5030, "squares": 5030, "hits": 5030 }
+          }
+        }
+      ],
+      "challengers": ["b", "c"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": {
+      "stages": [
+        { "a": [[1, 5000], [0, 5000]], "b": [[1, 4300], [0, 5700]], "c": [[1, 5030], [0, 4970]] }
+      ]
+    },
+    "expect": {
+      "state": "no_difference",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 0 }],
+      "leads": {
+        "b": {
+          "units": 20000,
+          "lead": -0.0710606060606,
+          "low": -0.0968481934376,
+          "high": -0.0452730186836,
+          "enough": true,
+          "uncutLead": null
+        },
+        "c": {
+          "units": 20000,
+          "lead": 0.00304545454545,
+          "low": -0.0228073254388,
+          "high": 0.0288982345297,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "nothing is shown and no result is still to come: undecided",
+    "why": "section 3, line 6: complete",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 500, "sum": 100, "squares": 100, "hits": 100 },
+            "b": { "n": 500, "sum": 110, "squares": 110, "hits": 110 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 20,
+      "minDays": 14,
+      "complete": true,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 100], [0, 400]], "b": [[1, 110], [0, 390]] }] },
+    "expect": {
+      "state": "undecided",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 1000,
+          "lead": 0.02,
+          "low": -0.058973130534,
+          "high": 0.098973130534,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "nothing is shown and results are still to come: too early",
+    "why": "section 3, line 6: else too_early",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [
+        {
+          "shares": { "a": 50, "b": 50 },
+          "totals": {
+            "a": { "n": 500, "sum": 100, "squares": 100, "hits": 100 },
+            "b": { "n": 500, "sum": 110, "squares": 110, "hits": 110 }
+          }
+        }
+      ],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 60,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{ "a": [[1, 100], [0, 400]], "b": [[1, 110], [0, 390]] }] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": {
+          "units": 1000,
+          "lead": 0.02,
+          "low": -0.058973130534,
+          "high": 0.098973130534,
+          "enough": true,
+          "uncutLead": null
+        }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "no unit has finished yet: too early",
+    "why": "section 3, line 6: else too_early, with the lead of 0 units of section 2 [S7]",
+    "input": {
+      "goal": {
+        "measure": "share",
+        "better": "more",
+        "baseline": 0.2,
+        "tolerance": 0.1,
+        "uncutBaseline": null
+      },
+      "guards": [],
+      "stages": [{ "shares": { "a": 50, "b": 50 }, "totals": {} }],
+      "challengers": ["b"],
+      "drawnCounts": [],
+      "days": 0,
+      "minDays": 14,
+      "complete": false,
+      "watching": false
+    },
+    "values": { "stages": [{}] },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {
+        "b": { "units": 0, "lead": 0, "low": 0, "high": 0, "enough": false, "uncutLead": null }
+      },
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: b is better in the second week",
+    "why": "section 4, b_better: winner b",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 5000, "sum": 160, "squares": 160, "hits": 160 },
+        "days": 9,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 4900]], "b": [[1, 160], [0, 4840]] },
+    "figures": { "z": 3.77037978225, "difference": 0.461538461538 },
+    "expect": { "state": "winner", "winner": "b", "drop": [], "leads": {}, "leadsDiffer": false }
+  },
+  {
+    "name": "rates: b is worse in the second week",
+    "why": "section 4, a_better: no_better, drop b with goal 0",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 160, "squares": 160, "hits": 160 },
+        "b": { "n": 5000, "sum": 100, "squares": 100, "hits": 100 },
+        "days": 9,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 160], [0, 4840]], "b": [[1, 100], [0, 4900]] },
+    "figures": { "z": -3.77037978225, "difference": -0.461538461538 },
+    "expect": {
+      "state": "no_better",
+      "winner": null,
+      "drop": [{ "key": "b", "goal": 0 }],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: b is better on the last day",
+    "why": "section 4, b_better: winner b, also from maxDays on",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 5000, "sum": 160, "squares": 160, "hits": 160 },
+        "days": 28,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 4900]], "b": [[1, 160], [0, 4840]] },
+    "figures": { "z": 3.77037978225, "difference": 0.461538461538 },
+    "expect": { "state": "winner", "winner": "b", "drop": [], "leads": {}, "leadsDiffer": false }
+  },
+  {
+    "name": "rates: z just above 2.81",
+    "why": "section 4, b_better: the z of DEFAULTS.compareRates",
+    "input": {
+      "rates": {
+        "a": { "n": 4000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 4000, "sum": 145, "squares": 145, "hits": 145 },
+        "days": 15,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 3900]], "b": [[1, 145], [0, 3855]] },
+    "figures": { "z": 2.92000479097, "difference": 0.367346938776 },
+    "expect": { "state": "winner", "winner": "b", "drop": [], "leads": {}, "leadsDiffer": false }
+  },
+  {
+    "name": "rates: z just below 2.81 before the last day",
+    "why": "section 4, insufficient_data: too_early while days < maxDays",
+    "input": {
+      "rates": {
+        "a": { "n": 4000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 4000, "sum": 143, "squares": 143, "hits": 143 },
+        "days": 15,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 3900]], "b": [[1, 143], [0, 3857]] },
+    "figures": { "z": 2.80132448056, "difference": 0.353909465021 },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: z just below 2.81 on the last day",
+    "why": "section 4, inconclusive: undecided from maxDays on",
+    "input": {
+      "rates": {
+        "a": { "n": 4000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 4000, "sum": 143, "squares": 143, "hits": 143 },
+        "days": 28,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 3900]], "b": [[1, 143], [0, 3857]] },
+    "figures": { "z": 2.80132448056, "difference": 0.353909465021 },
+    "expect": {
+      "state": "undecided",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: equal on the last day",
+    "why": "section 4, no_difference",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 200, "squares": 200, "hits": 200 },
+        "b": { "n": 5000, "sum": 205, "squares": 205, "hits": 205 },
+        "days": 28,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 200], [0, 4800]], "b": [[1, 205], [0, 4795]] },
+    "figures": { "z": 0.253641319134, "difference": 0.0246913580247 },
+    "expect": {
+      "state": "no_difference",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: equal one moment before the last day ends",
+    "why": "section 4, insufficient_data: Math.floor(days) is 27, too_early while days < maxDays",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 200, "squares": 200, "hits": 200 },
+        "b": { "n": 5000, "sum": 205, "squares": 205, "hits": 205 },
+        "days": 27.9,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 200], [0, 4800]], "b": [[1, 205], [0, 4795]] },
+    "figures": { "z": 0.253641319134, "difference": 0.0246913580247 },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: equal on day 14 of a test of 14 days",
+    "why": "section 4, p is DEFAULTS.compareRates with maxDays in it",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 200, "squares": 200, "hits": 200 },
+        "b": { "n": 5000, "sum": 205, "squares": 205, "hits": 205 },
+        "days": 14,
+        "maxDays": 14
+      }
+    },
+    "values": { "a": [[1, 200], [0, 4800]], "b": [[1, 205], [0, 4795]] },
+    "figures": { "z": 0.253641319134, "difference": 0.0246913580247 },
+    "expect": {
+      "state": "no_difference",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: equal on day 14 of a test of 28 days",
+    "why": "section 4, insufficient_data: too_early while days < maxDays",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 200, "squares": 200, "hits": 200 },
+        "b": { "n": 5000, "sum": 205, "squares": 205, "hits": 205 },
+        "days": 14,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 200], [0, 4800]], "b": [[1, 205], [0, 4795]] },
+    "figures": { "z": 0.253641319134, "difference": 0.0246913580247 },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: clearly better, but not seven whole days",
+    "why": "section 4, insufficient_data: Math.floor(days) is 6, below minDays",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 5000, "sum": 200, "squares": 200, "hits": 200 },
+        "days": 6.9,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 4900]], "b": [[1, 200], [0, 4800]] },
+    "figures": { "z": 5.86210381761, "difference": 0.666666666667 },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: clearly better after seven days",
+    "why": "section 4, b_better: Math.floor(days) is 7",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 5000, "sum": 200, "squares": 200, "hits": 200 },
+        "days": 7,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 4900]], "b": [[1, 200], [0, 4800]] },
+    "figures": { "z": 5.86210381761, "difference": 0.666666666667 },
+    "expect": { "state": "winner", "winner": "b", "drop": [], "leads": {}, "leadsDiffer": false }
+  },
+  {
+    "name": "rates: too few tries of one version",
+    "why": "section 4, insufficient_data: too_early while days < maxDays",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 199, "sum": 20, "squares": 20, "hits": 20 },
+        "days": 20,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 4900]], "b": [[1, 20], [0, 179]] },
+    "figures": { "z": 7.416536783, "difference": 3.48777135678 },
+    "expect": {
+      "state": "too_early",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: too few tries of one version after the last day",
+    "why": "section 4, insufficient_data: undecided from maxDays on",
+    "input": {
+      "rates": {
+        "a": { "n": 5000, "sum": 100, "squares": 100, "hits": 100 },
+        "b": { "n": 199, "sum": 20, "squares": 20, "hits": 20 },
+        "days": 30.5,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 100], [0, 4900]], "b": [[1, 20], [0, 179]] },
+    "figures": { "z": 7.416536783, "difference": 3.48777135678 },
+    "expect": {
+      "state": "undecided",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  },
+  {
+    "name": "rates: too few hits on the last day",
+    "why": "section 4, insufficient_data: undecided from maxDays on",
+    "input": {
+      "rates": {
+        "a": { "n": 3000, "sum": 4, "squares": 4, "hits": 4 },
+        "b": { "n": 3000, "sum": 15, "squares": 15, "hits": 15 },
+        "days": 28,
+        "maxDays": 28
+      }
+    },
+    "values": { "a": [[1, 4], [0, 2996]], "b": [[1, 15], [0, 2985]] },
+    "figures": { "z": 2.52757824474, "difference": 1.15789473684 },
+    "expect": {
+      "state": "undecided",
+      "winner": null,
+      "drop": [],
+      "leads": {},
+      "leadsDiffer": false
+    }
+  }
+]

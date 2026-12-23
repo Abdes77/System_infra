@@ -77,10 +77,32 @@ export interface TenantIds {
    * (`defineFakeOAuthConnector`, host `oauth-probe.example.test`; `connections.oauth.*`).
    */
   oauthConnectionId: string;
+  /**
+   * A published data source of this tenant alone, for every member; it names the key of
+   * `connectionId` (`x_<subdomain>`), and its name and path carry the sentinel (`dataSources.rows`).
+   */
+  dataSourceId: string;
+  /**
+   * A paused scheduled import of the owner (`importSchedules.*`), over `connectionId` into
+   * `sharedTypeId`; its name carries the sentinel.
+   */
+  importScheduleId: string;
+  /** Read again before every call: the `version` of `importScheduleId`. */
+  importScheduleVersion: number;
   /** A test channel of this tenant alone (`inbox.channels.*`), its route claimed, its secret sealed. */
   inboxChannelId: string;
   /** Read again before every call: the `version` of `inboxChannelId`. */
   inboxChannelVersion: number;
+  /** A WhatsApp channel of this tenant alone, made through its own connection (TINB2S10). */
+  inboxWaChannelId: string;
+  /** A `whatsapp_cloud` connection of this tenant whose number no channel uses yet. */
+  inboxWaSpareConnectionId: string;
+  /** The number (`phoneNumberId`) of `inboxWaSpareConnectionId`. */
+  inboxWaSpareNumber: string;
+  /** A widget channel of this tenant alone (its key and signing secret made by the server). */
+  inboxWidgetChannelId: string;
+  /** Read again before every call: the `version` of `inboxWidgetChannelId`. */
+  inboxWidgetChannelVersion: number;
   /** The lead record the ingest made for the customer of the tenant's first inbound message. */
   inboxLeadId: string;
   /** The conversation record of that message (the lead's, on the test channel). */
@@ -203,6 +225,18 @@ export interface TenantIds {
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */
   manualRateDay: string;
+  /**
+   * A stored chat conversation of the owner (T13DS03a): the owner asked through `ai.converse` when
+   * the world was built; its title (the question) carries the sentinel.
+   */
+  aiConversationId: string;
+  /** The message id of the owner's question in `aiConversationId` (a retry answers it again). */
+  aiMessageId: string;
+  /**
+   * A second stored conversation of the owner (T13DS03b), so `ai.conversationRemove` has one to
+   * name in each tenant without removing the one the other procedures use.
+   */
+  aiSpareConversationId: string;
 }
 export type IdKind = keyof TenantIds;
 
