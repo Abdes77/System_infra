@@ -543,7 +543,11 @@ describe('a request that changes after it was checked', () => {
         world.reset();
         const kept: WireRequest[] = [];
         const overwrite = () => {
-          for (const one of kept) Object.assign(Object.assign(one, theirs).headers, theirs.headers);
+          for (const one of kept) {
+            // The headers first, inside the object it was given: `assign` puts another in its place.
+            Object.assign(one.headers, theirs.headers);
+            Object.assign(one, theirs);
+          }
         };
         const accountOf = (request: WireRequest) => {
           kept.push(request);
@@ -553,6 +557,7 @@ describe('a request that changes after it was checked', () => {
         atTheLastMoment(overwrite);
         const answer = await sendWire(inputOf(a, mine, { accountOf }));
         expect(answer.kind, when).toBe('answered');
+        expect(JSON.stringify(kept), when).toContain(b.account[platform]);
         const [sent] = world.api;
         const text = JSON.stringify([sent?.url, sent?.headers, sent?.body]);
         expect(text).toContain(a.account[platform]);

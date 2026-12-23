@@ -6140,6 +6140,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADHS16: `leak.test.ts` counts the id of our app as a secret only where the request names it (`{{secret:clientId}}`): it stands in every sign-in address.
 - TADHS16 (review): `accountOf` and `owned` get copies of the request and of the ids, at the tenant's and at our manager's door, and the bytes of a body are copied with `new Uint8Array`: the copy the doors made was handed to `accountOf` itself, and `slice` of a `Buffer` shares its memory, so both could still change a checked request.
 - TADHS16 (review): at Meta the members of `tracking_specs` and `targeting` that list bare ids without saying so by name (`fb_pixel`, `custom_audiences`, `connections`, `page`, `post`, `leadgen` and the like) count as objects, so `objects` must hold them. No wire sends one today.
+- TADHS16b: the review's test "nor through what the caller’s functions are given" swapped the headers of the copy for another object before it wrote into them, so a copy with shared headers passed. It writes into the given headers first now, and shows that the overwriting ran.
+- TADHS16b: the Meta members of the line "TADHS16 (review)" above are the ones listed in `accounts.ts`, not every member with bare ids: `friends_of_connections` in `targeting`, and `offsite_pixel`, `object` and a bare `creative` in `tracking_specs`, are still neither compared nor refused. Left as it was before the review: no wire sends one, and Meta's pages cannot be read from here to confirm the names. A binding that begins to send `targeting` or `tracking_specs` adds them first.
+
 ## Final build, track TADL
 
 - TADLS01: `docs/research/advertising-wire-linkedin.md` holds the exact shapes of LinkedIn's API version 202611 as read on 22 December 2026; later steps write fixtures from it. The points below are its "Settled questions" that decide code.

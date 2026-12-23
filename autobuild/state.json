@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:16:41Z",
   "runner": "01LiNex3Woxi9Zt6PJfe3G2D",
   "lean": true,
@@ -157,14 +157,30 @@
       "review": "applied"
     },
     "TADHS16b": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T03:12:04Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TADHS17": {
       "status": "todo",
       "attempts": 0
     },
     "TADHS18": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADHS16c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADHS16d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADHS16e": {
       "status": "todo",
       "attempts": 0
     }
@@ -196,6 +212,5 @@
     "TADHS18"
   ],
   "watchdog": "trig_01GxyN9uefvmbx77wLVUo9mR",
-  "runner_started_at": "2026-12-22T00:16:44Z",
-  "reason": "adding steps TADHS16c and TADHS16d"
+  "runner_started_at": "2026-12-22T00:16:44Z"
 }
