@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T04:03:44Z",
   "runner": "016VpDmosLwthCZdon2to58N",
   "lean": true,
@@ -55,8 +55,12 @@
       "review": "applied"
     },
     "TWS18S05": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T11:28:49Z",
+      "model": "fable",
+      "effort": "high",
+      "review": "none"
     },
     "TWS18S05b": {
       "status": "todo",
@@ -84,5 +88,6 @@
     "TWS18S07"
   ],
   "watchdog": "trig_013eR7ZWM7dyD7Z2RXajGaM5",
-  "runner_started_at": "2026-12-23T04:03:48Z"
+  "runner_started_at": "2026-12-23T04:03:48Z",
+  "reason": "S05b needed?"
 }
