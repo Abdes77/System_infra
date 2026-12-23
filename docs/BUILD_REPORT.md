@@ -5252,6 +5252,11 @@ map link of the document beside a newer address from `profile.current`.
 Not verified: no real host and no real phone (the figures are those of a local server and a simulated phone); the privacy text
 has not been read by a lawyer (12.TWS3-1 in `docs/HUMAN_TODO.md`).
 
+Closing, 23 December 2026, with `main` at 4f3f199ba merged in: KWS1 100 points, 1.65 s, 7.2 kB; KWS2 0 violations on 144 pages; KWS3
+10,000 documents, 0 exceptions, 0 intrusions; K1 0 leaks in 2,812 cases (106 of 106 tables, 250 of 250 procedures, 54 of 54 jobs); K2
+19,008 of 19,008; `pnpm test:e2e` passed in 2,099 s. The first full `pnpm verify` had 1 failure in 73,926 tests, outside this track
+(TWS7-F1 in `autobuild/FINDINGS.md`); the result of its repetition is in the pull request.
+
 For the chain session:
 
 1. `SiteBase` also has `version`, `own(path)` and `chatScript`; `PartRenderInput` also has `site`, `sectionId`, `page`, `heading`
