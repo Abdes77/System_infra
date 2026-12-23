@@ -10,7 +10,9 @@
 // - `MAX_SITEMAP_FILES` (3): files one reading may ask for, the index included. So `sitemaps`
 //   and `sitemapsToAsk` give at most 2.
 // - At most 16 open elements and 50,000 elements; in the plain text form at most 50,000 lines.
-// - An address (`loc`, line, `Sitemap:` value) longer than 300 characters is left out.
+// - An address (`loc`, line, `Sitemap:` value) longer than 300 characters, as it is written or
+//   as it is given out (escaped), is left out.
+// - Of the text of one element 1,000 characters are kept, white space around the value included.
 // - Of a robots.txt 524,288 characters (512 KiB) are read.
 // - No compressed file: a body that starts with the gzip mark or holds a NUL is `none`, and an
 //   address ending in `.gz`, `.zip`, `.br` or `.zst` is never given, as a sitemap or as a page.
@@ -47,6 +49,8 @@ const MAX_VALUE_CHARS = 1_000;
 const COMPRESSED = /\.(?:gz|zip|br|zst)\/*$/i;
 const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 const PAGE_SITEMAP = /page/i;
+/** `?page=2` and `&paged=1` number the parts of any sitemap; they say nothing about pages. */
+const PART_NUMBER = /[?&]paged?=\d*(?=&|$)/gi;
 const OTHER_SITEMAP =
   /post|blog|news|article|image|img|picture|photo|media|video|attachment|tag|categor|author/i;
 const PRIORITY_VALUE = /^(?:0(?:\.\d{0,10})?|1(?:\.0{0,10})?|\.\d{1,10})$/;
@@ -82,24 +86,28 @@ function webAddress(raw: string, base?: string): URL | null {
   return url;
 }
 
-/** Whether the path or the whole address ends like a compressed file, written out or escaped. */
+/**
+ * Whether the path or the query ends like a compressed file, written out or escaped. Not the
+ * host: `.br` and `.zip` are also top-level domains.
+ */
 function isCompressed(href: string): boolean {
   const unescaped = (text: string) =>
     text.replace(/%([0-9a-f]{2})/gi, (_, hex: string) =>
       String.fromCharCode(Number.parseInt(hex, 16)),
     );
-  return COMPRESSED.test(unescaped(new URL(href).pathname)) || COMPRESSED.test(unescaped(href));
+  const { pathname, search } = new URL(href);
+  return COMPRESSED.test(unescaped(pathname)) || COMPRESSED.test(unescaped(search));
 }
 
 /** Text cut at a limit, without the line that the cut left unfinished. */
 const wholeLines = (text: string) =>
   text.slice(0, Math.max(text.lastIndexOf('\n'), text.lastIndexOf('\r')) + 1);
 
-/** An address as it is given out: https, without a fragment, still short enough. */
+/** An address as it is given out: https, without a fragment. The caller looks at its length. */
 function given(url: URL): string | null {
   url.hash = '';
   const out = new URL(toHttps(url.href)).href;
-  return out.length > MAX_ADDRESS_CHARS || isCompressed(out) ? null : out;
+  return isCompressed(out) ? null : out;
 }
 
 function pageAddress(raw: string, siteUrl: string): string | null {
@@ -158,6 +166,10 @@ class Reading {
     }
     const url = pageAddress(entry.loc, this.siteUrl);
     if (url === null) return;
+    if (url.length > MAX_ADDRESS_CHARS) {
+      this.truncated = true;
+      return;
+    }
     const key = pageKey(url);
     if (key === null || this.pages.has(key)) return;
     this.pages.set(key, {
@@ -175,6 +187,10 @@ class Reading {
     }
     const url = sitemapAddress(loc, this.siteUrl);
     if (url === null) return;
+    if (url.length > MAX_ADDRESS_CHARS) {
+      this.truncated = true;
+      return;
+    }
     const key = pageKey(url);
     if (key === null || key === this.ownKey || this.sitemaps.has(key)) return;
     this.sitemaps.set(key, url);
@@ -191,7 +207,7 @@ class Reading {
     );
     const rank = (url: string): number => {
       const { pathname, search } = new URL(url);
-      const name = `${pathname}${search}`;
+      const name = `${pathname}${search.replace(PART_NUMBER, '')}`;
       if (PAGE_SITEMAP.test(name)) return 0;
       return OTHER_SITEMAP.test(name) ? 2 : 1;
     };
@@ -324,8 +340,9 @@ export function readSitemap(body: string, sitemapUrl: string, siteUrl: string): 
 export function sitemapsToAsk(robotsText: string, siteUrl: string): string[] {
   const found = new Map<string, string>();
   const add = (url: string | null) => {
-    const key = url === null ? null : pageKey(url);
-    if (url !== null && key !== null && !found.has(key)) found.set(key, url);
+    if (url === null || url.length > MAX_ADDRESS_CHARS) return;
+    const key = pageKey(url);
+    if (key !== null && !found.has(key)) found.set(key, url);
   };
   const robots =
     robotsText.length > MAX_ROBOTS_CHARS

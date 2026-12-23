@@ -107,14 +107,15 @@ describe('readSitemap: pages', () => {
       url(own('/blog'), '<priority>1.0</priority>') +
         url(own('/z')) +
         url(own('/y')) +
-        url(own('/new'), '<lastmod>2026-05-01T10:00:00+02:00</lastmod>') +
+        url(own('/a')) +
+        url(own('/x-new'), '<lastmod>2026-05-01T10:00:00+02:00</lastmod>') +
         url(own('/old'), '<lastmod>2024</lastmod>') +
         url(own('/high'), '<priority>0.9</priority>') +
         url(own('/low'), '<priority>0.1</priority>') +
         url(own('/services'), '<priority>0.0</priority>'),
     );
     expect(pages(body)).toEqual(
-      ['/services', '/high', '/new', '/old', '/y', '/z', '/low', '/blog'].map(own),
+      ['/services', '/high', '/x-new', '/old', '/a', '/y', '/z', '/low', '/blog'].map(own),
     );
   });
 
@@ -160,6 +161,27 @@ describe('readSitemap: pages', () => {
       truncated: true,
     });
   });
+
+  it('leaves out an address that is longer than 300 characters once it is escaped, and says so', () => {
+    const long = own(`/${'\u062e'.repeat(100)}`);
+    expect(read(urlset(url(long) + url(own('/b'))))).toMatchObject({
+      pages: [own('/b')],
+      truncated: true,
+    });
+    expect(read(index([long, own('/b.xml')]))).toMatchObject({
+      sitemaps: [own('/b.xml')],
+      truncated: true,
+    });
+    expect(sitemapsToAsk(`Sitemap: ${long}`, SITE)).toEqual([MAP]);
+  });
+
+  it.each(['https://www.example.com.br/', 'https://example.zip/'])(
+    'gives the start page of %s, whose host ends like a compressed file',
+    (site) => {
+      const out = readSitemap(urlset(url(site) + url(`${site}a`)), `${site}sitemap.xml`, site);
+      expect(out.pages).toEqual([site, `${site}a`]);
+    },
+  );
 
   it('takes nothing from a loc or a url the file never closed', () => {
     expect(pages(`<urlset><url><loc>${own('/half')}`)).toEqual([]);
@@ -216,6 +238,14 @@ describe('readSitemap: index', () => {
       .map((p) => `<s:sitemap><s:loc><![CDATA[${own(p)}]]></s:loc></s:sitemap>`)
       .join('')}</s:sitemapindex>`;
     expect(read(body).sitemaps).toEqual([own('/a.xml'), own('/image-sitemap.xml')]);
+  });
+
+  it('does not take the number of a part for a file of pages', () => {
+    const posts = own('/?sitemap=posts&sitemap-subtype=post&paged=1');
+    const page = own('/?sitemap=posts&sitemap-subtype=page&paged=1');
+    const locs = [posts, own('/post-sitemap.xml?page=2'), own('/main.xml'), page];
+    const out = read(index(locs.map((l) => l.replaceAll('&', '&amp;'))));
+    expect(out.sitemaps).toEqual([page, own('/main.xml')]);
   });
 
   it.each(['/sitemap.xml', '/sitemap-pages.xml', '/sitemap'])('gives %s as a sitemap', (path) => {
