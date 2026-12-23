@@ -1,7 +1,8 @@
 // @vitest-environment node
 // `guardChanges` (Q41.116 to Q41.121): every fixed case, whole verdicts compared, and what the fixed
-// cases leave out, each worked out by hand. What holds for every input is in `guard-order.test.ts`,
-// `guard-broken.test.ts` and `guard-limits.test.ts`.
+// cases leave out, each worked out by hand. And of every input: it gives the same bytes, whatever the order of
+// the lists whose order says nothing, and is left alone (Q41.121). What else holds for every input is in
+// `guard-limits.test.ts`.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Change, ChangeAction } from '../src/change.ts';
@@ -10,11 +11,13 @@ import {
   type GuardAccount,
   type GuardInput,
   type GuardItem,
+  type GuardVerdict,
   guardChanges,
   tooOld,
 } from '../src/guard.ts';
-import { changeOf, createOf, guardInput } from './guard-inputs.ts';
+import { changeOf, createOf, deepFreeze, guardInput, shuffled } from './guard-inputs.ts';
 import { runGuardChanges } from './run/guard.ts';
+import { expectEqual, expectSame } from './same.ts';
 
 runGuardChanges(guardChanges);
 
@@ -94,6 +97,14 @@ describe('an amount or a list that cannot be read', () => {
   it.each([[null], [undefined], [{}], ['c'], [[null]], [['key', 5]]])('approvals %j', (list) => {
     const approved = list as unknown as string[];
     expect(answers(inputOf(both, { approved }))).toEqual(PASSES_A_PAUSE_ONLY);
+  });
+
+  it('figures without the id of their item count as those of an item that is gone', () => {
+    const spend = [{ itemId: 'gone', day: '2027-01-15', minor: 700 }];
+    const lost = spend.map(({ day, minor }) => ({ day, minor })) as GuardAccount['spend'];
+    const given = guardChanges(inputOf(both, { accounts: [account({ spend })] }));
+    expect(given.map(({ verdict }) => verdict)).toEqual(['allowed', 'allowed']);
+    expect(guardChanges(inputOf(both, { accounts: [account({ spend: lost })] }))).toEqual(given);
   });
 
   it('a sum of two amounts that is too large, though no rate is missing', () => {
@@ -365,13 +376,33 @@ it('a change that costs nothing gives the figures of worstCase: 400 inputs', asy
       for (const { key, worstCase: got } of guardChanges({ ...input, changes, approved })) {
         if (got === null) continue;
         known += 1;
-        expect([got.accountMinor, got.accountNextMinor]).toEqual([
-          costs[key]?.minor,
-          costs[key]?.nextMinor,
-        ]);
+        expectEqual(
+          [got.accountMinor, got.accountNextMinor],
+          [costs[key]?.minor, costs[key]?.nextMinor],
+        );
       }
     }),
     { numRuns: 400, seed: 15 },
   );
   expect(known).toBeGreaterThan(200);
+});
+
+const textOf = (input: GuardInput): string => JSON.stringify(guardChanges(input));
+const seeds = fc.integer({ min: 1, max: 1 << 30 });
+
+describe('the same input', () => {
+  it.each([1, 2, 3, 4])('gives the same bytes in any order: 500 inputs, seed %i', async (seed) => {
+    const verdicts = new Set<string>();
+    await fc.assert(
+      fc.property(guardInput(), seeds, (input, order) => {
+        const before = JSON.stringify(input);
+        const text = textOf(deepFreeze(input));
+        expectSame(JSON.stringify(input), before);
+        expectSame(textOf(shuffled(input, order)), text);
+        for (const { verdict } of JSON.parse(text) as GuardVerdict[]) verdicts.add(verdict);
+      }),
+      { numRuns: 500, seed },
+    );
+    expect(verdicts.size).toBe(4);
+  });
 });

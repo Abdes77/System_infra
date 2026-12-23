@@ -59,16 +59,6 @@ function shareUp(amount: number, milliDays: number, perMille: number): number {
   return Number((BigInt(amount) * BigInt(milliDays) + divisor - 1n) / divisor);
 }
 
-/** New rows, one per day and in order; of two for one day the later one. */
-function sortedRows(days: GuardItem['days']): GuardItem['days'] {
-  const rows = days.map(({ day, maxMinor }) => ({ day, maxMinor }));
-  // as this function's caller left them the time before
-  if (rows.every(({ day }, n) => n === 0 || (rows[n - 1] as { day: string }).day < day))
-    return rows;
-  const byDay = new Map(rows.map((row) => [row.day, row]));
-  return [...byDay.values()].sort((a, b) => (a.day < b.day ? -1 : 1));
-}
-
 function changed(item: GuardItem, action: ChangeAction): GuardItem | null {
   switch (action.kind) {
     case 'set_status':
@@ -112,22 +102,15 @@ export function itemAfter(
   let last = localDayAt(confirmed + rule.effectMinutes * MINUTE_MS, at.timeZone);
   if (last < first) last = first;
 
-  const rows = sortedRows(item.days);
+  const rows = new Map(item.days.map(({ day, maxMinor }) => [day, maxMinor]));
+  const rowOfLast = rows.get(last) ?? 0;
   const highest = Math.max(inForce(item), inForce(after));
-  let rowOfLast = 0;
-  let n = 0;
   for (let day = first; day <= last; day = addDays(day, 1)) {
-    while (n < rows.length && (rows[n] as { day: string }).day < day) n += 1;
-    const row = rows[n];
-    if (row?.day === day) {
-      rowOfLast = row.maxMinor;
-      row.maxMinor = Math.max(row.maxMinor, highest);
-    } else {
-      rowOfLast = 0;
-      rows.splice(n, 0, { day, maxMinor: highest });
-    }
+    rows.set(day, Math.max(rows.get(day) ?? 0, highest));
   }
-  after.days = rows;
+  after.days = [...rows]
+    .map(([day, maxMinor]) => ({ day, maxMinor }))
+    .sort((a, b) => (a.day < b.day ? -1 : 1));
 
   const isBudget = action.kind === 'set_budget';
   if (isBudget) {

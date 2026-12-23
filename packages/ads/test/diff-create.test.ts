@@ -29,6 +29,7 @@ import {
   generatedPlan,
   liveOf,
 } from './plans.ts';
+import { expectEqual, expectSame } from './same.ts';
 
 vi.mock('../src/change.ts', async (original) => {
   const { withKeptHashes } = await import('./kept-hashes.ts');
@@ -62,7 +63,10 @@ const creates = (changes: Change[]) =>
 
 function accepted(plan: AdPlan): AdPlan {
   const { problems } = checkPlan(plan, aContext());
-  expect(problems.filter(({ severity }) => severity === 'error')).toEqual([]);
+  expectEqual(
+    problems.filter(({ severity }) => severity === 'error'),
+    [],
+  );
   return plan;
 }
 
@@ -543,13 +547,13 @@ describe('planChanges, generated plans', () => {
 
           const made: string[] = [];
           for (const { action, accountId } of before) {
-            expect(action.kind).toMatch(/^create_/);
+            if (!/^create_/.test(action.kind)) expect(action.kind).toMatch(/^create_/);
             if (action.kind !== 'create_campaign') continue;
             made.push(action.planKey);
             const ofPlan = action.campaign.endDay ?? LAST_DAY;
-            expect(action.endDay).toBe(ofPlan < LAST_DAY ? ofPlan : LAST_DAY);
-            expect(endDays).toHaveProperty(accountId);
-            expect(action.campaign).not.toHaveProperty('status');
+            expectSame(action.endDay, ofPlan < LAST_DAY ? ofPlan : LAST_DAY);
+            if (!Object.hasOwn(endDays, accountId)) expect(endDays).toHaveProperty(accountId);
+            if ('status' in action.campaign) expect(action.campaign).not.toHaveProperty('status');
           }
           // None is left out unsaid: it is there, it is made, or a problem names it.
           const own = new Set(
@@ -562,15 +566,18 @@ describe('planChanges, generated plans', () => {
           const isWhole = (campaign: PlanCampaign) =>
             isThere(campaign) &&
             campaign.adGroups.every(({ key }) => own.has(`ad_group ${campaign.key}/${key}`));
-          expect(made).toEqual(
+          expectEqual(
+            made,
             plan.campaigns.filter((c) => isDated(c) && !isThere(c)).map(({ key }) => key),
           );
-          expect(problems.map(({ code, path }) => `${code} ${path}`)).toEqual(
+          expectEqual(
+            problems.map(({ code, path }) => `${code} ${path}`),
             plan.campaigns.flatMap((c, i) =>
               isDated(c) || isWhole(c) ? [] : [`dates /campaigns/${i}`],
             ),
           );
-          expect(last.map(({ action }) => action)).toEqual(
+          expectEqual(
+            last.map(({ action }) => action),
             made.map((planKey) => ({
               kind: 'set_status',
               objectId: null,
@@ -578,7 +585,7 @@ describe('planChanges, generated plans', () => {
               status: 'active',
             })),
           );
-          expect(new Set(changes.map(({ key }) => key)).size).toBe(changes.length);
+          expectSame(new Set(changes.map(({ key }) => key)).size, changes.length);
         }),
         { seed, numRuns: 200 },
       );
@@ -596,8 +603,8 @@ describe('planChanges, generated plans', () => {
         const all = [...live, ...copies];
         const before = canonicalJson({ plan, all });
         const answer = canonicalJson(diff(plan, all, endDays));
-        expect(canonicalJson(diff(plan, all.toReversed(), endDays))).toBe(answer);
-        expect(canonicalJson({ plan, all })).toBe(before);
+        expectSame(canonicalJson(diff(plan, all.toReversed(), endDays)), answer);
+        expectSame(canonicalJson({ plan, all }), before);
       }),
       { seed: 4, numRuns: 100 },
     );

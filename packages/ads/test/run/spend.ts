@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import type { ChangeAction } from '../../src/change.ts';
 import type { GuardInput, GuardItem } from '../../src/guard.ts';
 import type { AdsPlatform } from '../../src/model.ts';
+import { expectStrictEqual } from '../same.ts';
 
 export interface FixedCase<Input, Expected> {
   /** Unique over the kind. */
@@ -45,7 +46,7 @@ export const NEEDS_END_RANGE = 'no-end-managed';
 export function untouched<Input, Result>(input: Input, judge: (copy: Input) => Result): Result {
   const copy = structuredClone(input);
   const result = judge(copy);
-  expect(copy).toStrictEqual(input);
+  expectStrictEqual(copy, input);
   return result;
 }
 

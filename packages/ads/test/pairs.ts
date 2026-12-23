@@ -1,6 +1,6 @@
 // Q41.108, the property over generated pairs: an old plan is applied, somebody disturbs what exists,
 // and a new plan comes. Applying the difference (`apply.ts`) leaves no difference. The 2,000 pairs are
-// ten seeds of 200 in three files, `diff-apply*.test.ts`, because one file runs on one processor.
+// ten seeds of 200 in two files, `diff-apply*.test.ts`, because one file runs on one processor.
 import * as fc from 'fast-check';
 import { expect } from 'vitest';
 import { adContentHash, planPath } from '../src/change.ts';
@@ -18,6 +18,7 @@ import {
 } from '../src/index.ts';
 import { applyChanges } from './apply.ts';
 import { aContext, generatedPlan } from './plans.ts';
+import { expectEqual, expectSame } from './same.ts';
 
 const { accounts: ACCOUNTS } = aContext();
 const END_DAYS = Object.fromEntries(ACCOUNTS.map(({ id }) => [id, '2027-02-14']));
@@ -237,21 +238,24 @@ function settle(plan: AdPlan, before: LiveObject[], version: number) {
   for (;;) {
     const answer = diff(plan, live, version);
     all.push(answer);
-    expect(new Set(answer.changes.map(({ key }) => key)).size).toBe(answer.changes.length);
+    expectSame(new Set(answer.changes.map(({ key }) => key)).size, answer.changes.length);
     // Another order, and without all that is not ours: the same bytes. So a stranger's id, or that of
     // another plan's object, is never named.
     const own = live.filter(isOurs);
     const bytes = JSON.stringify(answer);
-    expect(JSON.stringify(diff(plan, shuffled(own), version)) === bytes).toBe(true);
+    expectSame(JSON.stringify(diff(plan, shuffled(own), version)) === bytes, true);
     const ids = new Set(own.map(({ id }) => id));
     const named = [
       ...answer.changes.map(({ action }) => ('objectId' in action ? action.objectId : null)),
       ...answer.problems.map(({ params }) => params.objectId ?? null),
     ];
-    expect(named.filter((id) => id !== null && !ids.has(String(id)))).toEqual([]);
+    expectEqual(
+      named.filter((id) => id !== null && !ids.has(String(id))),
+      [],
+    );
 
     live = applyChanges(live, answer.changes);
-    expect(diff(plan, live, version)).toEqual({ changes: [], problems: answer.problems });
+    expectEqual(diff(plan, live, version), { changes: [], problems: answer.problems });
     if (all.length === 2 || !isReplacing(live)) return { live, all };
     live = live.map((object) => ({ ...object, review: 'approved' }));
   }
@@ -300,13 +304,13 @@ function expectNothingElseRuns(plan: AdPlan, live: LiveObject[], problems: PlanP
     (object) =>
       !wanted.has(nameOf(object)) && !named.has(object.id) && !chain(object).some(isLeftAlone),
   );
-  expect(others).toEqual([]);
+  expectEqual(others, []);
   // What is named by its id stops nothing, so what is under it and can be paused does not run either.
   const isPlaced = ({ platform }: LiveObject) => Object.hasOwn(CAPABILITIES, platform);
   const under = list.filter(
     (object) => isPlaced(object) && chain(object).some(({ id }) => named.has(id)),
   );
-  expect(under).toEqual([]);
+  expectEqual(under, []);
 }
 
 type Wanted = { wanted: ReadonlyMap<string, string | null>; budgets: ReadonlyMap<string, number> };
@@ -350,17 +354,14 @@ function expectIsThePlan(plan: AdPlan, live: LiveObject[]): void {
   const isRunning = new Set(names);
   const isStopped = new Set(own.filter((object) => !runs(object)).map(nameOf));
   // Nothing the plan does not have, and nothing twice.
-  expect(isRunning.size).toBe(names.length);
+  expectSame(isRunning.size, names.length);
   for (const [i, object] of list.entries()) {
     const name = names[i] as string;
     if (!wanted.has(name)) throw new Error(`${name} runs, and the plan does not have it`);
-    // compared as `toBe` does before it is asked, because there are up to a hundred of them in a pair
-    if (object.kind === 'ad' && !Object.is(object.marker, wanted.get(name))) {
-      expect(object.marker).toBe(wanted.get(name));
-    }
+    if (object.kind === 'ad') expectSame(object.marker, wanted.get(name));
     const budget = budgets.get(name);
     if (budget === undefined || object.dailyMinor === null) continue;
-    if (!Object.is(object.dailyMinor, budget)) expect(object.dailyMinor).toBe(budget);
+    expectSame(object.dailyMinor, budget);
   }
   // What does not run although the plan has it was stopped by somebody else.
   for (const name of wanted.keys()) {

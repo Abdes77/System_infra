@@ -1,15 +1,13 @@
-// @vitest-environment node
 // The watchdog while one account has left the month and another, more than 24 hours behind, has a whole day of
 // it to come (Q41.123). A platform with the rule of a single day only spends each day at once, at some
 // moment of it; the figures come as late as they may, and a pause works as late as it may.
-import { describe, expect, it } from 'vitest';
 import { addDays, dayStart, localDayAt } from '../src/calendar.ts';
 import { CAPABILITIES } from '../src/capabilities.ts';
 import type { GuardAccount, GuardInput, GuardItem } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
 import type { AdsPlatform } from '../src/model.ts';
 import type { WatchVerdict } from '../src/watch.ts';
-import { chance, now as is, old, toldTwice } from './month-inputs.ts';
+import { chance, type now as is } from './month-inputs.ts';
 import { iso, PLATFORMS } from './spend-items.ts';
 
 type Watch = typeof is.watchSpend;
@@ -29,7 +27,7 @@ interface Kept {
 }
 
 /** Whether January ends over the total, with a look whenever the watchdog asks for one. */
-function story(seed: number, watch: Watch): { isOver: boolean; paused: boolean } {
+export function watchStory(seed: number, watch: Watch): { isOver: boolean; paused: boolean } {
   const next = chance(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const zones = [KIRITIMATI, PAGO_PAGO, ...(next() < 0.3 ? ['Europe/Amsterdam'] : [])];
@@ -147,29 +145,8 @@ function story(seed: number, watch: Watch): { isOver: boolean; paused: boolean }
 }
 
 /** Only what is paused, and when the next look comes, change how a story goes on. */
-const isSame = (a: WatchVerdict[], b: WatchVerdict[]) =>
+export const isSameWatch = (a: WatchVerdict[], b: WatchVerdict[]) =>
   a.every(
     ({ verdict, nextCheckMinutes }, n) =>
       verdict === b[n]?.verdict && nextCheckMinutes === b[n]?.nextCheckMinutes,
   );
-
-describe('stories with Kiritimati and Pago Pago', () => {
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])(
-    'January never ends over the total; without the days to its end it does: 21 stories, part %i',
-    (part) => {
-      const seeds = Array.from({ length: 21 }, (_, n) => 21 * part + n + 1);
-      const told = seeds.map((seed) =>
-        toldTwice(is.watchSpend, old.watchSpend, isSame, (watch) => ({
-          seed,
-          ...story(seed, watch),
-        })),
-      );
-      const now = told.map((one) => one.now);
-      expect(now.filter(({ isOver }) => isOver).map(({ seed }) => seed)).toEqual([]);
-      const before = told.map((one) => one.old);
-      expect(now.filter(({ paused }) => paused).length).toBeGreaterThan(4);
-      expect(now.some(({ paused }) => !paused)).toBe(true);
-      expect(before.filter(({ isOver }) => isOver).length).toBeGreaterThan(0);
-    },
-  );
-});

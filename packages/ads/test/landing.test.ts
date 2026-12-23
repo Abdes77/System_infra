@@ -10,6 +10,7 @@ import {
   objectMarker,
   parseLanding,
 } from '../src/index.ts';
+import { expectEqual, expectSame } from './same.ts';
 
 const NOTHING: Landing = { clickIds: {}, utm: {}, platform: null, marker: null };
 const PLATFORMS: AdsPlatform[] = ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'];
@@ -155,12 +156,13 @@ const hostileQuery = fc
 
 function checkShape(url: string): void {
   const landing = parseLanding(url);
-  expect(Object.keys(landing).sort()).toEqual(['clickIds', 'marker', 'platform', 'utm']);
+  expectEqual(Object.keys(landing).sort(), ['clickIds', 'marker', 'platform', 'utm']);
   for (const value of [...Object.values(landing.clickIds), ...Object.values(landing.utm)]) {
     const length = [...value].length;
     if (length < 1 || length > 500 || /\p{Cc}/u.test(value)) throw new Error(`bad: ${value}`);
   }
-  expect([null, ...PLATFORMS]).toContain(landing.platform);
+  const named = [null, ...PLATFORMS];
+  if (!named.includes(landing.platform)) expect(named).toContain(landing.platform);
 }
 
 describe('parseLanding never throws', () => {
@@ -262,15 +264,15 @@ describe('landingUrl', () => {
             adMarker: objectMarker('acc', planId, 'c1/g1/a1', 'ff'),
           };
           const once = landingUrl(`https://x.test/?${query}${fragment}`, input);
-          expect(landingUrl(once, input)).toBe(once);
+          expectSame(landingUrl(once, input), once);
           // Another ad's names are replaced, not added to.
-          expect(landingUrl(landingUrl(once, marks), input)).toBe(once);
+          expectSame(landingUrl(landingUrl(once, marks), input), once);
           // A '#' in the query ends it; an address too long to read is outside this promise.
           if (new TextEncoder().encode(once).length > 8192) return;
           const landing = parseLanding(once);
-          expect(landing.platform).toBe(platform);
-          expect(landing.marker).toBe(input.adMarker);
-          expect(landing.utm.campaign).toBe(input.campaignMarker);
+          expectSame(landing.platform, platform);
+          expectSame(landing.marker, input.adMarker);
+          expectSame(landing.utm.campaign, input.campaignMarker);
         },
       ),
       { numRuns: 1000, seed: 41135 },

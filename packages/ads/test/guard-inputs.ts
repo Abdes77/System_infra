@@ -264,21 +264,31 @@ const restParts = (isPlain: boolean) => ({
 });
 const REST_PARTS = { plain: restParts(true), usual: restParts(false) };
 
+/** One to three accounts at an instant, which comes with them. */
+const accountsAt = (now: string, isPlain: boolean) => {
+  const [a, b, z] = ['a', 'b', 'z'].map((id) => accountOf(id, now, isPlain)) as [
+    fc.Arbitrary<GuardAccount>,
+    fc.Arbitrary<GuardAccount>,
+    fc.Arbitrary<GuardAccount>,
+  ];
+  const upTo: fc.Arbitrary<GuardAccount[]>[] = [fc.tuple(a), fc.tuple(a, b), fc.tuple(a, b, z)];
+  return fc.tuple(
+    fc.constant(now),
+    fc.integer({ min: 1, max: 3 }).chain((n) => upTo[n - 1] as fc.Arbitrary<GuardAccount[]>),
+  );
+};
+const allAccountsAt = (isPlain: boolean) =>
+  new Map(NOWS.map((now) => [now, accountsAt(now, isPlain)]));
+/** Made once for each instant. */
+const ACCOUNTS_AT = { plain: allAccountsAt(true), usual: allAccountsAt(false) };
+
 /** `isPlain`: nothing in flight, and at most one budget change per item. */
 export function guardInput(isPlain = false): fc.Arbitrary<GuardInput> {
   const { stopped, total, funds, approved } = REST_PARTS[isPlain ? 'plain' : 'usual'];
+  const accountsOf = ACCOUNTS_AT[isPlain ? 'plain' : 'usual'];
   return fc
     .constantFrom(...NOWS)
-    .chain((now) =>
-      fc.tuple(
-        fc.constant(now),
-        fc
-          .integer({ min: 1, max: 3 })
-          .chain((n) =>
-            fc.tuple(...['a', 'b', 'z'].slice(0, n).map((id) => accountOf(id, now, isPlain))),
-          ),
-      ),
-    )
+    .chain((now) => accountsOf.get(now) as ReturnType<typeof accountsAt>)
     .chain(([now, accounts]) => {
       const change = changeIn(accounts, now);
       return fc.record({

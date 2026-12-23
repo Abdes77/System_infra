@@ -19,6 +19,7 @@ import {
   type PlanProblemCode,
 } from '../src/index.ts';
 import { aContext, aLeadForm, anAd, anAdGroup, aPlace, aPlan, aPlanFor } from './plans.ts';
+import { expectEqual } from './same.ts';
 
 const PLATFORMS: AdsPlatform[] = ['google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon'];
 const FIRST_KIND: Record<AdsPlatform, CampaignKind> = {
@@ -1229,7 +1230,7 @@ const errors = (problems: PlanProblem[]) => problems.filter((p) => p.severity ==
 
 /** No problem at all. */
 function expectValid(plan: AdPlan, ctx = aContext()): void {
-  expect(checkPlan(plan, ctx)).toEqual({ plan, problems: [] });
+  expectEqual(checkPlan(plan, ctx), { plan, problems: [] });
 }
 
 describe('valid plans', () => {
@@ -1522,7 +1523,7 @@ describe('restricted categories', () => {
 
 describe('broken plans', () => {
   it.each(CASES.map((c) => [c.name, c] as const))('%s', (_, { plan, ctx, problems }) => {
-    expect(checkPlan(plan, ctx)).toEqual({ plan, problems });
+    expectEqual(checkPlan(plan, ctx), { plan, problems });
   });
 
   it('there is one for every platform a row of the table names', () => {

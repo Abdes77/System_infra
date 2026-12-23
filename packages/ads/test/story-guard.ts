@@ -1,14 +1,12 @@
-// @vitest-environment node
 // No calendar month ends over the total by what the guard allowed (Q41.114): stories of a few days over a
 // month end, in which changes are tried at any hour. LinkedIn with end days has the rule of a single day
 // only, so a platform that spends as much as it may spends exactly 2 x the highest budget of every day.
-import { describe, expect, it } from 'vitest';
 import { addDays, dayStart, firstDay, localDayAt, monthOf } from '../src/calendar.ts';
 import type { ChangeAction } from '../src/change.ts';
 import type { GuardAccount, GuardInput, GuardItem, GuardVerdict } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
 import { changeOf } from './guard-inputs.ts';
-import { chance, now as is, old, toldTwice } from './month-inputs.ts';
+import { chance, type now as is } from './month-inputs.ts';
 import { iso } from './spend-items.ts';
 
 type Guard = typeof is.guardChanges;
@@ -120,7 +118,7 @@ interface Told {
   raised: number;
 }
 
-function story(seed: number, guard: Guard): Told {
+export function guardStory(seed: number, guard: Guard): Told {
   const next = chance(seed);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(next() * list.length)] as T;
   const later = pick(MONTHS);
@@ -209,27 +207,4 @@ function story(seed: number, guard: Guard): Told {
 }
 
 /** Only what is allowed changes how a story goes on. */
-const isSame = ([a]: GuardVerdict[], [b]: GuardVerdict[]) => a?.verdict === b?.verdict;
-
-describe('stories over a month end', () => {
-  it.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])(
-    'no month ends over the total; by the sum of two months some do: 30 stories, part %i',
-    (part) => {
-      const seeds = Array.from({ length: 30 }, (_, n) => 30 * part + n + 1);
-      const told = seeds.map((seed) =>
-        toldTwice(is.guardChanges, old.guardChanges, isSame, (guard) => ({
-          seed,
-          ...story(seed, guard),
-        })),
-      );
-      const now = told.map((one) => one.now);
-      const sum = (key: 'held' | 'raised') => now.reduce((all, one) => all + one[key], 0);
-      expect(now.filter(({ isOver }) => isOver).map(({ seed }) => seed)).toEqual([]);
-      expect(sum('held')).toBeGreaterThan(60);
-      expect(sum('raised')).toBeGreaterThan(60);
-      const before = told.map((one) => one.old);
-      expect(before.filter(({ isOver }) => isOver).length).toBeGreaterThan(0);
-      expect(before.every(({ held }) => held === 0)).toBe(true);
-    },
-  );
-});
+export const isSameGuard = ([a]: GuardVerdict[], [b]: GuardVerdict[]) => a?.verdict === b?.verdict;

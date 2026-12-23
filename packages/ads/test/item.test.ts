@@ -9,6 +9,7 @@ import { itemAfter } from '../src/item.ts';
 import type { AdsPlatform } from '../src/model.ts';
 import { referenceItemAfter } from './reference/spend.ts';
 import { runItemAfter } from './run/spend.ts';
+import { expectStrictEqual } from './same.ts';
 import {
   budget,
   changeInFlight,
@@ -128,6 +129,20 @@ describe('a change that works on another day', () => {
 });
 
 describe('what does not hold', () => {
+  it('a budget below 0 and a row without an amount count as nothing in `days`', () => {
+    const start: ChangeAction = {
+      kind: 'set_status',
+      objectId: 'c',
+      planKey: null,
+      status: 'active',
+    };
+    const nothing = [{ day: '2027-01-13', maxMinor: 0 }];
+    const days = [{ day: '2027-01-13' }] as GuardItem['days'];
+    const below = { status: 'active' as const, dailyMinor: -5 };
+    expect(itemAfter(itemWith({ ...below, days: [] }), start, at('google')).days).toEqual(nothing);
+    expect(itemAfter(itemWith({ ...below, days }), start, at('google')).days).toEqual(nothing);
+  });
+
   it.each([
     ['an instant', { ...at('google'), sentAt: 'noon' }, budgetTo(1)],
     ['a zone', { ...at('google'), timeZone: 'Europe/Nowhere' }, budgetTo(1)],
@@ -160,7 +175,7 @@ describe.each(PLATFORMS)('generated changes at %s', (platform) => {
         };
         for (const { action } of [first, second]) {
           const after = itemAfter(item, action, when);
-          expect(after).toStrictEqual(referenceItemAfter(item, action, when));
+          expectStrictEqual(after, referenceItemAfter(item, action, when));
           if (after.since !== null && after.since.day === item.since?.day) {
             const { previousMaxMinor } = after.since;
             expect(previousMaxMinor).toBeGreaterThanOrEqual(item.since.previousMaxMinor);

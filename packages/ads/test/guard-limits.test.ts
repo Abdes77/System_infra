@@ -3,6 +3,8 @@
 // work and whichever do not, every account is within its limit, and all of them within the total and the
 // funds. What an account then costs is asked of `funds.ts`, not of the guard, and what all of them cost in a
 // calendar month of `reference/total.ts`.
+// And broken data (Q41.116): `guardChanges` never throws, answers the same bytes in any order, holds no pause back
+// and lets no start pass.
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { accountCosts, fundsNeeded } from '../src/funds.ts';
@@ -20,8 +22,9 @@ import {
 } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
 import type { AccountCost } from '../src/spend.ts';
-import { guardInput } from './guard-inputs.ts';
+import { broken, deepFreeze, guardInput, shuffled } from './guard-inputs.ts';
 import { type ReferenceTotals, referenceTotals, totalsOf } from './reference/total.ts';
+import { expectEqual, expectSame } from './same.ts';
 
 /** The input as it is after the changes, each applied with `itemAfter`; a create makes a paused item. */
 function applied(input: GuardInput, changes: GuardInput['changes']): GuardInput {
@@ -107,8 +110,8 @@ describe('no selection of the allowed changes passes a limit', () => {
           if (figures === null) {
             // the month others have left has no total: the raise costs nothing in it, and the next one fits
             const { month, next } = totalsOf(totalsIn(input, weighed[n]?.costs ?? new Map()), id);
-            expect(month).toBeNull();
-            expect(weighed[n]?.step?.figures.ranges.this?.open).toBe(0n);
+            expectSame(month, null);
+            expectSame(weighed[n]?.step?.figures.ranges.this?.open, 0n);
             expect(next ?? Number.NaN).toBeLessThanOrEqual(totalLimit);
             continue;
           }
@@ -131,8 +134,8 @@ describe('no selection of the allowed changes passes a limit', () => {
         const shown = verdicts[lastOf]?.worstCase;
         if (shown) {
           const { month, next } = totalsOf(end, accountOf(lastOf).id);
-          expect([shown.totalMinor, shown.totalNextMinor]).toEqual([month, next]);
-          expect(shown.fundsNeededMinor ?? 'none').toBe(endNeed);
+          expectEqual([shown.totalMinor, shown.totalNextMinor], [month, next]);
+          expectSame(shown.fundsNeededMinor ?? 'none', endNeed);
         }
         const raisedIds = new Set(raisedIn.map((n) => accountOf(n).id));
         // nothing is in flight, so an account costs the same in every selection of the changes of others
@@ -188,5 +191,79 @@ describe('no selection of the allowed changes passes a limit', () => {
     );
     expect(raised).toBeGreaterThan(150);
     expect(several).toBeGreaterThan(40);
+  });
+});
+
+// ---------- broken data ----------
+
+const textOf = (input: GuardInput): string => JSON.stringify(guardChanges(input));
+
+const seeds = fc.integer({ min: 1, max: 1 << 30 });
+
+describe('broken values', () => {
+  it.each([5, 6, 7, 8])(
+    'never throw and give the same bytes in any order: 500 inputs, seed %i',
+    async (seed) => {
+      await fc.assert(
+        fc.property(guardInput(), seeds, seeds, (input, pick, which) => {
+          const bad = deepFreeze(broken(input, pick, which));
+          const text = textOf(bad);
+          const verdicts = JSON.parse(text) as GuardVerdict[];
+          expectEqual(
+            verdicts.map(({ key }) => key),
+            bad.changes.map(({ key }) => key),
+          );
+          expectSame(textOf(shuffled(bad, pick)), text);
+        }),
+        { numRuns: 500, seed },
+      );
+    },
+  );
+
+  it('of every account hold back no pause of an item of ours, and let no start pass', async () => {
+    const breaks: ((account: GuardAccount) => Partial<GuardAccount>)[] = [
+      () => ({ timeZone: 'nowhere' }),
+      () => ({ from: 'no day' }),
+      () => ({ figuresReadAt: 'never' }),
+      () => ({ limitMinor: Number.NaN }),
+      () => ({ spentBeforeMinor: -1 }),
+      ({ items }) => ({ items: [...items, ...items] }),
+      ({ items }) => ({ items: items.map((item) => ({ ...item, dailyMinor: 0.5 })) }),
+      ({ items }) => ({ items: items.map((item) => ({ ...item, edits: ['x'] })) }),
+      ({ items }) => ({ items: items.map((item) => ({ ...item, endDay: '2027-02-30' })) }),
+      () => ({ spend: [{ itemId: 'c', day: '2027-13-01', minor: 1 }] }),
+    ];
+    let seen = 0;
+    await fc.assert(
+      fc.property(guardInput(), fc.nat(breaks.length - 1), (input, n) => {
+        const accounts = input.accounts.map((account) => ({
+          ...account,
+          mode: 'automatic' as const,
+          ...breaks[n]?.(account),
+        }));
+        const start = { kind: 'set_status', planKey: null, status: 'active' } as const;
+        const pauses = accounts.flatMap((account) =>
+          account.items
+            .filter(({ ours }) => ours)
+            .flatMap(({ id }) =>
+              (['active', 'paused'] as const).map((status) => ({
+                key: status,
+                accountId: account.id,
+                platform: account.platform,
+                action: { ...start, objectId: id, status },
+                basis: { kind: 'policy', policyKey: 'k', policyVersion: 1, day: 'd' } as const,
+                reason: { code: 'test', figures: {} },
+              })),
+            ),
+        );
+        for (const { key, verdict } of guardChanges({ ...input, accounts, changes: pauses })) {
+          const wanted = key === 'paused' ? 'allowed' : 'refused';
+          if (verdict !== wanted) expect(verdict).toBe(wanted);
+          seen += 1;
+        }
+      }),
+      { numRuns: 300, seed: 9 },
+    );
+    expect(seen).toBeGreaterThan(1000);
   });
 });

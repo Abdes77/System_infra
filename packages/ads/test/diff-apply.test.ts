@@ -7,6 +7,7 @@ import { checkPlan, type LiveObject, planChanges } from '../src/index.ts';
 import { applyChanges } from './apply.ts';
 import { expectWorth, pairs, provePairs } from './pairs.ts';
 import { aContext, generatedPlan, liveOf } from './plans.ts';
+import { expectEqual } from './same.ts';
 
 vi.mock('../src/change.ts', async (original) => {
   const { withKeptHashes } = await import('./kept-hashes.ts');
@@ -26,7 +27,10 @@ describe('planChanges, an old plan applied and disturbed, and a new plan', () =>
   it('takes plans that `checkPlan` accepts', async () => {
     const property = fc.property(pairs, ({ next }) => {
       const { problems } = checkPlan(next, aContext());
-      expect(problems.filter(({ severity }) => severity === 'error')).toEqual([]);
+      expectEqual(
+        problems.filter(({ severity }) => severity === 'error'),
+        [],
+      );
     });
     await fc.assert(property, { seed: 1, numRuns: 200 });
   });

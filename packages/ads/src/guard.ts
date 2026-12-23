@@ -329,7 +329,8 @@ function costOfItems(
     untilEndMinor += whole.untilEndMinor;
     spentMinor += whole.spentMinor;
   };
-  for (const [id, figures] of items) add(step?.id === id ? step.figures : figures);
+  // broken figures can lack the id of their item: then `step?.id === id` holds without a step
+  for (const [id, figures] of items) add(step && step.id === id ? step.figures : figures);
   if (step !== undefined && !items.has(step.id)) add(step.figures);
   if (missing.has('malformed')) return { figures: null, missing: ['malformed'] };
   if (missing.size > 0) return { figures: null, missing: [...missing] };

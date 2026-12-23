@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { type AdPlan, checkPlan, type PlanProblemCode, planHash } from '../src/index.ts';
 import { inPlanOrder } from '../src/plan.ts';
 import { aCampaign, aContext, aLeadForm, anAd, anAdGroup, aPlace, aPlan } from './plans.ts';
+import { expectEqual, expectSame } from './same.ts';
 
 const MAX_BYTES = 262_144;
 type Members = Record<string, unknown>;
@@ -14,17 +15,20 @@ const check = (value: unknown) => checkPlan(value, aContext());
 /** The paths of the problems; every one must be a `shape` error, and there is no plan. */
 function shapePaths(value: unknown): string[] {
   const { plan, problems } = check(value);
-  expect(plan).toBeNull();
+  expectSame(plan, null);
   for (const p of problems) {
-    expect(p).toEqual({ code: 'shape', path: p.path, severity: 'error', params: {} });
+    expectEqual(p, { code: 'shape', path: p.path, severity: 'error', params: {} });
   }
   return problems.map((p) => p.path);
 }
 
 function expectShapeOk(value: unknown): void {
   const { plan, problems } = check(value);
-  expect(problems.filter((p) => p.code === 'shape' || p.code === 'too_large')).toEqual([]);
-  expect(plan).toEqual(value);
+  expectEqual(
+    problems.filter((p) => p.code === 'shape' || p.code === 'too_large'),
+    [],
+  );
+  expectEqual(plan, value);
 }
 
 const tooLarge = {

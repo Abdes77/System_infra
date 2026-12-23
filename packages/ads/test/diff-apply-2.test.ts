@@ -8,13 +8,17 @@ vi.mock('../src/change.ts', async (original) => {
   return withKeptHashes(await original());
 });
 
-describe('planChanges, an old plan applied and disturbed, and a new plan', () => {
-  const seen = new Map<string, number>();
-  it.each([4, 5, 6, 7])('applying the changes leaves none (seed %i)', async (seed) => {
-    await provePairs(seed, seen);
-  });
+// each of the two groups comes past everything by itself
+describe.each([[[4, 5, 6, 7]], [[8, 9, 10]]])(
+  'planChanges, an old plan applied and disturbed, and a new plan, seeds %j',
+  (seeds) => {
+    const seen = new Map<string, number>();
+    it.each(seeds)('applying the changes leaves none (seed %i)', async (seed) => {
+      await provePairs(seed, seen);
+    });
 
-  it('came past every reason and every problem', () => {
-    expectWorth(seen);
-  });
-});
+    it('came past every reason and every problem', () => {
+      expectWorth(seen);
+    });
+  },
+);
