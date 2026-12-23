@@ -4,6 +4,7 @@
 // `rev` and the event beside it, all in one transaction.
 import {
   checkTest,
+  type Goal,
   type Json,
   nextState,
   type Outcome,
@@ -12,6 +13,7 @@ import {
   type TestInput,
   type VersionKey,
 } from '@erp/experiments';
+import { unstorableText } from '../storable-text.ts';
 import type { By } from './by.ts';
 import { ExperimentError } from './errors.ts';
 import type { GateAnswer, GateTest } from './gates.ts';
@@ -44,6 +46,8 @@ export interface Confirm {
 
 const KEYS: readonly VersionKey[] = ['a', 'b', 'c', 'd'];
 const DAY_MS = 86_400_000;
+/** How many lists and objects the content of a version may hold inside one another. */
+const MAX_DEPTH = 100;
 const STOP_CODE = /^[a-z][a-z0-9_.:]{0,79}$/;
 
 const invalid = (...issues: Issue[]) => new ExperimentError('invalid', { issues });
@@ -57,12 +61,38 @@ const eventOf = (
   at: string,
 ): MoveEvent => ({ event, detail, origin: by.origin, staffId: staffIdOf(by), at });
 
-/** Text PostgreSQL does not store as given: a NUL character or half of a surrogate pair. */
-const unstorable = (text: string): boolean => text.includes('\u0000') || /\p{Cs}/u.test(text);
+/** A goal with the fields a goal has, and no other. */
+const goalOf = (goal: Goal): Goal => ({
+  key: goal.key,
+  measure: goal.measure,
+  better: goal.better,
+  role: goal.role,
+  afterHours: goal.afterHours,
+  baseline: goal.baseline,
+  capMinor: goal.capMinor,
+  uncutCapMinor: goal.uncutCapMinor,
+  uncutBaseline: goal.uncutBaseline,
+  currency: goal.currency,
+  tolerance: goal.tolerance,
+});
 
-/** The fields of a valid input that hold such text, also deep inside, as a name or a value. */
-function unstorableFields(input: TestInput): Issue[] {
-  const { key, subject, name, versions, goals } = input;
+/**
+ * Why JSON cannot be stored: `characters` (`unstorableText`, in a name or a value) or `depth`, for
+ * JSON nested so deep that writing it could end in a full call stack. Null when it can.
+ */
+function storeFault(value: unknown, depth = 0): 'characters' | 'depth' | null {
+  if (typeof value === 'string') return unstorableText(value) ? 'characters' : null;
+  if (typeof value !== 'object' || value === null) return null;
+  if (depth === MAX_DEPTH) return 'depth';
+  for (const [name, inner] of Object.entries(value)) {
+    const fault = unstorableText(name) ? 'characters' : storeFault(inner, depth + 1);
+    if (fault) return fault;
+  }
+  return null;
+}
+
+/** The fields of a valid input that cannot be stored as they are given. */
+function unstorableFields({ key, subject, name, versions, goals }: TestInput): Issue[] {
   const fields: [path: string, value: unknown][] = [
     ['key', key],
     ['subject', subject],
@@ -71,18 +101,12 @@ function unstorableFields(input: TestInput): Issue[] {
       [`versions[${i}].ref`, ref],
       [`versions[${i}].content`, content],
     ]),
-    ...goals.map((goal, i): [string, unknown] => [`goals[${i}]`, goal]),
+    ...goals.map((goal, i): [string, unknown] => [`goals[${i}]`, goalOf(goal)]),
   ];
-  return fields
-    .filter(([, value]) => {
-      let found = false;
-      JSON.stringify(value, (name, inner: unknown) => {
-        found ||= unstorable(name) || (typeof inner === 'string' && unstorable(inner));
-        return inner;
-      });
-      return found;
-    })
-    .map(([path]) => ({ path, code: 'characters' }));
+  return fields.flatMap(([path, value]) => {
+    const code = storeFault(value);
+    return code ? [{ path, code }] : [];
+  });
 }
 
 /** Refuses a test with a problem; `input` holds `delivery`, `watchedBy` and `state` beside the test. */
@@ -123,19 +147,7 @@ function draftOf(input: TestInput, kind: TestKind, now: string): Partial<TestRow
       dropCode: null,
     })),
     stages: [{ no: 1, from: now, shares: sharesOf(input.versions, input.shares) }],
-    goals: input.goals.map((goal) => ({
-      key: goal.key,
-      measure: goal.measure,
-      better: goal.better,
-      role: goal.role,
-      afterHours: goal.afterHours,
-      baseline: goal.baseline,
-      capMinor: goal.capMinor,
-      uncutCapMinor: goal.uncutCapMinor,
-      uncutBaseline: goal.uncutBaseline,
-      currency: goal.currency,
-      tolerance: goal.tolerance,
-    })),
+    goals: input.goals.map(goalOf),
     minDays: input.minDays,
     maxDays: input.maxDays,
   };

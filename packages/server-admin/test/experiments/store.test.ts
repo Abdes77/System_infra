@@ -162,6 +162,24 @@ describe('create', () => {
     );
   });
 
+  it('refuses content nested too deep to be written, and stores what is at the limit', async () => {
+    const nested = (depth: number) => {
+      let content: TestInput['versions'][number]['content'] = 1;
+      for (let i = 0; i < depth; i += 1) content = i % 2 ? [content] : { in: content };
+      return { versions: [version('first'), { ref: 'second', content }] };
+    };
+    // 3,000 levels are well under 16 KB, so the size does not refuse them.
+    for (const depth of [101, 3000]) {
+      expect(await tries(testInput(KIND, nested(depth)))).toMatchObject({
+        code: 'invalid',
+        issues: [{ path: 'versions[1].content', code: 'depth' }],
+      });
+    }
+    const id = await create(nested(100));
+    await start(id);
+    expect((await read(id)).versions[1]).toMatchObject(nested(100).versions[1] ?? {});
+  });
+
   it('is not for the watch', async () => {
     const wrong = await tries(testInput(KIND), WATCH);
     expect(wrong).toMatchObject({ code: 'invalid', issues: [{ path: 'origin', code: 'watch' }] });
@@ -186,9 +204,11 @@ describe('create', () => {
     }
   });
 
-  it('keeps of a goal only the fields a goal has', async () => {
-    const extra = { ...goal('booked_14d'), note: 'not a field' };
-    expect((await read(await create({ goals: [extra] }))).goals).toEqual([goal('booked_14d')]);
+  it('keeps of a goal only the fields a goal has, whatever else it holds', async () => {
+    const extra: Record<string, unknown> = { ...goal('booked_14d'), note: 'nul \u0000', big: 1n };
+    extra.itself = extra;
+    const goals = [extra as unknown as TestInput['goals'][number]];
+    expect((await read(await create({ goals }))).goals).toEqual([goal('booked_14d')]);
   });
 });
 
