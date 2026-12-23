@@ -3167,5 +3167,14 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "offline": {
+    "errors": {
+      "unavailable": "Not available offline"
+    },
+    "signOut": {
+      "question_one": "{{count}} change is not sent yet; signing out deletes it. Sign out?",
+      "question_other": "{{count}} changes are not sent yet; signing out deletes them. Sign out?"
+    }
   }
 }

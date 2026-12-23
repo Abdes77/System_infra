@@ -1626,6 +1626,7 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | S081 | K6 | navigation p95 79.9 ms; shell 317.24 kB gzip | target met; visited p95 79.9 ms, hovered p95 34.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 91.1 ms; shell 317.25 kB gzip | target met; visited p95 91.1 ms, hovered p95 51.5 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 76.2 ms; shell 317.25 kB gzip | target met; visited p95 76.2 ms, hovered p95 47.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | S081 | K6 | navigation p95 137.4 ms; shell 327.09 kB gzip | target met; visited p95 137.4 ms, hovered p95 75.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-18 | T11ES01 | K4 | 0 failed of 5116; old session worked; jobs 1535 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 46 ms, p95 4337 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | T11ES01 | K4 | 0 failed of 5101; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 1647 ms, p95 4850 ms; queue empty after 3 s | target met; pnpm rehearse:upgrade |
 | 2026-12-18 | T11ES01 | K4 | 0 failed of 5104; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 210 rows, 0301_record_links 258 rows; latency p50 998 ms, p95 6465 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
@@ -1767,6 +1768,35 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADLS15 | K6 | navigation p95 75.2 ms; shell 319.71 kB gzip | target met; visited p95 75.2 ms, hovered p95 47 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
+| 2026-12-22 | S081 | K6 | navigation p95 84.8 ms; shell 329.72 kB gzip | target met; visited p95 84.8 ms, hovered p95 37.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T21CS09e | K6 | navigation p95 101.4 ms; shell 329.65 kB gzip | target met; visited p95 101.4 ms, hovered p95 54.8 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | S081 | K6 | navigation p95 92.8 ms; shell 329.65 kB gzip | target met; visited p95 92.8 ms, hovered p95 38.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | S081 | K6 | navigation p95 83.1 ms; shell 329.65 kB gzip | target met; visited p95 83.1 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T21CS10a | K6 | navigation p95 95.7 ms; shell 329.13 kB gzip | target met; visited p95 95.7 ms, hovered p95 52.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 12.36 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 12.36 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 46.6 ms | target met; p95 46.6 ms, median 42.2 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.32 s; change stored 15.21 s | target met; 2000 rows downloaded and sealed in 0.32 s; a change stored after 15.21 s: the feed's poll period 15 s and 206 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 12.35 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 12.35 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 46.5 ms | target met; p95 46.5 ms, median 42.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.29 s; change stored 15.17 s | target met; 2000 rows downloaded and sealed in 0.29 s; a change stored after 15.17 s: the feed's poll period 15 s and 168 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 14.88 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 14.88 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 58.5 ms | target met; p95 58.5 ms, median 52.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.37 s; change stored 15.21 s | target met; 2000 rows downloaded and sealed in 0.37 s; a change stored after 15.21 s: the feed's poll period 15 s and 213 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 16.48 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.48 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 53.7 ms | target met; p95 53.7 ms, median 48 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.4 s; change stored 15.25 s | target met; 2000 rows downloaded and sealed in 0.4 s; a change stored after 15.25 s: the feed's poll period 15 s and 248 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 16.02 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.02 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 60.4 ms | target met; p95 60.4 ms, median 50.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.33 s; change stored 15.21 s | target met; 2000 rows downloaded and sealed in 0.33 s; a change stored after 15.21 s: the feed's poll period 15 s and 207 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
+| 2026-12-23 | T21CS15a | KS2 | split of 2000000 records in 4.5 min; longest lock 8 ms | target met; 1001 tenants moved |
+| 2026-12-23 | T21CS15a | K3 | list p95 52.6 ms; total 679.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | S066 | K5 | signup 6.02 s; provisioning 1.25 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 76.5 ms; shell 329.25 kB gzip | target met; visited p95 76.5 ms, hovered p95 43.2 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
 | 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | T12FS07 | K4 | 1 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1984 ms, p95 5187 ms; queue empty after 7 s | target missed; pnpm rehearse:upgrade |
@@ -2044,3 +2074,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TKNW2 closing | K1 | 0 leaks of 2548 cases; tenant tables 97 of 97, tenant procedures 228 of 228, tenant jobs 49 of 49; 224 s | target met; `pnpm kpi:k1 --gate` run directly, after the accept runner had ended the suite at its 240 s limit again (no reading); autobuild/FINDINGS.md TKNW2-09-5 |
 | 2026-12-23 | TKNW2 closing | K2 | 13003 of 13003 matrix cases | target met |
 | 2026-12-23 | TKNW2 closing | Browser suite | 190 passed, 0 failed in 2095.7 s; 0 new browser tests | target met |
+| 2026-12-23 | S081 | K6 | navigation p95 85.5 ms; shell 330.63 kB gzip | target met; visited p95 85.5 ms, hovered p95 42.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 16.37 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.37 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 60 ms | target met; p95 60 ms, median 55.5 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.37 s; change stored 15.27 s | target met; 2000 rows downloaded and sealed in 0.37 s; a change stored after 15.27 s: the feed's poll period 15 s and 265 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |

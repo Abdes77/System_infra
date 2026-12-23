@@ -178,6 +178,12 @@
       "timeout": 200
     },
     {
+      "id": "kpi:offline",
+      "command": "pnpm kpi:offline --gate",
+      "step": "T21CS14a",
+      "timeout": 120
+    },
+    {
       "id": "kpi:k1:selftest",
       "command": "pnpm kpi:k1:selftest",
       "step": "S087",
@@ -223,19 +229,19 @@
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "findings:closed:S089",
       "command": "node tools/checks/findings.mjs --closed S089",
       "step": "S089",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "findings:closed:S090",
       "command": "node tools/checks/findings.mjs --closed S090",
       "step": "S090",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "live:email",
@@ -479,7 +485,7 @@
       "id": "workflow-format",
       "command": "pnpm test packages/workflow",
       "step": "T08BS07",
-      "timeout": 60
+      "timeout": 30
     },
     {
       "id": "rehearse:split",

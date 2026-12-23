@@ -113,6 +113,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
+| kpi:offline | `pnpm kpi:offline --gate` | pass | 66.9 | KOF2, KOF4 and KOF5 (track T21C; reading of `docs/acceptance/suites.json` of 23 December 2026); no browser, KOF1 not measured |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
@@ -4559,6 +4560,36 @@ The acceptance run's full `pnpm verify` exited 0 in 1524 s (1,434 test files, 51
 **Not verified:** `kpi:k3`, `kpi:k5` and `kpi:k7` were not run by this track. The `verify` suite of `accept:run` was not run; `pnpm verify` was run directly. `node tools/accept/run.mjs --check` fails on four `signin:*` suites of another track that have no entry. Nothing was run against a hosted deployment or GitHub's workflow.
 
 **Deploy:** a merge to `main` applies tenant migration `1420_money_country_packs.sql` to the hosted database (the `migrate` job of `.github/workflows/ci.yml`, when the migrator URL secret is set) before the `deploy` job. No new variable, no online step and no start-up check.
+
+## Final build, track T21C
+
+Track T21C binds offline use to the app: the second version of the device database, the offline key and its window, the sealed queue and one sender per profile, working sets, the start without a connection, the wipe rules, the procedure `offline.check` and a 4-second navigation fall-back in the service worker. No screen is built, so no user can switch offline use on yet. At the release people using the app notice only the new service worker.
+
+Readings are those of `autobuild/kpi.json` on 23 December 2026; "plan" is the file at the plan commit.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, the cases T21C 1 to 13 | 0 leaks, 2516 cases; tables 96 of 96, procedures 226 of 226, jobs 49 of 49 (plan: 1956 cases); the cases T21C 1 to 13 passed in the full `pnpm verify` of T21CS15a | pass |
+| K2 permission matrix | 100 % | 13003 of 13003 | pass |
+| K3 list speed | list p95 at most 300 ms, grouped total at most 1000 ms | list p95 52.6 ms, grouped total 679.4 ms (plan: 47.7 ms, 487.4 ms) | pass |
+| K5 signup | at most 60 s, provisioning at most 5 s | 6.02 s, 1.25 s (plan: 5.87 s, 3.23 s) | pass |
+| K6 navigation and shell | navigation p95 at most 150 ms, shell at most 350 kB gzip, growth at most 10 KB | 76.5 ms, 329.25 kB (plan: 63.2 ms, 307.61 kB; against the merge base 319.71 kB the track adds about 9.5 kB) | pass |
+| K7 fixtures | 100 % | 69 of 69 | pass |
+| KOF1 offline start | p95 at most 1,500 ms | not measured (needs a browser; chain B adds no browser test) | not measured |
+| KOF2 exactly once | 0 lost, 0 twice, exactly 10 conflicts, sent within 60 s | 0, 0, 10, 16.02 s | pass |
+| KOF3 nothing at rest, wipes, window, identity | 0 marker strings; 100 % of cases 5 to 13 and work | 0 markers; 10 of 10 (unit and API-level tests) | pass |
+| KOF4 `offline.check` | p95 at most 300 ms | 60.4 ms | pass |
+| KOF5 working sets | 2,000 rows in 15 s; a change stored within 20 s | 0.33 s; 15.21 s | pass |
+
+K4 was not run: the track has no migration and no online step. KOF2, KOF4 and KOF5 run with server and database on one machine, so they hold no network time.
+
+Suites run: `pnpm verify` (exit 0, 1381 s, run by the builder of T21CS15a; past the 1,000 s limit of the gate on this machine, so `docs/acceptance/suites.json` still holds the `fail` of 21 December 2026, a run stopped at that limit), `test:e2e` (190 passed), `test:a11y` (29 passed), `test:pwa`, `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:offline` (all but `verify` as recorded in `docs/acceptance/suites.json` on 23 December 2026: pass). The browser suites cover the app as it was, not an enrolled device.
+
+Screens deferred (`autobuild/UI_DEFERRED.md`): the offline banner and the "No connection" page, the status and "Changes not sent" page, the device page with enrolment, and the dialog that replaces `window.confirm` at sign-out.
+
+Not verified: KOF1; offline use on real phones and in any real browser (`docs/HUMAN_TODO.md` 13.T21C-1); the browser facts of design section 8; the eight second looks by Fable owed by the steps were done on 23 December 2026, before the merge (`autobuild/archive/T21C/reports/T21CSECURITY.review.md`), their reviews ran on Opus at high. Known limits: a sign-out also deletes another user's kept queue on a shared browser; what an open page already holds in memory stays after the window ends.
+
+Closing readings on the branch with `main` of 23 December 2026 (b97228fce) merged in: `pnpm verify` exit 0 in 1600 s (72,787 tests passed), `pnpm test:e2e` 190 of 190, accessibility 29 of 29; K1 0 leaks in 2,782 cases (tables 105 of 105, procedures 247 of 247, jobs 54 of 54); K2 18,996 of 18,996; K6 navigation p95 85.5 ms, shell 330.63 kB (10.92 kB more than the 319.71 kB recorded for `main` before it took in T12F and eleven other tracks; the shell of that newer `main` alone was not measured); KOF2 sent in 16.4 s, KOF4 60 ms, KOF5 0.37 s and 15.3 s. K3, K5 and K7 were measured before that merge. The permissions clause of the track is 5.6. Open: T21C-F2 (`autobuild/FINDINGS.md`).
 
 ## Final build, track TADT
 

@@ -2392,6 +2392,32 @@ Corrections to design 4.1 as built: the queue's type parameter is as in the code
 
 What it does not do yet: no IndexedDB storage (sealed, encrypted), no API calls (the sender and `verifyCreate` are given to the replayer), no check of the signed-in profile before a send, not mounted in the app. The views `ChangesView` and `OfflineStatus` are deferred (`autobuild/UI_DEFERRED.md`, row T21A). All of that is T21C. Tests: `packages/runtime/test/offline`, with a reference model and a fake server.
 
+### Offline use in the app (track T21C)
+
+Offline use for a member who holds an enrolled device, under the feature `offline.use` (in no plan). Design: `docs/design/part-21.md`; the copy rules are `docs/contracts/permissions.md` §5.3 and §5.6. The browser code is in the folder `packages/runtime/src/offline-app`, beside T21A's pure engine `packages/runtime/src/offline`: `grant.ts`, `idb-queue.ts`, `binding.ts`, `channel.ts`, `runtime.ts`, `source.ts`, `workset.ts`, `workset-schedule.ts`, `entries.ts`, `wipe.ts`; the offline start is `packages/runtime/src/device/boot-offline.ts`. No screen is built (`autobuild/UI_DEFERRED.md`), and `enrollDevice` has no caller under `apps/`, so no user can switch offline use on yet.
+
+- **Stores.** `erp-device` is at version 2 (`DEVICE_DB_VERSION`). The upgrade keeps `profiles` and `entries` and adds four stores: `offline` (per profile the device id, the offline key, `wrap` and the stamp), `queue` (the queued changes, sealed under the offline key, format `QUEUE_FORMAT` 1), `worksets` (one sealed manifest per record type) and `rows` (the working-set rows in chunks of at most 100, without off-device values), the last two sealed under the device key. Caps: working sets 50 MB per profile, the queue 1,000 items and 5 MB.
+- **The offline key and `wrap`.** At enrolment (`enrollDevice`, which calls `offline.enroll`) the browser makes an AES-GCM 256 key that is not extractable and never leaves the device. `wrap` is the device key of the last `device.open` answer sealed under it, so the copy opens without a connection.
+- **The stamp and the window.** The stamp holds `checkedAt`, `until`, `maxDays`, `seenAt` and the two versions, sealed under the offline key. `windowOpen` closes the window at its end, which has two bounds: the server's `until`, and `maxDays` of the device's own time after the last re-check, whichever is first. The clock guard: `seenAt` is the largest device time seen (written at most once a minute, never lowered), and a clock more than 10 minutes behind it closes the window. `closeWindow` closes it when the server ends offline use and only unsent changes keep the grant.
+- **The queue on the device.** `idbQueueStorage` is T21A's `QueueStorage` on the store `queue`, one sealed row per command, written in one transaction.
+- **One writer and sender per profile.** `startOffline` binds the queue and the replayer to the API, the cache and the other tabs. The tab that holds the Web Lock `erp.offline.<tenant id>:<user id>` alone writes and sends; the other tabs ask it over the `BroadcastChannel` of the same name (without both, a tab is alone). Nothing is sent before the server confirmed the profile: `me.get` must name the queue's tenant and user, and no support session, asked at most 1 second before each send, and `offline.check` is asked before the first send of each connection and again before a change that waited, once that answer is a minute old. A command goes through `records.create`, `records.update` or `records.remove` with its `commandId`, under the session's own rights.
+- **Writing.** With an active grant, `createRecord`, `updateRecord` and `removeRecord` go through `writes.submit`: into the queue first, then sent at once. It answers `applied` with the server's row, or `queued` when no answer came within 20 seconds or there is no connection.
+- **Reads.** A read asks the server unless the connection is `offline`. Without an answer it takes, in this order, the in-memory cache, the device copy's stored entry or the type's working set (filtered and sorted on the device), else it fails with `OFFLINE`; totals come from the cache only. The overlay of the waiting changes is laid over every list, record and label answer in TanStack Query's `select`, so the cache holds server answers only.
+- **Working sets and their freshness.** For each set of `offline.policy` the newest `maxRows` records are downloaded through `records.list`. `offline.check` re-checks the stored ids, and the rows of T13A's entries (`entries.ts`), because the window it renews covers them too: at each start, then a download; with each answer of the change feed (a type the feed cannot list is downloaded again, at most once in 5 minutes); every 30 minutes without the feed; at each return of the connection (on a data saver only the grant is asked); and everything is downloaded again every 24 hours. On a data saver or 2G the start and daily downloads wait for `syncNow`.
+- **The server's check.** `offline.check` answers the grant (`active`, `revoked`, `not_eligible`, `unknown`) and, only when `active`, the rows by the rules of `device.open`: both call `checkItems` (`packages/server/src/device/check.ts`). At most 500 items over 20 types.
+- **The start without a connection.** When `device.open` cannot be asked, `bootDevice` takes `bootOffline`: for the latest profile with an open window it opens `wrap`, reads the stored `me`, configuration and last screen, and renders from them; `device.open` is asked again whenever the connection is there (`apps/client/src/offline.ts`). Without a usable grant the app starts as before (the "No connection" page is deferred).
+- **Wipes (`wipe.ts`).** Sign-out asks first when changes are unsent, revokes the device (best effort) and empties every store of the address. `UNAUTHENTICATED` wipes copies, working sets and every `wrap`, and keeps the queues and grants until their own user signs in. A device revoked by an admin loses everything of the profile and sends nothing. Any other grant that is not `active` (also the feature gone) wipes the copies at once and sends the queue first, then wipes it and the grant; a change that needs the user's attention keeps both. A new `permissionsVersion` wipes the working sets. A new `DEVICE_FORMAT` wipes copies, working sets and `wrap`, never the queue. When another profile signs in, its predecessor's copies, working sets and `wrap` go at once; its queue and grant stay for 14 days after its last re-check.
+
+What an answer of the server does to the device, on every path: `device.open` at a start, asked again on an open page (`recheckDeviceMode`) or after a start without a connection (`openAgain`), `me.get`, and a send of the replay:
+
+| Answer | Copy | Working sets | `wrap` | Queue and grant | Then |
+| --- | --- | --- | --- | --- | --- |
+| `FORBIDDEN`, `NOT_FOUND`, `SIGNIN_REQUIRED` from `device.open` or `me.get`, by our own server (`refusesUser`, `USER_REFUSALS` in `device/boot.ts`) | wiped | wiped | wiped | kept | the next `me` that allows a copy opens one in the same page. As the answer to a queued change they are about that change (`classify`) |
+| `NETWORK_NOT_ALLOWED` (track T12F: the workspace may not be used from this network), also as the answer to a queued change | wiped | wiped | wiped | kept; no change is failed, dropped or counted as tried | the replay stops and asks `me.get` again (5 to 132 seconds apart); the changes are sent once the same user is answered from an allowed network |
+| `TENANT_MOVING` (track TS6A), `SERVICE_UNAVAILABLE` (track TS7A) | kept | kept | kept | kept; a change stays `pending` | today's start; an open page asks again at its next check, `openAgain` every 15 seconds, the replay with its back-off (5 to 132 seconds) |
+
+A read that the server refuses with `NETWORK_NOT_ALLOWED` is not answered from the device either (`REFUSALS` in `data/cache.ts`). The rows of data sources (`dataSources.rows`) are not kept on the device: without a connection they fail like any other read the device does not hold, and are asked again by `refetch` or the next mount.
+
 ## 10. API contracts
 
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
@@ -2445,6 +2471,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
 | `offline` (feature `offline.use`) | `policy`, `enroll`, `devices` (eligibility and the working sets the caller may read; enrolment, `FORBIDDEN` with `data.reason` when not eligible; the caller's own devices) |
 | `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
+| `offline` (feature `offline.use`, read) | `check` (the re-check of the caller's enrolled device: its grant and, only when `active`, the rows it holds by the rules of `device.open`; track T21C, docs/design/part-21.md 4.3) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `money` | `context` (any member: `entities` with `id`, `code`, `name`, `baseCurrency`, `timeZone`, `fiscalYearStartMonth`, `isDefault`, `archived`; `defaultEntityId`, `baseCurrency`, `currencies`; design part 14, 4.3) |
@@ -2590,6 +2617,23 @@ state only, in this order: `support` (a support session), `preview` (any preview
 Nothing in the app calls these procedures until track T21C; no job and no `outboxHandlers` entry is
 added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offline.device_revoked`) have no handler. Migration:
 `packages/db/migrations/tenant/2100_offline.sql`.
+
+`offline.check` (any member, read; track T21C, step T21CS01; `packages/server/src/offline/check.ts`)
+takes a device id and up to 500 items `{ typeId, id, version }` of at most 20 types (more:
+`VALIDATION` `too_many_items` with path `items`; an empty list renews the window). The device row is
+looked up in the request's tenant for the signed-in user only, else the grant is `unknown`; a revoked
+device answers `revoked` with its reason, an ineligible member `not_eligible` with the reason of
+`offlineEligibility`; only `active` checks items, through `checkItems`
+(`packages/server/src/device/check.ts`, the one check `device.open` also runs: readable types with
+their digest, ids only through `getMany` of the caller's store, at most 500 changed rows; a version
+`0` answers the readable row) and answers `until` = now plus `maxDays` days. The answer carries
+`permissionsVersion` and `configVersion` as `me.get` does. A check of an active device writes
+`last_check_at` (audit `offline.device_seen`, event of the same name, ids only) at most once in 24
+hours and never while the tenant is read-only. `offlineEligibility` gains the reason
+`device_memory` after `preview` (no feature `device.copy`, or the tenant's device mode `memory`), so
+the order is `support`, `preview`, `device_memory`, `not_allowed`, `role`. `offline.deviceRevoke`
+with reason `admin` adds the change-feed subject `offline.device` for the device's user to its event,
+so an online device re-checks within one feed poll.
 
 Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, header `Retry-After`) is answered by the client, staff and portal API for connection failures to the database only, never for a failure inside a started transaction (`isDbUnavailable` of `@erp/db`).
 
@@ -3215,6 +3259,7 @@ Track T12H takes the staff API's reach into tenant databases away.
   production build registers it (`src/pwa/register.ts`). A new worker waits; when a page loads
   online while one waits, it takes over, removes the caches of other builds, and the page
   reloads once.
+- **The worker's navigation fall-back (track T21C).** A navigation goes to the network, and when the network has not answered within 4 seconds, or fails, the precached shell answers (`apps/client/src/pwa/sw-navigate.ts`, `NAVIGATION_FALLBACK_MS`; a late network answer is then dropped). This replaces the sentence above that navigations fall back to the shell "only offline". `/api`, non-GET and cross-origin requests are still never answered by the worker.
 - **Build id and refresh.** `tools/build/build-id.mjs` makes the id `<UTC timestamp>-<short
   hash>` (`BUILD_ID` keeps a given one). The page sends it as `x-build-id`; the client API
   answers `REFRESH_REQUIRED` (409) below `MIN_CLIENT_BUILD`. That answer, a failed preload
