@@ -156,20 +156,21 @@ const startBoth = async () => {
   await until('both have opened y', () => opened('worker') === 1 && opened('staff') === 1);
 };
 
-/** One pass of the cron route over `y`, at the time of the file. */
+/** What the cron route passes for `y`, at the time of the file. */
+const passOptions = (): DrainOptions => ({
+  budgetMs: 10_000,
+  role: 'client',
+  kind: 'worker',
+  queues: ['interactive'],
+  dispatch: true,
+  databaseIds: [Y],
+  scheduleNames: [],
+  superviseIntervalSeconds: 1,
+  now: new Date(clock),
+});
+/** One such pass. */
 const drain = (options: Partial<DrainOptions> = {}) =>
-  jobs.drainOnce({
-    budgetMs: 10_000,
-    role: 'client',
-    kind: 'worker',
-    queues: ['interactive'],
-    dispatch: true,
-    databaseIds: [Y],
-    scheduleNames: [],
-    superviseIntervalSeconds: 1,
-    now: new Date(clock),
-    ...options,
-  });
+  jobs.drainOnce({ ...passOptions(), ...options });
 const staffDrain = () =>
   drain({ role: 'admin', kind: 'staff', queues: ['staff'], dispatch: false });
 
@@ -316,6 +317,7 @@ beforeAll(async () => {
     },
   });
   jobs.defineSchedule({ name: 'sleeptest.waits', job: run, everySeconds: 600, mayWait: true });
+  jobs.defineSchedule({ name: 'sleeptest.soon', job: run, everySeconds: 600 });
   for (const [name, queue] of [
     ['sleeptest.writes', 'interactive'],
     ['staff.sleeptest.writes', 'staff'],
@@ -495,6 +497,17 @@ describe('the drain pass', () => {
     expect(await cursorOf(jobs.sleepCursor('worker', Y))).toBe('');
   });
 
+  it('a schedule that may wait is not claimed again by the next pass, by the clock of the product too', async () => {
+    // Without the seam `now` a claim is later than the start of its pass.
+    const { now: _, ...real } = { ...passOptions(), scheduleNames: ['sleeptest.waits'] };
+    await jobs.drainOnce(real);
+    expect(ran('scheduled')).toBe(1);
+    // Due by the database, minutes after the claim.
+    await pass(11 * MINUTE);
+    await jobs.drainOnce(real);
+    expect(ran('scheduled')).toBe(1);
+  });
+
   it('what a pass cannot read means awake, and then it writes nothing; one that serves a part writes nothing either', async () => {
     const note: SleepNote = {
       worker: 'gone',
@@ -626,6 +639,19 @@ describe('a worker that starts', () => {
 });
 
 describe('the staff worker beside the client worker', () => {
+  it('the staff side is asked for its own queue only: a schedule that is due soon keeps the client awake, not the staff lane', async () => {
+    const { askNextWork } = await import('../src/lane.ts');
+    const schedules = { scheduleNames: ['sleeptest.soon'] };
+    await jobs.syncSchedules(queueY, schedules);
+    await at.inY(`update jobs.schedules set next_run_at = now() + interval '2 minutes'`);
+    const asked = async (kind: Kind) => {
+      const queues = [kind === 'staff' ? ('staff' as const) : ('interactive' as const)];
+      return (await askNextWork(queueY, { kind, queues, schedules }, clock)).decision;
+    };
+    expect(await asked('worker')).toMatchObject({ sleep: false });
+    expect(await asked('staff')).toMatchObject({ sleep: true, reason: 'check' });
+  });
+
   it('sleep-staff: each lane sleeps by itself, and a staff pointer the client lane dispatches runs in the sleeping one within one poll', async () => {
     await startBoth();
     await pass(9 * MINUTE);

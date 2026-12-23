@@ -203,7 +203,7 @@ export async function readSleepNote(
 export interface DrainWatch {
   /** The id of the process that made the last pass. */
   worker: string;
-  /** When that pass was: every other time but `askAt` is no later. */
+  /** When that pass began: what happened in the pass itself is a little later. */
   seenAt: number;
   /** When the first pass opened the database (again after each sleep). */
   openedAt: number;
@@ -229,9 +229,11 @@ export function parseDrainWatch(cursor: string | null): DrainWatch | null {
   if (![idleSince, touchedAt, touchSeenAt].every((at) => at === null || Number.isFinite(at))) {
     return null;
   }
-  // A claim ahead of its own pass would keep the schedule waiting until then.
+  // A claim comes a little after the start of its pass; one further ahead is no claim of that pass
+  // and would keep the schedule waiting until then.
+  const latest = (seenAt as number) + CLOCK_SLACK_MS;
   const claims = Object.entries(claimedAt).filter(
-    ([, at]) => Number.isFinite(at) && (at as number) <= (seenAt as number),
+    ([, at]) => Number.isFinite(at) && (at as number) <= latest,
   );
   const times = { seenAt, openedAt, idleSince, touchedAt, touchSeenAt, askAt };
   return { worker, ...times, claimedAt: Object.fromEntries(claims) } as DrainWatch;
