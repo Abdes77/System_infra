@@ -82,6 +82,8 @@ const COUNTS_OF_ALL: ReadonlyMap<string, readonly string[]> = new Map([
 const CUSTOMIZE_KINDS: ReadonlySet<string> = new Set(['module_setting', 'offline_working_set']);
 /** The object kind of the rows of uploads (`procedures/files.ts`, `jobs/file-jobs.ts`). */
 const FILE_KIND = 'file';
+/** The object kind of the rows of stored document files (`finance/renders.ts`). */
+const DOCUMENT_FILE_KIND = 'document_render';
 
 /**
  * By object kind of the money settings: the members of `changes` a reader without the grant
@@ -123,7 +125,7 @@ function without(detail: Json, members: readonly string[]): Json {
 type DetailReader = Pick<TenantContext, 'db' | 'schema' | 'policy' | 'store' | 'actor' | 'grants'>;
 type DetailRow = Pick<AuditLogRow, 'action' | 'object_kind' | 'object_id' | 'detail'>;
 /** What the masking must be told of a row beyond the row itself. */
-type About = Pick<AuditDetailInput, 'typeId' | 'copies' | 'counts'>;
+type About = Pick<AuditDetailInput, 'typeId' | 'copies' | 'counts'> & { objectId?: string };
 
 /** The record type `detail` names itself, if any. */
 const typeIdIn = (detail: Json): unknown => (detail as { typeId?: unknown } | null)?.typeId;
@@ -173,6 +175,15 @@ async function aboutOf(
   const imports = await importTypes(t, rows);
 
   return (r) => {
+    if (r.object_kind === DOCUMENT_FILE_KIND) {
+      // The row is about one document, which the reader must be able to read now. The size and the
+      // hash are of a file that may show fields hidden from the reader (`renderDownloadAllowed`).
+      const documentId = (r.detail as { documentId?: unknown } | null)?.documentId;
+      return {
+        objectId: typeof documentId === 'string' ? documentId : '',
+        copies: { bytes: null, sha256: null },
+      };
+    }
     if (r.object_kind === 'schedule_booking' && r.action === BOOK_ACTION) {
       const fields = booking?.typeId === typeIdIn(r.detail) ? booking?.fields : undefined;
       return {
@@ -216,7 +227,8 @@ async function aboutOf(
  * `schedule.book` row has the booking record's id as its object and repeats three of its values;
  * the stored schedule binding names their fields. When the binding is gone or names another type
  * now, those values are not shown. Rows that count records are cut to what the member may read
- * (`aboutOf`). The name of a file is never shown. A reader without `customize` sees the rows of
+ * (`aboutOf`). The row of a stored document file is `{}` for a reader who cannot read the document.
+ * The name of a file is never shown, nor the size and the hash of a document's file. A reader without `customize` sees the rows of
  * money settings cut to `MONEY_SHOWN` and those of `CUSTOMIZE_KINDS` without their values. The row
  * of a raised counter is `{}` for a reader who does not see that counter.
  */

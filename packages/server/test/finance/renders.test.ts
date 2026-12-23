@@ -3,7 +3,13 @@
 // local object store. Every case makes its own tenant and documents.
 import { readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ForbiddenError, getTenantDb, TransactionTimeoutError, ValidationError } from '@erp/db';
+import {
+  commitChange,
+  ForbiddenError,
+  getTenantDb,
+  TransactionTimeoutError,
+  ValidationError,
+} from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, purgeTenant, type TestTenant } from '@erp/db/testing';
 import {
@@ -256,6 +262,18 @@ describe('storeDocumentFile', () => {
     const dir = useLocalStore();
     const t = await tenant();
     const doc = await invoice(t);
+    // The first write of a tenant adds its row in `hosting.tenants`, and until it commits every
+    // other write of the tenant waits for it: made here, so both calls below are open at once.
+    await commitChange(getTenantDb(t.tenantId), {
+      actor,
+      action: 'test.finance.renders',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: async () => {},
+      audit: () => ({}),
+      events: () => [{ topic: 'test.renders', payload: {} }],
+    });
     // Both calls have passed `validate` and written their object before either inserts a row.
     let arrived = 0;
     let open: () => void = () => {};
