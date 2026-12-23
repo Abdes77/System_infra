@@ -265,6 +265,15 @@ describe('the logs flag of the test databases', () => {
     expect(flagOf(shared)).toBe(logsTestFlag());
   });
 
+  // TS6BS06: made after 1120, the two databases of target `multi` said `v2` and kept it, and the
+  // tests of TS6A that count rows of `tenant.outbox` and `tenant.audit_log` there failed.
+  it('is the run flag in both tenant databases of target multi too', () => {
+    expect([flagOf('erp_multi_a'), flagOf('erp_multi_b')]).toEqual([
+      logsTestFlag(),
+      logsTestFlag(),
+    ]);
+  });
+
   it('is the run flag in a copy of the scratch template, is set on a migrated database and left alone on one without lifecycle.settings', () => {
     const copy = `erp_t11a_logsflag_${randomBytes(3).toString('hex')}`;
     made.push(copy);

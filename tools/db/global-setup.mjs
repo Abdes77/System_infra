@@ -104,14 +104,19 @@ export function setLogsFlagOf(db, value) {
   );
 }
 
+/** The tenant databases of target `multi`, which every run migrates beside its own. */
+const MULTI_TENANT_DATABASES = ['erp_multi_a', 'erp_multi_b'];
+
 /**
- * Sets the flag `logs` of every tenant database of the run (`test`, `split`) to `LOGS_TEST_FLAG`
- * (default `legacy`; decision "Final build, track T11A"): the shared test databases do not
- * depend on whether they held an audit row when `1120` ran.
+ * Sets the flag `logs` of every tenant database of the run (`test` or `split`, and `multi`) to
+ * `LOGS_TEST_FLAG` (default `legacy`; decision "Final build, track T11A"): the shared test
+ * databases do not depend on whether they held an audit row when `1120` ran.
  */
 function setTestLogsFlag(target) {
   const value = logsTestFlag();
-  for (const db of testTenantDatabases(target)) setLogsFlagOf(db, value);
+  for (const db of [...testTenantDatabases(target), ...MULTI_TENANT_DATABASES]) {
+    setLogsFlagOf(db, value);
+  }
 }
 
 /**

@@ -6,18 +6,20 @@
 // SQLSTATE or HTTP status at most, and it has no `cause`. What the caller's own `saveRef` throws
 // passes through unchanged.
 import postgres, { type Sql } from 'postgres';
+import type { DatabaseHost, DatabaseKind } from '../contract.ts';
 import type { Env } from '../env.ts';
 import { localHost } from './local.ts';
 import { postgresHost } from './postgres.ts';
 
-export type HostKind = 'local' | 'postgres';
+/** A host's name, as the registry stores it. */
+export type HostKind = DatabaseHost;
 
 /** Ids and names at the host only, never a URL or a password. */
 export type ProviderRef = Record<string, string>;
 
 export interface CreateInput {
   id: string;
-  kind: 'shared' | 'dedicated';
+  kind: Exclude<DatabaseKind, 'restore'>;
   region: string;
   /** What an earlier run stored; empty at the first run. */
   providerRef: ProviderRef;
@@ -83,7 +85,7 @@ export interface HostOptions {
   ownerUrl?: string;
 }
 
-/** The id of a tenant database (the rule of `pnpm db:databases`). */
+/** The id of a tenant database: the one rule, also of `pnpm db:databases`. */
 export const DATABASE_ID = /^[a-z][a-z0-9_]{0,30}$/;
 
 /** Throws `name` for an id that must not reach a name; the sentence does not repeat the id. */
@@ -125,6 +127,10 @@ export async function onConnection<T>(sql: Sql, fn: (sql: Sql) => Promise<T>): P
   }
 }
 
+/** Why the host `neon` is refused. */
+export const HOST_NOT_BUILT =
+  'the host "neon" is not part of this build yet; make the database at Neon by hand and use the host "postgres"';
+
 /** The adapter of one kind of host. Reads and checks its options at the first call, not here. */
 export function hostFor(host: HostKind, options: HostOptions = {}): HostAdapter {
   switch (host) {
@@ -132,5 +138,7 @@ export function hostFor(host: HostKind, options: HostOptions = {}): HostAdapter 
       return localHost(options);
     case 'postgres':
       return postgresHost(options);
+    case 'neon':
+      throw new HostError('config', HOST_NOT_BUILT);
   }
 }

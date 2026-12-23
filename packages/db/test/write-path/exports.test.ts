@@ -297,6 +297,10 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'migrate.ts',
         'online.ts',
         'platform-api.ts',
+        // TS6BS06: the owner's writes to `platform.databases` and `platform.database_credentials` on
+        // the caller's migrator connection; owner code only (not exported from the entry), no
+        // tenant data.
+        'registry-write.ts',
         // TRST1S01: the two owner-function calls of the restore stage on the admin pool.
         'restore.ts',
         'role-safety.ts',
