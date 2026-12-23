@@ -34,7 +34,7 @@ export interface NoticeState {
   allowed: boolean;
   /** `allowed`, and no notice waits to be sent or reached the writer within the hour. */
   due: boolean;
-  /** The notice of this hour already held the closing message. */
+  /** The closing message was said within the hour in place of an answer, with the notice or alone. */
   closingSaid: boolean;
 }
 
@@ -43,8 +43,8 @@ export async function noticeState(
   tx: TenantReadTx | TenantWriteTx,
   conversationId: string,
 ): Promise<NoticeState> {
-  const [on] = await tx.query(
-    `select 1 from tenant.inbox_threads t
+  const [on] = await tx.query<{ ai_mode: string }>(
+    `select c.ai_mode from tenant.inbox_threads t
        join tenant.inbox_channels c on c.tenant_id = t.tenant_id and c.id = t.channel_id
        join tenant.inbox_settings s on s.tenant_id = t.tenant_id and s.ai->'enabled' = 'true'::jsonb
        left join tenant.inbox_identities i on i.tenant_id = t.tenant_id and i.id = t.identity_id
@@ -53,21 +53,23 @@ export async function noticeState(
         and i.opted_out_at is null and not coalesce(i.blocked, false)`,
     [tx.tenantId, conversationId],
   );
-  // One that failed or was withheld was not heard; one still on its way will be.
-  const said = await tx.query<{ closing: boolean }>(
-    `select a.outcome = 'after_hours' as closing
+  // One that failed or was withheld was not heard; one still on its way will be. A draft waits for a
+  // member only while the channel drafts: one left from then never keeps the notice from being sent.
+  const said = await tx.query<{ closing: boolean; notice: boolean }>(
+    `select a.outcome = 'after_hours' as closing, $3 = any(a.guard_codes) as notice
        from tenant.inbox_ai_turns a
        join tenant.inbox_messages m on m.tenant_id = a.tenant_id and m.message_id = a.message_id
-      where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid and $3 = any(a.guard_codes)
-        and (m.state in ('draft', 'queued', 'sending')
-             or (m.state not in ('failed', 'skipped')
+      where a.tenant_id = $1::uuid and a.conversation_id = $2::uuid
+        and ($3 = any(a.guard_codes) or (a.outcome = 'after_hours' and a.model is null))
+        and (m.state in ('queued', 'sending') or (m.state = 'draft' and $4::boolean)
+             or (m.state not in ('draft', 'failed', 'skipped')
                  and greatest(a.created_at, m.sent_at) > clock_timestamp() - interval '1 hour'))`,
-    [tx.tenantId, conversationId, SAFETY_NOTICE],
+    [tx.tenantId, conversationId, SAFETY_NOTICE, on?.ai_mode === 'draft'],
   );
   const allowed = on !== undefined;
   return {
     allowed,
-    due: allowed && said.length === 0,
+    due: allowed && !said.some((row) => row.notice),
     closingSaid: said.some((row) => row.closing),
   };
 }
@@ -123,7 +125,8 @@ export async function withNotice(
 
 /**
  * Whether the outbound message of the `system` stands for an answer the model could not give: the
- * notice, or the closing message sent alone. The send job withholds it as it does an AI message.
+ * notice, or the closing message sent alone. The send job withholds it as it does an AI message, and
+ * a member's approval of its draft does not mark the customer's messages answered.
  */
 export async function isUnansweredText(db: TenantDb, messageId: string): Promise<boolean> {
   const [row] = await db.read((tx) =>
@@ -132,7 +135,7 @@ export async function isUnansweredText(db: TenantDb, messageId: string): Promise
          join tenant.inbox_messages m on m.tenant_id = a.tenant_id
           and m.conversation_id = a.conversation_id and m.message_id = a.message_id
         where m.tenant_id = $1::uuid and m.message_id = $2::uuid
-          and ($3 = any(a.guard_codes) or a.outcome = 'after_hours')`,
+          and ($3 = any(a.guard_codes) or (a.outcome = 'after_hours' and a.model is null))`,
       [tx.tenantId, messageId, SAFETY_NOTICE],
     ),
   );

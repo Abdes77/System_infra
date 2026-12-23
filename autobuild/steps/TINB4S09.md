@@ -48,6 +48,21 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
   under `FINDINGS:` (one line each, `F-TINB4-S09-<n>`: where, what); the orchestrator copies them into
   `autobuild/FINDINGS.md` (`autobuild/CHAIN.md` "Keep going"). They are not repaired here.
 
+
+**From the review of TINB4S06d (decided by the orchestrator, 23 December): a flood of staff notices.** Past the daily AI limit every website chat raises its own `inbox.unanswered` for each recipient, with an instant email. An anonymous visitor who opens many chats can so send staff any number of emails; before TINB4S06d it was one a day. Repair: for conversations of the channel kinds in `UNPROVEN_KEY_CHANNELS` (the website chat) at most **5** such notices per tenant and hour are raised, counted safely under parallel runs; the writers still get their fixed notice, and the messages stay unanswered and visible in the inbox. Other channels are not capped. One attack case of its own (30 chats opened at once past the limit: 5 staff notices, 30 writers told; an email customer's message in the same hour still tells staff), one line in `docs/DECISIONS.md`. This adds one to the number of attack cases the gate asks for.
+Two binding points of chain session A (23 December):
+
+1. **The cap never holds back an emergency that was recognised.** Only the model recognises one (`handoff_to_human` with
+   urgency `high`); that notice is `inbox.handoff`, which the cap does not touch, on any channel. Assert it: with the cap
+   used up, a website chat whose emergency the model marked still reaches staff at once. Past the limit no model runs, so
+   nothing can tell an emergency among the held-back chats; do not add a word list that pretends to. Point 2 and the
+   writer's safety notice are what covers them; say so in the report and in `docs/DECISIONS.md`.
+2. **What the cap holds back is not lost silently.** The first notice held back in an hour raises one closing notice to the
+   same recipients, with the instant email: more website chats are waiting, look at the inbox list. It names how many wait, and
+   the number in the app is right at the end of the hour too (one row per recipient and hour that is brought up to date, not
+   a second email). Ids and counts only. Test: 30 chats at once give 5 notices and one closing notice that says 25; the next
+   hour starts anew.
+
 ## Read
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)

@@ -3,6 +3,7 @@
 // hour, staff are told why the message stands unanswered, and a later run still answers it. Through
 // the real reply job (and the send job, where the notice may be withheld) with a scripted model, as
 // in `emergency.test.ts`.
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { commitChange, type Json } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
@@ -13,6 +14,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { modelHooks } from '../../../src/adapters/model.ts';
 import { countDailyKey } from '../../../src/ai-limit.ts';
 import { addOrganizationMember, findOrCreateUser } from '../../../src/auth/index.ts';
+import { approveDraft } from '../../../src/inbox/ai/drafts.ts';
 import { inboxModelHooks } from '../../../src/inbox/ai/model.ts';
 import { readGate, replyHooks } from '../../../src/inbox/ai/reply/claim.ts';
 import { INBOX_REPLY_JOB, runReply } from '../../../src/inbox/ai/reply/job.ts';
@@ -21,10 +23,12 @@ import { pauseLead, releaseLead } from '../../../src/inbox/handoff/locks.ts';
 import { INBOX_MESSAGE_STORED, ingestStaged } from '../../../src/inbox/ingest.ts';
 import { MAX_OUTBOUND_PER_CHANNEL_PER_DAY, WIDGET_AI_SHARE } from '../../../src/inbox/limits.ts';
 import { INBOX_SEND_JOB, outboundHooks } from '../../../src/inbox/outbound.ts';
+import { type InboxRecords, inboxRecords } from '../../../src/inbox/records.ts';
 import { runSend, sendHooks } from '../../../src/inbox/send/job.ts';
 import { type StageChannel, stageInbound } from '../../../src/inbox/stage.ts';
 import { sweepInbox } from '../../../src/inbox/sweep.ts';
 import type { TenantState } from '../../../src/middleware/tenant-state.ts';
+import { recipientAccess } from '../../../src/notifications/recipient.ts';
 import { renderWithAccess } from '../../../src/notifications/render.ts';
 import {
   addChannel,
@@ -35,7 +39,6 @@ import {
   inChange,
   jobContext,
   messageRow,
-  recordsOf,
   rows,
   testMessage,
   unique,
@@ -113,13 +116,17 @@ const EVERY_DAY = [
 let t: InboxTenant;
 let channel: StageChannel;
 let member: string;
+let store: InboxRecords['store'];
 let transport: MemoryTestTransport;
 let limit: number | undefined;
+type Begun = { from: string; conversationId: string; via: StageChannel };
+let begun: { chat: Begun; stopped: Begun; left: Begun; full: Begun[]; two: Begun[] };
 
 beforeAll(async () => {
   t = await inboxTenant('incannot');
   await grantFeatures(t.tenantId, ['inbox.core', 'inbox.ai.reply', 'notifications.inbox']);
   channel = await addChannel(t, 'test');
+  store = (await inboxRecords(t.tenantId)).store;
   member = await findOrCreateUser(`${unique('m')}@inbox-cannot.test`);
   await addOrganizationMember(t.tenantId, member);
   await setUserRoles(t.db, { userId: null, staffId: null, requestId: 'cannot-test' }, member, [
@@ -134,6 +141,27 @@ beforeAll(async () => {
     }
   };
   await Promise.all(Array.from({ length: 8 }, make));
+  // The cases that start with more than one message, or on a channel of their own.
+  const started = async (texts: string[], via = channel) => {
+    const from = unique('visitor-');
+    let conversationId = '';
+    for (const text of texts) conversationId = await inbound(text, from, via);
+    return { from, conversationId, via };
+  };
+  const [widget, ...full] = await Promise.all([
+    addChannel(t, 'widget'),
+    addChannel(t, 'test'),
+    addChannel(t, 'test'),
+  ]);
+  const [chat, stopped, left, ...others] = await Promise.all([
+    started([GAS], widget),
+    started(['STOP']),
+    started([GAS, 'STOP']),
+    ...full.map((via) => started([GAS], via)),
+    started([GAS, 'Hello?']),
+    started([GAS, 'Hello?']),
+  ]);
+  begun = { chat, stopped, left, full: others.slice(0, 2), two: others.slice(2) };
 }, 60_000);
 
 beforeEach(() => {
@@ -142,8 +170,10 @@ beforeEach(() => {
   limit = undefined;
   inboxModelHooks.writeUsage = async () => {};
   inboxModelHooks.runtime = {
-    get: async () =>
-      ({ limits: limit === undefined ? {} : { aiRequests: limit } }) as unknown as TenantState,
+    get: async () => {
+      const most = failing.getStore() === 'limit' ? 0 : limit;
+      return { limits: most === undefined ? {} : { aiRequests: most } } as unknown as TenantState;
+    },
   };
   // Past the debounce.
   replyHooks.now = () => new Date(Date.now() + 6_000);
@@ -202,7 +232,7 @@ function writer(): { conversationId: string; from: string } {
   if (!next) throw new Error('raise WRITERS');
   return next;
 }
-const WRITERS = 52;
+const WRITERS = 56;
 
 /** A customer message, staged and stored by the ingest; its conversation. */
 async function inbound(text: string, from = unique('visitor-'), via = channel): Promise<string> {
@@ -238,11 +268,18 @@ const run = (conversationId: string, lastAttempt = false) =>
     ),
   );
 
+const CAUSES = ['limit', 'unreachable'] as const;
+/** The cause of the run under way, so that runs of both causes can go side by side. */
+const failing = new AsyncLocalStorage<Cause>();
 /** A run the model cannot answer; the queue's failure of an office-hours run is expected. */
 async function fails(cause: Cause, conversationId: string): Promise<void> {
-  cannotAnswer(cause);
-  await lastRun(conversationId);
-  limit = undefined;
+  modelHooks.languageModel = new MockLanguageModelV4({
+    doGenerate: async () => {
+      if (failing.getStore() === 'unreachable') throw new Error('the provider is down');
+      return step([{ type: 'text', text: 'never asked' }], 'stop');
+    },
+  });
+  await failing.run(cause, () => lastRun(conversationId));
 }
 function cannotAnswer(cause: Cause) {
   if (cause === 'unreachable') {
@@ -288,34 +325,43 @@ async function earlier(conversationId: string, minutes: number): Promise<void> {
 
 /** What the conversation came to: its turns, outbound messages, hold and staff notices. */
 async function stateOf(conversationId: string) {
-  const [thread] = await rows<{ handled: number; lease: string | null; paused: string | null }>(
+  const threads = rows<{ handled: number; lease: string | null; paused: string | null }>(
     t,
     `select handled_through_seq as handled, reply_lease_until::text as lease,
             ai_paused_until::text as paused
        from tenant.inbox_threads where tenant_id = $1::uuid and conversation_id = $2::uuid`,
     [conversationId],
   );
-  const turns = await rows<{ outcome: string }>(
+  const turned = rows<{ outcome: string }>(
     t,
     `select outcome from tenant.inbox_ai_turns
       where tenant_id = $1::uuid and conversation_id = $2::uuid order by created_at, id`,
     [conversationId],
   );
-  const states = await rows<{ id: string; state: string }>(
+  const sent = rows<{ id: string; state: string }>(
     t,
     `select message_id as id, state from tenant.inbox_messages
       where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'out'
       order by created_at, message_id`,
     [conversationId],
   );
-  const records = await recordsOf(t, 'inbox_message');
-  const told = await rows<{ user_id: string; kind: string; subject: { cause?: string } }>(
+  const notices = rows<{ user_id: string; kind: string; subject: { cause?: string } }>(
     t,
     `select user_id, kind, subject from tenant.notifications
       where tenant_id = $1::uuid and record_id = $2::uuid and kind <> 'inbox.message.received'
       order by created_at, id`,
     [conversationId],
   );
+  const [[thread], turns, states, told] = await Promise.all([threads, turned, sent, notices]);
+  // Only this conversation's records: the tenant holds those of every case.
+  const { typeId } = t.bindings.inbox_message;
+  const records =
+    states.length === 0
+      ? []
+      : await store.getMany(
+          typeId,
+          states.map((s) => s.id),
+        );
   return {
     ...thread,
     outcomes: turns.map((turn) => turn.outcome),
@@ -343,49 +389,48 @@ const takeOver = (conversationId: string) =>
   inChange(t.db, (tx) => pauseLead(tx, { conversationId, reason: 'member', by: member }));
 
 describe('the writer gets one safety notice, staff are told why, the message stays unanswered', () => {
-  for (const cause of ['limit', 'unreachable'] as const) {
-    for (const hours of ['open', 'closed'] as const) {
-      for (const mode of ['normal', 'auto_reply', 'silent'] as const) {
-        it(`${cause}, office ${hours}, ${mode}`, async () => {
-          await office(hours, mode);
+  for (const hours of ['open', 'closed'] as const) {
+    for (const mode of ['normal', 'auto_reply', 'silent'] as const) {
+      it(`limit and unreachable, office ${hours}, ${mode}`, async () => {
+        await office(hours, mode);
+        const check = async (cause: Cause) => {
           const { conversationId } = writer();
           await fails(cause, conversationId);
           const state = await stateOf(conversationId);
 
-          expect(state).toMatchObject({ handled: 0, lease: null, told: [TOLD(cause)] });
+          expect(state, cause).toMatchObject({ handled: 0, lease: null, told: [TOLD(cause)] });
           const closing = hours === 'closed' && mode === 'auto_reply';
           if (closing) {
             // One message: the closing message as the business wrote it, then the safety sentence.
-            expect(state.out).toHaveLength(1);
+            expect(state.out, cause).toHaveLength(1);
             expect(state.out[0]).toMatchObject({ state: 'queued', author: 'system' });
             expect(state.out[0]?.body).toMatch(/^Thanks for reaching out to Summit Roofing Co\.!/);
             expect(state.out[0]?.body).toContain(CLOSING);
             expect(state.out[0]?.body.endsWith(`\n\n${safety()}`)).toBe(true);
           } else {
-            expect(state.out).toEqual(SAID());
+            expect(state.out, cause).toEqual(SAID());
           }
           // As in office hours before: a failure is handed over, the limit is not.
           const fixed = hours === 'closed' && mode !== 'normal';
           const handedOver = cause === 'unreachable' && !fixed;
-          expect(state.paused).toBe(handedOver ? 'infinity' : null);
-          expect(state.outcomes).toEqual([
+          expect(state.paused, cause).toBe(handedOver ? 'infinity' : null);
+          expect(state.outcomes, cause).toEqual([
             closing ? 'after_hours' : fixed ? 'silent' : handedOver ? 'failed' : 'limit',
           ]);
-        });
-      }
+        };
+        await Promise.all(CAUSES.map(check));
+      });
     }
   }
 
   it("the website chats' share of the limit is used up: the same", async () => {
     await office('open');
-    const widget = await addChannel(t, 'widget');
-    await office('open'); // the new channel's mode
     limit = 100;
     for (let i = 0; i < 100 * WIDGET_AI_SHARE; i += 1) {
       await countDailyKey(`inbox-widget-ai:${t.tenantId}`, 100 * WIDGET_AI_SHARE);
     }
     const model = answers('We can come on Monday.');
-    const conversationId = await inbound(GAS, unique('visitor-'), widget);
+    const { conversationId } = begun.chat;
     await run(conversationId);
     expect(model.doGenerateCalls).toHaveLength(0);
     expect(await stateOf(conversationId)).toMatchObject({
@@ -549,8 +594,7 @@ describe('at most once an hour per conversation', () => {
   ] as const) {
     it(`${cause}, ${mode}: two messages and two runs at once give one notice to each side`, async () => {
       await office('closed', mode);
-      const { conversationId, from } = writer();
-      await inbound('Hello?', from);
+      const { conversationId } = begun.two.pop() as Begun;
       cannotAnswer(cause);
       const untilDone = async () => {
         // A run that meets the other's lease is asked to come back.
@@ -640,12 +684,10 @@ describe('who gets no notice', () => {
     await office('closed', 'silent');
     const { conversationId: left, from } = writer();
     await fails('limit', left);
-    await inbound('STOP', from);
-    await sendAll(left);
     const { conversationId: held } = writer();
     await fails('unreachable', held);
-    await takeOver(held);
-    await sendAll(held);
+    await Promise.all([inbound('STOP', from), takeOver(held)]);
+    await Promise.all([sendAll(left), sendAll(held)]);
     expect((await stateOf(left)).out).toMatchObject([{ state: 'skipped' }]);
     expect((await stateOf(held)).out).toMatchObject([{ state: 'skipped' }]);
     expect(transport.deliveries).toEqual([]);
@@ -659,23 +701,77 @@ describe('who gets no notice', () => {
     });
   });
 
-  it('a writer who had opted out, under either cause: staff only, once an hour', async () => {
+  it('a writer who had opted out, whatever the model does: staff only, once an hour, never for a stop word', async () => {
     await office('open');
-    const from = unique('visitor-');
-    const conversationId = await inbound('STOP', from);
+    const { conversationId, from } = begun.stopped;
     await fails('limit', conversationId);
     // The word itself is no message to answer.
     expect((await stateOf(conversationId)).told).toEqual([]);
-    for (const cause of ['unreachable', 'limit'] as const) {
-      await inbound(GAS, from);
-      await fails(cause, conversationId);
-    }
-    expect(await stateOf(conversationId)).toMatchObject({
-      paused: null,
-      outcomes: [],
-      out: [],
-      told: [TOLD('opted_out')],
-    });
+    // Each message with its own stored event, as the queue runs it.
+    const writes = async (text: string, cause: Cause | null) => {
+      await inbound(text, from);
+      const [last] = await rows<{ id: string }>(
+        t,
+        `select message_id as id from tenant.inbox_messages
+          where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'in'
+          order by coalesce(received_at, created_at) desc, message_id desc limit 1`,
+        [conversationId],
+      );
+      if (cause) cannotAnswer(cause);
+      else answers('never asked');
+      const payload = { conversationId, messageId: last?.id as string, direction: 'in' };
+      await runReply(contextOf(INBOX_REPLY_JOB, payload, true));
+      limit = undefined;
+      return (await stateOf(conversationId)).told;
+    };
+    expect(await writes('Please stop!', null)).toEqual([]);
+    expect(await writes(GAS, 'unreachable')).toEqual([TOLD('opted_out')]);
+    expect(await writes(GAS, 'limit')).toEqual([TOLD('opted_out')]);
+    await earlier(conversationId, 61);
+    // Whatever else waits, a repeated stop word tells nobody.
+    expect(await writes('STOP', null)).toEqual([TOLD('opted_out')]);
+    expect(await writes('Is anyone there?', null)).toEqual([TOLD('opted_out'), TOLD('opted_out')]);
+    expect(await stateOf(conversationId)).toMatchObject({ paused: null, outcomes: [], out: [] });
+  });
+
+  /** Runs the reply job for the conversation's opt-out changes, as the queue would. */
+  const runWords = async (conversationId: string) => {
+    const events = await rows<{ payload: Json }>(
+      t,
+      `select payload from tenant.outbox
+        where tenant_id = $1::uuid and topic = 'job.inbox.reply' and payload ? 'optOut'
+          and payload->>'conversationId' = $2 order by created_at`,
+      [conversationId],
+    );
+    for (const { payload } of events) await runReply(contextOf(INBOX_REPLY_JOB, payload));
+  };
+
+  it('a message still unanswered when its writer opts out: staff are told, also when the AI works', async () => {
+    await office('open');
+    const model = answers('We can come on Monday.');
+    const { conversationId } = begun.left;
+    await run(conversationId);
+    await runWords(conversationId);
+    expect(model.doGenerateCalls).toHaveLength(0);
+    const state = await stateOf(conversationId);
+    expect(state).toMatchObject({ handled: 2, outcomes: ['opted_out'], told: [TOLD('opted_out')] });
+    expect(state.out).toHaveLength(1); // the confirmation
+
+    // Not when the message was answered, a member holds it, or staff were told already.
+    const { conversationId: answered, from: a } = writer();
+    const { conversationId: held, from: b } = writer();
+    const { conversationId: told, from: c } = writer();
+    await Promise.all([run(answered), takeOver(held)]);
+    await fails('limit', told);
+    const stops = async ([id, who]: [string, string]) => {
+      await inbound('STOP', who);
+      await runWords(id);
+    };
+    answers('never asked');
+    await Promise.all([stops([answered, a]), stops([held, b]), stops([told, c])]);
+    expect((await stateOf(answered)).told).toEqual([]);
+    expect((await stateOf(held)).told).toEqual([]);
+    expect((await stateOf(told)).told).toEqual([TOLD('limit')]);
   });
 
   for (const cause of ['limit', 'unreachable'] as const) {
@@ -740,33 +836,98 @@ describe('who gets no notice', () => {
 });
 
 describe('draft mode', () => {
-  for (const cause of ['limit', 'unreachable'] as const) {
-    it(`${cause}: the notice is one draft beside an older one, and staff are told`, async () => {
-      await office('closed', 'normal', { aiMode: 'draft' });
-      const { conversationId, from } = writer();
-      answers('We can come on Monday.');
-      await run(conversationId);
-      await inbound('It smells worse.', from);
-      await fails(cause, conversationId);
-      const drafted = { state: 'draft', author: 'ai' };
+  it('limit and unreachable: the notice is one draft beside an older one, and staff are told', async () => {
+    await office('closed', 'normal', { aiMode: 'draft' });
+    const cases = CAUSES.map((cause) => ({ cause, ...writer() }));
+    const each = (act: (c: (typeof cases)[number]) => Promise<unknown>) =>
+      Promise.all(cases.map(act));
+    answers('We can come on Monday.');
+    await each((c) => run(c.conversationId));
+    await each((c) => inbound('It smells worse.', c.from));
+    await each((c) => fails(c.cause, c.conversationId));
+    await each(async ({ cause, conversationId }) => {
       const state = await stateOf(conversationId);
-      expect(state).toMatchObject({ handled: 1, told: [TOLD(cause)] });
-      expect(state.out).toMatchObject([drafted, { ...SAID()[0], state: 'draft' }]);
+      expect(state, cause).toMatchObject({ handled: 1, told: [TOLD(cause)] });
+      expect(state.out, cause).toMatchObject([
+        { state: 'draft', author: 'ai' },
+        { ...SAID()[0], state: 'draft' },
+      ]);
+    });
 
-      await inChange(t.db, (tx) => releaseLead(tx, [conversationId]));
-      await inbound('Hello?', from);
-      await fails(cause, conversationId);
-      expect((await stateOf(conversationId)).out).toHaveLength(2);
+    const release = (id: string) => inChange(t.db, (tx) => releaseLead(tx, [id]));
+    await each(async (c) => {
+      await release(c.conversationId);
+      await inbound('Hello?', c.from);
+    });
+    await each((c) => fails(c.cause, c.conversationId));
+    await each(async ({ cause, conversationId }) => {
+      expect((await stateOf(conversationId)).out, cause).toHaveLength(2);
+      await release(conversationId);
+    });
 
-      // The draft of a later turn that has an answer replaces both.
-      await inChange(t.db, (tx) => releaseLead(tx, [conversationId]));
-      answers('We are on our way.');
-      await run(conversationId);
+    // The draft of a later turn that has an answer replaces both.
+    answers('We are on our way.');
+    await each((c) => run(c.conversationId));
+    await each(async ({ cause, conversationId }) => {
       const later = await stateOf(conversationId);
-      expect(later.handled).toBe(3);
+      expect(later.handled, cause).toBe(3);
       expect(later.out.map((m) => m.state)).toEqual(['skipped', 'skipped', 'draft']);
     });
-  }
+  });
+});
+
+describe('a drafted notice that waits', () => {
+  it('gets one closing message beside it, and keeps nothing from being sent in `auto` mode', async () => {
+    await office('open', 'auto_reply', { aiMode: 'draft' });
+    const { conversationId, from } = writer();
+    await fails('limit', conversationId);
+    await office('closed', 'auto_reply', { aiMode: 'draft' });
+    for (const text of ['Hello?', 'Anyone?']) {
+      await inbound(text, from);
+      await fails('limit', conversationId);
+    }
+    const drafts = [
+      { ...SAID()[0], state: 'draft' },
+      { state: 'draft', author: 'system', body: expect.stringContaining(CLOSING) },
+    ];
+    expect((await stateOf(conversationId)).out).toEqual(drafts);
+
+    // The channel answers by itself now: a draft nobody approved was not heard.
+    await office('open', 'normal', { aiMode: 'auto' });
+    await inbound('It smells worse.', from);
+    await fails('limit', conversationId);
+    expect((await stateOf(conversationId)).out).toEqual([...drafts, ...SAID()]);
+  });
+
+  it('approved as it is, it is no answer: the next working run answers; edited, it is one', async () => {
+    await office('open', 'normal', { aiMode: 'draft' });
+    const recipient = await recipientAccess(t.db, t.tenantId, member, newId());
+    if (!recipient) throw new Error('no member');
+    const { store: own, schema, policy } = recipient.access;
+    const actor = { userId: member, staffId: null, requestId: newId() };
+    const approve = async (conversationId: string, text?: string) => {
+      const [draft] = await rows<{ id: string }>(
+        t,
+        `select message_id as id from tenant.inbox_messages
+          where tenant_id = $1::uuid and conversation_id = $2::uuid and state = 'draft'`,
+        [conversationId],
+      );
+      const input = { messageId: draft?.id as string, text };
+      await approveDraft({ db: t.db, actor, store: own, schema, policy }, t.bindings, input);
+    };
+    const { conversationId } = writer();
+    const { conversationId: edited } = writer();
+    await Promise.all([fails('limit', conversationId), fails('limit', edited)]);
+    await approve(edited, 'Leave the house, we are on our way.');
+    expect(await stateOf(edited)).toMatchObject({ handled: 1, out: [{ author: 'member' }] });
+    await approve(conversationId);
+    expect(await stateOf(conversationId)).toMatchObject({ handled: 0, out: SAID() });
+    answers('Leave the house now.');
+    await run(conversationId);
+    const state = await stateOf(conversationId);
+    expect(state).toMatchObject({ handled: 1, outcomes: ['limit', 'drafted'] });
+    expect(state.out[1]?.body).toContain(DISCLOSURE);
+  });
 });
 
 describe('the notice is no answer', () => {
@@ -881,11 +1042,12 @@ describe('a run cut off between the queueing and the commit', () => {
       expect(state.told).toEqual([TOLD(cause)]);
       expect(transport.deliveries).toHaveLength(1);
     });
+  }
 
-    it(`${cause}: a notice the channel takes no more today keeps no one from being told`, async () => {
-      const full = await addChannel(t, 'test');
-      await office('open');
-      const conversationId = await inbound(GAS, unique('visitor-'), full);
+  it('limit and unreachable: a notice the channel takes no more today keeps no one from being told', async () => {
+    await office('open');
+    const check = async (cause: Cause) => {
+      const { conversationId, via: full } = begun.full.pop() as Begun;
       await inChange(t.db, (tx) =>
         tx.query(
           `insert into tenant.inbox_messages
@@ -897,13 +1059,14 @@ describe('a run cut off between the queueing and the commit', () => {
         ),
       );
       await fails(cause, conversationId).catch(() => undefined);
-      expect(await stateOf(conversationId)).toMatchObject({
+      expect(await stateOf(conversationId), cause).toMatchObject({
         handled: 0,
         paused: 'infinity',
         outcomes: ['failed'],
         out: [],
         told: [TOLD(cause)],
       });
-    });
-  }
+    };
+    await Promise.all(CAUSES.map(check));
+  });
 });

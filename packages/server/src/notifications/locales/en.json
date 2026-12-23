@@ -35,7 +35,7 @@
   "inbox.unanswered.body": "The AI did not answer this customer's message. Please reply yourself.",
   "inbox.unanswered.body.limit": "Today's AI limit, or the part of it for website chats, is used up, so the AI did not answer this customer's message. Please reply yourself.",
   "inbox.unanswered.body.unreachable": "The AI could not be reached, so it did not answer this customer's message. Please reply yourself. If the conversation was handed to your team, give it back to the AI when you are done.",
-  "inbox.unanswered.body.opted_out": "This customer asked for no more automatic messages and wrote again, so the AI does not answer. Please read the message and reply yourself.",
+  "inbox.unanswered.body.opted_out": "This customer asked for no more automatic messages, so the AI does not answer what they wrote. Please read it and reply yourself.",
   "inbox.unanswered.label": "Customer message the AI did not answer",
   "comment.mention.title": "{actor} mentioned you on {record}",
   "comment.mention.title.noRecord": "{actor} mentioned you in a comment",

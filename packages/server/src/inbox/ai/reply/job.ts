@@ -28,7 +28,8 @@
 // attempt) the writer gets the fixed safety notice, at most once an hour per conversation
 // (`cannot-answer.ts`), staff are told why the message stands unanswered (`inbox.unanswered`), and
 // the messages stay unanswered for a later run. Staff are told too of the messages of a writer who
-// opted out, whom the AI never answers.
+// opted out, whom the AI never answers, but not of a message that is only a stop or start word; and
+// of a message still unanswered when its writer opted out (the ingest marks it handled with the word).
 // TINB3S07: an event `job.inbox.reply { conversationId, optOut, seq }` (the ingest's, after a stop
 // or start word changed the identity) is answered once with the catalog confirmation instead
 // (`answerOptOut` of `../../handoff/opt-out.ts`); a handover tells the members (`inbox.handoff`,
@@ -56,7 +57,7 @@ import {
 import { stepsModelReady } from '../../../adapters/model.ts';
 import { routeOf } from '../../../ai/route.ts';
 import type { ChannelKind } from '../../channels/contract.ts';
-import { answerOptOut, optOutRequestOf } from '../../handoff/opt-out.ts';
+import { answerOptOut, optOutRequestOf, optOutWordOf } from '../../handoff/opt-out.ts';
 import { INBOX_MESSAGE_STORED } from '../../ingest.ts';
 import { readLeadBinding } from '../../leads/binding.ts';
 import { type InboxLeadSettings, readLeadSettings } from '../../leads/settings.ts';
@@ -66,7 +67,8 @@ import { type CannotAnswerCause, NoticeNotDue, withNotice, withoutWord } from '.
 import {
   claimTurn,
   debounceSeconds,
-  optedOutWaits,
+  leftByStopWord,
+  optedOutWaiting,
   REPLY_LEASE_SECONDS,
   type ReplyClaim,
   readGate,
@@ -111,6 +113,12 @@ function conversationOf(payload: unknown): string | null {
     : null;
 }
 
+/** The message id of the event, or null. */
+function messageOf(payload: unknown): string | null {
+  const id = (payload as { messageId?: unknown } | null)?.messageId;
+  return typeof id === 'string' && UUID.test(id) ? id : null;
+}
+
 /** Registers `inbox.reply` and its event; a second call changes nothing. */
 export function replyJob(): JobDef {
   const known = jobByName(INBOX_REPLY_JOB);
@@ -135,22 +143,30 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   // A tenant that has no runtime row or is not active gets nothing, not even a confirmation.
   const runtime = await activeRuntime(ctx.tenantId);
   if (!runtime) return;
+  // The turn runs on this same route, read from this row, not from the runtime reader's 30 s cache.
+  const route = routeOf(runtime.features);
   // The one answer to an opt-out change, without a model call.
   const optOut = optOutRequestOf(ctx.event?.payload);
   if (optOut) {
+    if (
+      optOut.unanswered &&
+      stepsModelReady(route) &&
+      (await leftByStopWord(ctx.db, conversationId)) &&
+      !(await toldWhyUnanswered(ctx.db, conversationId))
+    ) {
+      await tellOptedOut(ctx, await ownRecords(ctx), conversationId);
+    }
     await answerOptOut(ctx, conversationId, optOut);
     return;
   }
-  // No real model: no turn at all (the stand-in's text is never sent to a customer). The turn
-  // runs on this same route, read from this row, not from the runtime reader's 30 s cache.
-  const route = routeOf(runtime.features);
+  // No real model: no turn at all (the stand-in's text is never sent to a customer).
   if (!stepsModelReady(route)) return;
   const gate = await readGate(ctx.db, conversationId);
   if (!gate) {
-    if (await optedOutWaits(ctx.db, conversationId)) {
-      const own = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
-      const notice = await unansweredNotice(ctx, own, conversationId, 'opted_out');
-      await tellUnanswered(ctx, conversationId, 'opted_out', notice);
+    const waiting = await optedOutWaiting(ctx.db, conversationId, messageOf(ctx.event?.payload));
+    if (waiting.length > 0) {
+      const own = await ownRecords(ctx);
+      if (await moreThanWords(own, waiting, settings)) await tellOptedOut(ctx, own, conversationId);
     }
     return;
   }
@@ -168,7 +184,7 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
   /** Set while the model is asked: what fails then is the model's answer. */
   let cause: CannotAnswerCause | null = null;
   try {
-    records = await inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+    records = await ownRecords(ctx);
     if (gate.botReplies >= settings.conversation.maxBotReplies) {
       // The longest conversation the AI may hold: handed over once, without a model call.
       decision = plainDecision('handoff', { handOver: true });
@@ -257,6 +273,47 @@ export async function runReply(ctx: JobContext): Promise<JobResult> {
     await giveUp(ctx, records, claim, cause, turnId);
     throw error;
   }
+}
+
+/** The inbox's records of the run's tenant, through its system store. */
+const ownRecords = (ctx: JobContext): Promise<InboxRecords> =>
+  inboxRecords(ctx.tenantId, { requestId: ctx.idempotencyKey });
+
+/**
+ * Whether one of the messages is more than a stop or start word (`optOutWordOf`), which waits for no
+ * answer. One without a text, or whose record cannot be read, is.
+ */
+async function moreThanWords(
+  records: InboxRecords,
+  messageIds: readonly string[],
+  settings: InboxAiSettings,
+): Promise<boolean> {
+  const { typeId, fields } = records.bindings.inbox_message;
+  const found = await records.store.getMany(typeId, [...messageIds]);
+  return messageIds.some((id) => {
+    const row = found.find((r) => r.id === id);
+    const body = row?.values[fields.body];
+    if (row?.values[fields.kind] !== 'text' || typeof body !== 'string') return true;
+    return optOutWordOf(body, settings.optOut) === null;
+  });
+}
+
+/** Whether staff heard within the hour that the model could not answer this conversation. */
+const toldWhyUnanswered = (db: TenantDb, conversationId: string): Promise<boolean> =>
+  db.read(
+    async (tx) =>
+      (await staffTold(tx, conversationId, 'limit')) ||
+      (await staffTold(tx, conversationId, 'unreachable')),
+  );
+
+/** Staff are told that a message of a writer who opted out stands unanswered. */
+async function tellOptedOut(
+  ctx: JobContext,
+  records: InboxRecords,
+  conversationId: string,
+): Promise<void> {
+  const notice = await unansweredNotice(ctx, records, conversationId, 'opted_out');
+  await tellUnanswered(ctx, conversationId, 'opted_out', notice);
 }
 
 /** The tenant's runtime row when it is `active` (read now, not from a cache); else null. */

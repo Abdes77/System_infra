@@ -134,15 +134,47 @@ export async function readGate(db: TenantDb, conversationId: string): Promise<Re
   });
 }
 
+/** The most unanswered messages of an opted-out writer that are read for more than a stop word. */
+const OPTED_OUT_READ = 20;
+
 /**
- * Whether a message of a writer who opted out waits here unanswered: every other gate holds, so
- * the opt-out alone keeps the AI from answering. The stop word itself does not count (the ingest
- * marks it handled).
+ * The messages of a writer who opted out that wait here unanswered, newest first: every other gate
+ * holds, so the opt-out alone keeps the AI from answering. Only `messageId` (the run's event names
+ * it) when it is one of them. They may be stop words (a repeated one; the first is marked handled
+ * by the ingest): the caller reads them.
  */
-export async function optedOutWaits(db: TenantDb, conversationId: string): Promise<boolean> {
+export async function optedOutWaiting(
+  db: TenantDb,
+  conversationId: string,
+  messageId: string | null,
+): Promise<string[]> {
   return db.read(async (tx) => {
     const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
-    if (!row?.opted_out || !gatesHold({ ...row, opted_out: false })) return false;
+    if (!row?.opted_out || !gatesHold({ ...row, opted_out: false })) return [];
+    if (await leadPaused(tx, conversationId)) return [];
+    const unanswered = Number(row.message_seq) - Number(row.handled_through_seq);
+    const waiting = await tx.query<{ id: string }>(
+      `select message_id as id from tenant.inbox_messages
+        where tenant_id = $1::uuid and conversation_id = $2::uuid and direction = 'in'
+          and state = 'stored'
+        order by coalesce(received_at, created_at) desc, message_id desc
+        limit $3`,
+      [tx.tenantId, conversationId, Math.min(unanswered, OPTED_OUT_READ)],
+    );
+    const ids = waiting.map((m) => m.id);
+    return messageId !== null && ids.includes(messageId) ? [messageId] : ids;
+  });
+}
+
+/**
+ * Whether staff may be told of the messages a stop word left unanswered: the AI is on in the
+ * conversation and nobody holds the lead. A start word that followed at once changes nothing: it
+ * marks them handled as the stop word did.
+ */
+export async function leftByStopWord(db: TenantDb, conversationId: string): Promise<boolean> {
+  return db.read(async (tx) => {
+    const [row] = await tx.query<GateRow>(GATE_SQL, [tx.tenantId, conversationId]);
+    if (!row || !gatesHold({ ...row, opted_out: false, handled_through_seq: -1 })) return false;
     return !(await leadPaused(tx, conversationId));
   });
 }
