@@ -21,3 +21,12 @@ export function checkUnit(unit: string): void {
     throw new TypeError('the unit of a test must be an id, never an e-mail address');
   }
 }
+
+/** The same for a unit, if there is one, and the one it was until now: `before` needs the person, `userId`. */
+export function checkUnits(unit: string | null, before?: string, userId?: string): void {
+  if (unit !== null) checkUnit(unit);
+  if (before === undefined) return;
+  checkUnit(before);
+  // The person would silently get another version than the visitor saw.
+  if (!userId) throw new TypeError('the unit of a test: `before` needs `userId`');
+}

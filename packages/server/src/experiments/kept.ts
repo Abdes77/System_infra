@@ -3,6 +3,7 @@
 // began, so a caller can see how old it is: the guard gives no challenger by an answer older than
 // 10 seconds, which is also what a failed read leaves behind.
 import { reportableError, throttledReport } from '@erp/jobs';
+import { DeadlineError, withinDeadline } from '../deadline.ts';
 import { freezeDeep } from '../freeze-deep.ts';
 import { reportError } from '../middleware/report.ts';
 import { codeOf } from './index-row.ts';
@@ -14,6 +15,14 @@ export type Kept<T extends object> = T & { readonly readAt: string };
 const KEPT_MS = 10_000;
 /** One cache keeps so many answers; the one asked for longest ago goes first. */
 const MAX_KEPT = 1_000;
+
+/** How a thing is asked for. */
+export interface ReadOpts {
+  /** Read now, and throw when that fails. */
+  fresh?: boolean;
+  /** A read that takes longer counts as failed. It goes on, and whoever asks later may get it. */
+  withinMs?: number;
+}
 
 interface Read {
   /** Reads count up in the order they began, whatever the clock does. */
@@ -39,6 +48,9 @@ export interface Source<T extends object> {
 const realClock = (): number => Date.now();
 let clock = realClock;
 let reads = 0;
+/** The time as the caches see it, in milliseconds: whoever judges the age of an answer asks here. */
+export const clockNow = (): number => clock();
+
 /** Forgets what one cache keeps, for each cache. */
 const forgets: (() => void)[] = [];
 /** Puts the real reads of one file back, for each file with a seam. */
@@ -51,12 +63,12 @@ function isYoung({ at }: Read): boolean {
 }
 
 /** With a database away every read fails: the report is throttled, and holds a code, no message. */
-function reportFailed(error: unknown, { name, what }: Source<object>): void {
-  const code = codeOf(error);
+export function reportFailed(error: unknown, name: string, what: string): void {
+  const code = error instanceof DeadlineError ? 'NO_ANSWER' : codeOf(error);
   throttledReport(
     reportError,
     `${name}:${code}`,
-    reportableError(error, `experiments: ${what} not read (${code})`),
+    reportableError(error, `experiments: ${what} (${code})`),
     { requestId: name.split(':')[0] as string },
   );
 }
@@ -76,7 +88,7 @@ function begin<T extends object>(
       if (slot.kept === null || slot.kept.no < no) slot.kept = { no, at, answer };
       return answer;
     } catch (error) {
-      reportFailed(error, source);
+      reportFailed(error, source.name, `${source.what} not read`);
       throw error;
     } finally {
       if (slot.running?.no === no) slot.running = null;
@@ -90,14 +102,26 @@ function begin<T extends object>(
 async function answerOf<T extends object>(
   slot: Slot<T>,
   source: Source<T>,
-  fresh: boolean,
+  { fresh = false, withinMs }: ReadOpts,
 ): Promise<Kept<T>> {
-  if (fresh) return begin(slot, source).answer;
+  const inTime = async (read: Promise<Kept<T>>): Promise<Kept<T>> => {
+    if (withinMs === undefined) return read;
+    try {
+      return await withinDeadline(read, withinMs);
+    } catch (error) {
+      // The read itself reports how it fails, and a read that hangs never does.
+      if (error instanceof DeadlineError) {
+        reportFailed(error, source.name, `${source.what} not read`);
+      }
+      throw error;
+    }
+  };
+  if (fresh) return inTime(begin(slot, source).answer);
   if (slot.kept && isYoung(slot.kept)) return slot.kept.answer;
   // A read that hangs holds up those who came in its first 10 seconds, not everybody.
   const running = slot.running && isYoung(slot.running) ? slot.running : begin(slot, source);
   try {
-    return await running.answer;
+    return await inTime(running.answer);
   } catch (error) {
     if (slot.kept) return slot.kept.answer;
     throw error;
@@ -106,7 +130,7 @@ async function answerOf<T extends object>(
 
 /** A cache: asks for `key`, or forgets what is kept under it. */
 export interface KeptReads<T extends object> {
-  (key: string, source: Source<T>, fresh?: boolean): Promise<Kept<T>>;
+  (key: string, source: Source<T>, opts?: ReadOpts): Promise<Kept<T>>;
   /**
    * The next call reads anew. A read that began before writes its answer into the slot that is gone
    * here, so it cannot bring the old one back.
@@ -123,7 +147,7 @@ export function keptReads<T extends object>(): KeptReads<T> {
   /** The key asked for longest ago first. */
   const slots = new Map<string, Slot<T>>();
   forgets.push(() => slots.clear());
-  const ask = (key: string, source: Source<T>, fresh = false): Promise<Kept<T>> => {
+  const ask = (key: string, source: Source<T>, opts: ReadOpts = {}): Promise<Kept<T>> => {
     const slot = slots.get(key) ?? { kept: null, running: null };
     slots.delete(key);
     slots.set(key, slot);
@@ -131,7 +155,7 @@ export function keptReads<T extends object>(): KeptReads<T> {
       const [oldest] = slots.keys();
       slots.delete(oldest as string);
     }
-    return answerOf(slot, source, fresh);
+    return answerOf(slot, source, opts);
   };
   return Object.assign(ask, { forget: (key: string) => void slots.delete(key) });
 }

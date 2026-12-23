@@ -17,6 +17,7 @@ import {
   applyRefusal,
   checkFacts,
   ENGINE_LIMITS,
+  heldTo,
   limitsComplete,
   missingCodes,
   modeInForce,
@@ -495,6 +496,32 @@ const LETTERS = {
 
 type ApplyInput = Parameters<typeof applyRefusal>[0];
 const letter = (input: ApplyInput) => LETTERS[`${applyRefusal(input)}`];
+
+describe('heldTo', () => {
+  const waived = ['price_floor'];
+
+  it('holds the version in use to no limit without a value: `a`, and the winner while it is watched', () => {
+    expect(heldTo(null, 'a')).toBe('skip');
+    for (const state of ['running', 'waits', 'watching'] as const) {
+      expect(heldTo({ state, winner: 'b', waived }, 'a'), state).toBe('skip');
+    }
+    expect(heldTo({ state: 'watching', winner: 'b', waived }, 'b')).toBe('skip');
+  });
+
+  it('holds every other version to all but what the test waived', () => {
+    for (const [state, winner, key] of [
+      ['running', null, 'b'],
+      // It is named already, and not in use yet.
+      ['waits', 'b', 'b'],
+      ['running', 'b', 'b'],
+      ['watching', 'b', 'c'],
+      ['watching', null, 'b'],
+    ] as const) {
+      expect(heldTo({ state, winner, waived }, key), `${state} ${key}`).toEqual({ waived });
+    }
+    expect(heldTo(null, 'b'), 'without a test there is no challenger').toEqual({ waived: [] });
+  });
+});
 
 describe('applyRefusal', () => {
   const VERDICTS: Record<string, Verdict | null> = {

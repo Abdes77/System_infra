@@ -3,7 +3,7 @@
 // `experiment-units-only-guard` of the import check holds that.
 import { platformApi } from '@erp/db';
 import { type Draw, drawArm, type OpenTest, type VersionKey } from '@erp/experiments';
-import { checkUnit } from './unit-name.ts';
+import { checkUnits } from './unit-name.ts';
 
 /** A unit as it is stored. `added`: this call stored it. */
 export type NotedUnit = Draw & { counted: boolean; seenAt: string; added: boolean };
@@ -29,12 +29,7 @@ export async function drawUnit(input: {
 }): Promise<NotedUnit | null> {
   const { test, unit, before, userId, counts } = input;
   if (test.scope !== 'platform') throw new TypeError('drawUnit: the test is not of the platform');
-  checkUnit(unit);
-  if (before !== undefined) {
-    checkUnit(before);
-    // The person would silently get another version than the visitor saw.
-    if (!userId) throw new TypeError('drawUnit: `before` needs `userId`');
-  }
+  checkUnits(unit, before, userId);
   const draw = drawArm(test, unit);
   const version = counts ? counts(draw) : draw.version;
   const stage = test.stages.find((s) => s.no === draw.stage);

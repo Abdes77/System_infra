@@ -12,7 +12,7 @@ import { ExperimentError } from '../errors.ts';
 import { type Reader, type TestKind, testKind } from '../kinds.ts';
 import { dropMove, type Move, recheckedMove, returnWantedMove } from '../moves.ts';
 import { type Policy, policyOf } from '../policy.ts';
-import { isOpen, openTestOf, type TestRow } from '../row.ts';
+import { droppedOf, isOpen, openTestOf, type TestRow } from '../row.ts';
 import { moveStored, readTenantTest } from '../tenant-store.ts';
 import type { TenantTickStep } from '../tenant-tick.ts';
 import { reportTouch } from '../touch.ts';
@@ -53,8 +53,7 @@ async function brokenVersions(
 ): Promise<Broken[]> {
   const { state, watchedBy, winner, waived } = row;
   if (!isOpen(state)) return [];
-  const dropped = row.versions.filter((v) => v.droppedAt !== null).map((v) => v.key);
-  const test = { state, watchedBy, winner, waived, dropped };
+  const test = { state, watchedBy, winner, waived, dropped: droppedOf(row.versions) };
   const broken: Broken[] = [];
   for (const { key, ref, content, droppedAt } of row.versions) {
     if (droppedAt !== null) continue;

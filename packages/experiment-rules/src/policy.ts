@@ -148,6 +148,21 @@ export function touchEffect(
   return Array.isArray(test.dropped) && test.dropped.includes(key) ? 'count' : 'drop';
 }
 
+const isWatchedWinner = (test: Pick<CheckedTest, 'state' | 'winner'>, key: Key): boolean =>
+  test.state === 'watching' && isChallenger(key) && key === test.winner;
+
+/**
+ * What `checkFacts` does for this version with a staff limit without a value: a version in use (`a`, a watched
+ * winner) is not held to it, any other one is unless the test was started without the value. Null: no test is open.
+ */
+export function heldTo(
+  test: (Pick<CheckedTest, 'state' | 'winner'> & { waived: readonly string[] }) | null,
+  key: Key,
+): 'skip' | { waived: readonly string[] } {
+  if (key === 'a' || (test && isWatchedWinner(test, key))) return 'skip';
+  return { waived: test?.waived ?? [] };
+}
+
 /**
  * What the list of the staff, as it is now, does to version `key` of an open test, by the facts of one act. Null: the
  * version stays as it is. Unlike a touch a `most` limit moves the test too: every act of the version would be refused.
@@ -164,11 +179,10 @@ export function recheckEffect(
 ): { effect: 'count' | 'drop' | 'return'; answer: Refusal } | null {
   if (test.watchedBy !== 'engine' || !isKey(key)) return null;
   if (Array.isArray(test.dropped) && test.dropped.includes(key)) return null;
-  const isWatched = test.state === 'watching' && key !== 'a' && key === test.winner;
-  const isInUse = key === 'a' || isWatched;
-  const answer = checkFacts(specs, limits, act, facts, isInUse ? 'skip' : { waived: test.waived });
+  const answer = checkFacts(specs, limits, act, facts, heldTo(test, key));
   if (answer.ok || (answer.kind !== 'never' && answer.kind !== 'most')) return null;
-  return { effect: key === 'a' ? 'count' : isWatched ? 'return' : 'drop', answer };
+  const effect = key === 'a' ? 'count' : isWatchedWinner(test, key) ? 'return' : 'drop';
+  return { effect, answer };
 }
 
 /** Whether the verdict has a list of drops that can be read and does not name `version`. A hole cannot be read. */

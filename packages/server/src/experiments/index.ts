@@ -1,6 +1,7 @@
 // @erp/server/experiments: what both homes of the tests share, and the home of a tenant's own tests
 // (design part 43). Importing it opens no connection and registers no kind.
 export type { Facts, FactValue, LimitSpec } from '@erp/experiment-rules';
+export { armFor } from './arm.ts';
 export { type By, byOfActor, type SystemOrigin } from './by.ts';
 export { ExperimentError } from './errors.ts';
 export {
@@ -12,6 +13,7 @@ export {
   startGate,
   withConfirmation,
 } from './gates.ts';
+export type { Arm } from './guard-run.ts';
 export { resendIndexRows } from './index-row.ts';
 export {
   defineTestKind,

@@ -276,6 +276,7 @@ describe('@erp/server/experiments', () => {
       'TENANT_TICK_STEPS',
       'TESTS_SLICE',
       'TEST_COLUMNS',
+      'armFor',
       'byOfActor',
       'columnsOf',
       'commitStaffRead',

@@ -144,6 +144,10 @@ export const isTestId = (id: unknown): id is string => typeof id === 'string' &&
 export const isOpen = (state: TestState): state is OpenTest['state'] =>
   state === 'running' || state === 'waits' || state === 'watching';
 
+/** The versions that are out. */
+export const droppedOf = (versions: readonly TestVersion[]): VersionKey[] =>
+  versions.filter(({ droppedAt }) => droppedAt !== null).map(({ key }) => key);
+
 /** What the draw and the guard read of an open test; null when the test is not open. */
 export function openTestOf(row: TestRow, scope: Scope): OpenTest | null {
   if (!isOpen(row.state) || row.intakeUntil === null) return null;

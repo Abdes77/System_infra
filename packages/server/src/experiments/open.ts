@@ -2,7 +2,7 @@
 // process and 10 seconds, for the platform and for each tenant (kept.ts).
 import { type ExperimentRow, platformApi, type TenantDb } from '@erp/db';
 import type { OpenTest } from '@erp/experiments';
-import { type Kept, keptReads, seamOf } from './kept.ts';
+import { type Kept, keptReads, type ReadOpts, seamOf } from './kept.ts';
 import { openTestOf, TEST_COLUMNS, testRowOf } from './row.ts';
 
 /** `readAt`: when the read of this list began; ISO, UTC. The list and all it holds are frozen. */
@@ -43,19 +43,19 @@ const tenants = keptReads<readonly OpenTest[]>();
  * and throws when it fails. Without it a failed read answers the list before it, which its `readAt`
  * shows, and the next call reads again; only without such a list the failure is thrown.
  */
-export function openTests(opts: { fresh?: boolean } = {}): Promise<OpenTests> {
+export function openTests(opts: ReadOpts = {}): Promise<OpenTests> {
   const source = {
     name: 'experiments.open:platform',
     what: 'the open tests of the platform were',
     read: async () => [...(await seam.reads.platform())],
   };
-  return platform(PLATFORM, source, opts.fresh);
+  return platform(PLATFORM, source, opts);
 }
 
 /** One open test of the platform as `openTests` answers it; null when it is not open. */
 export async function openTest(
   id: string,
-  opts: { fresh?: boolean } = {},
+  opts: ReadOpts = {},
 ): Promise<(OpenTest & { readonly readAt: string }) | null> {
   const list = await openTests(opts);
   const test = list.find((t) => t.id === id.toLowerCase());
@@ -63,13 +63,13 @@ export async function openTest(
 }
 
 /** The open tests of the tenant of `db`, kept and answered as `openTests` does it. */
-export function openTenantTests(db: TenantDb, opts: { fresh?: boolean } = {}): Promise<OpenTests> {
+export function openTenantTests(db: TenantDb, opts: ReadOpts = {}): Promise<OpenTests> {
   const source = {
     name: 'experiments.open:tenant',
     what: `the open tests of the tenant ${db.tenantId} were`,
     read: async () => [...(await seam.reads.tenant(db))],
   };
-  return tenants(db.tenantId.toLowerCase(), source, opts.fresh);
+  return tenants(db.tenantId.toLowerCase(), source, opts);
 }
 
 /**

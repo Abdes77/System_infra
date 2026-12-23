@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "016VpDmmoYh1MG3Pqa9udGgg",
   "lean": true,
@@ -71,8 +71,12 @@
       "review": "none"
     },
     "TAB3S06a": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:20:28Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "TAB3S06b": {
       "status": "todo",
@@ -157,6 +161,5 @@
     "TAB3S16"
   ],
   "watchdog": "trig_01V74FcvLWnHNbPN43wxprXj",
-  "runner_started_at": "2026-12-23T07:50:22Z",
-  "reason": "check S05's open points before S06a"
+  "runner_started_at": "2026-12-23T07:50:22Z"
 }

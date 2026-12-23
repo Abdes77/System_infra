@@ -10,7 +10,7 @@ import {
   modeInForce,
   type StaffLimits,
 } from '@erp/experiment-rules';
-import { type Kept, keptReads, seamOf } from './kept.ts';
+import { type Kept, keptReads, type ReadOpts, seamOf } from './kept.ts';
 import { type Family, type TestKind, testKind } from './kinds.ts';
 
 /** Frozen, with all it holds. */
@@ -106,7 +106,7 @@ const currenciesInUse = keptReads<readonly string[]>();
 
 const NAME = 'experiments.policy';
 
-const rowsOf = (kind: string, fresh?: boolean) =>
+const rowsOf = (kind: string, opts?: ReadOpts) =>
   policies(
     kind,
     {
@@ -114,10 +114,10 @@ const rowsOf = (kind: string, fresh?: boolean) =>
       what: `the policy of the kind "${kind}" was`,
       read: async () => [...(await seam.reads.policy(kind))],
     },
-    fresh,
+    opts,
   );
 
-function offOf(kind: string, tenantId: string | null, fresh?: boolean) {
+function offOf(kind: string, tenantId: string | null, opts?: ReadOpts) {
   const whose = tenantId === null ? '' : ` and the tenant ${tenantId}`;
   return switches(
     JSON.stringify([kind, tenantId]),
@@ -126,14 +126,14 @@ function offOf(kind: string, tenantId: string | null, fresh?: boolean) {
       what: `the switches of the kind "${kind}"${whose} were`,
       read: async () => ({ off: await seam.reads.off(kind, tenantId) }),
     },
-    fresh,
+    opts,
   );
 }
 
 /** The currencies in use; null when no limit of the kind is per currency, so nobody has to ask. */
 function currenciesOf(
   kind: TestKind | undefined,
-  fresh?: boolean,
+  opts?: ReadOpts,
 ): Promise<Kept<readonly string[]>> | null {
   const perCurrency = kind?.limits.some(({ value }) => 'staff' in value && value.per !== undefined);
   if (!kind?.currencies || !perCurrency) return null;
@@ -142,7 +142,7 @@ function currenciesOf(
     what: `the currencies of the kind "${kind.key}" were`,
     read: async () => [...(await seam.reads.currencies(kind))],
   };
-  return currenciesInUse(kind.key, source, fresh);
+  return currenciesInUse(kind.key, source, opts);
 }
 
 /**
@@ -151,14 +151,13 @@ function currenciesOf(
  * it, which `readAt` shows; only without such a value it throws. It takes connections of its own:
  * never call it inside a transaction of the platform.
  */
-export async function policyOf(kind: string, opts: { fresh?: boolean } = {}): Promise<Policy> {
-  const { fresh } = opts;
+export async function policyOf(kind: string, opts: ReadOpts = {}): Promise<Policy> {
   const from = modeKeyOf(kind)?.key ?? kind;
   const [own, followed, off, currencies] = await Promise.all([
-    rowsOf(kind, fresh),
-    from === kind ? null : rowsOf(from, fresh),
-    offOf(kind, null, fresh),
-    currenciesOf(testKind(kind), fresh),
+    rowsOf(kind, opts),
+    from === kind ? null : rowsOf(from, opts),
+    offOf(kind, null, opts),
+    currenciesOf(testKind(kind), opts),
   ]);
   // The followed kind and the families out of one read: they decide the mode together.
   const rows = followed ? [...own.filter((row) => row.kind === kind), ...followed] : own;
@@ -179,9 +178,9 @@ export async function policyOf(kind: string, opts: { fresh?: boolean } = {}): Pr
 export function tenantOff(
   kind: string,
   tenantId: string,
-  opts: { fresh?: boolean } = {},
+  opts: ReadOpts = {},
 ): Promise<{ off: boolean; readonly readAt: string }> {
-  return offOf(kind, tenantId.toLowerCase(), opts.fresh);
+  return offOf(kind, tenantId.toLowerCase(), opts);
 }
 
 /** Test seam: replaces the clock or a read, and forgets all that is kept, now and at the undo. */

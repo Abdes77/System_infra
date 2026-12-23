@@ -6,7 +6,7 @@ import { type LimitAnswer, touchEffect } from '@erp/experiment-rules';
 import type { OpenTest, VersionKey } from '@erp/experiments';
 import { dropMove, returnWantedMove } from './moves.ts';
 import { forgetOpenTests } from './open.ts';
-import { isOpen, type TestRow } from './row.ts';
+import { droppedOf, isOpen, type TestRow } from './row.ts';
 import { moveStored } from './tenant-store.ts';
 
 export interface Touch {
@@ -35,8 +35,7 @@ function effectOn(
 ): ReturnType<typeof touchEffect> {
   const { state, watchedBy, winner, versions } = test;
   if (!isOpen(state) || !versions.some((v) => v.key === key)) return 'count';
-  const dropped = versions.filter((v) => v.droppedAt !== null).map((v) => v.key);
-  return touchEffect({ state, watchedBy, winner, dropped }, key, answer.kind);
+  return touchEffect({ state, watchedBy, winner, dropped: droppedOf(versions) }, key, answer.kind);
 }
 
 /** Moves the tenant's test when the touch asks for it, by its row as it is now. */

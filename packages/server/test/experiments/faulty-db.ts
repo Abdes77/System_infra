@@ -25,7 +25,45 @@ export const dbFaults: {
   indexPut: PlatformApi['experiment_index_put'] | null;
   /** Answers instead of the platform when a touch is counted. */
   touch: PlatformApi['experiment_touch'] | null;
-} = { killing: false, indexPut: null, touch: null };
+  /** Answers instead of the platform when a unit of a platform test is noted. */
+  note: PlatformApi['experiment_unit_note'] | null;
+  /** The platform cannot be read, no test, list, switch or company: a read fails, or never answers. */
+  unreadable: false | 'fails' | 'hangs';
+  /** The functions of the platform that were called, each one statement; null: nobody counts. */
+  asked: string[] | null;
+} = {
+  killing: false,
+  indexPut: null,
+  touch: null,
+  note: null,
+  unreadable: false,
+  asked: null,
+};
+
+/** What an act reads of the platform. */
+const READS = [
+  'experiments_open',
+  'experiment_policy',
+  'experiment_off',
+  'tenant_runtime',
+] as const;
+const unread = (how: 'fails' | 'hangs') => (): Promise<never> =>
+  how === 'hangs'
+    ? new Promise(() => {})
+    : Promise.reject(Object.assign(new Error('the platform is away'), { code: 'ECONNREFUSED' }));
+
+/** `api`, which writes the name of each function that is called into `asked`. */
+const counted = (api: PlatformApi, asked: string[]): PlatformApi =>
+  new Proxy(api, {
+    get(of, name, receiver) {
+      const found = Reflect.get(of, name, receiver);
+      if (typeof found !== 'function') return found;
+      return (...given: unknown[]) => {
+        asked.push(String(name));
+        return found.apply(of, given);
+      };
+    },
+  });
 
 export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db') {
   return {
@@ -37,12 +75,15 @@ export function faultyDb(real: typeof import('@erp/db')): typeof import('@erp/db
       ),
     platformApi: (...args) => {
       const api = real.platformApi(...args);
-      const { indexPut, touch } = dbFaults;
-      return {
+      const { indexPut, touch, note, unreadable, asked } = dbFaults;
+      const faulty: PlatformApi = {
         ...api,
         ...(indexPut ? { experiment_index_put: indexPut } : {}),
         ...(touch ? { experiment_touch: touch } : {}),
+        ...(note ? { experiment_unit_note: note } : {}),
+        ...(unreadable ? Object.fromEntries(READS.map((name) => [name, unread(unreadable)])) : {}),
       };
+      return asked ? counted(faulty, asked) : faulty;
     },
   };
 }
