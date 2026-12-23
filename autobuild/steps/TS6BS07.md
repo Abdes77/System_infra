@@ -51,9 +51,10 @@ database yet: left out, with one log line `db.migrate_skipped` naming the ids. A
 part 31's standby adds its databases here.
 
 **Keys come from the caller's environment.** `commandEnv` answers only a target's URLs with `--target`, and also in a plain local run, so `DATABASE_SECRET_KEYS` would be lost and no sealed credential would open.
-`registryEnv(target: string | undefined, env: Env = process.env): Env`, exported from `migrate-targets.ts`, is `commandEnv(target, env)` with the caller's `DATABASE_SECRET_KEYS` added; the new flags and every command of this track (TS6BS08 to TS6BS11) use it.
+`registryEnv(target: string | undefined, env: Env = process.env): Env`, exported from `migrate-targets.ts`, is `commandEnv(target, env)` with the caller's `DATABASE_SECRET_KEYS`, `NEON_API_KEY` and `NEON_API_URL` added when they are set (the last two for `hostFor`, TS6BS10); the new flags and every command of this track (TS6BS08 to TS6BS11) use it.
 
-`migrate.ts`: options `all`, `databaseId`, `parallel` (default 4, 1 to 16) and the flags `--all`, `--database <id>`, `--parallel <n>` (each as `--flag value` or `--flag=value`; `--parallel` only with `--all`; `--all` with `--database` is refused).
+`migrate.ts`: options `all`, `databaseId`, `parallel` (default 4, 1 to 16) and the flags `--all`, `--database <id>`, `--parallel <n>` (each as `--flag value` or `--flag=value`; `--parallel` only with `--all`; `--all` with `--database` is refused). They are read by one exported function, `migrateFlagsFromArgs(argv): { all?: true; databaseId?: string; parallel?: number }`
+  (a flag that is not given gives no key), because `pnpm standby:migrate` (track TS7A) reads them too in TS6BS08. Where TS7A is merged, `pnpm db:migrate` refuses first while `STANDBY_URLS` is set (`standbyRefusal`), also with the new flags: leave that as it is.
 - `--all`: the platform database first; if it fails, the run stops. Then `migrationTargets`, `assertDirectUrl` and `assertOneIdPerUrl` over all of them, then the tenant databases, `parallel` at a time, one database never twice at once (a URL
   shared with the platform is one database, as today). A failed database does not stop the others; at the end the command names every failed id with its reason and exits 1. `url: null` is such a failure.
 - `--database <id>`: that tenant database only (environment or registry, any state but `retired`; unknown: a plain error).
@@ -77,13 +78,13 @@ On platform databases of the file's own (`createScratch`), registry rows and sea
 ## Done when
 
 - `node autobuild/steps/ts6b-checks.mjs ready` prints ok
-- `pnpm verify` exits 0: one full run to its end (it can take 12 to 23 minutes: start it in the background with
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
   its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
 - `node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/targets.slow.test.ts:8 packages/db/test/migrate/all.slow.test.ts:7 packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/identity.test.ts packages/db/test/migrate/env.test.ts packages/db/test/migrate/extra.test.ts packages/db/test/migrate/multi.test.ts` prints ok
 - `pnpm db:migrate` twice, then `pnpm db:migrate --target multi --all`, each exit 0
 - `K4_STEP=TS6BS07 pnpm kpi:k4 --gate` exits 0 (about 5 minutes; the gate runs it too)
-- docs/DECISIONS.md has lines `- TS6BS07: …` for the skipped `preparing` row the stop on a failed platform database, and KDB3 in a slow test file
+- docs/DECISIONS.md has lines `- TS6BS07: …` for the skipped `preparing` row the stop on a failed platform database, KDB3 in a slow test file, and what `registryEnv` carries
 
 ## Out of scope
 

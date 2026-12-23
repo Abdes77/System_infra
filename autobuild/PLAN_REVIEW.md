@@ -70,3 +70,25 @@ with the variable, each named path to exist, and a `pass` recorded after the las
 
 - "the last step should be kind accept": the documents come last by `autobuild/CHAIN.md` (step 3, "The last steps"), because they quote the readings of the acceptance step.
 - "milestone M3 has 4 steps but no integrate step": TS6BS12 runs creation, migration, versions and the command together against a real database, and TS6BS14 with its review and the Fable review before it read the whole path; a further step would read the same code a fourth time.
+
+## Second look and the tracks beside this one (23 December 2026)
+
+TS6BS01 and TS6BS02 were built by then and were not changed. The architecture critic (opus, high) read TS6BS09 and TS6BS10 once more; the chain session asked for the join with T11F and TS7A; the reports of the two built steps were read. Every point was checked on the branches (`claude/final-build-t11f` 62abd3b87, `claude/final-build-ts7a` b1de598a5, `claude/final-build-ts6a` 9f7967a79).
+
+| # | Mark | Finding | Outcome |
+| --- | --- | --- | --- |
+| D1 | MUST | A removal that stops halfway can never be finished | Applied in TS6BS10: `removing: 'true'` in `provider_ref`, committed before the host is called; the next run goes on from there; a test that stops between the drop and the rows |
+| D2 | SHOULD | A creation that broke off cannot be removed and costs money at Neon | Applied, and made narrower than proposed: only without a row in `platform.database_versions` and only when the environment does not name the id, because a database registered by hand can have data and no credential. For `local` without a reference nothing is dropped (see F1). For `postgres` the host and port are looked at before stage 1; a late `server_in_use` leaves the `preparing` row |
+| D3 | SHOULD | Online steps and the owner's commands lose `DATABASE_SECRET_KEYS` | Applied: `online.ts` in TS6BS09, `registryEnv` in all four, a `--target` case; `registryEnv` (TS6BS07) carries `NEON_API_KEY` and `NEON_API_URL` too |
+| D4 | SHOULD | The `server_in_use` test cannot be written | Applied: the test-only `roles` and `isLoopback`, the second refused without the first |
+| D5 | SHOULD | A `disabled` database is skipped in silence | Applied: a log line in `migratorDatabaseIds`; the RUNBOOK names `pnpm db:migrate --database` and `pnpm db:logs switch` before it is enabled again |
+| E1 | asked | T11F has a stand-in for Neon already | TS6BS04 extends that file. T11F's exports, options, port, control routes and "a project exists on first use" stay; its tests are frozen for the step. TS6BS03 takes the code out of the restore source as T11F leaves it (`readyWithinMs`, `closeRun`, its rule for the stand-in's host stay there). TS6BS05 waits for branch and endpoint, as that source does. All three first check `ready-t11f` |
+| E2 | asked | Does `early` hold after the merge of T11F | Yes: it compares with the merge base of main. Its list now also has the files TS6A's own merge of main added. With TS6A merged it answers ok, so one merge can serve both stops |
+| E3 | found | T11F adds lists of databases | TS6BS09 also covers `finishArchiveRuns`, `partsDatabasesOf` and `platformDatabaseIds` (which T11F's archive runs share); without that an audit month of a registry database would never be dropped |
+| E4 | asked | TS7A makes `pnpm standby:migrate` the command of job `migrate` | TS6BS08: `pnpm standby:migrate --all`, then `pnpm db:versions --gate`. Today `standby:migrate` would drop `--all` without a word, so both commands read one function, `migrateFlagsFromArgs` (TS6BS07). With a standby and a registry database the environment does not name it refuses. Every rule of the check stays; the run line it requires becomes exactly the one with `--all`. DECISIONS line for the deviation from Q30.24. Without TS7A in main the step builds the design's form, and the notes say who joins them |
+| F1 | from TS6BS02 | `remove` of `local` drops `erp_db_<id>` whoever owns it | TS6BS10 never calls `remove` to clean up, and removes a `local` row without a credential only when it has a reference (`create` stores one only after it checked the owner) |
+| F2 | from TS6BS01, TS6BS02 | Notes for later steps | Taken over: credentials only for `created` and `passwordSet`; the import cycle and late options in TS6BS05; `tsx` in TS6BS11; a server that logs statements holds the plain passwords (RUNBOOK and threat model, TS6BS16); the time of a full `pnpm verify` is about 27 minutes |
+
+Rejected: nothing. One part of D2 was not taken as proposed ("no migrator credential: `remove` may run", without a further condition), for the two reasons above.
+
+Uncertain: T11F, TS6A and TS7A can still change before they merge. TS7A's own rehearsal and tests were read, not run. A branch of a created project has no database of its own in the stand-in; track TS6E decides that.

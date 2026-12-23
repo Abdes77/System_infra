@@ -49,7 +49,7 @@ In `hosts/`: `HostKind` becomes `DatabaseHost` of `contract.ts` (keep the name `
 ## Done when
 
 - `node autobuild/steps/ts6b-checks.mjs ready` prints ok
-- `pnpm verify` exits 0: one full run to its end (it can take 12 to 23 minutes: start it in the background with
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
   its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
 - `node autobuild/steps/ts6b-checks.mjs tests tools/db/databases.test.ts packages/db/test/registry/no-leak.test.ts packages/db/test/registry/registry.test.ts packages/db/test/hosts/roles.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/local.test.ts packages/db/test/hosts/local.slow.test.ts packages/db/test/hosts/postgres.test.ts packages/db/test/hosts/postgres.slow.test.ts packages/db/test/hosts/neon.test.ts packages/db/test/hosts/neon.slow.test.ts packages/db/test/hosts/neon-api.test.ts tools/neon-mock/test/server.slow.test.ts` prints ok; the first two are unchanged
@@ -64,4 +64,4 @@ New behaviour of any command; targets, versions, creation (TS6BS07 to TS6BS11). 
 ## For the reviewer
 
 Read this step's own diff and, as its only review, the whole of TS6BS04 (`git log --grep '^TS6BS04: '`: tools/neon-mock/**, `PORTS`): its shapes against its brief, loopback only, databases dropped,
-honest tests. TS6BS01, 02, 03 and 05 had their own reviews: read them only where this diff touches them. In this diff: moved code must be moved, not rewritten; no second copy of a rule; no credential in an error; nothing new exported from `@erp/db`.
+honest tests. In tools/neon-mock/server.mjs only this track's additions are to be read; the branch half is track T11F's, reviewed there. TS6BS01, 02, 03 and 05 had their own reviews: read them only where this diff touches them. In this diff: moved code must be moved, not rewritten; no second copy of a rule; no credential in an error; nothing new exported from `@erp/db`.

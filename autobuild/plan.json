@@ -16,7 +16,7 @@
     "Q30.21": "migrationTargets(env): the one ordered list (platform, environment, registry rows preparing/active/draining) with migrator URLs",
     "Q30.22": "db:migrate --all (four at a time, --parallel) and --database <id>, one versions row per registry database, a failure named at the end; without flags exactly today's behaviour",
     "Q30.23": "db:versions [--gate] [--json]: ok, behind, changed, ahead, unreachable; the gate exits 1 on behind, changed, unreachable; KDB3 on 12 databases",
-    "Q30.24": "CI job migrate runs db:migrate --all then db:versions --gate with DATABASE_SECRET_KEYS; ci-workflow.mjs requires both; still skipped without its secrets",
+    "Q30.24": "CI job migrate migrates every database (pnpm standby:migrate --all, track TS7A's form of db:migrate --all), then runs db:versions --gate, with DATABASE_SECRET_KEYS; ci-workflow.mjs requires both; still skipped without its secrets",
     "Q30.25": "DATABASE_ROLES lists every login role with attributes, compared with tools/db/lib.mjs; roles made by SQL as the owner, member of no role",
     "Q30.26": "hosts/ with hostFor and the adapters local, neon, postgres; regions.ts; neon refused for a region it lacks",
     "Q30.27": "tools/neon-mock with Neon's shapes and a local database per project, a port in PORTS; a live test skipped without a key",
@@ -204,11 +204,12 @@
         "Q30.26"
       ],
       "checks": [
-        "node autobuild/steps/ts6b-checks.mjs early",
+        "node autobuild/steps/ts6b-checks.mjs ready-t11f",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/neon-api.test.ts:14 packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts packages/server-admin/test/restore/imports.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/neon-api.test.ts:14 packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/restore/source.test.ts packages/server-admin/test/restore/imports.test.ts packages/server-admin/test/lifecycle/branch.test.ts packages/server/test/isolation/lifecycle.test.ts",
           "timeout_s": 1500
         },
+        "node autobuild/steps/ts6b-checks.mjs early",
         "node autobuild/steps/ts6b-checks.mjs report TS6BS03",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -230,6 +231,8 @@
       "skip_verify": true,
       "protect": [
         "packages/server-admin/test/restore",
+        "packages/server-admin/test/lifecycle",
+        "packages/server/test/isolation/lifecycle.test.ts",
         "packages/server-admin/test/live",
         "tools/checks/egress-only.mjs",
         "autobuild/steps/ts6b-checks.mjs",
@@ -240,22 +243,23 @@
     },
     {
       "id": "TS6BS04",
-      "title": "The stand-in for Neon's API",
+      "title": "The Neon stand-in also creates projects with a database",
       "milestone": "M1",
       "kind": "build",
       "model": "sonnet",
       "effort": "medium",
-      "why": "One test-only tool folder, every call and shape in a table, two existing stand-ins as the pattern and 14 named tests; no review of its own, because the reviewer of the integrate step TS6BS06 is told to read it.",
+      "why": "One test-only file of track T11F extended, what stays and every added call written in the brief, T11F's own tests frozen as the proof that its half still works; no review of its own, because the reviewer of the integrate step TS6BS06 is told to read it.",
       "depends_on": [],
       "covers": [
         "Q30.27"
       ],
       "checks": [
-        "node autobuild/steps/ts6b-checks.mjs early",
+        "node autobuild/steps/ts6b-checks.mjs ready-t11f",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests tools/neon-mock/test/server.slow.test.ts:14",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests tools/neon-mock/test/server.slow.test.ts:16 packages/server-admin/test/lifecycle/branch.test.ts packages/server/test/isolation/lifecycle.test.ts",
           "timeout_s": 1500
         },
+        "node autobuild/steps/ts6b-checks.mjs early",
         "node autobuild/steps/ts6b-checks.mjs report TS6BS04",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
@@ -273,7 +277,11 @@
       "review": null,
       "skip_verify": true,
       "protect": [
-        "autobuild/steps/ts6b-checks.mjs"
+        "autobuild/steps/ts6b-checks.mjs",
+        "packages/server-admin/test/lifecycle/branch.test.ts",
+        "packages/server-admin/test/lifecycle/stack.slow.test.ts",
+        "packages/server/test/isolation/lifecycle.test.ts",
+        "packages/server-admin/src"
       ]
     },
     {
@@ -294,11 +302,12 @@
         "Q30.27"
       ],
       "checks": [
-        "node autobuild/steps/ts6b-checks.mjs early",
+        "node autobuild/steps/ts6b-checks.mjs ready-t11f",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/neon.test.ts:7 packages/db/test/hosts/neon.slow.test.ts:12 packages/db/test/hosts/regions.test.ts:2 packages/db/test/hosts/neon-api.test.ts packages/db/test/hosts/local.slow.test.ts tools/neon-mock/test/server.slow.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/neon.test.ts:7 packages/db/test/hosts/neon.slow.test.ts:12 packages/db/test/hosts/regions.test.ts:2 packages/db/test/hosts/neon-api.test.ts packages/db/test/hosts/local.slow.test.ts tools/neon-mock/test/server.slow.test.ts packages/server-admin/test/restore/neon.test.ts packages/server-admin/test/lifecycle/branch.test.ts",
           "timeout_s": 1500
         },
+        "node autobuild/steps/ts6b-checks.mjs early",
         {
           "cmd": "env -u ERP_LIVE NEON_API_KEY=x NEON_API_URL=http://127.0.0.1:9/api/v2 pnpm exec vitest run packages/db/test/live/neon.live.test.ts",
           "timeout_s": 300
@@ -468,6 +477,10 @@
         },
         "node autobuild/steps/ts6b-checks.mjs ci",
         {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; [ ! -f tools/standby/migrate.mjs ] || pnpm test tools/standby/test/migrate.test.ts tools/checks/test/ci-workflow packages/db/test/migrate/standby-refusal.test.ts",
+          "timeout_s": 600
+        },
+        {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:versions --gate",
           "timeout_s": 600
         },
@@ -520,7 +533,7 @@
       "checks": [
         "node autobuild/steps/ts6b-checks.mjs ready",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/owner-lists.slow.test.ts:7 packages/db/test/logs-switch.slow.test.ts packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db/logs.test.ts tools/db/storage.test.ts packages/db/test/dated/parts-cli.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/cron/parts.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/migrate/owner-lists.slow.test.ts:10 packages/db/test/logs-switch.slow.test.ts packages/db/test/records-split.test.ts packages/db/test/records-revert.test.ts tools/db/logs.test.ts tools/db/storage.test.ts packages/db/test/dated/parts-cli.test.ts packages/server-admin/test/fleet/alert-rules.test.ts packages/server-admin/test/fleet/isolation.test.ts packages/server-admin/test/cron/parts.test.ts packages/server-admin/test/lifecycle/alert-rules.test.ts packages/server-admin/test/lifecycle/archive.test.ts packages/db/test/lifecycle/archive-drop.slow.test.ts",
           "timeout_s": 1500
         },
         {
@@ -571,7 +584,7 @@
       "checks": [
         "node autobuild/steps/ts6b-checks.mjs ready",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/create.slow.test.ts:20 packages/db/test/hosts/remove.slow.test.ts:14 packages/db/test/hosts/roles.slow.test.ts",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/create.slow.test.ts:20 packages/db/test/hosts/remove.slow.test.ts:21 packages/db/test/hosts/roles.slow.test.ts",
           "timeout_s": 1500
         },
         "node autobuild/steps/ts6b-checks.mjs report TS6BS10",

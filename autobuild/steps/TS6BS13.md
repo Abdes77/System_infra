@@ -49,7 +49,7 @@ with `databases.read` alone are refused `update` with 403, a role without either
 ## Done when
 
 - `node autobuild/steps/ts6b-checks.mjs ready` prints ok
-- `pnpm verify` exits 0: one full run to its end (it can take 12 to 23 minutes: start it in the background with
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
   its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
 - `node autobuild/steps/ts6b-checks.mjs tests packages/server-admin/test/databases.test.ts:16 packages/server-admin/test/coverage.test.ts packages/server-admin/test/staff-roles/matrix.test.ts packages/server-admin/test/staff-roles/roles.test.ts packages/server-admin/test/staff-roles/main-permissions.test.ts packages/db/test/platform/staff-roles.test.ts packages/api-contract-admin/test/contract.test.ts` prints ok

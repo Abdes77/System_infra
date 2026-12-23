@@ -38,7 +38,7 @@ Before this step a Fable agent that built nothing read the whole security path o
 ## Done when
 
 - `node autobuild/steps/ts6b-checks.mjs ready` prints ok; `node autobuild/steps/ts6b-checks.mjs findings TS6BS14` prints ok
-- `pnpm verify` exits 0: one full run to its end (it can take 12 to 23 minutes: start it in the background with
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
   its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`
   (or the line `Verify: not needed, no code changed`, which the gate accepts only when that is so). A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`

@@ -25,6 +25,7 @@ pnpm db:create --id <id> --kind dedicated|shared --region <region> --host neon|p
 pnpm db:create --remove <id> --confirm <id> [--target <t>]
 ```
 
+- It runs with `tsx`, as the other commands that load `@erp/db` files do (plain `node` refuses their syntax).
 - `main(argv, { stdin, stdout, stderr }, env): Promise<number>` like `databases.mjs`; `--target` as there, with the variables of `registryEnv` (TS6BS07). Exit 0, or 1 with one line `db:create: …`.
 - `--owner-url-stdin` belongs to `--host postgres` only and is needed there unless the run resumes after the credentials were stored; the URL is read from standard input, never from an argument. A URL among the arguments is refused with a fixed sentence that does not repeat it. An unknown, repeated or missing option is refused with the usage; `--remove` takes no other option but `--confirm` and `--target`.
 - Output: one line per stage (`<id>: registered`, `<id>: empty database at <host>`, `<id>: roles ready`, `<id>: credentials stored`, `<id>: migrated`, `<id>: roles checked`, `<id>: active in <seconds> s`); a line per skipped optional role: "role erp_backup was not made: this owner may not grant BYPASSRLS; the nightly copy needs it (docs/RUNBOOK.md)" or, on the local server, "… does not exist here";
@@ -46,7 +47,7 @@ all captured output and error text of every case searched for the passwords, URL
 ## Done when
 
 - `node autobuild/steps/ts6b-checks.mjs ready` prints ok
-- `pnpm verify` exits 0: one full run to its end (it can take 12 to 23 minutes: start it in the background with
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
   its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`. A reviewer who changed
   anything does the same and writes that line into the review report; one who changed nothing starts it with `No changes needed.`
 - `node autobuild/steps/ts6b-checks.mjs tests tools/db/create.test.ts:9 tools/db/create.slow.test.ts:9` prints ok

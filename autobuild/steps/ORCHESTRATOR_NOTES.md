@@ -1,13 +1,29 @@
 # Notes for the orchestrator of track TS6B
 
-Two stops are not known to `ab.mjs`. When a step passes its last gate, `gate` issues the next step in the same command (`emit()` calls `nextAction()`), so a stop is made with `ab.mjs pause` **before** that gate. Read in the code and tried on a small run on 22 December 2026: `gate` works while the run is paused, commits and pushes the finished
+The stops below are not known to `ab.mjs`. When a step passes its last gate, `gate` issues the next step in the same command (`emit()` calls `nextAction()`), so a stop is made with `ab.mjs pause` **before** that gate. Read in the code and tried on a small run on 22 December 2026: `gate` works while the run is paused, commits and pushes the finished
 step, and answers `next: { action: "paused" }`; `current` is then null, the tree is clean, and after `resume` the next step gets `current.base` = the HEAD of that moment, so commits made in between (the merge of main, the review report) are not in the next step's diff.
 
 `plan.models` is haiku, sonnet, opus on purpose: the ladder raises a failed step to the strongest listed model, and Fable is for one review only.
 
 Before the first gate: `git rev-parse --is-shallow-repository` prints `false`, or `git fetch --unshallow origin` (the checks do it themselves too). A new container may be shallow again.
 
+## Stop 0: now, before TS6BS03 (T11F in main, main merged)
+
+The run is paused, TS6BS01 and TS6BS02 are done and `current` is null, so no gate is open. TS6BS03 to TS6BS05 build on track T11F's Neon stand-in and restore source.
+
+1. The corrected plan and briefs first: `node autobuild/ab.mjs validate`, then `node autobuild/ab.mjs replan`. It commits them and, because the run is paused, issues nothing (`next.action: paused`).
+2. Wait until track T11F is merged into `main` (the check-in answers "paused").
+3. `git status --short` prints nothing; `git fetch origin main`; `git merge --no-edit origin/main`. Conflicts by autobuild/CHAIN.md, "Rules that keep parallel tracks from colliding" (an agent on opus does them, never by hand): in docs/DECISIONS.md both sides; in packages/db/test/write-path/exports.test.ts this track's lines beside main's. Then `pnpm install`,
+   `pnpm db:setup`, `pnpm db:migrate`; commit and push what the merge changed.
+4. `node autobuild/steps/ts6b-checks.mjs ready-t11f` prints ok; if not, T11F is not in: back to 2.
+5. `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and `node autobuild/steps/ts6b-checks.mjs tests packages/db/test/hosts/roles.test.ts packages/db/test/hosts/roles.slow.test.ts packages/db/test/hosts/local.slow.test.ts packages/db/test/hosts/postgres.slow.test.ts packages/db/test/role-safety/assert-safe-db-role.test.ts`: a failure is the merge's, and is
+   repaired and committed before 6. `early` compares with the merge base of main, so main's own changes never count as this track's.
+6. `node autobuild/steps/ts6b-checks.mjs ready`. If it prints ok, TS6A came with the same merge: **this merge serves stop 1 too**, stop 1 is then left out, and `early` answers ok because there is nothing left to keep apart.
+7. `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs next`: it issues TS6BS03 with a `base` after the merge.
+
 ## Stop 1: TS6BS05 done, before TS6BS06 (TS6A in main, main merged)
+
+Left out when `ts6b-checks.mjs ready` already printed ok in stop 0.
 
 TS6BS05 has a review. When its reviewer has written `autobuild/reports/TS6BS05.review.md`:
 
@@ -22,6 +38,12 @@ TS6BS05 has a review. When its reviewer has written `autobuild/reports/TS6BS05.r
 7. `node autobuild/ab.mjs resume`, then `node autobuild/ab.mjs next`: it issues TS6BS06. Never run `resume` before 6 is done.
 
 TS6BS06 is of kind `integrate`: after it `gate` issues nothing; read "Plan changes needed" in its report, correct the briefs, `node autobuild/ab.mjs replan` (or `next` when there are none).
+
+## TS7A and the CI job (TS6BS08)
+
+Before TS6BS08 is issued, look whether `tools/standby/migrate.mjs` is in the tree. TS7A should be in main by then; if it is there but not merged here, pause before the gate that ends TS6BS07's review, merge main as in stop 1 (steps 4 to 7), and go on. If TS7A is not in main at all, do not wait: TS6BS08 builds the job with `pnpm db:migrate --all` and says so under
+"Plan changes needed". Then, at the first merge of main that brings TS7A (at the latest at the closing), `tools/checks/ci-workflow.mjs` and job `migrate` conflict or fail: before that merge is reported as done, an agent on opus joins them by the sections "standby:migrate" and "CI" of autobuild/steps/TS6BS08.md, an agent that did not see the work reviews it, and
+`node autobuild/steps/ts6b-checks.mjs ci` prints ok.
 
 ## Stop 2: TS6BS13 done, before TS6BS14 (the Fable review)
 

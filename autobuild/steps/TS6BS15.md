@@ -35,7 +35,7 @@ The track's acceptance is measured and written down from the files. You run ever
 ## Done when
 
 - `node autobuild/steps/ts6b-checks.mjs ready` prints ok
-- `pnpm verify` exits 0: one full run to its end (it can take 12 to 23 minutes: start it in the background with
+- `pnpm verify` exits 0: one full run to its end (about 27 minutes here: start it in the background with
   its output in `.tmp/`, wait for it), and the report has the line `Verify: exit 0 in <seconds> s`; `node autobuild/steps/ts6b-checks.mjs fullrun TS6BS15` prints ok
 - `node autobuild/steps/ts6b-checks.mjs suites` prints ok: both suites, every suite of items 4 and 5 recorded as `pass` after the last commit (K3, K5, K6 and K7: any reading, a miss is reported), the caps
 - `node tools/checks/kpi-log.mjs KDB3`, `KDB4` and `KDB10` each exit 0; `node tools/accept/run.mjs --floor` exits 0

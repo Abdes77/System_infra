@@ -3,6 +3,7 @@
 // subcommand exits 1 with one line per problem, or 0 with one short line.
 //
 //   node autobuild/steps/ts6b-checks.mjs ready            track TS6A is merged into this branch
+//   node autobuild/steps/ts6b-checks.mjs ready-t11f       track T11F is merged into this branch
 //   node autobuild/steps/ts6b-checks.mjs early            no file that track TS6A changes was touched
 //   node autobuild/steps/ts6b-checks.mjs report <step>    the report line of a full `pnpm verify`
 //   node autobuild/steps/ts6b-checks.mjs tests <file>[:<min>]...
@@ -43,10 +44,11 @@ const TS6A_BRINGS = [
   'packages/db/test/multi.ts',
 ];
 
-/** `git diff --name-only origin/main...origin/claude/final-build-ts6a` of 22 December 2026, without docs and autobuild. */
+/** `git diff --name-only origin/main...origin/claude/final-build-ts6a` of 22 and 23 December 2026 together, without docs and autobuild. */
 const TS6A_FILES = new Set([
   '.env.example',
   'package.json',
+  'packages/api-contract/openapi/v1.json',
   'packages/api-contract/src/errors.ts',
   'packages/api-contract/test/contract.test.ts',
   'packages/blocks/src/blocks/chat/conversation.ts',
@@ -54,10 +56,13 @@ const TS6A_FILES = new Set([
   'packages/db/migrations/platform/3000_database_registry.sql',
   'packages/db/migrations/platform/3002_database_placement.sql',
   'packages/db/migrations/tenant/3001_hosting.sql',
+  'packages/db/src/change-feed.ts',
   'packages/db/src/contract.ts',
+  'packages/db/src/dated-parts.ts',
   'packages/db/src/env.ts',
   'packages/db/src/index.ts',
   'packages/db/src/isolation-probe.ts',
+  'packages/db/src/logs-switch.ts',
   'packages/db/src/migrate.ts',
   'packages/db/src/platform-api.ts',
   'packages/db/src/registry.ts',
@@ -69,12 +74,15 @@ const TS6A_FILES = new Set([
   'packages/db/src/tenant-db.ts',
   'packages/db/src/testing.ts',
   'packages/db/src/url-scrub.ts',
+  'packages/db/test/change-feed-read.test.ts',
   'packages/db/test/client-role.extras.json',
+  'packages/db/test/hosting/attempts.test.ts',
   'packages/db/test/hosting/catalog.test.ts',
   'packages/db/test/hosting/enter.test.ts',
   'packages/db/test/hosting/retry.test.ts',
   'packages/db/test/hosting/round-trips.test.ts',
   'packages/db/test/hosting/transaction.test.ts',
+  'packages/db/test/isolation-probe.test.ts',
   'packages/db/test/migrate/env.test.ts',
   'packages/db/test/migrate/identity.test.ts',
   'packages/db/test/migrate/multi.test.ts',
@@ -95,19 +103,26 @@ const TS6A_FILES = new Set([
   'packages/runtime/src/render/OpenPageProvider.tsx',
   'packages/runtime/test/render/start-error-key.test.ts',
   'packages/server-admin/src/app.ts',
+  'packages/server-admin/src/lifecycle/parts-tick.ts',
   'packages/server-admin/src/restore/outside.ts',
+  'packages/server-admin/test/cron/parts.test.ts',
   'packages/server-admin/test/hosting-refusal.test.ts',
   'packages/server/src/adapters/scrub.ts',
   'packages/server/src/app.ts',
   'packages/server/src/connectors/secret-box.ts',
+  'packages/server/src/feed/expire-job.ts',
   'packages/server/src/index.ts',
   'packages/server/src/middleware/hosting.ts',
   'packages/server/src/middleware/rpc.ts',
+  'packages/server/src/portal/app.ts',
+  'packages/server/src/portal/rpc.ts',
+  'packages/server/test/feed/expire-job.test.ts',
   'packages/server/test/isolation-inputs/definer-functions.ts',
   'packages/server/test/isolation-inputs/platform-api.ts',
   'packages/server/test/isolation/client-functions.test.ts',
   'packages/server/test/isolation/hosting.test.ts',
   'packages/server/test/isolation/platform-api.test.ts',
+  'packages/server/test/portal/tenant-moving.test.ts',
   'packages/server/test/request-path/tenant-moving.test.ts',
   'tools/accept/suites.json',
   'tools/contract-frozen.json',
@@ -128,7 +143,26 @@ function ready() {
   finish(bad, 'track TS6A is in this branch');
 }
 
+/** What track T11F brings that TS6BS03 to TS6BS05 build on. */
+function readyT11f() {
+  const bad = [];
+  for (const [file, part] of [
+    ['tools/neon-mock/server.mjs', '/_mock/branches'],
+    ['packages/server-admin/src/restore/source.ts', 'RestoreSourceNotReadyError'],
+    ['packages/server-admin/src/lifecycle/branch.ts', 'neonSource'],
+    ['packages/server-admin/test/lifecycle/branch.test.ts', 'startNeonMock'],
+  ]) {
+    if (!(text(file) ?? '').includes(part)) bad.push(`${file} is missing or has no "${part}": track T11F is not merged into this branch yet; do not build this step`);
+  }
+  finish(bad, 'track T11F is in this branch');
+}
+
 function early() {
+  // With TS6A merged there is nothing left to keep apart: its files are main's files.
+  if (TS6A_BRINGS.every((f) => existsSync(at(f)))) {
+    finish([], 'track TS6A is merged, the early rule no longer applies');
+    return;
+  }
   const base = git('merge-base', 'origin/main', 'HEAD').trim();
   const changed = new Set([
     ...git('diff', '--name-only', base).split('\n'),
@@ -175,9 +209,19 @@ function ci() {
   const bad = [];
   const flow = text('.github/workflows/ci.yml') ?? '';
   const job = /\n {2}migrate:\n([\s\S]*?)(?=\n {2}[a-z0-9_-]+:\n|$)/.exec(flow)?.[1] ?? '';
-  const all = job.search(/run: pnpm db:migrate --all\s*$/m);
+  // Since track TS7A the job migrates a standby before its primary (`standby:migrate`); without
+  // that track it is `db:migrate`. One of the two, exactly, and never both.
+  const command = existsSync(at('tools/standby/migrate.mjs')) ? 'standby:migrate' : 'db:migrate';
+  const all = job.search(new RegExp(`run: pnpm ${command} --all\\s*$`, 'm'));
   const gate = job.search(/run: pnpm db:versions --gate\s*$/m);
-  if (all < 0) bad.push('job migrate does not run "pnpm db:migrate --all"');
+  if (all < 0) bad.push(`job migrate does not run "pnpm ${command} --all"`);
+  if (command === 'standby:migrate') {
+    if (/pnpm[^\n]*\bdb:migrate(?![\w:-])/.test(job.replace(/^\s*#.*$/gm, ''))) bad.push('job migrate runs "pnpm db:migrate" beside standby:migrate');
+    for (const s of ['STANDBY_URLS', 'STANDBY_REPLICATOR_URLS', 'STANDBY_SOURCE_URLS']) {
+      if (!job.includes(`${s}: \${{ secrets.${s} }}`)) bad.push(`job migrate lost ${s}`);
+    }
+    if (!(text('tools/standby/migrate.mjs') ?? '').includes('migrateFlagsFromArgs')) bad.push('tools/standby/migrate.mjs does not read --all (migrateFlagsFromArgs)');
+  }
   if (gate < 0) bad.push('job migrate does not run "pnpm db:versions --gate"');
   if (all >= 0 && gate >= 0 && gate < all) bad.push('job migrate runs the gate before the migration');
   if (!job.includes('DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}')) bad.push('job migrate has no DATABASE_SECRET_KEYS from the secrets');
@@ -319,7 +363,7 @@ function suites() {
 
 function docs() {
   const want = {
-    'docs/ARCHITECTURE.md': ['migrationTargets', 'platform.database_versions', 'pnpm db:migrate --all', 'pnpm db:versions', 'pnpm db:create', 'DATABASE_ROLES', 'databases.manage'],
+    'docs/ARCHITECTURE.md': ['migrationTargets', 'platform.database_versions', 'pnpm db:migrate --all', 'pnpm db:versions', 'pnpm db:create', 'DATABASE_ROLES', 'databases.manage', ...(existsSync(at('tools/standby/migrate.mjs')) ? ['standby:migrate --all'] : [])],
     'docs/HOWTO.md': ['## Create a dedicated database', '## Add a login role', 'DATABASE_ROLES', 'pnpm db:create', 'pnpm db:versions'],
     'docs/THREAT_MODEL.md': ['TS6B'],
     'docs/RUNBOOK.md': ['Create a dedicated database', 'Put no tenant on a database that only the registry knows', 'verify-full', 'A database holds a release back', 'Retire and remove a database'],
@@ -341,7 +385,7 @@ function docs() {
   finish(bad, 'the lines of Q30.32 are there, no line was changed');
 }
 
-const commands = { ready, early, report: () => report(rest[0]), tests: () => tests(rest), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, frozen, suites, docs };
+const commands = { ready, 'ready-t11f': readyT11f, early, report: () => report(rest[0]), tests: () => tests(rest), findings: () => findings(rest[0]), fullrun: () => fullrun(rest[0]), ci, frozen, suites, docs };
 if (!Object.hasOwn(commands, cmd ?? '')) {
   console.error(`usage: node autobuild/steps/ts6b-checks.mjs ${Object.keys(commands).join(' | ')}`);
   process.exit(2);
