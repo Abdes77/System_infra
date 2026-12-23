@@ -45,6 +45,7 @@ a lower one is in force at once.
 **From the finished steps (23 December 2026, chain C):**
 
 - A change of the budget's currency leaves `split_minor` in the old currency, and months already begun have no rates to the new one: judge a wanted budget with `ratesOn`, which stores nothing, and say in the report how the split follows the new currency.
+- A change of the budget's currency converts both `split_minor` and `base_minor` on the budget's row (review of TADSS12a: `ads_limits.base_minor` is an account's limit as last set, on the budget's row the total it was a part of; every new total is divided from these two). Test a change of currency followed by a rescale down and back.
 
 ## Done when
 
