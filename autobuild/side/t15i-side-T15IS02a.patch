@@ -1,0 +1,375 @@
+diff --git a/packages/db/migrations/tenant/1521_invoicing_settings.sql b/packages/db/migrations/tenant/1521_invoicing_settings.sql
+new file mode 100644
+index 000000000..0a75543f5
+--- /dev/null
++++ b/packages/db/migrations/tenant/1521_invoicing_settings.sql
+@@ -0,0 +1,60 @@
++-- Invoicing settings of a legal entity (part 15, design 3.3, Q15.62): payment terms, the accounts an
++-- invoice is paid to, the payment reference, the Peppol id, the pages of the printed invoice and of
++-- its email, the email sender and the footer. One row per legal entity, written on the first save;
++-- an entity without a row has the defaults below. Ids of entities, pages and senders are checked in
++-- code, not tied to other tables. The form of each account and of the footer texts is checked by the
++-- procedures; the checks here are the backstop. Existing tenants get an empty table; nothing is
++-- converted. The default grants of 0001 apply (both roles, all verbs).
++create table tenant.invoicing_settings (
++  tenant_id uuid not null,
++  legal_entity_id uuid not null,
++  payment_terms_days smallint not null default 30,
++  accounts jsonb not null default '[]',
++  ocr boolean not null default false,
++  peppol_id text not null default '',
++  print_page_id uuid,
++  email_page_id uuid,
++  sender_id text not null default '',
++  footer jsonb not null default '{}',
++  version integer not null default 1,
++  updated_at timestamptz not null default now(),
++  updated_by uuid,
++  primary key (tenant_id, legal_entity_id),
++  constraint invoicing_settings_terms_check check (payment_terms_days between 0 and 365),
++  -- `case`, not `and`: the length of a value that is no array is an error, not false.
++  constraint invoicing_settings_accounts_check check (
++    case when jsonb_typeof(accounts) = 'array' then jsonb_array_length(accounts) <= 3 else false end
++  ),
++  constraint invoicing_settings_peppol_length check (char_length(peppol_id) <= 64),
++  constraint invoicing_settings_sender_length check (char_length(sender_id) <= 200),
++  constraint invoicing_settings_footer_check check (jsonb_typeof(footer) = 'object'),
++  constraint invoicing_settings_version_check check (version >= 1)
++);
++select tenant_fn.protect('tenant.invoicing_settings');
++
++comment on table tenant.invoicing_settings is
++  'Invoicing settings, one row per tenant and legal entity; no row means the defaults.';
++comment on column tenant.invoicing_settings.tenant_id is 'The tenant the row belongs to.';
++comment on column tenant.invoicing_settings.legal_entity_id is
++  'The legal entity (tenant.legal_entities) the settings are of; checked in code.';
++comment on column tenant.invoicing_settings.payment_terms_days is
++  'Days from the invoice date to the due date, 0 to 365.';
++comment on column tenant.invoicing_settings.accounts is
++  'At most 3 accounts an invoice is paid to: { kind: iban | bankgiro | plusgiro, account, bic? }.';
++comment on column tenant.invoicing_settings.ocr is
++  'Whether an invoice carries an OCR payment reference.';
++comment on column tenant.invoicing_settings.peppol_id is
++  'The Peppol participant id of the entity; empty when it has none.';
++comment on column tenant.invoicing_settings.print_page_id is
++  'The page an invoice is printed with; null for the built-in one.';
++comment on column tenant.invoicing_settings.email_page_id is
++  'The page the email of an invoice is made from; null for the built-in one.';
++comment on column tenant.invoicing_settings.sender_id is
++  'The email sender invoices are sent from; empty for the default sender.';
++comment on column tenant.invoicing_settings.footer is
++  'Footer texts of the invoice, an object.';
++comment on column tenant.invoicing_settings.version is
++  'Goes up with every write; a write names the version it read.';
++comment on column tenant.invoicing_settings.updated_at is 'The time of the last write.';
++comment on column tenant.invoicing_settings.updated_by is
++  'The user of the last write; null for the system.';
+diff --git a/packages/db/src/schema/tenant.ts b/packages/db/src/schema/tenant.ts
+index a8b1eb744..283d92173 100644
+--- a/packages/db/src/schema/tenant.ts
++++ b/packages/db/src/schema/tenant.ts
+@@ -2127,3 +2127,36 @@ export const exchangeRates = tenantSchema.table(
+     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
+   ],
+ );
++
++// Invoicing settings, one row per legal entity (part 15, design 3.3, migration
++// 1521_invoicing_settings). An entity without a row has the defaults.
++export const invoicingSettings = tenantSchema.table(
++  'invoicing_settings',
++  {
++    tenantId: uuid('tenant_id').notNull(),
++    legalEntityId: uuid('legal_entity_id').notNull(),
++    paymentTermsDays: smallint('payment_terms_days').notNull().default(30),
++    accounts: jsonb('accounts').notNull().default(sql`'[]'::jsonb`),
++    ocr: boolean('ocr').notNull().default(false),
++    peppolId: text('peppol_id').notNull().default(''),
++    printPageId: uuid('print_page_id'),
++    emailPageId: uuid('email_page_id'),
++    senderId: text('sender_id').notNull().default(''),
++    footer: jsonb('footer').notNull().default(sql`'{}'::jsonb`),
++    version: integer('version').notNull().default(1),
++    updatedAt: at('updated_at').notNull().defaultNow(),
++    updatedBy: uuid('updated_by'),
++  },
++  (t) => [
++    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
++    check('invoicing_settings_terms_check', sql`${t.paymentTermsDays} between 0 and 365`),
++    check(
++      'invoicing_settings_accounts_check',
++      sql`case when jsonb_typeof(${t.accounts}) = 'array' then jsonb_array_length(${t.accounts}) <= 3 else false end`,
++    ),
++    check('invoicing_settings_peppol_length', sql`char_length(${t.peppolId}) <= 64`),
++    check('invoicing_settings_sender_length', sql`char_length(${t.senderId}) <= 200`),
++    check('invoicing_settings_footer_check', sql`jsonb_typeof(${t.footer}) = 'object'`),
++    check('invoicing_settings_version_check', sql`${t.version} >= 1`),
++  ],
++);
+diff --git a/packages/db/src/tenant-tables.ts b/packages/db/src/tenant-tables.ts
+index b1545bec3..ff1a1f769 100644
+--- a/packages/db/src/tenant-tables.ts
++++ b/packages/db/src/tenant-tables.ts
+@@ -92,6 +92,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
+   legal_entities: { restore: 'restore' },
+   currencies: { restore: 'restore' },
+   exchange_rates: { restore: 'restore' },
++  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
++  // accounts in it are the tenant's own.
++  invoicing_settings: { restore: 'restore' },
+   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
+   // security settings.
+   audit_log: { restore: 'keep' },
+diff --git a/packages/db/test/client-role.extras.json b/packages/db/test/client-role.extras.json
+index 78a5f77b4..c7724635a 100644
+--- a/packages/db/test/client-role.extras.json
++++ b/packages/db/test/client-role.extras.json
+@@ -140,5 +140,6 @@
+   "EXECUTE on feed.expire",
+   "SELECT, INSERT, UPDATE on tenant.legal_entities",
+   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
+-  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates"
++  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
++  "SELECT, INSERT, UPDATE, DELETE on tenant.invoicing_settings"
+ ]
+diff --git a/packages/db/test/invoicing-settings-table.test.ts b/packages/db/test/invoicing-settings-table.test.ts
+new file mode 100644
+index 000000000..741a66b30
+--- /dev/null
++++ b/packages/db/test/invoicing-settings-table.test.ts
+@@ -0,0 +1,198 @@
++// The invoicing settings of the legal entities (T15IS02a, docs/design/part-15.md 3.3, tenant
++// migration 1521), as erp_client inside a tenant context: the defaults, one case per check, one row
++// per entity and tenant, and no way from one tenant to the row of another. Every case runs in a
++// transaction that is rolled back, with tenant ids of this file. The table-driven suites (K1, the
++// restore manifest) read the table from the catalog and cover the rest.
++import { getTableConfig } from 'drizzle-orm/pg-core';
++import { describe, expect, it } from 'vitest';
++import type { JsonObject, SqlRunner } from '../src/contract.ts';
++import { newId } from '../src/id.ts';
++import { invoicingSettings } from '../src/schema/tenant.ts';
++import { newTenantId, tenantDatabases } from '../src/testing.ts';
++import { countOrCode, DENIED, insertSql, inTenant, tbl } from './contract/support.ts';
++import { tenantRows } from './tenant-rows.ts';
++
++const CHECK = '23514';
++const NOT_NULL = '23502';
++const UNIQUE = '23505';
++const TABLE = 'invoicing_settings';
++
++/** The factory's valid row for `tenant`, with `over` set on it. */
++const rowOf = (tenant: string, over: JsonObject = {}): JsonObject => {
++  const make = tenantRows[TABLE];
++  if (make === undefined) throw new Error(`no row factory for ${TABLE}`);
++  return { ...make(tenant).row, ...over };
++};
++/** Inserts `row` in a savepoint: 1 or the SQLSTATE. */
++const put = (c: SqlRunner, row: JsonObject) => {
++  const { text, params } = insertSql(TABLE, row);
++  return countOrCode(c, `with i as (${text} returning 1) select count(*)::int as n from i`, params);
++};
++/** Runs a statement without `returning` in a savepoint: the number of rows it hit, or the SQLSTATE. */
++const hit = (c: SqlRunner, text: string, params: unknown[] = []) =>
++  countOrCode(c, `with i as (${text} returning 1) select count(*)::int as n from i`, params);
++const enter = (c: SqlRunner, tenant: string) =>
++  c.query(`select set_config('app.tenant_id', $1, true)`, [tenant]);
++
++const account = (n: number): JsonObject => ({ kind: 'bankgiro', account: `555-000${n}` });
++const accounts = (n: number): JsonObject[] => Array.from({ length: n }, (_, i) => account(i));
++
++const BAD: [string, JsonObject, string][] = [
++  ['366 days', { payment_terms_days: 366 }, 'terms_check'],
++  ['-1 days', { payment_terms_days: -1 }, 'terms_check'],
++  ['four accounts', { accounts: accounts(4) }, 'accounts_check'],
++  ['an object as accounts', { accounts: account(1) }, 'accounts_check'],
++  ['a text as accounts', { accounts: 'SE00' }, 'accounts_check'],
++  ['an array as footer', { footer: [] }, 'footer_check'],
++  ['a text as footer', { footer: 'Thank you' }, 'footer_check'],
++  ['a peppol_id of 65 characters', { peppol_id: 'x'.repeat(65) }, 'peppol_length'],
++  ['a sender_id of 201 characters', { sender_id: 'x'.repeat(201) }, 'sender_length'],
++  ['version 0', { version: 0 }, 'version_check'],
++];
++
++for (const db of tenantDatabases()) {
++  describe(`tenant.invoicing_settings as erp_client (${db.id})`, () => {
++    it('has the defaults of design 3.3', async () => {
++      const tenant = newTenantId();
++      const row = rowOf(tenant);
++      expect(Object.keys(row).sort()).toEqual(['legal_entity_id', 'tenant_id']);
++      await inTenant('client', db.target, tenant, async (c) => {
++        expect(await put(c, row)).toBe(1);
++        const [got] = await c.query<Record<string, unknown>>(
++          `select to_jsonb(t) - 'updated_at' as row, updated_at = now() as fresh from ${tbl(TABLE)} t`,
++        );
++        expect(got).toEqual({
++          row: {
++            ...row,
++            payment_terms_days: 30,
++            accounts: [],
++            ocr: false,
++            peppol_id: '',
++            print_page_id: null,
++            email_page_id: null,
++            sender_id: '',
++            footer: {},
++            version: 1,
++            updated_by: null,
++          },
++          fresh: true,
++        });
++      });
++    });
++
++    it('accepts the edges of each check', async () => {
++      const tenant = newTenantId();
++      await inTenant('client', db.target, tenant, async (c) => {
++        for (const over of [
++          { payment_terms_days: 0, accounts: accounts(1) },
++          { payment_terms_days: 365, accounts: accounts(3), ocr: true },
++          { peppol_id: 'x'.repeat(64), sender_id: 'x'.repeat(200) },
++          { footer: { en: 'Thank you' }, version: 2, updated_by: newId() },
++          { print_page_id: newId(), email_page_id: newId() },
++        ]) {
++          expect(await put(c, rowOf(tenant, over))).toBe(1);
++        }
++      });
++    });
++
++    it.each(BAD)('refuses %s, on insert and on update', async (_name, over, constraint) => {
++      const tenant = newTenantId();
++      await inTenant('client', db.target, tenant, async (c) => {
++        expect(await put(c, rowOf(tenant, over))).toBe(CHECK);
++        expect(await put(c, rowOf(tenant))).toBe(1);
++        const [column] = Object.keys(over);
++        const set = `update ${tbl(TABLE)} set ${column} =
++          (jsonb_populate_record(null::${tbl(TABLE)}, $1::jsonb)).${column}`;
++        const params = [JSON.stringify(over)];
++        expect(await hit(c, set, params)).toBe(CHECK);
++        // The check that refuses is the one of this column, not another one by accident.
++        await expect(c.query(set, params)).rejects.toMatchObject({
++          constraint_name: `${TABLE}_${constraint}`,
++        });
++      });
++    });
++
++    it('refuses a missing entity and an SQL null in a column with a default', async () => {
++      const tenant = newTenantId();
++      await inTenant('client', db.target, tenant, async (c) => {
++        for (const column of ['legal_entity_id', 'accounts', 'footer', 'payment_terms_days']) {
++          expect(await put(c, rowOf(tenant, { [column]: null })), column).toBe(NOT_NULL);
++        }
++      });
++    });
++
++    it('holds one row per entity and tenant', async () => {
++      const a = newTenantId();
++      const b = newTenantId();
++      const entity = newId();
++      await inTenant('client', db.target, a, async (c) => {
++        expect(await put(c, rowOf(a, { legal_entity_id: entity }))).toBe(1);
++        expect(await put(c, rowOf(a, { legal_entity_id: entity, version: 2 }))).toBe(UNIQUE);
++        expect(await put(c, rowOf(a))).toBe(1);
++        await enter(c, b);
++        expect(await put(c, rowOf(b, { legal_entity_id: entity }))).toBe(1);
++      });
++    });
++
++    it('lets a tenant change and delete its own row', async () => {
++      const tenant = newTenantId();
++      await inTenant('client', db.target, tenant, async (c) => {
++        expect(await put(c, rowOf(tenant))).toBe(1);
++        expect(await hit(c, `update ${tbl(TABLE)} set version = version + 1`)).toBe(1);
++        expect(await hit(c, `delete from ${tbl(TABLE)}`)).toBe(1);
++      });
++    });
++
++    it("tenant A neither reads nor writes B's row, and cannot insert one for B", async () => {
++      const a = newTenantId();
++      const b = newTenantId();
++      const row = rowOf(b, { sender_id: 'of-b' });
++      const id = String(row.legal_entity_id);
++      await inTenant('client', db.target, b, async (c) => {
++        expect(await put(c, row)).toBe(1);
++        await enter(c, a);
++        expect(await countOrCode(c, `select count(*)::int as n from ${tbl(TABLE)}`)).toBe(0);
++        const where = 'where legal_entity_id = $1::uuid';
++        expect(await hit(c, `update ${tbl(TABLE)} set ocr = true ${where}`, [id])).toBe(0);
++        expect(await hit(c, `delete from ${tbl(TABLE)} ${where}`, [id])).toBe(0);
++        expect(await put(c, rowOf(b))).toBe(DENIED);
++        // Nor does A hand a row of its own to B.
++        expect(await put(c, rowOf(a))).toBe(1);
++        expect(await hit(c, `update ${tbl(TABLE)} set tenant_id = $1::uuid`, [b])).toBe(DENIED);
++        await enter(c, b);
++        const rows = await c.query(`select legal_entity_id, sender_id, ocr from ${tbl(TABLE)}`);
++        expect(rows.map((r) => ({ ...r }))).toEqual([
++          { legal_entity_id: id, sender_id: 'of-b', ocr: false },
++        ]);
++      });
++    });
++
++    it('the Drizzle table names the columns, the checks and the key of the catalog', async () => {
++      const table = getTableConfig(invoicingSettings);
++      await inTenant('client', db.target, newTenantId(), async (c) => {
++        const columns = await c.query<{ name: string; required: boolean }>(
++          `select attname::text as name, attnotnull as required from pg_attribute
++            where attrelid = $1::regclass and attnum > 0 and not attisdropped order by attnum`,
++          [tbl(TABLE)],
++        );
++        expect(table.columns.map((x) => ({ name: x.name, required: x.notNull }))).toEqual(
++          columns.map((x) => ({ ...x })),
++        );
++        const checks = await c.query<{ name: string }>(
++          `select conname::text as name from pg_constraint
++            where conrelid = $1::regclass and contype = 'c' order by conname`,
++          [tbl(TABLE)],
++        );
++        expect(table.checks.map((x) => x.name).sort()).toEqual(checks.map((x) => x.name).sort());
++        const [key] = await c.query<{ def: string }>(
++          `select pg_get_constraintdef(oid) as def from pg_constraint
++            where conrelid = $1::regclass and contype = 'p'`,
++          [tbl(TABLE)],
++        );
++        expect(key?.def).toBe('PRIMARY KEY (tenant_id, legal_entity_id)');
++        const [k] = table.primaryKeys;
++        expect(k?.columns.map((x) => x.name)).toEqual(['tenant_id', 'legal_entity_id']);
++      });
++    });
++  });
++}
+diff --git a/packages/db/test/tenant-rows.ts b/packages/db/test/tenant-rows.ts
+index 74cf3b1a4..29ec65a86 100644
+--- a/packages/db/test/tenant-rows.ts
++++ b/packages/db/test/tenant-rows.ts
+@@ -311,6 +311,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
+       },
+     };
+   },
++  invoicing_settings: (tenantId) => ({
++    row: { tenant_id: tenantId, legal_entity_id: newId() },
++  }),
+   jobs_done: (tenantId) => ({
+     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
+   }),
+diff --git a/packages/db/test/tenant-tables.test.ts b/packages/db/test/tenant-tables.test.ts
+index ecb67c77b..6ff76a0d4 100644
+--- a/packages/db/test/tenant-tables.test.ts
++++ b/packages/db/test/tenant-tables.test.ts
+@@ -94,6 +94,7 @@ describe('the kinds of design part 38, 2.4', () => {
+   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
+   // (T19A)", at "T06C merge of main (T20A)", at "T06C merge of main (T13C, T11A)" and at "T06C
+   // merge of main (T05)").
++  // T15IS02a adds the invoicing settings of the legal entities, `invoicing_settings` (`restore`).
+   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
+   it('keeps the change log and the feed epoch, 38 keep in all (T06A, T11A, T19A, T20A, T05)', () => {
+@@ -101,8 +102,9 @@ describe('the kinds of design part 38, 2.4', () => {
+     expect(of('keep')).toHaveLength(38);
+   });
+ 
+-  it('has 53 restore, 36 keep, two counters, two transient and one guard', () => {
+-    expect(of('restore')).toHaveLength(53);
++  it('has 54 restore, 36 keep, two counters, two transient and one guard', () => {
++    expect(of('restore')).toHaveLength(54);
++    expect(TENANT_TABLES.invoicing_settings?.restore).toBe('restore');
+     // T06A's two tables are counted by the case before this one.
+     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
+     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
