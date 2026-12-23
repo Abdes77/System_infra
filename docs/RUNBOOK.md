@@ -101,6 +101,12 @@ rerun fails on the existing name. Recover: `drop index concurrently platform.ten
 (or `platform.tenants_name_idx`), then `pnpm db:migrate` again. Until both exist the staff tenant
 list still works, only slower.
 
+Migration `0931_webhook_deliveries_due.sql` of track T09E is of the same kind: it builds the index
+`webhook_deliveries_due_idx` on `tenant.webhook_deliveries`. After a failure run
+`drop index concurrently if exists tenant.webhook_deliveries_due_idx;` on that tenant database as the
+migrator role, then `pnpm db:migrate` again. Until it exists webhooks are sent as usual; only the daily
+job `webhooks.cleanup` is slower.
+
 ### The configuration storage steps (0400 and 0401)
 
 `pnpm db:online` moves every tenant's configuration to rows (step `0400_config_object_rows`)
