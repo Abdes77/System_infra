@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T09:37:00.187Z",
+   "beat": "2026-12-23T09:37:05.364Z",
    "slots": 40,
    "read": 34
   },
@@ -185,9 +185,10 @@
    "session": "session_01LiNewynApN6q64Yceo1WrK"
   },
   "T12E": {
-   "chain": "b",
-   "at": "2026-12-22T14:07:12.462Z",
-   "session": "session_01LiNex1LzZEuNPCRkYYedHB"
+   "chain": "a",
+   "at": "2026-12-23T09:37:05.364Z",
+   "branch": "claude/final-build-t12e-a",
+   "from": "b"
   },
   "T06D": {
    "chain": "e",

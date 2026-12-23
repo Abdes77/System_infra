@@ -72,7 +72,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - T09F: chain b, since 2026-12-22T14:06Z
 - T11F: chain a, since 2026-12-23T09:37Z
 - T12D: chain a, since 2026-12-23T01:11Z
-- T12E: chain b, since 2026-12-22T14:07Z
+- T12E: chain a, since 2026-12-23T09:37Z
 - T12F: chain a, since 2026-12-23T06:18Z
 - T12G: chain a, since 2026-12-23T01:11Z
 - T13B: chain a, since 2026-12-23T07:12Z
