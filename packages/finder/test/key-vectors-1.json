@@ -1,5 +1,5 @@
 {
-  "lists": "05d2e05f011932af7bd2f9abb53d60ca",
+  "lists": "b276f5bd0f4737326403a69743b7ad47",
   "vectors": [
     [{}, []],
     [{ "site": "https://www.Bageri-Exempel.se/om?x=1#y" }, ["1:d:bageri-exempel.se"]],
@@ -23,6 +23,7 @@
     [{ "site": "https://www.facebook.com/exempel" }, []],
     [{ "site": "https://instagram.com/exempel" }, []],
     [{ "site": "https://linktr.ee/exempel" }, []],
+    [{ "site": "http://exemple.pagesperso-orange.fr/" }, []],
     [{ "site": "https://maps.google.co.uk/x" }, []],
     [{ "site": "https://maps.app.goo.gl/x" }, []],
     [{ "site": "https://www.hitta.se/x" }, []],
@@ -59,6 +60,10 @@
     [{ "email": "anna@192.0.2.10" }, []],
     [{ "email": "anna@@bageri-exempel.se" }, []],
     [{ "email": "Anna <anna@bageri-exempel.se>" }, []],
+    [{ "email": "anna@bageri-exempel.se;" }, []],
+    [{ "email": "anna@bageri-exempel.se)" }, []],
+    [{ "email": "anna@bageri-exempel.se-" }, []],
+    [{ "email": "example@mchsi.com" }, ["1:e:example@mchsi.com"]],
     [
       { "site": "https://bageri-exempel.se", "email": "info@bageri-exempel.se" },
       ["1:d:bageri-exempel.se", "1:e:info@bageri-exempel.se"]
@@ -114,6 +119,8 @@
     ],
     [{ "name": "Example Co., Inc.", "postalCode": "10001-1234" }, ["1:n:100011234|example"]],
     [{ "name": "Example, L.L.C.", "postalCode": "10001" }, ["1:n:10001|example"]],
+    [{ "name": "Example, L.L.L.P.", "postalCode": "10001" }, ["1:n:10001|example"]],
+    [{ "name": "ŉ Example", "postalCode": "10001" }, ["1:n:10001|n example"]],
     [{ "name": "Exemple Ltée", "postalCode": "h2x 1y4" }, ["1:n:H2X1Y4|exemple"]],
     [
       { "name": "Ｅｘｅｍｐｅｌ　Ｂａｇｅｒｉ　ＡＢ", "postalCode": "１１１ ２２" },

@@ -20,10 +20,12 @@ export function keysOfVersions(facts: BusinessFacts, versions: readonly KeyVersi
 
 // ---------- version 1, frozen ----------
 
-/** Apostrophes, also the accents typed for them: replaced before NFKC takes `´` apart. */
+/** Apostrophes, also the accents typed for them. */
 const APOSTROPHES_V1 = /[\u2018\u2019\u201A\u201B\u2032\u2039\u203A\u02BC\u00B4\u0060]/g;
 /** The part before the `@`, and a domain without the signs that a web address gives a meaning. */
 const ADDRESS_V1 = /^[^\s\p{Cc}\p{Cf}\p{Cs}()<>[\]:;,\\"@]+@([^\s@/\\:?#%[\]]+)$/u;
+/** At least two labels of a host in ASCII form; `firm.se;` or `firm.se)` from a text is none. */
+const HOST_V1 = /^[a-z\d_]+(?:-+[a-z\d_]+)*(?:\.[a-z\d_]+(?:-+[a-z\d_]+)*)+$/;
 
 export function keysV1(facts: BusinessFacts, rules: KeyRules): string[] {
   const email = addressV1(facts.email);
@@ -66,7 +68,7 @@ function addressV1(value: string | null): { address: string; host: string } | nu
   const text = textV1(value).trim().toLowerCase();
   const domain = ADDRESS_V1.exec(text)?.[1];
   const host = domain ? asciiHostV1(domain) : null;
-  if (!host || !/^[^.]+(?:\.[^.]+)+$/.test(host) || parse(host).isIp) return null;
+  if (!host || !HOST_V1.test(host) || parse(host).isIp) return null;
   return { address: `${text.slice(0, text.lastIndexOf('@'))}@${host}`, host };
 }
 
@@ -96,8 +98,11 @@ function postalCodeV1(value: string | null): string {
 function nameV1(value: string | null, endings: readonly string[]): string {
   const words =
     textV1(value)
+      // Before NFKC, which would take `´` apart, and after it, since it makes `ŉ` U+02BC and `n`,
+      // and U+02BC counts as a letter.
       .replace(APOSTROPHES_V1, "'")
       .normalize('NFKC')
+      .replace(APOSTROPHES_V1, "'")
       .toLowerCase()
       .normalize('NFKC')
       .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];

@@ -8,7 +8,6 @@ import rules1 from '../src/data/key-rules-1.json' with { type: 'json' };
 import { canonicalJson } from '../src/internal/canonical.ts';
 import { fnv1a128Hex } from '../src/internal/hash.ts';
 import { keysOfVersions, keysV1 } from '../src/internal/keys.ts';
-import { foldText } from '../src/internal/words.ts';
 import { allKeysOf, KEY_RULES, keysOf } from '../src/same.ts';
 import type { BusinessFacts, KeyRules } from '../src/types.ts';
 import file1 from './key-vectors-1.json' with { type: 'json' };
@@ -99,7 +98,6 @@ export function registerSameTests(windowType: 'object' | 'undefined'): void {
 
     it('removes every ending at the end, at the start and at both, for every country', () => {
       expect(new Set(v1.endings).size).toBe(v1.endings.length);
-      expect(v1.endings.filter((ending) => ending !== foldText(ending))).toEqual([]);
       const cases = v1.endings.flatMap((ending) => {
         const named = (name: string, left: string, country: string | null = null) =>
           [{ name, postalCode: '1', country }, [`1:n:1|${left}`]] as [typeof NOTHING, string[]];
@@ -115,6 +113,7 @@ export function registerSameTests(windowType: 'object' | 'undefined'): void {
             `Exempel x${ending.replaceAll(' ', '')}y`,
             `exempel x${ending.replaceAll(' ', '')}y`,
           ),
+          // Alone it stays, and as it is listed: so each stands in the list in its folded form.
           named(ending, ending),
         ];
       });
