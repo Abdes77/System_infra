@@ -9,7 +9,7 @@ import * as experimentRules from '../src/index.ts';
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-const VALUES: string[] = [];
+const VALUES = ['forecast', 'leadOf', 'splitIsBroken', 'verdictOf', 'verdictOfRates'];
 
 const TYPES = [
   'FactValue',
