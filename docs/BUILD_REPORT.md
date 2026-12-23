@@ -4549,6 +4549,8 @@ Screens deferred (`autobuild/UI_DEFERRED.md`): the offline banner and the "No co
 
 Not verified: KOF1; offline use on real phones and in any real browser (`docs/HUMAN_TODO.md` 13.T21C-1); the browser facts of design section 8; eight second looks by Fable are owed (T21CS01, T21CS02b, T21CS06c, T21CS09d, T21CS09e, T21CS09f, T21CS10a, T21CS13a), their reviews ran on Opus at high. Known limits: a sign-out also deletes another user's kept queue on a shared browser; what an open page already holds in memory stays after the window ends.
 
+Closing readings on the branch with `main` of 23 December 2026 (b97228fce) merged in: `pnpm verify` exit 0 in 1600 s (72,787 tests passed), `pnpm test:e2e` 190 of 190, accessibility 29 of 29; K1 0 leaks in 2,782 cases (tables 105 of 105, procedures 247 of 247, jobs 54 of 54); K2 18,996 of 18,996; K6 navigation p95 85.5 ms, shell 330.63 kB (10.92 kB more than the 319.71 kB recorded for `main` before it took in T12F and eleven other tracks; the shell of that newer `main` alone was not measured); KOF2 sent in 16.4 s, KOF4 60 ms, KOF5 0.37 s and 15.3 s. K3, K5 and K7 were measured before that merge. The permissions clause of the track is 5.6. Open: T21C-F2 (`autobuild/FINDINGS.md`).
+
 ## Final build, track TADT
 
 `@erp/ads-wire-tiktok` was built: the requests and answer readers of TikTok's advertising API v1.3 for 23

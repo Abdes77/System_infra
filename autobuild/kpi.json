@@ -3,13 +3,13 @@
     "value": 0,
     "target": "0 leaks over >= 40 cases",
     "pass": true,
-    "detail": "2516 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 226 of 226; tenant jobs covered 49 of 49"
+    "detail": "2782 cases, 0 failed; tenant tables covered 105 of 105; tenant procedures covered 247 of 247; tenant jobs covered 54 of 54"
   },
   "K2": {
     "value": 100,
     "target": "100% of >= 500 cases",
     "pass": true,
-    "detail": "13003 of 13003 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 5223)"
+    "detail": "18996 of 18996 matrix cases pass, 0 fail (frozen matrix 737, preview matrix 5890, workflow principal matrix 988, views resolve 165, matrix folder 11216)"
   },
   "K3": {
     "value": 59.9,
@@ -31,12 +31,12 @@
   },
   "K6": {
     "value": {
-      "navP95Ms": 76.5,
-      "shellKb": 329.25
+      "navP95Ms": 85.5,
+      "shellKb": 330.63
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 76.5 ms (visited 76.5 ms over 60, hovered 43.2 ms over 20, 7 pages); shell 329.25 kB gzip (production build)"
+    "detail": "navigation p95 85.5 ms (visited 85.5 ms over 60, hovered 42.2 ms over 20, 7 pages); shell 330.63 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
@@ -205,26 +205,26 @@
       "lost": 0,
       "twice": 0,
       "conflicts": 10,
-      "sentMs": 16023
+      "sentMs": 16370
     },
     "target": "300 offline changes against 30 of a colleague: 0 lost, 0 applied twice, exactly 10 conflicts, all sent <= 60 s after the reconnect",
     "pass": true,
-    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.02 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
+    "detail": "100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.37 s after the reconnect (packages/server/test/offline/replay-kv2.ts)"
   },
   "KOF4": {
-    "value": 60.4,
+    "value": 60,
     "target": "p95 <= 300 ms for 500 items over 10 types (50 calls)",
     "pass": true,
-    "detail": "p95 60.4 ms, median 50.8 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts)"
+    "detail": "p95 60 ms, median 55.5 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts)"
   },
   "KOF5": {
     "value": {
-      "downloadMs": 329,
-      "changeMs": 15207
+      "downloadMs": 367,
+      "changeMs": 15265
     },
     "target": "2,000 rows downloaded and sealed <= 15 s; a colleague’s change stored <= 20 s with the feed on",
     "pass": true,
-    "detail": "2000 rows downloaded and sealed in 0.33 s; a change stored after 15.21 s: the feed's poll period 15 s and 207 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
+    "detail": "2000 rows downloaded and sealed in 0.37 s; a change stored after 15.27 s: the feed's poll period 15 s and 265 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts)"
   },
   "KOF3": {
     "value": 10,

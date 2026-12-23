@@ -2033,3 +2033,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TINB2S13b | K6 | navigation p95 92.2 ms; shell 319.84 kB gzip | target met; visited p95 92.2 ms, hovered p95 56.6 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | TWEMS07 | KW1 | 459 of 459 cases | target met; node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS06: 459 tests in 11 files (fake and real routes; the count includes the bundle test) |
 | 2026-12-23 | TWEMS07 | KW2 | 5638 bytes gzip | target met; limit 15360; pnpm build:widget |
+| 2026-12-23 | S081 | K6 | navigation p95 85.5 ms; shell 330.63 kB gzip | target met; visited p95 85.5 ms, hovered p95 42.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T21CS14a | KOF1 | none | not measured (no new browser tests, chain B rule) |
+| 2026-12-23 | T21CS14a | KOF2 | 0 lost; 0 twice; 10 conflicts; sent in 16.37 s | target met; 100 creates, 150 updates, 50 removes; 0 lost, 0 applied twice (290 audit rows), 10 conflicts (10 of the 10 same-field changes), 0 unsent, sent 16.37 s after the reconnect (packages/server/test/offline/replay-kv2.ts) |
+| 2026-12-23 | T21CS14a | KOF4 | p95 60 ms | target met; p95 60 ms, median 55.5 ms over 50 calls; 500 items over 10 types (packages/server/test/offline/check-timing.ts) |
+| 2026-12-23 | T21CS14a | KOF5 | download 0.37 s; change stored 15.27 s | target met; 2000 rows downloaded and sealed in 0.37 s; a change stored after 15.27 s: the feed's poll period 15 s and 265 ms, the slowest of 5 (packages/server/test/offline/workset-kv5.ts) |
