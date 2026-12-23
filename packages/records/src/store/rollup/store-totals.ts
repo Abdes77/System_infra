@@ -1,0 +1,113 @@
+// `totals` of a store created with `rollups` (docs/design/part-32.md 2.4, 2.10, 2.12, track TS9B;
+// permissions.md §5.2): answered from stored totals when that is provably the answer the caller would
+// get live, else by the live `totals`, unchanged. Used by the public `store.totals` alone: a save, a
+// rule and a formula read through `totals` itself (`systemReader`, the reader of `readComputed`).
+//
+// What decides is asked anew for every request and kept nowhere: the caller's own read rule, reduced
+// from the very rule its live SQL is compiled from (`ReadAccess.read`), and the query's filter. A
+// stored answer never goes into the totals memory.
+import {
+  type Expr,
+  QueryLimitError,
+  type RecordStoreTotals,
+  type Scope,
+  type TotalsOptions,
+  type TotalsQuery,
+  type TotalsResult,
+} from '../../contract.ts';
+import { TOTALS_MAX_AGE_SECONDS, TOTALS_PLAN_FROM } from '../../rollup/constants.ts';
+import { storedTypeIn, type TypeOfField, toConstraints } from '../../rollup/constraints.ts';
+import { type MatchInput, matchRollup } from '../../rollup/match.ts';
+import { readinessOf, withReadiness } from '../computed.ts';
+import { ruleScope } from '../condition.ts';
+import { readAccess, readSettings, type StoreContext, typeOf } from '../get.ts';
+import { guardLevel, liveCountOf, runGuarded, totalsNeedsGuard } from '../guard.ts';
+import { scopeOf } from '../list.ts';
+import { totals, totalsParts } from '../totals.ts';
+import { answerFromRollup } from './answer.ts';
+import { type KnownRollup, rollupsOf } from './directory.ts';
+
+type Reduced = MatchInput['read'];
+
+/** A condition as sets and ranges per field; `'unmappable'` when it does not reduce exactly. */
+const reduce = (condition: Expr, scope: Scope, fields: TypeOfField): Reduced =>
+  toConstraints(condition, scope, fields) ?? 'unmappable';
+
+/**
+ * Whether a rollup may not answer now: what it says about itself cannot be trusted; it lacks changes
+ * and is older than `TOTALS_MAX_AGE_SECONDS`; or it lacks any change and the caller asked for `fresh`.
+ */
+function isBehind(rollup: KnownRollup, now: Date, fresh: boolean): boolean {
+  if (!rollup.trusted) return true;
+  if (!rollup.pending) return false;
+  if (fresh || rollup.syncedAt === null) return true;
+  return now.getTime() - rollup.syncedAt.getTime() > TOTALS_MAX_AGE_SECONDS * 1000;
+}
+
+/**
+ * records.md §6.7 with stored totals. The refusals are those of `totals`, in its order, before the
+ * database is touched. With `explain` a live answer of a type that has stored totals, or is large
+ * enough for them, says why they did not answer: the reason only.
+ */
+export async function totalsWithRollups(
+  ctx: StoreContext,
+  q: TotalsQuery,
+  options: TotalsOptions = {},
+  memory?: RecordStoreTotals,
+  explain = false,
+): Promise<TotalsResult> {
+  const type = typeOf(ctx, q?.typeId);
+  // One time for the rule and the filter of this call.
+  const now = ctx.now();
+  const at: StoreContext = { ...ctx, now: () => now };
+  const access = withReadiness(readAccess(at, type), await readinessOf(at, type));
+  const { measures, key, key2 } = totalsParts(at, q, type, access);
+
+  // The rule is over all fields of the type, hidden ones included; the filter over the visible ones.
+  // In both a computed field reads as unknown, so a condition that names one is never reduced.
+  const { when, via } = access.read;
+  let read: Reduced = null;
+  if (via !== undefined) read = 'unmappable';
+  else if (when !== undefined) read = reduce(when, ruleScope(at), storedTypeIn(type));
+  const filter =
+    q.filter === undefined ? null : reduce(q.filter, scopeOf(at, q), storedTypeIn(access.visible));
+
+  const { answer, advice } = await ctx.db.read(async (tx) => {
+    await readSettings(tx, { hashGroups: true });
+    const known = await rollupsOf(tx, type.id);
+    const match = matchRollup({
+      type,
+      read,
+      filter,
+      groupKeys: [q.groupBy, q.thenBy].filter((g) => g !== undefined),
+      measures: q.measures,
+      rollups: known.rollups.map((r) => r.def),
+      unknownMembers: q.thenBy !== undefined,
+      behind: known.rollups
+        .filter((r) => isBehind(r, known.now, options?.fresh === true))
+        .map((r) => r.def.id),
+    });
+    if ('plan' in match) {
+      const { plan } = match;
+      const run = () => answerFromRollup(tx, { plan, type, query: q, measures, key, key2 });
+      // Guarded exactly when the live statement would be.
+      const guarded = totalsNeedsGuard(q) && guardLevel(await liveCountOf(tx, type.id)) !== 'none';
+      const result = await (guarded
+        ? runGuarded(tx, run, () => new QueryLimitError('QUERY_TOO_SLOW', type.id))
+        : run());
+      const source = known.rollups.find((r) => r.def.id === plan.rollup.id);
+      const complete = source?.pending ? source.syncedAt : known.now;
+      if (result !== null && complete) {
+        return { answer: { ...result, computedAt: complete.toISOString() } };
+      }
+    }
+    if (!explain) return {};
+    const told = known.rollups.length > 0 || (await liveCountOf(tx, type.id)) >= TOTALS_PLAN_FROM;
+    // A plan without an answer: the rollup was switched off meanwhile.
+    return told ? { advice: 'plan' in match ? ('preparing' as const) : match.advice } : {};
+  });
+  if (answer) return answer;
+
+  const live = await totals(ctx, q, options, memory);
+  return advice ? { ...live, advice: { reason: advice } } : live;
+}

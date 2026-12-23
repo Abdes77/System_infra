@@ -117,7 +117,7 @@ function checkGroupBy(
  * before the database is touched and once more inside its read transaction, where the SQL it runs
  * is built (design part-02 2.15); the text of the first call never reaches the database.
  */
-function totalsParts(
+export function totalsParts(
   ctx: StoreContext,
   q: TotalsQuery,
   type: RecordTypeDef,

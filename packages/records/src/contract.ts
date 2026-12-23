@@ -452,9 +452,15 @@ export interface TotalsResult {
    * 10,000 (records.md §6.7): the number of rows is 10,000 or more.
    */
   capped?: true;
-  /** Present only on an answer from stored totals: the ISO instant up to which they are complete. */
+  /**
+   * Present only on an answer from stored totals (permissions.md §5.2): the ISO instant up to which
+   * every committed change is in it, at most 120 seconds ago; later changes may be in it too.
+   */
   computedAt?: string;
-  /** Only with `RecordStoreDeps.explainTotals`: why stored totals did not answer. */
+  /**
+   * Only with `RecordStoreDeps.explainTotals`, on a total computed live: why stored totals did not
+   * answer. The reason alone: no value, count or field.
+   */
   advice?: { reason: Advice };
 }
 export interface CreateInput {
@@ -520,7 +526,10 @@ export interface HistoryOptions {
 export interface TotalsOptions {
   /**
    * Computed now, never answered from the totals memory (design part-06 2.6): the browser asks so
-   * for 5 seconds after its own write. Without a memory every total is computed anyway.
+   * for 5 seconds after its own write. Stored totals (`RecordStoreDeps.rollups`) may still answer,
+   * but only when no change of the type is waiting to be added to them: they then hold every
+   * committed change, that write included. Without a memory and stored totals every total is
+   * computed anyway.
    */
   fresh?: boolean;
 }
@@ -563,7 +572,8 @@ export interface RecordStore {
   get(typeId: string, id: string): Promise<RecordRow | null>;
   /**
    * records.md §6.7. With `RecordStoreDeps.totals` an equal total of a caller with an equal key
-   * may come from memory (at most 60 s old); `fresh: true` always computes.
+   * may come from memory (at most 60 s old), and with `RecordStoreDeps.rollups` a total may come
+   * from stored totals (`computedAt`); `fresh: true` is as `TotalsOptions.fresh` says.
    */
   totals(q: TotalsQuery, options?: TotalsOptions): Promise<TotalsResult>;
   labels(typeId: string, ids: string[]): Promise<Record<string, string>>;
@@ -629,9 +639,15 @@ export interface RecordStoreDeps {
    * request of a tenant with `changes.feed` that is not a preview.
    */
   totals?: RecordStoreTotals;
-  /** Totals may be answered from stored totals (`totals.rollups`); absent: always computed live. */
+  /**
+   * `store.totals` may be answered from stored totals (`totals.rollups`, permissions.md §5.2);
+   * absent: always computed live. What a save, a rule or a formula reads is always computed live.
+   */
   rollups?: boolean;
-  /** Totals say in `advice` why stored totals did not answer; for the builder's preview only. */
+  /**
+   * With `rollups`: a total computed live says in `advice` why stored totals did not answer, on a
+   * type that has some or is large enough for them; for the builder's preview only.
+   */
   explainTotals?: boolean;
 }
 
