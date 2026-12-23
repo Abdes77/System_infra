@@ -244,8 +244,8 @@ title as `h1`; the lead's name is an `h2` in the block; day separators are no he
   `inbox` and `meetings`; colours by tokens; start and end; no new part where `@erp/ui` has one. A chip or
   segmented control that is missing is made inside the block, not in `packages/ui`.
 - **QU17.28** In the browser, with a seeded workspace, few and long journeys (order 109): (1) a customer writes on the test channel, the
-  member finds the lead, reads, answers, sees it delivered, changes state and assignee, books a meeting from the lead and cancels it; (2) a long conversation:
-  older messages keep the place, a new one does not pull down; at phone width; (3) Settings, Scheduling: hours are set. Accessibility scans of the list, the conversation, meetings and
+  member finds the lead, reads, answers, sees it delivered, changes state and assignee, books a meeting from the lead and cancels it, then, as an administrator in the same journey, sets the hours in Settings, Scheduling; (2) a long conversation:
+  older messages keep the place, a new one does not pull down; at phone width. (3) Accessibility scans of the list, the conversation, meetings and
   settings in one journey in both languages. The closed window, templates, AI drafts, files, lost answers and refusals are proven by component tests with the
   real data layer over a stand-in client, and the server's own tests. Pictures of each screen at desktop and phone width for the owner's page.
 
@@ -260,7 +260,7 @@ title as `h1`; the lead's name is an `h2` in the block; day separators are no he
 | KU17.2 | One press, one message | 0 doubled in 200 sends with a lost answer | unit test over the data layer, and the server's own test of `commandId` |
 | KU17.3 | A long conversation | 500 messages loaded: typing in the reply box re-renders no message | render-count test |
 | KU17.4 | `replyOptions` | p95 at most 150 ms with 200 templates and 1,000 tenants of data in the test database, no sequential scan | timing in its own test script |
-| KE2E | Browser suite | at most 4 new tests, scans included, and 80 s together of the suite's 2,400 s (last reading 2,103 s, scans included; every screen track shares the 297 s left), of which at most 40 s of the scans' 600 s (last 372 s); the seconds are measured and written in the report; floors raised by what is added | `pnpm test:e2e`, `pnpm test:a11y` |
+| KE2E | Browser suite | at most 3 new tests, scans included, and 40 s together of the suite's 2,400 s (last reading 2,103 s, scans included; every screen track shares the 297 s left), one signed-in state reused and no fixed wait; the seconds are measured and written in the report; floors raised by what is added | `pnpm test:e2e`, `pnpm test:a11y` |
 
 At 5,000 tenants an open screen costs what KU17.1 says and nothing else runs. Nothing here is a job. Off for one
 workspace: the keys `inbox.core`, `schedule.core`, `inbox.ai.reply`, by plan or override, without a deployment.
