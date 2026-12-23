@@ -3,8 +3,9 @@
 // are cached 30 s per tenant and user by the role cache, so are the user's attributes (only for a
 // configuration with a role variable; design part 12, 2.8), the published configuration per
 // tenant and version by the loader. `accessFor` builds them, for a request (`withAccess`) and for a job
-// that reads as a member (`notifications/recipient.ts`). Also the preview rules (configuration.md
-// §8.2, §8.3), the grant check of a procedure's `meta` and `permissionsVersion`.
+// that reads as a member (`notifications/recipient.ts`). Only a request's store shares totals in
+// memory and answers them from stored totals. Also the preview rules (configuration.md §8.2,
+// §8.3), the grant check of a procedure's `meta` and `permissionsVersion`.
 import { createHash } from 'node:crypto';
 import {
   CONFIG_SCHEMA_VERSION,
@@ -92,6 +93,8 @@ export function previewRoles(
 
 /** The feature whose tenants' requests keep and share totals in memory (design part-06 2.6). */
 export const TOTALS_MEMORY_FEATURE = 'changes.feed';
+/** The feature whose tenants' requests are answered from stored totals (design part-32). */
+export const TOTALS_ROLLUPS_FEATURE = 'totals.rollups';
 
 /** The process's one totals memory (design part-06 2.6, 4.1); keyed in `@erp/records`. */
 const processTotals: TotalsMemory = createTotalsMemory();
@@ -187,11 +190,13 @@ export interface AccessForInput {
   /** The value of `PREVIEW_ROLES_HEADER`, for a preview as roles (`previewRoles`). */
   previewRolesHeader?: string | null | undefined;
   /**
-   * Whether the store may keep and share totals in the process's totals memory (design part-06
-   * 2.6): set by a request (`withAccess`) only, and used only when the tenant has
-   * `TOTALS_MEMORY_FEATURE` and the request is not a preview. A job never sets it.
+   * Whether a signed-in person's request asks: set by `withAccess` only, never by a job. It opens
+   * two things about totals. The store may keep and share them in the process's totals memory
+   * (design part-06 2.6): for a tenant with `TOTALS_MEMORY_FEATURE`, not in a preview. And it may
+   * answer them from stored totals (design part-32 2.4): for a tenant with
+   * `TOTALS_ROLLUPS_FEATURE`, in a preview also saying why stored totals did not (2.12).
    */
-  sharedTotals?: boolean | undefined;
+  fromRequest?: boolean | undefined;
 }
 
 /** The access parts of a context: what the member sees and may do, and their record store. */
@@ -256,6 +261,7 @@ export async function accessFor(
   const policy = effectivePolicy(access.policy, access.schema);
   // The creator's primary unit when the attributes were read; absent otherwise, and the store
   // reads it itself, only for a create that needs it (`orgUnitDefault`).
+  const storedTotals = input.fromRequest === true && features.includes(TOTALS_ROLLUPS_FEATURE);
   const store = createRecordStore({
     db,
     schema: access.schema,
@@ -266,7 +272,7 @@ export async function accessFor(
     // read rule with its parameters, hidden fields): only for a request of a tenant with the
     // feature that is not a preview, whose read-only or intersected policy may differ from the
     // published one. `head` reads the process memory of the feed's heads only, never the database.
-    ...(input.sharedTotals === true && !isPreview && features.includes(TOTALS_MEMORY_FEATURE)
+    ...(input.fromRequest === true && !isPreview && features.includes(TOTALS_MEMORY_FEATURE)
       ? {
           totals: {
             memory: totalsMemory,
@@ -275,6 +281,9 @@ export async function accessFor(
           },
         }
       : {}),
+    // Stored totals answer for the rule of this very policy, a preview's too. `isPreview` was
+    // decided on the published grants (`previewOptions`): only its author is told why not.
+    ...(storedTotals ? { rollups: true, explainTotals: isPreview } : {}),
   });
   return {
     config: access.config,
@@ -314,7 +323,7 @@ export async function withAccess(
       actor: ctx.actor,
       previewHeader: request.headers.get(PREVIEW_HEADER),
       previewRolesHeader: request.headers.get(PREVIEW_ROLES_HEADER),
-      sharedTotals: true,
+      fromRequest: true,
     },
     options,
   );

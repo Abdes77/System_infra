@@ -24,9 +24,20 @@ const feedOn = new WeakSet<QueryClient>();
 export const feedPolling = (client: QueryClient): boolean => feedOn.has(client);
 
 /**
+ * A total whose last answer came from stored totals (it has `computedAt`). The feed announces a
+ * save before the upkeep added it to the stored totals, and announces nothing when the upkeep did:
+ * the re-read may answer the old number, and no later signal would correct it.
+ */
+const fromStoredTotals = (query: Query): boolean =>
+  query.queryKey[0] === 'records' &&
+  query.queryKey[3] === 'totals' &&
+  (query.state.data as { computedAt?: string } | undefined)?.computedAt !== undefined;
+
+/**
  * Puts the polling switch into `client`'s defaults: its `refetchInterval` and
- * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs. Queries
- * mounted from then on get the switch, so the provider calls it before anything is mounted.
+ * `refetchOnWindowFocus` stay what they were and become `false` while the feed runs, except that
+ * a total from stored totals is then asked every `POLL_MS`, until an answer is not from them.
+ * Queries mounted from then on get the switch, so the provider calls it before anything is mounted.
  */
 export function gateFeedPolling(client: QueryClient): void {
   if (gated.has(client)) return;
@@ -40,7 +51,7 @@ export function gateFeedPolling(client: QueryClient): void {
     queries: {
       ...queries,
       refetchInterval: (query) => {
-        if (feedOn.has(client)) return false;
+        if (feedOn.has(client)) return fromStoredTotals(query) ? POLL_MS : false;
         return typeof interval === 'function' ? interval(query) : interval;
       },
       refetchOnWindowFocus: (query) => {

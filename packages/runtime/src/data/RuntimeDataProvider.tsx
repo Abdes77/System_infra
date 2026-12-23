@@ -353,6 +353,8 @@ function useTotalsImpl(
     truncated: q.data?.truncated ?? false,
     ...(q.data?.capped ? { capped: true as const } : {}),
     ...(q.data?.conversion ? { conversion: q.data.conversion } : {}),
+    ...(q.data?.computedAt !== undefined ? { computedAt: q.data.computedAt } : {}),
+    ...(q.data?.advice ? { advice: q.data.advice } : {}),
     error: q.error ? toDataError(q.error) : null,
   };
 }
