@@ -508,6 +508,9 @@ describe.each(STORAGES)('totals of a store with stored totals, %s storage', (sto
     await caughtUp(db, id, type);
     await set(db, id, `synced_at = now() - interval '50 minutes'`);
     expect(countOf(await served(db, type, COUNT))).toBe(6);
+    // The time given is that of the answer, not of the pass: never over 120 seconds ago (§6.7).
+    const [idle] = await both(db, type, COUNT);
+    expect(Date.now() - Date.parse(idle.computedAt ?? '')).toBeLessThan(120_000);
   });
 
   it('epoch-live: after the epoch of the change feed moved, with and without a pending change', async () => {
