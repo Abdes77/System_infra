@@ -197,3 +197,11 @@ Merged between the steps, commit c1c5c97ca: `main` 869ea4c4c, TIMPK finished (he
 - Some tests have a 5 s limit and fail beside other heavy work. Never run a test suite beside `pnpm verify`, `--only check` or another suite; a timeout seen that way is read again alone before it counts.
 - A cell may hold NUL characters (U+0000): the readers hand them on, and the staging write (TIMPS1) cleans or refuses them. A profile neither cleans them nor depends on one surviving.
 - `surface.test.ts`: the one condition for `profileSchema` described in TIMPPS02b.md is allowed too, nothing further.
+
+## The second merge, 23 December 2026 (orchestrator)
+
+Merge 6dbd4b537: TIMPR 08b481945 (all its steps and the repairs after its review). The three package and seed suites passed afterwards (3,687 tests) and KIMP1a stayed at 100 % for all fourteen exports.
+
+- Known slow under load, not ours when one of them is the only red of a full verify (run that file alone, note both readings, go on): `packages/intake-files/test/xlsx.test.ts`, `inbox/send/window.test.ts`, `ads-wire-tiktok` tests, `packages/runtime/test/feed.test.ts`, `packages/permissions/test/matrix/scopes.test.ts`, `packages/db/test/contract/sql-isolation.test.ts`, `csv-reporting.test.ts`, `apps/client/test/page-data-settings.test.tsx`, `ai-eval/builder`, `calendly-sync`, `signin-pending`, `signup-code`, `tools/kpi` `kpi.test.ts`. No limit is raised and no test is changed for it.
+- With fast-check, every `fc.assert` over an async property is awaited or returned; a floating one cannot fail.
+- GitHub's migrate and deploy jobs deploy nothing: never write that something was deployed because they are green.

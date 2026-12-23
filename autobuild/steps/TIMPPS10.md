@@ -1,6 +1,6 @@
 # TIMPPS10 · Acceptance run and documents
 
-**Waits for: TIMPKS11 and TIMPRS09 (both packages accepted, with their sections in the shared documents), merged into this branch by the orchestrator, or both tracks in `main` and `main` merged here.** If `docs/ARCHITECTURE.md` has no sections of tracks TIMPK and TIMPR: `STATUS: BLOCKED`. Never merge.
+**Waits for: TIMPKS11 and TIMPRS09 (both packages accepted, with their sections in the shared documents), merged into this branch by the orchestrator, or both tracks in `main` and `main` merged here.** Both are in the tree (merge 6dbd4b537). If `docs/ARCHITECTURE.md` has no sections of tracks TIMPK and TIMPR: `STATUS: BLOCKED`. Never merge.
 
 ## Outcome
 
@@ -49,7 +49,9 @@ The report also has: `KIMP1a:`, `K6:`, `Deploy: nothing` (no variable, start-up 
 - what the plan format cannot say, one line each with the rows it touches in the fixtures: a fallback for an empty required field (`missing-required`), a filter of rows (converted leads, private contacts), a parent file in several parts (`split-parent`), several ids in one cell (`ids-joined`), one client on several rows, ids of several types whose false `reference_not_found` notices trouble the person (`mixed-ids`), a missing currency
   column (`currency`), one table that gives two kinds of record;
 - what the reports of TIMPPS03 and later name for others: `packages/server` reads nothing from `templates/` at run time; what `concepts.json` cannot say (a whole name in one column, the name of a sale, the date of an activity);
-- every open `Fault for the chain session`.
+- every open `Fault for the chain session`, among them the web address of old Apple cards (`URL:http\://…`, report TIMPPS07b.review.md; already told to the chain session);
+- `Screens owed:` the screens a person needs before this track's work can be seen (from docs/design/part-40.md; build none, and add no row to autobuild/UI_DEFERRED.md);
+- the notes `For the chain session:` of TIMPPS09a (private columns without a name, several addresses in a cell, owners written as names, the date order question, Swedish HubSpot exports) and the open point of its review (a Zoho file of users would become contacts).
 
 ## Done when
 

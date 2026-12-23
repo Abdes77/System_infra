@@ -1,6 +1,6 @@
 # TIMPPS09b · Harden: hostile input
 
-**Waits for: TIMPKS10 (the hardened surface of `packages/intake`; its steps up to 09 are in the tree) and TIMPRS08 (the hardened readers), merged into this branch by the orchestrator.** The orchestrator may merge heads of TIMPK and TIMPR that are further along than this. If `packages/intake/test/surface.test.ts` is missing: `STATUS: BLOCKED`. Never merge.
+**Waits for: TIMPKS10 (the hardened surface of `packages/intake`; its steps up to 09 are in the tree) and TIMPRS08 (the hardened readers), merged into this branch by the orchestrator.** **Both are in the tree** (merge 6dbd4b537: TIMPK finished, TIMPR 08b481945 with its repairs). If `packages/intake/test/surface.test.ts` is missing: `STATUS: BLOCKED`. Never merge.
 
 ## Outcome
 
