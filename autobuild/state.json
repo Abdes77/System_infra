@@ -4,15 +4,7 @@
   "started_at": "2026-12-22T21:49:25Z",
   "runner": "016VpDmnFEHGYaZNgnZQPcTp",
   "lean": true,
-  "current": {
-    "id": "TS6DS04",
-    "phase": "rescue",
-    "attempt": 1,
-    "base": "ef3679da57d58d5271402959306f3bb1cea99f35",
-    "issued": false,
-    "issued_at": "2026-12-23T02:25:55Z",
-    "rescue_reason": "blocked_report"
-  },
+  "current": null,
   "steps": {
     "TS6DS02": {
       "status": "done",
@@ -33,7 +25,7 @@
     },
     "TS6DS04": {
       "status": "todo",
-      "attempts": 1,
+      "attempts": 0,
       "rescued": true
     },
     "TS6DS05": {
@@ -162,7 +154,7 @@
     "TS6DS15",
     "TS6DS16"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01YVoRo9fCHkjd1BAXVs35NJ",
   "runner_started_at": "2026-12-22T21:49:30Z",
   "last_failure": {
     "id": "TS6DS04",

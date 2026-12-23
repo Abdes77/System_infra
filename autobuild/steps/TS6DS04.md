@@ -2,6 +2,27 @@
 
 Group 1 (before the merge of `main`): this step needs nothing of tracks TS6A or T11F.
 
+## The work exists already: apply it, check it, do not build it anew
+
+This step was built once in a container that was too slow for a green `pnpm verify` and was given up. Its complete work
+is `autobuild/failed/TS6DS04.patch` (three files: `packages/db/src/copy/bulk.ts`, `packages/db/test/copy/bulk.test.ts`,
+`packages/db/test/copy/kit.ts`); what is known about it is `autobuild/failed/TS6DS04.md`. Your job:
+
+1. `git apply autobuild/failed/TS6DS04.patch` (it applies cleanly). Leave the patch file and its note where they are.
+2. Read the three files against "Outcome" and "Done when" below. Change them only where they miss one of these; do not
+   rewrite, restyle or rebuild what works.
+3. Run `pnpm test packages/db/test/copy`, then the one full `pnpm verify` of the rules at the end.
+4. Write a new report. Carry over from `git show 538eb7f1:autobuild/reports/TS6DS04.md` the section "What the reviewer
+   should know" and the four lines starting `DECISIONS:`, corrected where you changed something.
+
+Measured in this container before this step (23 December 2026): the full verify on the branch without this work exited 0
+in 1,741 s, with no case at its limit. The cleanup hook that ran over 10 s in the old container
+(`packages/db/test/dated/scratch.ts`, `afterAll`) drops its databases one after the other, and PostgreSQL 16 forces a
+checkpoint and waits for it at every drop. Here a drop takes 0.1 to 0.9 s, also under a write load, and the longest
+checkpoint of the whole verify took 0.8 s (fsync on). So the old overrun fits a slow disk and is not expected here. Give
+the time of the file's hook in your verify run in the report if the reporter shows it. If the hook does run over 10 s
+again, that is a finding with its numbers: no hook limit is raised.
+
 ## Outcome
 
 `packages/db/src/copy/bulk.ts` copies every table of one tenant from a source to a target database in small
