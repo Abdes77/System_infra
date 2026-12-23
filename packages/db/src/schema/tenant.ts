@@ -2333,3 +2333,22 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+export const countryPackEntities = tenantSchema.table(
+  'country_pack_entities',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    packId: text('pack_id').notNull(),
+    packVersion: text('pack_version').notNull(),
+    parts: jsonb('parts').notNull().default(sql`'{}'::jsonb`),
+    appliedAt: at('applied_at').notNull().defaultNow(),
+    appliedBy: uuid('applied_by'),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('country_pack_entities_pack_id_check', sql`${t.packId} ~ '^[a-z]{2}$'`),
+    check('country_pack_entities_parts_check', sql`jsonb_typeof(${t.parts}) = 'object'`),
+  ],
+);

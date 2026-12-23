@@ -11,7 +11,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-trnt1",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TRNT2",
@@ -24,7 +24,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-trnt2",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TRNT3",
@@ -38,7 +38,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-trnt3",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TRNT4",
@@ -50,7 +50,7 @@
    ],
    "steps_estimate": 14,
    "branch": "claude/final-build-trnt4",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TRNT5",
@@ -64,7 +64,7 @@
    ],
    "steps_estimate": 11,
    "branch": "claude/final-build-trnt5",
-   "priority": 3
+   "priority": 4
   }
  ]
 }
