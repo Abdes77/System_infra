@@ -311,6 +311,9 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  invoicing_settings: (tenantId) => ({
+    row: { tenant_id: tenantId, legal_entity_id: newId() },
+  }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),

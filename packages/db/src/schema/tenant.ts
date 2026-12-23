@@ -2127,3 +2127,36 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+// Invoicing settings, one row per legal entity (part 15, design 3.3, migration
+// 1521_invoicing_settings). An entity without a row has the defaults.
+export const invoicingSettings = tenantSchema.table(
+  'invoicing_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    paymentTermsDays: smallint('payment_terms_days').notNull().default(30),
+    accounts: jsonb('accounts').notNull().default(sql`'[]'::jsonb`),
+    ocr: boolean('ocr').notNull().default(false),
+    peppolId: text('peppol_id').notNull().default(''),
+    printPageId: uuid('print_page_id'),
+    emailPageId: uuid('email_page_id'),
+    senderId: text('sender_id').notNull().default(''),
+    footer: jsonb('footer').notNull().default(sql`'{}'::jsonb`),
+    version: integer('version').notNull().default(1),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.legalEntityId] }),
+    check('invoicing_settings_terms_check', sql`${t.paymentTermsDays} between 0 and 365`),
+    check(
+      'invoicing_settings_accounts_check',
+      sql`case when jsonb_typeof(${t.accounts}) = 'array' then jsonb_array_length(${t.accounts}) <= 3 else false end`,
+    ),
+    check('invoicing_settings_peppol_length', sql`char_length(${t.peppolId}) <= 64`),
+    check('invoicing_settings_sender_length', sql`char_length(${t.senderId}) <= 200`),
+    check('invoicing_settings_footer_check', sql`jsonb_typeof(${t.footer}) = 'object'`),
+    check('invoicing_settings_version_check', sql`${t.version} >= 1`),
+  ],
+);

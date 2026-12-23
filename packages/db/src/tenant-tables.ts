@@ -92,6 +92,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   legal_entities: { restore: 'restore' },
   currencies: { restore: 'restore' },
   exchange_rates: { restore: 'restore' },
+  // T15I: the invoicing settings of a legal entity (configuration, as `legal_entities`); the bank
+  // accounts in it are the tenant's own.
+  invoicing_settings: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
