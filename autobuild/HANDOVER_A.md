@@ -1,5 +1,7 @@
 # Hand-over of chain A, 23 December 2026, 16:50 UTC
 
+> VOID since 17:07 UTC (orders 66 and 67): the usage was reset, chain A goes on. Kept for its table only.
+
 The first account reaches its weekly limit between about 17:15 and 17:45 UTC. From then chain A and the
 coordinator are silent until Tuesday 29 December 16:00 UTC, or until the owner uses the usage
 reset. Every track session resumes by its hourly check-in once there is usage again.
