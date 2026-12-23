@@ -239,3 +239,30 @@ export async function setStripeCustomer(tenantId: string, customerId: string): P
     if (made.length === 0) throw new Error(`e2e/db.ts: no tenant ${tenantId}`);
   });
 }
+
+/**
+ * An open alert that the customer `tenantId` is in trouble, as the rule `tenant_bad` raises it, with
+ * a key of its own; the browser's stack runs no rules (`FLEET_TICKS=off`), so none resolves it.
+ * Returns its id. Take it away with `removeAlert`.
+ */
+export async function seedAlert(tenantId: string): Promise<string> {
+  const id = randomUUID();
+  await asMigrator(async (sql) => {
+    const params = { tenantId, reason: 'errors_high', refreshedAt: new Date().toISOString() };
+    await sql`
+      insert into platform.alerts (id, key, rule, severity, code, subject_kind, subject_id, params)
+      values (${id}::uuid, ${`tenant_bad:e2e-${id}`}, 'tenant_bad', 'warning', 'tenant_bad', 'tenant',
+              ${tenantId}, ${sql.json(params)})`;
+  });
+  return id;
+}
+
+/** Takes an alert of `seedAlert` away again. */
+export async function removeAlert(id: string): Promise<void> {
+  await asMigrator((sql) => sql`delete from platform.alerts where id = ${id}::uuid`);
+}
+
+/** Takes one run of the isolation check away again. */
+export async function removeIsolationCheck(id: string): Promise<void> {
+  await asMigrator((sql) => sql`delete from platform.isolation_checks where id = ${id}::uuid`);
+}

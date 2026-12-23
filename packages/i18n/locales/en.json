@@ -2366,6 +2366,129 @@
       "reasonHelp": "{{min}} to {{max}} characters.",
       "tooShort_one": "Type at least {{count}} character.",
       "tooShort_other": "Type at least {{count}} characters."
+    },
+    "alerts": {
+      "nav": "Alerts",
+      "title": "Alerts",
+      "intro": "What on the platform needs attention, and where it is settled. Times are in UTC.",
+      "readOnly": "You can read this page. Acknowledging an alert and running the isolation check take the permission “{{permission}}”.",
+      "filter": {
+        "state": "State",
+        "severity": "Severity"
+      },
+      "state": {
+        "open": "Open",
+        "resolved": "Resolved",
+        "all": "All"
+      },
+      "severity": {
+        "any": "Every severity",
+        "critical": "Critical",
+        "warning": "Warning",
+        "info": "For information"
+      },
+      "loading": "Loading the alerts...",
+      "failed": "The alerts could not be loaded.",
+      "stale": "The newest state could not be read. This is the answer of {{time}}.",
+      "empty": {
+        "open": "Nothing needs attention",
+        "openText": "When something goes wrong on the platform or at a customer, its alert stands here until the cause is gone.",
+        "filtered": "No alert fits this choice",
+        "filteredText": "Choose another state or severity.",
+        "showOpen": "Show all open alerts"
+      },
+      "listLabel": "Alerts",
+      "column": {
+        "alert": "Alert",
+        "about": "About",
+        "seen": "Seen",
+        "state": "State"
+      },
+      "about": {
+        "platform": "The whole platform",
+        "database": "Database {{id}}",
+        "tenant": "A customer",
+        "rollout": "An upgrade in waves",
+        "operation": "Work on the platform"
+      },
+      "lastSeen": "Last {{time}}",
+      "firstSeen": "First {{time}}",
+      "isOpen": "Open",
+      "resolvedAt": "Resolved {{time}}",
+      "nobody": "Not acknowledged",
+      "acknowledgedBy": "Acknowledged by {{who}}, {{time}}",
+      "who": {
+        "you": "you",
+        "colleague": "a colleague"
+      },
+      "acknowledge": "Acknowledge",
+      "acknowledgeMeans": "Tells the others that you look after it. The alert stays open until its cause is gone.",
+      "acknowledged": "Acknowledged. The alert stays open until its cause is gone.",
+      "more": "Load more",
+      "moreFailed": "More alerts could not be loaded.",
+      "linked": {
+        "looking": "Looking for the alert of the link...",
+        "missing": "The alert of the link was not found, neither among the open alerts nor among the latest of all.",
+        "failed": "The alert of the link could not be looked for."
+      },
+      "place": {
+        "customer": {
+          "link": "Open the customer",
+          "named": "Health of {{name}}",
+          "who": "This is settled at the customer, by staff with the permission “{{permission}}”."
+        },
+        "waves": {
+          "link": "Open the upgrade in waves",
+          "who": "This is settled at the upgrade in waves, by staff with the permission “{{permission}}”."
+        },
+        "operations": {
+          "link": "Open the background jobs",
+          "who": "This is settled among the background jobs, by staff with the permission “{{permission}}”."
+        },
+        "credits": {
+          "link": "Open the service credits",
+          "who": "This is settled at the service credits, by staff with the permission “{{permission}}”."
+        },
+        "isolation": {
+          "link": "Show the last isolation checks",
+          "who": "This is settled at the isolation checks, by staff with the permission “{{permission}}”."
+        }
+      },
+      "check": {
+        "title": "Isolation check",
+        "intro": "Reads in every database whether the rules that keep customers apart are in place. It runs by itself every hour.",
+        "run": "Run the isolation check now",
+        "loading": "Loading the last checks...",
+        "listFailed": "The last checks could not be loaded.",
+        "none": "No check has run yet",
+        "noneText": "The last ten checks stand here, with what they found.",
+        "listLabel": "The last isolation checks",
+        "good": "No defect",
+        "bad": "Needs repair",
+        "databases_one": "{{count}} database",
+        "databases_other": "{{count}} databases",
+        "defects_one": "{{count}} defect",
+        "defects_other": "{{count}} defects",
+        "unchecked_one": "{{count}} could not be checked",
+        "unchecked_other": "{{count}} could not be checked",
+        "took": "took {{time}}",
+        "details": "Show what was found",
+        "notChecked": "Could not be checked ({{code}})",
+        "askTitle": "Run the isolation check now?",
+        "askText": "It reads the rules of every database that keep customers apart. It changes nothing at a customer. If it finds a defect, it raises an alert.",
+        "askConfirm": "Run the check",
+        "running": "The check is running. This can take a moment.",
+        "failed": "The check could not be run. Try again.",
+        "ranWell": "The isolation check found no defect: {{found}}.",
+        "ranBadly": "The isolation check needs a look: {{found}}."
+      },
+      "issue": {
+        "unknown": "The alert could not be acknowledged. Try again.",
+        "forbidden": "Your role may not acknowledge alerts.",
+        "not_found": "This alert no longer exists.",
+        "alert_resolved": "This alert was resolved in the meantime. The list shows the newest state.",
+        "isolation_running": "An isolation check is already running. Its result comes into the list below by itself."
+      }
     }
   },
   "emails": {

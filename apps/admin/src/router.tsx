@@ -1,6 +1,7 @@
 // Routes of the admin app: `/login`, then the authenticated layout with `/` (to the tenants list),
 // `/tenants`, `/tenants/<id>`, `/templates`, `/templates/<id>`, `/templates/<id>/edit`, `/upgrades`, `/connectors`,
-// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`.
+// `/operations`, `/credits`, `/credits/<month>`, `/staff` (to `/staff/roles`), `/staff/roles` and `/staff/users`, `/upgrades/review` and `/email`,
+// and the pages of `views/care/routes.tsx` (`/alerts`).
 import type { FetchQueryOptions, QueryKey } from '@tanstack/react-query';
 import { createRootRoute, createRoute, createRouter, redirect } from '@tanstack/react-router';
 import {
@@ -26,6 +27,7 @@ import { LibraryPage } from './routes/templates/library';
 import { templateQuery, templateVersionsQuery } from './routes/templates/queries';
 import { UpgradesPage } from './routes/upgrades/page';
 import { ReviewPage } from './routes/upgrades/review';
+import { careRoutes } from './views/care/routes';
 import { LoginPage } from './views/login';
 import { NotFound } from './views/not-found';
 import { Root } from './views/root';
@@ -285,6 +287,7 @@ export const router = createRouter({
       creditsRoute,
       creditsMonthRoute,
       staffRoute.addChildren([staffIndexRoute, staffRolesRoute, staffUsersRoute]),
+      ...careRoutes(authRoute),
     ]),
   ]),
 });

@@ -1,0 +1,616 @@
+// What `/alerts` draws: the filters, the alerts with the one that is open, and the isolation check
+// with its last runs. Everything comes by props (QU19.20): this file and what it imports know
+// neither the staff API nor the router, so that it can become the block `console.alerts`.
+import type { AlertEntry, IsolationCheckEntry } from '@erp/api-contract-admin';
+import { useTranslation } from '@erp/i18n';
+import { Badge, Button, cn, inAppHref } from '@erp/ui';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { ConfirmCare } from '../../views/care/confirm';
+import { EmptyBox, PageState } from '../../views/page-parts';
+import { useFormat } from '../operations/format';
+
+export type AlertsFilter = {
+  state: 'open' | 'resolved' | 'all';
+  severity: AlertEntry['severity'] | null;
+};
+
+/** Where an alert is settled; `href` is null for a reader who may not go there. */
+export interface AlertPlace {
+  kind: 'customer' | 'waves' | 'operations' | 'credits' | 'isolation';
+  href: string | null;
+}
+
+export interface AlertItem {
+  alert: AlertEntry;
+  /** The name of the customer it is about; null when it is about none, or the name is not known. */
+  customer: string | null;
+  /** Who acknowledged it, in words; null when nobody has. */
+  acknowledgedBy: string | null;
+  place: AlertPlace | null;
+}
+
+/** One read of the server: its states, and since when it could not be read again. */
+export interface Read<T> {
+  data: T | undefined;
+  error: unknown;
+  isError: boolean;
+  refetch: () => unknown;
+  /** The time (ms) of the answer that is shown when the newest read failed, else null. */
+  staleSince: number | null;
+}
+
+export interface AlertsViewProps {
+  filter: AlertsFilter;
+  onFilter: (filter: AlertsFilter) => void;
+  list: Read<readonly AlertItem[]>;
+  /** Another page of the list; null when there is none. */
+  more: { busy: boolean; failed: boolean; onLoad: () => void } | null;
+  openId: string | null;
+  onOpen: (id: string | null) => void;
+  /** How the search for an open alert that the list does not hold stands. */
+  linked: 'looking' | 'missing' | 'failed' | null;
+  onLookAgain: () => void;
+  mayManage: boolean;
+  acknowledging: boolean;
+  onAcknowledge: (id: string) => void;
+  checks: Read<readonly IsolationCheckEntry[]>;
+  run: {
+    asking: boolean;
+    busy: boolean;
+    problem: string | undefined;
+    onAsk: () => void;
+    onClose: () => void;
+    onRun: () => void;
+  };
+  /** Opens an address of the app; other clicks on a link stay with the browser. */
+  onNavigate: (href: string) => void;
+}
+
+const STATES = ['open', 'resolved', 'all'] as const;
+const SEVERITIES = ['critical', 'warning', 'info'] as const;
+
+/** Which staff permission a place needs; its name stands in the sentence for those without it. */
+const NEEDS = {
+  customer: 'tenants.read',
+  waves: 'upgrades.run',
+  operations: 'jobs.read',
+  credits: 'credits.read',
+  isolation: 'fleet.read',
+} as const satisfies Record<AlertPlace['kind'], string>;
+
+export function AlertsView(props: AlertsViewProps) {
+  const { t } = useTranslation('admin');
+  const { filter, onFilter, list, more, openId, linked, mayManage } = props;
+  const filtered = filter.state !== 'open' || filter.severity !== null;
+  // An alert that was opened by a click has the focus already; one of the address gets it.
+  const [clicked, setClicked] = useState<string | null>(null);
+  return (
+    <>
+      {mayManage ? null : (
+        <p data-slot="read-only" className="m-0 text-sm text-muted-foreground">
+          {t('alerts.readOnly', { permission: t('permissions.alerts.manage.label') })}
+        </p>
+      )}
+      <div className="flex flex-wrap gap-x-6 gap-y-3">
+        <Pills
+          label={t('alerts.filter.state')}
+          options={STATES.map((state) => ({ value: state, text: t(`alerts.state.${state}`) }))}
+          value={filter.state}
+          onChoose={(state) => onFilter({ ...filter, state })}
+        />
+        <Pills
+          label={t('alerts.filter.severity')}
+          options={[
+            { value: null, text: t('alerts.severity.any') },
+            ...SEVERITIES.map((severity) => ({
+              value: severity,
+              text: t(`alerts.severity.${severity}`),
+            })),
+          ]}
+          value={filter.severity}
+          onChoose={(severity) => onFilter({ ...filter, severity })}
+        />
+      </div>
+      <Linked state={linked} onLookAgain={props.onLookAgain} />
+      <PageState
+        query={list}
+        loading={t('alerts.loading')}
+        failed={t('alerts.failed')}
+        empty={(items) =>
+          items.length > 0
+            ? null
+            : filtered
+              ? {
+                  title: t('alerts.empty.filtered'),
+                  text: t('alerts.empty.filteredText'),
+                  action: {
+                    label: t('alerts.empty.showOpen'),
+                    onSelect: () => onFilter({ state: 'open', severity: null }),
+                  },
+                }
+              : { title: t('alerts.empty.open'), text: t('alerts.empty.openText') }
+        }
+      >
+        {(items) => (
+          <>
+            <Stale read={list} />
+            <div className="xl:overflow-hidden xl:rounded-xl xl:border xl:bg-card">
+              {/* Each value carries its label for a screen reader and on a narrow window. */}
+              <div
+                aria-hidden="true"
+                className={cn(
+                  COLUMNS,
+                  'hidden bg-background py-2.5 text-xs font-bold tracking-wider text-muted-foreground uppercase xl:grid',
+                )}
+              >
+                <span>{t('alerts.column.alert')}</span>
+                <span>{t('alerts.column.about')}</span>
+                <span>{t('alerts.column.seen')}</span>
+                <span>{t('alerts.column.state')}</span>
+              </div>
+              <ul
+                aria-label={t('alerts.listLabel')}
+                className="m-0 flex list-none flex-col gap-3 p-0 xl:gap-0"
+              >
+                {items.map((item) => (
+                  <AlertRow
+                    key={item.alert.id}
+                    item={item}
+                    open={item.alert.id === openId}
+                    takeFocus={item.alert.id === openId && item.alert.id !== clicked}
+                    onToggle={(open) => {
+                      setClicked(open ? item.alert.id : null);
+                      props.onOpen(open ? item.alert.id : null);
+                    }}
+                    mayManage={mayManage}
+                    acknowledging={props.acknowledging}
+                    onAcknowledge={() => props.onAcknowledge(item.alert.id)}
+                    onNavigate={props.onNavigate}
+                  />
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
+      </PageState>
+      {more && list.data ? (
+        <div className="flex flex-col items-center gap-2">
+          {more.failed ? (
+            <p role="alert" className="m-0 text-sm text-destructive">
+              {t('alerts.moreFailed')}
+            </p>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={more.busy || undefined}
+            aria-busy={more.busy}
+            onClick={() => (more.busy ? undefined : more.onLoad())}
+          >
+            {t('alerts.more')}
+          </Button>
+        </div>
+      ) : null}
+      <Checks checks={props.checks} run={props.run} mayManage={mayManage} />
+    </>
+  );
+}
+
+/** A choice of one, as pills (board 19). */
+function Pills<T extends string | null>({
+  label,
+  options,
+  value,
+  onChoose,
+}: {
+  label: string;
+  options: readonly { value: T; text: string }[];
+  value: T;
+  onChoose: (value: T) => void;
+}) {
+  return (
+    <fieldset className="m-0 flex min-w-0 flex-wrap items-center gap-2 border-0 p-0">
+      <legend className="sr-only">{label}</legend>
+      {options.map((option) => (
+        <Button
+          key={option.text}
+          type="button"
+          variant={option.value === value ? 'default' : 'outline'}
+          aria-pressed={option.value === value}
+          className="rounded-full"
+          onClick={() => onChoose(option.value)}
+        >
+          {option.text}
+        </Button>
+      ))}
+    </fieldset>
+  );
+}
+
+/** What is said about the alert of the address while the list does not hold it. */
+function Linked({
+  state,
+  onLookAgain,
+}: {
+  state: AlertsViewProps['linked'];
+  onLookAgain: () => void;
+}) {
+  const { t } = useTranslation('admin');
+  return (
+    <div
+      data-slot="linked"
+      className={cn('flex flex-wrap items-center gap-3', !state && 'sr-only')}
+    >
+      {/* The region stands before its text comes, so that the text is read out. */}
+      <p role="status" className="m-0 text-sm">
+        {state ? t(`alerts.linked.${state}`) : ''}
+      </p>
+      {state === 'failed' ? (
+        <Button type="button" variant="outline" onClick={onLookAgain}>
+          {t('pageParts.retry')}
+        </Button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Says that the newest read failed and of when the shown answer is. */
+function Stale({ read }: { read: Read<unknown> }) {
+  const { t } = useTranslation('admin');
+  const { when } = useFormat();
+  if (read.staleSince === null) return null;
+  return (
+    <div role="alert" data-slot="stale" className="flex flex-wrap items-center gap-3">
+      <p className="m-0 text-sm">
+        {t('alerts.stale', { time: when(new Date(read.staleSince).toISOString()) })}
+      </p>
+      <Button type="button" variant="outline" onClick={() => void read.refetch()}>
+        {t('pageParts.retry')}
+      </Button>
+    </div>
+  );
+}
+
+/** One line of cells in a wide window; below that each alert is a card. */
+const COLUMNS =
+  'gap-x-6 px-4 xl:grid xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.2fr)]';
+
+/** The words wear the text colour, only the dot and the edge tell the severity by colour too. */
+const SEVERITY_LOOK = {
+  critical: { edge: 'border-destructive', dot: 'bg-destructive' },
+  warning: { edge: 'border-foreground', dot: 'bg-foreground' },
+  info: { edge: undefined, dot: 'bg-muted-foreground' },
+} as const satisfies Record<AlertEntry['severity'], unknown>;
+
+function SeverityBadge({ severity }: { severity: AlertEntry['severity'] }) {
+  const { t } = useTranslation('admin');
+  const look = SEVERITY_LOOK[severity];
+  return (
+    <Badge variant="outline" className={look.edge}>
+      <span aria-hidden="true" className={cn('size-2 rounded-full', look.dot)} />
+      {t(`alerts.severity.${severity}`)}
+    </Badge>
+  );
+}
+
+/** A cell of a row; its label is drawn in a card and only read out in the wide list. */
+function Cell({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5 text-sm break-words">
+      <span className="text-[13px] text-muted-foreground xl:sr-only">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function AlertRow({
+  item: { alert, customer, acknowledgedBy, place },
+  open,
+  takeFocus,
+  onToggle,
+  mayManage,
+  acknowledging,
+  onAcknowledge,
+  onNavigate,
+}: {
+  item: AlertItem;
+  open: boolean;
+  takeFocus: boolean;
+  onToggle: (open: boolean) => void;
+  mayManage: boolean;
+  acknowledging: boolean;
+  onAcknowledge: () => void;
+  onNavigate: (href: string) => void;
+}) {
+  const { t } = useTranslation('admin');
+  const { when } = useFormat();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const panel = `alert-${alert.id}`;
+  useEffect(() => {
+    if (takeFocus) toggle.current?.focus();
+  }, [takeFocus]);
+
+  // The button goes away once the alert is acknowledged or resolved; the focus stays at the alert.
+  const offered = open && mayManage && alert.acknowledgedAt === null && alert.resolvedAt === null;
+  const wasOffered = useRef(offered);
+  useEffect(() => {
+    if (wasOffered.current && !offered && open && document.activeElement === document.body) {
+      toggle.current?.focus();
+    }
+    wasOffered.current = offered;
+  }, [offered, open]);
+
+  return (
+    <li
+      data-alert={alert.id}
+      data-severity={alert.severity}
+      className="rounded-[14px] border bg-card xl:rounded-none xl:border-x-0 xl:border-b-0"
+    >
+      <div className={cn(COLUMNS, 'flex flex-col gap-y-3 py-3 xl:items-center')}>
+        <button
+          ref={toggle}
+          type="button"
+          aria-expanded={open}
+          aria-controls={open ? panel : undefined}
+          onClick={() => onToggle(!open)}
+          className="flex min-h-11 w-full min-w-0 items-center gap-3 rounded-md text-start text-sm font-semibold outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <SeverityBadge severity={alert.severity} />
+          <span className="min-w-0 flex-1 break-words">{alert.title}</span>
+          <Chevron className={open ? 'rotate-180' : undefined} />
+        </button>
+        <Cell label={t('alerts.column.about')}>
+          <span>
+            {alert.subjectKind === 'tenant' && customer !== null
+              ? customer
+              : t(`alerts.about.${alert.subjectKind}`, { id: alert.subjectId ?? '' })}
+          </span>
+        </Cell>
+        <Cell label={t('alerts.column.seen')}>
+          <span>{t('alerts.lastSeen', { time: when(alert.lastSeenAt) })}</span>
+          <span className="text-muted-foreground">
+            {t('alerts.firstSeen', { time: when(alert.firstSeenAt) })}
+          </span>
+        </Cell>
+        <Cell label={t('alerts.column.state')}>
+          <span>
+            {alert.resolvedAt === null
+              ? t('alerts.isOpen')
+              : t('alerts.resolvedAt', { time: when(alert.resolvedAt) })}
+          </span>
+          <span data-slot="acknowledged" className="text-muted-foreground">
+            {alert.acknowledgedAt === null
+              ? t('alerts.nobody')
+              : t('alerts.acknowledgedBy', {
+                  who: acknowledgedBy ?? t('alerts.who.colleague'),
+                  time: when(alert.acknowledgedAt),
+                })}
+          </span>
+        </Cell>
+      </div>
+      {open ? (
+        <div id={panel} className="flex flex-col items-start gap-3 border-t px-4 py-4">
+          <p className="m-0 max-w-prose text-sm break-words whitespace-pre-line">{alert.body}</p>
+          {place ? <Place place={place} customer={customer} onNavigate={onNavigate} /> : null}
+          {offered ? (
+            <>
+              <Button
+                type="button"
+                aria-disabled={acknowledging || undefined}
+                aria-busy={acknowledging}
+                aria-describedby={`${panel}-means`}
+                onClick={onAcknowledge}
+              >
+                {t('alerts.acknowledge')}
+              </Button>
+              <p id={`${panel}-means`} className="m-0 text-[13px] text-muted-foreground">
+                {t('alerts.acknowledgeMeans')}
+              </p>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </li>
+  );
+}
+
+function Chevron({ className }: { className: string | undefined }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={cn('size-4 shrink-0', className)}
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+/** The one link to where an alert is settled, or who can go there when the reader may not. */
+function Place({
+  place,
+  customer,
+  onNavigate,
+}: {
+  place: AlertPlace;
+  customer: string | null;
+  onNavigate: (href: string) => void;
+}) {
+  const { t } = useTranslation('admin');
+  if (place.href === null) {
+    return (
+      <p data-slot="place" className="m-0 max-w-prose text-sm">
+        {t(`alerts.place.${place.kind}.who`, {
+          permission: t(`permissions.${NEEDS[place.kind]}.label`),
+        })}
+      </p>
+    );
+  }
+  return (
+    <Button asChild variant="outline">
+      <a
+        href={place.href}
+        className="max-w-full"
+        onClick={(event) => {
+          const path = inAppHref(event);
+          if (path === null) return;
+          event.preventDefault();
+          onNavigate(path);
+        }}
+      >
+        <span className="truncate">
+          {place.kind === 'customer' && customer !== null
+            ? t('alerts.place.customer.named', { name: customer })
+            : t(`alerts.place.${place.kind}.link`)}
+        </span>
+      </a>
+    </Button>
+  );
+}
+
+// ---------- the isolation check ----------
+
+/** What a check found, in words: databases, defects, those it could not check, the time it took. */
+export function useCheckText() {
+  const { t, i18n } = useTranslation('admin');
+  const seconds = new Intl.NumberFormat(i18n.language, {
+    style: 'unit',
+    unit: 'second',
+    maximumSignificantDigits: 2,
+  });
+  return ({ databases, durationMs }: IsolationCheckEntry): string => {
+    const defects = databases.reduce((sum, database) => sum + database.defects.length, 0);
+    const unchecked = databases.filter((database) => database.error !== undefined).length;
+    return [
+      t('alerts.check.databases', { count: databases.length }),
+      t('alerts.check.defects', { count: defects }),
+      ...(unchecked > 0 ? [t('alerts.check.unchecked', { count: unchecked })] : []),
+      t('alerts.check.took', { time: seconds.format(durationMs / 1000) }),
+    ].join(' · ');
+  };
+}
+
+function Checks({
+  checks,
+  run,
+  mayManage,
+}: {
+  checks: AlertsViewProps['checks'];
+  run: AlertsViewProps['run'];
+  mayManage: boolean;
+}) {
+  const { t } = useTranslation('admin');
+  const { when } = useFormat();
+  const found = useCheckText();
+  return (
+    <section
+      id="isolation-checks"
+      aria-labelledby="isolation-checks-title"
+      tabIndex={-1}
+      className="flex min-w-0 flex-col gap-3 outline-none"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 id="isolation-checks-title" className="m-0 text-lg font-bold">
+            {t('alerts.check.title')}
+          </h2>
+          <p className="m-0 max-w-prose text-sm text-muted-foreground">{t('alerts.check.intro')}</p>
+        </div>
+        {mayManage ? (
+          <Button type="button" variant="outline" onClick={run.onAsk}>
+            {t('alerts.check.run')}
+          </Button>
+        ) : null}
+      </div>
+      <PageState
+        query={checks}
+        loading={t('alerts.check.loading')}
+        failed={t('alerts.check.listFailed')}
+      >
+        {(items) => (
+          <>
+            <Stale read={checks} />
+            {items.length === 0 ? (
+              <EmptyBox title={t('alerts.check.none')} text={t('alerts.check.noneText')} />
+            ) : (
+              <ul
+                aria-label={t('alerts.check.listLabel')}
+                className="m-0 flex list-none flex-col divide-y rounded-xl border bg-card p-0"
+              >
+                {items.map((check) => (
+                  <li
+                    key={check.id}
+                    data-check={check.id}
+                    className="flex min-w-0 flex-col gap-2 px-4 py-3 text-sm"
+                  >
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <Badge
+                        variant={check.ok ? 'secondary' : 'outline'}
+                        className={check.ok ? undefined : 'border-destructive'}
+                      >
+                        {t(check.ok ? 'alerts.check.good' : 'alerts.check.bad')}
+                      </Badge>
+                      <span className="font-semibold">{when(check.checkedAt)}</span>
+                      <span className="text-muted-foreground">{found(check)}</span>
+                    </div>
+                    {check.ok ? null : <Defects check={check} />}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </PageState>
+      <ConfirmCare
+        open={run.asking}
+        title={t('alerts.check.askTitle')}
+        subject={t('alerts.check.askText')}
+        confirm={t('alerts.check.askConfirm')}
+        busy={run.busy}
+        problem={run.problem}
+        onConfirm={run.onRun}
+        onClose={run.onClose}
+      >
+        <p role="status" className={cn('m-0 text-sm', !run.busy && 'sr-only')}>
+          {run.busy ? t('alerts.check.running') : ''}
+        </p>
+      </ConfirmCare>
+    </section>
+  );
+}
+
+/** What is wrong in each database, as the server names it, for whoever repairs it. */
+function Defects({ check }: { check: IsolationCheckEntry }) {
+  const { t } = useTranslation('admin');
+  const wrong = check.databases.filter((d) => d.defects.length > 0 || d.error !== undefined);
+  return (
+    <details className="group">
+      <summary className="flex min-h-11 w-fit cursor-pointer list-none items-center gap-2 rounded-md font-semibold underline-offset-4 outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        {t('alerts.check.details')}
+        <Chevron className="group-open:rotate-180" />
+      </summary>
+      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+        {wrong.map((database) => (
+          <li key={database.id} className="flex min-w-0 flex-col gap-1">
+            <span className="font-semibold">{t('alerts.about.database', { id: database.id })}</span>
+            {database.error === undefined ? null : (
+              <span>{t('alerts.check.notChecked', { code: database.error })}</span>
+            )}
+            {database.defects.map((defect, at) => (
+              <span key={at} className="break-words">
+                {[defect.code, defect.relation, defect.role, defect.detail]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </span>
+            ))}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

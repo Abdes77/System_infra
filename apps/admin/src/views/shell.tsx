@@ -1,5 +1,5 @@
 // The authenticated layout of the admin app: the sidebar (Tenants, Templates, Upgrades, Email, Connectors,
-// Plans and Design for roles that hold `tenants.read`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
+// Plans and Design for roles that hold `tenants.read`, the entries of `care/nav.ts`, Operations for roles that hold `jobs.read`, Service credits for roles that hold `credits.read`, and
 // Staff for staff holding `staff.manage`), the user menu with sign-out, and the content area. Staff
 // roles are rows that staff edit, so a role may hold neither `jobs.read` nor `credits.read`.
 import { LanguageSwitch, useTranslation } from '@erp/i18n';
@@ -7,6 +7,7 @@ import { AppShell, BrandWordmark, useDesign } from '@erp/ui';
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router';
 import { meQuery, signOut } from '../api';
+import { careNav } from './care/nav';
 
 export function StaffShell() {
   const { t, i18n } = useTranslation('admin');
@@ -69,6 +70,11 @@ export function StaffShell() {
             ...(me.data.permissions.includes('tenants.read')
               ? [{ key: 'design', label: t('design'), href: '/design', active: section('/design') }]
               : []),
+            ...careNav.flatMap(({ to, labelKey, permission }) =>
+              me.data.permissions.includes(permission)
+                ? [{ key: to, label: t(labelKey), href: to, active: section(to) }]
+                : [],
+            ),
             ...(me.data.permissions.includes('jobs.read')
               ? [
                   {
