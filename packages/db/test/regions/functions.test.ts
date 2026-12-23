@@ -26,12 +26,22 @@ afterAll(async () => {
 
 const short = (id: string): string => id.replaceAll('-', '').slice(-14);
 
-/** A tenant of `region`; `overdueDays` gives it a payment overdue for that long. */
+/**
+ * A tenant of `region`; `overdueDays` gives it a payment overdue for that long. The trigger
+ * `tenants_place` (migration 3002) puts a tenant only into an accepting shared database of its
+ * region, so a region other than that of `main` gets one first (a row, nothing connects to it).
+ */
 async function tenant(
   region: string,
   opts: { status?: 'active' | 'closed'; overdueDays?: number } = {},
 ): Promise<string> {
   const id = uuid();
+  await db.sql(
+    `insert into platform.databases (id, region) select $1, $1
+      where $1 <> (select region from platform.databases where id = 'main')
+     on conflict (id) do nothing`,
+    [region],
+  );
   await db.sql(
     `insert into platform.tenants (id, name, subdomain, status, region, database_id, plan_key)
      values ($1::uuid, 'Regions', $2, $3, $4, 'main', $5)`,

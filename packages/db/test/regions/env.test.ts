@@ -13,7 +13,7 @@ import {
   platformUrlOf,
   tenantUrlOf,
 } from '../../src/env.ts';
-import { assertSafeDbRole, pingDb, tenantDatabaseIds } from '../../src/index.ts';
+import { assertSafeDbRole, configuredDatabaseIds, pingDb } from '../../src/index.ts';
 import {
   assertDispatchConfigured,
   dispatchConfigured,
@@ -150,13 +150,13 @@ describe('the connection variables of a regional deployment', () => {
     expect(loadDbEnv('client', platformOnly)).toEqual({ platformUrl: u('p'), tenantUrls: {} });
     expect(platformUrlOf('client', platformOnly)).toBe(u('p'));
     expect(tenantUrlOf('client', 'main', platformOnly)).toBeUndefined();
-    expect(tenantDatabaseIds(platformOnly)).toEqual([]);
+    expect(configuredDatabaseIds(platformOnly)).toEqual([]);
     expect(loadDbEnv('client', withIds).tenantUrls).toEqual({
       na1: u('client1'),
       na2: u('plain2'),
     });
     expect(tenantUrlOf('client', 'NA1', withIds)).toBe(u('client1'));
-    expect(tenantDatabaseIds(withIds).sort()).toEqual(['na1', 'na2']);
+    expect(configuredDatabaseIds(withIds).sort()).toEqual(['na1', 'na2']);
     // The platform URL stays required.
     expect(() => loadDbEnv('client', { APP_REGION: 'na' })).toThrow(
       new DbEnvError('CLIENT_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set'),
