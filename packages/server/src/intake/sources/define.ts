@@ -265,12 +265,18 @@ export interface ReadState {
   emptyPages: number;
   /** The refusals since the last page that worked (`nextWait`); `timeouts` counts those in a row. */
   refusals: { tries: number; firstRefusedAt: string; timeouts: number } | null;
+  /**
+   * What the vendor made this read wait so far (`waitMs`, and after refusals), in milliseconds; not
+   * there before the first such wait, nor once the read has stopped.
+   */
+  waitedMs?: number;
 }
 
 const registry = new Map<string, IntakeSource>();
 
 const KEY = /^[a-z][a-z0-9_]{0,39}$/;
-const OPERATION = /^import_[a-z0-9_]+$/;
+/** The operations a source may call (S11); the runner lets no other through either. */
+export const READ_OPERATION = /^import_[a-z0-9_]+$/;
 
 const within = (value: unknown, min: number, max: number): boolean =>
   Number.isInteger(value) && (value as number) >= min && (value as number) <= max;
@@ -286,7 +292,7 @@ export function defineIntakeSource(source: IntakeSource): IntakeSource {
     refuse(`names an unknown feature key ${source.feature}`);
   }
   for (const operation of source.operations) {
-    if (!OPERATION.test(operation)) refuse(`lists ${operation}, which is not import_*`);
+    if (!READ_OPERATION.test(operation)) refuse(`lists ${operation}, which is not import_*`);
   }
   if (source.connectors.length === 0) refuse('names no connector');
   for (const key of source.connectors) {

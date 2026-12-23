@@ -213,6 +213,16 @@ async function askByCursor(...args: Parameters<typeof ask>): Promise<Outcome<Pag
   return typeof next === 'number' ? failed('bad_answer') : good({ ...page.value, next });
 }
 
+/**
+ * The page, unless it has more rows than any page may hold (`most`). It is looked at before its rows
+ * are: an answer of 4 MB can hold a million empty ones, and as cells they would fill the memory
+ * before the runner could refuse them.
+ */
+const notTooMany = <T>(
+  page: Outcome<Page<T>>,
+  most: number = SOURCE_LIMITS.pageRows,
+): Outcome<Page<T>> => (page.ok && page.value.rows.length > most ? failed('bad_answer') : page);
+
 interface StartPlace {
   start: number;
   last: string;
@@ -274,7 +284,9 @@ const own = (of: JsonObject, name: string): Json | undefined =>
 /** Text of a text or a number; everything else is empty, which the runner refuses in an id. */
 const plainText = (value: Json | undefined): string =>
   isPlain(value) ? (cellOf(value) ?? '') : '';
-const idOf = (row: Row): string => plainText(row.id);
+/** A number JSON cannot hold exactly is no id: two rows would have the same one. */
+const idOf = ({ id }: Row): string =>
+  typeof id === 'number' && !Number.isSafeInteger(id) ? '' : plainText(id);
 
 /** A list without items is an empty cell. */
 const wholeCell = (value: Json | undefined): Cell =>
@@ -722,7 +734,7 @@ async function readByCursor(
   if (!place.ok) return place;
   const { part, at } = place.value;
   const input = { ...asked(part), limit: Math.min(q.size, PAGE) };
-  const page = await askByCursor(ctx, 'import_page', input, at);
+  const page = notTooMany(await askByCursor(ctx, 'import_page', input, at));
   if (!page.ok) return page;
   const { next } = page.value;
   return good({ ...page.value, list: part, next: next === null ? null : { at: next } });
@@ -739,7 +751,7 @@ async function readByStart(
   const { part, start, last } = place.value;
   const from = start === undefined || last === undefined ? null : { start, last };
   const limit = { size: q.size, most: PAGE };
-  const page = await askByStart(ctx, 'import_page_v1', asked(part), from, limit);
+  const page = notTooMany(await askByStart(ctx, 'import_page_v1', asked(part), from, limit));
   return page.ok ? good({ ...page.value, list: part }) : page;
 }
 
@@ -797,14 +809,15 @@ async function readLines(
 
   if (named !== undefined) {
     const input = { list: 'deal_products', limit: Math.min(q.size, PAGE), deal_ids: named };
-    const page = await askByCursor(ctx, 'import_page', input, line, gave);
+    const page = notTooMany(await askByCursor(ctx, 'import_page', input, line, gave));
     if (!page.ok) return page;
     const { rows, next, waitMs } = page.value;
     const more = { part, ...(at !== undefined && { at }), gave: true, ids: named, line: next };
     return pageOf(q, rows, next === null ? onwards(at, true) : more, waitMs);
   }
   const input = { list: part, limit: Math.min(q.size, DEALS_PAGE) };
-  const page = await askByCursor(ctx, 'import_page', input, at);
+  // The ids go into the cursor and then into one request, which takes no more of them.
+  const page = notTooMany(await askByCursor(ctx, 'import_page', input, at), DEALS_PAGE);
   if (!page.ok) return page;
   const { rows, waitMs } = page.value;
   const next = page.value.next ?? undefined;

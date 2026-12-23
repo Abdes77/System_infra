@@ -25,6 +25,7 @@ import {
   type Outcome,
   type Paged,
   type PageQuery,
+  READ_OPERATION,
   type ReadQuery,
   type ReadState,
   SOURCE_LIMITS,
@@ -119,7 +120,10 @@ export type SliceResult =
   | { state: 'done'; read: ReadState; mark?: string }
   /** To be called again after this time; `code` when the vendor refused. */
   | { state: 'again'; read: ReadState; afterSeconds: number; code?: SliceCode }
-  /** Trying again does not help; what was handed on stays. */
+  /**
+   * Trying again does not help; what was handed on stays. `cursor_expired`: the object is read anew,
+   * from its first page.
+   */
   | { state: 'stopped'; read: ReadState; code: SliceCode };
 
 // ---------- faults ----------
@@ -280,7 +284,8 @@ export async function openSource(
     connector: def.key,
     oauth: def.oauth !== undefined,
     features,
-    operations: new Set(source.operations),
+    // `defineIntakeSource` refuses any other, but a source need not have gone through it.
+    operations: new Set(source.operations.filter((name) => READ_OPERATION.test(name))),
   });
   return { ok: true, value: open };
 }
@@ -424,9 +429,16 @@ function textOf(value: unknown, most: number = SOURCE_LIMITS.cellChars): string 
   return text.length > most ? bad() : text;
 }
 
-/** An id or a key: text that is not empty, also after the cleaning. */
-const idOf = (value: unknown, most?: number): string => textOf(value, most) || bad();
-const keyOf = (value: unknown): string => idOf(value, SOURCE_LIMITS.objectKeyChars);
+/** A key or a place: text that is not empty, also after the cleaning. */
+const nameOf = (value: unknown, most?: number): string => textOf(value, most) || bad();
+/**
+ * The most characters of an id. Rows are stored and found by it, and PostgreSQL refuses an index
+ * entry over 2,704 bytes: with a longer id the same page would fail to be saved for ever.
+ */
+const ID_CHARS = 500;
+/** The vendor's id of a row, a user, a file and so on. */
+const idOf = (value: unknown): string => nameOf(value, ID_CHARS);
+const keyOf = (value: unknown): string => nameOf(value, SOURCE_LIMITS.objectKeyChars);
 const textOrNull = (value: unknown): string | null => (value === null ? null : textOf(value));
 const flagOf = (value: unknown): boolean => (typeof value === 'boolean' ? value : bad());
 
@@ -445,7 +457,7 @@ function oneOf<T extends string>(value: unknown, words: Record<T, true>): T {
 /** Where to go on (V7): never the place just used, which would be read without end. */
 function cursorOf(value: unknown, used: string | null): string | null {
   if (value === null) return null;
-  const cursor = idOf(value, SOURCE_LIMITS.cursorChars);
+  const cursor = nameOf(value, SOURCE_LIMITS.cursorChars);
   return cursor === used ? bad() : cursor;
 }
 
@@ -460,7 +472,7 @@ function noticesOf(value: unknown): { notices?: SourceNotice[] } {
     return {
       code,
       ...(object !== undefined && { object: keyOf(object) }),
-      ...(column !== undefined && { column: idOf(column) }),
+      ...(column !== undefined && { column: nameOf(column) }),
       count: countOf(count, 1),
     };
   });
@@ -495,7 +507,7 @@ function objectOf(value: unknown): SourceObject {
   return {
     key: keyOf(key),
     label: textOf(label),
-    idField: idOf(idField),
+    idField: nameOf(idField),
     count: count === null ? null : countOf(count, 0),
     changes: oneOf(changes, CHANGES),
   };
@@ -504,7 +516,7 @@ function objectOf(value: unknown): SourceObject {
 function fieldOf(value: unknown): SourceField {
   const { key, column, label, custom, type, options, refersTo } = recordOf(value);
   return {
-    key: idOf(key),
+    key: nameOf(key),
     // Empty is allowed: `joinFields` gives such a column its name.
     column: textOf(column),
     label: textOf(label),
@@ -526,7 +538,7 @@ function pipelineOf(value: unknown): SourcePipeline {
     id: idOf(id),
     label: textOf(label),
     object: keyOf(object),
-    field: idOf(field),
+    field: nameOf(field),
     stages: listOf(stages, SOURCE_LIMITS.pageRows, (one) => {
       const stage = recordOf(one);
       return {
@@ -633,7 +645,7 @@ function judgePage(value: unknown, q: ReadQuery): ReadPage {
     changedAt,
     ...(deleted !== undefined && { deleted: listOf(deleted, L.pageRows, (id) => idOf(id)) }),
     cursor,
-    ...(mark !== undefined && { mark: idOf(mark, L.markChars) }),
+    ...(mark !== undefined && { mark: nameOf(mark, L.markChars) }),
     ...(waitMs !== undefined && { waitMs: numberOf(waitMs, 0, L.waitMs) }),
     ...noticesOf(notices),
   };
@@ -644,8 +656,10 @@ function judgePage(value: unknown, q: ReadQuery): ReadPage {
 
 /**
  * Asks the source one question that is not a page of rows. `not_found` when the source has no such
- * member. The token is refreshed first when it would run out meanwhile, and the answer is checked
- * and cleaned as a page is.
+ * member. The token is refreshed first when it would run out meanwhile; when that took so long that
+ * the worst case of the question no longer fits into the time of a slice, the answer is
+ * `unavailable`, and the next try finds the new token (V4). The answer is checked and cleaned as a
+ * page is.
  */
 export async function askSource<K extends keyof SourceQuestions>(
   open: OpenSource,
@@ -656,8 +670,13 @@ export async function askSource<K extends keyof SourceQuestions>(
   const { source } = bound;
   const member = source[what] as ((ctx: SourceContext, q: unknown) => Promise<unknown>) | undefined;
   if (member === undefined) return { ok: false, code: 'not_found' };
+  const started = Date.now();
   const stale = await freshToken(bound, SOURCE_LIMITS.pageMs);
   if (stale !== null) return { ok: false, code: stale };
+  const worstMs = source.pace.maxCalls * source.pace.timeoutMs;
+  if (Date.now() - started + worstMs >= SOURCE_LIMITS.sliceMs) {
+    return { ok: false, code: 'unavailable' };
+  }
   const used = 'cursor' in q ? q.cursor : null;
   const asked = await question(
     bound,
@@ -697,6 +716,14 @@ const TIMEOUTS_TO_HALVE = 2;
  * a time and two pages for each hundred, are 5,000 pages that may all be empty.
  */
 const EMPTY_PAGES = 6_000;
+/**
+ * The most a vendor may make one read wait in all, a week: a page that works ends the count of
+ * refusals, so a vendor that asks for a day after every page, or refuses for hours between any two,
+ * would otherwise keep a read alive for years. The read then stops with `quota_spent`.
+ */
+const WAITS_MS = 7 * 86_400_000;
+/** What the clocks of two workers may differ by, and more. */
+const CLOCKS_MS = 3_600_000;
 
 const realClock: SliceClock = {
   now: () => new Date(),
@@ -726,18 +753,62 @@ const firstState = (size: number): ReadState => ({
   refusals: null,
 });
 
+/**
+ * Whether a saved state is one this runner may have written. It comes back from storage, and one
+ * wrong member would undo a limit: rows that are text are never too many, and a refusal of next year
+ * is never a day old.
+ */
+function isState(value: unknown, now: number): value is ReadState {
+  try {
+    const {
+      cursor,
+      done,
+      mark,
+      notBefore,
+      size,
+      refusals,
+      waitedMs = 0,
+      ...rest
+    } = recordOf(value);
+    const { rows, bytes, cutCells, emptyPages } = rest;
+    /** A time no later than this one. */
+    const until = (time: unknown, latest: number): void => {
+      if (typeof time !== 'string' || !(Date.parse(time) <= latest)) bad();
+    };
+    if (cursor !== null) nameOf(cursor, SOURCE_LIMITS.cursorChars);
+    if (mark !== null) nameOf(mark, SOURCE_LIMITS.markChars);
+    flagOf(done);
+    countOf(size, 1);
+    for (const count of [rows, bytes, cutCells, emptyPages, waitedMs]) countOf(count, 0);
+    if (notBefore !== null) until(notBefore, now + SOURCE_LIMITS.waitMs + CLOCKS_MS);
+    if (refusals !== null) {
+      const { tries, firstRefusedAt, timeouts } = recordOf(refusals);
+      countOf(tries, 1);
+      countOf(timeouts, 0);
+      until(firstRefusedAt, now + CLOCKS_MS);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const doneWith = (read: ReadState): SliceResult => ({
   state: 'done',
   read,
   ...(read.mark !== null && { mark: read.mark }),
 });
 
-/** The end of a read. The refusals go: a run that is resumed later waits from the beginning. */
-const stoppedWith = (read: ReadState, code: SliceCode): SliceResult => ({
-  state: 'stopped',
-  read: { ...read, refusals: null },
-  code,
-});
+/** The end of a read. Refusals and waits go: a run that is resumed later waits from the beginning. */
+function stoppedWith({ waitedMs: _, ...read }: ReadState, code: SliceCode): SliceResult {
+  return { state: 'stopped', read: { ...read, refusals: null }, code };
+}
+
+/** What the read has waited for the vendor when it waits `ms` more. */
+function waitedWith({ waitedMs = 0 }: ReadState, ms: number): { waitedMs?: number } {
+  const all = Math.ceil(waitedMs + ms);
+  return all > 0 ? { waitedMs: all } : {};
+}
 
 /**
  * After a refusal at `now`: waits by `nextWait`, at least `paceMs`, or stops. Every second timeout
@@ -756,6 +827,8 @@ function refusedWith(
   const inRow = timedOut ? timeouts + 1 : 0;
   const halve = inRow >= TIMEOUTS_TO_HALVE;
   const waitMs = Math.max(next.afterSeconds * 1_000, paceMs);
+  const waited = waitedWith(read, waitMs);
+  if ((waited.waitedMs ?? 0) > WAITS_MS) return stoppedWith(read, 'quota_spent');
   return {
     state: 'again',
     read: {
@@ -763,6 +836,7 @@ function refusedWith(
       size: halve ? half(read.size) : read.size,
       notBefore: new Date(now.getTime() + waitMs).toISOString(),
       refusals: { tries: tries + 1, firstRefusedAt, timeouts: halve ? 0 : inRow },
+      ...waited,
     },
     afterSeconds: secondsOf(waitMs),
     code: next.code,
@@ -792,6 +866,8 @@ export async function readSlice(
   const worstMs = pace.maxCalls * pace.timeoutMs;
 
   let read: ReadState = q.state ?? firstState(pace.pageSize);
+  // As for a cursor the vendor no longer takes: the object is read anew, from its first page.
+  if (!isState(read, started)) return stoppedWith(firstState(pace.pageSize), 'cursor_expired');
   if (read.done) return doneWith(read);
   const msLeft = (): number =>
     read.notBefore === null ? 0 : Date.parse(read.notBefore) - clock.now().getTime();
@@ -848,6 +924,7 @@ export async function readSlice(
       cutCells: read.cutCells + cutCells,
       emptyPages: page.ids.length > 0 ? 0 : read.emptyPages + 1,
       refusals: null,
+      ...waitedWith(read, done ? 0 : (page.waitMs ?? 0)),
     };
     // The page that would go past a limit is not handed on.
     if (next.rows > mostRows) return stoppedWith(read, 'too_many_rows');
@@ -863,5 +940,7 @@ export async function readSlice(
     }
     read = next;
     if (done) return doneWith(read);
+    // The page is kept, also when the vendor asks for one wait too many after it.
+    if ((read.waitedMs ?? 0) > WAITS_MS) return stoppedWith(read, 'quota_spent');
   }
 }
