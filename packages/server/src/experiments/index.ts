@@ -36,6 +36,17 @@ export {
   testKinds,
 } from './kinds.ts';
 export {
+  addsOfSlice,
+  askKind,
+  measuredKinds,
+  measuringKind,
+  type SettledUnit,
+  SLICE_UNIT_COLUMNS,
+  type SliceUnit,
+  settleUnits,
+  sliceUnitOf,
+} from './measure.ts';
+export {
   type Confirm,
   createMove,
   type Move,

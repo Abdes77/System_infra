@@ -20,7 +20,7 @@ class NoAnswer extends Error {
 }
 
 /** `work`, or `NoAnswer` after `ms`. */
-async function within<T>(work: Promise<T>, ms: number): Promise<T> {
+export async function within<T>(work: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new NoAnswer('no answer')), ms);

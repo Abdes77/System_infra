@@ -1,6 +1,7 @@
 // The tests about things of the platform (design part 43, 7.4).
 export { baselineOf } from './baseline.ts';
 export { closeTenantTests } from './close.ts';
+export { dueTests, measurePlatformSlice } from './measure.ts';
 export {
   createPlatformTest,
   readPlatformTest,

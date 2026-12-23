@@ -110,7 +110,7 @@ export function badGoalKeys(goals: readonly Goal[]): string[] {
 }
 
 /** F5: whether `value` can be the value of a unit for this goal. */
-function canBe(goal: Goal, value: number | null | undefined): value is number {
+export function canBe(goal: Goal, value: number | null | undefined): value is number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return false;
   if (goal.measure === 'share') return value === 0 || value === 1;
   return goal.measure !== 'amount' || Number.isInteger(value);
