@@ -198,6 +198,8 @@ export interface TenantIds {
    * tenant's rate has and the other tenant's has not: A's and B's days differ. B's rate is 99.
    */
   manualRateDay: string;
+  /** An open offer of the tenant to the shelf of learned import profiles; its text is the sentinel. */
+  intakeOfferId: string;
 }
 export type IdKind = keyof TenantIds;
 

@@ -140,5 +140,9 @@
   "EXECUTE on feed.expire",
   "SELECT, INSERT, UPDATE on tenant.legal_entities",
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
+  "EXECUTE on platform_api.intake_profile_offer",
+  "EXECUTE on platform_api.intake_profile_offers_of",
+  "EXECUTE on platform_api.intake_profile_withdraw",
+  "EXECUTE on platform_api.intake_profiles_by_signature"
 ]

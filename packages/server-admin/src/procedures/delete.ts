@@ -140,6 +140,12 @@ export async function deleteTenant(
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Offers of import profiles (TIMPL1S03): they reference platform.tenants without a cascade.
+    // What was published from them stays, as it holds nothing of the tenant.
+    await tx.query('select platform.intake_profiles_lock()');
+    await tx.query('delete from platform.intake_profile_offers where tenant_id = $1::uuid', [
+      tenantId,
+    ]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,

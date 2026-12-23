@@ -215,6 +215,13 @@ const SURFACE: Record<string, Surface> = {
   portal_domain_check_record: at('CF-8'),
   portal_domain_deactivate: at('CF-8'),
   portal_domain_due: at('CF-8'),
+  // CF-8 too: the shelf of learned import profiles of track TIMPL1 (migration 4030; pg_temp last):
+  // offers made, listed and withdrawn by the tenant id the server passes; published profiles read
+  // by signature, which name no tenant. None of them publishes.
+  intake_profile_offer: at('CF-8'),
+  intake_profile_offers_of: at('CF-8'),
+  intake_profile_withdraw: at('CF-8'),
+  intake_profiles_by_signature: at('CF-8'),
 };
 
 /**

@@ -605,6 +605,56 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * Offers how a file of the tenant was read to the shelf of learned import profiles (migration
+   * 4030, track TIMPL1). `body` is a checked `LearnedBody` of `@erp/server`; `unfamiliar` its
+   * headers no dictionary knows. The same id again does nothing. `INVALID_OFFER` for anything
+   * out of its limits, `TENANT_NOT_FOUND` for an unknown or closed tenant, `TOO_MANY_OFFERS`
+   * when the tenant has 50 open ones.
+   */
+  intake_profile_offer(
+    tenantId: string,
+    offerId: string,
+    offeredBy: string,
+    signatures: string[],
+    body: Json,
+    unfamiliar: string[],
+  ): Promise<void>;
+  /** The tenant's offers, newest first, also those of a closed tenant. */
+  intake_profile_offers_of(tenantId: string): Promise<IntakeProfileOffer[]>;
+  /**
+   * Withdraws the tenant's offer: its text goes, and the profile made from it too, unless another
+   * tenant offered the same text. An id nobody has is remembered, so that the offer is not taken
+   * when it comes later (`TOO_MANY_OFFERS` after 200 of them). An offer of another tenant:
+   * nothing, no error.
+   */
+  intake_profile_withdraw(tenantId: string, offerId: string): Promise<void>;
+  /** The published profiles that share a signature, the best match first; at most 20. */
+  intake_profiles_by_signature(signatures: string[]): Promise<IntakeProfile[]>;
+}
+
+/** An offer to the shelf of learned import profiles, as its own tenant sees it. */
+export interface IntakeProfileOffer {
+  id: string;
+  state: 'offered' | 'published' | 'rejected' | 'withdrawn';
+  /** The person of the tenant who offered it. */
+  offeredBy: string;
+  offeredAt: Date;
+  reviewedAt: Date | null;
+  reason: 'not_a_known_system' | 'looks_like_data' | 'duplicate' | 'wrong_mapping' | null;
+  /** The name staff gave the profile it stands behind. */
+  profileName: string | null;
+  /** Only while the state is `offered`. */
+  body: Json | null;
+}
+
+/** A published profile: nothing in it says who offered it, how many did, or when. */
+export interface IntakeProfile {
+  id: string;
+  name: string;
+  version: number;
+  signatures: string[];
+  body: Json;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -795,7 +845,9 @@ export type PlatformErrorCode =
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
-  | 'OAUTH_STATE_LIMIT';
+  | 'OAUTH_STATE_LIMIT'
+  | 'TOO_MANY_OFFERS'
+  | 'INVALID_OFFER';
 
 // ---------- write path (tenancy.md §5) ----------
 

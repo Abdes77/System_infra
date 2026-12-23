@@ -23,6 +23,7 @@ import type {
   HandoffProof,
   HandoffStaff,
   HandoffTicket,
+  IntakeProfileOffer,
   Json,
   JsonObject,
   ListedDomain,
@@ -73,6 +74,8 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'TOO_MANY_OFFERS',
+  'INVALID_OFFER',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -981,6 +984,47 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async design_default() {
       const r = await first('select platform_api.design_default() as pack');
       return String((r as Row).pack);
+    },
+    async intake_profile_offer(tenantId, offerId, offeredBy, signatures, body, unfamiliar) {
+      await rows(
+        `select platform_api.intake_profile_offer($1::uuid, $2::uuid, $3::uuid, ${textArray(4)},
+                                                  $5::text::jsonb, ${textArray(6)})`,
+        [tenantId, offerId, offeredBy, jsonText(signatures), jsonText(body), jsonText(unfamiliar)],
+      );
+    },
+    async intake_profile_offers_of(tenantId) {
+      const result = await rows('select * from platform_api.intake_profile_offers_of($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map((r) => ({
+        id: r.id as string,
+        state: r.state as IntakeProfileOffer['state'],
+        offeredBy: r.offered_by as string,
+        offeredAt: r.offered_at as Date,
+        reviewedAt: r.reviewed_at as Date | null,
+        reason: r.reason as IntakeProfileOffer['reason'],
+        profileName: r.profile_name as string | null,
+        body: r.body as Json | null,
+      }));
+    },
+    async intake_profile_withdraw(tenantId, offerId) {
+      await rows('select platform_api.intake_profile_withdraw($1::uuid, $2::uuid)', [
+        tenantId,
+        offerId,
+      ]);
+    },
+    async intake_profiles_by_signature(signatures) {
+      const result = await rows(
+        `select * from platform_api.intake_profiles_by_signature(${textArray(1)})`,
+        [jsonText(signatures)],
+      );
+      return result.map((r) => ({
+        id: r.id as string,
+        name: r.name as string,
+        version: r.version as number,
+        signatures: r.signatures as string[],
+        body: r.body as Json,
+      }));
     },
   };
 }

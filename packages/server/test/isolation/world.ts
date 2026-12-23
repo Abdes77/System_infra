@@ -790,6 +790,7 @@ async function buildTenant(
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
   const subscriptionId = newId();
+  const intakeOfferId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
       `insert into auth.subscription (id, plan, reference_id, status, seats)
@@ -871,6 +872,22 @@ async function buildTenant(
       `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // An open offer of the tenant to the shelf of learned import profiles (TIMPL1S03): its text and
+    // its unfamiliar header are the sentinel.
+    await c.query(
+      `insert into platform.intake_profile_offers
+         (id, tenant_id, offered_by, state, signatures, body, unfamiliar)
+       values ($1::uuid, $2::uuid, $3::uuid, 'offered', array[$4::text], $5::jsonb,
+               array[$6::text])`,
+      [
+        intakeOfferId,
+        seeded.tenantId,
+        user(ownerEmail),
+        createHash('sha256').update(`k1-offer-${seeded.tenantId}`).digest('hex'),
+        JSON.stringify({ version: 1, from: [`${sentinel} header`] }),
+        `${sentinel} header`,
+      ],
     );
     return String(row?.id);
   });
@@ -1255,6 +1272,7 @@ async function buildTenant(
     scheduleSlotId: schedule.slotId,
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    intakeOfferId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1325,6 +1343,7 @@ async function buildTenant(
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
+      ids.intakeOfferId,
       ids.portalUserId,
       ids.portalActiveUserId,
       // The token of the portal session: an answer to A that holds B's shows it.
@@ -1770,6 +1789,10 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
+    'platform.intake_profile_offers': [
+      'x::text',
+      'platform.intake_profile_offers x where x.tenant_id = $1::uuid',
     ],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
