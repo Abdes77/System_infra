@@ -246,7 +246,7 @@
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "Look, accessibility and right-to-left of the part every screen stands in, across three packages, so opus at high with an opus review; component tests of both apps, four browser specs and the size of the shell check it, and the fable review of S04 reads how the menu is put together.",
+      "why": "Look, accessibility and right-to-left of the part every screen stands in, across four packages, so opus at high with an opus review; component tests of both apps, four browser specs and the size of the shell check it, and the fable review of S04 reads how the menu is put together.",
       "depends_on": [
         "TUI01S02"
       ],
@@ -260,7 +260,7 @@
       "checks": [
         "node autobuild/steps/tui01-checks.mjs report TUI01S03",
         {
-          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui packages/runtime/test/render packages/runtime/test/nav packages/blocks/test/layout apps/client/test apps/admin/test",
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui packages/i18n packages/runtime/test/render packages/runtime/test/nav packages/blocks/test/layout apps/client/test apps/admin/test",
           "timeout_s": 1200
         },
         {
@@ -413,16 +413,17 @@
     },
     {
       "id": "TUI01S05",
-      "title": "One main button above the bottom bar on the phone, and the Ask button on every page",
+      "title": "The head of a page and its buttons, and the Ask button on every page",
       "milestone": "A2",
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "A shared part between shell, blocks, drawers and the builder's preview, where a button could land in the wrong window, so opus at high with an opus review; component tests and a measured browser test at phone width check it.",
+      "why": "Shared parts between shell, page, blocks, drawers and the builder's preview, where a button could land in the wrong window or a title show a field the member may not see, so opus at high with an opus review; component tests and a measured browser test at phone width check it.",
       "depends_on": [
         "TUI01S04"
       ],
       "covers": [
+        "QU01.1",
         "QU01.3",
         "QU01.6"
       ],
@@ -449,7 +450,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pnpm test:e2e e2e/navigation.spec.ts e2e/a11y/shell.spec.ts e2e/blocks-list.spec.ts e2e/crm.spec.ts",
+          "cmd": "pnpm test:e2e e2e/navigation.spec.ts e2e/a11y/shell.spec.ts e2e/blocks-list.spec.ts e2e/crm.spec.ts e2e/builder-roles.spec.ts e2e/builder-schema.spec.ts",
           "timeout_s": 1500
         }
       ],
@@ -491,7 +492,9 @@
         "packages/config",
         "packages/blocks/src/hooks.ts",
         "packages/runtime/src/nav/menu.ts",
-        "templates"
+        "templates",
+        "packages/blocks/src/blocks/detail",
+        "packages/blocks/src/blocks/form"
       ],
       "skip_verify": true
     },
@@ -607,7 +610,7 @@
       "checks": [
         "node autobuild/steps/tui01-checks.mjs report TUI01S07",
         "grep -q '^Browser suite: exit 0' autobuild/reports/TUI01S07.md",
-        "test \"$(find .tmp/pictures/TUI01A -maxdepth 1 -name '*.png' | wc -l)\" -ge 22 && test \"$(find .tmp/pictures/TUI01A/mockups -name '*.png' | wc -l)\" -ge 7",
+        "test \"$(find .tmp/pictures/TUI01A -maxdepth 1 -name '*.png' | wc -l)\" -ge 25 && test \"$(find .tmp/pictures/TUI01A/mockups -name '*.png' | wc -l)\" -ge 8",
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/ui packages/runtime/test/render packages/runtime/test/nav packages/blocks/test/list packages/blocks/test/layout apps/client/test apps/admin/test",
           "timeout_s": 1200
@@ -670,7 +673,9 @@
         "packages/api-contract",
         "packages/config",
         "packages/runtime/src/nav/menu.ts",
-        "apps/client/src/screens.ts"
+        "apps/client/src/screens.ts",
+        "packages/blocks/src/blocks/detail",
+        "packages/blocks/src/blocks/form"
       ],
       "skip_verify": true
     },
@@ -801,7 +806,7 @@
       ],
       "checks": [
         "test \"$(grep -cxF '## Add a screen to the shell' docs/HOWTO.md)\" = 1 && test \"$(grep -cxF '## The shell (track TUI01)' docs/ARCHITECTURE.md)\" = 1 && test \"$(grep -cxF '## Final build, track TUI01, part A' docs/BUILD_REPORT.md)\" = 1",
-        "for w in registerShellEntries NAV_ICON_NAMES soldApart MainAction InlineActions landingPageOf menuOf shell.modules.locked apps/client/src/screens test:pictures; do grep -qF \"$w\" docs/HOWTO.md || { echo \"docs/HOWTO.md does not name $w\"; exit 1; }; done",
+        "for w in registerShellEntries NAV_ICON_NAMES soldApart PageHeader MainAction PageAction InlineActions landingPageOf menuOf shell.modules.locked apps/client/src/screens test:pictures; do grep -qF \"$w\" docs/HOWTO.md || { echo \"docs/HOWTO.md does not name $w\"; exit 1; }; done",
         "test \"$(grep -c '^| test:split | `pnpm test:split`' docs/BUILD_REPORT.md)\" = 1",
         "node tools/checks/report.mjs --extras",
         "node tools/checks/owner-docs.mjs",
