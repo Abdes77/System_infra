@@ -6300,3 +6300,5 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 ## Final build, track T17O
 
 - T17O plan: `autobuild/plan.json` and `autobuild/PLAN_REVIEW.md` hold the plan of purchase orders and goods receipts (part 17). Each step adds its lines `- <step id>:` below this heading.
+- T17OS01: `tenant_fn.document_line_guard_op` returns the row as it is, before it reads anything, for every role other than `erp_client` and `erp_admin`; the design (part 17, 3.1) excepts the owner for DELETE only. As written there, `restore_swap` (it runs as `erp_migrator` and inserts lines of placed and reversed orders, and lines before their order) could restore no tenant with a placed order. T15D's plan lets the owner through in its three guards in the same way.
+- T17OS01: the function's path is `pg_catalog, pg_temp` with every type and table written with its schema, not the design's `pg_catalog, tenant`: `packages/db/test/security/definer-rules.ts` checks every function that sets a path. A list argument that names no column of the line table fails every insert and update of an app role, so a misspelt list leaves no column unguarded.
