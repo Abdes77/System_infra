@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T02:46:44Z",
+  "runner": "01Mqro98d2EH9iyXKNyumGS3",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "T18RS01",
+    "T18RS01a",
+    "T18RS01b",
+    "T18RS01c",
+    "T18RS02",
+    "T18RS02a",
+    "T18RS03",
+    "T18RS04",
+    "T18RS04a",
+    "T18RS05",
+    "T18RS06",
+    "T18RS07",
+    "T18RS08",
+    "T18RS09",
+    "T18RS10",
+    "T18RS11"
+  ],
+  "watchdog": null
+}
