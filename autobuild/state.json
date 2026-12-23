@@ -2,8 +2,8 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T23:20:37Z",
-  "runner": "01LiNewzmXeccFQqNbkc5Yff",
-  "lean": true,
+  "runner": "01Mqro98WbH94BCXNfuhB56L",
+  "lean": false,
   "current": null,
   "steps": {
     "TADMS02b": {
@@ -318,7 +318,8 @@
     "TADMS33",
     "TADMS32"
   ],
-  "watchdog": "trig_01YbLtV23foeijuegtya1cXu",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T23:20:40Z",
-  "reason": "plan change: accounts of closed tenants"
+  "reason": "plan change: accounts of closed tenants",
+  "taken_over_at": "2026-12-23T18:37:18Z"
 }

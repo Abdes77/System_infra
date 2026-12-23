@@ -1,7 +1,7 @@
 {
  "version": 1,
  "project": "erp-final-TADM",
- "branch": "claude/final-build-tadm",
+ "branch": "claude/final-build-tadm-c",
  "verify": "pnpm verify",
  "verify_timeout_s": 1000,
  "max_attempts": 4,
@@ -10,7 +10,7 @@
   "sonnet",
   "opus"
  ],
- "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNewzmXeccFQqNbkc5Yff",
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01Mqro98WbH94BCXNfuhB56L",
  "requirements": {
   "Q41.1201": "tenant/4120_ads_managed.sql",
   "Q41.1202": "platform/4121_ads_slots.sql and platform/4122_ads_tasks.sql",
