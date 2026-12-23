@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:49:43Z",
   "runner": "016VpDmpJ1GQGJhJBS45LGaZ",
   "lean": true,
-  "current": {
-    "id": "TS6BS07",
-    "phase": "review",
-    "attempt": 1,
-    "base": "5b09fd8c54bfb1a8817519a4c9a3afb6ceeb7d00",
-    "issued": false,
-    "issued_at": "2026-12-23T07:38:39Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6BS01": {
       "status": "done",
@@ -52,11 +43,15 @@
       "review": "applied"
     },
     "TS6BS07": {
-      "status": "todo",
+      "status": "done",
       "attempts": 1,
       "flaky_checks": [
         "pg_ctlcluster 16 main start >/dev/null 2>&1; node autobuild/steps/ts6b-checks.mjs gate TS6BS07 packages/db/test/migrate/targets.slow.test.ts:8 packages/db/test/migrate/all.slow.test.ts:7 packages/db/test/migrate/migrate.test.ts packages/db/test/migrate/identity.test.ts packages/db/test/migrate/env.test.ts packages/db/test/migrate/extra.test.ts packages/db/test/migrate/multi.test.ts"
-      ]
+      ],
+      "done_at": "2026-12-23T10:08:33Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6BS08": {
       "status": "todo",
@@ -124,5 +119,6 @@
     "TS6BS16"
   ],
   "watchdog": "trig_01DHzjKz47Lsx5ZoVEHij217",
-  "runner_started_at": "2026-12-22T21:49:45Z"
+  "runner_started_at": "2026-12-22T21:49:45Z",
+  "reason": "between TS6BS07 and TS6BS08: merge TS6A's final head 97c0c027 and recreate the local databases, then resume"
 }

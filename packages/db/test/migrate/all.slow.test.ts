@@ -437,7 +437,10 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
         await setCredential(sql(), key, migratorUrlOf(nameOf('kdb01')), RING.keys);
         const error = await run(options).catch((e: unknown) => e);
         expect(error).toMatchObject({ name: 'DatabaseIdentityError' });
-        expect((error as Error).message).toMatch(/^the database ids kdb01 and odd both name /);
+        // Neither the host nor the database name of a sealed credential.
+        expect((error as Error).message).toBe(
+          'the database ids kdb01 and odd both name one database by their URLs',
+        );
         expectClean([RING.text], error);
       } finally {
         await sql().unsafe(`delete from platform.database_credentials where database_id = 'odd'`);

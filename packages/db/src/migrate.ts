@@ -486,13 +486,8 @@ async function migrateDatabase(
   }
 }
 
-/**
- * Throws DatabaseIdentityError when two tenant database ids name one database by its URL: the
- * same host (any case), port (5432 when left out) and database name, whatever user, password or
- * parameters each URL carries; one database cannot be two. Two forms of one database (`localhost`
- * and `127.0.0.1`) pass here and are stopped by the own id the first one writes.
- */
-export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
+/** Two tenant database ids whose URLs name one database (the rule of `assertOneIdPerUrl`), or null. */
+function idsOfOneUrl(tenantUrls: Record<string, string>): [string, string] | null {
   const seen = new Map<string, string>();
   for (const [databaseId, url] of Object.entries(tenantUrls)) {
     const parsed = new URL(url);
@@ -500,13 +495,25 @@ export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
     const name = databaseName(url) || parsed.username;
     const key = `${parsed.hostname.toLowerCase()}:${parsed.port || '5432'}/${name}`;
     const other = seen.get(key);
-    if (other !== undefined) {
-      throw new DatabaseIdentityError(
-        `the database ids ${other} and ${databaseId} both name the database at ${whereIs(url)}`,
-      );
-    }
+    if (other !== undefined) return [other, databaseId];
     seen.set(key, databaseId);
   }
+  return null;
+}
+
+/**
+ * Throws DatabaseIdentityError when two tenant database ids name one database by its URL: the
+ * same host (any case), port (5432 when left out) and database name, whatever user, password or
+ * parameters each URL carries; one database cannot be two. Two forms of one database (`localhost`
+ * and `127.0.0.1`) pass here and are stopped by the own id the first one writes.
+ */
+export function assertOneIdPerUrl(tenantUrls: Record<string, string>): void {
+  const same = idsOfOneUrl(tenantUrls);
+  if (same === null) return;
+  const [other, databaseId] = same;
+  throw new DatabaseIdentityError(
+    `the database ids ${other} and ${databaseId} both name the database at ${whereIs(tenantUrls[databaseId] ?? '')}`,
+  );
 }
 
 /** SHA-256 (hex) over the sorted `<name>:<checksum>` lines of applied files. */
@@ -586,13 +593,19 @@ async function tenantTargets(options: MigrateOptions, env: Env): Promise<Migrati
     }
     urls[id] = url;
   }
-  assertOneIdPerUrl(urls);
+  // As `assertOneIdPerUrl`, without the host: here it can be that of a sealed credential.
+  const same = idsOfOneUrl(urls);
+  if (same !== null) {
+    throw new DatabaseIdentityError(
+      `the database ids ${same[0]} and ${same[1]} both name one database by their URLs`,
+    );
+  }
   return targets;
 }
 
 /**
  * The run of `all` and `databaseId`. A database that serves as platform and tenant database is
- * done as the one, then as the other; two targets never share a URL (`assertOneIdPerUrl`), so no
+ * done as the one, then as the other; two targets never share a URL (`tenantTargets`), so no
  * database is migrated twice at once.
  */
 async function migrateTargets(
