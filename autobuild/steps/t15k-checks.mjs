@@ -206,12 +206,12 @@ function ready() {
   ok(`main ${sha} is merged; ${line.slice(0, 300)}`);
 }
 
-/** At most 1.0 kB and 30 ms above the start; more only with a line of T15KS09 naming the exact value. */
+/** At most 1.0 kB and 30 ms above the start; more only with a line of T15KS09a naming the exact value. */
 function k6() {
   const { value } = kpi('K6');
   const start = k6Rows('T15KMAIN').at(-1);
   if (!start) stop('docs/KPI_LOG.md has no K6 row T15KMAIN (the start reading on the merged main)');
-  const notes = text('docs/DECISIONS.md').split('\n').filter((l) => l.startsWith('- T15KS09: K6 '));
+  const notes = text('docs/DECISIONS.md').split('\n').filter((l) => l.startsWith('- T15KS09a: K6 '));
   const named = (number, unit) =>
     notes.some((l) => new RegExp(`(^|[^\\d.])${String(number).replace('.', '\\.')} ${unit}(?![A-Za-z])`).test(l));
   const over = [];
@@ -220,7 +220,7 @@ function k6() {
   if (grown > 1 && !named(value.shellKb, 'kB')) over.push(`the shell grew ${grown} kB (at most 1.0)`);
   if (slower > 30 && !named(value.navP95Ms, 'ms')) over.push(`navigation p95 rose ${slower} ms (at most 30)`);
   const now = `shell ${value.shellKb} kB (start ${start[2]}), p95 ${value.navP95Ms} ms (start ${start[1]})`;
-  if (over.length) stop(`${now}: ${over.join('; ')}, and docs/DECISIONS.md has no line "- T15KS09: K6 ..." with that exact value`);
+  if (over.length) stop(`${now}: ${over.join('; ')}, and docs/DECISIONS.md has no line "- T15KS09a: K6 ..." with that exact value`);
   ok(now);
 }
 

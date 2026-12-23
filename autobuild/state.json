@@ -4,14 +4,7 @@
   "started_at": "2026-12-22T21:52:18Z",
   "runner": "01Mqro97cTUNLqFfVnnfpAmy",
   "lean": true,
-  "current": {
-    "id": "T15KS09",
-    "phase": "build",
-    "attempt": 1,
-    "base": "daeda956e86a63efd081f867cffb5eb1ed3afe67",
-    "issued": false,
-    "issued_at": "2026-12-23T15:55:58Z"
-  },
+  "current": null,
   "steps": {
     "T15KS01": {
       "status": "done",
@@ -76,7 +69,8 @@
     },
     "T15KS09": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "rescued": true
     },
     "T15KS10": {
       "status": "todo",
@@ -90,6 +84,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "T15KS09a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -101,10 +100,18 @@
     "T15KS06",
     "T15KS07",
     "T15KS08",
-    "T15KS09",
+    "T15KS09a",
     "T15KS10"
   ],
   "watchdog": "trig_01SDJDEhSY7XY6YYkAxQgk2Z",
   "runner_started_at": "2026-12-22T21:52:20Z",
-  "taken_over_at": "2026-12-23T16:01:11Z"
+  "taken_over_at": "2026-12-23T16:01:11Z",
+  "last_failure": {
+    "id": "T15KS09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15KS09.md) says:\nNo full `pnpm verify` passed in three runs; each failed on a different test outside this track, and each of those passes alone. No code was changed (the step repairs nothing).\n\n## The three full runs (`t15k-checks.mjs verify T15KS09`, each alone on the 4-CPU container)\n\n| Run | Result | Failed | Lone run afterwards |\n| --- | --- | --- | --- |\n| 1 (`.tmp/T15KS09-verify.run1.log`) | `exit 1 in 2503 s`; 1 failed, 72532 passed, 50 skipped | `tools/db/prune-test-tenants.test.ts` \"touches no tenant inside a cutoff ... (d)\": `Test timed out in 120000ms` | `pnpm test <file>`: 41 passed, 30.9 s |\n| 2 (`.tmp/T15KS09-verify.run2.log`) | `exit 1 in 2063 s`; 1 test and 2 files failed, 72521 passed, 61 skipped | `packages/db/test/snapshot.test.ts` (suite): `pg_dump ... schema \"pgboss_t_1798045679_641f85d9\" does not exist` | 11 passed, 14.3 s |\n|  |  | `packages/server-admin/test/plans/billing-policies.test.ts` \"edits default with the values it has ...\": the list of plans differed by `nostafffc09ae6b73e0` | 9 passed, 10.1 s |\n| 3 (`.tmp/T15KS09-verify.log`, same as `.run3.log`) | `exit 1 in 2044 s`; 1 file failed, 72476 passed, 107 skipped | `packages/server/test/isolation/jobs.test.ts` (world se",
+    "log": null,
+    "at": "2026-12-23T17:59:40Z"
+  }
 }

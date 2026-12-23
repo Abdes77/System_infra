@@ -29,35 +29,35 @@
       "name": "Isolation leaks",
       "target": "0; three more tenant tables and nine more procedures covered (100 and 238)",
       "how": "pnpm kpi:k1 --gate and node autobuild/steps/t15k-checks.mjs k1 100 238",
-      "step": "T15KS09"
+      "step": "T15KS09a"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate",
-      "step": "T15KS09"
+      "step": "T15KS09a"
     },
     {
       "id": "K4",
       "name": "Upgrade without failed requests",
       "target": "0 failed of at least 5,000 with migrations 1500 to 1502 applied under load",
-      "how": "pnpm kpi:k4 --gate (T15KS02 and T15KS09) and node autobuild/steps/t15k-checks.mjs k4",
-      "step": "T15KS09"
+      "how": "pnpm kpi:k4 --gate (T15KS02 and T15KS09a) and node autobuild/steps/t15k-checks.mjs k4",
+      "step": "T15KS09a"
     },
     {
       "id": "K6",
       "name": "Navigation and shell size",
       "target": "at target and not worse than the start reading T15KMAIN, taken on the merged main without this track (at most 1.0 kB and 30 ms more)",
       "how": "pnpm kpi:k6 --gate and node autobuild/steps/t15k-checks.mjs k6",
-      "step": "T15KS09"
+      "step": "T15KS09a"
     },
     {
       "id": "KA",
       "name": "Browser suite",
       "target": "100 % pass, none skipped or flaky (existing files; no new screen)",
       "how": "pnpm test:e2e through accept:run --strict, then node tools/accept/run.mjs --floor",
-      "step": "T15KS09"
+      "step": "T15KS09a"
     }
   ],
   "milestones": [
@@ -76,21 +76,21 @@
   ],
   "waits_for_t14k": [
     {
-      "step": "T15KS09",
+      "step": "T15KS09a",
       "waits_for": "T14K merged into main (T14KS07, T14KS08, its closing) and main merged here by the orchestrator",
       "why": "the acceptance measures the code that ships",
       "who": "the orchestrator, by the checklist \"The merge before the acceptance\" of autobuild/PLAN_REVIEW.md, with an independent review of the merge",
       "check": "node autobuild/steps/t15k-checks.mjs ready"
     },
     {
-      "step": "T15KS09",
+      "step": "T15KS09a",
       "waits_for": "T14K's outcome for K1's time (239 to 247 s of 240 s before this track)",
       "why": "that time belongs to main's keeper and to T14K; no step here repairs it and no limit moves",
       "who": "the orchestrator writes it into the line - T15K merge: of docs/DECISIONS.md before the acceptance starts",
       "check": "node autobuild/steps/t15k-checks.mjs ready"
     },
     {
-      "step": "T15KS09",
+      "step": "T15KS09a",
       "waits_for": "a second K6 start reading (step label T15KMAIN) from the merged main without this track's commits",
       "why": "growth that came with main is not this track's",
       "who": "the orchestrator, in a separate worktree",
@@ -1029,7 +1029,7 @@
       }
     },
     {
-      "id": "T15KS09",
+      "id": "T15KS09a",
       "title": "Acceptance run of track T15K (full verify by the builder; browser suites, reviewed checks, K1, K2, K4, K6 by the gate)",
       "milestone": "M3",
       "kind": "accept",
@@ -1052,8 +1052,8 @@
       ],
       "checks": [
         "node autobuild/steps/t15k-checks.mjs ready",
-        "node autobuild/steps/t15k-checks.mjs verified T15KS09",
-        "for l in 'Start readings:' 'Not verified:' 'Deploy:' 'Servers left running: none'; do grep -qF \"$l\" autobuild/reports/T15KS09.md || { echo \"autobuild/reports/T15KS09.md lacks the line $l\"; exit 1; }; done",
+        "node autobuild/steps/t15k-checks.mjs verified T15KS09a",
+        "for l in 'Start readings:' 'Not verified:' 'Deploy:' 'Servers left running: none'; do grep -qF \"$l\" autobuild/reports/T15KS09a.md || { echo \"autobuild/reports/T15KS09a.md lacks the line $l\"; exit 1; }; done",
         "for p in $(pgrep -f 'tools/dev/[s]tack.mjs'); do [ \"$(readlink /proc/$p/cwd)\" != \"$PWD\" ] || { echo \"tools/dev/stack.mjs still runs here (process $p)\"; exit 1; }; done",
         {
           "cmd": "node autobuild/steps/t15k-checks.mjs beside packages/server/test/isolation/part-15.test.ts packages/permissions/test/matrix/part-15.test.ts packages/server/test/finance",
@@ -1064,11 +1064,11 @@
           "timeout_s": 1500
         },
         {
-          "cmd": "K4_STEP=T15KS09 pnpm accept:run --only kpi:k4 --strict && node autobuild/steps/t15k-checks.mjs k4",
+          "cmd": "K4_STEP=T15KS09a pnpm accept:run --only kpi:k4 --strict && node autobuild/steps/t15k-checks.mjs k4",
           "timeout_s": 1200
         },
         {
-          "cmd": "K6_STEP=T15KS09 pnpm accept:run --only kpi:k6 --strict && node autobuild/steps/t15k-checks.mjs k6",
+          "cmd": "K6_STEP=T15KS09a pnpm accept:run --only kpi:k6 --strict && node autobuild/steps/t15k-checks.mjs k6",
           "timeout_s": 1800
         },
         {
@@ -1130,7 +1130,7 @@
       "effort": "medium",
       "why": "Writing from the code and the reports, with a check for every required section and name, so sonnet at medium; an opus review at medium reads each sentence against the code.",
       "depends_on": [
-        "T15KS09"
+        "T15KS09a"
       ],
       "covers": [
         "Q15.39"
