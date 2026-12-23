@@ -71,7 +71,7 @@
     "TFIG1",
     "TUI10"
    ],
-   "steps_estimate": 16,
+   "steps_estimate": 17,
    "branch": "claude/final-build-tfig6",
    "priority": 4
   },

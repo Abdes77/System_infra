@@ -2,7 +2,7 @@
 
 Part 57, figures and advice (`docs/design/part-57.md`; read D1, D3, D12, 4.1, 4.2, 4.6, 4.7, 5.2). How old the stock is, what it ties up and costs a day, which kinds stand still, and what faster turnover or more billed hours would bring.
 Inventory rows: stock age and tied-up money (18.08), return calculator (18.11).
-Needs: TFIG6 (package, ports), TIP3 (cost total and days held on the unit). Migrations: none planned; numbers 5730 to 5739 are this track's. Step ids `TFIG7S01` and on. Branch `claude/final-build-tfig7`. Feature keys `figures.stock`, `figures.calculators`, both off.
+Needs: TFIG6 (package, ports), TIP3 (cost total and days held on the unit). Wanted, not needed: TUI08 (the settings form of every module, step 9), where limits and rates are edited; until then `settings.module.*` and the assistant. Migrations: none planned; numbers 5730 to 5739 are this track's. Step ids `TFIG7S01` and on. Branch `claude/final-build-tfig7`. Feature keys `figures.stock`, `figures.calculators`, both off.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. Step gates run the
 step's own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from

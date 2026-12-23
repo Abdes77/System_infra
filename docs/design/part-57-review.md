@@ -128,3 +128,53 @@ Smallest repair: `sellers` (and `summary` when amounts are in more than one curr
 | S13 | Repaired. A scenario has up to 20 lines, so the mix varies, with worked numbers; the stock figure has number by state and asked prices | Design D10, 4.2, 4.6; TFIG6 Q57.30; TFIG7 Q57.51 |
 | S14 | Repaired. Matched over the whole period, converted month by month | Design D13; TFIG8 Q57.77 |
 | S15 | Repaired. TFIG7 asks `demandOf` through the same port when it is there | TFIG7 Q57.55 |
+
+## Check of the repairs (Opus, high, an agent that did not see the work; 23 December 2026)
+
+Read: commit `a6941a25a`, all nine specs, the catalog, and the code named below. By script: every step count equals `steps_estimate` (105 in all); every requirement has a step; every need of the nine tracks exists (TBUY6 since `3440fbacc`; further down, TBUY3's need TFIN13 is not in part 53's catalog yet), no cycle; migrations are in range; the changed numbers (mix, two currencies, group, statistic) are right.
+
+| Finding | State | What is left |
+| --- | --- | --- |
+| M3 | **Open** | The block is planned well, but figures about people can never reach a file. `f` in print is built from `exportAccess`, whose policy is `actionPolicy(policy, 'export')`; that result has no named actions (`packages/permissions/src/policy.ts:579`, permissions.md 2.13). So `actionPolicy(f.policy, 'people_figures')` gives `{ allow: false }` for everybody (run and seen). A manager's PDF, sheet and scheduled report show the own row only, and the generic test of Q57.34 fails. Repair in D12, Q57.33, Q57.34: `FigureCtx` also carries the policy for figures of people, worked out from the person's **own** policy; in print `intersectPolicies(actionPolicy(p, 'export'), actionPolicy(p, 'people_figures'))` (run: allows). Add a reader with the action to the generic test |
+| M7 | **Open** | The rule is right, but cannot be read as written. Converting at each month's rate needs groups by seller **and** month; `store.totals` has two groupings, no filter per measure, and at most 1,000 pairs (`TOTALS_GROUPS_MAX`). From 84 sellers a year is refused, not from 1,001 as Q57.39 says. Won and lost, or channel and state, need a third grouping, so "three statements" (Q57.37, KFG7) does not hold with `currency`. Repair: first without months; only when another currency appears, one statement per month; state by filter; write the number of statements |
+| S3 | Open in part | As M7. Also Q57.27: a copy from results groups person by month, so a company with 84 people or more always gets `TOO_MANY_RECORDS` (the design itself plans for 300). Read it month by month |
+| S2 | Open in part | The builds moved from `pdf` to `bulk`. `bulk` runs 2 jobs per worker and 1 per tenant (`packages/db/src/queue.ts:188`) and holds a person's own spreadsheet export (`reports-export.ts:275`) and all imports. They now wait behind the batch, and KFG10 measures only `reports.export.pdf`. Repair: KFG10 also measures `reports.export.xlsx` and an import, of the same tenant and of others; say how the builds give way |
+| S12 | Open in part | The cuts are right. The help check: see below |
+| M1 | Right, one line left | Kinds, both sides and the unchanged result are right. But a **unit** is no stock product (design 53, D27): its bill is booked as cost, and TFIN12 moves it to stock in another entry. For North the fixed sentence would say "0 booked to stock" while the unit stands there. Say "goods for stock" with "units not counted", or leave the amount out (D13, Q57.74, Q57.76, Q57.81, the accountant's line) |
+| M2 | Right | Small: `decide` has no `expectedVersion`, so "two at once" (`CONFLICT`) cannot be told from a holder who changes the decision a day later. The level of a price review found by market value alone is undefined (the formula gives less than 1) |
+| M4 | Right | One rule in D11, 5.2, the clause and TFIG2, TFIG3, TFIG6. In files: M3 |
+| M5 | Right | `attributesHash` and `recipientAccess` give what is needed |
+| M6 | Right | `keep` does what is said; Q57.15 and KFG1 have the case |
+| S1 | Right, one contradiction | D6 still says "after the first attempt to send, the file is never built again"; 4.5 and Q57.9 do build it again when rights changed. Add the exception to D6 |
+| S4 to S9, S11, S13 to S15 | Right | S11 is ready as text; the orders are not recorded yet |
+| S10 | Right, decline founded | `wantedOf` is only on the branch of TS9B |
+
+**New, from the repairs and the screens**
+
+1. **Names of people can reach the model.** D9 and Q57.13 make statements "never from a person" out of the sheets of `withSheets`. An `XlsxSheet` holds titles and plain cells (`packages/print/src/model.ts:73`); it does not say that a column is a person. With `report.figures`, sellers and targets per person stand in the same sheets. Repair: `withSheets` gives the kind of each column, a figure marks its own, no kind means no statement; a sellers' figure in KFG4 (TFIG1 Q57.12, Q57.13; TFIG6 Q57.34).
+2. **The stop.** (a) TBUY6 allows a feature under one key only and fails at start on a second claim (its Q49.93). `figures.pages` claims every `figures.*` feature and `figures.statistic` claims `figures.statistic` too: leave that one out of `figures.pages` (Q57.32, Q57.105, design "Switched off for all"). (b) `figures.pages` does not reach files: TBUY6 acts in `authorizeProcedure`, where the print loader does not pass. Ask `moduleStopped` in the one function that runs a figure (Q57.33).
+3. **Two screens rest on something no need names.** The Today page (TFIG5S10): no track of the catalog builds it. The settings form of every module (TUI08, step 9), the only place to edit limits, rates and `figures.people`: name it as wanted in TFIG6, TFIG7 and TFIG4.
+4. **Shared documents** still hold the old text: `docs/DECISIONS.md` (part 57 lines, and "join them"), C57-3, the accountant's line, and the rows of part 57 in `autobuild/UI_DEFERRED.md`. The new lines are written, not yet taken over.
+
+**The help check (Q57.109).** Not asked for. The rows 02.10 and 24.08 want help texts, steps per role and a guide for a failed sync; that is content for TFIG5 to deliver, not a lasting duty for others. It would turn other chains red: `pnpm check` fails when one script fails, each step gate runs it, and TFIG5 needs only TIP4, so it can merge before most of the 72 other tracks of parts 48 to 58. Each new feature key or failure code would then be red until its chain wrote an article. The check also cannot know the part of a key: `FEATURES` has only `key` and `description`. An order beforehand announces this but does not remove it. Repair: the check fails only for what is wrong in an article that exists (language, unknown key, page or code, HTML); missing articles are printed and never fail; TFIG5's acceptance measures its own coverage; the line "Every chain" in the hand-over goes.
+
+**The size of TFIG6.** 16 steps are an honest count and under the limit of about 18; nothing in it is unasked. Keep one track: a cut costs a second Fable review and acceptance. Two changes: S08 holds too much (function and procedure; print half, sheet, loader, generic test), so cut it in two (17 steps); and it needs only S04, not S06, when plan against result is registered in S06. Then the block (S11) comes before the plans, and TFIG7, TFIG8 and TFIG9 see early what they stand on.
+
+### Second repairs (by the designer, 23 December 2026)
+
+| Point | Repair | Where |
+| --- | --- | --- |
+| M3, people in files | `FigureCtx` carries `people`, worked out from the person's own policy, in a file as the intersection of export and `people_figures` (run again on `policy.ts`: the nested form refuses, the intersection allows, without the action it refuses). Generic test with four readers. Part 54's functions take the access they are given | Design D11, D12, 5.1; TFIG6 Q57.29, Q57.33, Q57.34; TFIG2 Q57.39; TFIG3 Q57.63, Q57.66 |
+| M7 | Won, lost and open by group: three statements, five with the period before; one more per month only when another currency appears. 300 sellers work; refused only above 1,000 | Design 4.6, KFG7; TFIG2 Q57.37, Q57.39, Q57.45, KFG7 |
+| S3 | A copy from results reads month by month; tested with 300 people | TFIG6 Q57.23, Q57.27 |
+| S2 | One build at a time per workspace and per worker process, so one place of `bulk` stays free; KFG10 also measures the spreadsheet export and an import, in the same and in other workspaces | Design 4.4, 4.5, Scale; TFIG1 Q57.8, Q57.17, KFG10 |
+| M1 | No amount booked to stock any more; the sentence names goods and units that may still be held | Design D13, 4.2, 4.6; TFIG8 Q57.74, Q57.76, Q57.81; accountant's line |
+| M2 | `expectedVersion` on `decide`; the level of a price review found by the market value is defined | Design 4.2; TFIG4 Q57.86, Q57.90, Q57.92 |
+| S1 | The one exception stands in D6 | Design D6 |
+| New 1, names and the model | `withSheets` gives the kind of each column; no kind, no statement; a sheet with a person column gives none; cases in KFG4 | Design 4.5, KFG4; TFIG1 Q57.12, Q57.13; TFIG6 Q57.33, Q57.34 |
+| New 2, the stop | `figures.pages` leaves out `figures.statistic`; `runFigure` asks for the stop, so files are covered | Design D12, 3.1, Scale; TFIG6 Q57.32, Q57.33; TFIG9 Q57.105 |
+| New 3, two screens | The "Today" page is in no track: done without, the first steps stand in the help drawer and as a block for any home page. TUI08 is named as wanted in TFIG4, TFIG6, TFIG7 and TFIG9 | Design 4.7; TFIG5 Q57.121 |
+| New 4, shared documents | The part's lines are corrected again in the hand-over file; `docs/DECISIONS.md`, `docs/OPEN_QUESTIONS.md`, `docs/HUMAN_TODO.md` belong to the coordinator | out/part-57-shared.md |
+| Help check, S12 | Fails only on faults in articles that exist; missing ones are printed; coverage is measured at TFIG5's acceptance; no duty for other chains | Design 9, 10; TFIG5 Q57.109, Coverage |
+| Size of TFIG6 | S08 cut in two (17 steps, 106 in all); S08 needs S04 only; the block comes before the plans | TFIG6 outline and order; catalog |
+| Left for the planners | Statements at the same time or one after another; the cost of a second currency; one build per process; the copy as a job; part 54's functions; which keys belong to parts 48 to 58 | "For the planner of the track" in TFIG1, TFIG2, TFIG3, TFIG5, TFIG6 |

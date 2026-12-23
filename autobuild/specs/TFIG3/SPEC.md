@@ -25,10 +25,10 @@ The functions of TWRK2, TWRK3 and TWRK4, `store.totals` for work orders that are
 
 ## Requirements
 
-- **Q57.63 The port.** `packages/server/src/figures/ports/work.ts` with a stand-in: `attendanceTotals`, `capacityTotals`, `workTimeTotals`, `billedTimeTotals` (`ctx, { from, to, by: 'user' | 'orgUnit' | 'day', orgUnitId? }` to minutes), `attendanceEntries`, `workTimeEntries` (`ctx, { from, to, userId, cursor? }` to ids, start, minutes, work order id), `partsSalesTotals` (`ctx, { from, to, by: 'orgUnit' | 'month' }` to money), `openWork(ctx, { orgUnitId? })`. The caller's rights are applied inside; the port passes `ctx` and never a system reader. For entries of another person the port asks first for the action and the setting of Q57.66.
+- **Q57.63 The port.** `packages/server/src/figures/ports/work.ts` with a stand-in: `attendanceTotals`, `capacityTotals`, `workTimeTotals`, `billedTimeTotals` (`ctx, { from, to, by: 'user' | 'orgUnit' | 'day', orgUnitId? }` to minutes), `attendanceEntries`, `workTimeEntries` (`ctx, { from, to, userId, cursor? }` to ids, start, minutes, work order id), `partsSalesTotals` (`ctx, { from, to, by: 'orgUnit' | 'month' }` to money), `openWork(ctx, { orgUnitId? })`. The caller's rights are applied inside. The port passes the `FigureCtx` of Q57.33, never the request and never a system reader; for other persons it passes `f.people`, and without that it asks for nobody but the caller. The functions of part 54 must therefore take the policy and store they are given and not ask the store for the named action again, because in a file that store has none.
 - **Q57.64 Hours.** `figures.work.summary`: capacity (planned less leave), attendance, minutes on jobs, billed minutes; utilisation = on jobs / attendance, efficiency = billed / on jobs, productivity = billed / attendance. 160, 128 and 112 hours give 80 %, 87.5 % and 70 %. A share over 0 is null. Sums are in minutes; hours are only shown.
 - **Q57.65 Down to the entries.** Every share of one's own time comes with the two queries behind it; for others only with the action and the setting of Q57.66, else the share comes with totals per branch and no queries. `attendanceEntries` and `workTimeEntries` return entries whose minutes add up exactly to its numerator and denominator. Test over a day with a break, work past midnight, and a clock change (the night of 31 October 2027 has 25 hours).
-- **Q57.66 Per person.** `figures.work.people`: own row for everybody; all rows only with the action `people_figures` on the work order type and the setting `figures.people` on, read under `actionPolicy(policy, 'people_figures')`, so an action for one branch gives that branch. A person's leave is shown as less capacity, never with its reason.
+- **Q57.66 Per person.** `figures.work.people`: own row for everybody; all rows only with the action `people_figures` on the work order type and the setting `figures.people` on, read through `f.people` (Q57.33), so an action for one branch gives that branch, on screen and in a file. A person's leave is shown as less capacity, never with its reason.
 - **Q57.67 Work and money.** Open work orders by state and age, "done, not billed" with number and amount, revenue of the period, discounts given, by branch. Cost and margin only when visible. Discount is list price less billed price of the billed lines.
 - **Q57.68 Jobs without a unit** count the same (a cleaning firm's job). Jobs for the company itself count as worked, never as billed.
 - **Q57.69 Parts against target.** Measures `billed_minutes` and `parts_revenue` for plans. `figures.work.parts({ planId })`: sold so far, target, what is left, spread over the months left with `distribute`: 600,000 less 420,000.01 over three months is 60,000.00, 59,999.99, 60,000.00. A target already reached gives 0, not a negative month.
@@ -78,6 +78,12 @@ Built here, after the API, from the table of design 4.7 (states empty, loading, 
 | Hours and jobs | `report.params`, `report.figures` (board 26); `templates/modules/figures/objects/work.json` and a builder's starter | `figures.read` | Q57.71 | S07 |
 
 Browser path: `e2e/figures-work.spec.ts`: a manager opens the page and a branch's open work; a worker sees only the own row.
+
+## For the planner of the track
+
+Not settled by the design; look at the code first and write the answer into the plan.
+
+- Part 54 has no design yet. If its functions take only the request's `ctx`, agree the shape with its designer before S06; a wrapper here that skips their rights is not allowed.
 
 ## Assumptions about part 48 used here
 

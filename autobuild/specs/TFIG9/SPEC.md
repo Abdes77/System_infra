@@ -2,7 +2,7 @@
 
 Part 57, figures and advice (`docs/design/part-57.md`; read D15, 3.1 (5770), 4.2, 4.6 "Statistic", 4.7, 5). A company compares its own sales with a public statistic that its industry pack names: a share of the market where the statistic is a count, growth against growth where it is an index. Period and market number always stand beside the result.
 Inventory row: market share, in its general form (18.09).
-Needs: TFIG6 (sale source, package). Migration 5770 (platform); numbers 5770 to 5779 are this track's. Step ids `TFIG9S01` and on. Branch `claude/final-build-tfig9`. Feature key `figures.statistic`, off.
+Needs: TFIG6 (sale source, package). Wanted, not needed: TUI08 (the settings form of every module, step 9) for `figures.statistic_map`. Migration 5770 (platform); numbers 5770 to 5779 are this track's. Step ids `TFIG9S01` and on. Branch `claude/final-build-tfig9`. Feature key `figures.statistic`, off.
 
 Rules that bind every step: `CLAUDE.md`; sections 10 (the bar), 13 (models) and 14 (context) of `autobuild/COORDINATION.md`. Step gates run the
 step's own checks plus `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`, and need the builder's report line `Verify: exit 0`. New texts come from
@@ -32,7 +32,7 @@ app from starting when a variable is missing. Before writing a piece that is not
 - **Q57.102 The comparison.** `figures.statistic.compare({ series, region, periods })`: per period own number and which measure it is, market number or index, share or the two growths, the statistic's name, address, `published_on` and `fetched_at`. Design's numbers: 2.50 % and 2.00 %; +20.00 % of revenue against +5.36 % of the trade's turnover index. The answer says whether the index is adjusted for season or prices, because the own number is not.
 - **Q57.103 Same period, same region.** Own sales are counted over exactly the statistic's period and only from branches the setting `figures.statistic_map` assigns to the region (default: all branches to the country of the legal entity). A period not published yet is shown as "not published", never compared with an estimate. A market number of 0 gives no share.
 - **Q57.104 No false share.** An index never gives a share. A count whose own number is larger than the market's gives `not_comparable`, because the definitions differ.
-- **Q57.105 Rights and staff.** Own numbers come from the caller's store; `basis: 'own_access'` is said, since a reader of one branch gets that branch's share. Staff: `tradeStatistics.status`, `.fetchNow`; the key `figures.statistic` of TBUY6 (declared here with `defineModuleStop`, `reading: 'stops'`) stops job and answers.
+- **Q57.105 Rights and staff.** Own numbers come from the caller's store; `basis: 'own_access'` is said, since a reader of one branch gets that branch's share. Staff: `tradeStatistics.status`, `.fetchNow`; the key `figures.statistic` of TBUY6 (declared here with `defineModuleStop`, `reading: 'stops'`; only this key claims the feature `figures.statistic`) stops job and answers, in files through `runFigure`.
 - **Q57.106 Screens: market, and series for staff.** Client page "Market" of design 4.7 from `report.figures`: own number, market number or growth, period, source with its address, the word "share" only for a count. Staff page: series with last fetch, last fault, "fetch now".
 
 ## KPIs of this track

@@ -28,7 +28,7 @@ app from starting when a variable is missing. Before writing a piece that is not
 ## Requirements
 
 - **Q57.108 An article.** Package `packages/help` (`@erp/help`, server side): `defineArticle({ key, features, audiences, pages, codes, related })`; texts in `packages/help/locales/<language>/<key>.md` with a title, a summary of one sentence, numbered steps, and "if it does not work". Limited Markdown (headings, lists, links to articles and pages); raw HTML is refused.
-- **Q57.109 The check.** `tools/checks/help-articles.mjs` with a self-test: every article exists in every catalog language; every key, page and code it names exists; every feature key of parts 48 to 58 that is in `main` has an article; every code with which a connection or scheduled import can fail has one; no article uses a word of one trade. The rule about feature keys binds the other chains, so step S04 announces it first with `node autobuild/coord.mjs order`, and until the merge a missing article is a warning.
+- **Q57.109 The check.** `tools/checks/help-articles.mjs` with a self-test. It fails only on a fault in an article that exists: a catalog language without it, an unknown feature key, page or code, raw HTML, a word of one trade. Feature keys and failure codes without an article are printed and never fail, so no other chain has a duty and `pnpm check` stays green when a module arrives. `--coverage` measures what this track itself delivers, at its acceptance.
 - **Q57.110 The industry's words.** Terms stand in the text as `{term:unit}`, `{term:unit.plural}` and are filled from the pack of the company through `ports/pack.ts`; without a pack the neutral word. Test with a pack for boats and one for a firm without units; an article that needs units is absent for the second.
 - **Q57.111 Only what one has.** `help.search`, `.get` and `.forPlace` give only articles of features the workspace has and audiences the caller belongs to; another is `NOT_FOUND`.
 - **Q57.112 Searching.** `help.search({ query })`: at most 10, by title, summary, keywords and text, with prefix and one typing error, in the reader's language, else English and said so. Queries are not stored. 20 set questions, written before the articles, find the right one in the first three.
@@ -37,14 +37,14 @@ app from starting when a variable is missing. Before writing a piece that is not
 - **Q57.115 The list.** `help.steps.list`: at most 12 steps for the caller in order, with state, article and page. `help.steps.mark` writes one's own row in `tenant.first_steps_done` (`done`, `skipped`), through `commitChange`; nobody sees another person's list. A module switched on later adds its steps; that is the training for a new module. A list where all is done or skipped is empty.
 - **Q57.116 A new employee.** Test: a person with the role of a seller finds a unit by its title (`records.search`), its open tasks (`records.list` by the unit) and the guide on that subject (`help.search`), in three calls. For the company without units the same with an assignment.
 - **Q57.120 Screen: help.** A button in the header of every page and a link beside each error with a known code open a drawer: the article for this place, search, reading, back. Loaded on demand; the shell grows by at most 1 kB compressed. Focus goes in and comes back; Escape closes.
-- **Q57.121 Screen: first steps.** Block `help.first_steps` for the Today page: steps with tick, link and article; a tick by hand where nothing can be checked; the block goes away when all is done or skipped.
+- **Q57.121 Screen: first steps.** Block `help.first_steps`: steps with tick, link and article; a tick by hand where nothing can be checked; gone when all is done or skipped. It stands on top of the help drawer, and a pack or an admin can put it on the home page of a role (`config.homePageId`, in `main`). The "Today" page of `docs/REQUIREMENTS.md` section 23 is in no track of the catalog; nothing here needs it, and whoever builds it can place the block.
 
 ## KPIs of this track
 
 | KPI | Target | Command |
 | --- | --- | --- |
 | KFG9 finding | 20 of 20 questions in the first three | `pnpm test packages/help` |
-| Coverage | 100 % of failure codes of connections and scheduled imports, and of feature keys of parts 48 to 58 in `main` | `pnpm check` (`help-articles`) |
+| Coverage, once, at this track's acceptance | 100 % of the failure codes of connections and scheduled imports, and of the feature keys of parts 48 to 58, that are in `main` then | `node tools/checks/help-articles.mjs --coverage` |
 | `help.search` | p95 at most 50 ms; the index takes at most 20 MB per process | `pnpm test packages/server/test/help`, printed |
 | K1 isolation | 0 leaks, every new table, procedure and job covered | `pnpm kpi:k1 --gate` |
 | K2 permission matrix | 100 %, with this track's cases of design 5.2 | `pnpm kpi:k2 --gate` |
@@ -53,7 +53,7 @@ app from starting when a variable is missing. Before writing a piece that is not
 
 ## What changes for people using the app
 
-Nothing until a key is on. Then a help button in the header and, on the Today page, the first steps.
+Nothing until a key is on. Then a help button in the header, and in its drawer the first steps.
 
 ## Independent review
 
@@ -82,7 +82,13 @@ Built here, after the API, from the table of design 4.7 (states empty, loading, 
 | Help drawer and its button | the shell's drawer (board 25 on 13 and 19), `packages/runtime/src/help/`; no block, because it stands on every page | `help.search`, `.get`, `.forPlace` | Q57.120 | S09 |
 | First steps | new block `help.first_steps` (board 26): the steps are no records | `help.steps.list`, `.mark` | Q57.121 | S10 |
 
-Browser path: `e2e/help.spec.ts`: a new employee ticks a step, opens its article from the list, searches for another.
+Browser path: `e2e/help.spec.ts`: a new employee opens help, ticks a step, opens its article from the list, searches for another.
+
+## For the planner of the track
+
+Not settled by the design; look at the code first and write the answer into the plan.
+
+- How the script knows that a key belongs to parts 48 to 58: `FEATURES` has only `key` and `description`. A list in the check's own fixture, made at the acceptance, is enough, because nothing later depends on it.
 
 ## Assumptions about part 48 used here
 
@@ -106,7 +112,7 @@ concurrency; every review by an agent that did not see the work. No step builds 
 | TFIG5S07 | The steps | build | At least five steps per audience with their checks. `first-steps.test.ts` | sonnet, medium | opus, high | Q57.114, Q57.115 |
 | TFIG5S08 | New employee, failed import | test | The two stories through the API, for both companies. `help-stories.test.ts` | opus, high | opus, high | Q57.113, Q57.116 |
 | TFIG5S09 | Screen: help | build | Button, drawer, error links, size of the shell. `pnpm test packages/runtime`, `pnpm kpi:k6`, `pnpm test:a11y` | opus, high | opus, high | Q57.120 |
-| TFIG5S10 | Screen: first steps | build | Block, place on the Today page. `pnpm test packages/blocks/test/help`, `pnpm test:e2e e2e/help.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q57.121 |
+| TFIG5S10 | Screen: first steps | build | Block, on top of the help drawer, on a home page in the test. `pnpm test packages/blocks/test/help`, `pnpm test:e2e e2e/help.spec.ts`, `pnpm test:a11y` | opus, high | opus, high | Q57.121 |
 | TFIG5S11 | Review | review | Findings repaired. `node tools/checks/findings.mjs --closed TFIG5S11` | opus, high | opus, high | all |
 | TFIG5S12 | Acceptance and documents | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; K6 compared; `docs/ARCHITECTURE.md` (section 10 names each procedure), `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/RUNBOOK.md`, `docs/DECISIONS.md`; `docs/HOWTO.md` gains "Add a help article and a first step" | sonnet, medium | sonnet, medium | all |
 

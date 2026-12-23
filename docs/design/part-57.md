@@ -124,7 +124,7 @@ file is stored first (`tenant.print_outputs`, kept 7 days, readable by that pers
 is sent with those same bytes and the key `report:<delivery id>`. *Reason:* the mail provider answers
 409 when a key comes back with another content; a PDF made twice is not the same bytes. The provider
 keeps a key for 24 hours, so a delivery that could not be sent within 20 hours of its first attempt
-becomes `failed`, code `too_late`, instead of risking a second mail. After the first attempt to send, the file is never built again. *Rejected:* building the file
+becomes `failed`, code `too_late`, instead of risking a second mail. After the first attempt to send, the file is built again in one case only: the reader's rights have changed (4.5, step 3); what the provider then says about the key is handled there. *Rejected:* building the file
 again on each attempt.
 
 **D7. The clock of a schedule is the company's.** The time zone is that of the chosen legal entity,
@@ -183,11 +183,11 @@ double line after a double click.
 only when the setting `figures.people` is on **and** the caller holds the named action `people_figures` on the record type it is worked out from (the bound sale type; for hours the work order type).
 An absent action means nobody has it. The setting wins over the action.
 
-- The query runs under `actionPolicy(policy, 'people_figures')`, joined with the policy of the read. So an action with a condition ("only my branch") gives exactly the rows it holds for.
+- The query runs under `actionPolicy(policy, 'people_figures')`, worked out from the person's **own** policy (D12 says why this matters in a file). So an action with a condition ("only my branch") gives exactly the rows it holds for.
 - A plan editor may type a target for a person without it, but does not read the lines or actuals of others. Saving leaves lines the editor cannot see as they are and says how many.
 - A rank is given only to someone who holds both, because a rank is a statement about the others.
 - The entries behind a share of hours are given for one's own time, and for others only with both. Without them a share comes with totals per branch.
-- *Currency.* Amounts per person are converted to one currency before a share or a rank is worked out: `currency`, by default the base currency of the default legal entity, at the rate of the last day of each month. If a rate is missing, shares and ranks are absent for everybody, with a note.
+- *Currency.* Amounts per person are converted to one currency before a share or a rank is worked out: `currency`, by default the base currency of the default legal entity, at the rate of the last day of each month (4.6 says how many statements that takes). If a rate is missing, shares and ranks are absent for everybody, with a note.
 - Honest limit: a person who may read all sales can count them in a list. The rule decides what the platform prepares, not what the records reveal.
 
 - *Worker monitoring.* From memory, to be checked by a lawyer in each country: GDPR (information,
@@ -204,6 +204,9 @@ access (configuration, schema, policy), the store, the person, language, zone an
 
 - On screen and for the assistant the procedure builds `f` from the caller's access.
 - In a PDF, a spreadsheet and a scheduled report the block `report.figures` asks for it. There `f` is built from `exportAccess` (`packages/server/src/print/access.ts`): the export rule, a store without memory.
+- `f` also carries `people: { policy, store } | null`, the access for figures of other persons; `null` when the setting is off. On screen its policy is `actionPolicy(p, 'people_figures')`, in a file `intersectPolicies(actionPolicy(p, 'export'), actionPolicy(p, 'people_figures'))`, both from the person's own policy `p`.
+  It cannot be made from the export policy: the result of `actionPolicy` has no named actions any more, so asking it for `people_figures` refuses everybody.
+- `runFigure` is the one function that runs a figure, for a procedure and for the print loader. It asks for the figure's feature and for the stop of that feature. While stopped, a page shows the stop's text, and a file leaves the block out and says so in its notes.
 - A measure whose fields are hidden is absent: no zero, no dash with a hint. The same holds for sorting, ranks, targets of margin and the rules of advice.
 - A workflow has no step that reads a figure, so there is nothing to prove there.
 
@@ -222,8 +225,8 @@ accounts, so different charts need no mapping of our own.
   - The buyer's side `P`: a supplier bill puts the partner only on the payable line, so its entry is found by that line. `P` is the net of all other lines of the entry except VAT and exchange differences: cost lines, `grni` (goods for stock, a liability) and price variance.
   - `matched = min(I, P)` over the whole period asked, per pair of companies. It is taken out of income and out of cost, each on **one line of its own** ("internal sales", "internal purchases"). The companies' own lines stay as they are, and **the total result never changes**.
   - What does not match, `I - P`, is not taken out; it is shown with its entries.
-- *What is left, named and not estimated.* The answer says how much of `P` was booked to stock (`grni`). Whether those goods are still held is not in the bill's entry, nor in the stock entry, which names no supplier; so it is not claimed. The sentence says that profit
-  on goods still held inside the group is in the result.
+- *What is left, named and not estimated.* Goods and units sold inside the group may still be held. How much is not known: a bill's entry does not say it, a stock entry names no supplier, and a unit's cost reaches the stock account by another entry (part 53, D27). So no amount is given, only the sentence that profit
+  on goods and units still held inside the group is not removed.
 - *Currency.* Each month is converted at the rate of its last day (today's for the running month)
   from `rateSourceFor`. A missing rate leaves that company out, named. *Rejected:* a daily average: twenty
   rate reads per month and company for a figure that claims no such exactness.
@@ -307,7 +310,7 @@ a line in `TENANT_TABLES`, a row factory, a Drizzle definition and an entry in `
 Both tables hold no figure. The file is in `print_outputs`, which has its own rules.
 
 **The stop for all companies** is track TBUY6 of part 49 (design 49, 4.6: `platform.module_stops`, `platform_api.module_stopped`, `moduleStopped(key)`, `defineModuleStop({ key, title, features, reading })`, staff `moduleStops.list`, `.set`; behaviour as design 55, D27, with a choice per key whether
-reading stops too). This part only uses it. Keys: `figures.reports`, `figures.summary` (reading goes on), `figures.pages`, `figures.statistic` (reading stops too, because here reading is the load).
+reading stops too). This part only uses it. A feature may stand under one key: `figures.pages` claims every `figures.*` feature except `figures.statistic`, which the key of that name claims. Keys: `figures.reports`, `figures.summary` (reading goes on), `figures.pages`, `figures.statistic` (reading stops too, because here reading is the load).
 
 **5710 `tenant.figure_plans`** (TFIG6; `restore`)
 
@@ -411,11 +414,11 @@ for the assistant (part 46, D4). Every read of a figure answers `{ asOf, sources
 | `figures.work.summary` | `figures.work` | member | read | `{ from, to, orgUnitId? }` | capacity, attendance, worked, billed, three shares, open work, revenue, discount | TFIG3 |
 | `figures.work.people` | same | own row; all with `people_figures` | read | the same | rows with filters | TFIG3 |
 | `figures.work.parts` | same | member | read | `{ planId, orgUnitId? }` | sold, target, what is left per month | TFIG3 |
-| `figures.group.incomeStatement` | `figures.group` | who may read the ledger of the entities | read | `{ legalEntityIds, from, to, currency }` | per line: each company and the total; two lines "internal"; of which booked to stock; unmatched; left out | TFIG8 |
+| `figures.group.incomeStatement` | `figures.group` | who may read the ledger of the entities | read | `{ legalEntityIds, from, to, currency }` | per line: each company and the total; two lines "internal"; unmatched; left out | TFIG8 |
 | `figures.group.internalEntries` | same | the same | read | `{ legalEntityIds, from, to, side }` | entry ids and amounts | TFIG8 |
 | `figures.group.ownParties.get`, `.suggest` / `.set` | same | `customize` | read / always | links | links, suggestions | TFIG8 |
 | `figures.advice.list` | `figures.advice` | member | read | `{ rule?, orgUnitId?, decided?, limit }` | items by rule with facts, evidence ids, freshness, action; with `decided: true` the decided ones with who, when, why | TFIG4 |
-| `figures.advice.decide` | same | who sees the item now; for everybody with `advice_decide` | write | `{ rule, typeId, recordId, decision, until?, reason, commandId }` | decision and whom it counts for | TFIG4 |
+| `figures.advice.decide` | same | who sees the item now; for everybody with `advice_decide` | write | `{ rule, typeId, recordId, decision, until?, reason, expectedVersion, commandId }` (`null`: no decision known) | decision, its version and whom it counts for | TFIG4 |
 | `figures.statistic.series` / `.compare` | `figures.statistic` | member | read | `{}` / `{ series, region, periods }` | series; own, market, share or growth, period, source | TFIG9 |
 | `help.search`, `.get`, `.forPlace` | `help.articles` | member | read | `{ query }` / `{ key }` / `{ page?, code? }` | articles in the pack's words | TFIG5 |
 | `help.steps.list` / `.mark` | `help.first_steps` | the person | read / write | `{}` / `{ key, state, commandId }` | steps with state | TFIG5 |
@@ -433,7 +436,7 @@ All new, all off: `reports.schedule` (needs `reports.pages` and `reports.export`
 | Job | Queue | What | Track |
 | --- | --- | --- | --- |
 | `report_schedules.fire` | automation, delayed | writes the deliveries, queues the builds, arms the next. Feature `core`, so that it is not lost while a key is off; it then only arms | TFIG1 |
-| `report_schedules.build` | bulk, so that a person's own export on `pdf` does not wait behind them | builds one reader's file and stores it | TFIG1 |
+| `report_schedules.build` | bulk; one at a time per workspace and per worker process (4.5) | builds one reader's file and stores it | TFIG1 |
 | `report_schedules.send` | automation | sends the stored file | TFIG1 |
 | `report_schedules.arm` | daily, and on `config.published`, `money.entity.updated` | heals a lost job, follows a changed time zone, deletes old rows | TFIG1 |
 | `statistics.fetch` | daily, platform | fetches the series the packs name | TFIG9 |
@@ -446,7 +449,8 @@ Notification kind: `reports.schedule_problem` (on).
 1. `fire` locks its outbox event, then the schedule row (the lock order of `import-schedules/arm.ts`). It works out the period, resolves
    readers now (people, roles, branches; at most 100, sorted by id; more: `too_many_recipients`, nothing is sent, the owner is told), inserts the
    deliveries `on conflict do nothing`, queues one `build` per new row, and arms the next firing. One transaction.
-2. `build` takes 18 seconds at most. It creates the `print_outputs` row itself, already running, so a waiting report never counts in the reader's limit of 10 own outputs and is never cleaned up as too old.
+2. Builds give way. A workspace has one build waiting or running; when it ends it queues the next. A worker process runs one build at a time and puts a second back for 15 seconds, so that of the two places of `bulk` one stays free for imports and exports.
+   `build` takes 18 seconds at most. It creates the `print_outputs` row itself, already running, so a waiting report never counts in the reader's limit of 10 own outputs and is never cleaned up as too old.
    `recipientAccess`; the version of the reader's rights **with their branches and groups** (`permissionsVersion(roles, configVersion, attributesHash(...))`) goes into `perm_version`. The data is read once and kept.
    Is `summary` on and are at least 11 seconds left, the statements go to the model for at most 6, so that 5 stay for rendering. Then the document is put together from the kept parts and rendered.
    If the output is already finished, step 2 is only the state change; if it failed or is gone, it is built again as long as no mail was tried.
@@ -457,7 +461,7 @@ Notification kind: `reports.schedule_problem` (on).
    When the provider says that the key is in use and the file was built again after an earlier attempt, the first mail went out: `sent`, code `sent_before_change`.
 
 `buildPrint` gains two optional inputs: `preface` (paragraphs printed before the first block) and `withSheets` (gives the sheets next to the PDF's
-document, from the same read). Without them its output is byte for byte what it was.
+document, from the same read, with the kind of every column). Without them its output is byte for byte what it was.
 
 ### 4.6 Calculations with their numbers
 
@@ -487,6 +491,8 @@ give 720,000, so the year ends at 1,060,000: gap -140,000. Eleven sales with 10 
 Conversion is won / (won + lost), both decided in the period; open sales are counted apart. The total's share is margin over amount, not the average of shares.
 **Two currencies.** The same Kim and Sam, but Ali sold for 210,000 SEK with a margin of 14,700 and for 20,000 EUR with a margin of 4,000, all in one month at 11.20. In SEK: 434,000 and 59,500, share 13.71 %, rank 1; Sam 2, Kim 3.
 All: 1,554,000 and 170,700, share 10.98 %. Added without converting, Ali's margin would be 18,700 and the last. Without a rate for EUR nobody gets a rank or a share.
+**How it is read.** `store.totals` groups by two fields at most, has no filter per measure and gives at most 1,000 groups; money comes per currency. So: won by group, lost by group, open now by group: three statements, five with the period before. Only when another currency than the asked one appears,
+one more statement per month of the period (won in that month, by group), so that each month gets its own rate: a year by seller in two currencies is 3 + 12.
 
 **Outcome of a unit.** Expected: purchase 150,000, transport 2,000, preparation 6,000, selling 1,000 = 159,000; price 175,000; margin 16,000. Real:
 150,000, 1,800, 11,400, 1,000 = 164,200; price 172,000; margin 7,800. Preparation is 5,400 over; opening it lists the entries, among them the job line that
@@ -509,8 +515,7 @@ hour at 25 % margin 7,000; 95,000 a month, 1,140,000 a year.
 **Parts target left.** 600,000 for the year, 420,000.01 sold by September: 179,999.99 over three months is 60,000.00, 59,999.99, 60,000.00.
 
 **Group.** Company A (SEK): income 5,000,000, cost 4,200,000. Company B (EUR, 11.20): income 40,000 = 448,000, cost 30,000 = 336,000. A invoices B 67,200. B's bill of 6,000 EUR has a service line of 4,500, booked as cost (50,400), and
-goods for stock of 1,500, booked to `grni` (16,800). `I` = 67,200, `P` = 67,200, matched 67,200. Income 5,448,000 - 67,200 = 5,380,800; cost 4,536,000 - 67,200 = 4,468,800; result 912,000 = 800,000 + 112,000. Said beside it: 16,800 of the internal purchases were
-booked to stock. If B has booked only the service line so far: matched 50,400; income 5,397,600, cost 4,485,600, result again 912,000, and 16,800 of A's internal sales are shown as unmatched.
+goods for stock of 1,500, booked to `grni` (16,800). `I` = 67,200, `P` = 67,200, matched 67,200. Income 5,448,000 - 67,200 = 5,380,800; cost 4,536,000 - 67,200 = 4,468,800; result 912,000 = 800,000 + 112,000. If B has booked only the service line so far: matched 50,400; income 5,397,600, cost 4,485,600, result again 912,000, and 16,800 of A's internal sales are shown as unmatched.
 
 **Statistic.** Count: 48 own sales, market 1,920: 2.50 %; the year before 40 of 2,000: 2.00 %. Turnover index: own revenue 4,000,000 to 4,800,000 is +20.00 %, the trade's index 112.0 to
 118.0 is +5.36 %.
@@ -528,12 +533,12 @@ The rule of 9 December 2026 against new screens is over (`docs/REQUIREMENTS.md` 
 | `figures.scenario` | what-if lines beside the real result | the same, and it must never save by itself | TFIG6 |
 | `figures.calculator` | inputs with every step of the result (`turnover`, `work`) | no record is behind it | TFIG7 |
 | `figures.advice` | items by rule with their facts and three answers | a list of records has neither facts nor a decision | TFIG4 |
-| `help.first_steps` | steps with a tick, for the Today page | the steps are no records | TFIG5 |
+| `help.first_steps` | steps with a tick; for any page, and on top of the help drawer | the steps are no records | TFIG5 |
 
 - `useFigure(key, params)` in `@erp/blocks` calls `figures.read`; the other blocks have one hook each. No block fetches by itself. Feature keys: `report.figures` has `figures.core`, and the figure's own key is asked by the server; the others have `figures.plans` (two), `figures.calculators`, `figures.advice` and `help.first_steps`.
 - The period, branch and person at the top are the parameter bar (`report.params`, screen half by TUI10); a figure's parameters are bound to its variables.
 - The pages lie as template objects in `templates/modules/figures/objects/` (assumption A48-55-1). The builder's starters list them too ("Results", "Stock", "Hours and jobs", "Group", "Targets", "Market"), so a company without a pack adds one with two clicks.
-- Limits and rates are module settings; their form is the one of every module (TUI08, step 9). Nothing is built for them here.
+- Limits and rates are module settings; their form is the one of every module (TUI08, step 9: wanted by TFIG6, TFIG7, TFIG4 and TFIG9, no need). Until it is there they are set through `settings.module.*`, also by the assistant. Nothing is built for them here.
 - Tiles, bars, tables and colours are those of board 26 and of `report.chart`; every bar chart has its table for a screen reader. Built-in words are in the catalogs, the industry's words come from the pack, `start` and `end`, never left and right.
 
 **Every screen has these states:** empty (says what is missing and links to where it is set, if the person may set it), loading (a frame of the same height), no right (the figure or column is not there; a page whose only figure is refused says "not available to you"), error (one sentence and "try again"; `TOO_MANY_RECORDS` says why),
@@ -542,10 +547,10 @@ module not in the plan (the lock of section 23, drawn by the menu). A hidden col
 | Screen | Who | What it must do | Beyond the common states; phone | Made of (board) | Procedures | Step |
 | --- | --- | --- | --- | --- | --- | --- |
 | Scheduled reports (settings) | everybody for their own; admin for all | list with next time and last result; form in a drawer: page, period, rhythm, readers, language, summary, with the next five times; pause, send now, remove; what was sent to whom and why something was not | paused with its reason; page gone; list becomes cards | list 13, form 25, settings 21 | `reportSchedules.*` | TFIG1S13 |
-| Any report page with a figure | who may open the page | the block `report.figures` | notes of D8 above the table | 26 | `figures.read` | TFIG6S11 |
-| What counts as a sale (settings) | admin | choose type and fields, see issues and the numbers of the last three months as a check | unset, stale, `family_split` | settings 21, form 25 | `figures.source.*`, `figures.read` | TFIG6S12 |
-| Targets and budgets | plan editors; others read | list of plans; grid of months; copy last year with a change; spread a year; make active; plan against result with the sales behind a number | conflict on saving; lines of others not shown, with their number; phone: one person at a time | list 13, `figures.plan`, `report.figures` | `figures.plans.*` | TFIG6S13 |
-| What if | plan editors | lines per kind with volume, price, margin share; gap beside the real result; keep as scenario | says "changes nothing" at all times; phone: sliders one under the other | `figures.scenario` (26) | `figures.scenarios.evaluate`, `figures.plans.save` | TFIG6S14 |
+| Any report page with a figure | who may open the page | the block `report.figures` | notes of D8 above the table | 26 | `figures.read` | TFIG6S12 |
+| What counts as a sale (settings) | admin | choose type and fields, see issues and the numbers of the last three months as a check | unset, stale, `family_split` | settings 21, form 25 | `figures.source.*`, `figures.read` | TFIG6S13 |
+| Targets and budgets | plan editors; others read | list of plans; grid of months; copy last year with a change; spread a year; make active; plan against result with the sales behind a number | conflict on saving; lines of others not shown, with their number; phone: one person at a time | list 13, `figures.plan`, `report.figures` | `figures.plans.*` | TFIG6S14 |
+| What if | plan editors | lines per kind with volume, price, margin share; gap beside the real result; keep as scenario | says "changes nothing" at all times; phone: sliders one under the other | `figures.scenario` (26) | `figures.scenarios.evaluate`, `figures.plans.save` | TFIG6S15 |
 | Results | managers; sellers for themselves | by channel, branch, kind and month, with the period before; sellers with rank, or only the own row | figures of people off: own row and why | `report.figures` (26) | `figures.read` | TFIG2S09 |
 | Outcome of one unit | who sees its costs | tab on the unit: expected, real, difference, folding out to the entry and its source | no costs visible: the tab is not there | detail 24, `report.figures` | `figures.read` | TFIG2S09 |
 | Stock | managers, buyers | count, state, value, asked prices, age by bucket, cost a day, turnover; open a bucket; kinds that stand still | rate not set: says so and links to it | `report.figures` (26), list 13 | `figures.read` | TFIG7S08 |
@@ -557,7 +562,7 @@ module not in the plan (the lock of section 23, drawn by the menu). A hidden col
 | Market | owner, sales manager | own number beside the statistic, with period, source and "share" or "growth" | not published yet; no series chosen | `report.figures` (26) | `figures.read`, `figures.statistic.series` | TFIG9S07 |
 | Statistic series (staff) | staff with `jobs.manage` | state of each series, last fault, fetch now | source off | staff 27, list 13 | `tradeStatistics.*` | TFIG9S07 |
 | Help | everybody | a button in the header and beside an error opens a drawer: article for this place, search, read | no article for this place: search; phone: full height | drawer of the shell (25) | `help.search`, `.get`, `.forPlace` | TFIG5S09 |
-| First steps | everybody | up to 12 steps with tick, link and article, on the Today page | all done: the block goes away | `help.first_steps` (26) | `help.steps.*` | TFIG5S10 |
+| First steps | everybody | up to 12 steps with tick, link and article: on top of the help drawer, and as a block on the home page of a role when a pack or an admin puts it there. No track builds the "Today" page of section 23, so nothing here waits for it | all done: it goes away | `help.first_steps` (26) | `help.steps.*` | TFIG5S10 |
 
 Browser suite: it is near its time limit, which stays. One short path per row group (one spec file per track, plus the scan of `pnpm test:a11y`); every other state is a component test. Each acceptance step writes the suite's time before and after into its report.
 
@@ -576,7 +581,7 @@ Sign-in does not change. No new door to tenant data: `getTenantDb`, the record s
 6. `group.incomeStatement` with a legal entity of another tenant, or one the caller may not read: `NOT_FOUND`, nothing added.
 7. The jobs with a payload of another tenant: `packages/server/test/isolation-jobs/figures.ts`.
 8. The 60 second memory: two callers with different hidden fields ask the same figure in a row; the second gets no margin.
-9. `figures.read` and the block `report.figures` with a figure whose key is off, or that the caller may not see: the same `NOT_FOUND` as for an unknown figure; the same page in a scheduled file leaves the block out.
+9. `figures.read` and the block `report.figures` with a figure whose key is off, or that the caller may not see: the same `NOT_FOUND` as for an unknown figure; the same page in a scheduled file leaves the block out. A sellers' figure in a file for a reader who may see figures of people in one branch and export only their own records holds no more than both rights allow.
 10. A reader is moved to another branch between building and sending: the file is built again, or nothing is sent.
 
 ### 5.2 Permission matrix (K2), `packages/permissions/test/matrix/part-57.test.ts`
@@ -633,12 +638,12 @@ The lines for the owner (statistic contracts per country, lawyer, accountant) ar
 | KFG1 one mail per period and reader | 0 lost, 0 double over 200 runs with a kill at every step and two workers, and after a restore of the tenant | `pnpm test packages/server/test/report-schedules/kill.test.ts` |
 | KFG2 rights in a scheduled file | 0 of at least 60 generated cases show a value the reader's own export would not; a branch or role changed between build and send counts as a case. TFIG6 extends it to pages with `report.figures`, over every registered figure | `pnpm test packages/server/test/report-schedules/rights.test.ts` |
 | KFG3 schedule clock | 0 errors over 5 years, 6 time zones, all cadences, against a table worked out apart | `pnpm test packages/server/test/report-schedules/next.test.ts` |
-| KFG4 summary | 100 % of printed statements true; 0 names of people in 40 prompts; hostile names change nothing | `pnpm kpi:ai` |
+| KFG4 summary | 100 % of printed statements true; 0 names of people in 40 prompts, among them reports with a sellers' figure and with targets per person; hostile names change nothing | `pnpm kpi:ai` |
 | KFG5 worked numbers | all of 4.6 to the minor unit | `pnpm test packages/figures` |
 | KFG6 figures reconcile | every row's figures equal the sum over the records its `filter` returns, 500 generated cases | `pnpm test packages/server/test/figures/reconcile.test.ts` |
-| KFG7 speed | `figures.sales.summary` with 2,000,000 sales: measured first (TFIG2S03), live and from stored totals; the target is then fixed at twice the reading of the live case, and never above 3,000 ms p95. It takes three statements at once: decided in the period by group and state, open now, and with `compare` the period before | `pnpm kpi:k3` with the part's entry |
+| KFG7 speed | `figures.sales.summary` with 2,000,000 sales, measured first (TFIG2S03): three statements in one currency, five with the period before, and with a second currency one more per month. The target of each case is then fixed at twice its reading; the first at most 3,000 ms p95 | `pnpm kpi:k3` with the part's entry |
 | KFG8 group | income less cost equals the sum of the companies' results in 1,000 generated ledgers | `pnpm test packages/figures/test/eliminate.test.ts` |
-| KFG9 help | 20 of 20 set questions find the right article in the first three; every connection error code has an article | `pnpm test packages/help` and `pnpm check` |
+| KFG9 help | 20 of 20 set questions find the right article in the first three; at TFIG5's acceptance, every failure code of connections and every feature key of parts 48 to 58 then in `main` has an article | `pnpm test packages/help`, `node tools/checks/help-articles.mjs --coverage` |
 | K1, K2, K4, K6 | 0 leaks; 100 %; 0 failed of 5,000; within noise | `pnpm kpi:k1 --gate`, `kpi:k2 --gate`, `kpi:k4 --gate`, `kpi:k6` |
 
 Each track is accepted with `pnpm accept:run --only verify,test:e2e,check:selftest,frozen:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`. One end-to-end test for the part (TFIG2S08): the manager of a branch opens a missed
@@ -651,7 +656,7 @@ target and reaches the sales behind it; group management compares two branches; 
 - `defineMeasure({ key, unit, needs, actual })` in `packages/server/src/figures/measures.ts` (TFIG6): a measure usable in plans. First ones: `sales_count`, `revenue`, `margin`, `extras`; TFIG3 adds `billed_minutes`, `parts_revenue`.
 - `defineFigure({ key, feature, params, run })` in `packages/server/src/figures/figures.ts` (TFIG6): a figure of any module, at once usable in `report.figures`, the PDF, the sheet and a scheduled report. `useFigure` in `@erp/blocks`.
 - `defineAdviceRule({ key, feature, needs, params, find })` (TFIG4): parts 49, 53 and 55 may add rules (rentals overdue, stored goods past their date).
-- `defineArticle`, `defineFirstStep` (TFIG5): every later module brings its article and steps.
+- `defineArticle`, `defineFirstStep` (TFIG5): any module may bring an article and steps; none must.
 - `buildPrint` with `preface` and `withSheets` (TFIG1).
 - `@erp/figures` (TFIG6).
 
@@ -707,11 +712,11 @@ Own additions:
 
 | Question (COORDINATION section 15) | Answer | Measured |
 | --- | --- | --- |
-| 5,000 tenants | Nothing runs for a tenant without schedules. If one in five mails a report to five people each morning, 5,000 files are due within ten minutes. They wait in the queue `bulk`, spread by the offset of D7, one tenant starts 4 every 15 seconds. Limits: 20 active schedules per tenant with readers other than the owner, 5 per person for oneself, 100 readers each, 500 files a day | KFG10: 5,000 deliveries of 1,000 tenants with a stand-in renderer of 1.5 s and 8 workers are all sent within 60 minutes; meanwhile no interactive job and no person's own `reports.export.pdf` waits longer than before the batch, within noise. `node tools/kpi/report-schedules.mjs` |
+| 5,000 tenants | Nothing runs for a tenant without schedules. If one in five mails a report to five people each morning, 5,000 files are due within ten minutes. They wait in the queue `bulk`, spread by the offset of D7, one build at a time per workspace and worker process. Limits: 20 active schedules per tenant with readers other than the owner, 5 per person for oneself, 100 readers each, 500 files a day | KFG10: 5,000 deliveries of 1,000 tenants with a stand-in renderer of 1.5 s and 8 workers are all sent within 60 minutes; meanwhile no interactive job waits longer than before, within noise; and a person's own `reports.export.pdf`, `reports.export.xlsx` and an import wait at most 5 seconds longer (p95) in other workspaces, at most 20 in one that is sending. `node tools/kpi/report-schedules.mjs` |
 | A job killed or run twice | Unique rows, stored bytes, a key per mail, state checked first (D6). Plans are saved in one change. Statistics are written by key; a second fetch writes the same rows. Advice stores only decisions | KFG1; for the others, each job's test runs it twice and killed |
 | Cost to normal pages | None. No hook in the save path, no new query on a page. The blocks are loaded when a page uses them; the shell gets one button (TFIG5), nothing else. Stored totals add their usual trigger to a type that asks for them (part 32 measures it) | K6 within noise; shell bundle grows by 0 bytes, by at most 1 kB in TFIG5 |
 | Switched off for one tenant | The feature key; within 30 seconds. Queued jobs check it and stop as `skipped`, code `feature_off`; the schedule stays and goes on when the key returns | test per key |
-| Switched off for all | Staff set a stop with a reason (TBUY6), in force within 10 seconds. `figures.reports`: the jobs `build` and `send` and the changing procedures of schedules. `figures.summary`: the AI part only. `figures.pages`: every `figures.*` procedure, reading too, because here reading is the load. `figures.statistic`: job and answers. Unreadable: the last known value for 5 minutes, then stopped, as the shared helper does | test: with `figures.reports` stopped nothing is sent, the schedules stay armed, and the last due period goes out after the stop is lifted |
+| Switched off for all | Staff set a stop with a reason (TBUY6), in force within 10 seconds. `figures.reports`: the jobs `build` and `send` and the changing procedures of schedules. `figures.summary`: the AI part only. `figures.pages`: every figure but the statistic, on screen and in files, reading too, because here reading is the load. `figures.statistic`: job and answers. Unreadable: the last known value for 5 minutes, then stopped, as the shared helper does | test: with `figures.reports` stopped nothing is sent, the schedules stay armed, and the last due period goes out after the stop is lifted |
 
 ## Inventory row -> requirement -> track
 
@@ -759,5 +764,5 @@ Own additions:
 
 **Without anything of part 48.** All of TFIG1, TFIG6, TFIG8 and TFIG9 (its series come from the module's defaults until the pack has a section), and the first steps of TFIG7 (calculators) and TFIG5 (article store, search). All stay held by the owner's order 61 until the chain lifts it.
 
-**Sizes.** The catalog had 55 steps for five tracks. The specs have 105 for nine: TFIG1 15, TFIG2 11, TFIG3 9, TFIG4 11, TFIG5 12, TFIG6 16, TFIG7 11, TFIG8 11, TFIG9 9. Eighteen are reviews and acceptances, and 15 are screens, which the first cut did not have. The rest of the
+**Sizes.** The catalog had 55 steps for five tracks. The specs have 106 for nine: TFIG1 15, TFIG2 11, TFIG3 9, TFIG4 11, TFIG5 12, TFIG6 17, TFIG7 11, TFIG8 11, TFIG9 9. Eighteen are reviews and acceptances, and 15 are screens, which the first cut did not have. The rest of the
 difference is the ports to the neighbours, the clock of the schedules and the way of a figure into print. No track passes 18 steps, so the screens stay with their feature.
