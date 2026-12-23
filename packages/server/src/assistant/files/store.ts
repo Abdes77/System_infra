@@ -5,7 +5,13 @@
 // statements is reached by nobody from then on, whatever the assistant's own row says. What is not
 // reached is `NotFoundError` without a reason. Audit rows and events hold the file id, state and
 // code: never the name, a line or a notice.
-import { commitChange, type Json, type TenantWriteTx, ValidationError } from '@erp/db';
+import {
+  commitChange,
+  type Json,
+  type TenantWriteTx,
+  TransactionTimeoutError,
+  ValidationError,
+} from '@erp/db';
 import { NotFoundError } from '@erp/records';
 import { previewAsked } from '../../device/mode.ts';
 import type { FileStatus } from '../../files/detect.ts';
@@ -234,11 +240,41 @@ async function readingOf(ctx: FilesContext, file: FoundRow): Promise<Reading> {
   };
 }
 
+const SQLSTATE = /^[0-9A-Z]{5}$/;
+const CONSTRAINT = /^[a-z0-9_]{1,63}$/;
+
+/**
+ * The database refused the statement that stores a reading. Its own error is not passed on: it
+ * carries the parameters of the statement and may quote the row, and those are the lines of the
+ * file. This one says only which rule refused.
+ */
+export class ReadingNotStoredError extends Error {
+  /** The SQLSTATE of the database's error; null when it gave none. */
+  readonly code: string | null;
+  /** The constraint of `tenant.assistant_files` that refused the row; null for another failure. */
+  readonly constraint: string | null;
+  constructor(failure: unknown) {
+    const { code, constraint_name: constraint } = (failure ?? {}) as Record<string, unknown>;
+    const sqlState = typeof code === 'string' && SQLSTATE.test(code) ? code : null;
+    const refusedBy =
+      typeof constraint === 'string' && CONSTRAINT.test(constraint) ? constraint : null;
+    super(
+      `assistant files: the reading was not stored (${[sqlState ?? 'no SQLSTATE', refusedBy]
+        .filter(Boolean)
+        .join(', ')})`,
+    );
+    this.name = 'ReadingNotStoredError';
+    this.code = sqlState;
+    this.constraint = refusedBy;
+  }
+}
+
 /** Stores a reading unless another call was first, or the file is no longer as it was read. */
 async function keep(ctx: FilesContext, file: FoundRow, reading: Reading): Promise<void> {
   await change(ctx, 'read', file.id, {
     apply: async (tx) => {
-      const [row] = await tx.query<Pick<OwnFile, 'state' | 'code'>>(
+      // The one statement here that is given text of a file.
+      const stored = tx.query<Pick<OwnFile, 'state' | 'code'>>(
         `update tenant.assistant_files a
             set state = $4, code = $5, pages = $6::int, lines = $7::jsonb, notices = $8::jsonb,
                 sha256 = $9
@@ -258,6 +294,11 @@ async function keep(ctx: FilesContext, file: FoundRow, reading: Reading): Promis
           file.status,
         ],
       );
+      const [row] = await stored.catch((failure: unknown) => {
+        // The time limit's own error holds nothing of the statement.
+        if (failure instanceof TransactionTimeoutError) throw failure;
+        throw new ReadingNotStoredError(failure);
+      });
       return row;
     },
   });

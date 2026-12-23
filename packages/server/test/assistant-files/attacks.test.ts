@@ -768,6 +768,7 @@ describe('what is left behind', () => {
       breaks: { ...text, contentType: ODD },
       storeFails: text,
       databaseFails: csv,
+      statementFails: text,
       infected: { ...text, status: 'infected' },
     } satisfies Record<string, Partial<Upload>>;
     type Case = keyof typeof specs;
@@ -785,6 +786,11 @@ describe('what is left behind', () => {
         ]);
       }
     }
+    // The statement that stores the lines is refused itself: the hash of the file's row is none.
+    // The database's own error holds that statement's parameters and quotes the row it refused.
+    await inTenant(ws, `update tenant.file_objects set sha256 = 'no-hash' where id = $1::uuid`, [
+      free.statementFails,
+    ]);
     const ctx = await contextOf(ws, owner.session);
     const theirs = await contextOf(other, other.members.admin.session);
     // The names stand in `file_objects` by the design; nothing written from here on may hold one.
@@ -881,12 +887,23 @@ describe('what is left behind', () => {
       breaks: [200, 'damaged'],
       storeFails: [500, 'INTERNAL_SERVER_ERROR'],
       databaseFails: [200, undefined],
+      statementFails: [500, 'INTERNAL_SERVER_ERROR'],
       infected: [200, 'file_blocked'],
     });
     expect(new Set(refusals)).toEqual(new Set([404]));
     // Each failure was seen: by the reporter, and by the code that called.
     expect(reported.length).toBeGreaterThanOrEqual(2);
     expect(thrown.length).toBeGreaterThanOrEqual(3);
+    // The refused statement too, by both: an error that says which rule of the table refused, and
+    // nothing of what the statement was given. The reading is not stored and is tried again.
+    for (const errors of [reported, thrown]) {
+      expect(deep(errors)).toContain('ReadingNotStoredError');
+      expect(deep(errors)).toContain('assistant_files_sha256_check');
+    }
+    expect(await givenRow(asSpace(ws), free.statementFails)).toMatchObject({
+      state: 'waiting',
+      lines: null,
+    });
 
     // The control: the marker is in the lines of the two that were read, and nowhere else.
     const withLines = await inTenant<{ id: string; user: string }>(
