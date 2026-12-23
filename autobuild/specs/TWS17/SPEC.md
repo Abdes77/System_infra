@@ -30,6 +30,23 @@ export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?
   customer?: { at: string; minor: number | null; currency: string | null } | null }): Promise<void>;  // event site.outcome.changed { id }
 ```
 
+`packages/server/src/sites/visitor.ts` (TWS1; everyone is `null` until TWS3 sets a reader):
+
+```ts
+export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
+export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
+export function setVisitorReader(read: typeof visitorOf): void;
+// Every change that WRITES a visitor's id, landing address or consent (an entry, an outcome, a chat) passes the three through this first, inside its own
+// transaction. It locks the visitor's row (for share) and gives back what still holds. No visitorId: as given (path and utm values only), never 'granted'.
+// A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
+export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
+export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
+export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId, so the first case holds
+// A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
+// all: everything was taken back; false: only advertising.
+export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
+```
+
 A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/` and one line in `parts/index.ts`:
 
 ```ts
@@ -75,14 +92,14 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.1702 Before it is opened** nothing is stored, nothing is asked of the app and the client is not loaded. Opening it is the visitor's request, so no consent question.
 - **Q45.1703 Joining.** Choosing a channel for a site adds the site's active addresses to its origins, and removes them when the address goes. Over 10 is refused with a sentence.
 - **Q45.1704 Headers.** The page with the part gets the app's API as the one more `connect-src`, from the fixed list of TWS1.
-- **Q45.1705 Outcome.** The app's API never sees the site's cookie. So when the panel has its session, the script sends the widget's token to `POST /_s/chat`; the server checks it (`verifyWidgetToken`, TINB2) and that its channel is this site's, and stores 4575 `tenant.site_chats`: widget session, site, version, page, section, visitor if any. A job looks at chats of the last 7 days
+- **Q45.1705 Outcome.** The app's API never sees the site's cookie. So when the panel has its session, the script sends the widget's token to `POST /_s/chat`; the server checks it (`verifyWidgetToken`, TINB2) and that its channel is this site's, and stores 4575 `tenant.site_chats`: widget session, site, version, page, section, visitor, landing and consent if any, through `visitorNow`; `onConsentBack('chats', …)` clears them, a case in KWS28. A job looks at chats of the last 7 days
   whose conversation has got a lead and calls `recordSiteOutcome` (`lead`, that record, `via` `chat`, the chat's id) once.
 
 ## KPIs of this track
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS28 before opening | pages with the part, not opened: 0 bytes stored in the browser, 0 requests to the app | `node tools/kpi/sites.mjs --only KWS28 --gate` |
+| KWS28 before opening | pages with the part, not opened: 0 bytes stored in the browser, 0 requests to the app; consent taken back between opening a chat and its lead: 0 outcomes `granted` | `node tools/kpi/sites.mjs --only KWS28 --gate` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app

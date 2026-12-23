@@ -39,6 +39,15 @@ export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?
 export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
 export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
 export function setVisitorReader(read: typeof visitorOf): void;
+// Every change that WRITES a visitor's id, landing address or consent (an entry, an outcome, a chat) passes the three through this first, inside its own
+// transaction. It locks the visitor's row (for share) and gives back what still holds. No visitorId: as given (path and utm values only), never 'granted'.
+// A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
+export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
+export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
+export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId, so the first case holds
+// A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
+// all: everything was taken back; false: only advertising.
+export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
 ```
 
 The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
@@ -89,8 +98,11 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
 - **Q45.306 Folding.** Job `sites.visits`, every minute for tenants that have beacons: at most 5,000 rows, read with `for update skip locked`, folded and deleted **in one `commitChange`** with one audit row. A visit ends after 30 minutes of silence. A list `onVisitsFolded(tx, rows)` lets TWS6 add its units.
 - **Q45.307 The reader** `setVisitorReader`: cookie → hash → visitor of this site, kept 60 s.
 - **Q45.308 Origin of an outcome.** The visit gets its `outcome` on `site.outcome.recorded`. The origin is written by a job on `site.outcome.lead`: `recordOrigin(tx, { typeId: lead_type_id, recordId: lead_record_id, … })` **on the lead, for all three kinds** (by `via`: `website_form`, `website_booking`, `website_sale`, and `website_chat` for a lead from the chat, new entries in `sources.json`), never on the booking and never on an order,
-  which is no record. Source key = the outcome's id, `at` = the outcome's time, `granted` only with *advertising*, else `denied`; then `landing` of the outcome is emptied, at the latest 30 days after it, lead or not. A lead with two outcomes (two forms, or a form and a sale) has two origins, as TADI allows.
-- **Q45.309 Taking it back.** `/_s/c` with a refusal, or a request through the tenant: visitor and visits deleted; on **every outcome and every entry** of the visitor, also one that still waits for its payment, its binding or an admin, `consent` becomes `denied`, `landing` and `visitor_id` are emptied, so that nothing worked off later can be recorded as granted; taking back only *advertising* does the same to `consent` and `landing`; `setOriginConsent(…, 'denied')` for the leads of these outcomes (`lead_type_id`, `lead_record_id`), `__Host-vs_v` ended; `__Host-vs_c` now holds the refusal, so that the question does not come back at once. The consent rows stay as proof.
+  which is no record. Source key = the outcome's id, `at` = the outcome's time, and the consent as it is **at that moment**: the job passes the outcome through `visitorNow` (the row of the visitor, locked) and writes `granted` only if the outcome says `granted` **and** the visitor's row still exists with *advertising*, else `denied`, and corrects the outcome likewise; then `landing` of the outcome is emptied, at the latest 30 days after it, lead or not. A lead with two outcomes (two forms, or a form and a sale) has two origins, as TADI allows.
+- **Q45.309 Taking it back.** By `/_s/c` with a refusal. One `commitChange`: (1) lock the visitor's row `for update`; (2) read the leads of its outcomes (`lead_type_id`, `lead_record_id`); (3) call every entry of the list `onConsentBack` (block above); (4) `setOriginConsent(…, 'denied')` for these leads; (5) delete the visitor and its visits, or, if only *advertising* was taken back, set `marketing` to false. Then `__Host-vs_v` is
+  ended, and `__Host-vs_c` holds the refusal, so that the question does not come back at once. The consent rows stay as proof. The list, one line each in the track that owns the table: outcomes (TWS1), entries (TWS8), chats (TWS17); each sets `consent` to `denied` and empties `landing`, with `all` also `visitor_id`, on every row of the visitor, also one that still waits for its payment, its binding or an admin. This track names no table of others.
+  **Nothing can slip past.** Whoever writes a trace asks `visitorNow` under the same lock: before the withdrawal, its row is there to be cleared; after it, the row of the visitor is gone and the trace is written empty. So neither the reader's 60 seconds (Q45.307) nor a job that copies an entry's old consent into an outcome can bring it back. If the database ends one of two for a deadlock, that change is run again.
+- **Q45.312 On the tenant's request.** `sites.visitors.forget({ typeId, recordId })` (feature `sites.tracking`, grant `customize`; the record is read with the caller's own store first) does the same for the visitors of that lead's outcomes, when a person asks the company instead of the site.
 - **Q45.310 Kept**: beacons a day, visits 90 days (13 months with an outcome), consents 25 months, sums as long as the site. The cleaning is spread by tenant over the day.
 - **Q45.311 Never**: the visitor's address in a row or log, a fingerprint, a script or picture of another company.
 
@@ -98,7 +110,7 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows of the visitor left after withdrawal, `site_consents` apart; consent taken back between an order and its payment or lead: 0 origins `granted`; 0 answers, addresses, landing addresses or visitor ids in the audit log and the events, read as `erp_admin`; the question not asked again too early | `node tools/kpi/sites.mjs --only KWS11 --gate` |
+| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows of the visitor left after withdrawal, `site_consents` apart; consent taken back before, during and after the writing of an outcome and of its origin (outcomes made by the test itself; entries, orders and chats are cases of KWS8, KWS21 and KWS28): 0 origins `granted`; 0 answers, addresses, landing addresses or visitor ids in the audit log and the events, read as `erp_admin`; the question not asked again too early | `node tools/kpi/sites.mjs --only KWS11 --gate` |
 | KWS12 visits at scale | 10 million beacons of 5,000 tenants with killed jobs: every beacon in exactly one visit; p95 at most 5 s a tenant and tick | `… --only KWS12 --gate` (10,000 in `pnpm verify`) |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
@@ -118,7 +130,7 @@ The helper stands beside `runOutboxTransaction`; the test that keeps the list of
 
 ## Owns
 
-`packages/server/src/sites/consent/**`, `sites/visits/**`, `packages/site/src/client/consent.ts` and `visit.ts`, `apps/site/server/routes/{consent,visit}.ts`, migrations 4520 to 4529, `tools/kpi/sites/kws11.mjs`, `kws12.mjs`; entries in `origins/sources.json`.
+`packages/server/src/sites/consent/**`, `packages/api-contract/src/contract/site-visitors.ts`, `sites/visits/**`, `packages/site/src/client/consent.ts` and `visit.ts`, `apps/site/server/routes/{consent,visit}.ts`, migrations 4520 to 4529, `tools/kpi/sites/kws11.mjs`, `kws12.mjs`; entries in `origins/sources.json`.
 
 ## Out of scope
 
@@ -141,8 +153,8 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS3S03 | Answers and cookies | build | `/_s/c`, the reader | opus, high | opus, high | Q45.303, Q45.304, Q45.307 |
 | TWS3S04 | Beacons | build | script and route | sonnet, medium | opus, high | Q45.305, Q45.311 |
 | TWS3S05 | Folding | build | the job, killed and doubled runs | opus, high | opus, high | Q45.306 |
-| TWS3S06 | Taking back and cleaning | build | deletion, jobs | opus, high | opus, high | Q45.309, Q45.310 |
-| TWS3S07 | Origin of an outcome | build | the job on TADI's function | opus, high | opus, high | Q45.308 |
+| TWS3S06 | Taking back and cleaning | build | `visitorNow`, the list, deletion, jobs, the procedure; (4) of Q45.309 comes with S07 | opus, high | opus, high | Q45.309, Q45.310, Q45.312 |
+| TWS3S07 | Origin of an outcome | build | the job on TADI's functions, `setOriginConsent` | opus, high | opus, high | Q45.308, Q45.309 |
 | TWS3S08 | Measuring | test | KWS11, KWS12 | opus, high | opus, high | KPIs |
 | TWS3S09 | Browser test | test | answer, visit, form, origin; withdrawal | sonnet, medium | opus, high | Q45.302 to Q45.309 |
 | TWS3S10 | Independent review | review | the questions above | opus, high | fable, high | all |

@@ -74,6 +74,15 @@ export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?
 export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
 export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
 export function setVisitorReader(read: typeof visitorOf): void;
+// Every change that WRITES a visitor's id, landing address or consent (an entry, an outcome, a chat) passes the three through this first, inside its own
+// transaction. It locks the visitor's row (for share) and gives back what still holds. No visitorId: as given (path and utm values only), never 'granted'.
+// A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
+export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
+export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
+export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId, so the first case holds
+// A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
+// all: everything was taken back; false: only advertising.
+export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
 ```
 
 A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/` and one line in `parts/index.ts`:

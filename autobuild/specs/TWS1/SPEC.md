@@ -41,6 +41,15 @@ export function changeSiteOutcome(tx: TenantWriteTx, id: string, change: { lead?
 export interface SiteVisitor { id: string; marketing: boolean; landingUrl: string | null }
 export function visitorOf(request: Request, site: SiteRef): Promise<SiteVisitor | null>;
 export function setVisitorReader(read: typeof visitorOf): void;
+// Every change that WRITES a visitor's id, landing address or consent (an entry, an outcome, a chat) passes the three through this first, inside its own
+// transaction. It locks the visitor's row (for share) and gives back what still holds. No visitorId: as given (path and utm values only), never 'granted'.
+// A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
+export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
+export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
+export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId, so the first case holds
+// A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
+// all: everything was taken back; false: only advertising.
+export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
 ```
 
 `packages/server/src/sites/pick.ts` (until TWS6 sets a picker: the live version, `keep: true`):
@@ -154,7 +163,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS1S02 | Tenant tables, the triggers of the yes | build | 4502 to 4508; attack cases, among them `staff_cleared` and leaving `stopped` as `erp_client`, and a purge of a tenant with approvals | opus, high | opus, high | Q45.102, Q45.103 |
 | TWS1S03 | Host and switch | build | `host.ts`, `site_switch`, pool and limits, `isOwnSite`, `siteMode` | opus, high | opus, high | Q45.106, Q45.112, Q45.114, Q45.115 |
 | TWS1S04 | Domains | build | the third surface | sonnet, medium | opus, high | Q45.105 |
-| TWS1S05 | The seams | build | `outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts` with their defaults | opus, high | opus, high | Q45.104 |
+| TWS1S05 | The seams | build | `outcomes.ts`, `visitor.ts` with `visitorNow` and the list `onConsentBack` (its line for outcomes), `pick.ts`, `loaders.ts` with their defaults | opus, high | opus, high | Q45.104 |
 | TWS1S06 | Pictures | build | `addSiteImage`, serving | sonnet, medium | opus, high | Q45.110 |
 | TWS1S07 | The store with the check of `@erp/site` | build | `store.ts`, `preview.ts` | opus, high | opus, high | Q45.103, Q45.104, Q45.109 |
 | TWS1S08 | `apps/site` | build | the app, headers, keeping, robots and sitemap | opus, high | opus, high | Q45.106 to Q45.108, Q45.116 |
