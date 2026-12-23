@@ -980,8 +980,19 @@ function probesOf(screen: ScreenDoc): Probe[] {
 }
 
 /**
+ * PostgreSQL's class 22, data exception: a value of the filter the check lets pass and the
+ * database cannot take, like a text with a zero character or a date in the year 0.
+ */
+const isDataException = (error: unknown): boolean =>
+  error instanceof Error &&
+  'code' in error &&
+  typeof error.code === 'string' &&
+  /^22[0-9A-Z]{3}$/.test(error.code);
+
+/**
  * Makes one call and forgets what it answers; null when the block can be drawn. What the store
- * refuses is a fault of the screen, any other error is not and is thrown on.
+ * refuses is a fault of the screen, and so is a value the database cannot take (its error would
+ * carry that value on); any other error is not and is thrown on.
  */
 async function tryCall(
   store: ScreenContext['store'],
@@ -1003,7 +1014,8 @@ async function tryCall(
       error instanceof ValidationError ||
       error instanceof ExprError ||
       error instanceof ForbiddenError ||
-      error instanceof NotFoundError;
+      error instanceof NotFoundError ||
+      isDataException(error);
     if (refused) return 'query_refused';
     throw error;
   }

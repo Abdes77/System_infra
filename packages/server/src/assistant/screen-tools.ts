@@ -207,6 +207,9 @@ const notShown = (run: ScreenRun, issues: readonly ScreenIssue[]) => {
   };
 };
 
+/** The try that made the screen of a run: tries of one model step may end in any order. */
+const shownBy = new WeakMap<ScreenRun, number>();
+
 const showScreen: ScreenTool<unknown> = {
   description: [
     `Shows the person a screen: a title (1 to ${SCREEN_LIMITS.title} characters) and one root block. Answers shown true, or shown false with issues, each a path in the screen and a code. Repair the screen and call again while triesLeft is above 0; the last screen shown replaces the one before.`,
@@ -218,9 +221,13 @@ const showScreen: ScreenTool<unknown> = {
     if (run.tries >= TRIES_MAX) return notShown(run, []);
     // Counted before anything is awaited: the calls of one model step run at the same time.
     run.tries += 1;
+    const thisTry = run.tries;
     const result = await judged(ctx, input);
     if ('issues' in result) return notShown(run, result.issues);
-    run.screen = result.screen;
+    if (thisTry > (shownBy.get(run) ?? 0)) {
+      run.screen = result.screen;
+      shownBy.set(run, thisTry);
+    }
     return { shown: true };
   },
 };

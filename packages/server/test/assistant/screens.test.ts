@@ -2379,6 +2379,7 @@ describe('probeScreen', () => {
   it.each([
     ['TenantBusyError', new TenantBusyError()],
     ['a lost database', new Error('connection terminated')],
+    ['a stopped database', Object.assign(new Error('terminating connection'), { code: '57P01' })],
   ])('%s is thrown on, and no further call is made', async (_, error) => {
     const others = gate();
     const ctx = probeContext((__, i) => (i === 1 ? Promise.reject(error) : others.wait));
@@ -2474,6 +2475,28 @@ describe('probeScreen', () => {
       );
       expect(answer).toEqual({
         issues: [0, 2, 3, 7].map((i) => ({ path: `root.children.${i}`, code: 'query_refused' })),
+      });
+    });
+
+    it('refuses a value the check lets pass and the database cannot take', async () => {
+      const close = objectOf('field', 'expected_close', DEAL).id;
+      const figure = (op: string, field: string, value: string) =>
+        block('figure', {
+          typeId: DEAL,
+          measure: COUNT,
+          filter: { v: 1, root: { op, left: { field }, right: { value } } },
+        });
+      const root = {
+        ...note(),
+        children: [
+          figure('contains', NAME, 'a\u0000b'),
+          figure('gte', close, '0000-01-01'),
+          figure('gte', close, '2026-01-01'),
+        ],
+      };
+      const screen = accepted(checkScreen(admin, { title: 'x', root }));
+      expect(await probeScreen(admin, screen)).toEqual({
+        issues: [0, 1].map((i) => ({ path: `root.children.${i}`, code: 'query_refused' })),
       });
     });
   });
@@ -2709,6 +2732,18 @@ describe('screen tools', () => {
       expect.objectContaining({ shown: false, triesLeft: 0 }),
     ]);
     expect(both.run.tries).toBe(2);
+  });
+
+  it('keep the later of two screens of one model step, whichever is tried faster', async () => {
+    const first = gate();
+    const ctx = probeContext((_, position) => (position === 0 ? first.wait : undefined));
+    const run = newScreenRun();
+    const slow = show_screen.execute({ title: 'First', root: jobFigure() }, { ctx, run });
+    const fast = show_screen.execute({ title: 'Second', root: jobFigure() }, { ctx, run });
+    expect(await fast).toEqual({ shown: true });
+    first.open();
+    expect(await slow).toEqual({ shown: true });
+    expect(run.screen?.title).toBe('Second');
   });
 
   it('refuse a screen without a title or with too long a one', async () => {
