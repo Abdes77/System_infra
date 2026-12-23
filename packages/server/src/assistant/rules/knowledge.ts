@@ -11,7 +11,8 @@ defineRules('knowledge', {
   },
   'sources.add': {
     class: 'always',
-    about: 'Adds the website of the workspace and starts reading facts from it.',
+    about:
+      'Adds the website of the workspace and starts reading facts from it. It costs money and is limited per day.',
     words: ['website', 'crawl', 'import'],
     repeat: 'safe',
   },

@@ -19,7 +19,8 @@ defineRules('emailDomains', {
     about:
       "Asks the email provider to verify a sending domain again and reads its DNS records' status.",
     words: ['mail', 'verify', 'dns', 'dmarc'],
-    repeat: 'safe',
+    // Each check asks the provider and counts against the domain's 20 an hour.
+    repeat: 'once',
   },
   remove: {
     class: 'always',

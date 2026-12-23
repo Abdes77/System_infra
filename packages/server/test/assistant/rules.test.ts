@@ -227,3 +227,33 @@ describe('the grounds of the rows of files and inbox', () => {
     }
   });
 });
+
+describe('the rows whose second call does more than the first', () => {
+  // `safe` lets a killed call run again by itself (docs/design/part-46.md D10).
+  it('are never repeated: they send, count, or reach what came after the first call', () => {
+    for (const path of [
+      'builder.rollback',
+      'connections.test',
+      'emailDomains.check',
+      'emailSettings.sendTest',
+      'inbox.channels.test',
+      'inbox.conversations.release',
+      'inbox.conversations.takeOver',
+      'inbox.leads.markRead',
+      'inbox.messages.retry',
+      'inbox.test.receive',
+      'knowledge.items.create',
+      'knowledge.sources.crawl',
+    ]) {
+      const rule = ruleOf(path);
+      expect(rule !== undefined && 'repeat' in rule && rule.repeat, path).toBe('once');
+    }
+  });
+
+  it('say that reading the website costs money, also when it is added', () => {
+    for (const path of ['knowledge.sources.add', 'knowledge.sources.crawl']) {
+      const rule = ruleOf(path);
+      expect(rule !== undefined && 'about' in rule && rule.about, path).toMatch(/costs money/);
+    }
+  });
+});

@@ -92,11 +92,12 @@ defineRules('inbox', {
     words: ['pause', 'bot', 'human', 'handoff'],
     repeat: 'once',
   },
+  // A second call would also end a hold somebody set after the first one.
   'conversations.release': {
     class: 'always',
     about: 'Gives a conversation back to the AI, which may then answer an open customer message.',
     words: ['resume', 'bot', 'handoff'],
-    repeat: 'safe',
+    repeat: 'once',
   },
   // A message names its conversation by id, and the output does not say its record type; the
   // same holds for a lead's timeline.
@@ -144,11 +145,12 @@ defineRules('inbox', {
     words: ['history', 'chat', 'all messages'],
     grounds: 'overflow',
   },
+  // A second call would also mark what arrived after the first one, which nobody has seen.
   'leads.markRead': {
     class: 'write',
     about: "Marks a lead's messages as read, for everybody.",
     words: ['seen', 'unread'],
-    repeat: 'safe',
+    repeat: 'once',
   },
   'test.receive': {
     class: 'always',
