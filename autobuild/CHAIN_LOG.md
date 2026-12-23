@@ -352,3 +352,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 19:35 UTC: repairs batch: pull request 169 (draft, fe06747d0): AddBlock, reset order, feed poller, preview wait, codeFor; GitHub runs the database and browser suites; Fable review of the sign-in commit and an Opus look at the rest started.
 - 2026-12-23 19:42 UTC: T20B's repair of the network tests (bbb934d60, one run in 256) taken into 169; its feed poller finding is the one already repaired there.
 - 2026-12-23 19:55 UTC: 167's first run: parts of 11 to 14 min each; one red case found a real slip: the change feed and the credit bands sorted numbers as text; repaired in 169 with tests.
+- 2026-12-23 20:00 UTC: 167 head 7a5c17523: verify green on GitHub in 15 min (parts 15, 12, 11), e2e running; guard repaired, reviewer's second look asked.
