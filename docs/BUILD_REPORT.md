@@ -3593,6 +3593,7 @@ Acceptance suites, as recorded in `docs/acceptance/suites.json` (suites other th
 | S095:test-packages/server/test/csv | pass |
 | S095:test:e2e-e2e/extras/csv.spec.ts | pass |
 | S095:check | pass |
+| kpi:offline | `pnpm kpi:offline --gate` | pass | 66.9 | KOF2, KOF4 and KOF5 (track T21C; reading of `docs/acceptance/suites.json` of 23 December 2026); no browser, KOF1 not measured |
 | S096:test-packages/server/test/ai | pass |
 | S096:test-packages/blocks/test/chat | pass |
 | S096:check | pass |
@@ -4435,3 +4436,31 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track T21C
+
+Track T21C binds offline use to the app: the second version of the device database, the offline key and its window, the sealed queue and one sender per profile, working sets, the start without a connection, the wipe rules, the procedure `offline.check` and a 4-second navigation fall-back in the service worker. No screen is built, so no user can switch offline use on yet. At the release people using the app notice only the new service worker.
+
+Readings are those of `autobuild/kpi.json` on 23 December 2026; "plan" is the file at the plan commit.
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, the cases T21C 1 to 13 | 0 leaks, 2516 cases; tables 96 of 96, procedures 226 of 226, jobs 49 of 49 (plan: 1956 cases) | pass |
+| K2 permission matrix | 100 % | 13003 of 13003 | pass |
+| K3 list speed | list p95 at most 300 ms, grouped total at most 1000 ms | list p95 52.6 ms, grouped total 679.4 ms (plan: 47.7 ms, 487.4 ms) | pass |
+| K5 signup | at most 60 s, provisioning at most 5 s | 6.02 s, 1.25 s (plan: 5.87 s, 3.23 s) | pass |
+| K6 navigation and shell | navigation p95 at most 150 ms, shell at most 350 kB gzip, growth at most 10 KB | 76.5 ms, 329.25 kB (plan: 63.2 ms, 307.61 kB; against the merge base 319.71 kB the track adds about 9.5 kB) | pass |
+| K7 fixtures | 100 % | 69 of 69 | pass |
+| KOF1 offline start | p95 at most 1,500 ms | not measured (needs a browser; chain B adds no browser test) | not measured |
+| KOF2 exactly once | 0 lost, 0 twice, exactly 10 conflicts, sent within 60 s | 0, 0, 10, 16.02 s | pass |
+| KOF3 nothing at rest, wipes, window, identity | 0 marker strings; 100 % of cases 5 to 13 and work | 0 markers; 10 of 10 (unit and API-level tests) | pass |
+| KOF4 `offline.check` | p95 at most 300 ms | 60.4 ms | pass |
+| KOF5 working sets | 2,000 rows in 15 s; a change stored within 20 s | 0.33 s; 15.21 s | pass |
+
+K4 was not run: the track has no migration and no online step. KOF2, KOF4 and KOF5 run with server and database on one machine, so they hold no network time.
+
+Suites run: `pnpm verify` (exit 0, 1381 s, run by the builder of T21CS15a; past the 1,000 s limit of the gate on this machine), `test:e2e` (190 passed), `test:a11y` (29 passed), `test:pwa`, `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:offline` (all pass, `docs/acceptance/suites.json`, 23 December 2026). The browser suites cover the app as it was, not an enrolled device.
+
+Screens deferred (`autobuild/UI_DEFERRED.md`): the offline banner and the "No connection" page, the status and "Changes not sent" page, the device page with enrolment, and the dialog that replaces `window.confirm` at sign-out.
+
+Not verified: KOF1; offline use on real phones and in any real browser (`docs/HUMAN_TODO.md` 13.T21C-1); the browser facts of design section 8; eight second looks by Fable are owed (T21CS01, T21CS02b, T21CS06c, T21CS09d, T21CS09e, T21CS09f, T21CS10a, T21CS13a), their reviews ran on Opus at high. Known limits: a sign-out also deletes another user's kept queue on a shared browser; what an open page already holds in memory stays after the window ends.

@@ -6103,3 +6103,17 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - T21CS14a: timeout of suite S098:test-packages/blocks/test/print lowered from 120 to 60 s (measured 1.8 s), for the same reason.
 - T21CS14a: a failed Vitest run gives no reading to any of KOF2, KOF4 and KOF5, also when one of them printed its line: the harnesses assert that they measure the right thing, so a failure casts doubt on the run, as in kpi:device.
 - T21CS14a: KOF5 leaves more than a second between two colleague changes: the server reads its feed heads at most once a second, and a tab's own polls are 15 s apart. When another member polls just before a change, the next poll may miss it and the following one brings it: up to one second more, which the brief's formula (measured time plus one poll period) leaves out.
+
+## Final build, track T21C
+
+- T21CS16a: decision taken by default in the spec: the offline key is made on the device, not extractable and never sent; the device key is kept sealed under it (design 2.3).
+- T21CS16a: decision taken by default in the spec: a device clock more than 10 minutes behind the latest time seen closes the window (design 2.5); as built, the window also ends `maxDays` of device time after the last re-check.
+- T21CS16a: decision taken by default in the spec: every save of an enrolled device is written to the queue first (design 2.10).
+- T21CS16a: decision taken by default in the spec: the page sends the queue, one tab per profile; the service worker never answers `/api` (design 2.9).
+- T21CS16a: decision taken by default in the spec: a revocation by an admin discards the queue; every other end of offline use sends it first (design 2.16); as built, a sign-out asks first and then empties the store, unsent changes included.
+- T21CS16a: decision taken by default in the spec: `UNAUTHENTICATED` keeps the queue for the same user and tenant (design 2.16).
+- T21CS16a: decision taken by default in the spec: working sets are re-checked at each start, by the feed and every 30 minutes without the feed, and downloaded again every 24 hours (design 2.8).
+- T21CS16a: decision taken by default in the spec: offline reads answer from the cache, the stored entry or the working set, else `OFFLINE`; totals only from the cache (design 2.13).
+- T21CS16a: decision taken by default in the spec: a navigation falls back to the cached shell after 4 seconds (design 2.9).
+- T21CS16a: decision taken by default in the spec: the targets of KV1 to KV5 (recorded as KOF1 to KOF5) are the designer's numbers on the build machine (design 9).
+- T21CS16a: the ten lines above stand under a second `## Final build, track T21C` heading at the end of this file, because it only gets new lines at its end.

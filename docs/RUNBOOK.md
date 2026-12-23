@@ -1708,6 +1708,20 @@ A lost device: its owner, or a member with `manageMembers`, calls `offline.devic
 
 What does not revoke anything: switching the feature `offline.use` off for the tenant revokes nothing (the procedures answer `NOT_FOUND` and the rows stay active until track T21C's check refuses them), and removing a member leaves their device rows unrevoked. Revoke a member's devices first (`offline.devicesAll`, then `offline.deviceRevoke`), then remove the member. Likewise, to shut offline use for a tenant, have the admin turn `allowed` off before staff switch the feature off.
 
+## Offline use: a user lost an enrolled device
+
+Do both steps, as soon as you hear of it. The screens are deferred, so call the procedures with a session of a tenant member who holds `manageMembers`.
+
+1. **Revoke the device.** `offline.devicesAll`, find the user's device by its label and last check, then `offline.deviceRevoke` with its `deviceId`. The reason is set by the server: `admin` when the caller is not the device's owner, `user` when it is. Only `admin` discards the unsent changes; after a `user` revocation the device sends them first and then empties itself. So ask another admin to revoke, not the owner of the device. Revoking works while the workspace is locked or read-only.
+2. **End the user's sessions.** `signin.sessionsEnd` with `{ userId }` (also lock-exempt).
+
+What happens when the device connects. A revocation does not reach into the device; it is heard at the device's next contact.
+
+- With a live session (step 2 not done, or done after it connected), `offline.check` answers `revoked`, `admin`: sending stops, everything of the profile is wiped, and nothing that was queued is sent.
+- With the sessions ended, the device is answered `UNAUTHENTICATED` first: copies, working sets and the wrapped device key are wiped and nothing is sent. The sealed queue and the grant stay on the device until the same user signs in there again; the check before the first send then answers `revoked` and wipes them, still sending nothing.
+- A device that stays connected can still send a change saved within the last minute before it hears of the revocation.
+- A device that never connects keeps its sealed copy, and shows it without a connection until its window ends (the tenant's `max_days`, 1 to 13).
+
 ## Alerts and fleet health (track T11D)
 
 The platform raises alerts by itself: the fleet tick (the admin cron route after its drain, and the
