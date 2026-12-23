@@ -29,11 +29,13 @@ const KEYS = [
   'meta_messaging',
   'pipedrive',
   'google_sheets',
+  'google_contacts',
 ];
 /** The keys of `KEYS` whose connector has `oauth`; every other one must have none. */
 const KEYS_WITH_OAUTH: readonly string[] = [
   // one key per line: a track adds its own
   'google_sheets',
+  'google_contacts',
 ];
 /** Settings a connector needs before it has a host; `{}` for a connector not named here. */
 const SAMPLE_SETTINGS: Readonly<Record<string, JsonObject>> = {

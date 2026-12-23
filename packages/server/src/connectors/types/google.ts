@@ -5,6 +5,11 @@
 // parameter: the id goes into the path only checked, and the name of a tab only quoted, inside a
 // range written here and through `URLSearchParams`, which also breaks a `{{secret:...}}` it may hold.
 //
+// The `google_contacts` connector: the address book of the person who signed in, read for the import.
+// It too reads and does nothing else: every operation is a GET to one of three paths of the People
+// API, on the one host given here. Every parameter is a constant written here, but the page size and
+// Google's two tokens, which are checked. What follows up to "Google Contacts" is about Sheets.
+//
 // Where the facts come from: the notes of part 40 (docs/design/part-40-vendors/google-sheets.md), the
 // types of the npm package `@googleapis/sheets` (nothing copied) and, for the rest, memory. The table
 // fact by fact is in the report of TIMPVGS01. NOTHING here was checked against Google itself: no app
@@ -31,6 +36,27 @@
 // - 60 reads a minute for a person and 300 for our app, and 429 beyond them. No header is known that
 //   says what is left, so no operation gives a `waitMs`.
 
+//
+// Google Contacts. The facts come from the types of the npm package `@googleapis/people` (nothing
+// copied), the notes of part 40 (docs/design/part-40-vendors/) and, for the rest, memory; the table
+// fact by fact is in the report of TIMPVGS01. NOTHING here was checked against Google itself.
+//
+// The sign-in asks for one scope, `contacts.readonly`, which Google calls sensitive (from memory: its
+// app needs a verification, no security assessment).
+//
+// Not confirmed, for the live check:
+// - Revoking the token and the form of the revoke address: as above for Sheets.
+// - That `people/me` answers with this scope alone. The test of a connection therefore reads the
+//   count of the address book, which needs the very scope the reading needs.
+// - The length and the signs of the page token and the sync token. They are taken to fit `TOKEN`
+//   below; one that does not is `bad_answer`, and the pattern is then widened. A plain address fits
+//   the pattern too; it is not followed, because a token only ever goes in as a parameter's value.
+// - Whether `pageSize` is among the parameters that must be the same with a token.
+// - The status of an expired sync token (400 or 410). Both are `refused` with their status, which the
+//   source reads; the reason `EXPIRED_SYNC_TOKEN` is not read.
+// - 90 reads a minute for a person, and 429 beyond them.
+// - That some refusals for overuse are a 403: every 403 is read as `not_allowed`.
+//
 import type { Json, JsonObject } from '@erp/config';
 import type { EgressPolicy, EgressResponse } from '@erp/egress';
 import { readAnswer } from '../../intake/sources/answer.ts';
@@ -354,14 +380,18 @@ function pageOf(answer: JsonObject): Record<string, Json> {
   };
 }
 
-/** An empty 204 or 304 says that it is empty: as a list without rows it would end a read early. */
-const reading =
-  (pick: (answer: JsonObject) => Record<string, Json>) =>
+/** `empty` is what an empty 204 or 304 gives; any other answer must be an object. */
+const readingOr =
+  (empty: Record<string, Json>, pick: (answer: JsonObject) => Record<string, Json>) =>
   (res: EgressResponse): Record<string, Json> =>
     readAnswer(res, (value) => {
-      if (value === null && res.body.length === 0) return { empty: true };
+      if (value === null && res.body.length === 0) return { ...empty };
       return isObject(value) ? pick(value) : odd();
     });
+
+/** An empty 204 or 304 says that it is empty: as a list without rows it would end a read early. */
+const reading = (pick: (answer: JsonObject) => Record<string, Json>) =>
+  readingOr({ empty: true }, pick);
 
 // ---------- Google Sheets: the connector ----------
 
@@ -437,5 +467,166 @@ export const googleSheets = defineConnector({
     operation: 'check_access',
     input: {},
     ok: (status) => status === 404 || (status >= 200 && status < 300),
+  },
+});
+
+// ---------- Google Contacts: the inputs ----------
+
+export const GOOGLE_CONTACTS_HOST = 'people.googleapis.com';
+
+const CONNECTIONS_PATH = '/v1/people/me/connections';
+
+// Google demands that every other parameter is the same with a page token or a sync token. So these
+// are constants, and a change to one of them needs a new mark version in the source (TIMPVGS08).
+const PERSON_FIELDS =
+  'addresses,biographies,birthdays,emailAddresses,events,memberships,metadata,names,nicknames,organizations,phoneNumbers,relations,urls,userDefined';
+const GROUP_FIELDS = 'groupType,memberCount,metadata,name';
+/** Only what the person has in the address book, no profile. */
+const SOURCES = ['sources', 'READ_SOURCE_TYPE_CONTACT'] as const;
+
+/** A page token or a sync token. No placeholder fits, and no address with a query. */
+const TOKEN = /^[A-Za-z0-9+/=_.~:-]{1,16384}$/;
+const MAX_TOKEN = 16_384;
+const MAX_PAGE = 1000;
+
+function sizeOf(input: JsonObject): readonly [string, string] {
+  const size = given(input, 'size');
+  if (!isWhole(size, 1, MAX_PAGE)) return refuse('invalid_number', 'size');
+  return ['pageSize', String(size)];
+}
+
+/** The parameter of a token that is given, or none. */
+function tokenOf(input: JsonObject, name: string, parameter: string): [string, string][] {
+  const value = given(input, name);
+  if (value === undefined) return [];
+  if (typeof value !== 'string' || !TOKEN.test(value)) return refuse(`invalid_${name}`, name);
+  return [[parameter, value]];
+}
+
+const countTarget = (): Target => ({
+  path: CONNECTIONS_PATH,
+  query: [['pageSize', '1'], ['personFields', 'metadata'], SOURCES],
+});
+
+// ---------- Google Contacts: the answers ----------
+
+/** A token of an answer: none, or one that may be sent back. */
+function givenToken(value: Json | undefined): string | undefined {
+  if (value === undefined || value === '') return undefined;
+  return typeof value === 'string' && TOKEN.test(value) ? value : odd();
+}
+
+/** The vendor's objects as they come, and where the list goes on. */
+function peopleOf(answer: JsonObject): Record<string, Json> {
+  const next = givenToken(answer.nextPageToken);
+  const sync = givenToken(answer.nextSyncToken);
+  return {
+    rows: listOf(answer.connections),
+    ...(next !== undefined && { next }),
+    ...(sync !== undefined && { sync }),
+  };
+}
+
+function groupsOf(answer: JsonObject): Record<string, Json> {
+  const next = givenToken(answer.nextPageToken);
+  return { rows: listOf(answer.contactGroups), ...(next !== undefined && { next }) };
+}
+
+function accountOf(answer: JsonObject): Record<string, Json> {
+  const names = listOf(answer.names);
+  const name = names.find((entry) => objectOf(entry.metadata).primary === true) ?? names[0];
+  return {
+    id: textOf(answer.resourceName) ?? null,
+    label: textOf(name?.displayName) ?? null,
+  };
+}
+
+// ---------- Google Contacts: the connector ----------
+
+const C = (key: string) => `connectors:google_contacts.${key}`;
+const contactsField = (
+  name: string,
+  type: ConnectorField['type'],
+  rest: Partial<ConnectorField>,
+): ConnectorField => ({
+  name,
+  type,
+  labelKey: C(`operations.fields.${name}`),
+  required: true,
+  ...rest,
+});
+const SIZE_FIELD = contactsField('size', 'number', { max: MAX_PAGE });
+const tokenField = (name: string) =>
+  contactsField(name, 'text', { required: false, max: MAX_TOKEN, pattern: TOKEN.source });
+
+const contactsRead = readsOf({
+  connector: 'google_contacts',
+  host: GOOGLE_CONTACTS_HOST,
+  policy: { timeoutMs: 10_000, maxResponseBytes: 4_194_304 },
+});
+
+export const googleContacts = defineConnector({
+  key: 'google_contacts',
+  feature: 'intake.google_contacts',
+  nameKey: C('name'),
+  hosts: { fixed: [GOOGLE_CONTACTS_HOST, ...SIGN_IN_HOSTS] },
+  settings: [],
+  secrets: [],
+  oauth: signInFor('https://www.googleapis.com/auth/contacts.readonly'),
+  operations: [
+    contactsRead(
+      'import_page',
+      [SIZE_FIELD, tokenField('page_token'), tokenField('sync_token')],
+      (input) => ({
+        path: CONNECTIONS_PATH,
+        query: [
+          sizeOf(input),
+          ...tokenOf(input, 'page_token', 'pageToken'),
+          ...tokenOf(input, 'sync_token', 'syncToken'),
+          ['personFields', PERSON_FIELDS],
+          SOURCES,
+          ['requestSyncToken', 'true'],
+        ],
+      }),
+      readingOr({ rows: [], empty: true }, peopleOf),
+    ),
+    contactsRead(
+      'import_groups',
+      [SIZE_FIELD, tokenField('page_token')],
+      (input) => ({
+        path: '/v1/contactGroups',
+        query: [
+          sizeOf(input),
+          ...tokenOf(input, 'page_token', 'pageToken'),
+          ['groupFields', GROUP_FIELDS],
+        ],
+      }),
+      readingOr({ rows: [], empty: true }, groupsOf),
+    ),
+    contactsRead(
+      'import_account',
+      [],
+      () => ({ path: '/v1/people/me', query: [['personFields', 'metadata,names']] }),
+      readingOr({ id: null, label: null }, accountOf),
+    ),
+    contactsRead(
+      'import_count',
+      [],
+      countTarget,
+      readingOr({ count: 0 }, (answer) => ({ count: countOf(answer.totalItems) })),
+    ),
+    contactsRead(
+      'check_access',
+      [],
+      countTarget,
+      readingOr({}, () => ({})),
+    ),
+  ],
+  // The same read as the count: it proves the very scope that the reading needs. It is an operation
+  // of its own, so that `import_*` can be left to an import.
+  test: {
+    operation: 'check_access',
+    input: {},
+    ok: (status) => status >= 200 && status < 300,
   },
 });
