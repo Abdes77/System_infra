@@ -13,7 +13,17 @@
           "en": "Companies"
         },
         "storage": "json",
-        "labelFieldId": "0190f200-0000-7000-8000-000000011101"
+        "labelFieldId": "0190f200-0000-7000-8000-000000011101",
+        "rules": [
+          {
+            "id": "01a2a1e7-59bb-74cf-9d4f-dc023aca0fc3",
+            "check": "OR(ISBLANK(country), AND(LEN(country) = 2, country = UPPER(country), LEFT(country, 1) <> LOWER(LEFT(country, 1)), RIGHT(country, 1) <> LOWER(RIGHT(country, 1))))",
+            "message": {
+              "en": "Use the two-letter country code, for example SE"
+            },
+            "fieldId": "01a2a1e7-59bb-74ca-a294-a7953ad7d03b"
+          }
+        ]
       }
     },
     {
@@ -203,6 +213,104 @@
           "en": "Owner"
         },
         "order": 80
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c8-94f5-4231835050d3",
+      "kind": "field",
+      "key": "vat_number",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "VAT number"
+        },
+        "order": 90
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74c9-9a89-f35fb88ed8bb",
+      "kind": "field",
+      "key": "registration_number",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "Registration number"
+        },
+        "order": 100
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74ca-a294-a7953ad7d03b",
+      "kind": "field",
+      "key": "country",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "Country"
+        },
+        "order": 110
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74cb-a03d-3cfb365c1b83",
+      "kind": "field",
+      "key": "billing_address",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "longText",
+        "name": {
+          "en": "Billing address"
+        },
+        "order": 120
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74cc-ab77-1e65dea78372",
+      "kind": "field",
+      "key": "billing_email",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "email",
+        "name": {
+          "en": "Billing email"
+        },
+        "order": 130
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74cd-96eb-dd9a595d3e2f",
+      "kind": "field",
+      "key": "peppol_id",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "text",
+        "name": {
+          "en": "Peppol ID"
+        },
+        "order": 140
+      }
+    },
+    {
+      "id": "01a2a1e7-59bb-74ce-b519-e2212ec5e604",
+      "kind": "field",
+      "key": "payment_terms_days",
+      "rev": 1,
+      "body": {
+        "typeId": "0190f200-0000-7000-8000-000000000101",
+        "type": "number",
+        "name": {
+          "en": "Payment terms (days)"
+        },
+        "order": 150
       }
     }
   ]

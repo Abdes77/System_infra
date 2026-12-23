@@ -19,10 +19,13 @@ import { ForbiddenError, getTenantDb, type TenantDb, type TestTenant } from '@er
 import { createTestTenant, purgeTenant } from '@erp/db/testing';
 import { buildAccessPolicy, type RoleDef } from '@erp/permissions';
 import {
+  buildUniqueKeys,
   createRecordStore,
   NotFoundError,
   type RecordStore,
+  reconcileFieldSettings,
   type SchemaView,
+  ValidationError,
   type Values,
 } from '@erp/records';
 import { formulaIssues, plansOf } from '@erp/records/formula/server';
@@ -515,4 +518,203 @@ describe('the CRM roles on quotes, quote lines and interactions, as on deals', (
     const line = await sys().create(QUOTE_LINE, { values: valuesOf(QUOTE_LINE, 'priced') });
     expect(line.values[fieldId(QUOTE_LINE, 'amount')]).toEqual(EUR(5397));
   }, 30_000);
+});
+
+// ---------- products and the company's invoicing fields (step T15IS01a) ----------
+
+describe('product', () => {
+  const PRODUCT = doc.objects.find((o) => o.kind === 'record_type' && o.key === 'product')
+    ?.id as string;
+  const UNIT_PRICE = fieldId(PRODUCT, 'unit_price');
+  const CODE = fieldId(PRODUCT, 'code');
+  const NAME = fieldId(PRODUCT, 'name');
+  const COUNTRY = fieldId(COMPANY, 'country');
+  const COMPANY_NAME = fieldId(COMPANY, 'name');
+
+  let tenant: TestTenant;
+  let db: TenantDb;
+  let n = 0;
+
+  const sys = (actor = OTHER): RecordStore =>
+    createRecordStore({ db, schema, policy: systemPolicy(), actor: actorOf(actor) });
+  const as = (role: RoleKey): RecordStore =>
+    createRecordStore({
+      db,
+      schema,
+      policy: buildAccessPolicy([roleOf(role)], { id: USER }),
+      actor: actorOf(USER),
+    });
+  const valuesOf = (mark: string): Values => ({
+    [NAME]: mark,
+    [CODE]: `code ${mark}`,
+    [fieldId(PRODUCT, 'description')]: 'a product',
+    [UNIT_PRICE]: { amount: 1999, currency: 'EUR' },
+    [fieldId(PRODUCT, 'unit')]: 'HUR',
+    [fieldId(PRODUCT, 'tax_code')]: 'S',
+    [fieldId(PRODUCT, 'kind')]: 'service',
+    [fieldId(PRODUCT, 'active')]: true,
+  });
+
+  beforeAll(async () => {
+    tenant = await createTestTenant();
+    db = getTenantDb(tenant.tenantId);
+    // As the publish does: the `unique` mark of `code` gets its state row and is built.
+    for (const job of await reconcileFieldSettings({ db, schema })) {
+      if (job.fieldId !== CODE) continue;
+      while ((await buildUniqueKeys({ db, schema }, { fieldId: CODE, limit: 500 })).more);
+    }
+  }, 30_000);
+  afterAll(async () => {
+    await purgeTenant(tenant.tenantId);
+  });
+
+  it('has its ids, keys, field types and options, and the company its seven fields', () => {
+    expect(objectById(PRODUCT).body).toEqual({
+      name: { en: 'Product' },
+      pluralName: { en: 'Products' },
+      storage: 'json',
+      labelFieldId: NAME,
+    });
+    const fieldsOf = (typeId: string) =>
+      doc.objects
+        .filter((o) => o.kind === 'field' && (o.body as { typeId: string }).typeId === typeId)
+        .map((o) => ({ key: o.key, body: o.body as Record<string, unknown> & { order: number } }))
+        .sort((a, b) => a.body.order - b.body.order);
+    const shape = (typeId: string) =>
+      fieldsOf(typeId).map((f) => [
+        f.key,
+        f.body.type,
+        f.body.required === true,
+        f.body.unique === true,
+      ]);
+    expect(shape(PRODUCT)).toEqual([
+      ['name', 'text', true, false],
+      ['code', 'text', false, true],
+      ['description', 'longText', false, false],
+      ['unit_price', 'money', false, false],
+      ['unit', 'choice', false, false],
+      ['tax_code', 'text', false, false],
+      ['kind', 'choice', false, false],
+      ['active', 'boolean', false, false],
+    ]);
+    expect(shape(COMPANY).slice(8)).toEqual([
+      ['vat_number', 'text', false, false],
+      ['registration_number', 'text', false, false],
+      ['country', 'text', false, false],
+      ['billing_address', 'longText', false, false],
+      ['billing_email', 'email', false, false],
+      ['peppol_id', 'text', false, false],
+      ['payment_terms_days', 'number', false, false],
+    ]);
+    const options = (key: string) =>
+      (
+        objectById(fieldId(PRODUCT, key)).body as {
+          options: { id: string; label: { en: string } }[];
+        }
+      ).options.map((o) => [o.id, o.label.en]);
+    expect(options('unit')).toEqual([
+      ['C62', 'Piece'],
+      ['HUR', 'Hour'],
+      ['DAY', 'Day'],
+      ['MON', 'Month'],
+      ['KGM', 'Kilogram'],
+      ['MTR', 'Metre'],
+      ['LTR', 'Litre'],
+      ['KWH', 'Kilowatt hour'],
+    ]);
+    expect(options('kind')).toEqual([
+      ['goods', 'Goods'],
+      ['service', 'Service'],
+    ]);
+  });
+
+  it('lets admin do all, sales and viewer only read; viewer gets no unit price', async () => {
+    for (const role of ROLE_KEYS) {
+      const may = role === 'admin';
+      const attempt = async (work: () => Promise<unknown>) => {
+        try {
+          await work();
+          return 'done';
+        } catch (e) {
+          return refusal(e);
+        }
+      };
+      n += 1;
+      const record = await sys().create(PRODUCT, { values: valuesOf(`${role} ${n}`) });
+      const store = as(role);
+      const row = await store.get(PRODUCT, record.id);
+      const seen = Object.keys(record.values).filter(
+        (id) => role !== 'viewer' || id !== UNIT_PRICE,
+      );
+      expect(Object.keys(row.values).sort(), `${role} reads`).toEqual(seen.sort());
+      expect(UNIT_PRICE in row.values, `${role} price`).toBe(role !== 'viewer');
+      const page = await store.list({ typeId: PRODUCT });
+      expect(page.rows.map((r) => r.id)).toContain(record.id);
+      expect(page.rows.every((r) => UNIT_PRICE in r.values === (role !== 'viewer'))).toBe(true);
+
+      expect(
+        await attempt(() => store.create(PRODUCT, { values: valuesOf(`${role} made`) })),
+        `${role} creates`,
+      ).toBe(may ? 'done' : 'forbidden');
+      expect(
+        await attempt(() =>
+          store.update(PRODUCT, record.id, {
+            expectedVersion: record.version,
+            values: { [NAME]: `${role} saved` },
+          }),
+        ),
+        `${role} updates`,
+      ).toBe(may ? 'done' : 'forbidden');
+      const now = await sys().get(PRODUCT, record.id);
+      expect(now.values[NAME]).toBe(may ? `${role} saved` : record.values[NAME]);
+      expect(
+        await attempt(() => store.remove(PRODUCT, record.id, { expectedVersion: now.version })),
+        `${role} deletes`,
+      ).toBe(may ? 'done' : 'forbidden');
+    }
+  }, 30_000);
+
+  it('keeps the code unique', async () => {
+    const values = (code: string) => ({ [NAME]: 'Twin', [CODE]: code });
+    await sys().create(PRODUCT, { values: values('AB-1') });
+    for (const code of ['AB-1', 'ab-1']) {
+      await expect(sys().create(PRODUCT, { values: values(code) })).rejects.toMatchObject({
+        issues: [{ path: CODE, code: 'not_unique' }],
+      });
+    }
+    await sys().create(PRODUCT, { values: values('AB-2') });
+  });
+
+  it('takes a blank country or two capital letters, and nothing else', async () => {
+    const rule = (objectById(COMPANY).body as { rules: { id: string; message: unknown }[] }).rules;
+    expect(rule.map((r) => r.message)).toEqual([
+      { en: 'Use the two-letter country code, for example SE' },
+    ]);
+    const refused = [{ path: COUNTRY, code: 'rule_failed', ruleId: rule[0]?.id }];
+    for (const country of ['se', 'Se', 'sE', 'SWE', 'S', 'S1', '12', 'S-']) {
+      const made = sys().create(COMPANY, {
+        values: { [COMPANY_NAME]: country, [COUNTRY]: country },
+      });
+      await expect(made, country).rejects.toBeInstanceOf(ValidationError);
+      await expect(made, country).rejects.toMatchObject({ issues: refused });
+    }
+    for (const country of ['SE', 'DE', '', null]) {
+      const made = await sys().create(COMPANY, {
+        values: { [COMPANY_NAME]: `ok ${country}`, [COUNTRY]: country },
+      });
+      expect(made.values[COUNTRY] ?? '', String(country)).toBe(country ?? '');
+    }
+    // A company without a country, as each one is after the upgrade, is saved as before.
+    const old = await sys().create(COMPANY, { values: { [COMPANY_NAME]: 'Before' } });
+    const saved = await sys().update(COMPANY, old.id, {
+      expectedVersion: old.version,
+      values: { [COMPANY_NAME]: 'After' },
+    });
+    await expect(
+      sys().update(COMPANY, old.id, {
+        expectedVersion: saved.version,
+        values: { [COUNTRY]: 'se' },
+      }),
+    ).rejects.toMatchObject({ issues: refused });
+  });
 });
