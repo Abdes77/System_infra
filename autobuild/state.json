@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "01Mqro96R6a23LRMS9X7hfej",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15US04a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "e391c05285a9f1eaec8e4f91cc01f67b8b094b84",
+    "issued": false,
+    "issued_at": "2026-12-23T16:58:18Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15US01": {
       "status": "done",
@@ -85,6 +94,18 @@
     "T15US16": {
       "status": "todo",
       "attempts": 0
+    },
+    "T15US04a": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "T15US04b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "T15US04c": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -109,6 +130,5 @@
     "T15US16"
   ],
   "watchdog": "trig_01FBcqCoCdZn1PcxesXBgfqG",
-  "runner_started_at": "2026-12-23T02:45:14Z",
-  "reason": "brief corrections, then wait for T15D and T15I"
+  "runner_started_at": "2026-12-23T02:45:14Z"
 }
