@@ -45,6 +45,7 @@ import { api, errorCode, meQuery, queryClient } from '../../api';
 import type { PageMe } from '../../page-chunk';
 import { loadFresh } from '../../page-data';
 import { NotFound } from '../not-found';
+import { type Issue, issuesOf } from './parts/problem';
 
 type ConnectorType = Awaited<ReturnType<typeof api.connections.types>>['types'][number];
 type Field = ConnectorType['settings'][number];
@@ -211,14 +212,7 @@ export function hasChanges(update: ReturnType<typeof buildUpdate>): boolean {
   return Object.keys(update).some((k) => k !== 'id' && k !== 'expectedVersion');
 }
 
-export type Issue = { path: string; code: string; message?: string };
-
-/** The issues of a `VALIDATION` answer; none for any other error. */
-export function issuesOf(error: unknown): Issue[] {
-  if (errorCode(error) !== 'VALIDATION') return [];
-  const issues = ((error as { data?: { issues?: unknown } } | null)?.data?.issues ?? []) as Issue[];
-  return Array.isArray(issues) ? issues.filter((i) => typeof i?.code === 'string') : [];
-}
+export { type Issue, issuesOf };
 
 /** The catalog key (under `connectors:errors`) of an error that is not a field issue. */
 export function problemOf(error: unknown): string {

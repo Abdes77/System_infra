@@ -2,13 +2,22 @@
   "common": {
     "language": "Language",
     "save": "Save",
+    "saving": "Saving…",
     "cancel": "Cancel",
     "delete": "Delete",
     "loading": "Loading…",
+    "loadFailed": "This could not be loaded.",
+    "tryAgain": "Try again",
     "greeting": "Hello, {{name}}",
     "items_one": "{{count}} item",
     "items_other": "{{count}} items",
     "close": "Close",
+    "leave": {
+      "title": "Leave without saving?",
+      "text": "What you typed is lost.",
+      "keep": "Keep editing",
+      "leave": "Leave without saving"
+    },
     "sidebarTitle": "Sidebar",
     "sidebarDescription": "Displays the mobile sidebar.",
     "breadcrumb": "Breadcrumb",
@@ -3167,5 +3176,19 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "money": {
+    "converted": "≈ {{amount}}",
+    "rateFrom": "rate from {{day}}",
+    "company": {
+      "menu": "Company"
+    },
+    "currencies": {
+      "menu": "Currencies"
+    }
+  },
+  "datasources": {},
+  "imports": {
+    "menu": "Imports"
   }
 }

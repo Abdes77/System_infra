@@ -1,0 +1,120 @@
+// The frame of a settings page (board 21 v2): its head, and what stands under it while the data
+// loads, when it could not be loaded and when there is none yet. A page of several lists gives each
+// of them its own `PageStateView`.
+import { useTranslation } from '@erp/i18n';
+import { Alert, AlertDescription, Button, Skeleton } from '@erp/ui';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
+
+type Failed = {
+  kind: 'error';
+  onRetry: () => void;
+  /** What failed, in our words; a general sentence when left out. */
+  text?: string;
+};
+
+export type PageState =
+  | { kind: 'ready' }
+  | { kind: 'loading' }
+  | Failed
+  | { kind: 'empty'; text: string; action?: ReactNode };
+
+/** The children once the state is `ready`, else what the state has to say. */
+export function PageStateView({ state, children }: { state: PageState; children?: ReactNode }) {
+  const { t } = useTranslation('common');
+  const box = useRef<HTMLDivElement>(null);
+  // The failure a retry was pressed for. It stays in place while the data loads again, so the
+  // button that was pressed keeps the focus.
+  const [retried, setRetried] = useState<Failed | null>(null);
+  const waiting = state.kind === 'loading' && retried !== null;
+  const shown = waiting ? retried : state;
+  const over = state.kind === 'ready' || state.kind === 'empty';
+
+  useEffect(() => {
+    if (!over || retried === null) return;
+    setRetried(null);
+    // The button is gone and took the focus with it: go on where it stood.
+    if (document.activeElement === null || document.activeElement === document.body)
+      box.current?.focus();
+  }, [over, retried]);
+
+  return (
+    <div
+      ref={box}
+      tabIndex={-1}
+      data-slot="page-state"
+      data-state={shown.kind}
+      className="outline-none"
+    >
+      {shown.kind === 'ready' ? children : null}
+      {shown.kind === 'loading' ? (
+        <div role="status" className="flex flex-col gap-3">
+          <span className="sr-only">{t('loading')}</span>
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+        </div>
+      ) : null}
+      {shown.kind === 'error' ? (
+        <div className="flex flex-col items-start gap-3">
+          <Alert variant="destructive">
+            <AlertDescription>{shown.text ?? t('loadFailed')}</AlertDescription>
+          </Alert>
+          <Button
+            type="button"
+            variant="outline"
+            aria-disabled={waiting || undefined}
+            className="aria-disabled:opacity-50"
+            onClick={() => {
+              if (waiting) return;
+              setRetried(shown);
+              shown.onRetry();
+            }}
+          >
+            {t('tryAgain')}
+          </Button>
+          <span role="status" className="sr-only">
+            {waiting ? t('loading') : ''}
+          </span>
+        </div>
+      ) : null}
+      {shown.kind === 'empty' ? (
+        <div className="flex flex-col items-start gap-4 rounded-xl border bg-card p-6 text-card-foreground">
+          <p className="text-sm text-muted-foreground">{shown.text}</p>
+          {shown.action}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function PageFrame({
+  title,
+  help,
+  action,
+  state = { kind: 'ready' },
+  children,
+}: {
+  title: string;
+  /** One line that says what the page is for. */
+  help?: string;
+  /** The page's main button. */
+  action?: ReactNode;
+  state?: PageState;
+  children?: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <section className="flex max-w-[936px] flex-col gap-6" aria-labelledby={id}>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h1 id={id} className="text-[26px] leading-8 font-bold">
+            {title}
+          </h1>
+          {help === undefined ? null : <p className="text-sm text-muted-foreground">{help}</p>}
+        </div>
+        {action}
+      </div>
+      <PageStateView state={state}>{children}</PageStateView>
+    </section>
+  );
+}

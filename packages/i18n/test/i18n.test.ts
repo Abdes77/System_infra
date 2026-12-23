@@ -38,6 +38,9 @@ describe('catalogs', () => {
       'knowledge',
       'limits',
       'offlineQueue',
+      'money',
+      'datasources',
+      'imports',
     ]);
   });
   it('ar-XB is up to date (run pnpm i18n:test-language)', () => {

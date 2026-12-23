@@ -1,0 +1,181 @@
+// The form drawer of the settings pages (board 25): a sheet at the end side with a head, the
+// fields, which scroll, and a footer that stays in view. The page keeps what was typed and says
+// whether something was (`dirty`); the drawer asks before that is lost.
+import { useTranslation } from '@erp/i18n';
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from '@erp/ui';
+import { type FormEvent, type ReactNode, useId, useRef, useState } from 'react';
+import { useReturnFocus } from './return-focus';
+
+export type FormDrawerProps = {
+  open: boolean;
+  title: string;
+  description?: string;
+  /** Something was typed that is not saved: closing asks first. */
+  dirty: boolean;
+  /** The save is under way: the drawer neither closes nor submits again. */
+  saving: boolean;
+  /** The text of the save button; "Save" when left out. */
+  saveLabel?: string;
+  /** False when the form cannot be saved as it is; `cannotSaveReason` says why beside the button. */
+  canSave?: boolean;
+  cannotSaveReason?: string;
+  /** Why the save was refused, in our words; stands above the footer. */
+  problem?: ReactNode;
+  onSubmit: () => void;
+  /** Called when the drawer may close: nothing was typed, or the person leaves it. */
+  onClose: () => void;
+  children: ReactNode;
+};
+
+export function FormDrawer({
+  open,
+  title,
+  description,
+  dirty,
+  saving,
+  saveLabel,
+  canSave = true,
+  cannotSaveReason,
+  problem,
+  onSubmit,
+  onClose,
+  children,
+}: FormDrawerProps) {
+  const { t } = useTranslation('common');
+  const reasonId = useId();
+  const [asking, setAsking] = useState(false);
+  const drawerFocus = useReturnFocus();
+  // Where the person was in the drawer. The question gives the focus back there: a click outside
+  // has already taken it from the page when the question opens.
+  const place = useRef<HTMLElement | null>(null);
+  // A drawer the page closed itself must not open again with the question.
+  if (!open && asking) setAsking(false);
+
+  const reason = canSave ? undefined : cannotSaveReason;
+  const blocked = saving || !canSave;
+
+  function close() {
+    if (saving) return;
+    if (dirty) setAsking(true);
+    else onClose();
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    // React hands on the submit of a form in a dialog opened from here, too.
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    if (!blocked) onSubmit();
+  }
+
+  return (
+    <>
+      <Sheet open={open} onOpenChange={(next) => (next ? undefined : close())}>
+        <SheetContent
+          closeLabel={t('close')}
+          // The last line places the sheet's own close button: 36 px, on the line of the title.
+          className="w-[min(480px,100%)] gap-0 bg-card text-card-foreground sm:max-w-none [&>button]:end-6 [&>button]:flex [&>button]:size-9 [&>button]:items-center [&>button]:justify-center [&>button]:rounded-md"
+          {...(description === undefined ? { 'aria-describedby': undefined } : {})}
+          {...drawerFocus}
+          onFocus={(event) => {
+            if (event.currentTarget.contains(event.target)) place.current = event.target;
+          }}
+        >
+          <form noValidate onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <SheetHeader className="gap-0.5 border-b py-5 ps-6 pe-18">
+              <SheetTitle className="text-lg font-bold">{title}</SheetTitle>
+              {description === undefined ? null : (
+                <SheetDescription className="text-[13px]">{description}</SheetDescription>
+              )}
+            </SheetHeader>
+            <div
+              data-slot="form-drawer-body"
+              className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-6"
+            >
+              {children}
+            </div>
+            {problem ? (
+              <div className="px-6 pb-4">
+                <Alert variant="destructive">
+                  <AlertDescription>{problem}</AlertDescription>
+                </Alert>
+              </div>
+            ) : null}
+            <SheetFooter className="flex-row flex-wrap items-center justify-end border-t px-6 py-4">
+              {reason === undefined ? null : (
+                <p
+                  id={reasonId}
+                  className="min-w-0 flex-1 basis-40 text-[13px] text-muted-foreground"
+                >
+                  {reason}
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                aria-disabled={saving || undefined}
+                className="aria-disabled:opacity-50"
+                onClick={close}
+              >
+                {t('cancel')}
+              </Button>
+              <Button
+                type="submit"
+                aria-disabled={blocked || undefined}
+                aria-describedby={reason === undefined ? undefined : reasonId}
+                className="aria-disabled:opacity-50"
+              >
+                {saving ? t('saving') : (saveLabel ?? t('save'))}
+              </Button>
+            </SheetFooter>
+          </form>
+        </SheetContent>
+      </Sheet>
+      <Dialog open={open && asking} onOpenChange={setAsking}>
+        <DialogContent
+          closeLabel={t('close')}
+          className="bg-card"
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            place.current?.focus();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t('leave.title')}</DialogTitle>
+            <DialogDescription>{t('leave.text')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="flex-col">
+            <Button type="button" variant="outline" onClick={() => setAsking(false)}>
+              {t('leave.keep')}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setAsking(false);
+                onClose();
+              }}
+            >
+              {t('leave.leave')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
