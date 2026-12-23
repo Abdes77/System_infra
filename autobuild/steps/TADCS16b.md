@@ -54,7 +54,7 @@ oracle allows, at the place it names, and no request of a real wire holds a pers
 
 ## Done when
 
-- at the small size both commands exit 0; the report has how many results hit each row of the oracle, none of them 0
+- at the small size both commands exit 0; the report has how many results hit each row of the oracle, none of them 0 except the rows marked `unreachable` (P07, P31, P32)
 - the search over the bytes is tested with a planted e-mail and each spelling of the phone
 - these pass: `node autobuild/steps/tadc-checks.mjs needs tadi tadg tadb`, `node autobuild/steps/tadc-checks.mjs tests
   tools/kpi/test/ads-results.test.ts`, `node autobuild/steps/tadc-checks.mjs scope TADCS16b`; run by the gate alone, not by you:
