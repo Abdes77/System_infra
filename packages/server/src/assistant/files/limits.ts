@@ -19,7 +19,7 @@ export const MAX_LINE_CHARS = 2_000;
 /** A half of a surrogate pair without its other half: under `u` a whole pair never matches. */
 const LONE_HALF = /\p{Cs}/gu;
 /** The invisible tag characters, which can carry a text no person sees. */
-const TAG_CHARS = /[\u{E0000}-\u{E007F}]+/gu;
+export const TAG_CHARS = /[\u{E0000}-\u{E007F}]+/gu;
 /** The marks of a file name (C0, C1, DEL, direction marks) but for the tab, in runs. */
 const MARKS = new RegExp(`(?:(?!\\t)${UNSAFE_CHARS.source})+`, 'g');
 

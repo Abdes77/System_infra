@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:30:31Z",
   "runner": "016VpDmk7bb4Py3uzx8aG1y7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS9S05",
+    "phase": "review",
+    "attempt": 1,
+    "base": "a05e1b4df2b0c9945b85fa3c872e6d07d18bea70",
+    "issued": false,
+    "issued_at": "2026-12-23T09:44:37Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS9S01": {
       "status": "done",
@@ -42,7 +51,7 @@
     },
     "TAS9S05": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TAS9S06": {
       "status": "todo",
@@ -73,6 +82,5 @@
     "TAS9S09"
   ],
   "watchdog": "trig_01GBpAk5WjocCe1PctYW3Zc9",
-  "runner_started_at": "2026-12-23T02:30:34Z",
-  "reason": "K1 time: look at the gate before the next step"
+  "runner_started_at": "2026-12-23T02:30:34Z"
 }
