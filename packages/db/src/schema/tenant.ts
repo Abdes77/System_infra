@@ -2296,6 +2296,7 @@ export const adsLimits = tenantSchema.table(
     peakMonth: text('peak_month'),
     peakMinor: bigint('peak_minor', { mode: 'number' }),
     splitMinor: bigint('split_minor', { mode: 'number' }),
+    baseMinor: bigint('base_minor', { mode: 'number' }),
     createdAt: at('created_at').notNull().defaultNow(),
     updatedAt: at('updated_at').notNull().defaultNow(),
   },
@@ -2308,6 +2309,7 @@ export const adsLimits = tenantSchema.table(
     check('ads_limits_peak_month_check', sql`${t.peakMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
     check('ads_limits_peak_min', sql`${t.peakMinor} >= 0`),
     check('ads_limits_split_min', sql`${t.splitMinor} >= 0`),
+    check('ads_limits_base_min', sql`${t.baseMinor} >= 0`),
     check(
       'ads_limits_split_budget_only',
       sql`${t.splitMinor} is null or ${t.scopeId} = ${t.tenantId}`,

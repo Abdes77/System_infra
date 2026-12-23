@@ -209,6 +209,7 @@ const BAD: [Table, string, string, JsonObject][] = [
     { peak_month: '2030-13', peak_minor: 1 },
   ],
   ['ads_limits', 'ads_limits_peak_min', 'below 0', { peak_month: '2030-01', peak_minor: -1 }],
+  ['ads_limits', 'ads_limits_base_min', 'below 0', { base_minor: -1 }],
   ['ads_limits', 'ads_limits_split_budget_only', "an account's row", { split_minor: 1 }],
 
   ['ads_months', 'ads_months_month_check', 'month 00', { month: '2030-00' }],
@@ -298,7 +299,8 @@ describe('the checks of the advertising tables', () => {
     const limits: JsonObject[] = [
       ...['tenant', 'planner', 'staff'].map((set_by) => ({ set_by, amount_minor: 0 })),
       { peak_month: '2030-12', peak_minor: 0 },
-      { scope_id: tenant, split_minor: 0 },
+      { base_minor: 0 },
+      { scope_id: tenant, split_minor: 0, base_minor: 0 },
     ];
     const months: JsonObject[] = [{ month: '2030-01' }, { month: '2030-12', rates: big(LIMIT) }];
     for (const { id, target } of tenantDatabases()) {

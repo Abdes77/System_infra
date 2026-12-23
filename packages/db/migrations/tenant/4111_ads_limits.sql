@@ -16,6 +16,10 @@ create table tenant.ads_limits (
   -- Only on the budget's row, null until a split: the total the accounts' limits were last split
   -- from.
   split_minor bigint,
+  -- What was last set by hand or by the planner: on an account's row its limit, on the budget's row
+  -- the total it was a part of. Null until then. A new total is always split from these two, so
+  -- neither rounding nor a very small total loses an account's share.
+  base_minor bigint,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (tenant_id, scope_id),
@@ -26,6 +30,7 @@ create table tenant.ads_limits (
   constraint ads_limits_peak_month_check check (peak_month ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'),
   constraint ads_limits_peak_min check (peak_minor >= 0),
   constraint ads_limits_split_min check (split_minor >= 0),
+  constraint ads_limits_base_min check (base_minor >= 0),
   constraint ads_limits_split_budget_only check (split_minor is null or scope_id = tenant_id)
 );
 select tenant_fn.protect('tenant.ads_limits');

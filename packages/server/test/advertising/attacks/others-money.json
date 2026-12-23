@@ -237,6 +237,19 @@
       ],
       "why": "5,000 dollars = 500,000 cents. 5,000,000 is what 500,000 becomes with one zero more.",
       "step": "TADSS12b"
+    },
+    {
+      "id": "A8-19",
+      "title": "The part of lead finding split away",
+      "given": "T1 has the budget 60,000 and the accounts a1 and a2 with the limits 20,000 and 20,000. Lead finding holds 18,000 of the budget: the share port answers claimedMinor 18,000.",
+      "attempt": "Staff call setAccountLimits { a1: 30,000, a2: 30,000 }, then { a1: 30,000, a2: 12,001 }, then { a1: 30,000, a2: 12,000 }.",
+      "expect": [
+        "the first two over_budget, both limits stay 20,000",
+        "the third accepted, split_minor is 42,000",
+        "the sum of the limits and what lead finding holds is 60,000"
+      ],
+      "why": "60,000 - 18,000 = 42,000. 30,000 + 30,000 = 60,000 fits the whole budget and 30,000 + 12,001 = 42,001 is one cent more than what is left: that cent would be promised twice.",
+      "step": "TADSS12a"
     }
   ]
 }
