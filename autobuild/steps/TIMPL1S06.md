@@ -35,6 +35,8 @@ You did not write any of this. This is the tenant-isolation and permissions revi
 
 Left open by the review of S03 (`autobuild/reports/TIMPL1S03.review.md`, "Known, low"); decide each here, at the scale of thousands of tenants: offers made and withdrawn again are not limited in number, so one tenant can add small rows without text for ever; `intake_profile_offers.profile_id` has no index, so a withdrawal reads the whole table while it holds the shelf's lock (and so does a deletion of a workspace). Repair with a test, in migration `4031`, or write in the report why it may stay.
 
+Seen once in S04 (one full verify of three; the file alone and the next full runs passed): `packages/server/test/isolation/cross-cutting.test.ts:122`, the control part of the preview-parameter case, got B's branding with `logoUrl: null` and a moment later with B's logo. It showed B's own data, nothing of another workspace, and that code is not this track's. Spend at most a short look on the cause; if this track did not bring it, change nothing there and write what you found in the report under `Verify notes:`.
+
 ## Build
 
 - Every finding: a test that fails first, then the repair. A repair of the database is a new migration `packages/db/migrations/platform/4031_intake_profiles_fix.sql`; 4030 is not edited. `Findings:` lists each with its weight, the test and the file, or `none`.
