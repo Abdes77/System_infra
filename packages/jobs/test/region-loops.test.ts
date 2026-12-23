@@ -98,6 +98,37 @@ describe('schedules', () => {
       for (const j of jobs) await queue.complete('interactive', j.id);
     }
   });
+
+  it('a process whose APP_REGION is unfit claims no schedule: it stays due for a fit one', async () => {
+    const job = defineJob({
+      name: `regionloops.${suffix}.unfit`,
+      queue: 'interactive',
+      feature: 'core',
+      handler: async () => {},
+    });
+    const name = `regionloops.${suffix}.unfit-every`;
+    defineSchedule({ name, job, everySeconds: 60 });
+    const options = { scheduleNames: [name] };
+    await syncSchedules(queue, options);
+    await db.sql(
+      `update jobs.schedules set next_run_at = now() - interval '1 second' where name = $1`,
+      [name],
+    );
+    for (const value of ['ca', 'postgres://u:secret@h/db']) {
+      deploy(value);
+      const error = await runSchedules(queue, options).then(
+        () => null,
+        (e: Error) => e,
+      );
+      expect(error?.message).toMatch(/^APP_REGION is no region/);
+      expect(error?.message).not.toContain('secret');
+    }
+    deploy(undefined);
+    expect(await runSchedules(queue, options)).toEqual({ claimed: 1, sent: eu.length, waiting: 0 });
+    for (const j of await queue.fetch('interactive', { batchSize: 50 })) {
+      await queue.complete('interactive', j.id);
+    }
+  });
 });
 
 describe('rebuildPointers', () => {

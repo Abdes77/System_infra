@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": {
-    "id": "TS7BS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "fb99f3d34c351c1cfcf73d557e387e933bf13745",
-    "issued": false,
-    "issued_at": "2026-12-23T03:58:08Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7BS01": {
       "status": "done",
@@ -48,8 +39,12 @@
       "review": "applied"
     },
     "TS7BS04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T04:43:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS7BS05": {
       "status": "todo",
@@ -135,5 +130,6 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z"
+  "runner_started_at": "2026-12-22T23:48:11Z",
+  "reason": "add the founder-repair rules of T12D to autobuild/steps/TS7BS12.md, then resume (this is not stop 1)"
 }

@@ -72,7 +72,7 @@ async function tenant(region: string, status: 'active' | 'closed' = 'active') {
 }
 
 /** This process is `region`'s deployment from here on. */
-const deploy = (region: Deployment) => vi.stubEnv('APP_REGION', region);
+const deploy = (region: string | undefined) => vi.stubEnv('APP_REGION', region);
 
 /** The stored cursors whose name starts with `name`. */
 async function cursors(name: string): Promise<Record<string, string>> {
@@ -84,7 +84,7 @@ async function cursors(name: string): Promise<Record<string, string>> {
 }
 
 /** One call of the scheduled route in `region`'s deployment; the tenants it visited. */
-async function cron(region: Deployment, options: CronRouteOptions = {}) {
+async function cron(region: string | undefined, options: CronRouteOptions = {}) {
   deploy(region);
   const visits: string[] = [];
   const record: CronJob = { name: 'record', run: async (id) => void visits.push(id) };
@@ -133,6 +133,16 @@ describe('the scheduled route', () => {
     await cron(undefined, { budgetMs: 0 });
     await cron('na', { budgetMs: 0 });
     expect(await cursors(CRON_CURSOR)).toEqual({ 'cron.sweep': eu[0], 'cron.sweep.na': na[0] });
+  });
+});
+
+describe('the scheduled route of a deployment whose APP_REGION is unfit', () => {
+  it('answers 503, visits nobody and stores no cursor, so the value reaches no table', async () => {
+    const cursor = `loops.${newId()}`;
+    for (const value of ['ca', 'postgres://u:secret@h/db']) {
+      expect(await cron(value, { cursor })).toEqual({ status: 503, done: undefined, visits: [] });
+    }
+    expect(await cursors(cursor)).toEqual({});
   });
 });
 
