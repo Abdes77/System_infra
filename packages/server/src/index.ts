@@ -85,6 +85,7 @@ export {
   type ProvisionRefusal,
   provision,
 } from './provision.ts';
+export { regionsOffered } from './regions/offered.ts';
 export {
   CRON_BUDGET_MS,
   type CronDrain,

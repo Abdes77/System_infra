@@ -1,0 +1,143 @@
+// Staff create a workspace in a region (docs/design/part-31.md 2.16, Q31.45): `tenants.create`
+// stores the region on the signup before it is provisioned; a region that is not offered is
+// refused and leaves no signup and no user. The file has a database of its own (`regionScratch`),
+// so `na` can be open. Where the workspace is placed is TS7BS09's and not asserted here.
+import { join } from 'node:path';
+import { withConn } from '@erp/db/testing';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { seedTemplate, templatesDir } from '../../../../tools/seed/templates.mjs';
+import {
+  type RegionScratch,
+  regionScratch,
+  SCRATCH_TIMEOUT_MS,
+} from '../../../db/test/regions/scratch.ts';
+import { type StaffTestSession, signInStaff, staffApp } from '../../src/testing.ts';
+
+const app = staffApp();
+const unique = (prefix: string): string =>
+  `${prefix}${crypto.randomUUID().replaceAll('-', '').slice(0, 10)}`;
+const CLOSED = { issues: [{ path: 'region', code: 'region_closed' }] };
+
+let db: RegionScratch;
+let owner: StaffTestSession;
+
+beforeAll(async () => {
+  db = await regionScratch();
+  for (const [name, value] of Object.entries(db.stub)) vi.stubEnv(name, value);
+  await db.sql(
+    `insert into platform.plans (key, name) values ('standard', 'Standard') on conflict do nothing`,
+  );
+  const actor = { userId: null, staffId: null, requestId: 'tenants-region-tests' };
+  await withConn('admin', 'platform', (conn) =>
+    seedTemplate(conn, actor, join(templatesDir, 'crm')),
+  );
+  owner = await signInStaff('owner');
+}, SCRATCH_TIMEOUT_MS);
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await db?.drop();
+}, SCRATCH_TIMEOUT_MS);
+
+beforeEach(async () => {
+  for (const name of [
+    'APP_REGION',
+    'HOSTING_API_TOKEN',
+    'HOSTING_PROJECT_ID',
+    'HOSTING_PROJECT_ID_NA',
+  ]) {
+    vi.stubEnv(name, undefined);
+  }
+  await open('eu');
+});
+
+/** Exactly these regions are open. */
+const open = (...ids: string[]) =>
+  db.sql('update platform.regions set open = (id = any($1::text[]))', [`{${ids.join(',')}}`]);
+
+/** `tenants.create` for an owner no user exists for yet; the answer and what it left behind. */
+async function create(extra: Record<string, unknown> = {}) {
+  const subdomain = unique('t');
+  const email = `${unique('owner')}@example.test`;
+  const res = await app.call(
+    'tenants.create',
+    { name: `Company ${subdomain}`, subdomain, ownerEmail: email, planKey: 'standard', ...extra },
+    owner.cookie,
+  );
+  return {
+    res,
+    signups: await db.sql('select region, status from platform.signups where email = $1', [email]),
+    users: await db.sql('select 1 from auth."user" where email = $1', [email]),
+    tenants: await db.sql('select 1 from platform.tenants where subdomain = $1', [subdomain]),
+  };
+}
+
+async function refused(extra: Record<string, unknown>) {
+  const { res, signups, users, tenants } = await create(extra);
+  expect(res.status, JSON.stringify(res.data)).toBe(422);
+  expect(res.data).toMatchObject({ code: 'VALIDATION', data: CLOSED });
+  expect({ signups, users, tenants }).toEqual({ signups: [], users: [], tenants: [] });
+}
+
+describe('tenants.create with a region', () => {
+  it('stores an open region on the signup it provisions, whatever its case', async () => {
+    await open('eu', 'na');
+    for (const [region, stored] of [
+      ['na', 'na'],
+      [' NA ', 'na'],
+      ['eu', 'eu'],
+    ] as const) {
+      const made = await create({ region });
+      expect(made.res.status, JSON.stringify(made.res.data)).toBe(200);
+      expect(made.signups).toEqual([{ region: stored, status: 'provisioned' }]);
+      expect(made.tenants).toHaveLength(1);
+    }
+  });
+
+  it('without a region: eu, and nothing is asked about regions', async () => {
+    // With no region open a call that asked would be refused.
+    await open();
+    const made = await create();
+    expect(made.res.status, JSON.stringify(made.res.data)).toBe(200);
+    expect(made.signups).toEqual([{ region: 'eu', status: 'provisioned' }]);
+  });
+
+  it('refuses a closed, an unknown and an empty region, and ca; no signup and no user is left', async () => {
+    await refused({ region: 'na' });
+    await open('eu', 'na', 'ca');
+    for (const region of ['ca', 'zz', '']) await refused({ region });
+  });
+
+  it('refuses an open region whose hosting project this process cannot use', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await open('eu', 'na');
+      vi.stubEnv('HOSTING_API_TOKEN', 'region-test-token');
+      await refused({ region: 'na' });
+      const lines = warn.mock.calls.map(String).filter((l) => l.startsWith('regions.'));
+      expect(lines).toEqual(['regions.hosting_missing {"region":"na"}']);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('a region that closes in between: the same refusal, no signup keeps the name, no tenant', async () => {
+    await open('eu', 'na');
+    await db.sql(
+      `create function platform.region_test() returns trigger language plpgsql as $$
+       begin update platform.regions set open = false where id = 'na'; return new; end $$`,
+    );
+    await db.sql(
+      `create trigger region_test after insert on platform.signups
+       for each row execute function platform.region_test()`,
+    );
+    try {
+      const { res, signups, tenants } = await create({ region: 'na' });
+      expect(res.status).toBe(422);
+      expect(res.data).toMatchObject({ code: 'VALIDATION', data: CLOSED });
+      expect({ signups, tenants }).toEqual({ signups: [], tenants: [] });
+    } finally {
+      await db.sql('drop function platform.region_test() cascade');
+    }
+  });
+});

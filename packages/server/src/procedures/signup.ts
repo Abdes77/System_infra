@@ -1,12 +1,14 @@
-// `signup` on `app.<domain>` (docs/ARCHITECTURE.md section 12): `start` validates the company
-// name and the subdomain, creates the signup, records the funnel event `signup_started`, gives it
-// the trial offer it is entitled to (docs/design/part-06.md 4.3) and returns the Checkout URL, or
-// for a card-less trial mails a six-digit code instead (no Checkout, no Stripe object); `verify`
-// checks that code, then makes the signup a `trial` and provisions it, or (refused) lets it go on
-// as a paid one; `status` follows the signup until its workspace exists and then offers the
-// hand-off into it, or the Checkout of a refused trial. All are for the signed-in user, who
-// becomes the owner; another user's signup is "not found".
+// `signup` on `app.<domain>` (docs/ARCHITECTURE.md section 12): `regions` names the regions a new
+// workspace may choose; `start` validates the company name, the subdomain and the region, creates
+// the signup, stores its region (before anything can be paid), records the funnel event
+// `signup_started`, gives it the trial offer it is entitled to (docs/design/part-06.md 4.3) and
+// returns the Checkout URL, or for a card-less trial mails a six-digit code instead (no Checkout,
+// no Stripe object); `verify` checks that code, then makes the signup a `trial` and provisions it,
+// or (refused) lets it go on as a paid one; `status` follows the signup until its workspace exists
+// and then offers the hand-off into it, or the Checkout of a refused trial. All are for the
+// signed-in user, who becomes the owner; another user's signup is "not found".
 import {
+  CONTROL_PLANE_REGION,
   isReservedSubdomain,
   type PlatformApi,
   PlatformApiError,
@@ -32,6 +34,7 @@ import { deployMode, resolveWorkspace, tenantDomain } from '../domain.ts';
 import type { RequestContext } from '../middleware/context.ts';
 import { provision, provisionDone, resumeProvision } from '../provision.ts';
 import { servedHere } from '../regions/guard.ts';
+import { regionsOffered } from '../regions/offered.ts';
 import { impl } from './base.ts';
 
 const SUBDOMAIN = /^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/;
@@ -67,13 +70,17 @@ export function signupIssues(input: {
  */
 export const SELF_SIGNUP_OFF: Issue = { path: 'signup', code: 'self_signup_off' };
 
-/** What `signup_create` refuses, as an issue. */
+/** A region that takes no new workspace: closed, unknown, or without a hosting project here. */
+const REGION_CLOSED: Issue = { path: 'region', code: 'region_closed' };
+
+/** What `signup_create` and `signup_set_region` refuse, as an issue. */
 const PLATFORM_ISSUES: Record<string, Issue> = {
   INVALID_SUBDOMAIN: { path: 'subdomain', code: 'invalid' },
   RESERVED_SUBDOMAIN: { path: 'subdomain', code: 'reserved' },
   SUBDOMAIN_TAKEN: { path: 'subdomain', code: 'taken' },
   UNKNOWN_PLAN: { path: 'planKey', code: 'unknown' },
   INVALID_SEATS: { path: 'seats', code: 'out_of_range' },
+  REGION_CLOSED,
 };
 
 const isLocal = (hostname: string): boolean =>
@@ -161,16 +168,26 @@ async function checkoutOf(
 }
 
 export const signup = {
+  regions: impl.signup.regions.handler(async ({ context, errors }) => {
+    if (!context.user) throw errors.UNAUTHENTICATED();
+    const offered = await regionsOffered(platformApi());
+    return { regions: offered.map((id) => ({ id, default: id === CONTROL_PLANE_REGION })) };
+  }),
+
   start: impl.signup.start.handler(async ({ input, context, errors }) => {
     const user = context.user;
     if (!user) throw errors.UNAUTHENTICATED();
     if (deployMode() !== '') throw errors.VALIDATION({ data: { issues: [SELF_SIGNUP_OFF] } });
     const seats = input.seats ?? 1;
     const subdomain = input.subdomain.trim().toLowerCase();
+    const region = input.region ?? CONTROL_PLANE_REGION;
+    const platform = platformApi();
     const issues = signupIssues({ workspaceName: input.workspaceName, subdomain, seats });
+    if (input.region !== undefined && !(await regionsOffered(platform)).includes(region)) {
+      issues.push(REGION_CLOSED);
+    }
     if (issues.length > 0) throw errors.VALIDATION({ data: { issues } });
 
-    const platform = platformApi();
     let created: Awaited<ReturnType<typeof platform.signup_create>>;
     try {
       created = await platform.signup_create({
@@ -182,6 +199,8 @@ export const signup = {
         planKey: input.planKey ?? PLAN_KEY,
         seats,
       });
+      // Before the code or the Checkout: a signup that can be paid carries its region.
+      if (region !== CONTROL_PLANE_REGION) await platform.signup_set_region(created.id, region);
     } catch (error) {
       const issue = error instanceof PlatformApiError ? PLATFORM_ISSUES[error.code] : undefined;
       if (issue) throw errors.VALIDATION({ data: { issues: [issue] } });

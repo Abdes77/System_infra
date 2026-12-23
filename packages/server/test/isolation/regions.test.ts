@@ -4,6 +4,9 @@ import { type PlatformApi, PlatformApiError, platformApi } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { createTestTenant, withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { findOrCreateUser } from '../../src/auth/index.ts';
+import { signInAs, testApp } from '../../src/testing.ts';
+import { APP_HOST, unique } from '../request-path/support.ts';
 
 const api: PlatformApi = platformApi('client');
 const DENIED = '42501';
@@ -93,5 +96,29 @@ describe('the regions, as erp_client', () => {
       ),
     ).toBe(DENIED);
     expect(await regionRows()).toEqual(before);
+  });
+});
+
+describe('the regions, as a signed-in user of the signup page', () => {
+  it('regions: signup.regions names only open regions, and signup.start with a closed one is VALIDATION and leaves no signup', async () => {
+    const email = `${unique('rg-user')}@example.test`;
+    await findOrCreateUser(email);
+    const client = testApp().as(await signInAs(email, APP_HOST), APP_HOST);
+    const offered = await client.call('signup.regions');
+    expect(offered.status).toBe(200);
+    expect(offered.data).toEqual({ regions: [{ id: 'eu', default: true }] });
+    for (const region of ['na', 'ca', 'zz', '']) {
+      const res = await client.call('signup.start', {
+        workspaceName: 'Regions',
+        subdomain: unique('rg'),
+        region,
+      });
+      expect(res.status, region).toBe(422);
+      expect(res.data, region).toMatchObject({
+        code: 'VALIDATION',
+        data: { issues: [{ path: 'region', code: 'region_closed' }] },
+      });
+    }
+    expect(await migrator('select id from platform.signups where email = $1', [email])).toEqual([]);
   });
 });
