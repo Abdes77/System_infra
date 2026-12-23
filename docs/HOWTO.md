@@ -1532,6 +1532,22 @@ goods) needs the real `se` pack (T14S) or a test registry of its own.
 
 Worked example: `packages/country-packs/packs/se/` (the Sweden pack over the `eu` layer) and `packages/country-packs/test/packs/se.test.ts`.
 
+**In a workspace** (track T14K, `docs/ARCHITECTURE.md` section "Country packs in a workspace (track T14K)").
+A company gets the pack of its country only when `money.packs.apply` runs for it.
+
+- A new pack makes the companies of its country `not_applied`. A changed `version` makes applied companies
+  `outdated`. In both cases apply again, one company at a time. A newer version alone never stops invoicing.
+- `outdated` reads only the pack's own `version`. If you raise the version of a layer (such as `eu`), raise the
+  version of every pack that `extends` it too. No check notices if you forget.
+- To add an applier, write a module in `packages/server/src/packs/` that calls `definePackApplier` of
+  `./apply.ts`, and add its line to `packs/appliers.ts` (`import './tax.ts';`). Never import `./index.ts` there.
+  It writes only through `tx` and takes record types from `publishedSchemaIn(tx)` of `./schema.ts`. Set `areas`
+  if work must wait for the part: companies applied earlier are then refused until applied again.
+- Before work for a company, call `requirePack(ctx, entityId, area)` from `@erp/server`, before `commitChange`.
+- In server tests use `usePackRegistryForTests` with the fixture packs (`FIXTURE_PACKS` of
+  `@erp/country-packs/testing`; `useXa` of `packages/server/test/packs/support.ts` changes `XA`) and
+  `usePackAppliersForTests`. Put the real ones back with `null`.
+
 ## Read an exchange rate or a legal entity
 
 Track T14E (design `docs/design/part-14.md` section 10).

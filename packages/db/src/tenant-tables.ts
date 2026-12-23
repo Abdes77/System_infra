@@ -92,6 +92,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   legal_entities: { restore: 'restore' },
   currencies: { restore: 'restore' },
   exchange_rates: { restore: 'restore' },
+  // T14K: the country pack applied to each entity goes back with the entities it describes.
+  country_pack_entities: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
