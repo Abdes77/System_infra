@@ -142,7 +142,8 @@ describe('the classification of the contract', () => {
       billing.preview records.computed formulas.check formulas.functions formulas.plans
       formulas.status offline.policy offline.devices offline.devicesAll settings.module.get
       design.settingsGet schedule.settings.get schedule.slots schedule.bookings.upcoming
-      inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+      inbox.ai.settings.get inbox.leads.settings.get inbox.leads.assessment.get
+      inbox.leads.suggestions.list knowledge.sources.list knowledge.items.list knowledge.search
       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
       signin.devices money.context money.entities.list money.currencies.list
       money.rates.list money.rates.table`.split(/\s+/);
@@ -153,6 +154,7 @@ describe('the classification of the contract', () => {
       'aiBuilder.propose',
       'billing.change',
       'billing.checkout',
+      'inbox.leads.assessNow',
       'knowledge.sources.add',
       'knowledge.sources.crawl',
     ];

@@ -2695,13 +2695,32 @@ describe('the AI replies of the inbox across tenants and leads (TINB3, QINB.51)'
   /** The seams of the model turn as production has them, put back after the cases. */
   const kept = { ...inboxModelHooks };
 
+  // The scripted model of these cases answers `inbox.reply` only. The world binds each tenant's lead
+  // map (TINB4S08), with which `inbox.leads.assess` would ask it too: the map is taken away meanwhile.
+  const leadBindings = new Map<Tenant, unknown>();
+  const setLeadBinding = (t: Tenant, binding: unknown) =>
+    inChange(t.db, (tx) =>
+      tx.query(
+        'update tenant.inbox_settings set lead_binding = $2::jsonb where tenant_id = $1::uuid',
+        [tx.tenantId, JSON.stringify(binding)],
+      ),
+    );
+
   beforeAll(async () => {
-    await aiOn(w.a);
-    await aiOn(w.b);
+    for (const t of [w.a, w.b]) {
+      const [row] = await rowsIn(
+        t.ids.tenantId,
+        'select lead_binding from tenant.inbox_settings where tenant_id = $1::uuid',
+      );
+      leadBindings.set(t, row?.lead_binding);
+      await setLeadBinding(t, {});
+      await aiOn(t);
+    }
   }, 60_000);
 
-  afterAll(() => {
+  afterAll(async () => {
     Object.assign(inboxModelHooks, kept);
+    for (const [t, binding] of leadBindings) await setLeadBinding(t, binding);
   });
 
   beforeEach(() => {

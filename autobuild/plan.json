@@ -1210,7 +1210,7 @@
           "cmd": "pnpm test packages/server/test/inbox packages/server/test/procedures/inbox.test.ts packages/server/test/procedures/inbox-admin.test.ts packages/server/test/procedures/inbox-ai.test.ts packages/server/test/procedures/inbox-leads.test.ts packages/server/test/procedures/inbox-channels-2.test.ts packages/server/test/ai packages/permissions/test/matrix/part-36.test.ts packages/db/test/inbox-leads-tables.test.ts packages/config/test/templates/crm-leads-upgrade.test.ts",
           "timeout_s": 1800
         },
-        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 12",
+        "test $(grep -oE \"it\\(.TINB4 attack [0-9]+:\" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 13",
         {
           "cmd": "pnpm kpi:k1 --gate",
           "timeout_s": 900

@@ -117,6 +117,12 @@ is the only link, and it asks for a confirmation of its own (`strangersConfirmed
 
 ## For the reviewer (independent: you did not see the work)
 
+**After the build (orchestrator, 23 December); look at these first:** `scanReturned` now carries `inbox.leads.list` with `unreadOnly` as well:
+its answers, cursors and limits must be exactly TINB's. `suggestions.list`: `betweenStrangers` and the two leads' ids only when the caller can
+read both; no count, cursor or error tells of a pair they cannot. Every refusal answers the same for a lead that does not exist, belongs to
+another tenant, or may not be read. `strangersConfirmed` is honoured only for the pair and the leads as they are at that moment, not as they were
+when the list was read. `assessNow`: 10 a day per lead cannot be passed by parallel calls, and a refused call costs none of the ten.
+
 This changes permissions. Check: every procedure decides read and update with the caller's own
 store and policy before any system-store write or job; nothing of a lead the caller cannot read is
 returned or counted; hidden fields absent; an id of tenant B never reaches B's data; `effect` and

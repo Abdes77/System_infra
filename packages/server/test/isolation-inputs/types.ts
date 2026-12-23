@@ -93,6 +93,10 @@ export interface TenantIds {
   inboxWidgetChannelVersion: number;
   /** The lead record the ingest made for the customer of the tenant's first inbound message. */
   inboxLeadId: string;
+  /** The lead of a second customer who wrote on the test channel. */
+  inboxOtherLeadId: string;
+  /** The open suggestion (`conversation_key`) that `inboxLeadId` and `inboxOtherLeadId` are one. */
+  inboxSuggestionId: string;
   /** The conversation record of that message (the lead's, on the test channel). */
   inboxConversationId: string;
   /** Read again before every call: the `version` of `inboxConversationId`. */

@@ -63,6 +63,14 @@ Two binding points of chain session A (23 December):
    a second email). Ids and counts only. Test: 30 chats at once give 5 notices and one closing notice that says 25; the next
    hour starts anew.
 
+**From the build of TINB4S08 (orchestrator, 23 December): the attacks on AI replies with assessment on.** The TINB3 attack cases of
+`isolation/inbox.test.ts` take the lead binding away while they run, because their scripted model answers `inbox.reply` only. So they prove
+nothing for a tenant that has AI replies and lead assessment on together, which is the normal case. Add one attack case that has both on, with
+a model scripted per task (`inbox.reply`, `inbox.leads`): the texts of the TINB3 attacks (instructions in a customer's message, another
+tenant's ids, a visitor with V's typed address) go through ingest, reply and assessment, and neither model call holds anything of another tenant
+or of a person outside the scope, no reply and no record field carries it, and the `update_lead_fields` tool writes nothing. This adds one to the
+number of attack cases the gate asks for (13 now).
+
 ## Read
 
 - `autobuild/steps/TINB4-common.md` (all of it: the gate, the full verify, ids)

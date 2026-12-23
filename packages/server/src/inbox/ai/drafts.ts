@@ -88,11 +88,11 @@ export interface InboxCaller {
   policy: AccessPolicy;
 }
 
-/** Whether the caller's policy lets them update the conversation `id` as it is stored now. */
-function mayUpdate(caller: InboxCaller, b: InboxBindings, id: string): Promise<boolean> {
+/** Whether the caller's policy lets them update the record `id` of `typeId` as it is stored now. */
+export function mayUpdate(caller: InboxCaller, typeId: string, id: string): Promise<boolean> {
   return mayWrite(
     { db: caller.db, schema: caller.schema, policy: caller.policy, actor: caller.actor },
-    b.inbox_conversation.typeId,
+    typeId,
     id,
     'update',
   );
@@ -108,7 +108,7 @@ export async function updatableConversation(
   id: string,
 ): Promise<RecordRow> {
   const row = await readableConversation(caller.store, b, id);
-  if (!(await mayUpdate(caller, b, row.id))) throw new ForbiddenError();
+  if (!(await mayUpdate(caller, b.inbox_conversation.typeId, row.id))) throw new ForbiddenError();
   return row;
 }
 
@@ -222,7 +222,8 @@ export async function releaseConversation(
   const returned =
     others.length === 0 ? [] : await store.getMany(b.inbox_conversation.typeId, others);
   for (const row of returned) {
-    if (others.includes(row.id) && (await mayUpdate(caller, b, row.id))) reachable.push(row.id);
+    if (others.includes(row.id) && (await mayUpdate(caller, b.inbox_conversation.typeId, row.id)))
+      reachable.push(row.id);
   }
   const enabled = (await readAiSettings(db)).settings.enabled;
   const done = await commitChange(db, {

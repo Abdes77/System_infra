@@ -22,6 +22,11 @@
 // member procedures `inbox.conversations.takeOver`, `.release`, `inbox.messages.approveDraft`,
 // `.discardDraft` of `../inbox/ai/drafts.ts`, which decide read and update with the caller's own
 // store and policy before anything is written.
+//
+// TINB4S08 (QINB.69): the lead binding (`inbox.settings.bindLeads`) and the qualification settings
+// (`inbox.leads.settings.*`), grant `customize`, and the member procedures of
+// `../inbox/leads/api.ts`: a lead's assessment, a new one on request, the merge suggestions and a
+// merge by hand, which decide read and update of every lead concerned before anything is written.
 import { commitChange, ValidationError, type ValidationIssue } from '@erp/db';
 import { newId } from '@erp/db/id';
 import {
@@ -63,6 +68,16 @@ import {
   updateChannel,
   verifyChannel,
 } from '../inbox/channels/store.ts';
+import {
+  acceptSuggestion,
+  assessNow,
+  dismissSuggestion,
+  leadAssessment,
+  listSuggestions,
+  mergeByMember,
+} from '../inbox/leads/api.ts';
+import { bindLeads } from '../inbox/leads/binding.ts';
+import { parseLeadSettings, readLeadSettings } from '../inbox/leads/settings.ts';
 import {
   boundInbox,
   conversationItems,
@@ -206,13 +221,36 @@ function takeTestSlot(slot: string, recorded: number, now = Date.now()): boolean
   return true;
 }
 
-// ---------- the AI settings (TINB3S08) ----------
+// ---------- the AI's and the leads' settings (TINB3S08, TINB4S08) ----------
+
+type SettingsValue = Record<string, unknown>;
+
+/** The settings of one column of `tenant.inbox_settings`. */
+interface SettingsPart {
+  column: 'ai' | 'leads';
+  /** The audit action and the event's topic. */
+  action: string;
+  parse(value: unknown): SettingsValue;
+  read(db: TenantContext['db']): Promise<{ settings: SettingsValue; issues: ValidationIssue[] }>;
+}
+const AI_SETTINGS: SettingsPart = {
+  column: 'ai',
+  action: 'inbox.ai.settings.set',
+  parse: (value) => parseAiSettings(value) as SettingsValue,
+  read: (db) => readAiSettings(db) as ReturnType<SettingsPart['read']>,
+};
+const LEAD_SETTINGS: SettingsPart = {
+  column: 'leads',
+  action: 'inbox.leads.settings.set',
+  parse: (value) => parseLeadSettings(value) as SettingsValue,
+  read: (db) => readLeadSettings(db) as ReturnType<SettingsPart['read']>,
+};
 
 /**
  * The version of the tenant's inbox settings row (`tenant.inbox_settings.version`, which a bind
  * moves too); 0 when the tenant has no row yet.
  */
-async function aiSettingsVersion(t: TenantContext): Promise<number> {
+async function settingsVersion(t: TenantContext): Promise<number> {
   const [row] = await t.db.read((tx) =>
     tx.query<{ version: number }>(
       'select version from tenant.inbox_settings where tenant_id = $1::uuid',
@@ -222,36 +260,52 @@ async function aiSettingsVersion(t: TenantContext): Promise<number> {
   return row === undefined ? 0 : Number(row.version);
 }
 
-/** The issues of `parseAiSettings`, their paths under the input's `settings`. */
+/** The stored settings with their version and issues, as `get` answers them. */
+async function getSettings(t: TenantContext, part: SettingsPart) {
+  // The version first: a set between the two reads makes this version stale (CONFLICT),
+  // so an answer never pairs older settings with a newer version.
+  const version = await settingsVersion(t);
+  const state = await part.read(t.db);
+  return {
+    settings: state.settings as Record<string, never>,
+    version,
+    issues: state.issues.map((i) => ({
+      path: i.path,
+      code: i.code,
+      ...(i.message !== undefined ? { message: i.message } : {}),
+    })),
+  };
+}
+
+/** The issues of a settings parser, their paths under the input's `settings`. */
 const underSettings = (issues: readonly ValidationIssue[]): ValidationIssue[] =>
   issues.map((i) => ({ ...i, path: i.path === '' ? 'settings' : `settings.${i.path}` }));
 
 /**
- * Stores the AI settings at `expectedVersion` in one `commitChange` (audit action
- * `inbox.ai.settings.set`): the row is locked, a stale version is `InboxAiConflictError`. The
- * audit row and the event name the sections that changed and the version, never a value.
+ * Stores the settings of `part` at `expectedVersion` in one `commitChange`: the row is locked, a
+ * stale version is `InboxAiConflictError`. The audit row and the event name the sections that
+ * changed and the version, never a value.
  */
-async function setAiSettings(
+async function setSettings(
   t: TenantContext,
-  input: { expectedVersion: number; settings: Record<string, unknown> },
+  part: SettingsPart,
+  input: { expectedVersion: number; settings: SettingsValue },
 ) {
-  let settings: ReturnType<typeof parseAiSettings>;
+  let settings: SettingsValue;
   try {
-    settings = parseAiSettings(input.settings);
+    settings = part.parse(input.settings);
   } catch (error) {
     if (error instanceof ValidationError) throw new ValidationError(underSettings(error.issues));
     throw error;
   }
-  const before = (await readAiSettings(t.db)).settings as Record<string, unknown>;
+  const before = (await part.read(t.db)).settings;
   const sections = Object.keys(settings)
-    .filter(
-      (key) =>
-        JSON.stringify(before[key]) !== JSON.stringify((settings as Record<string, unknown>)[key]),
-    )
+    .filter((key) => JSON.stringify(before[key]) !== JSON.stringify(settings[key]))
     .sort();
+  const { column, action } = part;
   return commitChange(t.db, {
     actor: t.actor,
-    action: 'inbox.ai.settings.set',
+    action,
     object: { kind: 'inbox_settings', id: t.db.tenantId },
     authorize: async () => {},
     validate: async (tx) => {
@@ -265,20 +319,20 @@ async function setAiSettings(
     },
     apply: async (tx) => {
       const [row] = await tx.query<{ version: number }>(
-        `insert into tenant.inbox_settings (tenant_id, ai, updated_by)
+        `insert into tenant.inbox_settings (tenant_id, ${column}, updated_by)
          values ($1::uuid, $2::jsonb, $3::uuid)
          on conflict (tenant_id) do update
-           set ai = excluded.ai,
+           set ${column} = excluded.${column},
                version = tenant.inbox_settings.version + 1,
                updated_at = now(),
                updated_by = excluded.updated_by
          returning version`,
         [tx.tenantId, JSON.stringify(settings), t.actor.userId],
       );
-      return { settings, version: Number(row?.version) };
+      return { settings: settings as Record<string, never>, version: Number(row?.version) };
     },
     audit: (r) => ({ sections, version: r.version }),
-    events: (r) => [{ topic: 'inbox.ai.settings.set', payload: { sections, version: r.version } }],
+    events: (r) => [{ topic: action, payload: { sections, version: r.version } }],
   });
 }
 
@@ -289,30 +343,13 @@ const MAX_RECEIVE_FROM = 200;
 export const inbox = {
   ai: {
     settings: {
-      get: impl.inbox.ai.settings.get.handler(async ({ context }) => {
-        const t = tenantContext(context);
-        // The version first: a set between the two reads makes this version stale (CONFLICT),
-        // so an answer never pairs older settings with a newer version.
-        const version = await aiSettingsVersion(t);
-        const state = await readAiSettings(t.db);
-        return {
-          settings: state.settings as unknown as Record<string, never>,
-          version,
-          issues: state.issues.map((i) => ({
-            path: i.path,
-            code: i.code,
-            ...(i.message !== undefined ? { message: i.message } : {}),
-          })),
-        };
-      }),
+      get: impl.inbox.ai.settings.get.handler(({ context }) =>
+        getSettings(tenantContext(context), AI_SETTINGS),
+      ),
 
-      set: impl.inbox.ai.settings.set.handler(async ({ context, input, errors }) => {
-        const t = tenantContext(context);
-        return guarded(errors, async () => {
-          const r = await setAiSettings(t, input);
-          return { settings: r.settings as unknown as Record<string, never>, version: r.version };
-        });
-      }),
+      set: impl.inbox.ai.settings.set.handler(({ context, input, errors }) =>
+        guarded(errors, () => setSettings(tenantContext(context), AI_SETTINGS, input)),
+      ),
     },
   },
 
@@ -334,6 +371,19 @@ export const inbox = {
       return guarded(errors, async () => {
         const bindings = await bindInbox(t.db, t.actor, await publishedSchema(t.db.tenantId));
         return { bindings: toBindings(bindings) };
+      });
+    }),
+
+    bindLeads: impl.inbox.settings.bindLeads.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return guarded(errors, async () => {
+        const { typeId, fields, statusFieldId, values } = await bindLeads(
+          t.db,
+          t.actor,
+          await publishedSchema(t.db.tenantId),
+          input.map,
+        );
+        return { leadBinding: { typeId, fields: { ...fields }, statusFieldId, values } };
       });
     }),
   },
@@ -537,6 +587,53 @@ export const inbox = {
         await markLeadRead(t.db, t.actor, t.store, await boundInbox(t.db), input.leadId);
         return {};
       });
+    }),
+
+    settings: {
+      get: impl.inbox.leads.settings.get.handler(({ context }) =>
+        getSettings(tenantContext(context), LEAD_SETTINGS),
+      ),
+
+      set: impl.inbox.leads.settings.set.handler(({ context, input, errors }) =>
+        guarded(errors, () => setSettings(tenantContext(context), LEAD_SETTINGS, input)),
+      ),
+    },
+
+    assessment: {
+      get: impl.inbox.leads.assessment.get.handler(async ({ context, input, errors }) => {
+        const t = tenantContext(context);
+        return asMember(errors, async () => {
+          const found = await leadAssessment(t, await boundInbox(t.db), input.leadId);
+          return { ...found, values: found.values as Record<string, never> };
+        });
+      }),
+    },
+
+    assessNow: impl.inbox.leads.assessNow.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => assessNow(t, await boundInbox(t.db), input.leadId));
+    }),
+
+    suggestions: {
+      list: impl.inbox.leads.suggestions.list.handler(async ({ context, input, errors }) => {
+        const t = tenantContext(context);
+        return asMember(errors, async () => listSuggestions(t, await boundInbox(t.db), input));
+      }),
+
+      accept: impl.inbox.leads.suggestions.accept.handler(async ({ context, input, errors }) => {
+        const t = tenantContext(context);
+        return asMember(errors, async () => acceptSuggestion(t, await boundInbox(t.db), input));
+      }),
+
+      dismiss: impl.inbox.leads.suggestions.dismiss.handler(async ({ context, input, errors }) => {
+        const t = tenantContext(context);
+        return asMember(errors, async () => dismissSuggestion(t, await boundInbox(t.db), input.id));
+      }),
+    },
+
+    merge: impl.inbox.leads.merge.handler(async ({ context, input, errors }) => {
+      const t = tenantContext(context);
+      return asMember(errors, async () => mergeByMember(t, await boundInbox(t.db), input));
     }),
   },
 

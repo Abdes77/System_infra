@@ -234,6 +234,46 @@ export async function startMerge(tx: TenantWriteTx, input: StartMerge): Promise<
   return { suggestionId, started: true };
 }
 
+export interface DismissMerge {
+  suggestionId: string;
+  /** The pair the caller's rights were checked on. */
+  leadIds: readonly [string, string];
+  /** The member who says that the two are not one person. */
+  decidedBy: string;
+}
+
+/**
+ * Dismisses a suggestion for a member, in the caller's change, with the confirmations a restore may
+ * have left of it. `decided_by` is what keeps a key proven later from merging the pair without a
+ * member (`autoMergeableSql`), so it is written also when a merge had dismissed the suggestion. False,
+ * nothing written, when the suggestion is not of this pair (any more). Refused with a
+ * `ValidationError`: a pair that is merged (`inbox_leads_merged`) or being merged now
+ * (`inbox_leads_merging`), by this suggestion or another one.
+ */
+export async function dismissMerge(tx: TenantWriteTx, input: DismissMerge): Promise<boolean> {
+  const { suggestionId, leadIds, decidedBy } = input;
+  await lockAll(tx, leadLocks(tx.tenantId, ...leadIds));
+  const pair = await tx.query<{ id: string; state: string }>(
+    `select id, state from tenant.inbox_merge_suggestions
+      where tenant_id = $1::uuid
+        and lead_id = least($2::uuid, $3::uuid) and other_lead_id = greatest($2::uuid, $3::uuid)`,
+    [tx.tenantId, ...leadIds],
+  );
+  if (!pair.some((row) => row.id === suggestionId)) return false;
+  for (const state of ['merged', 'merging']) {
+    if (pair.some((row) => row.state === state))
+      throw refuse('suggestionId', `inbox_leads_${state}`);
+  }
+  await tx.query(
+    `update tenant.inbox_merge_suggestions
+        set state = 'dismissed', decided_by = $3::uuid, decided_at = now(), updated_at = now()
+      where tenant_id = $1::uuid and id = $2::uuid`,
+    [tx.tenantId, suggestionId, decidedBy],
+  );
+  await dropConfirmations(tx, suggestionId);
+  return true;
+}
+
 const dropConfirmations = (tx: TenantWriteTx, suggestionId: string) =>
   tx.query(
     `delete from tenant.inbox_identity_confirmations

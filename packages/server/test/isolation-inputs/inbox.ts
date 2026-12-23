@@ -25,20 +25,32 @@
 // message id, swapped for B's (`NOT_FOUND`). The world seeds no AI draft and no procedure makes one,
 // so their valid call names A's inbound message and answers `VALIDATION` `inbox_not_draft` (422),
 // after the caller's rights on A's conversation passed.
+//
+// The leads' procedures (TINB4S08): the world binds each tenant's lead map and gives it a second lead
+// and the open suggestion that the two are one person. `inbox.leads.assessment.get` and `.assessNow`
+// take a lead id, `suggestions.accept` and `.dismiss` the suggestion's, `merge` both leads': each is
+// swapped for B's (`NOT_FOUND`, nothing of B changed). The valid calls run in this order on A's one
+// pair: dismissed, accepted after all (the merge is queued, no job runs here), and asked for again.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { newId } from '@erp/db/id';
+import { templatesDir } from '../../../../tools/seed/templates.mjs';
 import type { ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
-/** The version of A's AI settings as `inbox.ai.settings.get` answered it in `prepare`. */
-let aiSettingsVersion = 0;
-const readAiVersion: ProcedureEntry['prepare'] = async (call) => {
-  const res = (await call('inbox.ai.settings.get')) as {
-    status: number;
-    data?: { version?: number };
+/** The lead map of the CRM template, as `inbox.settings.bindLeads` takes it. */
+const leadMap = () =>
+  JSON.parse(readFileSync(join(templatesDir, 'crm', 'inbox', 'lead-map.json'), 'utf8'));
+
+/** The version of A's settings as `inbox.ai.settings.get` or its twin answered it in `prepare`. */
+let settingsVersion = 0;
+const readVersion =
+  (path: 'inbox.ai.settings.get' | 'inbox.leads.settings.get'): ProcedureEntry['prepare'] =>
+  async (call) => {
+    const res = (await call(path)) as { status: number; data?: { version?: number } };
+    if (res.status === 200 && typeof res.data?.version === 'number') {
+      settingsVersion = res.data.version;
+    }
   };
-  if (res.status === 200 && typeof res.data?.version === 'number') {
-    aiSettingsVersion = res.data.version;
-  }
-};
 
 const byMessage = (): ProcedureEntry => ({
   input: (t) => ({ messageId: t.inboxMessageId }),
@@ -139,11 +151,11 @@ export const procedures: ProcedureInputs = {
   'inbox.ai.settings.get': { input: () => undefined, swap: {} },
   'inbox.ai.settings.set': {
     input: () => ({
-      expectedVersion: aiSettingsVersion,
+      expectedVersion: settingsVersion,
       settings: { business: { name: 'Isolation suite' } },
     }),
     swap: {},
-    prepare: readAiVersion,
+    prepare: readVersion('inbox.ai.settings.get'),
   },
   'inbox.conversations.takeOver': byConversation(),
   'inbox.conversations.release': byConversation(),
@@ -152,4 +164,30 @@ export const procedures: ProcedureInputs = {
   'inbox.leads.list': { input: () => ({}), swap: {} },
   'inbox.leads.timeline': byLead(),
   'inbox.leads.markRead': byLead(),
+  'inbox.settings.bindLeads': { input: () => ({ map: leadMap() }), swap: {} },
+  'inbox.leads.settings.get': { input: () => undefined, swap: {} },
+  'inbox.leads.settings.set': {
+    input: () => ({ expectedVersion: settingsVersion, settings: { qualifyingScore: 60 } }),
+    swap: {},
+    prepare: readVersion('inbox.leads.settings.get'),
+  },
+  'inbox.leads.assessment.get': byLead(),
+  'inbox.leads.assessNow': byLead(),
+  'inbox.leads.suggestions.list': { input: () => ({}), swap: {} },
+  'inbox.leads.suggestions.dismiss': {
+    input: (t) => ({ id: t.inboxSuggestionId }),
+    swap: { inboxSuggestionId: 'inboxSuggestionId' },
+  },
+  'inbox.leads.suggestions.accept': {
+    input: (t) => ({ id: t.inboxSuggestionId, keepId: t.inboxLeadId, strangersConfirmed: true }),
+    swap: { inboxSuggestionId: 'inboxSuggestionId', inboxLeadId: 'inboxLeadId' },
+  },
+  'inbox.leads.merge': {
+    input: (t) => ({
+      keepId: t.inboxLeadId,
+      mergeId: t.inboxOtherLeadId,
+      strangersConfirmed: true,
+    }),
+    swap: { inboxLeadId: 'inboxLeadId', inboxOtherLeadId: 'inboxOtherLeadId' },
+  },
 };

@@ -36,7 +36,7 @@ export const LEADS_LIMIT_MAX = 50;
 export const TIMELINE_LIMIT_MAX = 100;
 /** The most conversations of one lead a timeline reads (the store's `in` takes 200 values). */
 export const TIMELINE_CONVERSATIONS_MAX = 200;
-/** The most state rows one `unreadOnly` page of the lead list reads. */
+/** The most rows one page of `scanReturned` reads (the `unreadOnly` leads, the suggestions). */
 export const UNREAD_SCAN_MAX = 1000;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -531,29 +531,23 @@ export interface LeadListInput {
   limit?: number;
 }
 
-/**
- * The cursor of an `unreadOnly` page: the state row of the last lead of the page the store
- * returned (never one it did not return), where the next page starts in `inbox_lead_state`.
- */
-interface UnreadCursor {
-  v: 1;
-  u: 1;
-  /** `last_message_at` of that state row, to the microsecond (`…T…Z`). */
+/** Where a scan is: a row's time to the microsecond (`…T…Z`) and its id, newest first. */
+export interface ScanPosition {
   at: string;
   id: string;
 }
+/** Which list a scan cursor is of: `u` the `unreadOnly` leads, `s` the merge suggestions. */
+type ScanList = 'u' | 's';
 
 const AT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/;
 const BASE64URL = /^[A-Za-z0-9_-]+$/;
 const invalidCursor = () => new ValidationError([{ path: 'cursor', code: 'invalid_cursor' }]);
 
-function encodeUnread(at: string, id: string): string {
-  return Buffer.from(JSON.stringify({ v: 1, u: 1, at, id } satisfies UnreadCursor)).toString(
-    'base64url',
-  );
+function encodeScan(list: ScanList, { at, id }: ScanPosition): string {
+  return Buffer.from(JSON.stringify({ v: 1, [list]: 1, at, id })).toString('base64url');
 }
 
-function decodeUnread(cursor: string): UnreadCursor {
+function decodeScan(list: ScanList, cursor: string): ScanPosition {
   if (!BASE64URL.test(cursor) || cursor.length > 400) throw invalidCursor();
   let data: unknown;
   try {
@@ -561,12 +555,12 @@ function decodeUnread(cursor: string): UnreadCursor {
   } catch {
     throw invalidCursor();
   }
-  const c = data as Partial<UnreadCursor> | null;
+  const c = data as Record<string, unknown> | null;
   if (
     typeof c !== 'object' ||
     c === null ||
     c.v !== 1 ||
-    c.u !== 1 ||
+    c[list] !== 1 ||
     typeof c.at !== 'string' ||
     !AT.test(c.at) ||
     typeof c.id !== 'string' ||
@@ -575,7 +569,67 @@ function decodeUnread(cursor: string): UnreadCursor {
   ) {
     throw invalidCursor();
   }
-  return c as UnreadCursor;
+  return { at: c.at, id: c.id };
+}
+
+/**
+ * One page of a list whose rows the inbox keeps and whose records the caller's store re-checks:
+ * rows are read in chunks (`read`), `returned` answers the item of each row whose records the store
+ * returned, until `limit` items meet `keep`, the rows end, or `UNREAD_SCAN_MAX` rows were read. The
+ * cursor names only a row that was returned in this call (TINBS14, F-19): one the caller may not
+ * read is never named, nor its time. When the scan ends on `UNREAD_SCAN_MAX` rows without one that
+ * was returned, there is nothing the cursor may name, and the list ends there.
+ */
+export async function scanReturned<P extends ScanPosition, T>(scan: {
+  list: ScanList;
+  cursor: string | undefined;
+  limit: number;
+  /** The next `count` rows after `after`, newest first. */
+  read(after: ScanPosition | null, count: number): Promise<P[]>;
+  /** The item of each row the caller may read, by the row's id. */
+  returned(rows: P[]): Promise<ReadonlyMap<string, T>>;
+  keep?(item: T): boolean;
+}): Promise<Page<T>> {
+  const { list, limit } = scan;
+  const kept: T[] = [];
+  /** Where the next chunk starts: the last row read, shown or not. */
+  let position = scan.cursor === undefined ? null : decodeScan(list, scan.cursor);
+  /** The last row that was returned: the only position a cursor may name. */
+  let anchor: ScanPosition | null = null;
+  /** Whether rows may follow `anchor` (unknown until a chunk ends short). */
+  let more = true;
+  let scanned = 0;
+  while (kept.length < limit && scanned < UNREAD_SCAN_MAX) {
+    const count = Math.min(limit + 1, UNREAD_SCAN_MAX - scanned);
+    const rows = await scan.read(position, count);
+    scanned += rows.length;
+    const items = rows.length === 0 ? new Map<string, T>() : await scan.returned(rows);
+    let full = false;
+    let rest = 0;
+    for (const [i, row] of rows.entries()) {
+      position = { at: row.at, id: row.id };
+      const item = items.get(row.id);
+      if (item === undefined) continue;
+      anchor = position;
+      if (scan.keep && !scan.keep(item)) continue;
+      kept.push(item);
+      if (kept.length === limit) {
+        full = true;
+        rest = rows.length - i - 1;
+        break;
+      }
+    }
+    if (full) {
+      // Rows read after the last one shown, or a full chunk: more may follow.
+      more = rest > 0 || rows.length === count;
+      break;
+    }
+    if (rows.length < count) {
+      more = false;
+      break;
+    }
+  }
+  return { items: kept, nextCursor: more && anchor ? encodeScan(list, anchor) : null };
 }
 
 type MergedStatus = Awaited<ReturnType<typeof mergedStatusOf>>;
@@ -680,21 +734,15 @@ async function mergedAmong(db: TenantDb, leadIds: readonly string[]): Promise<Se
   return new Set(rows.map((r) => r.id));
 }
 
-/** One row of `inbox_lead_state` as the `unreadOnly` page reads it. */
-type UnreadState = {
-  lead_id: string;
-  at: string;
-};
-
-/** The next `count` unread state rows after `after` (newest first). */
+/** The next `count` unread state rows after `after` (newest first), by lead id. */
 async function unreadStates(
   db: TenantDb,
   typeId: string,
-  after: { at: string; id: string } | null,
+  after: ScanPosition | null,
   count: number,
-): Promise<UnreadState[]> {
-  return db.read((tx) =>
-    tx.query<UnreadState>(
+): Promise<ScanPosition[]> {
+  const rows = await db.read((tx) =>
+    tx.query<{ lead_id: string; at: string }>(
       `select lead_id,
               to_char(last_message_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as at
          from tenant.inbox_lead_state
@@ -706,15 +754,12 @@ async function unreadStates(
       [tx.tenantId, typeId, after?.at ?? null, after?.id ?? null, count],
     ),
   );
+  return rows.map((row) => ({ at: row.at, id: row.lead_id }));
 }
 
 /**
- * The `unreadOnly` page: state rows are read in chunks, their ids re-checked by `store.getMany`
- * (which drops the leads the caller may not read and removes hidden fields), until `limit` rows
- * meet the filter, the state rows end, or `UNREAD_SCAN_MAX` rows were read. The cursor names
- * only a lead the store returned in this call (TINBS14, F-19): a lead the caller may not read is
- * never named, nor its time. When the scan ends on `UNREAD_SCAN_MAX` rows without one the store
- * returned, there is nothing the cursor may name, and the list ends there.
+ * The `unreadOnly` page (`scanReturned`): the lead ids of the state rows are re-checked by
+ * `store.getMany`, which drops the leads the caller may not read and removes hidden fields.
  */
 async function unreadLeads(
   db: TenantDb,
@@ -725,57 +770,21 @@ async function unreadLeads(
   merged: MergedStatus,
 ): Promise<Page<LeadItem>> {
   const typeId = b.lead.typeId;
-  const kept: RecordRow[] = [];
-  /** Where the next chunk starts: the last state row read, shown or not. */
-  let position: { at: string; id: string } | null =
-    input.cursor === undefined ? null : decodeUnread(input.cursor);
-  /** The last state row whose lead the store returned: the only position a cursor may name. */
-  let anchor: { at: string; id: string } | null = null;
-  /** Whether state rows may follow `anchor` (unknown until a chunk ends short). */
-  let more = true;
-  let scanned = 0;
-  while (kept.length < limit && scanned < UNREAD_SCAN_MAX) {
-    const count = Math.min(limit + 1, UNREAD_SCAN_MAX - scanned);
-    const states = await unreadStates(db, typeId, position, count);
-    scanned += states.length;
-    // The store re-checks the ids and removes hidden fields.
-    const rows =
-      states.length === 0
-        ? []
-        : await store.getMany(
-            typeId,
-            states.map((r) => r.lead_id),
-          );
-    const returned = new Map(rows.map((row) => [row.id, row]));
-    let full = false;
-    let rest = 0;
-    for (const [i, state] of states.entries()) {
-      position = { at: state.at, id: state.lead_id };
-      const row = returned.get(state.lead_id);
-      if (!row) continue;
-      anchor = position;
-      if (!meetsFilter(b, row, input.filter, merged)) continue;
-      kept.push(row);
-      if (kept.length === limit) {
-        full = true;
-        rest = states.length - i - 1;
-        break;
-      }
-    }
-    if (full) {
-      // Rows read after the last one shown, or a full chunk: more may follow.
-      more = rest > 0 || states.length === count;
-      break;
-    }
-    if (states.length < count) {
-      more = false;
-      break;
-    }
-  }
-  return {
-    items: await leadItems(db, b, kept),
-    nextCursor: more && anchor ? encodeUnread(anchor.at, anchor.id) : null,
-  };
+  const page = await scanReturned({
+    list: 'u',
+    cursor: input.cursor,
+    limit,
+    read: (after, count) => unreadStates(db, typeId, after, count),
+    returned: async (states) => {
+      const rows = await store.getMany(
+        typeId,
+        states.map((state) => state.id),
+      );
+      return new Map(rows.map((row) => [row.id, row]));
+    },
+    keep: (row) => meetsFilter(b, row, input.filter, merged),
+  });
+  return { items: await leadItems(db, b, page.items), nextCursor: page.nextCursor };
 }
 
 /** Of the conversations `ids` (at most 200) those the caller may read that are the lead's. */
