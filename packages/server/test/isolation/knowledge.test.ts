@@ -1040,7 +1040,9 @@ describe('K1 knowledge: attacks of tenant A', () => {
         `select (select string_agg(id::text || ':' || version, ',' order by id)
                    from tenant.knowledge_sources where tenant_id = $1::uuid) as sources,
                 (select string_agg(id::text || ':' || version, ',' order by id)
-                   from tenant.knowledge_items where tenant_id = $1::uuid) as items`,
+                   from tenant.knowledge_items where tenant_id = $1::uuid) as items,
+                (select version || ':' || fields::text
+                   from tenant.knowledge_profile where tenant_id = $1::uuid) as profile`,
       );
     const before = await snapshot();
     const inputs: Record<string, unknown> = {
@@ -1048,6 +1050,8 @@ describe('K1 knowledge: attacks of tenant A', () => {
       'knowledge.sources.add': { url: `https://k1spare${run}.example.com/` },
       'knowledge.sources.remove': { id: sourceId, expectedVersion: 1 },
       'knowledge.sources.crawl': { id: sourceId },
+      'knowledge.profile.get': undefined,
+      'knowledge.profile.update': { expectedVersion: null, fields: { phone: '+1 555 010 0199' } },
       'knowledge.items.list': {},
       'knowledge.items.create': { category: 'faq', title: 'K1 spare', content: 'K1 spare.' },
       'knowledge.items.update': { id: a.ids.knowledgeItemId, expectedVersion: 1, title: 'K1' },

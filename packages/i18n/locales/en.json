@@ -3085,7 +3085,19 @@
     "origin": {
       "manual": "Written by a person",
       "website": "From the website",
-      "import": "Imported"
+      "import": "Imported",
+      "file": "From a file",
+      "public": "From a public page",
+      "answer": "Answered by the business"
+    },
+    "settings": {
+      "aiSends": "What the AI may be sent",
+      "aiSendsHelp": "Off: no fact goes to the AI, and the website is not turned into facts. Facts for everyone: only facts everyone may know. Internal facts too: also internal facts, only for the assistant your own people use.",
+      "aiSendsModes": {
+        "off": "Off",
+        "public": "Facts for everyone",
+        "all": "Internal facts too"
+      }
     },
     "sourceStatus": {
       "idle": "Not read yet",
@@ -3112,12 +3124,15 @@
       "knowledge_ai_limit": "The workspace has used this month's AI requests.",
       "knowledge_spend_paused": "AI features are paused because the spending limit was reached.",
       "knowledge_extract_failed": "The facts of this page could not be read.",
+      "ai_off": "The website was read. Its text was not turned into facts, because this workspace sends nothing to the AI.",
       "knowledge_not_found": "This fact or source no longer exists.",
       "knowledge_invalid_category": "Choose one of the categories.",
       "knowledge_invalid_title": "A title needs 1 to 200 characters.",
       "knowledge_invalid_content": "A fact needs 1 to 4000 characters of text.",
       "knowledge_invalid_position": "The position must be a whole number from 0 to 100000.",
       "knowledge_invalid_flag": "Choose yes or no.",
+      "knowledge_invalid_audience": "Choose who may know this fact: everyone or members only.",
+      "knowledge_profile_invalid": "This detail of the business is not valid. Check what you entered.",
       "robots_unavailable": "The website's robots.txt could not be read.",
       "http_error": "The website answered with an error.",
       "not_html": "The page is not a web page.",

@@ -18,3 +18,12 @@ export class KnowledgeConflictError extends Error {
     this.name = 'KnowledgeConflictError';
   }
 }
+
+/** A reader that is not an object of `readers.ts`: a mistake of the code. Names no input. */
+export class UnknownKnowledgeReaderError extends Error {
+  readonly code = 'knowledge_unknown_reader';
+  constructor() {
+    super('knowledge: unknown reader');
+    this.name = 'UnknownKnowledgeReaderError';
+  }
+}

@@ -32,9 +32,11 @@
   "settings-docs",
   "record-tables",
   "log-tables",
+  "knowledge-door",
   "deploy-build",
   "connector-call-sources",
   "ai-tasks",
   "ai-catalogue",
+  "site-script",
   "selftest"
 ]

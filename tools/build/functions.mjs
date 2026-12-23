@@ -15,7 +15,12 @@
 // The headers, rewrites, regions and `git.deploymentEnabled` stay in vercel.json alone: `vercel
 // build` merges the vercel.json routes and crons with this output itself (docs/DECISIONS.md,
 // TDEPS01), so writing them here too would apply them twice. Plain Node, no tsx.
+//
+// What a function needs besides its bundle is in `FUNCTION_FILES`, asked for by a module in that
+// bundle: a function that uses `safePicture` also gets `picture-worker.mjs`, the code of its
+// threads, and its codecs `wasm/<name>.wasm`. A hosted function has no node_modules to find them in.
 import {
+  copyFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -24,7 +29,8 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 
@@ -45,6 +51,27 @@ export const CRON_MODES = Object.freeze(['', 'external']);
  * docs/DECISIONS.md, and the deploy-build check (TDEPS02) reads this list.
  */
 export const FUNCTION_EXTERNALS = Object.freeze([]);
+
+/**
+ * What a function gets besides its bundle, each with the module whose presence in the bundle asks
+ * for it; an app needs no line here. `threads` are scripts beside that module, bundled into
+ * `<name>.mjs` beside `index.mjs`; `wasm` are files of that module's packages, copied to
+ * `wasm/<name>.wasm`.
+ */
+export const FUNCTION_FILES = Object.freeze([
+  {
+    module: 'packages/server/src/images/safe.ts',
+    threads: ['picture-worker.mjs'],
+    // The files of packages/server/src/images/wasm.ts.
+    wasm: [
+      '@jsquash/png/codec/pkg/squoosh_png_bg.wasm',
+      '@jsquash/jpeg/codec/dec/mozjpeg_dec.wasm',
+      '@jsquash/webp/codec/dec/webp_dec.wasm',
+      '@jsquash/webp/codec/enc/webp_enc_simd.wasm',
+      '@jsquash/resize/lib/resize/pkg/squoosh_resize_bg.wasm',
+    ],
+  },
+]);
 
 /**
  * `.vc-config.json` of the function: the shape `NodejsLambda` of @vercel/build-utils@15.11.0
@@ -127,6 +154,41 @@ const write = (file, text) => {
 };
 
 /**
+ * Writes what one entry of `FUNCTION_FILES` asks for into the function folder. The bundle of a
+ * thread leaves nothing external.
+ */
+async function writeFunctionFiles(root, funcDir, { module, threads, wasm }) {
+  const from = join(repoRoot, module);
+  const written = { threads: [], wasm: [], warnings: [] };
+  for (const name of threads) {
+    const outfile = join(funcDir, name);
+    const { warnings } = await build({
+      absWorkingDir: root,
+      entryPoints: [join(dirname(from), name)],
+      outfile,
+      bundle: true,
+      platform: 'node',
+      target: 'node22',
+      format: 'esm',
+      ignoreAnnotations: true,
+      banner: { js: BANNER },
+      logLevel: 'silent',
+    });
+    written.threads.push(outfile);
+    written.warnings.push(...warnings);
+  }
+  // The packages are dependencies of the module's own package: resolved from there.
+  const { resolve: find } = createRequire(from);
+  mkdirSync(join(funcDir, 'wasm'), { recursive: true });
+  for (const path of wasm) {
+    const to = join(funcDir, 'wasm', basename(path));
+    copyFileSync(find(path), to);
+    written.wasm.push(to);
+  }
+  return written;
+}
+
+/**
  * Builds the output of `apps/<app>`. With `functionsOnly` only the function is written (the
  * deploy-build check starts it); otherwise `static/` and `config.json` too, from the Vite `dist`
  * the app's `pnpm build` made (an API-only app: `config.json` alone). Returns the paths written, the esbuild metafile and its warnings.
@@ -179,6 +241,14 @@ export async function buildFunctions({
   write(vcConfig, `${JSON.stringify(VC_CONFIG, null, 2)}\n`);
 
   const files = { function: outfile, vcConfig };
+  // Inputs are named relative to `absWorkingDir`.
+  const inputs = new Set(Object.keys(result.metafile.inputs).map((i) => resolve(root, i)));
+  for (const entry of FUNCTION_FILES.filter((e) => inputs.has(join(repoRoot, e.module)))) {
+    const { threads, wasm, warnings } = await writeFunctionFiles(root, funcDir, entry);
+    files.threads = [...(files.threads ?? []), ...threads];
+    files.wasm = [...(files.wasm ?? []), ...wasm];
+    result.warnings.push(...warnings);
+  }
   if (!functionsOnly) {
     if (!apiOnly) {
       const staticDir = join(outDir, 'static');

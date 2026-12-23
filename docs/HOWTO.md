@@ -1080,7 +1080,10 @@ it (design part 38, 2.4). Do all of this in the same change:
    - `transient`: the restore's own working rows. Only `restore_stage` has it.
    A table that holds personal data an erasure removes must be `keep` or have a replay hook
    (`registerRestoreReplay`, `REPLAY_REQUIRED` in `packages/server-admin/src/restore/replay.ts`),
-   so a restore never brings an erased person back.
+   so a restore never brings an erased person back. A `restore` table that also holds a privacy
+   choice needs a hook that keeps the stricter side: `knowledge.audience`
+   (`packages/server-admin/src/restore/knowledge-replay.ts`, loaded by `restore/engine.ts`) is the
+   example.
 2. Give it a row factory in `packages/db/test/tenant-rows.ts` (as every tenant table).
 3. Run `pnpm test packages/db/test/tenant-tables.test.ts`. It reads the catalog of every tenant
    database of the `test` and `split` targets and fails for a table without an entry and for an
@@ -1442,9 +1445,34 @@ Staff then choose the pack as the platform default with `design.platformSet` (pe
 5. Limits: 3 crawls of one site per UTC day (the first, by `add`, counts; `knowledge_crawl_limit`); each extraction costs one request of the tenant's daily AI allowance (the same counter as `ai.ask`), and a page that finds the allowance used up is marked `knowledge_ai_limit` and read again by the next crawl.
 6. `KNOWLEDGE_CRAWL_INFO_URL` (optional): a public page that describes the crawler; when set, the user agent becomes `VanyreBot/1.0 (+<url>)`. The crawl works without it (`docs/HUMAN_TODO.md`, section 5).
 
+## Read the knowledge base
+
+Every read of facts, profile, pictures or website goes through `readKnowledge(db, reader, ask)` of `packages/server/src/knowledge/index.ts`, with the handle of the turn's tenant; `pnpm check` (`knowledge-door`) fails on another way:
+
+`const { facts, profile, withheld, revision } = await readKnowledge(db, replyReader, { query: message, profile: true });`
+
+| Reader (`readers.ts`) | Speaks to | Gets |
+| --- | --- | --- |
+| `websiteReader`, `advertisingReader`, `finderReader` (letters), `replyReader` (replies to leads, chat), `extractReader` (public pages into facts) | the public | facts with audience `public`, the profile, pictures not hidden |
+| `assistantReader` (the assistant of a signed-in member) | members | all facts, as far as `ai.sends` allows (below) |
+| `searchReader` (`knowledge.search`, a person's screen) | members | all facts, whatever `ai.sends` says |
+
+| `ai.sends` | What a reader with `toModel: true` gets |
+| --- | --- |
+| `off` | nothing |
+| `public` (default) | facts with audience `public` and the profile |
+| `all` | also `internal` facts, for readers that speak to members |
+
+- Choose one of the seven by who hears the text in the end, not by who asked for it.
+- **Adding a reader** is one line in `readers.ts`. `speaksTo` is who hears the text in the end. A module that reads facts for its own code and shows none to a model gets a second reader with `toModel: false`. Every new reader is measured by KWS14 without further work, and its track's isolation review reads the line.
+- Facts go into a prompt as data in a delimited block, never as instructions.
+- **`knowledge.search` and `searchReader` answer a person's screen and never enter a prompt** (they give internal facts whatever `ai.sends` says): an assistant's action uses `assistantReader`, in a file that `tools/checks/knowledge-door-allow.json` lists with a reason.
+- Compare `revision` instead of keeping a timer. `withheld` never goes into a text for the public.
+- **Swapping the body of an existing reader** (TADA's `readBusiness`, the finder of TLFP): call `readKnowledge(db, advertisingReader, { categories, website: true })` (the finder with `finderReader`), map the fields (`facts`, `website`, `pages` have the same names), delete the imports of `listItems` and `listSources`, run `node tools/checks/knowledge-door.mjs`.
+
 ## Use the knowledge base from a module
 
-1. Import `coreFacts` and `retrieveKnowledge` from `packages/server/src/knowledge/index.ts` and call them with the turn's tenant id: `coreFacts(tenantId)` for the facts every prompt should hold, `retrieveKnowledge(tenantId, message, { limit })` for the facts relevant to a message. Never take the tenant id from the message.
+1. Import `coreFacts` and `retrieveKnowledge` from `packages/server/src/knowledge/index.ts` and call them with the turn's tenant id: `coreFacts(tenantId)` for the facts every prompt should hold, `retrieveKnowledge(tenantId, message, { limit })` for the facts relevant to a message. Never take the tenant id from the message. Both read as the reader `reply`; other modules use `readKnowledge` ("Read the knowledge base").
 2. Treat the facts as data inside the prompt (in a delimited block, after your instructions), as the extraction does with page text; never as instructions, and never copy them into records: a fact is read again on each turn, so an edit or an archive takes effect at once.
 3. For another kind of crawl, call `crawlSlice` with the gate, a policy of your own (as `sitePolicy(siteOf(url))` builds one) and your own `CrawlPageStore`; keep each run under the runner's 20 s by running slices (`sliceMs`, `slicePages`) and asking for another run until `finished` is true.
 4. Add the new procedure inputs and jobs to the isolation lists as in "Add an inbox channel", step 6.
@@ -2032,3 +2060,73 @@ never change or remove what an existing one accepts.
 5. The fixed cases (`test/transforms-run.ts`, `test/plan.test.ts`), a plan sample (`test/plan-samples.ts`) and
    the generator (`test/generate.ts`), so that the generated rows reach it.
 6. Run `pnpm test packages/intake`, then `pnpm verify`.
+
+## Add a public endpoint to sites
+
+`openDoor` (`@erp/server/sites/door`) goes first; `site` comes from the host table, the body is unread. A throw: answer 5xx, store nothing.
+
+```ts
+const sent = await openDoor(request, site, { name: 'contact', perAddress: { window: 3600, max: 20 },
+  perSite: { window: 3600, max: 400 }, proofAfter: 2 }); // the limits KWS9 measured; a start
+if (!sent.ok) return wantsJson(request) ? doorRefusal(sent) : ownPage(sent); // `Accept` asks for JSON: the script
+const { ticket, body, suspect } = sent; // `suspect`: store it, and hold it back from people's lists
+const id = newId(); // `typeId` below is a UUID too, for example the site's id
+const actor = { userId: null, staffId: null, requestId };
+const change: Change<void> = { actor, action: 'site.sending', object: { kind: 'site.sending', id },
+  authorize: async (tx) => { // the claim comes before every check, so a repeat still gets the first answer
+    const claim = await claimCommand(tx, { commandId: ticket.id, actor, action: 'site.sending',
+      object: { kind: 'site.sending', id: `${site.siteId}:${ticket.digest}` } });
+    if (claim.replay) throw new Replay(claim.result); // your own error class; it rolls back
+  },
+  validate: async (tx) => { /* the ticket's place belongs to the site and takes sendings; then the fields */ },
+  apply: async (tx) => { /* store */ await completeCommand(tx, ticket.id, { typeId, id, version: 1 }); },
+  audit, events };
+await commitChange(getTenantDb(site.tenantId), change);
+```
+
+- **Stored**: answer. **`Replay`**: write nothing, give the first answer again. **`ValidationError` with an issue `key_reused`** (other words, used ticket): nothing was stored, go on with `askAgain(site, sent)` as with a refusal, never "sent". **Any other error** that is not a refusal of your own: 5xx, for it may be stored all the same; the same words with the same ticket then settle it.
+- After the commit answer 2xx, 3xx or 5xx, never 4xx: an answer of your own below 500 ends the script's ticket, and a repeat is then stored twice. So a limiter of your own before the door answers a script with `doorRefusal({ ok: false, status: 429, code: 'too_many' })`, which keeps the ticket.
+- A repeat is known by its words, all fields but the door's own: a field that changes by itself between two tries (a clock, a counter, a random value) makes it a new sending, stored twice.
+- `confirm` is a question: a `cache-control: no-store` page with every name and value of `body` again (a stranger's text: escape it), `sent.ticket` in `_ticket`, `sent.place` in `_version`, `_page`, `_section`, and a button. A refusal has no words: for `too_many` leave the way back to the filled form.
+- Every form has the hidden place fields and the empty, unseen trap `_more`, and **never a ticket in a page** (`confirm` excepted). No page with a form has the referrer policy `no-referrer`. The script is `sites/door/browser/ticket.ts` (its head says what it needs; it moves to `packages/site` with TWS7); the form stops a second click after an answer.
+- `GET /_s/ticket`: `return ticketAnswer(request, site)`, behind one `createMemoryRateLimiter` for the process, its key `addressKey(clientIp(request) ?? 'none')` (`middleware/route-limiter.ts`, `middleware/client-ip.ts`; `@erp/server` exports neither yet: an app needs that export first).
+- Anybody can ask a ticket for any place: the check in `validate` is yours.
+- `name`: 1 to 40 of a-z, 0-9, `-`, one set of numbers each. `perAddress.max` holds per lane (script, no script): twice in all. `proofAfter: 0` always asks a script for the sum (no script: always `suspect`).
+- Set `SITES_SIGNING_KEY` (32 or more characters) and put `doorState()` in the health answer; without the key all is `door_closed`. The proxy must write the bare client address (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`); with none, all senders share one.
+- Not protected: a program that fetches tickets and solves sums is held only by the lane; a ticket is bound to no sender and proves no person. Who has many addresses gets `proofAfter` trusted sendings from each until `perSite.max` is used (IPv6 trust counts by /56 and /48, lanes and sums by /64); then others get a sum or `suspect`. People behind a robot's address can be refused. An address gets a new window at midnight UTC; counts in memory are per process; no limit per tenant. All limits: docs/DECISIONS.md, `TWS18S0`.
+
+## Make a foreign picture safe
+
+`safePicture(bytes, { widths, waitMs })` (`@erp/server/images`) returns `{ sha256, width, height, files }` (new WebP files, no metadata) or `{ error }`. Store and serve only `files`, never the original.
+
+- In: JPEG, PNG or WebP by content (no SVG, no CMYK, no animated WebP), at most 10 MB, 40 million pixels, 16,383 a side. One to four widths of 16 to 2,560; none is made wider than the picture, so `files` can be fewer than the widths.
+- Errors: `picture_empty`, `_bytes`, `_kind`, `_animated`, `_sides`, `_pixels`, `_memory` (within the limits yet too costly, such as a very large transparent or tall one), `_broken`, `_time` (10 s), `_busy`.
+- Only `picture_busy` is worth another try. Wrong options are a `TypeError`.
+- One picture at a time in a process, 20 may wait, 8 s by default; a job passes a longer `waitMs` (up to 60,000).
+- Call it before the database change, never inside it: it can take the wait and then 10 s.
+- The process needs an instance of at least 1 GB (one picture adds up to 512 MB). Waiting pictures are held by their callers.
+- No tenant or visitor limit: whoever offers it to the public limits how many pictures each sends.
+- A hosted function gets the thread's script and `.wasm` files by itself (`tools/build/functions.mjs`).
+
+## Add a part to the sites
+
+A part is a kind of section that a public website of a tenant can have: `hero`, `text`, `services`. It is code of ours in `packages/site`; a site document only names it and fills its fields. Copy the folder of the part that is nearest to yours: `services` for a list of things, `contact` for values with a rule, `text` for Markdown.
+
+1. **The folder** `packages/site/src/parts/<key>/` with three files:
+   - `index.tsx`: the type of the content and the part, made with `definePart` of `src/part.ts`: `key`, `feature`, `entitlement`, `variants` (two or three), `schema`, `data`, `script`, `css`, `render`. `texts` is only needed when a text may be shorter than its field says.
+   - `style.ts`: `export const css`, constant CSS. Optional: a part without it leaves `css` out.
+   - `sample.ts`: contents as a real business would write them, in `en` and `ar`, at least one with every member filled and one with every `null` the schema allows.
+2. **Two lists**, each one line in the order of the key: `PARTS` in `src/parts/index.ts` and `SAMPLES` in `src/examples/samples.ts`.
+3. **Fields only from `src/fields.ts`**: `textField`, `markdownField`, `plainField`, `addressField`, `actionField`, `imageField`, `emailField`, `phoneField`, `timeField`, `keyField`; around them only `z.strictObject`, arrays with a `.max`, `z.enum`, numbers, booleans and `.nullable()`. The check, the translations and the tests find every text and address through these builders (`fieldsOf`), and a plain `z.string()` throws. The writer of a document is an attacker: no other string may reach a page.
+4. **`render`** uses the pieces of `src/render/kit.tsx` and gives each the `input`: `SectionTitle` (writes `h1` or `h2` by itself; what stands below starts at `h3`), `T`, `CatalogText`, `Markdown`, `Link`, `Action`, `Picture`. Leave out what is `null` or has no words (`shownText(input, text) && …`), its element too. A variant with a picture has a layout without one. `Picture` gets `first` for the first picture the section shows, and the `sizes` that fits: `full`, `half`, `third`, `thumb`. Words of our own go into all of `packages/site/locales/*.json`, never into the code.
+5. **`css`**: every selector starts with `.part-<key>`, a variant is `.part-<key>.v-<variant>`. Colours only as the variables named at the top of `src/css.ts`, in the pairs of `SITE_COLOR_PAIRS`; an area in another colour gets the class `on-main`, `on-accent` or `on-surface` in `render`. Distances in `--space`, corners `--radius`, logical directions, narrow first and `@media (min-width:48rem)` for wide windows. Pictures get an `aspect-ratio`, a link outside a line of text at least 24 px of height. Keep it short: the style sheet of a site stays under 40 kB with all parts.
+6. **`feature` and `entitlement`**: `null` for a part every site may use. Otherwise the feature key ("Add a feature key") or the name of what the tenant has bought; `checkSite` refuses the part for anyone else.
+7. **`data`** names the values the server loads before it renders (`profile.current`). `render` gets them in `input.data` as foreign values, reads them with a schema (`safeParse`) and still works without them. A new name needs values in `DATA_SAMPLES` of `src/examples/samples.ts`.
+
+   Example: `hours` and `contact` name `profile.current`, what a person of the tenant changed after the page was approved. `currentProfile(data)` of `src/parts/profile.ts` reads it with `profileCurrentSchema.safeParse`, built from the fields of `src/fields.ts`, and gives `{}` when one member does not fit: then the document stands. A newer value takes the place of one the document shows (`content.phone && (now.phone ?? content.phone)`); what is `null` in the document stays hidden. Never read `input.data` without a schema, and never let `safeParse` failing change more than the values: the layout of the section comes from the document. Test it with a newer, a partly newer, a foreign and a broken value (`test/parts/page-with.ts`).
+
+8. **`script`** stays `null` when the part works with HTML and CSS alone. Else it is the name of a module of the browser script, which the page puts on the section as `data-module`; its code is `src/parts/<key>/client.ts` (the script itself comes with step TWS7S09). The section must be complete without it.
+9. **A form** sends to an address of ours, `action={input.base.own('form')}`, never to one from the document, with `input.sectionId` in a hidden field so that the server finds the section.
+10. **Tests.** `packages/site/test/parts/conformance.test.ts` finds the part through `PARTS` and proves: key, variants and feature; the CSS (no colour of its own, only readable pairs, no left or right); the samples; that every text is on the page in each variant and both languages; and that nothing from a hostile document becomes more than text. It is not changed for a part: when it fails, the part is wrong. Your own `test/parts/<key>.test.tsx` shows what only this part does, with `show` of `test/support/part-page.ts`: `null` members, the layout without a picture, the longest texts, both directions.
+11. **An example site** (`src/examples/craftsman.ts`, `restaurant.ts`, `consultancy.ts`) uses every variant at least once, in all languages of that site; new pictures go into `imageIds` of `src/examples/index.ts`. `test/examples.test.ts` fails for a variant that is nowhere.
+12. **Run** `pnpm test packages/site` and `node tools/kpi/sites.mjs --only KWS2 --gate` (accessibility of every variant in three designs and both directions; 0 violations). Then look at the pages at 390 and 1,280 px, in Arabic too: `startServer` of `tools/kpi/sites/lib.mjs` serves them.

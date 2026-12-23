@@ -1,0 +1,39 @@
+{
+  "outside": [
+    {
+      "file": "packages/server/src/procedures/knowledge.ts",
+      "names": ["listItems", "listSources", "readSource", "readProfile", "searchReader"],
+      "reason": "An administrator edits the facts, the source and the profile here (grant customize), so the handlers read them whole; knowledge.search answers a person's screen with searchReader."
+    }
+  ],
+  "inside": [
+    {
+      "file": "packages/server/src/knowledge/read.ts",
+      "reason": "readKnowledge itself: selects the facts, the profile, the pictures and the website that a reader may have."
+    },
+    {
+      "file": "packages/server/src/knowledge/items.ts",
+      "reason": "The fact store: lists, adds, changes, pins and archives the facts an administrator edits."
+    },
+    {
+      "file": "packages/server/src/knowledge/sources.ts",
+      "reason": "The source store: adds, lists, re-crawls and removes the website source with its pages and facts."
+    },
+    {
+      "file": "packages/server/src/knowledge/profile.ts",
+      "reason": "The profile store: reads and writes the profile and lists the pictures."
+    },
+    {
+      "file": "packages/server/src/knowledge/crawl-job.ts",
+      "reason": "The crawl job: moves the source's status and keeps the pages it has read."
+    },
+    {
+      "file": "packages/server/src/knowledge/extract.ts",
+      "reason": "The extraction job: reads the source, its pages and the facts it already holds, and writes website facts."
+    },
+    {
+      "file": "packages/server/src/knowledge/restore.ts",
+      "reason": "After a tenant restore, keeps the stricter audience of a fact; selects no fact for a caller."
+    }
+  ]
+}

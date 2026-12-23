@@ -102,6 +102,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
+  // TWS5 adds `knowledge_profile` and `knowledge_images` as `restore` (TWS5S03).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
@@ -111,8 +112,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(43);
   });
 
-  it('has 54 restore, 41 keep, two counters, three transient and three guard', () => {
-    expect(of('restore')).toHaveLength(54);
+  it('has 56 restore, 41 keep, two counters, three transient and three guard', () => {
+    expect(of('restore')).toHaveLength(56);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(41);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');

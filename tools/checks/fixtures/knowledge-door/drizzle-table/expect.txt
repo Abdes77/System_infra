@@ -1,0 +1,1 @@
+apps/web/server/facts.ts:1: imports the table knowledgeSources of @erp/db; read facts with readKnowledge (docs/HOWTO.md, "Read the knowledge base")
