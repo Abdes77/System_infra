@@ -72,9 +72,13 @@
       "attempts": 0
     },
     "TSI0S08a": {
-      "status": "todo",
-      "attempts": 0,
-      "rescue_child": true
+      "status": "done",
+      "attempts": 1,
+      "rescue_child": true,
+      "done_at": "2026-12-23T17:41:37Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     }
   },
   "known": [
