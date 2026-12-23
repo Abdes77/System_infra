@@ -1260,7 +1260,7 @@
         "node tools/verify.mjs --only check",
         "node tools/checks/report.mjs",
         "b=$(git log -1 --format=%H --grep='^TADHS17[a-z]*: ') && test -n \"$b\" && git diff --numstat \"$b\" -- docs/ARCHITECTURE.md docs/HOWTO.md docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/DECISIONS.md autobuild/UI_DEFERRED.md autobuild/FABLE_OWED.md | awk '$2 != 0 {print \"lines removed: \" $3; bad=1} END {exit bad}'",
-        "grep -qxF '## The door to the advertising platforms (track TADH)' docs/ARCHITECTURE.md && grep -qxF '## Add a sign-in dialect' docs/HOWTO.md && grep -qxF '## Renew a manager credential' docs/HOWTO.md && grep -qxF '## Final build, track TADH' docs/BUILD_REPORT.md && grep -q 'advertisingManagers' autobuild/UI_DEFERRED.md",
+        "grep -qxF '## The door to the advertising platforms (track TADH)' docs/ARCHITECTURE.md && grep -qxF '## Add a sign-in dialect' docs/HOWTO.md && grep -qxF '## Renew a manager credential' docs/HOWTO.md && grep -qxF '## Final build, track TADH' docs/BUILD_REPORT.md && grep -q 'advertisingManagers' docs/ARCHITECTURE.md && grep -q 'TADO builds the staff screen' docs/DECISIONS.md",
         "for v in ADS_MANAGER_PUBLIC_KEY ADS_MANAGER_PRIVATE_KEY ADS_META_CONFIG_ID ADS_MICROSOFT_DEVELOPER_TOKEN OAUTH_GOOGLE_ADS_ID OAUTH_META_ADS_ID OAUTH_MICROSOFT_ADS_ID OAUTH_TIKTOK_ADS_ID OAUTH_LINKEDIN_ADS_ID; do grep -q \"$v\" docs/HUMAN_TODO.md || { echo \"docs/HUMAN_TODO.md lacks $v\"; exit 1; }; done",
         "test -z \"$(git status --porcelain -- apps packages tools e2e templates .env.example package.json pnpm-lock.yaml)\" || { echo \"code changed in the documents step\"; exit 1; }"
       ],

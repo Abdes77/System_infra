@@ -16,13 +16,12 @@ Added lines only; no code.
 - docs/HOWTO.md, "Add a connector with OAuth"; docs/BUILD_REPORT.md, "Final build, track T17P" (the form)
 - docs/HUMAN_TODO.md: section 5 (variables per project) lines 277 to 330 and the last section; .env.example (`ADS_`,
   `OAUTH_*_ADS_*`)
-- packages/server/src/advertising/transport/index.ts (exports and comments); autobuild/UI_DEFERRED.md (last table);
-  autobuild/FABLE_OWED.md (last lines)
+- packages/server/src/advertising/transport/index.ts (exports and comments); autobuild/FABLE_OWED.md (last lines)
 
 ## Owns
 
 - docs/ARCHITECTURE.md, docs/HOWTO.md, docs/BUILD_REPORT.md, docs/HUMAN_TODO.md, docs/DECISIONS.md: added lines only
-- autobuild/UI_DEFERRED.md and autobuild/FABLE_OWED.md: added lines only (this brief names them; nothing else under
+- autobuild/FABLE_OWED.md: added lines only (this brief names it; nothing else under
   `autobuild/` but your report)
 
 ## What to write
@@ -45,8 +44,9 @@ Added lines only; no code.
    K1, K2, K4, K6 before and after with verdict, the commands and their results, what is not verified.
 5. **docs/DECISIONS.md**: the spec's "Decisions taken by default" as lines `- TADHS18: ...` that no step wrote yet, and one line for each place where the
    track left the spec's text (`target`, lease id, `parentExternalId` per platform).
-6. **autobuild/UI_DEFERRED.md**: the row of "Screens for later" (track TADH, step TADHS08), procedures
-   `advertisingManagers.list`, `.setCredential`, `.check`.
+6. **The staff screen "Manager accounts"**: no row in autobuild/UI_DEFERRED.md (the owner's order 79, 23 December 2026: no new
+   rows). docs/DECISIONS.md already has the line that track TADO builds it; the ARCHITECTURE section names the procedures
+   `advertisingManagers.list`, `.setCredential`, `.check` for that track.
 7. **autobuild/FABLE_OWED.md**: one line per step whose brief says the review was owed to Fable: `- TADH <step>: <what the
    review examined> (was owed to Fable, ran on opus high) — commits: <short ids>` from `git log --oneline`.
 
@@ -65,6 +65,10 @@ No full `pnpm verify` and no `Verify:` line: the commands under "Done when" only
   hold; without that nothing leaves.
 - Search all `autobuild/reports/TADHS*.md` for "TADHS18" and "RUNBOOK" and serve what is not served yet.
 - autobuild/FABLE_OWED.md: also a line for TADHS16c, TADHS16d, TADHS16e and the review of the merge of `main` (TADH-merge-main.review.md).
+- docs/ARCHITECTURE.md and docs/BUILD_REPORT.md, from the reports of TADHS16c, 16d and 16e with their reviews: the pace key of
+  Google's results, the reserve for pauses with its numbers per platform, `reduces.ts` (which requests leave at every billing
+  stage), and as not solved: a connected account whose token has run out cannot be paused once the plan has no advertising
+  (the refresh in `connectors/` asks for the features); a Google keyword and a Microsoft insertion order keep the feature check.
 
 ## Done when
 
