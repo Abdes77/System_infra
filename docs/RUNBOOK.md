@@ -2250,7 +2250,8 @@ A key that is in a repository, a log, a mail or a screen share is leaked. Act in
    with their last four characters). It stops with the next request. This works in a read-only and in a shut
    workspace, and without the feature `api.keys`.
 2. **See what it did**: `apiKeys.usage` with its id gives the hours of up to 30 days with calls, errors and at
-   most five caller addresses per hour.
+   most five caller addresses per hour. It needs `api.keys` and is refused in a shut workspace; the staff application
+   can still read the audit log of steps 3 and 4.
 3. **Wait for the audit rows**: the job `api_keys.audit` runs hourly and writes `api_key.usage` rows (hour, calls,
    errors, addresses) for finished hours. The last hour appears after its end.
 4. **Look for changes**: every change a key made has a request id starting `apikey:<key id>:` in the audit log.
