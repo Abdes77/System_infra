@@ -63,6 +63,8 @@ state the spec names.
 
 - Out of `sending` or `unknown` to `ready`, `waiting` or `failed`, a row that still has an `open_step` needs `open_step: null` in `set` (TADSS15a). Give it only when the answer or the read-back settled the step, or when sending twice does no harm (a pause). To `unknown` give nothing: the step goes along.
 - From `sending`, `waiting` is allowed only with `account` and `edit_rate`; the wait `stale` of a first cap is decided in the claim (TADSS15c), else answer `again`.
+- A changing step that is not the last sets `partial` true in the same write (review of TADSS15a; see TADSS10c).
+- `error_message` holds at most 1,000 characters (4112): cut a longer text first, else the recording transaction breaks.
 
 ## Done when
 

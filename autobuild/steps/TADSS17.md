@@ -58,6 +58,8 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
 
 - Out of `sending` or `unknown` to `ready`, `waiting` or `failed`, a row that still has an `open_step` needs `open_step: null` in `set` (TADSS15a). Give it only when the answer or the read-back settled the step, or when sending twice does no harm (a pause). To `unknown` give nothing: the step goes along.
 - Before `noteUnapplied` on a partial row ask `endsUnapplied(row)`: when true, call `settlePartial` first and give its `partial: false`; without it the fifth throws.
+- Move a row from `sending` to `unknown` before `noteUnapplied`; out of `sending` it throws (review of TADSS15a).
+- A row with a finished changing step has `partial` true (see TADSS10c); a read-back that finds it false on such a row must not let it be cancelled.
 
 ## Done when
 

@@ -50,6 +50,7 @@ never sends a raising request that is not the last.
 
 - Out of `sending` or `unknown` to `ready`, `waiting` or `failed`, a row that still has an `open_step` needs `open_step: null` in `set` (TADSS15a). Give it only when the answer or the read-back settled the step, or when sending twice does no harm (a pause). To `unknown` give nothing: the step goes along.
 - `noteOpenStep` throws while a step is open. The transaction that records a step, or an answer that proves nothing left, sets `open_step` null itself: there is no function for it. `steps` in a move is always the whole list.
+- The transaction that records a changing step which is not the last sets `partial` true in the same write, for end days per ad group as for `open_group` (review of TADSS15a). The journal cannot check it, because `steps` also holds reads; without it the row can go to `ready`, be cancelled, and its money stops counting. Test it.
 
 ## Done when
 
