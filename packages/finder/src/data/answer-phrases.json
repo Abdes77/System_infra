@@ -1,0 +1,27 @@
+{
+  "en": {
+    "stop": "stop|unsubscribe|opt out|opt us out|remove us|remove me|remove our address|remove our company|remove this email address|remove this address|take us off|take me off|delete our address|delete my email|delete our data|do not contact|don't contact|do not email|don't email|do not write|don't write|do not send|don't send|never contact|never email|no more emails|no more mail|cease all contact|leave us alone|we object",
+    "refusal": "no thanks|no thank you|thanks but no thanks|not interested|not be interested|no interest|we'll pass|we will pass|i'll pass|i will pass|not for us|not looking for|already have a supplier|already have someone|no need we|don't need|do not need|have to decline|must decline|we decline|we are fine|we are all set|not relevant|we do our own",
+    "other": "no problem|no problems|no worries|no rush|no doubt|no objections|no later than|not only|why not|don't stop|do not stop|never stop|can't stop|stop by|stop in|bus stop|one stop|non stop|full stop|not now but|not right now but"
+  },
+  "sv": {
+    "stop": "stopp|ta bort oss|ta bort mig|ta bort vår adress|ta bort den här adressen|avregistrera|avregistrera mig|avregistrera oss|sluta mejla|sluta maila|sluta skicka|sluta kontakta|sluta höra av er|sluta spamma|avsluta utskicken|kontakta oss inte|kontakta inte oss|mejla oss inte|maila oss inte|skriv inte till oss|skicka inte|skicka inget mer|stryk oss|stryk vår adress|radera våra uppgifter|radera min|inga fler mejl|inga fler utskick|inte ha fler mejl|inte bli kontaktade|hör inte av er|vi motsätter oss",
+    "refusal": "nej tack|nej inte för oss|nej det är bra|inte intresserad|inte intresserade|ej intresserade|inget intresse|inte aktuellt|vi avstår|vi tackar nej|har redan en leverantör|har redan någon|behöver inte|inget behov|inte för oss|passar inte oss|söker inte|letar inte efter|nej vi sköter|inget för oss|ingenting för oss|nöjda som det är",
+    "other": "inga problem|inget problem|inga bekymmer|ingen brådska|varför inte|sluta inte|inte nu men|inte just nu men|inget emot|ingenting emot"
+  },
+  "fi": {
+    "stop": "poistakaa|poista minut|poista meidät|poista osoitteemme|poista osoitteeni|peruuta tilaus|haluan peruuttaa|peruutan uutiskirjeen|lopettakaa|lopeta postitus|lopeta viestit|älkää ottako yhteyttä|älkää enää ottako|älkää lähettäkö|älä lähetä|älkää kirjoittako|ei enää viestejä|ei enää sähköposteja|en halua enää|emme halua enää|kiellän|kiellämme|ei suoramarkkinointia|haluamme pois|ottakaa meidät pois",
+    "refusal": "ei kiitos|kiitos ei|ei nyt kiitos|emme ole kiinnostuneita|en ole kiinnostunut|ei kiinnosta|ei ole kiinnostusta|ei ole ajankohtaista|ei ajankohtaista|emme tarvitse|en tarvitse|ei tarvetta|ei ole tarvetta|meillä on jo|hoidamme sen itse|ei sovi meille|ei ole meille|ei meille|jätämme väliin|jätetään väliin|kieltäydymme|emme etsi|olemme tyytyväisiä|ei valitettavasti",
+    "other": "ei ongelmaa|ei mitään ongelmaa|ei haittaa|ei kiirettä|miksi ei|älkää lopettako|ei juuri nyt mutta|ei vielä mutta|ei ole mitään sitä vastaan"
+  },
+  "nb": {
+    "stop": "stopp|fjern oss|fjern meg|fjern denne adressen|fjern adressen|meld meg av|meld oss av|avmeld|slett oss|slett e-postadressen|slett våre|slett mine|slutt å|stopp utsendelsene|ikke kontakt|kontakt oss ikke|ikke send|ikke skriv|ingen flere e-poster|ingen flere henvendelser|ikke ha flere|ikke bli kontaktet|ikke flere henvendelser|ta oss av listen|ta meg bort|reserverer oss|reserverer meg",
+    "refusal": "nei takk|takk men nei takk|nei ikke for oss|nei det går bra|ikke interessert|ikke interesserte|ingen interesse|ikke interesse|ikke aktuelt|takker nei|vi står over|har allerede en leverandør|har allerede noen|trenger ikke|ikke behov|ingen behov|ikke for oss|passer ikke for oss|ser ikke etter|fornøyde slik det er|ordner det selv|ikke noe for oss|vi avslår",
+    "other": "ikke noe problem|ingen problem|ingen problemer|ingen hast|hvorfor ikke|ikke slutt|ikke nå men|ikke akkurat nå men|ingenting imot"
+  },
+  "fr": {
+    "stop": "retirez-nous|retirez nous|retirez-moi|nous retirer|me retirer|supprimez mon|supprimez notre|supprimer nos données|supprimer mes données|désabonnez|me désabonner|désinscrivez|nous désinscrire|ne nous contactez plus|ne me contactez plus|ne plus nous contacter|ne nous écrivez plus|ne m'écrivez plus|n'envoyez plus|ne m'envoyez plus|ne nous envoyez plus|ne plus nous envoyer|arrêtez de|arrêtez vos envois|cessez de|cessez tout envoi|plus de mails|plus aucun message|je m'oppose|nous nous opposons|enlevez-nous|effacez mon|effacez notre|ne plus nous solliciter|rayez-nous",
+    "refusal": "non merci|merci mais non|non pas pour nous|non désolé|malheureusement non|sans façon|pas intéressé|pas intéressés|pas intéressée|ne sommes pas intéressés|ne suis pas intéressé|ne nous intéresse pas|ne m'intéresse pas|aucun intérêt|pas d'actualité|nous déclinons|ne donnerons pas suite|avons déjà un prestataire|avons déjà un fournisseur|avons déjà quelqu'un|n'avons pas besoin|n'en avons pas besoin|pas besoin|aucun besoin|pas pour nous|ne nous convient pas|ne cherchons pas|en interne|sommes satisfaits",
+    "other": "pas de problème|aucun problème|pas de souci|n'arrêtez pas|pas maintenant mais|pas pour le moment mais|pourquoi pas|non seulement|rien contre|rien ne presse"
+  }
+}
