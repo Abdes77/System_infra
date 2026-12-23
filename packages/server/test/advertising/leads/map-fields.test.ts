@@ -8,7 +8,7 @@ const map = (fields: LeadField[], country: string | null = 'US', platform = 'met
   mapLead(platform, fields, { country, unnamed: UNNAMED });
 const fields = (...pairs: [string, string][]) => pairs.map(([name, value]) => ({ name, value }));
 
-describe.each(['meta', 'linkedin'] as const)('fixtures of %s', (platform) => {
+describe.each(['meta', 'google', 'linkedin', 'tiktok'] as const)('fixtures of %s', (platform) => {
   it.each(leadFixtures(platform))('$id: $title', ({ country, lead, expect: expected }) => {
     expect(map(lead.fields, country, platform)).toEqual(expected);
   });

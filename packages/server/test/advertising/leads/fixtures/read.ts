@@ -1,4 +1,4 @@
-// The leads of Meta and LinkedIn as their wires hand them over, each with the record values that
+// The leads of Meta, Google, LinkedIn and TikTok as their wires hand them over, each with the record values that
 // must come out of it. Written before the code that maps them, which has to give `expect` exactly.
 //
 // The rules behind `expect`:
@@ -18,7 +18,7 @@
 // - Without a name it is the e-mail, else the phone, else the text the caller passes in (`UNNAMED`).
 import { readFileSync } from 'node:fs';
 
-export type LeadPlatform = 'meta' | 'linkedin';
+export type LeadPlatform = 'meta' | 'google' | 'linkedin' | 'tiktok';
 
 export interface LeadField {
   name: string;

@@ -345,6 +345,7 @@ describe('leadStore', () => {
       ['update', () => store.update(typeId, id, { expectedVersion: 1, values: {} })],
       ['remove', () => store.remove(typeId, id, { expectedVersion: 1 })],
       ['history', () => store.history(typeId, id)],
+      ['allows', () => store.allows(typeId, 'update', id)],
       ['computed', () => store.computed(typeId, [id], [])],
       ['recompute', () => store.recompute(typeId, [id])],
     ];

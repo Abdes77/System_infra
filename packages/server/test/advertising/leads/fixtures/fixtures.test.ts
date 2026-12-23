@@ -2,19 +2,30 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { type LeadFixture, type LeadPlatform, leadFixtures, UNNAMED } from './read.ts';
 
-const PLATFORMS: LeadPlatform[] = ['meta', 'linkedin'];
+const PLATFORMS: LeadPlatform[] = ['meta', 'google', 'linkedin', 'tiktok'];
 const root = new URL('../../../../../../', import.meta.url);
 const json = (path: string) => JSON.parse(readFileSync(new URL(path, root), 'utf8'));
 
 /** The members of a lead as the wire's own fixture shows them. */
 const members = (platform: LeadPlatform): string[] => {
-  const file = json(`packages/ads-wire-${platform}/test/fixtures/listLeads/answer.json`);
-  return Object.keys((file.value ?? file.expected.value).items[0]).sort();
+  // TikTok's answers are steps of a file task; the leads stand in the one that brings the file.
+  const name = platform === 'tiktok' ? 'answer-csv' : 'answer';
+  const file = json(`packages/ads-wire-${platform}/test/fixtures/listLeads/${name}.json`);
+  return Object.keys((file.value ?? file.answer?.value ?? file.expected.value).items[0]).sort();
 };
 
 /** Which part of a name a question asks for, or null; compared without case, `_` and blanks. */
-const namePart = (question: string): string | null =>
-  /^(full|first|last|)name$/.exec(question.toLowerCase().replace(/[_\s]/g, ''))?.[1] ?? null;
+const namePart = (question: string): string | null => {
+  const plain = question.toLowerCase().replace(/[_\s]/g, '');
+  return SPANISH_NAMES.get(plain) ?? /^(full|first|last|)name$/.exec(plain)?.[1] ?? null;
+};
+
+/** TikTok's Spanish column headers of a name. */
+const SPANISH_NAMES: ReadonlyMap<string, string> = new Map([
+  ['nombrecompleto', 'full'],
+  ['nombre', 'first'],
+  ['apellidos', 'last'],
+]);
 
 const digits = (value: string) => value.replace(/\D/g, '');
 
@@ -55,7 +66,9 @@ describe.each(PLATFORMS)('lead fixtures of %s', (platform) => {
       const [path = '', page, read, ...rest] = c.source.split('; ');
       expect(path, c.id).toMatch(`packages/ads-wire-${platform}/test/fixtures/listLeads/`);
       expect(rest, c.id).toEqual([]);
-      const wire = json(path);
+      const file = json(path);
+      // TikTok's wire keeps the page and the date under `source`.
+      const wire = file.source ?? file;
       expect([page, read], c.id).toEqual([wire.page, `read ${wire.read}`]);
     }
   });
@@ -193,5 +206,34 @@ describe('what one platform alone does', () => {
     expect(only.some((c) => !c.expect.email && !c.expect.phone)).toBe(true);
     expect(cases.some((c) => c.lead.test)).toBe(true);
     expect(new Set(cases.map((c) => c.lead.id)).size).toBe(cases.length - 1);
+  });
+});
+
+describe('what Google and TikTok alone do', () => {
+  const names = (c: LeadFixture) => c.lead.fields.map((f) => f.name);
+
+  it('has lower case names, work names, an own question, a click id, no ad group and no ad', () => {
+    const cases = leadFixtures('google');
+    for (const name of ['full_name', 'phone_number', 'work_email']) {
+      expect(
+        cases.some((c) => names(c).includes(name)),
+        name,
+      ).toBe(true);
+    }
+    expect(cases.some((c) => c.expect.left.some((l) => l.name.endsWith('?')))).toBe(true);
+    expect(cases.some((c) => c.lead.clickId !== null)).toBe(true);
+    for (const c of cases) expect([c.lead.adGroupId, c.lead.adId], c.id).toEqual([null, null]);
+  });
+
+  it('has English and Spanish column headers, a free question and no click id', () => {
+    const cases = leadFixtures('tiktok');
+    for (const name of ['Name', 'Phone number', 'Email', 'Nombre completo', 'Correo electrónico']) {
+      expect(
+        cases.some((c) => names(c).includes(name)),
+        name,
+      ).toBe(true);
+    }
+    expect(cases.some((c) => c.expect.left.some((l) => l.name.endsWith('?')))).toBe(true);
+    for (const c of cases) expect(c.lead.clickId, c.id).toBeNull();
   });
 });
