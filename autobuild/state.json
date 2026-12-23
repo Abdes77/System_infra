@@ -1,10 +1,18 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:52:18Z",
   "runner": "01Mqro97cTUNLqFfVnnfpAmy",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15KS09a",
+    "phase": "build",
+    "attempt": 2,
+    "base": "7935908b2c366f287fff6c3a9e156e2977b9f017",
+    "issued": true,
+    "issued_at": "2026-12-23T18:55:43Z",
+    "idle": 0
+  },
   "steps": {
     "T15KS01": {
       "status": "done",
@@ -87,7 +95,7 @@
     },
     "T15KS09a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescue_child": true,
       "corrected": 1
     }
@@ -111,9 +119,8 @@
     "id": "T15KS09a",
     "phase": "build",
     "attempt": 1,
-    "summary": "\"for p in $(pgrep -f 'tools/dev/[s]tack.mjs'); do [ \"$(readlink /proc/$p/cwd)\" != \"$PWD\" ] || { echo \"tools/dev/stack.mjs still runs here (process $p)\"; exit 1; }; done\" exited with code 1 (twice in a row). Last output:\ntools/dev/stack.mjs still runs here (process 6248)",
+    "summary": "\"pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict && node autobuild/steps/t15k-checks.mjs k1 100 238\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2 --strict\n\npass         51.6 s  check:selftest\nfail        240.1 s  kpi:k1\npass         95.8 s  kpi:k2\npass          1.2 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\naccept: not passed: kpi:k1\n ELIFECYCLE  Command failed with exit code 1.",
     "log": "autobuild/logs/T15KS09a.build.1.log",
-    "at": "2026-12-23T18:39:29Z"
-  },
-  "reason": "gate check of T15KS09a matches its own shell"
+    "at": "2026-12-23T18:55:43Z"
+  }
 }
