@@ -1,4 +1,4 @@
-# TIMPPS08b · KIMP1a: all thirteen exports, every file read
+# TIMPPS08b · KIMP1a: all fourteen exports, every file read
 
 This step waits for nothing: `readSource` reads CSV, xlsx, vCard, JSON and zip.
 
@@ -30,7 +30,7 @@ Every fixture file goes the whole way a customer's file will go, the zips of Sal
 ## Done when
 
 - `pnpm verify` exits 0 (TIMPP-DETAILS A; the report has `Verify: exit 0`)
-- `crm-exports-run.test.ts` passes unchanged with, for each of the 13 exports, `1a read:`, `1a recognised:`, `1a rows:`, `1a columns:`, `1a plan:` and `left out:` (what each asserts: TIMPP-DETAILS G)
+- `crm-exports-run.test.ts` passes unchanged with, for each of the 14 exports, `1a read:`, `1a recognised:`, `1a rows:`, `1a columns:`, `1a plan:` and `left out:` (what each asserts: TIMPP-DETAILS G)
 - `pnpm exec tsx autobuild/steps/timpp-noted.ts profiles` over all eight systems exits 0
 - `pnpm exec tsx tools/kpi/crm-exports.ts --print --gate` exits 0 and its `READINGS` line stands in the report, copied exactly; the report has `KIMP1a:` per system, `Rows beside the figure:` (limits, missing required), `Repaired:` and `Fixture findings:` (or "none")
 - at most three rounds of measuring and repairing, then `STATUS: BLOCKED` with the misses by cause

@@ -35,8 +35,8 @@ Jobber's client file and the two address books that export CSV have profiles tha
 
 - `pnpm verify` exits 0 (TIMPP-DETAILS A; the report has `Verify: exit 0`)
 - `pnpm exec tsx autobuild/steps/timpp-noted.ts profiles jobber google-contacts outlook-contacts` exits 0
-- `crm-profiles.test.ts` passes: `static:`, `owner:`, `readme:`, `named:`, `apart:`, `subset:` for all seven profiles, `recognise:` and `columns:` for all twelve exports, 2 `complete:`, 3 `none:`, 9 `broken:`
-- `crm-exports-run.test.ts` passes unchanged with `1a recognised:`, `1a rows:`, `1a columns:`, `1a plan:` and `left out:` for all twelve exports, and `1a read:` for all twelve, the two zips included
+- `crm-profiles.test.ts` passes: `static:`, `owner:`, `readme:`, `named:`, `apart:`, `subset:` for all seven profiles, `recognise:` and `columns:` for all thirteen exports (`outlook-contacts-web-sv` included), 2 `complete:`, 3 `none:`, 9 `broken:`
+- `crm-exports-run.test.ts` passes unchanged with `1a recognised:`, `1a rows:`, `1a columns:`, `1a plan:` and `left out:` for all thirteen exports, and `1a read:` for all thirteen, the two zips included
 - at most three rounds of repair, then `STATUS: BLOCKED` with the misses by cause
 
 ## Out of scope
