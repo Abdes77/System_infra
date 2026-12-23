@@ -27,8 +27,12 @@ const say = (line: string) => writeSync(1, `${line}\n`);
 const [what = '', from, to] = process.argv.slice(2);
 
 let current = Number(from);
-/** An error nobody awaits any more, such as one of a stream that was left behind. */
-const late = (error: unknown) => say(`late ${current} ${error}`.replaceAll('\n', ' '));
+/**
+ * An error nobody awaits any more, such as one of a stream that was left behind. After the last read
+ * it is still that one's.
+ */
+const late = (error: unknown) =>
+  say(`late ${Math.min(current, Number(to) - 1)} ${error}`.replaceAll('\n', ' '));
 process.on('uncaughtException', late);
 process.on('unhandledRejection', late);
 

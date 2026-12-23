@@ -17,6 +17,12 @@ const busyFor = (ms: number) => {
   while (performance.now() < end);
 };
 
+const fillHeap = () => {
+  for (let i = 0; i < 600; i++) held.push(new Array(MB / 8).fill(i + 0.5));
+};
+/** Whether `worker.ts` was started for one input: its arguments are what, from and to. */
+const isAlone = () => Number(process.argv[4]) - Number(process.argv[3]) === 1;
+
 export interface StandIn {
   reader: Reader;
   maxMs?: number;
@@ -33,7 +39,7 @@ export const STAND_INS = {
   'right after a loop': { reader: async () => RIGHT },
   'holds 600 MB of objects': {
     reader: async () => {
-      for (let i = 0; i < 600; i++) held.push(new Array(MB / 8).fill(i + 0.5));
+      fillHeap();
       return RIGHT;
     },
   },
@@ -91,4 +97,29 @@ export const STAND_INS = {
     }),
   },
   'right last': { reader: async () => RIGHT },
+  // Every process holds more than 1 MB, so this one is read once more by itself.
+  'loops when it is read alone': {
+    reader: async () => {
+      while (isAlone());
+      return RIGHT;
+    },
+    maxPeakMb: 1,
+  },
+  'right in between': { reader: async () => RIGHT },
+  'fills the heap when it is read alone': {
+    reader: async () => {
+      if (isAlone()) fillHeap();
+      else held.push(Buffer.alloc(600 * MB, 1));
+      return RIGHT;
+    },
+  },
+  // The last of its process: no other read follows that could hear it.
+  'throws a while after it answered': {
+    reader: async () => {
+      setTimeout(() => {
+        throw new Error('too late');
+      }, 5);
+      return RIGHT;
+    },
+  },
 } satisfies Record<string, StandIn>;

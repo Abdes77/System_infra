@@ -43,7 +43,9 @@ function run(what: string, from: number, to: number, killMs: number): Promise<Ru
     killIn(MOST_IDLE_MS);
 
     const hear = (line: string) => {
-      const [, word, number, rest = ''] = /^(\w+) (\d+) ?(.*)$/.exec(line) ?? [];
+      // What was still on its way belongs to the read that was killed.
+      if (isKilled) return;
+      const [, word, number, rest = ''] = /^(\w+) (\d+) ?(.*)$/s.exec(line) ?? [];
       const n = Number(number);
       if (word === 'start') {
         started = n;
@@ -108,14 +110,16 @@ export async function measure(
     const first = next;
     for (const [n, end] of ends) {
       const { name, maxMs, maxPeakMb } = await inputOf(what, n);
-      let { ms, peakMb } = end;
+      let { ms, peakMb, wrong } = end;
       let threw = end.threw ?? late.get(n);
+      let alone: Reading | undefined;
       if (peakMb > maxPeakMb && n !== first) {
-        const [alone] = await measure(what, n, n + 1, killMs);
+        [alone] = await measure(what, n, n + 1, killMs);
         if (!alone) throw new Error(`${name} was not read alone`);
         ms = Math.max(ms, alone.ms);
         peakMb = alone.peakMb;
         threw ??= alone.threw;
+        wrong ??= alone.wrong;
       }
       readings.push({
         ...end,
@@ -124,8 +128,10 @@ export async function measure(
         ms,
         peakMb,
         ...(threw !== undefined && { threw }),
-        isOverTime: ms > maxMs,
-        isOverMemory: peakMb > maxPeakMb,
+        ...(wrong !== undefined && { wrong }),
+        // One that was killed or died alone has no figure over a ceiling, only what it was counted as.
+        isOverTime: ms > maxMs || alone?.isOverTime === true,
+        isOverMemory: peakMb > maxPeakMb || alone?.isOverMemory === true,
       });
       next = n + 1;
     }
