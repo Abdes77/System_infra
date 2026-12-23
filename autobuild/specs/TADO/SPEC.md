@@ -16,8 +16,10 @@ nothing and adds no code to the client app.
 **What is marked "plan".** On 22 December 2026 no table of TADS or TADM is code yet. What this file
 says about them comes from their specs and, for TADS, from the step briefs on
 `claude/final-build-tads`, which win over its spec, and from what TADS agreed with the chain session
-in the night of 22 December 2026, marked "agreed": it is not in the briefs yet. TADH's tables are
-code on `claude/final-build-tadh`, not in `main`. TADOS01 checks every name against merged code.
+in the night of 22 December 2026, marked "agreed": in its briefs since `e9f32712`, but for two
+points that are not written there yet (no reads before the pauses are out; a repeated stop wakes
+again). TADH's tables are code on `claude/final-build-tadh`, not in `main`. TADOS01 checks every
+name against merged code.
 
 **Words**
 
@@ -113,7 +115,7 @@ and write `platform` tables, and no line of client code.
 
 Beside it: the five bindings, and TADP, TADA, TADI, TADV if they still run. After it: nothing waits.
 
-**Folders of this track:** `packages/server-admin/src/advertising/` (new),
+**Folders of this track:** `packages/server-admin/src/advertising/` (but for TADS's `switch.ts`),
 `packages/server-admin/test/advertising/overview/` (new), and single files in
 `packages/api-contract-admin/src/advertising/` (`overview.ts`, `platforms.ts`),
 `packages/server-admin/src/procedures/advertising/` (`overview.ts`, `platforms.ts`),
@@ -362,15 +364,17 @@ with the next pass.
 
 ### The switches
 
-**Q41.1920 One implementation.** TADS builds one function per switch, for its command and for the
-procedures, importable from `packages/server-admin` (TADSS19b, agreed). **TADO writes no second
-one.** It adds to that module what the table asks for and the merged functions lack: the value a
-person saw, `setSwitch`, the audit handed in by the caller (Q41.1925), the ranking of Q41.1921. The
-command keeps its arguments, texts and exit codes, and its own test passes **unchanged**: no person
-saw a page, so it reads the present value under the lock and passes it as seen, with `confirmLarge:
-true` for `exposure`. SQL that writes `ads_platforms` stands nowhere else outside tests, migrations
-and definer functions; a test searches for it. The commands of TADI, TADV and TADC for their
-switches use `setSwitch`, their tests unchanged.
+**Q41.1920 One implementation.** TADS builds one function for its command and for the procedures:
+`platformSwitch(tx, { staffId, command, … })` in `packages/server-admin/src/advertising/switch.ts`,
+which checks, writes, wakes and audits in the caller's transaction (TADSS19b, agreed). The names in
+the table below are its commands. **TADO writes no second one.** It adds to that module what the
+table asks for and the merged functions lack: the value a person saw, `setSwitch`, the audit handed
+in by the caller (Q41.1925), the ranking of Q41.1921. The command keeps its arguments, texts and
+exit codes, and its own test passes **unchanged**: no person saw a page, so it reads the present
+value under the lock and passes it as seen, with `confirmLarge: true` for `exposure`. SQL that
+writes `ads_platforms` stands nowhere else outside tests, migrations and definer functions; a test
+searches for it. The commands of TADI, TADV and TADC for their switches use `setSwitch`, their tests
+unchanged.
 
 **What a person saw.** Ending something names it: the call takes the value from the page, and
 another value now is `CONFLICT`, reason `stale`, nothing written. So a retry or an old page never
@@ -383,7 +387,7 @@ TADOS10 reports it.
 
 | Function | Does |
 | --- | --- |
-| `stopPlatform({ platform, reason })` | One of the six or `all`. The procedures' contracts take the five and refuse `amazon` (`VALIDATION`) until TADZ exists; the command keeps what TADS gave it. Writes `stopped_at`, `stopped_by`, `reason`; wakes (Q41.1921). Already stopped: `changed: false`, **no stored value changes**, and it may wake again (asked of TADS, whose brief says that a repeated command changes nothing) |
+| `stopPlatform({ platform, reason })` | One of the six or `all`. The procedures' contracts take the five and refuse `amazon` (`VALIDATION`) until TADZ exists; the command keeps what TADS gave it. Writes `stopped_at`, `stopped_by`, `reason`; wakes (Q41.1921). Already stopped: `changed: false`, **no stored value changes**, and it wakes the tenants again (TADSS19b, agreed) |
 | `startPlatform({ platform, stoppedAt, reason })` | Clears the three; wakes. It ends this one stop: a stop of `all`, of a tenant, the seal and the breaker stay |
 | `sealPlatform({ platform, reason, whileRunning })` | Writes `sealed_at`. While a live route of kind `account` (`released_at is null and not kept_closed`) exists: `still_running` with the number, unless `whileRunning` |
 | `unsealPlatform({ platform, sealedAt, reason })` | Clears it; wakes |
@@ -402,11 +406,12 @@ wakes without the stop, cannot exist, whatever dies. `stopped_at` is `clock_time
 platform database when the row is written, not the start of the transaction.
 - **The most money first**: `due_at` is now less `rank × 1 ms`, ranked ascending, so that the tenant
   with the most to lose has the earliest time; `ads_due_tenants` hands out in the order of `due_at`,
-  and the command ranks by exposure too (both agreed). The rank is by the higher of
-  `worst_usd_cents` of `ads_exposure` and, for tenants with a connected account, `budget_usd_cents`
-  of the overview row (the month's budget in force): a tenant with connected accounts only has no
-  exposure row and would come last. Neither known: the highest rank, because nobody can say it is
-  small.
+  and `platformSwitch` ranks by exposure already (both agreed; there a tenant without a row of
+  `ads_exposure` counts as the smallest, which TADOS10 changes to the rule here). The rank is by the
+  higher of `worst_usd_cents` of `ads_exposure` and, for tenants with a connected account,
+  `budget_usd_cents` of the overview row (the month's budget in force): a tenant with connected
+  accounts only has no exposure row and would come last. Neither known: the highest rank, because
+  nobody can say it is small.
 - **Order in the transaction: the wake first, the row of `ads_platforms` last**, then the audit row
   and the commit. `ads_exposure_put` locks the row `all` while a claim holds its tenant's
   `ads_settings`; held for the whole wake, that row would keep every raise waiting. The wake takes
@@ -420,9 +425,9 @@ platform database when the row is written, not the start of the transaction.
   measured in TADSS30. The end is decided by the platforms' pace (Google and TikTok 8 requests a
   second, Microsoft and LinkedIn 5, Meta 20): 25,000 pauses at 8 a second are 52 minutes, at 5 a
   second 83. How fast pauses really go is measured in TADSS30 too. A watch's reading of figures uses
-  the same window of requests as the pauses; **asked of TADS**: under a stop a watch sends no reads
-  until the pauses are out. Without that the times above are too short. Meanwhile running campaigns
-  go on inside limits that were judged before; nobody's limit is passed.
+  the same window of requests as the pauses; so under a stop the pauses go first and no reads go out
+  for that platform until they are out (TADSS23, agreed). Meanwhile running campaigns go on inside
+  limits that were judged before; nobody's limit is passed.
 - **Whom a stop does not reach.** A tenant without the key `advertising.core` runs no job, so its
   campaigns are never paused; a stop pauses campaigns of ours only, and what a person runs in a
   connected account goes on. The first are counted (Q41.1922), the second stands in the runbook.
@@ -442,13 +447,13 @@ does not. In every other case it is not read:
 2. `campaigns` and `in_flight` are 0. In flight: `sending` or `unknown`, and `ready` or `waiting`
    with `partial`;
 3. **the platform itself was asked**: `structure_at > stopped_at + 60 seconds`. Our mirror may say
-   paused for a campaign that a person switched on again. A sealed
-   platform cannot be asked, so its pairs stay not read. (A tenant that is not active: not asked for, because no job of it runs and `tenants.close`
-   refused while something might run.);
+   paused for a campaign that a person switched on again. A sealed platform cannot be asked, so its
+   pairs stay not read. (A tenant that is not active: not asked for, because no job of it runs and
+   `tenants.close` refused while something might run.);
 4. it is fresh: `read_at` less than 90 minutes old, and the tenant is not switched off by itself.
 
-One limit, said openly: what a person switches on at the platform after the confirmation is seen with
-the next reading of structure, not at once.
+One limit, said openly: what a person switches on at the platform after the confirmation is seen
+with the next reading of structure, not at once.
 
 *Numbers*, each counted in tenants; a tenant is `confirmed` when **every** pair of it in the set is,
 `notRead` when one of them is not read, else `running`:
@@ -502,9 +507,10 @@ changes try again by themselves within 30 minutes (TADS).
 on again `({ what, platform, off: false, offAt, reason })` with the time the person saw, else
 `stale`: `leads` sets `ads_platforms.leads_off_at` (TADI, a platform or `all`), `events` and
 `public` set `events_off_at` and `public_off_at` of the row `all` (TADV), `results` sets
-`results_off_at` (TADC, a platform or `all`). These tracks build the column and a command; the
-procedure is here. When the column is not in `main`, the member is left out of the list of `what`;
-whichever track merges later adds it (one line, named in the hand-over).
+`results_off_at` (TADC, a platform or `all`; one switch for both kinds of result, `qualified` and
+`won`). These tracks build the column and a command; the procedure is here. When the column is not
+in `main`, the member is left out of the list of `what`; whichever track merges later adds it (one
+line, named in the hand-over).
 
 **Q41.1925 Who, why, twice.** `audit(tx, { target, detail })` is handed in by the caller. Every
 function calls it once, in its transaction: target the platform, detail with reason, before, after
@@ -691,16 +697,17 @@ the version pages of Meta, Microsoft and TikTok, 10 minutes, every 4 months).
 
 ## KPIs of this track
 
-KAD33 to KAD36 are new ids; KAD18 to KAD32 are taken by TADI, TADV, TADM, TADC and TADX.
+KAD32 to KAD35 are TADO's; KAD18 to KAD25 belong to TADI, TADV and TADM, KAD26 to KAD31 to the five
+bindings, KAD36 to KAD42 to TADC and TADX.
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KAD33 pages at 5,000 tenants | p95 of `overview.summary`, `overview.tenants` (each sort, a filter, page 2, a search), `changes.all` (no filter, platform, state, both with a rare pair; page 50), `alarms.list`, `platforms.list`: at most 200 ms each; 0 transactions on tenant schemas; no plan reads all index rows. At 50,000 tenants: recorded | `node tools/kpi/ads-overview.mjs --only KAD33 --gate` |
-| KAD34 the pass | All 5,000 advertising tenants renewed in 15 ticks of one minute with 8 seconds each (the cron's worst case) beside the health pass, whose KF2 still passes; **the same again with a stop for all standing and 50 tenants that can never be paused**: in at most 30 ticks, and none starves; no tick over its budget, also with 20 tenants whose reading hangs; with a kill at 200 random points and with two passes at once: no row wrong, none older than 45 minutes (without a stop), 0 index rows missing or in an old state after the next pass | `… --only KAD34 --gate`; `pnpm kpi:fleet --gate` |
-| KAD35 a stop for all | Transaction at most 2 seconds with 5,000 tenants; killed at 100 random points: stop, wakes and audit row all there or none; 0 raises whose reading of the stop came after the commit, and every other one gets its pause; a stop beside `deleteTenant` fails neither; all 5,000 handed out by `ads_due_tenants` in at most 6 runs of 1,000, the 500 with the most money in the first; the time is recorded. **`done` is never true while something of ours is active or in flight**, one case per path: (1) the moment of the stop; (2) a tenant nobody has read; (3) a first campaign newer than the last pass; (4) an unreadable and a slow tenant; (5) a raise `sending` and one `unknown`; (6) a tenant switched off, and the whole pass off; (7) normal watches falling due all the time, and a stop that stands still: `ads_stop_slow` opens; (8) a tenant without the key; (9) a campaign switched on after `confirmed`; (10) active at the simulated platform, paused in the mirror; (11) a claim that saw no stop and commits after the reading; (12) a change recorded between two statements of the reading; (13) `all` with one platform confirmed and a route of another released with campaigns running; (14) a closed tenant with something running; (15) confirmed, then the pass and that tenant switched off for 2 hours | `… --only KAD35 --gate` |
-| KAD36 the app's normal pages | p95 of the home page and `records.list` at most 1.05 × while the pass runs; 0 queries of this track in both; no file of this track in the client bundle | `… --only KAD36 --gate`; `pnpm kpi:k6 --gate` |
+| KAD32 pages at 5,000 tenants | p95 of `overview.summary`, `overview.tenants` (each sort, a filter, page 2, a search), `changes.all` (no filter, platform, state, both with a rare pair; page 50), `alarms.list`, `platforms.list`: at most 200 ms each; 0 transactions on tenant schemas; no plan reads all index rows. At 50,000 tenants: recorded | `node tools/kpi/ads-overview.mjs --only KAD32 --gate` |
+| KAD33 the pass | All 5,000 advertising tenants renewed in 15 ticks of one minute with 8 seconds each (the cron's worst case) beside the health pass, whose KF2 still passes; **the same again with a stop for all standing and 50 tenants that can never be paused**: in at most 30 ticks, and none starves; no tick over its budget, also with 20 tenants whose reading hangs; with a kill at 200 random points and with two passes at once: no row wrong, none older than 45 minutes (without a stop), 0 index rows missing or in an old state after the next pass | `… --only KAD33 --gate`; `pnpm kpi:fleet --gate` |
+| KAD34 a stop for all | Transaction at most 2 seconds with 5,000 tenants; killed at 100 random points: stop, wakes and audit row all there or none; 0 raises whose reading of the stop came after the commit, and every other one gets its pause; a stop beside `deleteTenant` fails neither; all 5,000 handed out by `ads_due_tenants` in at most 6 runs of 1,000, the 500 with the most money in the first; the time is recorded. **`done` is never true while something of ours is active or in flight**, one case per path: (1) the moment of the stop; (2) a tenant nobody has read; (3) a first campaign newer than the last pass; (4) an unreadable and a slow tenant; (5) a raise `sending` and one `unknown`; (6) a tenant switched off, and the whole pass off; (7) normal watches falling due all the time, and a stop that stands still: `ads_stop_slow` opens; (8) a tenant without the key; (9) a campaign switched on after `confirmed`; (10) active at the simulated platform, paused in the mirror; (11) a claim that saw no stop and commits after the reading; (12) a change recorded between two statements of the reading; (13) `all` with one platform confirmed and a route of another released with campaigns running; (14) a closed tenant with something running; (15) confirmed, then the pass and that tenant switched off for 2 hours | `… --only KAD34 --gate` |
+| KAD35 the app's normal pages | p95 of the home page and `records.list` at most 1.05 × while the pass runs; 0 queries of this track in both; no file of this track in the client bundle | `… --only KAD35 --gate`; `pnpm kpi:k6 --gate` |
 | KAD13 leaks; K1, K2, K4 | 0; pass; not worse than at the start | `pnpm verify`; `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `pnpm kpi:k4 --gate` |
-| Off without a deployment | After `overview.switch` off: 0 tenant databases opened from the next tick on, for one tenant and for all, but for the walk of a standing stop; pages and stops still work | a case of KAD34's run |
+| Off without a deployment | After `overview.switch` off: 0 tenant databases opened from the next tick on, for one tenant and for all, but for the walk of a standing stop; pages and stops still work | a case of KAD33's run |
 
 Each result goes to `autobuild/kpi.json` and `docs/KPI_LOG.md` with its seed.
 
@@ -765,8 +772,8 @@ in the index with its reason code.
 5. **Seal, breaker and ceiling need `advertising.money`.** Sealing also stops the pauses; closing a
    breaker after `over_limit` lets money flow again. Stop and start stay with `manage` (design 8.2).
 6. **The wake is one statement in the stop's transaction** and not `ads_due_put` in pages of 100
-   (the brief TADSS19b): what dies half-way must not leave tenants unpaused. When TADS's merged
-   function does it in pages, TADOS10 changes it there, for the command too.
+   (design and Q41.1141 of TADS): what dies half-way must not leave tenants unpaused. TADSS19b does
+   it so now.
 7. **The ceiling asks twice for more than double.** The design has the same worry for budgets (4.9).
 8. **`ads_quota_slots`**: the design names quota, and no table keeps it longer than an hour.
 9. **`ads_platform_facts`**: three of five vendors name no end in our constants; without a place to
@@ -813,7 +820,7 @@ packages/server-admin/test/advertising/overview`. No step is longer than about 7
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TADOS01 | Check what was merged | docs | The names of "Where the track starts", the shared-file table, which optional tracks are there; differences in `docs/DECISIONS.md`. Proven by `node tools/verify.mjs --only check` | `sonnet` medium | none | the needs |
-| TADOS02 | Cases first (**free**) | test | `test/advertising/overview/cases/`: 40 states of a tenant with the health and reasons worked out by hand; the switch cases (each command, twice, `all`, a kill, an old `stoppedAt`, `sealedAt`, `breakerUntil`); the fifteen paths of KAD35 with the numbers of Q41.1922 worked out by hand; the permission rows. Proven by `T` (the reader of the cases) | `opus` high | `opus` high | Q41.1911, Q41.1920, Q41.1922, Q41.1950 |
+| TADOS02 | Cases first (**free**) | test | `test/advertising/overview/cases/`: 40 states of a tenant with the health and reasons worked out by hand; the switch cases (each command, twice, `all`, a kill, an old `stoppedAt`, `sealedAt`, `breakerUntil`); the fifteen paths of KAD34 with the numbers of Q41.1922 worked out by hand; the permission rows. Proven by `T` (the reader of the cases) | `opus` high | `opus` high | Q41.1911, Q41.1920, Q41.1922, Q41.1950 |
 | TADOS03 | Platform tables (**free**) | build | `4180`, schema, `RESTORE_OUTSIDE`, the delete test, rights. Proven by `pnpm db:migrate` twice, `pnpm test packages/db packages/server-admin/test/restore packages/server-admin/test/export-delete`, `pnpm kpi:k1 --gate` | `opus` high | `opus` high | Q41.1901, Q41.1903 |
 | TADOS04 | Health (**free**) | build | `advertising/health.ts` against the cases. Proven by `T` | `sonnet` medium | `opus` high | Q41.1911 |
 | TADOS05 | Quota | build | `fleet/ads-quota.ts`, kills and repeats, gaps. Needs TADH only. Proven by `T`, `pnpm test packages/server-admin/test/fleet` | `opus` high | `opus` high | Q41.1930 |
@@ -827,8 +834,8 @@ packages/server-admin/test/advertising/overview`. No step is longer than about 7
 | TADOS13 | Read procedures | build | Contracts and handlers of the five reads, cursors, `READ_ONLY_PROCEDURES`. Proven by `T`, `pnpm test packages/api-contract-admin` | `opus` high | `opus` high | Q41.1932, Q41.1940 to Q41.1942 |
 | TADOS14 | Changing procedures | build | The eight others, audit rows, matrix rows, the two calls of `renewTenant`. Proven by `T`, `pnpm test packages/server-admin/test/staff-roles`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | `opus` high | **Fable** (permissions), over TADOS13, TADOS14 and the writing of TADOS07 to TADOS09 and TADOS11: who can call each of the thirteen with one right short; what an answer shows of a tenant that `advertising.read` should not; does a staff page or the pass write or read under a wrong tenant | Q41.1913, Q41.1925, Q41.1940, Q41.1950 |
 | TADOS15 | Alert rules | build | `fleet/ads-platform-rules.ts`, texts; each opens and closes. Proven by `pnpm test packages/server-admin/test/fleet` | `sonnet` medium | `opus` high | Q41.1933 |
-| TADOS16 | 5,000 tenants: the pages | test | The seed, `tools/kpi/ads-overview.mjs`, KAD33, KAD36. Proven by the two commands with `--gate` | `opus` high | `opus` high | Q41.1942, Q41.1951 |
-| TADOS17 | 5,000 tenants: pass and stop | test | KAD34, KAD35 with kills. Proven by the two commands with `--gate`, `pnpm kpi:fleet --gate` | `opus` high | `opus` high | Q41.1909, Q41.1921, Q41.1951 |
+| TADOS16 | 5,000 tenants: the pages | test | The seed, `tools/kpi/ads-overview.mjs`, KAD32, KAD35. Proven by the two commands with `--gate` | `opus` high | `opus` high | Q41.1942, Q41.1951 |
+| TADOS17 | 5,000 tenants: pass and stop | test | KAD33, KAD34 with kills. Proven by the two commands with `--gate`, `pnpm kpi:fleet --gate` | `opus` high | `opus` high | Q41.1909, Q41.1921, Q41.1951 |
 | TADOS18 | Break it | harden | By an agent that did not see the work: marks in every column, mixed ticks, tenants deleted in the middle, each procedure one right short; faults fixed at the cause. Proven by `T`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | `opus` high | `opus` high | Q41.1904, Q41.1950 |
 | TADOS19 | Licences, acceptance, documents | accept | `THIRD_PARTY.md` if anything was copied; `pnpm check:licences`; `pnpm accept:run --only verify,check:selftest --strict`; all KPIs against the start; Q41.1952. Proven by `pnpm verify` | `sonnet` medium | none | Q41.1952, all |
 
@@ -837,12 +844,14 @@ TADOS06 need only TADH and the wires and may come before it. Then TADOS07, TADOS
 on in the order of the table. A track that reaches `main` after TADOS12 is connected by its own
 session, by the line of the hand-over.
 
-**Asked of other tracks; no step waits for them.** TADS: under a stop a watch sends no reads until
-the pauses are out, then reads structure once and every 60 minutes (without it `done` comes hours
-late); a repeated stop may wake again; every write to `ads_platforms` sets `updated_at`,
-`ads_breaker_open` also when it is open already. **Agreed and checked by TADOS01:** the order of
-`due_at`, `dueLimit` 1,000 for the watch schedule, one importable function per switch, `look?` in
-`BudgetSharePort`.
+**Asked of other tracks; no step waits for them.** TADS: under a stop a watch reads structure once
+when its pauses are out, and every 60 minutes (without it `done` comes hours late); every write to
+`ads_platforms` sets `updated_at`, `ads_breaker_open` also when it is open already. **Agreed and
+checked by TADOS01:** the order of `due_at`, `dueLimit` 1,000 for the watch schedule, one importable
+function for the switches, `look?` in `BudgetSharePort`; and, agreed but not in TADS's briefs at
+`e9f32712`, no reads before the pauses are out and a repeated stop that wakes again. If the merged
+code lacks one of these two: the wake is TADOS10's to add; the order of the reads goes to the chain
+session, and a stop takes longer until then.
 
 **Reuse** (builder rule 14): `claimPage`, `claimSlot`, `mapLimit` of `fleet/`, `defineAlertRule`,
 the cursor form of `tenants.list`, `context.audit.record`, the harness of `tools/perf`. No new
