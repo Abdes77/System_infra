@@ -54,8 +54,12 @@
       "review": "applied"
     },
     "T14FS06": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 4,
+      "done_at": "2026-12-23T09:33:05Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     },
     "T14FS07": {
       "status": "todo",

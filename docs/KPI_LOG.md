@@ -1738,3 +1738,21 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T14FS06 | K5 | signup 7.45 s; provisioning 1.41 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | T14FS06 | K6 | navigation p95 94.1 ms; shell 319.91 kB gzip | target met; visited p95 94.1 ms, hovered p95 49.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T14FS06 | K3 | no reading: `pnpm exec tsx tools/perf/k3-run.ts` failed (1) | |
+| 2026-12-23 | T14FS06 | K3 | list p95 62.2 ms; total 1020.6 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 61.9 ms; total 920.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 60.4 ms; total 835.4 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 63 ms; total 1002 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 59.6 ms; total 1056.6 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 59.2 ms; total 916.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 60.2 ms; total 1005.9 ms | target missed; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 | list p95 57.5 ms; total 892.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K3 vs base | branch median total 1039.3 ms, base 1016.5 ms (ratio 1.022); list p95 median 62.2 ms | not worse than 7cdb2546; 3 rounds each; absolute 1000 ms not met |
+| 2026-12-23 | T14FS06 | K3 vs base | branch median total 992.5 ms, base 938.6 ms (ratio 1.057); list p95 median 62 ms | worse than 88abd6c8; 3 rounds each; absolute 1000 ms met |
+| 2026-12-23 | T14FS06 | K3 vs base | branch median total 998.8 ms, base 1006.6 ms (ratio 0.992); list p95 median 61.4 ms | not worse than 88abd6c8; 6 rounds each; absolute 1000 ms met |
+| 2026-12-23 | T14FS06 | K3 | list p95 60 ms; total 814.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | T14FS06 | K5 | signup 7.86 s; provisioning 1.38 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | T14FS06 | K6 | navigation p95 81.5 ms; shell 319.91 kB gzip | target met; visited p95 81.5 ms, hovered p95 45 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T14FS06 | K3 | list p95 53.5 ms; total 774.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
