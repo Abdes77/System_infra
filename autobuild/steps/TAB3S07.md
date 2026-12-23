@@ -55,6 +55,8 @@ The report `autobuild/reports/TAB3S07.review.md` has one section per step with t
 **Which model.** Fable at high. The plan says `opus` until the review is due, so that no retry of any step can reach Fable; the track session switches it (plan.json, `notes.models`). When the week's Fable usage is 70 % or more, or cannot be read, it records that instead: the review runs on Opus at high and the reviewer adds this line at the end of `autobuild/FABLE_OWED.md`, which the gate asks for:
 `| TAB3 | TAB3S07 (review) | independent review of the guard on the server: hard limits, the check before a version acts, touches, the staff's list (guards of part 43; done on Opus at high) | git log --oneline --grep '^TAB3S0' |`
 
+- A point to judge, from TAB3S03c's report: it changed `modeKeyOf` in packages/server/src/experiments/policy.ts and rewrote one case of TAB3S03b, because GS03 and Q43.302 say a kind may follow one that is not registered yet. Such a kind now has the mode staff stored for the followed one, else `staff_first`. Check that no path gives `ai_applies` without a stored word of staff (the family `automation` excepted) or with an incomplete list, and that docs/DECISIONS.md no longer says the old rule as if it held.
+
 ## Out of scope
 
 - Applying, undoing, the watch, staff procedures (TAB3S14 reviews them); isolation attacks across tenants beyond those above (TAB3S13).
