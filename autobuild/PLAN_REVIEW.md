@@ -194,3 +194,5 @@ TSCH2S10's report repeats it with the links found.
 
 ### The Fable switch, done (23 December 2026, 16:04 UTC)
 The account's Fable meter read 45 % of the week (all models 92 %), under the owner's 70 %: TSCH2S08a and TSCH2S08b run on `fable` at `high`.
+Both ran on `fable` (their reports' `Model:` lines); no FABLE_OWED row is due. On 23 December 2026, 19:20 UTC, `fable` left `models` again and
+both steps' `model` went back to `opus` in the plan, so that no later step can escalate to it.

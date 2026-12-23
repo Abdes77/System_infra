@@ -9,7 +9,7 @@ The track's readings against "A track is finished when" of `autobuild/CHAIN.md` 
 measured once on this branch and recorded. This step repairs nothing: every code and test path is protected. When a reading
 fails, your report starts `STATUS: BLOCKED` and names the failing command and its output; a security cause (isolation,
 permission, token, migration) also becomes an open finding in `docs/security/findings.json` with its `docs/HUMAN_TODO.md`
-item (ids `F-3730` and `12.3730` and up, `autobuild/steps/TSCH2-common.md`), and a flake outside the track a line in
+item (ids from the next free one after `F-3732`, at most `F-3739`, and `12.37xx` alike, `autobuild/steps/TSCH2-common.md`), and a flake outside the track a line in
 `autobuild/FINDINGS.md` (id `TSCH2-09-<n>`). Never raise a limit, drop a suite or loosen a
 test (`autobuild/CHAIN.md`, "Room in the acceptance time budget", "Keep going").
 
@@ -27,7 +27,7 @@ fetch -q --unshallow origin` (a shallow clone makes `frozen.mjs --reviewed` and 
    it exactly once and after your last change of anything but documents. A suite that was stopped by its time limit alone is run
    once more, by itself (`--only <id>`; owner, "Keep going"), and gets a line in `autobuild/FINDINGS.md`. Record: K1 0 leaks with
    `schedule_calendars`, `schedule_offers`, the four `schedule.calendars.*` procedures and the job `schedule.calendars.sync`
-   covered (name the `TSCH2 attack <n>:` cases, 1 to 24); K2 100 %; K4 passes with tenant `3730`–`3733` (and any `373x` TSCH2S08b
+   covered (name the `TSCH2 attack <n>` cases, 1 to 26); K2 100 %; K4 passes with tenant `3730`–`3733` (and any `373x` TSCH2S08b
    added), which the rehearsal holds back and applies under load (its detail names them); the wall times against their limits.
 3. TSCH2-KS3 `pnpm test packages/server/test/schedule/ai-tools.test.ts`, TSCH2-KS4 `pnpm test
    packages/server/test/schedule/calendars.test.ts` and TSCH2-KS5 `pnpm test
