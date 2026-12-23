@@ -140,15 +140,21 @@ export function nexusAnswer(
 }
 
 /**
- * The range to raise an alert for, or `null`. `lastPeriodTo` is the greatest `period_to` of the
- * region's earlier alerts. Only a range that starts after it is raised: a rolling range starts on
+ * Whether no earlier alert covers `range`. `lastPeriodTo` is the greatest `period_to` of the
+ * region's earlier alerts. Only a range that starts after it is new: a rolling range starts on
  * another day every day, so the table's unique key alone would let an alert through each day.
+ * The alert store asks this again under its lock.
  */
+export function isUncovered(range: NexusRange, lastPeriodTo: string | null): boolean {
+  return lastPeriodTo === null || range.from > lastPeriodTo;
+}
+
+/** The range to raise an alert for, or `null`; `lastPeriodTo` as in `isUncovered`. */
 export function newAlertRange(
   figure: Pick<NexusFigure, 'reached' | 'reachedRange' | 'registered'>,
   lastPeriodTo: string | null,
 ): NexusRange | null {
   const { reached, reachedRange, registered } = figure;
   if (!reached || registered || reachedRange === null) return null;
-  return lastPeriodTo === null || reachedRange.from > lastPeriodTo ? reachedRange : null;
+  return isUncovered(reachedRange, lastPeriodTo) ? reachedRange : null;
 }
