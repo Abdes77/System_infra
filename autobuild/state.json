@@ -3,8 +3,17 @@
   "status": "running",
   "started_at": "2026-12-19T02:22:56Z",
   "runner": "016VpDmkS2roezK5pVYEEkd5",
-  "lean": false,
-  "current": null,
+  "lean": true,
+  "current": {
+    "id": "T11FS15ac",
+    "phase": "review",
+    "attempt": 1,
+    "base": "97b2eee15f3410c06c930b686c8790f7ebf0a5a3",
+    "issued": false,
+    "issued_at": "2026-12-23T09:40:02Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T11FS01": {
       "status": "done",
@@ -168,7 +177,7 @@
     },
     "T11FS15ac": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },
@@ -194,7 +203,7 @@
     "T11FS16",
     "T11FS17"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01Li7vruAUJ4SRwEFW11WFr8",
   "runner_started_at": "2026-12-19T02:23:00Z",
   "last_failure": {
     "id": "T11FS15a",

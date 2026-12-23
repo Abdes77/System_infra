@@ -195,10 +195,10 @@
     "detail": "12 of 12 builder cases pass; at least 12 required"
   },
   "T11F-KL5": {
-    "value": 5271,
+    "value": 882,
     "target": "one month of 1000 tenants: 0 failed of >= 5000; longest save during the drop <= 500 ms; mismatched 0",
     "pass": false,
-    "detail": "0 failed of 5113 requests; longest save during the drop 5271 ms (111 saves); 1000 tenants, 25500 rows in 1000 files, mismatched 0; archive 41445 ms, drop 1232 ms; missed: a save took 5271 ms during the drop, over 500"
+    "detail": "6 of 8 runs in a row met it (longest saves 882, 475, 297, 352, 185, 735, 159, 198 ms); the worst: 0 failed of 5114 requests; longest save during the drop 882 ms (31 saves); 1000 tenants, 25500 rows in 1000 files, mismatched 0; archive 44874 ms, drop 1143 ms; missed: a save took 882 ms during the drop, over 500"
   },
   "T11F-KL3": {
     "value": 73.5,

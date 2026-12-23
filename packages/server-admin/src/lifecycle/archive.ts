@@ -21,12 +21,18 @@
 // it; a slice that throws keeps it, so the run is tried again, from its last saved page, once it
 // ended (other runs go first until then). The cursor is
 // `{ after, tenant, file }`: the last tenant finished, and the tenant whose file is open with that
-// file's cursor (its rows, the last id and the writer's cursor).
+// file's cursor (its rows, the last id and the writer's cursor). A finished file's rows join
+// `expected` with the next write of the holder (the next tenant's page or the end of the slice); a
+// stop before it finds the finished file from the saved cursor, registers it again and counts it.
 //
 // A copy made again (`pnpm db:parts --retry-archive`) writes the same keys. The file of the run
 // before is removed when its new copy starts, right after that start was saved under the lease:
 // from then on a finished object under the key is this copy's own, which is how a resumed
 // `writeRetainedFile` recognises a file it had finished. The part is still in the database then.
+//
+// The copy is background work beside the saves of the same database (T11FS15ac): it reads a tenant
+// once, writes to the run once per page, and after each tenant and page it rests as long as that
+// took (COPY_REST_SHARE), at most COPY_REST_MAX_MS.
 import {
   AUDIT_TABLES,
   auditPartRows,
@@ -71,6 +77,10 @@ const TENANT_BATCH = 200;
 const DEFAULT_AUDIT_KEEP_YEARS = 7;
 /** No page, tenant or removal starts with less of the tick left. */
 const RESERVE_MS = 2_500;
+/** The copy's rest after a piece of work, as a share of the time that took (1: as long). */
+export const COPY_REST_SHARE = 1;
+/** The longest rest; far under the lease, which stays the run's while the copy rests. */
+export const COPY_REST_MAX_MS = 1_000;
 /** Retained files of one page of the expiry. */
 const EXPIRY_BATCH = 100;
 /** The dated audit table, whose month parts are archived. */
@@ -88,6 +98,8 @@ export interface ArchiveSeams {
   tenantDatabaseId?: (databaseId: string) => string;
   store?: () => OpsStore | null;
   pageSize?: number;
+  /** The rest between two pieces of the copy; default a timer. */
+  rest?: (ms: number) => Promise<void>;
 }
 
 const configuredOf = (seams: ArchiveSeams, ctx: LifecyclePartContext): string[] => {
@@ -272,6 +284,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
   const status = seams.status ?? ((id: string) => datedPartsStatus(id));
   const storeOf = seams.store ?? opsStore;
   const pageSize = seams.pageSize ?? ARCHIVE_PAGE_ROWS;
+  const rest = seams.rest ?? ((ms: number) => new Promise<void>((done) => setTimeout(done, ms)));
 
   return async (ctx): Promise<LifecyclePartReport> => {
     const store = storeOf();
@@ -292,8 +305,11 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
     let files = 0;
     let rows = 0;
 
+    /** Rows of the files finished since the last write to the run, per tenant. */
+    let counted: Record<string, number> = {};
+
     /** Keeps the position with a renewed lease; `counted` joins `expected` in the same write. */
-    const save = async (counted: Record<string, number> = {}): Promise<void> => {
+    const save = async (): Promise<void> => {
       const lease = new Date(at().getTime() + ARCHIVE_LEASE_MS).toISOString();
       await fenced(
         run,
@@ -302,6 +318,16 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         [JSON.stringify(c), JSON.stringify(counted), lease],
       );
       run.lease = lease;
+      counted = {};
+    };
+
+    let restedAt = ctx.left();
+    /** Rests for the work done since the last rest, never past the slice's end. */
+    const pace = async (): Promise<void> => {
+      const worked = Math.max(0, restedAt - ctx.left());
+      const ms = Math.min(worked * COPY_REST_SHARE, COPY_REST_MAX_MS, ctx.left() - floor);
+      if (ms > 0) await rest(ms);
+      restedAt = ctx.left();
     };
     /** Goes on after tenant `id`. */
     const passed = (id: string) => {
@@ -315,8 +341,12 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       tenantId: string,
       bounds: { lowerId: string; upperId: string },
     ): Promise<boolean> => {
+      const read = (after: RetainedPosition | null) =>
+        readPartPage(tenantId, bounds, after, pageSize);
+      let first: RetainedRow[] | null = null;
       if (c.file === null) {
-        if ((await readPartPage(tenantId, bounds, null, 1)).length === 0) {
+        first = await read(null);
+        if (first.length === 0) {
           // Not saved by itself: a stop before the next save only looks at it again.
           passed(tenantId);
           return true;
@@ -333,7 +363,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
           after: null,
         });
       }
-      if (!c.file.writer) {
+      if (!c.file.writer && (await store.stat(c.file.key))) {
         // Nothing of this copy is written yet: an object under the key is an earlier run's.
         await save();
         await store.remove(c.file.key);
@@ -342,7 +372,14 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         store,
         tenantId,
         file: c.file,
-        readPage: (after) => readPartPage(tenantId, bounds, after, pageSize),
+        pageSize,
+        readPage: async (after) => {
+          const page = first;
+          first = null;
+          if (page) return page;
+          await pace();
+          return read(after);
+        },
         room,
         save: async (file) => {
           c.file = file;
@@ -362,7 +399,7 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
       files += 1;
       rows += answer.done.rows;
       passed(tenantId);
-      await save({ [tenantId]: answer.done.rows });
+      counted[tenantId] = answer.done.rows;
       return true;
     };
 
@@ -397,8 +434,8 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
           await fenced(
             run,
             `state = 'copied', copied_at = $4::timestamptz, cursor = '{}', error_code = null,
-             lease_until = null`,
-            [at().toISOString()],
+             lease_until = null, expected = expected || $5::text::jsonb`,
+            [at().toISOString(), JSON.stringify(counted)],
           );
           return { ran: true, units: files, detail: { rows, copied: 1 } };
         }
@@ -414,10 +451,14 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
         }
         if (!done) break;
         ids.shift();
+        await pace();
       }
-      await fenced(run, `cursor = $4::text::jsonb, error_code = null, lease_until = null`, [
-        JSON.stringify(c),
-      ]);
+      await fenced(
+        run,
+        `cursor = $4::text::jsonb, error_code = null, lease_until = null,
+         expected = expected || $5::text::jsonb`,
+        [JSON.stringify(c), JSON.stringify(counted)],
+      );
       return { ran: true, units: files, detail: { rows, stopped: 'budget' } };
     } catch (error) {
       if (error instanceof LifecycleError && error.code === 'lease_lost') {
