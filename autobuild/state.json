@@ -7,10 +7,11 @@
   "current": {
     "id": "T15KS09b",
     "phase": "build",
-    "attempt": 1,
+    "attempt": 2,
     "base": "9a147f07629db0d8f8216b993f871f7d49b0767e",
-    "issued": false,
-    "issued_at": "2026-12-23T21:10:40Z"
+    "issued": true,
+    "issued_at": "2026-12-23T22:09:22Z",
+    "idle": 1
   },
   "steps": {
     "T15KS01": {
@@ -103,7 +104,7 @@
     },
     "T15KS09b": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 2
     },
     "T15KS10a": {
       "status": "todo",
@@ -128,11 +129,12 @@
   "runner_started_at": "2026-12-22T21:52:20Z",
   "taken_over_at": "2026-12-23T21:10:53Z",
   "last_failure": {
-    "id": "T15KS09a",
+    "id": "T15KS09b",
     "phase": "build",
-    "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15KS09a.md) says:\nTime only: kpi:k1, 240.1 s of 240 s, no failed test; written by the orchestrator, replaced by T15KS09b on the chain session's decision (order 36, 23 December 2026).\n\nVerify: exit 0 in 2063 s\n\n- `kpi:k1`: stopped at its limit in both runs of the gate. `pnpm kpi:k1 --gate` to its end: 267 s, 0 leaks in 2,849 cases, 109/109 tables, 259/259 procedures, 54/54 jobs. The isolation suite alone: 263 s, and 279 s after vacuum. Not met, on time only.\n- `kpi:k2`, `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`: pass.\n- `kpi:k4`: 2 failed of 5,113; 2 failed of 5,115; then, alone on a fresh container, 0 failed of 5,238. The failures are a defect of main's graceful stop (`autobuild/FINDINGS.md`, T15K-F4; the board's order 99).\n- `kpi:k6`: pass, 71.9 ms and 321.3 kB (start 92.3 ms, 321.25 kB). `test:a11y`: pass, 378 s. `test:e2e`: pass, 2,163 s. `--floor`: ok.\n\nStart readings: K1 235.4 s (T14K); K2 100 %; K4 0 failed (S083); K6 92.3 ms, 321.25 kB (T15KMAIN on b97228fce).\nNot verified: a live VIES call; `kpi:k1` within 240 s.\nDeploy: tenant migrations 1500 to 1502, additive; no variable needed; no start-up check.\nServers left running: none",
-    "log": null,
-    "at": "2026-12-23T21:09:27Z"
-  }
+    "attempt": 1,
+    "summary": "\"pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict\n\npass         54.8 s  check:selftest\nfail        100.1 s  kpi:k2\npass          1.4 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\naccept: not passed: kpi:k2\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T15KS09b.build.1.log",
+    "at": "2026-12-23T22:09:22Z"
+  },
+  "hold_at": "2026-12-23T22:09:24Z"
 }
