@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "status": "running",
+  "started_at": "2026-12-23T02:36:21Z",
+  "runner": "016VpDmkuiFEeewcmm8aSL8f",
+  "lean": false,
+  "current": null,
+  "steps": {},
+  "known": [
+    "TAB7S01",
+    "TAB7S02a",
+    "TAB7S02b",
+    "TAB7S03",
+    "TAB7S04",
+    "TAB7S05",
+    "TAB7S06a",
+    "TAB7S06b",
+    "TAB7S07",
+    "TAB7S08"
+  ],
+  "watchdog": null
+}
