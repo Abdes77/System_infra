@@ -2,14 +2,14 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-23T03:59:53Z",
-  "runner": "016VpDmo9u5y8qmUSB9R2ZSQ",
+  "runner": "016VpDmna8pLcaZQ8EC4eVau",
   "lean": true,
   "current": {
     "id": "TWS5S01",
     "phase": "build",
     "attempt": 1,
     "base": "c50ef69473defa08687794d68274faddeaa84e31",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T03:59:58Z"
   },
   "steps": {
@@ -96,6 +96,7 @@
     "TWS5S15",
     "TWS5S16"
   ],
-  "watchdog": "trig_012Bo64yqATUfBDZFQ1XzXHM",
-  "runner_started_at": "2026-12-23T03:59:56Z"
+  "watchdog": null,
+  "runner_started_at": "2026-12-23T03:59:56Z",
+  "taken_over_at": "2026-12-23T07:11:37Z"
 }
