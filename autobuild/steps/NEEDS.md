@@ -14,8 +14,9 @@ branches, not in `main` and not merged here. T14N (9e3ecdf78) has one step built
 | 6 | T18LS12a | opus, high | after T12D | T12D | `TypePolicy.actions`, tag and unit rules, `via`; `store.allows` |
 | 7 | T18LS02 | opus, high | after T15D's guards, and T14K | T14K documents.guards | `tenant_fn.document_guard`, `document_line_guard`, `tenant.period_locks`; `tenant.country_pack_entities` |
 | 8 | T18LS03 | opus, high | after T15D's guards | documents.guards | the same guards |
-| 9 | T18LS04 | opus, high | after T15D's registry and store rules | documents.registry documents.store | `TYPED_TABLES`, `mapAll`; `dropSystem`, `document_posted` |
-| 9a | T18LS04b | opus, high | free (moved before T18LS04 on 23 December: `systemReader` is exported already, `documents.ts` was read for its style only) | none of its own | `lockDocument`, `readChildren`, `insertSystemRows`, `writeSystemColumns` |
+| 9 | T18LS04 | opus, high | after T15D's registry and store rules | documents.registry documents.store | `dropSystem`, `document_posted` |
+| 8a | T18LS04c | opus, high | after T15D's registry | documents.registry | `TYPED_TABLES`, `mapAll` |
+| 8b | T18LS04b | opus, high | free (moved before T18LS04 on 23 December: `systemReader` is exported already, `documents.ts` was read for its style only) | none of its own | `lockDocument`, `readChildren`, `insertSystemRows`, `writeSystemColumns` |
 | 11 | T18LS06 | opus, high | after T15D's numbers, T14F, T14N | T14F T14N documents.registry documents.store documents.numbers | field type `legalEntity`; `{FY}`, `raiseCounter`; registry; `takePostingNumber`, `at: 'post'` |
 | 12 | T18LS17 | sonnet, medium | after the steps before it | T12D | `TypeRule.actions` |
 | 13 | T18LS07b | opus, high | after the steps before it | T14K documents.system | pack seams; `insertSystemRows` |
@@ -83,8 +84,8 @@ everything that depends on it with it. So the orchestrator stops the run **befor
 | T18LS23 | `closed.T15D`, `closed.T14N`, `closed.T14F` | their closed branches, or `main` |
 | T18LS21 | everything, and the last state of `main` | so that the readings are of what ships |
 
-**After the registry of T15D is merged, T18LS04 is the next step**: from then on a record type on a table outside the registry is refused. Nothing of this track
-publishes one before T18LS06, so nothing turns red in between.
+**The merge of T15D's registry turned three tests red** (23 December: `triggers.test.ts` compares the registry with every `rt_` table, and `exportTenant` takes a database now). The statement here that nothing
+would turn red was wrong. So the registry half of T18LS04 became **T18LS04c**, the first step after that merge; the error map stays in T18LS04.
 
 T18LS04b publishes no record type and may stand before it (23 December).
 
