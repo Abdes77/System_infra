@@ -188,7 +188,31 @@ describe('the host "local"', () => {
   );
 
   it(
-    'turns an SQL error into "failed" with its SQLSTATE and nothing else',
+    'turns an SQL error into "failed" with its SQLSTATE and no cause',
+    async () => {
+      const id = newId();
+      const database = `erp_db_${id}`;
+      const { result } = await create(id);
+      // The server refuses to drop a template.
+      await superuser.unsafe(`alter database "${database}" is_template true`);
+      try {
+        const error = await host.remove({ id, providerRef: result.providerRef }).then(
+          () => null,
+          (e: Error) => e,
+        );
+        expect(error).toMatchObject({ name: 'HostError', code: 'failed', sqlstate: '42809' });
+        expect(error?.cause).toBeUndefined();
+        expect(`${error?.stack}${JSON.stringify(error)}`).not.toContain(database);
+        expect(await ownerOf(database)).toBe('erp_migrator');
+      } finally {
+        await superuser.unsafe(`alter database "${database}" is_template false`);
+      }
+    },
+    CASE_MS,
+  );
+
+  it(
+    'turns a connection that fails into "failed" without the address or the password',
     async () => {
       const id = newId();
       // A server that is local but not there.
