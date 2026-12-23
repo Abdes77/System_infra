@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T02:33:47Z",
   "runner": "016VpDmnMckpUXSnEiLugwuw",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TAS8S02r",
+    "phase": "review",
+    "attempt": 1,
+    "base": "b75fd1b2a5c79877c54dd9dd3f04ed1d4b29fbe2",
+    "issued": false,
+    "issued_at": "2026-12-23T07:40:45Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TAS8S01": {
       "status": "done",
@@ -97,6 +106,54 @@
       "status": "skipped",
       "attempts": 0,
       "reason": "depends on TAS8S11, which was not built"
+    },
+    "TAS8S02r": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TAS8S09r": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S06r": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S07ar": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S07br": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S08br": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S08cr": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S08dr": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S10ar": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S10br": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S11r": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAS8S12r": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -127,6 +184,5 @@
     "summary": "The agent changed files it must not touch: autobuild/steps/TAS8S02.md; autobuild/steps/TAS8S09.md. They were restored. Do the work without editing them.",
     "log": null,
     "at": "2026-12-23T06:59:56Z"
-  },
-  "reason": "bring TAS8S02 and the steps skipped with it back under new ids"
+  }
 }

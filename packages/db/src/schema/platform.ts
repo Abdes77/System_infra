@@ -15,6 +15,7 @@ import {
   jsonb,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -246,6 +247,28 @@ export const designSettings = platformSchema.table(
   (t) => [
     check('design_settings_id_check', sql`${t.id}`),
     check('design_settings_pack_check', sql`${t.pack} ~ '^[a-z][a-z0-9-]{1,39}$'`),
+  ],
+);
+
+/**
+ * The assistant's stop for everyone (track TAS8, migration 4601): one row at most, set by staff.
+ * erp_client reads only its mode, through `platform_api.assistant_mode()`.
+ */
+export const assistantSwitch = platformSchema.table(
+  'assistant_switch',
+  {
+    id: smallint('id').primaryKey().default(1),
+    mode: text('mode').notNull().default('on'),
+    reason: text('reason'),
+    setBy: uuid('set_by'),
+    setAt: at('set_at'),
+  },
+  (t) => [
+    check('assistant_switch_id_check', sql`${t.id} = 1`),
+    check(
+      'assistant_switch_mode_check',
+      sql`${t.mode} in ('on', 'ask_always', 'read_only', 'off')`,
+    ),
   ],
 );
 

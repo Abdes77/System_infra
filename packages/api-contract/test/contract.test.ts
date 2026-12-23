@@ -264,6 +264,8 @@ describe('feature keys', () => {
       'money.entities',
       'money.currencies',
       'ai.builder',
+      'assistant.core',
+      'assistant.autosave',
     ]);
     for (const f of FEATURES) {
       expect(f.key).toMatch(/^[a-z][a-z0-9_.]{0,39}$/);

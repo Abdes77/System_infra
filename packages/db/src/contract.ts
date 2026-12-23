@@ -492,6 +492,11 @@ export interface PlatformApi {
    */
   design_default(): Promise<string>;
   /**
+   * The assistant's mode for everyone (`platform.assistant_switch`): `on`, `ask_always`,
+   * `read_only` or `off`; `off` when the row is missing, because it is the emergency stop.
+   */
+  assistant_mode(): Promise<string>;
+  /**
    * Adds a pending sending domain to an active tenant (`platform.email_domains`) and returns it.
    * `INVALID_DOMAIN` (not a lower-case DNS name), `DOMAIN_TAKEN` (a tenant, this one included,
    * holds it), `TOO_MANY_DOMAINS` (5 per tenant), `TENANT_NOT_FOUND`. The platform's own domains

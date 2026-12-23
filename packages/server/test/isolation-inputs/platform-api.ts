@@ -1173,4 +1173,7 @@ export const functions: PlatformInputs = {
   // answers one pack key, the same for every caller. Its case is the no-argument case of
   // isolation/platform-api.test.ts.
   design_default: { args: [] },
+  // The assistant's mode for everyone (migration 4601): no argument, so no id of B to swap; it
+  // answers one of four words, the same for every caller. Its case is the no-argument case too.
+  assistant_mode: { args: [] },
 };

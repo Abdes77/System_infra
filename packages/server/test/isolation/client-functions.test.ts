@@ -155,6 +155,9 @@ const SURFACE: Record<string, Surface> = {
   // CF-8 too: the platform's default design pack (track TDSNS, migration 0060): no argument, one
   // pack key, the same for every caller.
   design_default: at('CF-8'),
+  // CF-8 too: the assistant's mode for everyone (track TAS8, migration 4601): no argument, one
+  // word, the same for every caller.
+  assistant_mode: at('CF-8'),
   // CF-8 too: the inbox routes of track TINB (migration 3600; pg_temp last), claimed, released
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
@@ -1099,6 +1102,10 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Object.values(design ?? {})).toEqual([
         expect.stringMatching(/^[a-z][a-z0-9-]{1,39}$/),
       ]);
+      const [assistant] = await rowsOf(q, 'assistant_mode', [], []);
+      expect(Object.values(assistant ?? {})).toEqual([
+        expect.stringMatching(/^(on|ask_always|read_only|off)$/),
+      ]);
     });
   });
 
@@ -1185,6 +1192,7 @@ describe('the chain, as erp_client, from no id at all', () => {
         'select * from platform.handoffs',
         'select * from platform.signups',
         'select * from platform.design_settings',
+        'select * from platform.assistant_switch',
         'select * from staff."user"',
         `update auth.session set expires_at = now() where tenant_id = '${w.b.ids.tenantId}'`,
         `select platform_api.branding_set('${w.b.ids.tenantId}'::uuid, '{}'::jsonb)`,

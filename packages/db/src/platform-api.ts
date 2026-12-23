@@ -982,6 +982,10 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       const r = await first('select platform_api.design_default() as pack');
       return String((r as Row).pack);
     },
+    async assistant_mode() {
+      const r = await first('select platform_api.assistant_mode() as mode');
+      return String((r as Row).mode);
+    },
   };
 }
 
