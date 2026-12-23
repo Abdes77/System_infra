@@ -19,3 +19,7 @@ Written by the orchestrator from each closed step's report and review; read by T
 - T18LS13: the settings page must send only changed roles: a role whose account was switched off since is refused with `inactive_account` (for `autobuild/UI_DEFERRED.md`, T18LS26).
 - T18LS12a: `fullLedgerReader` ignores named actions: T18S (ledger files) must call it with `actionPolicy(policy, 'export')`, or a person who may read but not export counts as a full reader. To be named in the part "interfaces" of `docs/ARCHITECTURE.md` and in the closing message.
 - T18LS12a: a needed field that is computed or has `autoNumber` makes every reader fall to the records engine (closed on purpose; no needed field is one today).
+- T18LS02: the database does not compare an entry's currency with the base currency of its legal entity; T18LS09 must (added to its brief); T18LS20 and T18LS21 check it through every path that posts.
+- T18LS02: a month whose sum passes the largest bigint answers SQLSTATE 22003, not a ledger code.
+- T18LS02: the restore proof uses the engine's stage and swap functions on posted and reversed entries, not a whole restore run with journal entries.
+- T18LS02: the entry's document guard is `rt_ledger_entry_a_guard`, so that the legal entity is locked before the accounts.
