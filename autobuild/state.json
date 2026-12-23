@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "finished",
   "started_at": "2026-12-22T22:09:02Z",
   "runner": "016VpDmmEcngNP9zSqWnu6HK",
   "lean": true,
@@ -96,5 +96,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWEMS08.md) says:\nTWEMS08 Documents. All texts are written and full `pnpm verify` is green. One \"Done when\" command fails, and no honest edit of this step can make it pass: `twem-checks.mjs` counts a line that TWEMS06 had to change.\n\n## The blocker\n\n`node autobuild/steps/twem-checks.mjs code TWEMS08` exits 1:\n\n    docs/BUILD_REPORT.md: 1 lines of others removed or changed: \"- Security: 41 findings, 34 closed by a test, 6 accepted, 1 open (F-18).\"\n\n- The line was changed by TWEMS06 (commit 7002eacfb), not by this step: it now reads `- Security: 42 findings, 34 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).`\n- It is the generated summary of `docs/security/findings.json`. `tools/checks/findings.mjs --report` (part of `pnpm check`) requires it to match the register, which holds F-TWEM-1, so the old line cannot be put back in its place.\n- `autobuild/steps/twem-checks.mjs` is what is wrong: `goneFrom` compares `docs/BUILD_REPORT.md` with TINB2's commit line by line and has no exception for this line, which every track that adds a finding must rewrite.\n- Not done on purpose: pasting the old sentence somewhere else in the report would satisfy the comparison only, and would leave a stale count in the",
     "log": null,
     "at": "2026-12-23T05:15:59Z"
-  }
+  },
+  "finished_at": "2026-12-23T06:01:05Z"
 }
