@@ -108,7 +108,7 @@ function packDefaults(country: string): schemas.PackDefaults {
 }
 
 /** What the entity functions need, from the procedure context. */
-function callContext(context: RequestContext): MoneyCallContext {
+export function callContext(context: RequestContext): MoneyCallContext {
   const t = tenantContext(context);
   return {
     db: t.db,

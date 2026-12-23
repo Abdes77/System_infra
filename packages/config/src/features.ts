@@ -311,6 +311,10 @@ export const FEATURES = [
     key: 'money.packs',
     description: 'Country packs of the legal entities; off unless granted',
   },
+  {
+    key: 'finance.tax',
+    description: 'Tax setup from the country pack and VAT number checks; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
