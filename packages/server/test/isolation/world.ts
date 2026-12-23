@@ -872,6 +872,14 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // Refused acts of a test of the tenant (TAB3S02a): the test has the id of its record, the code
+    // is the sentinel.
+    await c.query(
+      `insert into platform.experiment_touches
+         (kind, test_id, version, code, day, tenant_id, count, last_at)
+       values ('k1.touch', $1::uuid, 'b', $2, (now() at time zone 'utc')::date, $3::uuid, 3, now())`,
+      [recordId, sentinel, seeded.tenantId],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1770,6 +1778,11 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
+    ],
+    // Not `experiment_kinds`: it names no tenant, and other test files write kinds meanwhile.
+    'platform.experiment_touches': [
+      'x::text',
+      'platform.experiment_touches x where x.tenant_id = $1::uuid',
     ],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are

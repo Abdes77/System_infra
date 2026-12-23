@@ -135,6 +135,10 @@ export async function deleteTenant(
     await tx.query('delete from platform.schedule_hook_routes where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Refused acts of the tenant's tests, and those without a test (TAB3S02a): no foreign key.
+    await tx.query('delete from platform.experiment_touches where tenant_id = $1::uuid', [
+      tenantId,
+    ]);
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [

@@ -871,4 +871,48 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await routesOfB()).toEqual(before);
   });
+
+  it('deletes the refused acts of the tenant, with and without a test (TAB3S02a), and no other row', async () => {
+    const subdomain = unique('xt');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('t')}@example.test`],
+    });
+    const kind = `xt.${newId().replaceAll('-', '')}`;
+    const NIL = '00000000-0000-0000-0000-000000000000';
+    const touch = (owner: string | null, testId: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `insert into platform.experiment_touches
+             (kind, test_id, version, code, day, tenant_id, count, last_at)
+           values ($1, $2::uuid, 'b', 'floor', '2030-01-07', $3::uuid, 2, now())`,
+          [kind, testId, owner],
+        ),
+      );
+    await touch(tenantId, newId());
+    // An act without an open test stands under the tenant's id.
+    await touch(tenantId, tenantId);
+    await touch(b.tenantId, newId());
+    await touch(b.tenantId, b.tenantId);
+    // The platform's own: a test, and an act without one under the nil uuid.
+    await touch(null, newId());
+    await touch(null, NIL);
+    const others = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.experiment_touches x
+            where x.kind = $1 and x.tenant_id is distinct from $2::uuid order by 1`,
+          [kind, tenantId],
+        ),
+      );
+    const before = await others();
+    expect(before).toHaveLength(4);
+    await deleteTenant(tenantId);
+    expect(
+      await platformCount('platform.experiment_touches where tenant_id = $1::uuid', tenantId),
+    ).toBe(0);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await others()).toEqual(before);
+  });
 });

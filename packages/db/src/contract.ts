@@ -605,6 +605,22 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /**
+   * The stored policy of a kind of test, read as one state: the row of `kind` when there is one,
+   * and the row of every family that has one (`family:<family>`), ordered by kind. A row with
+   * `rev` 0 reads like no row. Never who confirmed the limits, why, or the history (track TAB3).
+   */
+  experiment_policy(kind: string): Promise<ExperimentPolicyRow[]>;
+  /**
+   * How often each limit refused each version of the tenant's test, summed from the day `since`
+   * (`YYYY-MM-DD`, UTC) on. Only rows of both that tenant and that test: a test of another tenant
+   * or of the platform has none (track TAB3).
+   */
+  experiment_touch_counts(
+    tenantId: string,
+    testId: string,
+    since: string,
+  ): Promise<ExperimentTouchCount[]>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -666,6 +682,27 @@ export interface ModuleSettingPresetRow {
 export interface ScheduleRouteTarget {
   tenantId: string;
   connectionId: string;
+}
+
+/** A stored policy (`platform.experiment_kinds`), as `experiment_policy` answers it. */
+export interface ExperimentPolicyRow {
+  /** The kind, or `family:<family>`: a family's row holds a mode only. */
+  kind: string;
+  /** Null: none stored, the family or the default decides. */
+  mode: 'staff_first' | 'ai_applies' | null;
+  /** Code of a limit to its value. */
+  limits: JsonObject;
+  limitsRev: number;
+  /** Whether staff confirmed the limits. */
+  confirmed: boolean;
+  /** 0: nobody saved anything yet. */
+  rev: number;
+}
+/** The refusals of one limit for one version of a test, as `experiment_touch_counts` answers them. */
+export interface ExperimentTouchCount {
+  version: string;
+  code: string;
+  refused: number;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */

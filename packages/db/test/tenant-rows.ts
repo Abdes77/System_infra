@@ -688,4 +688,20 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // What a test put into use (TAB3, migration 4322): by the AI, not undone. Neither app role may
+  // delete it: their delete cases answer 42501.
+  experiment_applies: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      test_id: newId(),
+      kind: 'test.kind',
+      subject: 'subject-1',
+      version: 'b',
+      before: { ref: 'old' },
+      after: { ref: 'new' },
+      by: 'ai',
+      reason: 'won',
+    },
+  }),
 };

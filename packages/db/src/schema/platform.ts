@@ -516,3 +516,160 @@ export const scheduleHookRoutes = platformSchema.table(
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
 );
+
+/**
+ * The mode and the hard limits of a kind of test, or the mode of a family (`family:<family>`)
+ * (track TAB3, migration 4320); reached by erp_client only through
+ * `platform_api.experiment_policy`.
+ */
+export const experimentKinds = platformSchema.table(
+  'experiment_kinds',
+  {
+    kind: text('kind').primaryKey(),
+    mode: text('mode'),
+    limits: jsonb('limits').notNull().default(sql`'{}'`),
+    limitsRev: integer('limits_rev').notNull().default(0),
+    confirmedAt: at('confirmed_at'),
+    confirmedBy: uuid('confirmed_by'),
+    rev: integer('rev').notNull().default(0),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'experiment_kinds_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check(
+      'experiment_kinds_family_check',
+      sql`${t.kind} not like 'family:%' or ${t.kind} in ('family:plan', 'family:price', 'family:offer', 'family:text', 'family:site', 'family:automation')`,
+    ),
+    check('experiment_kinds_mode_check', sql`${t.mode} in ('staff_first', 'ai_applies')`),
+    check('experiment_kinds_limits_check', sql`jsonb_typeof(${t.limits}) = 'object'`),
+    check('experiment_kinds_limits_size', sql`octet_length(${t.limits}::text) <= 16384`),
+    check(
+      'experiment_kinds_confirmed_check',
+      sql`(${t.confirmedAt} is null) = (${t.confirmedBy} is null)`,
+    ),
+    check(
+      'experiment_kinds_family_limits_check',
+      sql`${t.kind} not like 'family:%' or (${t.limits} = '{}'::jsonb and ${t.limitsRev} = 0 and ${t.confirmedAt} is null and ${t.confirmedBy} is null)`,
+    ),
+  ],
+);
+
+/** Every saved list of limits of a kind (track TAB3, migration 4320); insert only. */
+export const experimentLimitHistory = platformSchema.table(
+  'experiment_limit_history',
+  {
+    kind: text('kind').notNull(),
+    limitsRev: integer('limits_rev').notNull(),
+    limits: jsonb('limits').notNull(),
+    by: uuid('by').notNull(),
+    reason: text('reason').notNull(),
+    at: at('at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.limitsRev] }),
+    check(
+      'experiment_limit_history_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_limit_history_limits_check', sql`jsonb_typeof(${t.limits}) = 'object'`),
+    check('experiment_limit_history_limits_size', sql`octet_length(${t.limits}::text) <= 16384`),
+    check('experiment_limit_history_reason_len', sql`char_length(${t.reason}) between 3 and 500`),
+  ],
+);
+
+/** What a test, or staff without one, put into use on the platform (track TAB3, migration 4320). */
+export const experimentApplies = platformSchema.table(
+  'experiment_applies',
+  {
+    id: uuid('id').primaryKey(),
+    testId: uuid('test_id'),
+    kind: text('kind').notNull(),
+    subject: text('subject').notNull(),
+    version: text('version').notNull(),
+    before: jsonb('before').notNull(),
+    after: jsonb('after').notNull(),
+    by: text('by').notNull(),
+    staffId: uuid('staff_id'),
+    reason: text('reason').notNull(),
+    at: at('at').notNull().defaultNow(),
+    undoneAt: at('undone_at'),
+    undoneBy: text('undone_by'),
+    undoneStaffId: uuid('undone_staff_id'),
+    undoRefusedAt: at('undo_refused_at'),
+    undoCode: text('undo_code'),
+    undoReason: text('undo_reason'),
+  },
+  (t) => [
+    check(
+      'experiment_applies_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_applies_subject_len', sql`char_length(${t.subject}) between 1 and 200`),
+    check('experiment_applies_version_len', sql`char_length(${t.version}) between 1 and 200`),
+    check('experiment_applies_before_size', sql`octet_length(${t.before}::text) <= 65536`),
+    check('experiment_applies_after_size', sql`octet_length(${t.after}::text) <= 65536`),
+    check('experiment_applies_by_check', sql`${t.by} in ('ai', 'kind', 'staff', 'watch')`),
+    check('experiment_applies_staff_check', sql`(${t.by} = 'staff') = (${t.staffId} is not null)`),
+    check('experiment_applies_reason_len', sql`char_length(${t.reason}) between 1 and 500`),
+    check(
+      'experiment_applies_undone_check',
+      sql`(${t.undoneAt} is null) = (${t.undoneBy} is null)`,
+    ),
+    check(
+      'experiment_applies_undone_by_check',
+      sql`${t.undoneBy} in ('ai', 'kind', 'staff', 'watch')`,
+    ),
+    check(
+      'experiment_applies_undone_staff_check',
+      sql`(${t.undoneBy} is not distinct from 'staff') = (${t.undoneStaffId} is not null)`,
+    ),
+    check(
+      'experiment_applies_undo_code_check',
+      sql`(${t.undoCode} is not null) = (${t.undoneAt} is not null or ${t.undoRefusedAt} is not null)`,
+    ),
+    check('experiment_applies_undo_code_len', sql`char_length(${t.undoCode}) between 1 and 80`),
+    check(
+      'experiment_applies_undo_reason_check',
+      sql`${t.undoReason} is null or ${t.undoCode} is not null`,
+    ),
+    check(
+      'experiment_applies_undo_reason_len',
+      sql`char_length(${t.undoReason}) between 1 and 500`,
+    ),
+    uniqueIndex('experiment_applies_test_idx').on(t.testId).where(sql`${t.testId} is not null`),
+    index('experiment_applies_subject_idx').on(t.kind, t.subject, t.at.desc()),
+  ],
+);
+
+/**
+ * How often a limit refused an act of a version, per day (track TAB3, migration 4320); erp_client
+ * reads its own tenant's counts through `platform_api.experiment_touch_counts`.
+ */
+export const experimentTouches = platformSchema.table(
+  'experiment_touches',
+  {
+    kind: text('kind').notNull(),
+    testId: uuid('test_id').notNull(),
+    version: text('version').notNull(),
+    code: text('code').notNull(),
+    day: date('day').notNull(),
+    tenantId: uuid('tenant_id'),
+    count: bigint('count', { mode: 'number' }).notNull(),
+    lastAt: at('last_at').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.kind, t.testId, t.version, t.code, t.day] }),
+    check(
+      'experiment_touches_kind_check',
+      sql`char_length(${t.kind}) <= 80 and ${t.kind} ~ '^[a-z][a-z0-9_.:]*$'`,
+    ),
+    check('experiment_touches_version_check', sql`${t.version} in ('a', 'b', 'c', 'd')`),
+    check('experiment_touches_code_len', sql`char_length(${t.code}) between 1 and 80`),
+    check('experiment_touches_count_check', sql`${t.count} >= 1`),
+    index('experiment_touches_tenant_idx').on(t.tenantId).where(sql`${t.tenantId} is not null`),
+    index('experiment_touches_last_idx').on(t.lastAt),
+  ],
+);

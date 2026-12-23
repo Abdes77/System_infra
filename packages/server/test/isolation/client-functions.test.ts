@@ -208,6 +208,11 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the brake of the test engine, track TAB3 (migration 4321; pg_temp last): the stored
+  // modes and limits of a kind, platform data of no tenant, and the refusal counts of one test by
+  // the tenant id the server passes.
+  experiment_policy: at('CF-8'),
+  experiment_touch_counts: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),

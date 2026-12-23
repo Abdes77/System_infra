@@ -3,9 +3,106 @@
   "status": "running",
   "started_at": "2026-12-23T07:50:19Z",
   "runner": "016VpDmmoYh1MG3Pqa9udGgg",
-  "lean": false,
+  "lean": true,
   "current": null,
-  "steps": {},
+  "steps": {
+    "TAB3S02a": {
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:40:11Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
+    },
+    "TAB3S03a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S01": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S02c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S03b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S03c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S06a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S06b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S08a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S08b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S09a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S09b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TAB3S16": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TAB3S02a",
     "TAB3S03a",

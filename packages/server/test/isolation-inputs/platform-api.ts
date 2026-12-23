@@ -1153,6 +1153,30 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // The brake of the test engine (TAB3S02a). The policy of a kind is platform data of no tenant.
+  // An entry with an argument must swap an id, so the kind is `k1-<tenant id>`, as the preset name
+  // above; no kind can have such a name (its check allows no `-`), so each call answers the family
+  // rows only, which name no tenant.
+  experiment_policy: {
+    args: [
+      {
+        type: 'text',
+        value: (t) => `k1-${t.tenantId}`,
+        id: 'tenantId',
+        swap: ['tenantId', ...FOREIGN],
+      },
+    ],
+  },
+  // The refusals of a tenant's test (TAB3S02a): the world plants for each tenant one row, its test
+  // the id of the tenant's record. B's tenant id with A's test and A's tenant id with B's test
+  // answer no row; only the pair that belongs together answers.
+  experiment_touch_counts: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'uuid', value: (t) => t.recordId, id: 'recordId', swap: ['recordId', 'tenantId'] },
+      { type: 'date', value: () => '2000-01-01' },
+    ],
+  },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the
   // provider argument, which both refuse for anything but `ecb` (fx_rates_put: INVALID_BATCH,
   // fx_rates_on: UNKNOWN_PROVIDER), so each swap proves a call carrying B's id changes and

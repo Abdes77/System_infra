@@ -16,6 +16,7 @@ import type {
   EmailDomain,
   EmailDomainPatch,
   EmailPauseReason,
+  ExperimentPolicyRow,
   FunnelEvent,
   FxRateItem,
   FxRateRow,
@@ -859,6 +860,28 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       ]);
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
+    },
+    async experiment_policy(kind) {
+      const result = await rows('select * from platform_api.experiment_policy($1::text)', [kind]);
+      return result.map((r) => ({
+        kind: r.kind as string,
+        mode: r.mode as ExperimentPolicyRow['mode'],
+        limits: r.limits as JsonObject,
+        limitsRev: r.limits_rev as number,
+        confirmed: r.confirmed as boolean,
+        rev: r.rev as number,
+      }));
+    },
+    async experiment_touch_counts(tenantId, testId, since) {
+      const result = await rows(
+        'select * from platform_api.experiment_touch_counts($1::uuid, $2::uuid, $3::date)',
+        [tenantId, testId, since],
+      );
+      return result.map((r) => ({
+        version: r.version as string,
+        code: r.code as string,
+        refused: Number(r.refused),
+      }));
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

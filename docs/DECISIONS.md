@@ -6395,3 +6395,11 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAB7S08: steps S01 to S06b and their reviews ran no full `pnpm verify`, as the track's spec says one full verify ends the track.
 - TAB7S08: at 80/20 with three guard goals of which more is better, equal versions were dropped in 3.70 % (share of 5 %) and 3.97 % (share of 20 %) of 3,000 runs, so the 3.75 % of design 5.6 does not hold there; the KPI row has no limit and the design needs that exception.
 - TAB7S08: Review F (the independent review of the guard, TAB7S07) ran on Fable, so no line was added to `autobuild/FABLE_OWED.md`; no frozen case was corrected by any reviewer (the reviews added cases and tests).
+
+## Final build, track TAB3
+
+- TAB3S02a: `updated_at` of `platform.experiment_kinds` has the default now(), as every `updated_at` of the repository, because a row that only a lock made names nothing but its kind; `last_at` of `platform.experiment_touches` has none, because the brief names none and its writer sets it.
+- TAB3S02a: `before` and `after` of an apply are not null (the brief marks each column that may be null, and these are not marked); "nothing was in use" is the JSON value null.
+- TAB3S02a: the limits in `platform.experiment_limit_history` have the two checks of the list they are a copy of (an object, at most 16 KB); no check is added that the brief does not name, so `rev`, `limits_rev` and the length of the codes inside `limits` are for the code that writes them.
+- TAB3S02a: `platform_api.experiment_touch_counts` is not in design 7.5; it was added because the rules need the refusals of the counted limits, the tenant's hourly job runs as the client role, and "the platform only gets the count" (Q43.306).
+- CONTRACT 2026-12-23 | file: `packages/db/test/contract/platform-api.test.ts` | sha256: d9a1a2cb5307d46aa654dfa7fbc8834e5a5fe00016f5ef95ba5338e6082c9178 | clause: §3, the list of platform functions | reason: tests of everything: processes of the client role check limits and count refusals; `experiment_policy` and `experiment_touch_counts` join the list, the second is not in design 7.5: the rules need the refusals of `most` limits, the tenant's hourly job runs as the client role, and "the platform only gets the count" (Q43.306) | review: autobuild/reports/TAB3S07.review.md
