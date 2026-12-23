@@ -410,3 +410,16 @@ are those of the tables above, opened for TADWS05 and TADWS06; no other page was
 | `core.price_unproven`, `core.number_unproven` | "The law requires that advertisers have proof before the ad runs."; G-offers forbids "promoting a price that is inaccurate". That a claim must stand word for word as it was proven is ours (Q41.309) | FTC-ads, G-offers | yes |
 | `core.credit_terms_missing` | a down payment, a number or amount of payments, a period of repayment or a finance charge calls for the full terms. That every amount of money and every rate is refused is ours (Q41.308) | CFPB-terms | yes |
 | `core.other_brand` | comparing "is legal as long as it is truthful"; the platforms forbid the brands of others without consent. The checker cannot see truth or consent, so it refuses every one; that is ours | FTC-ads, G-marks, G-misrep, M-marks, S-marks, T-marks, L-policy | yes, except the refusal of every use |
+
+## Written past the word lists (`src/readings.ts`, `src/check.ts`, TADWS12)
+
+A word is looked for in every way a reader may read the line: look-alike letters, accents nobody writes, signs and
+digits for letters, letters written twice, words pulled apart or pushed together. The rule that finds it is the one of
+its list above. No new page was opened for this step; the pages are those of the tables above. These errors have no rule
+file behind them:
+
+| Rule | What the page says | Page | Confirmed |
+| --- | --- | --- | --- |
+| `core.symbols` | S-general and G-punct forbid letters replaced by signs, T-format "symbols incorrectly among the letters". That a word in another script, or one that mixes scripts, is refused on every platform is ours: the checker knows English and Spanish and cannot say what such a word claims. So is the refusal of `{…}`, which a platform would fill in, and of `/ \ ? # : @ =` in a path | G-punct, S-general, T-format | **no** (not for all) |
+| `core.superlative_unproven` | four stars or more in a row say how guests rated; the proof the law asks for any claim | FTC-ads | **no** |
+| `core.repeats_prompt` (`packages/server`, not a rule of the checker) | no page: a line that copies seven words in a row of our own prompt is no ad | – | **no** |

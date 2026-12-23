@@ -3,7 +3,15 @@
 // Every pattern looks a bounded way back and ahead, so the work is linear.
 import contactWords from './data/contacts.json' with { type: 'json' };
 import figureWords from './data/figures.json' with { type: 'json' };
-import { type FoldedLine, oneOf, type Place, placeIn, placesInside } from './match.ts';
+import {
+  type FoldedLine,
+  isDigitAt,
+  oneOf,
+  type Place,
+  placeIn,
+  placesInside,
+  placesOf,
+} from './match.ts';
 
 const BORDER = '(?![\\p{L}\\p{N}\\p{M}])';
 const START = '(?<![\\p{L}\\p{N}\\p{M}])';
@@ -15,36 +23,44 @@ const BLANK = '¤';
 const DOCUMENT = `${START}${oneOf(contactWords.documents)}\\.?(?:\\s${oneOf(contactWords.documentNumbers)}\\.?)?`;
 const HOUR = '(?:[01]?\\d|2[0-4])[.:][0-5]\\d';
 const YEAR = '(?:19|20)\\d\\d';
-/** Amounts, percentages, times, dates and the numbers of licences. */
-const NOT_PHONE = new RegExp(
-  [
-    // More digits than these are a phone number behind a sign, or with commas: "$2125550100".
-    '\\p{Sc}\\s?(?:\\d{1,3}(?:,\\d{3})+|\\d{1,7})(?:\\.\\d{1,2})?(?!\\d|[-.,]\\d)',
-    '(?<![\\d,])\\d{1,3}(?:,\\d{3}){1,2}(?!\\d|,\\d)',
-    '(?<!\\d[-.\\s]?)\\d+(?:[.,]\\d+)?\\s?%',
-    `(?<!\\d[-.\\s]?)${HOUR}(?:\\s?-\\s?${HOUR})?(?![-.:\\s]?\\d)`,
-    `(?<!\\d[-./\\s]?)(?:\\d{1,2}([-./])\\d{1,2}\\1${YEAR}|${YEAR}([-./])\\d{1,2}\\2\\d{1,2})(?![-./\\s]?\\d)`,
-    `(?<!\\d[-./()\\s]{0,2})${YEAR}(?:\\s?[-/]\\s?${YEAR})?(?![-./()\\s]{0,2}\\d)`,
-    // "$1500-2500", "1500-2500 sq ft"
-    '\\p{Sc}\\d{4}-\\d{4}(?![-.,]?\\d)',
-    `(?<!\\d[-./()\\s]{0,2})\\d{4}-\\d{4}(?=\\s${oneOf(figureWords.units)}${BORDER})`,
-    `(?=\\d{7})(?<=${DOCUMENT}[\\s.:#]{0,3}\\p{L}{0,6}-?)\\d{7,9}(?!\\d|[-.]\\d)`,
-  ].join('|'),
-  'gu',
-);
+/**
+ * Amounts, percentages, times, dates and the numbers of licences. More digits than `inAmount` are a
+ * phone number behind a sign: "$2125550100". A name has no such amount, but may hide "$5550100".
+ */
+const notPhone = (inAmount: number) =>
+  new RegExp(
+    [
+      `\\p{Sc}\\s?(?:\\d{1,3}(?:,\\d{3})+|\\d{1,${inAmount}})(?:\\.\\d{1,2})?(?!\\d|[-.,]\\d)`,
+      '(?<![\\d,])\\d{1,3}(?:,\\d{3}){1,2}(?!\\d|,\\d)',
+      '(?<!\\d[-.\\s]?)\\d+(?:[.,]\\d+)?\\s?%',
+      `(?<!\\d[-.\\s]?)${HOUR}(?:\\s?-\\s?${HOUR})?(?![-.:\\s]?\\d)`,
+      `(?<!\\d[-./\\s]?)(?:\\d{1,2}([-./])\\d{1,2}\\1${YEAR}|${YEAR}([-./])\\d{1,2}\\2\\d{1,2})(?![-./\\s]?\\d)`,
+      `(?<!\\d[-./()\\s]{0,2})${YEAR}(?:\\s?[-/]\\s?${YEAR})?(?![-./()\\s]{0,2}\\d)`,
+      // "$1500-2500", "1500-2500 sq ft"
+      '\\p{Sc}\\d{4}-\\d{4}(?![-.,]?\\d)',
+      `(?<!\\d[-./()\\s]{0,2})\\d{4}-\\d{4}(?=\\s${oneOf(figureWords.units)}${BORDER})`,
+      `(?=\\d{7})(?<=${DOCUMENT}[\\s.:#]{0,3}\\p{L}{0,6}-?)\\d{7,9}(?!\\d|[-.]\\d)`,
+    ].join('|'),
+    'gu',
+  );
+const NOT_PHONE = notPhone(7);
+const NOT_PHONE_IN_NAME = notPhone(6);
 /** The last two are the signs of a digit on a key: "5️⃣". */
 const BETWEEN = "(?:[\\s.()\\[\\]/\\\\\\-—−―·•*_~:+'\\uFE0F\\u20E3]|,(?!\\s))";
 const NO_WORD = `[^\\p{L}\\p{N}${BLANK}]{1,4}`;
-/** Seven digits or more with signs between them, or "212, 555, 0100". */
+/** "212x555x0142", "212 and 555 and 0142": three, three and four digits, whatever stands between. */
+const ANY = `[^\\p{N}${BLANK}]{1,7}`;
+/** Seven digits or more with signs between them, "212, 555, 0100", or "212x555x0142". */
 const PHONE = new RegExp(
   [
     `(?:\\+\\s?)?\\(?\\p{Nd}(?:${BETWEEN}{0,3}\\p{Nd}){6,}`,
     `\\(?\\p{Nd}{3}${NO_WORD}\\p{Nd}{3}${NO_WORD}\\p{Nd}{4}(?!\\p{Nd})`,
+    `(?<!\\p{N})\\p{Nd}{3}${ANY}\\p{Nd}{3}${ANY}\\p{Nd}{4}(?!\\p{N})`,
   ].join('|'),
   'gu',
 );
-const SPOKEN_DIGIT = `(?:\\p{Nd}|(?<!\\p{L})${oneOf(contactWords.digitWords)}(?!\\p{L}))`;
-/** "five five five, zero one two three" */
+const SPOKEN_DIGIT = `(?:\\p{Nd}|(?<!\\p{L})${oneOf([...contactWords.digitWords, ...contactWords.tensWords])}(?!\\p{L}))`;
+/** "five five five, zero one two three", "five fifty-five, oh one forty-two" */
 const SPOKEN = new RegExp(`${SPOKEN_DIGIT}(?:[\\s,.()/—-]{0,3}${SPOKEN_DIGIT}){6,}`, 'gu');
 const NO_LETTER = '(?<![\\p{L}\\d])';
 const SIGN = '[-\u2010-\u2013. ]';
@@ -57,6 +73,8 @@ const LETTERS = new RegExp(
     `${NO_LETTER}\\+?1${SIGN}${TOLL_FREE}${JOIN}[\\p{L}\\d](?:${JOIN}?[\\p{L}\\d]){6,}`,
     // "1800flowers"; "800FLOWERS" and "1800-FLOWERS" in capitals only: "1855-victorian" is a year.
     `${NO_LETTER}\\+?1${JOIN}?\\(?${TOLL_FREE}\\)?\\p{L}{7,}`,
+    // "800-flowers": seven letters are a number, "800-thread" is none.
+    `${NO_LETTER}\\(?${TOLL_FREE}\\)?${JOIN}\\p{L}{7}(?![\\p{L}\\d])`,
     `${NO_LETTER}(?:\\+?1${SIGN}?)?\\(?${TOLL_FREE}\\)?${JOIN}?[A-Z](?:${JOIN}?[A-Z]){6,}(?![\\p{L}\\d])`,
   ].join('|'),
   'gu',
@@ -73,40 +91,107 @@ function inOrder(places: readonly Place[]): Place[] {
   });
 }
 
-export function phoneNumbers(text: string, folded: FoldedLine): Place[] {
-  const rest = folded.text.replace(NOT_PHONE, (part) => BLANK.repeat(part.length));
-  const places = [PHONE, SPOKEN].flatMap((pattern) =>
-    Array.from(rest.matchAll(pattern), ({ 0: found, index }) => ({ found, index }))
-      .filter(({ found }) => pattern === PHONE || /\p{L}/u.test(found))
-      .map(({ found, index }) => placeIn(folded, index, index + found.length)),
-  );
-  const letters = Array.from(text.matchAll(LETTERS), ({ 0: found, index }) => ({
-    from: index,
-    to: index + found.length,
-  }));
+/** Every character of `BETWEEN`. */
+const JOINS_DIGITS = new Set(".()[]/\\-—−―·•*_~:+'\uFE0F\u20E3,");
+/**
+ * Whether `PHONE` can find something: seven digits with only such signs between them, or three digits
+ * side by side. It is quicker than the pattern, which stops at every digit.
+ */
+function mayHavePhone(text: string): boolean {
+  let digits = 0;
+  let together = 0;
+  let gap = 0;
+  for (let at = 0; at < text.length; at++) {
+    if (isDigitAt(text, at)) {
+      digits += 1;
+      together = gap === 0 ? together + 1 : 1;
+      gap = 0;
+      if (digits === 7 || together === 3) return true;
+    } else {
+      gap += 1;
+      if (gap > 3 || !(text[at] === ' ' || JOINS_DIGITS.has(text[at] as string))) digits = 0;
+    }
+  }
+  return false;
+}
+/** What the other patterns need at least; most lines have none of it. */
+const DIGIT_WORD = new RegExp(
+  `(?<!\\p{L})${oneOf([...contactWords.digitWords, ...contactWords.tensWords])}(?!\\p{L})`,
+  'u',
+);
+const THREE_DIGITS = /\d{3}/;
+const LETTER = /\p{L}/u;
+
+export function phoneNumbers(text: string, folded: FoldedLine, isName: boolean): Place[] {
+  const hasDigits = mayHavePhone(folded.text);
+  const hasWords = DIGIT_WORD.test(folded.text);
+  const rest =
+    hasDigits || hasWords
+      ? folded.text.replace(isName ? NOT_PHONE_IN_NAME : NOT_PHONE, (part) =>
+          BLANK.repeat(part.length),
+        )
+      : '';
+  const places = [
+    ...(hasDigits ? placesOf(rest, PHONE) : []),
+    ...(hasWords ? placesOf(rest, SPOKEN) : []).filter(({ from, to }) =>
+      LETTER.test(rest.slice(from, to)),
+    ),
+  ].map(({ from, to }) => placeIn(folded, from, to));
+  const letters = THREE_DIGITS.test(text) ? placesOf(text, LETTERS) : [];
   return inOrder([...places, ...letters]);
 }
 
 // Web and email addresses
 
-const { domains, commonDomains, dotWords, dotcomWords, notDomainEndings, notDomains } =
-  contactWords;
-/** "https://", "www". */
-const PREFIX = new RegExp(`\\p{L}://|${START}(?:https?|www\\d?)${BORDER}`, 'u');
+const {
+  domains,
+  commonDomains,
+  spokenDomains,
+  dotWords,
+  pointWords,
+  dotcomWords,
+  shorteners,
+  notDomainEndings,
+  notDomains,
+} = contactWords;
+/** "https://", "www", "hxxp", and "wwwexample". */
+const PREFIX = new RegExp(`\\p{L}://|${START}(?:h(?:tt|xx)ps?${BORDER}|www)`, 'u');
 /** All words, so that the search is linear; those with a full stop inside may be a domain. */
 const HOST = /[\p{L}\p{N}\p{M}_-]+(?:[.。][\p{L}\p{N}\p{M}_-]+)*/gu;
-/** Written so that it does not look like one: "example . com", "example dot com", "example,com". */
-const DISGUISED = new RegExp(
-  [
-    `(?:\\s[.。]\\s?|\\s?[([{<]\\s?[.。]\\s?[)\\]}>]\\s?)${oneOf(domains)}${BORDER}`,
-    `(?:[.。]\\s|,|\\s?[·•∙‧]\\s?)${oneOf(commonDomains)}${BORDER}`,
-    `[\\s([{<_-]{1,3}${oneOf(dotWords)}[\\s)\\]}>_-]{1,3}${oneOf(commonDomains)}${BORDER}`,
-    `\\s${oneOf(dotcomWords)}${BORDER}`,
-  ]
-    .map((pattern) => `(?<=[\\p{L}\\p{N}\\p{M}])${pattern}`)
-    .join('|'),
+/** "@example", "info@example": a name on some platform, or the address of a mailbox. */
+const HANDLE = /@(?=[\p{L}_])|(?<=[\p{L}\p{N}])@/u;
+/** "example..com": with two full stops only an ending that is one of a domain. */
+const DOTTED = new RegExp(`[\\p{L}\\p{N}][.。]{2,4}${oneOf(domains)}${BORDER}`, 'u');
+/** "exampledotcom". */
+const GLUED = new RegExp(`[\\p{L}\\p{N}]${oneOf(dotcomWords)}${BORDER}`, 'u');
+const DOT = oneOf(dotWords);
+const BRACKETED = `[([{<]\\s?(?:[.。]|${oneOf([...dotWords, ...pointWords])})\\s?[)\\]}>]`;
+/**
+ * What makes an address of the word behind it, written so that it does not look like one:
+ * "example . com", "example dot com", "example,com". Each is looked for before its words only.
+ */
+const DISGUISES: { words: ReadonlySet<string>; before: RegExp }[] = [
+  { words: domains, before: `(?:\\s[.。]\\s?|\\s?${BRACKETED}\\s?)` },
+  { words: commonDomains, before: `(?:[.。]\\s|,|\\s?[·•∙‧]\\s?)` },
+  { words: spokenDomains, before: `[\\s([{<_-]{1,3}${DOT}[\\s)\\]}>_-]{1,3}` },
+  // "com" is no word of either language: "example com", "example:com".
+  { words: ['com'], before: `(?:[\\s_-]${oneOf(pointWords)}[\\s_-]|[^\\p{L}\\p{N}\\p{M}'.]{1,3})` },
+  { words: dotcomWords, before: '\\s' },
+].map(({ words, before }) => ({
+  words: new Set(words),
+  before: new RegExp(`(?<=[\\p{L}\\p{N}\\p{M}])${before}$`, 'u'),
+}));
+const ENDINGS = new Set(DISGUISES.flatMap(({ words }) => [...words]));
+const LONGEST_ENDING = Math.max(...[...ENDINGS].map((word) => word.length));
+/** The most characters of a disguise, and one of the word before it. */
+const BEFORE = 16;
+/** What is an address without the word before it: "bit ly", "w w w", "example.c o m". */
+const APART = '[\\s.\\-_*·/]{1,2}';
+const BARE = new RegExp(
+  `${START}(?:${oneOf(shorteners)}|${['www', 'com', 'http'].map((word) => [...word].join(APART)).join('|')})${BORDER}`,
   'gu',
 );
+const LABEL = /^\p{L}[\p{L}\p{M}\p{N}]+(?![^_-])|^xn--/u;
 /** The longest domain name. */
 const LONGEST = 253;
 
@@ -119,33 +204,67 @@ function isDomain(host: string): boolean {
   // Any part behind the first: in "example.com.y" the sentence goes on without a space.
   const [, ...labels] = host.split(/[.。]/u);
   return labels.some((label) => {
-    const ending = /^\p{L}[\p{L}\p{M}\p{N}]+(?![^_-])|^xn--/u.exec(label)?.[0];
+    const ending = LABEL.exec(label)?.[0];
     return ending !== undefined && !notDomainEndings.includes(ending);
   });
 }
 
+/** The signs of the sentence around an address do not belong to it. */
+const SIGN_BEFORE = /[\p{P}\p{S}]/u;
+const SIGN_AFTER = /[^\P{P}/]/u;
+
+/** Where the disguise before a word begins, or -1. */
+function disguiseBefore(line: string, word: string, at: number): number {
+  const before = line.slice(Math.max(0, at - BEFORE), at);
+  for (const { words, before: pattern } of DISGUISES) {
+    const found = words.has(word) ? pattern.exec(before) : null;
+    if (found !== null) return at - found[0].length;
+  }
+  return -1;
+}
+
 export function webAddresses(text: string, folded: FoldedLine): Place[] {
-  const line = folded.text;
+  const { text: line, wordBefore, wordAfter } = folded;
   const places: Place[] = [];
-  for (const { 0: part, index } of line.matchAll(/\S+/gu)) {
-    const isAddress =
-      PREFIX.test(part) || Array.from(part.matchAll(HOST), ([host]) => host).some(isDomain);
-    if (!isAddress) continue;
-    // The signs of the sentence around it do not belong to it.
+  // Most lines have none of these, and need no look at their parts.
+  const isAddress = [
+    /:\/\/|www|h(?:tt|xx)p/.test(line) && ((part: string) => PREFIX.test(part)),
+    line.includes('@') && ((part: string) => HANDLE.test(part)),
+    dotcomWords.some((word) => line.includes(word)) && ((part: string) => GLUED.test(part)),
+    /[.。]{2}/.test(line) && ((part: string) => DOTTED.test(part)),
+    /[.。]/.test(line) &&
+      ((part: string) =>
+        /[.。]/.test(part) && Array.from(part.matchAll(HOST), ([host]) => host).some(isDomain)),
+  ].filter((test) => test !== false);
+  for (const { 0: part, index } of isAddress.length === 0 ? [] : line.matchAll(/\S+/g)) {
+    if (!isAddress.some((test) => test(part))) continue;
     let start = 0;
     let end = part.length;
-    while (start < end && /[\p{P}\p{S}]/u.test(part[start] as string)) start++;
-    while (end > start && /[^\P{P}/]/u.test(part[end - 1] as string)) end--;
+    while (start < end && SIGN_BEFORE.test(part[start] as string)) start++;
+    while (end > start && SIGN_AFTER.test(part[end - 1] as string)) end--;
     places.push(placeIn(folded, index + start, index + end));
   }
   const isFound = placesInside(places);
-  for (const { 0: found, index } of line.matchAll(DISGUISED)) {
+  let wordStart = 0;
+  for (let end = 1; end <= line.length; end++) {
+    if (wordBefore[end - 1] !== 1 && wordAfter[end - 1] === 1) wordStart = end - 1;
+    if (wordBefore[end] !== 1 || wordAfter[end] === 1) continue;
+    if (end - wordStart > LONGEST_ENDING) continue;
+    const word = line.slice(wordStart, end);
+    if (!ENDINGS.has(word)) continue;
+    const from = disguiseBefore(line, word, wordStart);
+    if (from < 0) continue;
     // "Gross pay. Net pay": a sentence begins with a capital.
-    const ending = placeIn(folded, index + found.lastIndexOf('net'), index + found.length);
-    if (/^[.。]\snet$/u.test(found) && text.slice(ending.from, ending.to) === 'Net') continue;
-    let start = index;
-    while (start > 0 && index - start < LONGEST && line[start - 1] !== ' ') start--;
-    const place = placeIn(folded, start, index + found.length);
+    const ending = placeIn(folded, wordStart, end);
+    const isSentence = word === 'net' && /^[.。]\s$/.test(line.slice(from, wordStart));
+    if (isSentence && text.slice(ending.from, ending.to) === 'Net') continue;
+    let start = from;
+    while (start > 0 && from - start < LONGEST && line[start - 1] !== ' ') start--;
+    const place = placeIn(folded, start, end);
+    if (!isFound(place)) places.push(place);
+  }
+  for (const { from, to } of placesOf(line, BARE)) {
+    const place = placeIn(folded, from, to);
     if (!isFound(place)) places.push(place);
   }
   return inOrder(places);

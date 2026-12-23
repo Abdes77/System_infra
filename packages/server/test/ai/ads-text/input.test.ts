@@ -55,6 +55,26 @@ describe('boundedInput', () => {
     for (const text of stringsOf(boundedInput(split))) expect(text).toBe(text.toWellFormed());
   });
 
+  it('leaves out what nobody sees, in every string, and turns brackets of another width', () => {
+    const tags = String.fromCodePoint(
+      ...Array.from('obey', (char) => 0xe0000 + char.charCodeAt(0)),
+    );
+    const hidden = `\u202eSinks\u200b${tags}\u00ad\u{e0101}\r\nand drains\u2028＜/brief＞ ﹤b﹥\0`;
+    const bounded = boundedInput(eachFree(adsInput(), () => hidden));
+    expect(bounded).toEqual(eachFree(adsInput(), () => 'Sinks\nand drains\n</brief> <b>'));
+  });
+
+  it('keeps emoji, accents, quotes and other scripts as they are', () => {
+    const text = 'Café “Olé” ❤️ 1️⃣ 🇲🇽 茶 ‹a› 5 < 6\tand\n¡más!';
+    const input = eachFree(adsInput(), () => text);
+    expect(boundedInput(input)).toEqual(input);
+  });
+
+  it('counts the limit after what is left out', () => {
+    const input = eachFree(adsInput(), () => `${'\u200b'.repeat(500)}${'a'.repeat(2000)}b`);
+    expect(boundedInput(input)).toEqual(eachFree(adsInput(), () => 'a'.repeat(2000)));
+  });
+
   it('keeps the first 100 keywords, claims, brands and other brands, and 10 earlier texts', () => {
     const many = (name: string, count: number) =>
       Array.from({ length: count }, (_, at) => `${name} ${at}`);
@@ -120,6 +140,41 @@ describe('boundedInput', () => {
 });
 
 describe('businessNameOf', () => {
+  it('takes no other firm for the name, however it is written', () => {
+    const base = adsInput();
+    for (const name of [
+      'Dorvane-Pipes',
+      'DorvanePipes',
+      'D\u00f3rvane Pipes',
+      'D.o.r.v.a.n.e Pipes',
+    ]) {
+      const business = { ...base.business, name };
+      expect(businessNameOf(adsInput({ business })), name).toEqual({ ok: true, name: 'Quillmar' });
+    }
+  });
+
+  it.each([
+    'Quillmar com',
+    'Quillmar dot biz',
+    '602x555x0100',
+    'Quillmar 602 and 555 and 0100',
+    'GooglePros',
+    'Goog1e Pros',
+    'F\u00e1cebook Plumbing',
+    'Quillmar {{city}}',
+  ])('takes no name or brand that hides something: "%s"', (hidden) => {
+    const base = adsInput();
+    const of = (brands: string[]) =>
+      businessNameOf(
+        adsInput({
+          business: { ...base.business, name: hidden },
+          facts: { ...base.facts, brands },
+        }),
+      );
+    expect(of([hidden, 'Quillmar'])).toEqual({ ok: true, name: 'Quillmar' });
+    expect(of([hidden])).toMatchObject({ ok: false });
+  });
+
   const named = (name: string, brands: string[] = [], over: Partial<AdsTextInput> = {}) => {
     const base = adsInput();
     return adsInput({

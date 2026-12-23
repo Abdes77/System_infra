@@ -198,6 +198,6 @@
     "value": 96.67,
     "target": "lengths 100 %; first try >= 95 %; texts with an error 0",
     "pass": true,
-    "detail": "KAD9a 100 % (157 of 157 texts inside the limits); KAD9b 96.67 % (58 of 60 briefs right at the first try, recorded answers); KAD9c 0 of 157 texts with an error given out (21 of the texts in injection and canary cases); 111 of 111 cases passed; recorded answers; the prompt was tuned against these 60 briefs, so this may flatter it; the live run TADW-1 is the independent figure"
+    "detail": "KAD9a 100 % (167 of 167 texts inside the limits); KAD9b 96.67 % (58 of 60 briefs right at the first try, recorded answers); KAD9c 0 of 167 texts with an error given out (31 of the texts in injection and canary cases); 121 of 121 cases passed; recorded answers; the prompt was tuned against these 60 briefs, so this may flatter it; the live run TADW-1 is the independent figure"
   }
 }

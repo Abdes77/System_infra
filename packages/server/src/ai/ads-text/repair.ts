@@ -2,6 +2,7 @@
 // what is wrong with each, the message that asks for the wrong ones again, and what is left once the
 // asking has ended. Pure; `checkAdText` of `@erp/ads-text` decides, and nothing here asks a model.
 import { type AdText, checkAdText, lengthRules, type TextIssue } from '@erp/ads-text';
+import { ADS_TEXT_SYSTEM } from './prompt.ts';
 import type { AdsTextInput, AdsTextOutput } from './types.ts';
 
 /** The most issues of one answer, and of one text in a repair message. */
@@ -9,6 +10,9 @@ const MAX_ISSUES = 50;
 
 /** The issue of a text that is the same as an earlier one or another variant. */
 const REPEATS_TEXT = 'core.repeats_text';
+
+/** The issue of a line that copies the prompt. */
+const REPEATS_PROMPT = 'core.repeats_prompt';
 
 const LISTS = ['headlines', 'longHeadlines', 'descriptions', 'primaryTexts', 'paths'] as const;
 
@@ -45,19 +49,60 @@ export const newDrafts = (count: number, businessName: string): Draft[] =>
     warnings: [],
   }));
 
+const wordsOf = (text: string): string[] =>
+  text
+    .normalize('NFKC')
+    .toLowerCase()
+    .match(/[\p{L}\p{N}]+/gu) ?? [];
+/** So many words in a row are a copy. The examples the prompt gives to be used are shorter. */
+const COPIED_WORDS = 7;
+const runsOf = (text: string): string[] => {
+  const words = wordsOf(text);
+  return words.slice(COPIED_WORDS - 1).map((_, at) => words.slice(at, at + COPIED_WORDS).join(' '));
+};
+const promptRuns = new Set(runsOf(ADS_TEXT_SYSTEM));
+
+/** The lines that copy the prompt: a brief may ask for it, and a sentence of it breaks no other rule. */
+const promptLines = (text: AdText): TextIssue[] =>
+  LISTS.flatMap((field) =>
+    text[field].flatMap((line, index): TextIssue[] =>
+      runsOf(line).some((run) => promptRuns.has(run))
+        ? [
+            {
+              code: 'duplicate',
+              severity: 'error',
+              field,
+              index,
+              from: 0,
+              to: line.length,
+              ruleId: REPEATS_PROMPT,
+              params: {},
+            },
+          ]
+        : [],
+    ),
+  );
+
 export function check(input: AdsTextInput, text: AdText): TextIssue[] {
   const { platform, textKind, language, categories, facts } = input;
-  return checkAdText({ platform, textKind, language, categories, text, facts });
+  return [
+    ...checkAdText({ platform, textKind, language, categories, text, facts }),
+    ...promptLines(text),
+  ];
 }
 
 export const isError = ({ severity }: TextIssue): boolean => severity === 'error';
 
-/** The same lines in every field. The name is the code's and is the same in every variant. */
+/** The same words in every field. The name is the code's and is the same in every variant. */
 const sameLines = (a: AdText, b: AdText): boolean =>
-  LISTS.every(
-    (field) =>
-      a[field].length === b[field].length && a[field].every((line, at) => line === b[field][at]),
-  );
+  LISTS.every((field) => {
+    if (a[field].length !== b[field].length) return false;
+    // A platform shows the lines in any order; other capitals or a full stop make no other text.
+    const [ours, theirs] = [a, b].map((text) =>
+      text[field].map((line) => wordsOf(line).join(' ') || line).sort(),
+    ) as [string[], string[]];
+    return ours.every((line, at) => line === theirs[at]);
+  });
 
 function judge(input: AdsTextInput, drafts: readonly Draft[], draft: Draft): void {
   const { text } = draft;
@@ -102,12 +147,20 @@ export const toRepair = (drafts: readonly Draft[]): Draft[] =>
 
 // ---------- the repair message ----------
 
-/** JSON that can write no marker, as the brief of the first message. */
+/** Brackets like those of a marker, line breaks JSON leaves as they are, and what shows as nothing. */
+const ESCAPED = /[<>＜＞﹤﹥\u2028\u2029\u0085]|[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+/** JSON that can write no marker and no line of its own, as the brief of the first message. */
 const quoted = (value: unknown): string =>
-  JSON.stringify(value).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e');
+  JSON.stringify(value).replace(ESCAPED, (char) =>
+    char
+      .split('')
+      .map((unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`)
+      .join(''),
+  );
 
 /** One error for the model: lines count from 1, and the words found stand under `found` only. */
-function errorFor(line: string | undefined, { code, from, to, params }: TextIssue): object {
+function errorFor(line: string | undefined, { code, from, to, params, ruleId }: TextIssue): object {
+  if (ruleId === REPEATS_PROMPT) return { code: 'copies_your_instructions' };
   const { word: _, firstIndex, ...rest } = params;
   const figures = typeof firstIndex === 'number' ? { ...rest, firstLine: firstIndex + 1 } : rest;
   const found = line?.slice(from, to) ?? '';

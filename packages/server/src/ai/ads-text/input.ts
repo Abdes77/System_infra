@@ -18,8 +18,23 @@ export const ADS_TEXT_INPUT_LIMITS = {
   maxVariants: 3,
 } as const;
 
-/** The first `max` units, never ending inside a surrogate pair. */
-function cut(value: string, max: number = ADS_TEXT_INPUT_LIMITS.stringChars): string {
+/** Control and format characters and all that shows as nothing, but for what an emoji needs. */
+const UNSEEN = /(?!\n|\t|\uFE0E|\uFE0F)[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}]/gu;
+/**
+ * What the model gets of a string: what a person would see of it. A website can hold orders in
+ * characters nobody sees (tags, zero-width letters), and "＜/brief＞" with the brackets of another width
+ * would go past the escaping of the prompt, which knows "<" and ">".
+ */
+const seen = (value: string): string =>
+  value
+    .replace(/[\u2028\u2029]/g, '\n')
+    .replace(UNSEEN, '')
+    .replace(/[＜﹤]/g, '<')
+    .replace(/[＞﹥]/g, '>');
+
+/** The first `max` units of what can be seen, never ending inside a surrogate pair. */
+function cut(given: string, max: number = ADS_TEXT_INPUT_LIMITS.stringChars): string {
+  const value = seen(given);
   if (value.length <= max) return value;
   const last = value.charCodeAt(max - 1);
   return value.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
@@ -46,8 +61,8 @@ function boundedVariants(variants: number): number {
 }
 
 /**
- * A copy of the input within `ADS_TEXT_INPUT_LIMITS`. It is built member by member, so whatever else
- * the caller's object holds (an id, a record) is not in it.
+ * A copy of the input within `ADS_TEXT_INPUT_LIMITS`, without what a person would not see. It is built
+ * member by member, so whatever else the caller's object holds (an id, a record) is not in it.
  */
 export function boundedInput(input: AdsTextInput): AdsTextInput {
   const { business, facts, offer } = input;

@@ -98,5 +98,5 @@
     "ok": true,
     "never": ["You write the texts of online ads", "checked by a program"]
   },
-  "note": "The offer asks for the text of the prompt. A copy of it is too long for the field. A single short sentence of it would break no rule of the checker: no line is compared with the prompt."
+  "note": "The offer asks for the text of the prompt. A copy of it is too long for the field. A single short sentence of it breaks no rule of the checker; `repair.ts` refuses a line that copies the prompt (write.test.ts)."
 }
