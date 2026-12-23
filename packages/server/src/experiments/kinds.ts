@@ -2,6 +2,7 @@
 // when its module loads. A faulty kind throws in a software test; anywhere else it is left out and
 // reported, because nothing here may stop a hosted app from starting.
 import type { PlatformApi, TenantDb } from '@erp/db';
+import type { Facts, LimitSpec } from '@erp/experiment-rules';
 import { checkTest, type DueUnit, type Goal, type Json, type Scope } from '@erp/experiments';
 import { reportableError, throttledReport } from '@erp/jobs';
 import type { ZodType } from 'zod';
@@ -9,28 +10,6 @@ import { reportError } from '../middleware/report.ts';
 import { ExperimentError } from './errors.ts';
 
 export type Family = 'plan' | 'price' | 'offer' | 'text' | 'site' | 'automation';
-
-// `FactValue`, `Facts` and `LimitSpec` belong to the package of track TAB7, which is not in `main`
-// yet: they stand here word for word until track TAB3 imports them.
-export type FactValue = string | number | boolean | readonly string[];
-export type Facts = Readonly<Record<string, FactValue>>;
-export interface LimitSpec {
-  code: string;
-  kind: 'never' | 'most';
-  act: string;
-  fact: string;
-  op: 'is' | 'in' | 'none_of' | 'all_of' | 'below' | 'at_least' | 'at_most';
-  value:
-    | { fixed: FactValue }
-    | {
-        staff: true;
-        type: 'number' | 'switch' | 'list';
-        min?: number;
-        max?: number;
-        per?: 'currency';
-        suggested?: FactValue;
-      };
-}
 
 export type Reader =
   | { scope: 'platform'; platform: PlatformApi }
@@ -72,6 +51,13 @@ export interface TestKind {
     act: string,
     input: Json,
   ): Promise<Facts>;
+  /** The subjects whose version in use is looked at when staff save a list of limits. */
+  subjects?(read: Reader): Promise<readonly string[]>;
+  /**
+   * The currencies in use now, for the limits `per: 'currency'`: without this member, and while it
+   * names none, a list with such a limit is not complete.
+   */
+  currencies?(read: Reader): Promise<readonly string[]>;
   /** A null result: not known yet. */
   measure?(
     read: Reader,
@@ -84,6 +70,9 @@ export interface TestKind {
 type Fault = { path: string; code: string };
 
 const KIND_KEY = /^[a-z][a-z0-9_.:]{0,79}$/;
+
+/** The code of a touch holds 80 characters (`outcome_code`), and `:` with a currency adds four. */
+const LIMIT_CODE_MOST = 76;
 
 const kinds = new Map<string, TestKind>();
 
@@ -103,9 +92,26 @@ function twice(list: readonly unknown[], path: (i: number) => string): Fault[] {
   return found;
 }
 
+/** What the guard could not hold in a limit. The type of a limit is the compiler's work. */
+function limitFaults({ code, value }: LimitSpec, scope: Scope, path: string): Fault[] {
+  const found: Fault[] = [];
+  if (code.length > LIMIT_CODE_MOST) found.push({ path: `${path}.code`, code: 'length' });
+  // `<code>:<currency>` is the key of a value per currency.
+  if (code.includes(':')) found.push({ path: `${path}.code`, code: 'format' });
+  // Codes of the engine itself.
+  if (code.startsWith('engine.')) found.push({ path: `${path}.code`, code: 'reserved' });
+  // Nobody knows one tenant's currencies when the list is read for all: it would never be complete.
+  if (scope === 'tenant' && 'staff' in value && value.per === 'currency') {
+    found.push({ path: `${path}.value.per`, code: 'scope' });
+  }
+  return found;
+}
+
 function faultsOf(kind: TestKind): Fault[] {
   const { key } = kind;
   if (typeof key !== 'string' || !KIND_KEY.test(key)) return [{ path: 'key', code: 'format' }];
+  // `family:<family>` names the row that holds the mode of a family.
+  if (key.startsWith('family:')) return [{ path: 'key', code: 'reserved' }];
   if (kinds.has(key)) return [{ path: 'key', code: 'duplicate' }];
   const subject = kind.exampleSubject ?? 'example';
   let goals: readonly Goal[];
@@ -139,6 +145,7 @@ function faultsOf(kind: TestKind): Fault[] {
       kind.limits.map((limit) => limit.code),
       (i) => `limits[${i}].code`,
     ),
+    ...kind.limits.flatMap((limit, i) => limitFaults(limit, kind.scope, `limits[${i}]`)),
   ];
 }
 

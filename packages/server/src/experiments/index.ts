@@ -1,15 +1,13 @@
 // @erp/server/experiments: what both homes of the tests share, and the home of a tenant's own tests
 // (design part 43). Importing it opens no connection and registers no kind.
+export type { Facts, FactValue, LimitSpec } from '@erp/experiment-rules';
 export { type By, byOfActor } from './by.ts';
 export { ExperimentError } from './errors.ts';
 export { type GateAnswer, type GateTest, stageGate, startGate } from './gates.ts';
 export { resendIndexRows } from './index-row.ts';
 export {
   defineTestKind,
-  type Facts,
-  type FactValue,
   type Family,
-  type LimitSpec,
   type Proposer,
   type Reader,
   type TestKind,
@@ -29,6 +27,7 @@ export {
   stopMove,
 } from './moves.ts';
 export { type OpenTests, openTenantTests, openTest, openTests } from './open.ts';
+export { limitsOf, type Policy, policyFrom, policyOf, tenantOff } from './policy.ts';
 export {
   columnsOf,
   isOpen,

@@ -185,6 +185,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('experiment-rules'),
     T('experiments'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],

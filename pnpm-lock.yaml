@@ -1270,6 +1270,9 @@ importers:
       '@erp/egress':
         specifier: workspace:*
         version: link:../egress
+      '@erp/experiment-rules':
+        specifier: workspace:*
+        version: link:../experiment-rules
       '@erp/experiments':
         specifier: workspace:*
         version: link:../experiments

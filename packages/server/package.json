@@ -32,6 +32,7 @@
     "@erp/api-contract": "workspace:*",
     "@erp/config": "workspace:*",
     "@erp/db": "workspace:*",
+    "@erp/experiment-rules": "workspace:*",
     "@erp/experiments": "workspace:*",
     "@erp/egress": "workspace:*",
     "@erp/formula": "workspace:*",

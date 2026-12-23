@@ -27,6 +27,39 @@ const limit = {
   op: 'below' as const,
   value: { fixed: 1 },
 };
+const perCurrency = {
+  ...limit,
+  value: { staff: true as const, type: 'number' as const, per: 'currency' as const },
+};
+
+/** What the guard could not hold (TAB3S03b): the kind, and all that the refusal says. */
+const NOT_HELD: [string, () => TestKind, { path: string; code: string }][] = [
+  [
+    'a key of the row of a family',
+    () => base({ key: 'family:price' }),
+    { path: 'key', code: 'reserved' },
+  ],
+  [
+    'a limit code of 77 characters',
+    () => base({ limits: [limit, { ...limit, code: 'c'.repeat(77) }] }),
+    { path: 'limits[1].code', code: 'length' },
+  ],
+  [
+    'a limit code like the key of a value per currency',
+    () => base({ limits: [{ ...limit, code: 'price.floor:EUR' }] }),
+    { path: 'limits[0].code', code: 'format' },
+  ],
+  [
+    'a limit code of the engine',
+    () => base({ limits: [{ ...limit, code: 'engine.stopped' }] }),
+    { path: 'limits[0].code', code: 'reserved' },
+  ],
+  [
+    'a limit per currency for tests of a tenant',
+    () => base({ scope: 'tenant', limits: [perCurrency] }),
+    { path: 'limits[0].value.per', code: 'scope' },
+  ],
+];
 
 /** What is wrong, the kind, and the path the refusal names. */
 const FAULTY: [string, () => TestKind, string][] = [
@@ -64,6 +97,7 @@ const FAULTY: [string, () => TestKind, string][] = [
   ['a limit code twice', () => base({ limits: [limit, limit] }), 'limits[1].code'],
   ['no list of acts', () => base({ acts: undefined as unknown as string[] }), ''],
   ['nothing at all', () => undefined as unknown as TestKind, ''],
+  ...NOT_HELD.map(([what, make, { path }]): (typeof FAULTY)[number] => [what, make, path]),
 ];
 
 afterEach(() => {
@@ -83,6 +117,18 @@ describe('a kind that is in order', () => {
     expect(removeTestKindForTests(kind.key)).toBe(true);
     expect(testKind(kind.key)).toBeUndefined();
     expect(removeTestKindForTests(kind.key)).toBe(false);
+  });
+
+  it('may have codes of 76 characters, and limits per currency on the platform', () => {
+    const limits = [
+      { ...perCurrency, code: 'c'.repeat(76) },
+      { ...limit, code: 'engines.most' },
+    ];
+    const kind = base({ limits, currencies: async () => ['EUR'], subjects: async () => ['pro'] });
+    expect(defineTestKind(kind)).toBe(kind);
+    expect(testKind(kind.key)).toBe(kind);
+    defineTestKind(base({ key: 'kinds_test.of_tenants', scope: 'tenant', limits: [limit] }));
+    defineTestKind(base({ key: 'kinds_test.family:price' }));
   });
 
   it('has its goals asked for its example subject', () => {
@@ -110,6 +156,16 @@ describe('in a software test a faulty kind throws', () => {
     expect((thrown as ExperimentError).code).toBe('invalid');
     expect((thrown as ExperimentError).issues?.map((i) => i.path)).toContain(path);
     expect(testKinds()).toHaveLength(before);
+  });
+
+  it.each(NOT_HELD)('%s, and nothing else is said', (_what, make, issue) => {
+    let thrown: unknown;
+    try {
+      defineTestKind(make());
+    } catch (error) {
+      thrown = error;
+    }
+    expect((thrown as ExperimentError).issues).toEqual([issue]);
   });
 
   it('a key defined before', () => {
@@ -149,6 +205,13 @@ describe('in a hosted app a faulty kind is left out, reported once, and nothing 
     expect(testKinds()).toHaveLength(before);
     expect(sent).toHaveLength(1);
     expect(sent[0]).toContain('is left out, invalid');
+  });
+
+  it.each(NOT_HELD)('%s: the report says why', async (_what, make, { path, code }) => {
+    defineTestKind(make());
+    await settleReports();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toContain(`(${path}: ${code})`);
   });
 
   it('a key defined before: the first stays, the report names key and code', async () => {
@@ -206,12 +269,15 @@ describe('@erp/server/experiments', () => {
       'defineTestKind',
       'isOpen',
       'isTestId',
+      'limitsOf',
       'noteTenantUnits',
       'oldUnitsBefore',
       'openTenantTests',
       'openTest',
       'openTestOf',
       'openTests',
+      'policyFrom',
+      'policyOf',
       'purgeTenantUnits',
       'readTenantTest',
       'registerExperimentsTenantTickJob',
@@ -229,6 +295,7 @@ describe('@erp/server/experiments', () => {
       'startTenantTest',
       'stopMove',
       'stopTenantTest',
+      'tenantOff',
       'tenantWork',
       'testKind',
       'testKinds',
