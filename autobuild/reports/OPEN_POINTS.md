@@ -47,3 +47,6 @@ Written by the orchestrator from each closed step's report and review; read by T
 ## T18LS04b (carry into the briefs of T18LS07b, T18LS09, T18LS10, T18LS12b before they are built)
 - A database error inside `systemReads` (the guard's 2 s stop on a type of 25,000 records or more too) rolls the whole change back, even when the caller caught it.
 - Await each read before the next write on the same `tx`: a write sent while a read runs would be undone without an error (read in the code; no test).
+- T18LS04b (review): `docs/contracts/permissions.md` 6.2 says `computed.ts` uses the system policy for two things; `systemReads` is a third. Corrected by the next step that may change it (T18LS12b).
+- T18LS04b (review): `system read 7` lists the exports of `system.ts` exactly; T15DS08 and T18LS12b must add theirs. After the merge of T15DS08: expect that test red until its names are added.
+- Older bug in main, reported to the chain session on 23 December, not repaired here: `totalsKey` in `packages/records/src/store/totals.ts` leaves out `thenBy`.
