@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T21:52:18Z",
   "runner": "01Mqro97cTUNLqFfVnnfpAmy",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "T15KS03a",
+    "phase": "review",
+    "attempt": 2,
+    "base": "1725d597f483a3c83225c318191223b160985e5a",
+    "issued": false,
+    "issued_at": "2026-12-23T02:36:34Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "T15KS01": {
       "status": "done",
@@ -57,7 +66,7 @@
     },
     "T15KS03a": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 2,
       "rescue_child": true
     }
   },
@@ -76,11 +85,11 @@
   "watchdog": "trig_01SDJDEhSY7XY6YYkAxQgk2Z",
   "runner_started_at": "2026-12-22T21:52:20Z",
   "last_failure": {
-    "id": "T15KS03",
+    "id": "T15KS03a",
     "phase": "build",
     "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T15KS03.md) says:\n# T15KS03 · Server core: codes from the pack, settings, the tax applier\n\nThe step is built and its own tests pass. One \"Done when\" item fails: one assertion of a T14K test contradicts\nanother rule of the brief. The brief says T14K's tests stay unchanged, so I did not edit it.\n\n## What blocks\n\n`packages/permissions/test/matrix/part-14.test.ts` line 572, in `part 14 K2 packs: a member refused on apply leaves\nno row, no audit row and no event`. Its control says a first apply writes exactly one event:\n\n    expect([after.audit, after.events]).toEqual([before.audit + 1, before.events + 1]);\n\nIt uses the real applier list. The brief says that the applier, with no row, \"answers the event\"\n(`finance.tax.changed`), so a first apply now writes two events: `money.pack.applied` and `finance.tax.changed`.\nReceived: `[15, 16]`, expected `[15, 15]`. No code can meet both rules.\n\nThe assertions about the refused members (403, no row, no audit row, no event) are not affected and hold.\n\nThe correction needed is one line: `before.events + 1` becomes `before.events + 2`, with the comment above it\n(\"writes one of each\") adjusted. I ran a scratch copy of the file with only that number changed: `Tests 41 ",
-    "log": null,
-    "at": "2026-12-23T02:32:28Z"
+    "summary": "\"! grep -nE \"packs/(index|apply|appliers)\\.ts\" packages/server/src/finance/tax-settings.ts\" exited with code 1 (twice in a row). Last output:\n3:// applier `../packs/tax.ts` installs it; that one runs under `../packs/index.ts`, so this file",
+    "log": "autobuild/logs/T15KS03a.build.1.log",
+    "at": "2026-12-23T02:36:34Z"
   }
 }
