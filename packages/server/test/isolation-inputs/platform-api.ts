@@ -234,6 +234,33 @@ export const functions: PlatformInputs = {
     // Event ids are Stripe's and global: the first call with any id answers true.
     trusted: FOREIGN,
   },
+  // What a company paid (migration 4312): the Stripe subscription id is the one the webhook passes,
+  // trusted as the tenant id of `billing_set_past_due` is: with B's own Stripe id a row of B would
+  // be written (client-functions.test.ts, "CF-7 recommended"). It takes no tenant, user or signup
+  // id. B's ids of another kind name no subscription and no stored invoice: both rows are counted
+  // as unknown and nothing is written.
+  revenue_put: {
+    args: [
+      {
+        type: 'jsonb',
+        value: (t) =>
+          (['invoice', 'refund'] as const).map((source) => ({
+            source,
+            source_id: source === 'invoice' ? t.subscriptionId : `k1-re-${newId()}`,
+            line: 'k1-line',
+            invoice: t.subscriptionId,
+            subscription: t.subscriptionId,
+            amount_minor: source === 'invoice' ? 100 : -100,
+            currency: 'EUR',
+            paid_at: '2026-01-02T00:00:00.000Z',
+            period_from: '2026-01-02T00:00:00.000Z',
+            period_to: '2026-02-02T00:00:00.000Z',
+          })),
+        id: 'subscriptionId',
+        swap: FOREIGN,
+      },
+    ],
+  },
   // Both take A's own host: it is reserved or taken, so a swapped tenant id (B's) still changes
   // nothing of B; `domain_activate` answers the custom domains of the tenant named, none for B.
   domain_request: {

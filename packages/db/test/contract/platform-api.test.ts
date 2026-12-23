@@ -20,7 +20,7 @@ import { DENIED } from './support.ts';
 const words = (s: string): string[] => s.trim().split(/\s+/);
 const FUNCTIONS = words(`resolve_host tenant_runtime template_version latest_template
   signup_create signup_create_staff signup_get signup_mark_paid provision_tenant
-  billing_set_past_due handoff_create handoff_redeem branding_set usage_add usage_now funnel_track
+  billing_set_past_due revenue_put handoff_create handoff_redeem branding_set usage_add usage_now funnel_track
   sweep_tenants job_cursor_get job_cursor_set billing_stage billing_state tenant_set_plan
   plans_public billing_advance billing_notices_claim billing_notice_sent trial_offer_resolve
   signup_set_offer signup_mark_trial billing_subscription_attach`).sort();

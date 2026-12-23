@@ -30,6 +30,8 @@ import type {
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
+  RevenueEntry,
+  RevenueWorkspace,
   Row,
   ScriptConnection,
   SigninSession,
@@ -478,6 +480,56 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async billing_event_once(eventId) {
       const r = await first('select platform_api.billing_event_once($1::text) as first', [eventId]);
       return (r as Row).first as boolean;
+    },
+    async revenue_put(entries) {
+      const batch = entries.map((e) => ({
+        source: e.source,
+        source_id: e.sourceId,
+        line: e.line,
+        invoice: e.invoice,
+        subscription: e.subscription,
+        amount_minor: e.amountMinor,
+        currency: e.currency,
+        paid_at: e.paidAt,
+        period_from: e.periodFrom,
+        period_to: e.periodTo,
+      }));
+      const r = (await first('select * from platform_api.revenue_put($1::text::jsonb)', [
+        jsonText(batch),
+      ])) as Row;
+      return { added: r.added as number, unknown: r.unknown as number };
+    },
+    async revenue_of(userIds, tenantIds) {
+      const result = await rows('select * from platform_api.revenue_of($1::uuid[], $2::uuid[])', [
+        [...userIds],
+        [...tenantIds],
+      ]);
+      return result.map((r): RevenueEntry => {
+        const signedUpAt = r.signed_up_at as Date | null;
+        return {
+          source: r.source as RevenueEntry['source'],
+          tenantId: r.tenant_id as string | null,
+          userId: r.user_id as string | null,
+          signedUpAt: signedUpAt === null ? null : iso(signedUpAt),
+          // A bigint arrives as text; `revenue_put` lets in only what a number holds exactly.
+          amountMinor: Number(r.amount_minor),
+          currency: r.currency as string,
+          paidAt: iso(r.paid_at as Date),
+          periodFrom: iso(r.period_from as Date),
+          periodTo: iso(r.period_to as Date),
+        };
+      });
+    },
+    async revenue_workspaces_of(userIds) {
+      const result = await rows('select * from platform_api.revenue_workspaces_of($1::uuid[])', [
+        [...userIds],
+      ]);
+      return result.map(
+        (r): RevenueWorkspace => ({
+          userId: r.user_id as string,
+          signedUpAt: iso(r.signed_up_at as Date),
+        }),
+      );
     },
     async handoff_create(userId, tenantId) {
       const r = (await first('select * from platform_api.handoff_create($1::uuid, $2::uuid)', [

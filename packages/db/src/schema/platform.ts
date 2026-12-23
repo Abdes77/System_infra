@@ -145,6 +145,45 @@ export const signups = platformSchema.table('signups', {
   createdAt: at('created_at').notNull().defaultNow(),
 });
 
+/**
+ * What each company paid (migration 4312), one row per paid invoice line, refund and dispute:
+ * written only through `platform_api.revenue_put`. No foreign key: the rows outlive the company,
+ * `tenantId` is null once it is deleted.
+ */
+export const revenueEntries = platformSchema.table(
+  'revenue_entries',
+  {
+    source: text('source', {
+      enum: ['invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won'],
+    }).notNull(),
+    sourceId: text('source_id').notNull(),
+    line: text('line').notNull(),
+    tenantId: uuid('tenant_id'),
+    userId: uuid('user_id'),
+    signedUpAt: at('signed_up_at'),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    paidAt: at('paid_at').notNull(),
+    periodFrom: at('period_from').notNull(),
+    periodTo: at('period_to').notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.source, t.sourceId, t.line] }),
+    index('revenue_entries_user_idx').on(t.userId).where(sql`${t.userId} is not null`),
+    index('revenue_entries_tenant_idx').on(t.tenantId).where(sql`${t.tenantId} is not null`),
+    index('revenue_entries_paid_idx').on(t.paidAt).where(sql`${t.userId} is not null`),
+    check(
+      'revenue_entries_source_check',
+      sql`${t.source} in ('invoice', 'refund', 'refund_failed', 'dispute', 'dispute_won')`,
+    ),
+    check('revenue_entries_source_id_check', sql`char_length(${t.sourceId}) between 1 and 255`),
+    check('revenue_entries_line_check', sql`char_length(${t.line}) between 1 and 255`),
+    check('revenue_entries_amount_check', sql`${t.amountMinor} <> 0`),
+    check('revenue_entries_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('revenue_entries_period_check', sql`${t.periodTo} >= ${t.periodFrom}`),
+  ],
+);
+
 export const funnelEvents = platformSchema.table(
   'funnel_events',
   {

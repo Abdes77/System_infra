@@ -6,7 +6,8 @@
 // removes the tenant's objects from the object store (`t/<tenant>/…`), runs
 // `tenant_fn.purge_tenant` in the tenant's database, and in one platform transaction removes the
 // tenant's platform rows (its restore runs and billing notices included; its `trial_uses` rows
-// stay, the "one card-less trial per address ever" rule outlives the tenant) and its sign-in rows
+// stay, the "one card-less trial per address ever" rule outlives the tenant; its
+// `revenue_entries` rows stay without its id) and its sign-in rows
 // (`../auth/tenant-data.ts`; users who belong to other tenants keep their account) and writes the
 // `staff_audit` row, whose detail names the organization's `stripe_customer_id` and the
 // `stripe_subscription_id` of every deleted subscription row. A tenant with an open restore run is
@@ -141,6 +142,13 @@ export async function deleteTenant(
       tenantId,
     ]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
+    // What the company paid (TAB2S02a) stays, without its id. After the row above on purpose:
+    // `platform_api.revenue_put` locks that row before it writes the id, so what it wrote before
+    // is seen here, and what comes later finds no tenant.
+    await tx.query(
+      'update platform.revenue_entries set tenant_id = null where tenant_id = $1::uuid',
+      [tenantId],
+    );
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,
       stripeSubscriptionIds: removed.stripeSubscriptionIds,
