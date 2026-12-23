@@ -721,5 +721,21 @@ check-in it created itself).
   the ceiling. Tracks at 12:25: T14F all 7 steps done, closing; T15K 7 of 10; T14N 2 of 5;
   T16C 3 of 24; T18L 3 of 27; T18A 3 of 19; T15I 2 of 26; T15U 2 of 16; T15D, T17O, T18R and
   T15N 1 step each.
+- 23 December 2026, 15:25 UTC: every session of the account was stopped from about 13:40 to
+  15:20 UTC by an API error of the account ("Identity verification is required to continue"),
+  not by usage; chain D's session wrote when requests were accepted again. Main is b97228fc
+  since 13:49 (pull request 134, chain A's twelve tracks, T12D among them); chain E's other
+  pull requests were taken out of the lane (order 48). **Pull request 136 is at the head since
+  about 14:35.** T14K's session got "at the head, merge main" at 15:22, but its start was
+  refused (`org_container_limit`). Decision: tracks that only wait for a need give their
+  container back. T18A parked itself at 12:30 (4 of 19 steps, head 8f571e37); T18R (3 of 16,
+  all pushed, waits for the whole of T18L) was archived at 15:23, which is undone with
+  `unarchive_session` and one message; T16C (5 of 25, waits for T15DS07 and T15I) was asked to
+  push and park. With T18R's container T14K started at 15:23 and merges main. T14F (all 7
+  steps done, closing; its last turn failed on the same API error) got one message to
+  continue. The T15P repair session still has no container. Orders 41 to 49 read; order 47
+  point 2: one place of the account stays free for the chain sessions. To wake later: "T18A,
+  go on" and "T18R, go on" when T18L (and for T18A also T15I) is finished; "T16C, go on" when
+  T15DS07, T15IS01a/b and T15IS14 are in.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
