@@ -6,18 +6,21 @@
   "lean": true,
   "current": {
     "id": "TWS1S01",
-    "phase": "rescue",
-    "attempt": 1,
+    "phase": "review",
+    "attempt": 2,
     "base": "5ea34bf39e70a78962efa02be39a705dbc13cc59",
     "issued": false,
-    "issued_at": "2026-12-23T16:48:33Z",
-    "rescue_reason": "blocked_report"
+    "issued_at": "2026-12-23T22:49:29Z",
+    "top": true,
+    "idle": 0,
+    "review_try": 1
   },
   "steps": {
     "TWS1S01": {
       "status": "todo",
-      "attempts": 1,
-      "rescued": true
+      "attempts": 2,
+      "rescued": true,
+      "retried": true
     },
     "TWS1S02": {
       "status": "todo",

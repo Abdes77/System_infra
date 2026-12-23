@@ -63,6 +63,8 @@ apps/client, packages/egress, packages/knowledge, packages/server/src/knowledge,
 
 ## For the reviewer
 
+**Which changes are the step's:** `git diff 5ea34bf39 b5b3ece3b`, and the conflict resolutions of the merge `419a5858e` (`git show 419a5858e`). The range your prompt names also holds three merges of the bundle and of a repair of main, which are not this step's work. Review the code as it stands now.
+
 You did not see the work and try to break it. Look first at two things at once: a request, a `provision_tenant` and an activation for one name; a name let go and taken by another tenant in between. Compare the re-created bodies with their newest predecessors line by line. **Your report lists each changed frozen file by its full path: `docs/contracts/tenancy.md`**, and any other the diff holds (`node -p "JSON.stringify(Object.keys(require('./tools/contract-frozen.json').files),null,1)"` lists them). When you change nothing outside autobuild/ and docs/, run no full verify; when you do, run it as below and put the new `Verify:` line in your review report as well.
 
 ## Proving it

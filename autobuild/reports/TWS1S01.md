@@ -1,6 +1,10 @@
-STATUS: BLOCKED
+STATUS: DONE
 
-The code of the step is complete and every named test command passes. One "Done when" item does not hold: no full `pnpm verify` ended with exit 0 on this machine. Three full runs were made on the final code and all three exited 1, each time only on 5 s, 10 s or speed limits of tests this step does not contain. No test, check or limit was changed. What is missing is one green full run, on a faster machine or by retry.
+Verify: exit 0 in 2521 s
+
+The green run was made by the orchestrator on edd62490e, alone in the container, 23 December 2026 (22:07 to 22:50 UTC): 76,122 tests passed, 0 failed, 50 skipped (log `.tmp/verify-TWS1S01-c.out`). The step's code has not changed since the builder's report; the branch has since merged the bundle (main 84d043c3) and the repair of `sql-isolation.test.ts` (f0d00218c), which end the time limits named below. It was the sixth full run: the builder's three, one after the first merge (17 red in 3 files) and one after the last merge (1 red: `tools/db/prune-test-tenants.test.ts` at its 120 s limit, with 2,968 left-over test tenants) were red. Before the green one the local throwaway database `erp_test` was dropped and made again with `pnpm db:setup` (`autobuild/CHAIN_C.md`, difference 5), and `page-data-settings.test.tsx` was run once so that its cache was warm. No test, check, limit or gate was changed by this step.
+
+What follows is the builder's report of the earlier runs, kept as written; its "NOT green" and "does not hold" speak of those runs.
 
 ## Full verify
 
