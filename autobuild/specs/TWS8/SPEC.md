@@ -36,6 +36,7 @@ export function storeEntry(tx: TenantWriteTx, input: { site: SiteRef; ticket: Ti
   person: { name: string; email: string | null; phone: string | null }; answers: EntryAnswer[]; suspect: boolean;
   visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }): Promise<{ entryId: string; repeated: boolean }>;
 export function releaseEntry(tx: TenantWriteTx, entryId: string, outcomeId: string): Promise<void>;   // the job then makes or finds the lead and writes it into that outcome
+export function closeEntry(tx: TenantWriteTx, entryId: string, code: string): Promise<void>;   // a held entry ends without a lead; repeated: nothing
 ```
 
 Only the kind `form` records an outcome `lead`. A booking or an order records its own outcome first and hands its id to `releaseEntry`; no outcome `lead` is
@@ -70,10 +71,14 @@ export function setVisitorReader(read: typeof visitorOf): void;
 // A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
 export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
 export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
-export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId, so the first case holds
+export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId; should one come all the same, the answer is 'denied'
 // A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
 // all: everything was taken back; false: only advertising.
 export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
+export function consentTakenBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }): Promise<void>;   // runs the whole list; TWS3 calls it
+// Each line sets consent to 'denied' and cuts the landing address to path and utm values; with all it empties landing and visitorId.
+// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors(), a stand-in of the visitor's row with lock, consent and withdrawal, so that
+// TWS8, TWS2, TWS10 and TWS17 can prove their consent cases before TWS3 is there.
 ```
 
 A part of a site (`@erp/site`, TWS7), one folder `packages/site/src/parts/<key>/` and one line in `parts/index.ts`:
@@ -119,7 +124,7 @@ the example sites, which KWS1 and KWS2 measure.
 
 - **Q45.802 The part `form`** (feature `sites.forms`): name, e-mail or phone, message, up to 8 questions of the kinds text, long text, choice, yes or no, date. Not offered and refused by the check: passwords, card numbers, national identity numbers, files. Labels, errors beside the field, the privacy link, no tick box for consent to answer.
 - **Q45.803 Entries.** 4510 `tenant.site_entries`: `id`, `site_id`, `version_id`, `page_key`, `section_id`, `answers jsonb`, `kind`, `reference`, `state` (`held`, `received`, `done`, `failed`), `suspect boolean` (apart from the state), `person_keys` (hashed), `visitor_id`, `landing`, `consent`, `type_id`, `record_id` (the lead), `outcome_id` (of a booking or a sale, from `releaseEntry`), `error_code`, `created_at`. `POST /_s/form` stores the entry in one `commitChange` (`storeEntry`) and answers 303 to a page that thanks. The ticket's
-  own id is the command id: sent twice, stored once; two visitors never share one. `landing` comes from the `Referer` of the sending, which on the same host holds the page's whole address: with consent to *advertising* as it is, otherwise only path and `utm` values. It is emptied once the outcome is recorded. `storeEntry` passes visitor, landing and consent through `visitorNow`, and so does the job when it copies them into an outcome; `onConsentBack('entries', …)` clears them when consent is taken back.
+  own id is the command id: sent twice, stored once; two visitors never share one. `landing` comes from the `Referer` of the sending, which on the same host holds the page's whole address: with consent to *advertising* as it is, otherwise only path and `utm` values. It is emptied once the outcome is recorded. `closeEntry(tx, entryId, code)` ends a held entry without a lead (an order withdrawn or cancelled, a booking that failed). `storeEntry` passes visitor, landing and consent through `visitorNow`, and so does the job when it copies them into an outcome; `onConsentBack('entries', …)` clears them when consent is taken back.
 - **Q45.804 The lead.** Job `sites.entry`: a lead with the same e-mail, else the same phone → attached, **no field changed** (of several the one changed last); none → a new lead with the id fixed in the entry. In the same change as `done`: for the kind `form` `recordSiteOutcome` (`lead`); for a booking or an order `changeSiteOutcome(tx, outcomeId, { lead })`. So every outcome gets its lead once, whether the lead was made or found; a form nobody accepted has no outcome at all. `suspect` holds back **forms only**: a booking that was made or an order that was paid clears the mark when it is released, since the calendar's own limits or the money have answered the doubt. A form marked `suspect` **stays an entry until an admin accepts it** (`sites.entries.accept|discard`); it never becomes a lead by itself. The admins hear of them at most once a day, with a number. After 30 days it is deleted. If no record type is bound, the entry stays and the admins are told; its outcome gets its lead when one is bound.
 - **Q45.805 Binding.** Setting `sites`/`binding`: `{ lead: { typeId, name, email, phone } }`; the CRM template brings it (`templates/crm`), nothing CRM-specific outside.
 - **Q45.810 In `restricted`** (TWS1, Q45.115) forms go on and entries become leads as before; `sites.entries.accept|discard` carry `lockExempt`.

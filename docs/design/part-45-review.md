@@ -113,3 +113,16 @@ On Fable, of the last repairs above (`9a0b876fa`), by an agent that had not seen
 | S13 | Small contradictions | TWS10 block, Q45.1005, Q45.1007, S12, "Owns"; TWS18 Q45.1803; section 4; TWS3 Q45.312; TWS9 Q45.908 |
 
 What the reviewer could not check stands in section 18 of the design, each with the track that proves it.
+
+### The check of M1 and M2 (23 December 2026)
+
+By an agent (Opus, high) that had not seen the repairs, at `c330d05b8`: both solved with a gap; 4 must, 8 should, one omission in the design. All accepted and repaired by the author; no further round on the design (decided by the chain session): the reviews inside TWS1, TWS3, TWS8 and TWS10 look at these places in the code.
+
+| Repair | Gap | Repaired |
+| --- | --- | --- |
+| M1 | **must**: the list could be filled but not run, and three tracks could not test it before TWS3 | `consentTakenBack` and `fakeVisitors`: TWS1 S05; TWS3 S08 runs the cases again |
+| M1 | **must**: beacons and folding stood outside the lock | TWS3 Q45.306, Q45.309 |
+| M1 | should: the visitor's own landing address; who calls `visitorNow`; the campaign lost when only advertising is taken back; two apps; chats missing in design section 7 | TWS3 Q45.309; `recordSiteOutcome` calls it itself, KWS10; the block; `sites/register.ts`; section 7 |
+| M2 | **must**: a withdrawn order could still be sent or cancelled | States guarded under the lock: TWS10 Q45.1008, KWS21 |
+| M2 | **must**: a withdrawal in `started` or after expiry was lost | TWS10 Q45.1007, KWS21 |
+| M2 | should: `accept` could wait on itself; the held entry had no function to close it; a lost dispute; a missing outcome | TWS10 Q45.1005, Q45.1008; `closeEntry`, TWS8 Q45.803 |

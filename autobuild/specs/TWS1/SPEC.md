@@ -46,10 +46,14 @@ export function setVisitorReader(read: typeof visitorOf): void;
 // A visitorId whose row is gone: { null, null, 'denied' }. A row without advertising: the visitorId, landing cut to path and utm values, 'denied'.
 export interface VisitorTrace { visitorId: string | null; landingUrl: string | null; consent: 'granted' | 'denied' | 'unknown' }
 export function visitorNow(tx: TenantWriteTx, siteId: string, trace: VisitorTrace): Promise<VisitorTrace>;
-export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId, so the first case holds
+export function setVisitorNow(check: typeof visitorNow): void;          // TWS3; until then nobody has a visitorId; should one come all the same, the answer is 'denied'
 // A list: each track whose table keeps such a trace adds one line. Called in the change that takes consent back, after the visitor's row is locked for update.
 // all: everything was taken back; false: only advertising.
 export function onConsentBack(key: string, clear: (tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }) => Promise<void>): void;
+export function consentTakenBack(tx: TenantWriteTx, who: { siteId: string; visitorId: string; all: boolean }): Promise<void>;   // runs the whole list; TWS3 calls it
+// Each line sets consent to 'denied' and cuts the landing address to path and utm values; with all it empties landing and visitorId.
+// recordSiteOutcome calls visitorNow itself. For tests (TWS1): fakeVisitors(), a stand-in of the visitor's row with lock, consent and withdrawal, so that
+// TWS8, TWS2, TWS10 and TWS17 can prove their consent cases before TWS3 is there.
 ```
 
 `packages/server/src/sites/pick.ts` (until TWS6 sets a picker: the live version, `keep: true`):
@@ -140,7 +144,7 @@ The change gets its line in `docs/DECISIONS.md` (clause and reason, the owner's 
 
 ## Owns
 
-`apps/site/**` and its entries in `.dependency-cruiser.cjs`, `tools/build/functions.mjs` and the deployment check; `packages/server/src/adapters/hosting.ts` (`HostingProject` is `client` or `portal` today and `otherProject` counts on two); `packages/server/src/sites/{store,preview,images,serve,host,outcomes,visitor,pick,loaders,domains}.ts`, migrations 4500 to 4509 (platform and tenant), `packages/api-contract/src/contract/sites.ts`, `packages/server/src/procedures/sites.ts`, `tools/kpi/sites/kws4.mjs` to `kws7.mjs`. In `custom-domains.ts` only the third surface and the names it reserves.
+`apps/site/**` and its entries in `.dependency-cruiser.cjs`, `tools/build/functions.mjs` and the deployment check; `packages/server/src/adapters/hosting.ts` (`HostingProject` is `client` or `portal` today and `otherProject` counts on two); `packages/server/src/sites/{register,store,preview,images,serve,host,outcomes,visitor,pick,loaders,domains}.ts`, migrations 4500 to 4509 (platform and tenant), `packages/api-contract/src/contract/sites.ts`, `packages/server/src/procedures/sites.ts`, `tools/kpi/sites/kws4.mjs` to `kws7.mjs`. In `custom-domains.ts` only the third surface and the names it reserves.
 
 ## Out of scope
 
@@ -163,7 +167,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS1S02 | Tenant tables, the triggers of the yes | build | 4502 to 4508; attack cases, among them `staff_cleared` and leaving `stopped` as `erp_client`, and a purge of a tenant with approvals | opus, high | opus, high | Q45.102, Q45.103 |
 | TWS1S03 | Host and switch | build | `host.ts`, `site_switch`, pool and limits, `isOwnSite`, `siteMode` | opus, high | opus, high | Q45.106, Q45.112, Q45.114, Q45.115 |
 | TWS1S04 | Domains | build | the third surface | sonnet, medium | opus, high | Q45.105 |
-| TWS1S05 | The seams | build | `outcomes.ts`, `visitor.ts` with `visitorNow` and the list `onConsentBack` (its line for outcomes), `pick.ts`, `loaders.ts` with their defaults | opus, high | opus, high | Q45.104 |
+| TWS1S05 | The seams | build | `outcomes.ts`, `visitor.ts` with `visitorNow` and the list `onConsentBack` (its line for outcomes), `consentTakenBack`, the stand-in `fakeVisitors`, and one file `sites/register.ts` that every app and job runner loads (setters and list lines; a test compares the keys in `apps/site`, `apps/client` and the job runner), `pick.ts`, `loaders.ts` with their defaults | opus, high | opus, high | Q45.104 |
 | TWS1S06 | Pictures | build | `addSiteImage`, serving | sonnet, medium | opus, high | Q45.110 |
 | TWS1S07 | The store with the check of `@erp/site` | build | `store.ts`, `preview.ts` | opus, high | opus, high | Q45.103, Q45.104, Q45.109 |
 | TWS1S08 | `apps/site` | build | the app, headers, keeping, robots and sitemap | opus, high | opus, high | Q45.106 to Q45.108, Q45.116 |
