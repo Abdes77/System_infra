@@ -5,7 +5,7 @@
 // tenant table). The product reads the state from `tx.storage` and `currentTenantStorage()`.
 import type { RecordStorage } from './contract.ts';
 import type { Env } from './env.ts';
-import { tenantDbFor, tenantPool } from './tenant-db.ts';
+import { openTenantPool, tenantDbFor, tenantStatement } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
 
 const TENANT_STATES: readonly string[] = ['legacy', 'copying', 'split'] satisfies RecordStorage[];
@@ -53,7 +53,11 @@ export async function recordStorageDefault(
   databaseId: string,
   env?: Env,
 ): Promise<RecordStorageDefault> {
-  const rows = await tenantPool(databaseId, 'migrator', env).unsafe(
+  const rows = await tenantStatement(
+    await openTenantPool(databaseId, 'migrator', env),
+    databaseId,
+    'migrator',
+    env,
     `select value from storage.defaults where key = 'records'`,
   );
   const value = rows[0]?.value;
@@ -72,7 +76,11 @@ export async function setRecordStorageDefault(
   if (!DEFAULT_STATES.includes(value)) {
     throw new TypeError(`setRecordStorageDefault: "${String(value)}" is not a database default`);
   }
-  await tenantPool(databaseId, 'migrator', env).unsafe(
+  await tenantStatement(
+    await openTenantPool(databaseId, 'migrator', env),
+    databaseId,
+    'migrator',
+    env,
     `insert into storage.defaults (key, value, updated_at) values ('records', $1, now())
      on conflict (key) do update set value = excluded.value, updated_at = now()`,
     [value],
