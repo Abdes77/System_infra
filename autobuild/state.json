@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T21:43:07Z",
   "runner": "016VpDmmk5Lkx1mMKBET737C",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TEVL2S03b",
+    "phase": "review",
+    "attempt": 2,
+    "base": "1b37ecd2f8dd8c3c87665aa0574fddb79afc3f6f",
+    "issued": false,
+    "issued_at": "2026-12-23T01:52:58Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TEVL2S01": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TEVL2S03b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TEVL2S04a": {
       "status": "todo",
@@ -77,5 +86,13 @@
     "TEVL2S09"
   ],
   "watchdog": "trig_01X7Pcrq8NYyPg3vNEz6fmCG",
-  "runner_started_at": "2026-12-22T21:43:09Z"
+  "runner_started_at": "2026-12-22T21:43:09Z",
+  "last_failure": {
+    "id": "TEVL2S03b",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "\"grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TEVL2S03b.md || { echo 'autobuild/reports/TEVL2S03b.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)'; exit 1; }\" exited with code 1 (twice in a row). Last output:\nautobuild/reports/TEVL2S03b.md lacks the line Verify: exit 0 in <n> s (a full pnpm verify run to its end)",
+    "log": "autobuild/logs/TEVL2S03b.build.1.log",
+    "at": "2026-12-23T01:52:58Z"
+  }
 }
