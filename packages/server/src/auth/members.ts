@@ -4,6 +4,7 @@
 // session cookie): the library checks the session and the organization (id = tenant id).
 import { authDb } from '@erp/db';
 import { APIError } from 'better-auth/api';
+import type { InvitationState } from './changes.ts';
 import { createAuth } from './index.ts';
 import { instanceOf, invitationRoles, roleIdsOf } from './instance.ts';
 import { recordAuthCall } from './keys.ts';
@@ -83,6 +84,7 @@ interface LibraryInvitation {
   email: string;
   role?: string | null;
   status: string;
+  inviterId?: string | null;
   createdAt: Date | string;
   expiresAt: Date | string;
 }
@@ -222,7 +224,7 @@ export async function findMember(
 
 /**
  * Every pending invitation of the tenant, read from the library's own store in one read sized by
- * a count (as `listTenantMembers`). Only after the library allowed the caller to list them.
+ * a count (as `listTenantMembers`). For a member only after the library allowed them to list them.
  */
 async function pendingInvitations(
   tenantId: string,
@@ -236,6 +238,41 @@ async function pendingInvitations(
   const total = await adapter.count({ model: 'invitation', where });
   if (total === 0) return [];
   return adapter.findMany<LibraryInvitation>({ model: 'invitation', where, limit: total + PAGE });
+}
+
+/**
+ * The open invitations this user made in the tenant, whoever asks. Server code; it needs no session.
+ */
+export async function openInvitationsBy(
+  tenantId: string,
+  inviterId: string,
+  auth?: ClientAuth,
+): Promise<InvitationRow[]> {
+  const pending = await pendingInvitations(tenantId, auth);
+  return pending.filter((i) => i.inviterId === inviterId && isOpen(i)).map(invitationRow);
+}
+
+/**
+ * Moves an invitation from one state to another in the library's own store; false when it was not
+ * in the state `from`. Writes no audit row: the caller does (./changes.ts).
+ */
+export async function moveInvitation(
+  invitationId: string,
+  from: InvitationState,
+  to: InvitationState,
+  auth?: ClientAuth,
+): Promise<boolean> {
+  const { adapter } = await instanceOf(auth ?? createAuth()).$context;
+  const moved = await adapter.incrementOne({
+    model: 'invitation',
+    where: [
+      { field: 'id', value: invitationId },
+      { field: 'status', value: from },
+    ],
+    increment: {},
+    set: { status: to },
+  });
+  return moved !== null;
 }
 
 /** The open (pending and not expired) invitations of the tenant, newest first. */

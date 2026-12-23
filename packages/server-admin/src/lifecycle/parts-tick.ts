@@ -7,8 +7,9 @@
 // database id, the ends, the estimates, the warnings; no tenant data) and reports each warning
 // through `throttledReport` with the command to run. An error of one database is reported the
 // same way and its cursor is set anyway (retried next hour); an id without a configured admin
-// connection is skipped with a log line. It stops when the route's time is spent; the next call
-// goes on.
+// connection is skipped with a log line. When the registry cannot be read, only the databases of the
+// environment are looked at: any other id is skipped with that reason and keeps its cursor, so the
+// next call looks at it again. It stops when the route's time is spent; the next call goes on.
 import {
   authDb,
   type DatedPartStatus,
@@ -28,8 +29,13 @@ export const PARTS_COMMAND =
 export interface CronPartsSeams {
   /** The ids of `platform.databases`; default: read as `erp_admin`. */
   databaseIds?: () => Promise<readonly string[]>;
-  /** The tenant database ids with an admin URL; default: `datedPartsDatabaseIds()`. */
-  configuredIds?: () => readonly string[];
+  /** The tenant database ids with an admin connection; default: `datedPartsDatabaseIds()`. */
+  configuredIds?: () => readonly string[] | Promise<readonly string[]>;
+  /**
+   * The ids with an admin connection in the environment alone, taken when `configuredIds` fails
+   * (the registry cannot be read); default: `datedPartsDatabaseIds({ registry: false })`.
+   */
+  environmentIds?: () => readonly string[] | Promise<readonly string[]>;
   /** The status read; default: `datedPartsStatus`. */
   status?: (databaseId: string) => Promise<DatedPartStatus[]>;
   /** The clock (the hour and the time left); default: the current time. */
@@ -94,11 +100,31 @@ export async function partsTick(options: PartsTickOptions): Promise<PartsTickSum
     );
   let ids: readonly string[];
   let configured: Set<string>;
+  // False when `configured` is the environment's list alone: an id missing from it may well have
+  // an admin connection in the registry.
+  let registryRead = true;
   try {
     ids = await (seams.databaseIds ?? platformDatabaseIds)();
-    configured = new Set(
-      (seams.configuredIds ?? (() => datedPartsDatabaseIds()))().map((id) => id.toLowerCase()),
-    );
+    let reachable: readonly string[];
+    try {
+      reachable = await (seams.configuredIds ?? (() => datedPartsDatabaseIds()))();
+    } catch (error) {
+      // The registry cannot be read (a key ring that does not parse, a credential that does not
+      // open): reported, and the look goes on for the databases the environment names, as it did
+      // before the registry (docs/design/part-30.md 2.2: the environment still wins).
+      console.error(
+        'admin cron: lifecycle.parts could not read the registry; looking at the databases of the environment',
+      );
+      report(
+        'admin-cron:parts:registry',
+        reportableError(error, 'admin cron: lifecycle.parts could not read the registry'),
+      );
+      registryRead = false;
+      reachable = await (
+        seams.environmentIds ?? (() => datedPartsDatabaseIds({ registry: false }))
+      )();
+    }
+    configured = new Set(reachable.map((id) => id.toLowerCase()));
   } catch (error) {
     console.error('admin cron: lifecycle.parts could not list the databases');
     report('admin-cron:parts:list', reportableError(error, 'admin cron: lifecycle.parts failed'));
@@ -123,9 +149,12 @@ export async function partsTick(options: PartsTickOptions): Promise<PartsTickSum
     }
     if (!configured.has(databaseId.toLowerCase())) {
       summary.skipped++;
-      console.info(
-        `lifecycle.parts ${JSON.stringify({ database: databaseId, skipped: 'no admin connection is configured' })}`,
-      );
+      const skipped = registryRead
+        ? 'no admin connection is configured'
+        : 'the registry could not be read';
+      console.info(`lifecycle.parts ${JSON.stringify({ database: databaseId, skipped })}`);
+      // Nothing is known about this database: its hour stays due, and the next call looks again.
+      if (!registryRead) continue;
     } else {
       try {
         const at = now();
@@ -155,7 +184,8 @@ export async function partsTick(options: PartsTickOptions): Promise<PartsTickSum
         );
       }
     }
-    // Set after a read, a skip and an error alike: the next look is in the next hour.
+    // Set after a read, an error and a skip for want of a connection: the next look is in the next
+    // hour.
     try {
       await api.job_cursor_set(cursor, hour);
     } catch (error) {

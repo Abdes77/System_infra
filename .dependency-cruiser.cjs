@@ -22,8 +22,10 @@ const folders = [
   'packages/db',
   'packages/egress',
   'packages/einvoice',
+  'packages/experiment-rules',
   'packages/formula',
   'packages/i18n',
+  'packages/inbox-widget-client',
   'packages/jobs',
   'packages/knowledge',
   'packages/ledger',
@@ -66,7 +68,10 @@ const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/ads-signals': [],
+  'packages/experiment-rules': [T('ads-signals')],
   'packages/ads-wire-meta': [],
+  // The website chat in a visitor's browser (TWEM): no dependency at all.
+  'packages/inbox-widget-client': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
   'packages/ads-wire-tiktok': [],
