@@ -1,13 +1,15 @@
 // The named tool providers of an AI turn of the inbox (TSCH2S05b; autobuild/SPEC.md Q37.53). A
 // provider adds its own tools to the kept ones of `turnTools` (its `extra`); `decideTurn` of
 // `../reply/generate.ts` asks each provider of the list and passes the union on. A later part
-// (TINB4's lead fields, TKNW2's knowledge) adds its provider to `TURN_TOOL_PROVIDERS`.
+// (TINB4's lead fields, TKNW2's knowledge) adds its provider to `TURN_TOOL_PROVIDERS`. A provider
+// may name a prompt part, which the system prompt gets in the turns that have its tools.
 //
 // `ProvidedTurn` holds what the server knows of the turn: the job's tenant and connection, the
 // claim's mode, the conversation and lead of the context, the features of the run's one runtime
 // row. Nothing in it comes from the model.
 import type { TenantDb } from '@erp/db';
 import type { ToolSet } from 'ai';
+import type { PromptPart } from '../prompt/build.ts';
 import { scheduleTools } from './schedule.ts';
 
 /** The turn's lead, as its record holds it. */
@@ -43,26 +45,41 @@ export interface ProvidedTurn {
 
 export interface TurnToolProvider {
   readonly name: string;
+  /** What the system prompt says about the tools, in the turns that get them. */
+  readonly promptPart?: PromptPart;
   /** The tools this turn gets; null for none. */
   tools(turn: ProvidedTurn): Promise<ToolSet | null>;
 }
 
 export const TURN_TOOL_PROVIDERS: readonly TurnToolProvider[] = [scheduleTools];
 
-/** The union of the providers' tools; a name two of them give throws. */
-export async function providedTools(
+/**
+ * The union of the providers' tools, and the prompt parts of those that gave any; a tool name two
+ * of them give throws.
+ */
+export async function providedForTurn(
   turn: ProvidedTurn,
   providers: readonly TurnToolProvider[] = TURN_TOOL_PROVIDERS,
-): Promise<ToolSet> {
+): Promise<{ tools: ToolSet; parts: PromptPart[] }> {
   const all: ToolSet = {};
+  const parts: PromptPart[] = [];
   for (const provider of providers) {
-    const tools = (await provider.tools(turn)) ?? {};
-    for (const [name, tool] of Object.entries(tools)) {
+    const given = Object.entries((await provider.tools(turn)) ?? {});
+    for (const [name, tool] of given) {
       if (Object.hasOwn(all, name)) {
         throw new Error(`inbox ai: provider "${provider.name}" gives the tool "${name}" twice`);
       }
       all[name] = tool;
     }
+    if (given.length > 0 && provider.promptPart) parts.push(provider.promptPart);
   }
-  return all;
+  return { tools: all, parts };
+}
+
+/** The tools alone of `providedForTurn`. */
+export async function providedTools(
+  turn: ProvidedTurn,
+  providers: readonly TurnToolProvider[] = TURN_TOOL_PROVIDERS,
+): Promise<ToolSet> {
+  return (await providedForTurn(turn, providers)).tools;
 }

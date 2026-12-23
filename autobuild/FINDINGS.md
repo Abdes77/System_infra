@@ -145,3 +145,4 @@ that touches the code named, which repairs the cause with a test and never loose
 - 2026-12-23 (track TSCH2, finding TSCH2-05a-1): the full `pnpm verify` of TSCH2S05a ended with exit 0 in 1,565 s (an earlier full run of the step: 1,444 s), over the limit of 1,000 s of the gate; nothing else ran beside it.
 - 2026-12-23 (track TSCH2, finding TSCH2-05a2-1): the full `pnpm verify` of TSCH2S05a2 ended with exit 0 in 1,498 s, over the limit of 1,000 s of the gate; nothing else ran beside it.
 - 2026-12-23 (track TSCH2, finding TSCH2-05b-1): the full `pnpm verify` of TSCH2S05b ended with exit 0 in 1,468 s, over the limit of 1,000 s of the gate; nothing else ran beside it.
+- 2026-12-23 (track TSCH2, finding TSCH2-05c-1): the full `pnpm verify` of TSCH2S05c took 1682 s, over the 1,000 s of the step rules; exit 0. No test failed.

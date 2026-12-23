@@ -38,7 +38,7 @@ import { buildTurnPrompt } from '../prompt/build.ts';
 import { describeSituation } from '../prompt/situation.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { turnTools } from '../tools/definitions.ts';
-import { type ProvidedTurn, providedTools, type TurnLeadRecord } from '../tools/providers.ts';
+import { type ProvidedTurn, providedForTurn, type TurnLeadRecord } from '../tools/providers.ts';
 import { replyHooks } from './claim.ts';
 
 /** The delivery states of an outbound message the context keeps (no draft, skipped or failed). */
@@ -280,8 +280,6 @@ export async function decideTurn(
     return plainDecision('after_hours', { text: situation.afterHoursMessage });
   }
 
-  const prompt = buildTurnPrompt(input, { situation });
-  const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   const actions: TurnAction[] = [];
   const turn: ProvidedTurn = {
     tenantId,
@@ -294,7 +292,11 @@ export async function decideTurn(
     onReplyRefused: [],
     failures: [],
   };
-  const tools = turnTools(actions, await providedTools(turn));
+  const provided = await providedForTurn(turn);
+  const tools = turnTools(actions, provided.tools);
+  // The prompt says what the providers that gave tools ask it to; its version names those parts.
+  const prompt = buildTurnPrompt(input, { situation, parts: provided.parts });
+  const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   let result: Awaited<ReturnType<typeof inboxModelTurn>>;
   try {
     result = await inboxModelTurn({

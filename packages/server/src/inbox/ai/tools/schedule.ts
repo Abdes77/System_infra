@@ -53,6 +53,17 @@ const BOOK_MEETING =
 const CANCEL_MEETING =
   "Cancel the customer's booked meeting, when they clearly ask to cancel it or want another time instead. The result says whether it was cancelled: tell the customer only what the result says, and follow its instruction when it was not.";
 
+/** What the system prompt says in a turn with these tools; a change to it changes the version. */
+const PROMPT_PART = `# Booking a meeting
+
+In this conversation you also have booking tools, beside the three tools under "Your tools". Their results say "applied" when the call was done and "rejected" when it was not.
+
+- Offer only times that offer_times returned, written as it returned them.
+- Book only a time the customer clearly picked from those offered.
+- Tell the customer a meeting is booked or cancelled only after a result with "status: applied" says so.
+- A customer has one meeting at a time: to change it, cancel it first, then offer new times.
+- When book_meeting is not among your tools, your reply is a draft that a person on the team checks before it is sent: you may offer times and ask which suits, but never promise one.`;
+
 /** The most of the customer's words the module reads. */
 const PREFERENCE_MAX = 200;
 /** The longest customer name the module takes; a channel can give a longer one. */
@@ -237,6 +248,7 @@ function toolsOf(turn: ProvidedTurn): ToolSet {
 /** Tools only for a tenant with both features on and a bound schedule. */
 export const scheduleTools: TurnToolProvider = {
   name: 'schedule',
+  promptPart: { name: 'schedule', text: PROMPT_PART },
   async tools(turn) {
     const on = ['schedule.core', 'inbox.ai.reply'].every((key) => turn.features.includes(key));
     if (!on || (await readScheduleBinding(turn.db)).bindings === null) return null;
