@@ -16,7 +16,8 @@
     },
     "TIMPU2S02": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TIMPU2S03": {
       "status": "todo",
@@ -57,11 +58,16 @@
     "TIMPU2S09": {
       "status": "todo",
       "attempts": 0
+    },
+    "TIMPU2S02a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
     "TIMPU2S01",
-    "TIMPU2S02",
+    "TIMPU2S02a",
     "TIMPU2S03",
     "TIMPU2S05",
     "TIMPU2S06A",
@@ -74,5 +80,13 @@
     "TIMPU2S09"
   ],
   "watchdog": "trig_01WqzZNzRJmDqectPnxU7iex",
-  "runner_started_at": "2026-12-23T13:20:47Z"
+  "runner_started_at": "2026-12-23T13:20:47Z",
+  "last_failure": {
+    "id": "TIMPU2S02",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU2S02.md) says:\nWritten by the orchestrator from the builder's own finding (the builder worked in a worktree of its own).\n\nThe brief fixes the opening system text byte for byte, and that text holds the word \"company\". The check\n`no-crm-code` refuses the word in a string under `packages/*/src`. The two cannot both hold: keeping the bytes in\n`request.ts` fails `pnpm check`, and moving them into a data file only hides them from the check.\n\nWhat is wrong is the brief, one word: \"a person, a company, a booking\" must read \"a person, a firm, a booking\".\nEverything else of the step is built and passes its tests.",
+    "log": null,
+    "at": "2026-12-23T16:25:26Z"
+  }
 }

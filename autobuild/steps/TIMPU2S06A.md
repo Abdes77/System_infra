@@ -7,7 +7,7 @@ The cases of `intake.extract` stand, with a strict format, a loader and checks t
 ## Read
 
 - packages/server/test/ai-eval/case.ts lines 80 to 260 (`stepCaseSchema`, `caseFolder`, `readCases`, `loadStepCases` are the pattern), checks.ts lines 1 to 40 (`ModelUse`), builder.test.ts lines 1 to 80 (how checks are proven)
-- packages/server/src/intake/documents/types.ts; `PIECE_SYSTEM` in request.ts and how a row at a piece's border is given (TIMPU2S02): a row belongs to the piece that holds its last line, and a piece is shown with 7 lines around it
+- packages/server/src/intake/documents/types.ts; `PIECE_SYSTEM` in request.ts and how a row at a piece's border is given (TIMPU2S02a): a row belongs to the piece that holds its last line, and a piece is shown with 7 lines around it
 - packages/intake-docs/src/testing/index.ts and score.ts (`scoreExtraction` counts right, missing, wrong, invented; it is the only definition of "right"); packages/intake-docs/test/read-many.ts and node-runner.ts lines 1 to 20 (test helpers, imported by relative path; `SPAWN_TIMEOUT` 70 s for a test that starts a process: `grep -n "SPAWN_TIMEOUT" -r packages/server/test | head -3`)
 - the documents: `node -e "import('/home/user/System_infra/packages/intake-docs/src/testing/index.ts').then(m=>console.log(m.madeUpDocuments().map(d=>[d.id,d.language,d.format,d.tables.map(t=>t.table.rows.length)].join(' ')).join('\n')))"`
 

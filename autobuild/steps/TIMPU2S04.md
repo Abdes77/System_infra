@@ -6,7 +6,7 @@
 
 ## Read
 
-- the five files of packages/server/src/intake/documents, whole; reports: `grep -A40 '^\(#* *\)\?Interface:' autobuild/reports/TIMPU2S02.md autobuild/reports/TIMPU2S03.md autobuild/reports/TIMPU2S05.md`
+- the five files of packages/server/src/intake/documents, whole; reports: `grep -A40 '^\(#* *\)\?Interface:' autobuild/reports/TIMPU2S02a.md autobuild/reports/TIMPU2S03.md autobuild/reports/TIMPU2S05.md`
 - packages/server/src/adapters/model.ts lines 95 to 260 (input, turn, `ModelUnavailableError`, fixtures) and 486 to 600 and 745 to 800 (which errors come out how)
 - packages/server/src/knowledge/extract.ts lines 1 to 110 and, by `grep -n "bounded\|finally\|writeUsage"`, the call itself (the pattern); packages/server/src/workflows/ai-step.ts lines 60 to 77 (`aiStepHooks`)
 - packages/server/src/ai/usage.ts, usage.ts lines 1 to 60, ai-limit.ts, limits/quota.ts lines 205 to 262, middleware/stage.ts, middleware/tenant-state.ts, ai/route.ts; `textModelReady` in adapters/model.ts

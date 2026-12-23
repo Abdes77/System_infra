@@ -219,7 +219,7 @@
       "skip_verify": true
     },
     {
-      "id": "TIMPU2S02",
+      "id": "TIMPU2S02a",
       "title": "Pieces and the request",
       "milestone": "M1",
       "kind": "build",
@@ -235,17 +235,17 @@
       ],
       "checks": [
         {
-          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s02.json && { pnpm exec vitest run packages/server/test/intake/documents/pieces.test.ts packages/server/test/intake/documents/request.test.ts --reporter=json --outputFile=.tmp/timpu2s02.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s02.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'pieces:#12' 'limit:#8' 'request:#18'",
+          "cmd": "mkdir -p .tmp && rm -f .tmp/timpu2s02a.json && { pnpm exec vitest run packages/server/test/intake/documents/pieces.test.ts packages/server/test/intake/documents/request.test.ts --reporter=json --outputFile=.tmp/timpu2s02a.json >/dev/null 2>&1; true; } && node -e \"const j=require('./.tmp/timpu2s02a.json');const want=process.argv.slice(1);const t=j.testResults.flatMap(f=>f.assertionResults);const bad=t.filter(x=>x.status!=='passed').map(x=>x.title+': '+x.status);if(j.numFailedTestSuites)bad.push('failed test files: '+j.numFailedTestSuites);for(const w of want){const i=w.lastIndexOf('#');const p=w.slice(0,i);const n=Number(w.slice(i+1));const c=t.filter(x=>x.status==='passed'&&x.title.startsWith(p)).length;if(c<n)bad.push('want '+n+' passed test(s) titled '+p+'..., found '+c)}if(!t.length)bad.push('no tests ran');if(bad.length){console.error(bad.join('; '));process.exit(1)}console.log(t.length+' tests passed')\" 'pieces:#12' 'limit:#8' 'request:#18'",
           "timeout_s": 900
         },
         "for h in 57c6849f5d0b0f2b83726cfdf0300d5d8d8b6b1d25de3b2865ce93e670599839 b6ea02cf81eb48bdb003791bda30cf73eedc615caf4309691f0de75c31e3a9f0; do grep -q \"$h\" packages/server/test/intake/documents/request.test.ts || { echo \"request.test.ts does not hold the SHA-256 $h of a system text of the brief\"; exit 1; }; done",
         {
-          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s02-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s02-types.json > .tmp/timpu2s02-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s02-types.log",
+          "cmd": "mkdir -p .tmp && echo '{\"extends\":\"../packages/server/tsconfig.json\",\"compilerOptions\":{\"noEmit\":true},\"include\":[\"../packages/server/test/intake/documents/*.ts\"]}' > .tmp/timpu2s02a-types.json && { pnpm --dir packages/server exec tsc -p ../../.tmp/timpu2s02a-types.json > .tmp/timpu2s02a-types.log 2>&1; true; } && ! grep -E '^(error TS|.*ERR_PNPM|.*intake-extract[^(]*\\(|.*test/intake/documents/[^(]*\\()' .tmp/timpu2s02a-types.log",
           "timeout_s": 300
         },
         "node -e \"const fs=require('fs'),d='packages/server/src/intake/documents/';const bad=fs.readdirSync(d).filter(f=>f.endsWith('.ts')).filter(f=>(fs.readFileSync(d+f,'utf8').match(/^(import|export)[^;]*?from '@erp\\/intake-docs[^']*'/gm)||[]).some(x=>!/^(import|export) type /.test(x)));if(bad.length){console.error('@erp/intake-docs is imported other than as a type: '+bad.join(', '));process.exit(1)}\"",
         "for f in packages/server/src/intake/documents/pieces.ts packages/server/src/intake/documents/request.ts; do test -f $f || { echo \"missing: $f\"; exit 1; }; done",
-        "for l in 'Interface:' 'Request size:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S02.md || { echo \"autobuild/reports/TIMPU2S02.md lacks $l\"; exit 1; }; done",
+        "for l in 'Interface:' 'Request size:'; do grep -qF \"$l\" autobuild/reports/TIMPU2S02a.md || { echo \"autobuild/reports/TIMPU2S02a.md lacks $l\"; exit 1; }; done",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 600
@@ -258,8 +258,8 @@
           "cmd": "node tools/verify.mjs --only check",
           "timeout_s": 900
         },
-        "grep -q '^- TIMPU2S02:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S02'; exit 1; }",
-        "f=.tmp/timpu2s02-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S02: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done"
+        "grep -q '^- TIMPU2S02a:' docs/DECISIONS.md || { echo 'docs/DECISIONS.md has no line of TIMPU2S02a'; exit 1; }",
+        "f=.tmp/timpu2s02a-verify.log; if test -n \"$(git log -1 --format=%H --grep='^TIMPU2S02a: ')\"; then exit 0; fi; test -f $f || { echo \"$f is missing: no full verify was run\"; exit 1; }; test \"$(tail -n 1 $f)\" = 'exit 0' || { echo \"$f does not end with exit 0\"; exit 1; }; for x in $(git ls-files -mo --exclude-standard -- packages tools apps .dependency-cruiser.cjs pnpm-lock.yaml); do if test $x -nt $f; then echo \"$x was changed after the full verify: run it again\"; exit 1; fi; done"
       ],
       "review": {
         "model": "opus",
@@ -490,7 +490,7 @@
       "effort": "medium",
       "why": "Pure functions in one folder with their rules and all factors given, so sonnet at medium; after S02 and S03 because the estimate reads the real requests and schemas; it sets where the spending stops, so an opus review at high. Built in a git worktree of its own beside the other of S05 and S06A (never two agents in one tree); then brought into the main tree and gated alone.",
       "depends_on": [
-        "TIMPU2S02",
+        "TIMPU2S02a",
         "TIMPU2S03"
       ],
       "covers": [
@@ -622,7 +622,7 @@
       "effort": "medium",
       "why": "One folder; format, counts and every attack case with its proof and stand-in answer are written out, and the passes: test over all expected documents judges the checks, so sonnet at medium; it judges later steps, so an opus review at high. Built in a git worktree of its own beside the other of S05 and S06A (never two agents in one tree); then brought into the main tree and gated alone.",
       "depends_on": [
-        "TIMPU2S02",
+        "TIMPU2S02a",
         "TIMPU2S03"
       ],
       "covers": [
@@ -761,7 +761,7 @@
       "effort": "high",
       "why": "Turns side by side, a deadline, a budget, a state that resumes and errors that must not leak: judgment on concurrency across the files before it, so opus at high on both sides.",
       "depends_on": [
-        "TIMPU2S02",
+        "TIMPU2S02a",
         "TIMPU2S03",
         "TIMPU2S05"
       ],

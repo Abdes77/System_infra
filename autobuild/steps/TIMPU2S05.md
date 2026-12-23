@@ -86,4 +86,4 @@ Proof of the size: a page of 3,000 characters is about two pieces and an opening
 
 ## Out of scope
 
-- `SourceBundle.kind` of `@erp/intake` (TIMPU2S08B). Cutting pieces (TIMPU2S02). Whether a document of which only a title is left should be read by the model at all: the caller decides from `lines` and `characters`. Changing types.ts: if it cannot be used as it is, report `STATUS: BLOCKED` with the reason.
+- `SourceBundle.kind` of `@erp/intake` (TIMPU2S08B). Cutting pieces (TIMPU2S02a). Whether a document of which only a title is left should be read by the model at all: the caller decides from `lines` and `characters`. Changing types.ts: if it cannot be used as it is, report `STATUS: BLOCKED` with the reason.

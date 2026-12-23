@@ -15,7 +15,7 @@ What the model answers is read with a strict schema that reaches the provider as
 
 - packages/server/src/intake/documents/answer.ts; packages/server/test/intake/documents/answer.test.ts, request-body.test.ts (all new); docs/RUNBOOK.md (added lines in that one section); docs/DECISIONS.md (your lines)
 
-**You work alone in a git worktree of your own** (`pnpm install --frozen-lockfile --offline` first if it has no node_modules). Another step may be built in another worktree at the same time: touch only what you own, and add your lines to docs/DECISIONS.md at its very end. The orchestrator brings your files and your report into the main tree, runs the full verify there and then the gate. Nothing of TIMPU2S02 (pieces.ts, request.ts) is there yet: make `ShownLine`s by hand in the tests.
+**You work alone in a git worktree of your own** (`pnpm install --frozen-lockfile --offline` first if it has no node_modules). Another step may be built in another worktree at the same time: touch only what you own, and add your lines to docs/DECISIONS.md at its very end. The orchestrator brings your files and your report into the main tree, runs the full verify there and then the gate. Nothing of TIMPU2S02a (pieces.ts, request.ts) is there yet: make `ShownLine`s by hand in the tests.
 
 ## Do not change
 
