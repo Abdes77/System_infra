@@ -3,6 +3,9 @@
 // and verify commands, starts no browser and checks that frozen-contract changes and browser-test
 // exceptions are reviewed; job `e2e` runs the browser suite on its own; job `deploy` needs verify,
 // e2e and migrate, shares a concurrency group with `migrate` and reads the output of `migrate`.
+// Job `migrate` exists, migrates every database (`pnpm db:migrate --all`; the bare command, which
+// leaves the registry's databases out, does not count), then runs `pnpm db:versions --gate`, and
+// its job-level `env` passes DATABASE_SECRET_KEYS, which opens the stored credentials (TS6BS08).
 // The workflow starts on pull requests into any branch and on pushes to main only: `push` has
 // exactly `branches: [main]` under it and `pull_request` has no branch filter. Fixtures pass a folder
 // holding the workflow as the first argument.
@@ -29,16 +32,23 @@ const reviewedCommands = [
   'node tools/checks/frozen.mjs --reviewed',
   'node tools/checks/e2e-gate.mjs --reviewed',
 ];
+const migrateCommands = ['pnpm db:migrate --all', 'pnpm db:versions --gate'];
+// biome-ignore lint/suspicious/noTemplateCurlyInString: an expression of the workflow, as text
+const migrateSecret = 'DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}';
 
 const errors = [];
 const found = candidates.find((c) => existsSync(join(root, c)));
 
 // A command counts when a non-comment line ends with it, so `run: pnpm verify` matches but
 // `pnpm verify:all` does not.
-function runs(lines, command) {
+function lastRun(lines, command) {
   const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`(^|[\\s:|-])${escaped}\\s*$`);
-  return lines.some((l) => re.test(l));
+  return lines.findLastIndex((l) => re.test(l));
+}
+
+function runs(lines, command) {
+  return lastRun(lines, command) >= 0;
 }
 
 if (!found) {
@@ -194,6 +204,30 @@ if (!found) {
   }
 
   const migrate = jobs.migrate;
+  if (!migrate) {
+    errors.push(`${found} has no job "migrate"`);
+  } else {
+    for (const command of migrateCommands) {
+      if (!runs(migrate, command)) {
+        errors.push(`${found}: job migrate does not run "${command}"`);
+      }
+    }
+    // The gate looks at what the last migration left.
+    const [migrated, gated] = migrateCommands.map((command) => lastRun(migrate, command));
+    if (migrated >= 0 && gated >= 0 && gated < migrated) {
+      const [first, second] = migrateCommands;
+      errors.push(`${found}: job migrate runs "${second}" before "${first}"`);
+    }
+    // Only the job's own `env`: a step's would leave the other step without the keys.
+    const envAt = migrate.findIndex((l) => /^ {4}env:\s*$/.test(l));
+    const below = envAt < 0 ? [] : migrate.slice(envAt + 1);
+    const envEnd = below.findIndex((l) => !/^ {6}\S/.test(l));
+    const env = envEnd < 0 ? below : below.slice(0, envEnd);
+    if (!env.some((l) => l.trim() === migrateSecret)) {
+      errors.push(`${found}: job migrate needs "${migrateSecret}" in its "env"`);
+    }
+  }
+
   const deploy = jobs.deploy;
   const groupOf = (job) => {
     const c = job.findIndex((l) => /^ {4}concurrency:\s*$/.test(l));

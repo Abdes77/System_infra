@@ -98,14 +98,24 @@ jobs:
         run: pnpm test:e2e
 
   # Main branch only, and only when the owner has set the secret (docs/HUMAN_TODO.md): the
-  # migrations run with the direct (non-pooled) URL of the migrator role.
+  # migrations run with the direct (non-pooled) URL of the migrator role, on the platform database,
+  # on `main` and on every database in use that the registry knows, whose stored credentials open
+  # with DATABASE_SECRET_KEYS. The gate then reads each of them: one that is behind, changed or not
+  # reachable from here fails the job, and `deploy` waits for it.
   migrate:
     needs: verify
     if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-24.04
+    outputs:
+      ran: ${{ steps.gate.outputs.run }}
+    # One release at a time: a migration and a deployment of two pushes never interleave.
+    concurrency:
+      group: release-${{ github.ref }}
+      cancel-in-progress: false
     env:
       MIGRATOR_PLATFORM_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
       MIGRATOR_TENANT_DATABASE_URL: ${{ secrets.MIGRATOR_PLATFORM_DATABASE_URL }}
+      DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}
     steps:
       - name: Check the secret
         id: gate
@@ -130,4 +140,8 @@ jobs:
 
       - name: Migrate the hosted database
         if: steps.gate.outputs.run == 'true'
-        run: pnpm db:migrate
+        run: pnpm db:migrate --all
+
+      - name: Every database has this build's migrations
+        if: steps.gate.outputs.run == 'true'
+        run: pnpm db:versions --gate

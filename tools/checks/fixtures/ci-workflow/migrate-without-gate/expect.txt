@@ -1,0 +1,1 @@
+job migrate does not run "pnpm db:versions --gate"

@@ -1,6 +1,7 @@
 // `pnpm db:migrate --all` and `--database <id>` (TS6BS07; docs/design/part-30.md 2.9), and KDB3,
 // first half: 12 empty databases on host `local`, known only to the registry, are migrated with
-// the real files, four at a time, and each one's versions are recorded. A slow test
+// the real files, four at a time, and each one's versions are recorded. Its second half (TS6BS08):
+// `pnpm db:versions` finds all of them at this build, and names the one left behind. A slow test
 // (ERP_SLOW_TESTS=1): the platform database and every tenant database are the file's own. The
 // cases run in order: the databases that KDB3 migrated are what the later cases look at.
 import { spawn } from 'node:child_process';
@@ -10,6 +11,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { main as versionsCommand } from '../../../../tools/db/versions.mjs';
 import type { Env } from '../../src/env.ts';
 import {
   defaultMigrationsDir,
@@ -22,6 +24,7 @@ import {
   readMigrationFiles,
 } from '../../src/migrate.ts';
 import { DatabasesError, setCredential } from '../../src/registry-write.ts';
+import { databaseVersions } from '../../src/versions.ts';
 import { createScratch, dropScratch, SCRATCH_TIMEOUT_MS } from '../registry/scratch.ts';
 import {
   createEmpty,
@@ -138,6 +141,19 @@ async function versions(): Promise<Record<string, unknown>> {
     'select database_id, applied, latest, files_sha256 from platform.database_versions',
   );
   return Object.fromEntries(rows.map(({ database_id, ...row }) => [String(database_id), row]));
+}
+
+/** `pnpm db:versions --gate` in this process; no line holds a secret. */
+async function gate(): Promise<{ code: number; out: string[]; err: string }> {
+  let out = '';
+  let err = '';
+  const code = await versionsCommand(
+    ['--gate'],
+    { stdout: { write: (t: string) => (out += t) }, stderr: { write: (t: string) => (err += t) } },
+    env(),
+  );
+  expectClean([RING.text], out, err);
+  return { code, out: out.trimEnd().split('\n'), err };
 }
 
 /** The most of this file's databases that held a migration's lock at one moment of `work`. */
@@ -287,6 +303,42 @@ describe('KDB3: pnpm db:migrate --all over 12 databases of the registry', () => 
       expect(value.lines).toContain(`migrate: applied tenant/${COMPLETE.latest} to kdb01`);
       expect(value.lines.join('\n')).not.toContain('erp_ts6b_');
       expect(value.lines.at(-1)).toBe(`migrate: ok, ${12 * FILES.length} file(s) applied`);
+    },
+    RUN_MS,
+  );
+
+  it(
+    'pnpm db:versions finds all 13 at this build, and the gate names the one left behind',
+    async () => {
+      const seen = await databaseVersions(env());
+      expect(seen.map((v) => v.id)).toEqual(['platform', 'main', ...IDS]);
+      // The 13 tenant databases, and the platform database that is also `main`.
+      for (const v of seen) {
+        expect(v, v.id).toMatchObject({ status: 'ok', missing: [], unknown: [] });
+      }
+      expect(await gate()).toMatchObject({ code: 0, err: '' });
+
+      const last = FILES.at(-1);
+      const where = [last?.name ?? ''];
+      await on(nameOf('kdb05'), (db) =>
+        db.unsafe(`delete from meta.schema_migrations where kind = 'tenant' and name = $1`, where),
+      );
+      try {
+        const { code, out, err } = await gate();
+        expect(code).toBe(1);
+        expect(err).toBe('db:versions: without the migrations of this build: kdb05 (behind)\n');
+        expect(out.filter((line) => !line.endsWith(' status=ok'))).toEqual([
+          `kdb05 kind=shared state=active status=behind missing=1 (${last?.name})`,
+        ]);
+      } finally {
+        await on(nameOf('kdb05'), (db) =>
+          db.unsafe(
+            `insert into meta.schema_migrations (kind, name, checksum) values ('tenant', $1, $2)`,
+            [last?.name ?? '', last?.checksum ?? ''],
+          ),
+        );
+      }
+      expect((await gate()).code).toBe(0);
     },
     RUN_MS,
   );

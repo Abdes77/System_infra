@@ -2,6 +2,7 @@
 // the workflow on pull requests and on pushes to main only. Every case takes the repository's
 // own workflow, replaces its trigger section (from the line `on:` up to the line `jobs:`),
 // writes the result under a temporary root and runs `node tools/checks/ci-workflow.mjs <root>`.
+// The cases of job `migrate` (TS6BS08) change that job instead: the release waits for every database.
 // The workflow text is read at run time, never pasted here: it holds words other checks look for.
 import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -40,11 +41,15 @@ function withTrigger(section: string[] | null): string {
 }
 
 function check(section: string[] | null) {
+  return checkText(withTrigger(section));
+}
+
+function checkText(workflow: string) {
   const root = mkdtempSync(join(tmpdir(), 'ci-workflow-'));
   roots.push(root);
   const file = join(root, workflowRel);
   mkdirSync(dirname(file), { recursive: true });
-  writeFileSync(file, withTrigger(section));
+  writeFileSync(file, workflow);
   return run(root);
 }
 
@@ -149,6 +154,88 @@ describe('ci-workflow: the triggers', () => {
   });
 
   it.each(['push-no-branch-filter', 'push-all-branches', 'pull-request-branch-filter'])(
+    'fails on the fixture %s with exactly its one expected error',
+    (name) => {
+      const r = run(join(fixtures, name));
+      expect(r.status).toBe(1);
+      const errorLines = r.stderr.split('\n').filter((l) => l.startsWith('  '));
+      expect(errorLines).toHaveLength(1);
+      const expected = readFileSync(join(fixtures, name, 'expect.txt'), 'utf8').trim();
+      expect(errorLines[0]).toContain(expected);
+    },
+  );
+});
+
+describe('ci-workflow: job migrate', () => {
+  const ALL = 'pnpm db:migrate --all';
+  const GATE = 'pnpm db:versions --gate';
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: an expression of the workflow, as text
+  const SECRET = 'DATABASE_SECRET_KEYS: ${{ secrets.DATABASE_SECRET_KEYS }}';
+  const NO_ALL = `job migrate does not run "${ALL}"`;
+  const NO_GATE = `job migrate does not run "${GATE}"`;
+  const GATE_FIRST = `job migrate runs "${GATE}" before "${ALL}"`;
+  const NO_SECRET = `job migrate needs "${SECRET}" in its "env"`;
+
+  /** The repository's workflow with the lines of job migrate changed by `edit`. */
+  function withJob(edit: (job: string[]) => string[]): string {
+    const lines = readFileSync(join(repo, workflowRel), 'utf8').split('\n');
+    const start = lines.indexOf('  migrate:');
+    const end = lines.indexOf('  deploy:');
+    expect(start).toBeGreaterThan(0);
+    expect(end).toBeGreaterThan(start);
+    return [...lines.slice(0, start), ...edit(lines.slice(start, end)), ...lines.slice(end)].join(
+      '\n',
+    );
+  }
+
+  /** Replaces the one line that ends with `text` by `by` (null: leaves the line out). */
+  const swap = (text: string, by: string | null) => (job: string[]) => {
+    expect(job.filter((l) => l.endsWith(text))).toHaveLength(1);
+    return job.flatMap((l) =>
+      l.endsWith(text) ? (by === null ? [] : [l.slice(0, -text.length) + by]) : [l],
+    );
+  };
+
+  function errorsOf(workflow: string): string[] {
+    const r = checkText(workflow);
+    expect(r.status).toBe(1);
+    return r.stderr.split('\n').filter((l) => l.startsWith('  '));
+  }
+
+  it.each([
+    ['the bare command', swap(ALL, 'pnpm db:migrate'), NO_ALL],
+    ['an option after --all', swap(ALL, `${ALL} --target dev`), NO_ALL],
+    ['no gate', swap(`run: ${GATE}`, null), NO_GATE],
+    ['db:versions without --gate', swap(GATE, 'pnpm db:versions'), NO_GATE],
+    ['a gate in a comment only', swap(`run: ${GATE}`, `# run: ${GATE}`), NO_GATE],
+    [
+      'the gate first',
+      (job: string[]) => swap('SWAP', GATE)(swap(GATE, ALL)(swap(ALL, 'SWAP')(job))),
+      GATE_FIRST,
+    ],
+    [
+      'a second migration after the gate',
+      (job: string[]) => [...job, `      - run: ${ALL}`],
+      GATE_FIRST,
+    ],
+    ['no key secret', swap(SECRET, null), NO_SECRET],
+    ['an empty key', swap(SECRET, "DATABASE_SECRET_KEYS: ''"), NO_SECRET],
+    [
+      'the key in the env of a step only',
+      (job: string[]) => [...swap(SECRET, null)(job), '        env:', `          ${SECRET}`],
+      NO_SECRET,
+    ],
+  ])('refuses %s with one message', (_name, edit, message) => {
+    const errors = errorsOf(withJob(edit));
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toContain(message);
+  });
+
+  it('refuses a workflow without the job', () => {
+    expect(errorsOf(withJob(() => [])).join('\n')).toContain('ci.yml has no job "migrate"');
+  });
+
+  it.each(['migrate-without-all', 'migrate-without-gate', 'migrate-gate-first'])(
     'fails on the fixture %s with exactly its one expected error',
     (name) => {
       const r = run(join(fixtures, name));

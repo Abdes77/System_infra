@@ -329,6 +329,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         'storage.ts',
         'tenant-db.ts',
         'testing.ts',
+        // TS6BS08: the recorded migrations of each database, read on a read-only migrator
+        // connection; owner code only (not exported from the entry), no tenant data.
+        'versions.ts',
       ].filter((f) => files.includes(f)),
     );
     const writable = files.filter((f) => /read write/.test(source(f)));

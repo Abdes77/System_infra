@@ -7,7 +7,8 @@ import { inspect } from 'node:util';
 import type postgres from 'postgres';
 import { expect } from 'vitest';
 import type { DatabaseKind, DatabaseState } from '../../src/contract.ts';
-import type { Env } from '../../src/env.ts';
+import { type Env, loadDbEnv, localDbEnv } from '../../src/env.ts';
+import { connect, withAdvisoryLock } from '../../src/migrate.ts';
 import { addDatabase, setCredential } from '../../src/registry-write.ts';
 import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
 import { platformUrlFor, superuserSql } from '../registry/scratch.ts';
@@ -73,6 +74,73 @@ export async function register(
   if (options.url !== undefined) {
     await setCredential(sql, { id, role: 'migrator' }, options.url, options.keys ?? []);
   }
+}
+
+/** Deletes registry rows with their credentials and versions. */
+async function unregister(sql: postgres.Sql, ids: readonly string[]): Promise<void> {
+  const list = [...ids];
+  await sql.unsafe('delete from platform.database_versions where database_id = any($1)', [list]);
+  await sql.unsafe('delete from platform.database_credentials where database_id = any($1)', [list]);
+  await sql.unsafe('delete from platform.databases where id = any($1)', [list]);
+}
+
+export interface MultiHold {
+  /** A migrator connection to `erp_multi_platform`; it holds the lock. */
+  sql: postgres.Sql;
+  /** The id the file registers there, `ts6b_<unix seconds>_<hex>`. */
+  id: string;
+  /** Deletes the file's rows, then gives the lock back. */
+  release(): Promise<void>;
+}
+
+/**
+ * For a file with a `--target multi` case: the advisory lock `ts6b:multi` on the platform database
+ * of that target, which other files and commands read too; held from here until `release`. Each
+ * file has a key ring of its own, so another file's row would not open. Rows of this form older
+ * than an hour (a killed run) are deleted first. Call it in `beforeAll`, `release` in `afterAll`.
+ */
+export async function holdMulti(): Promise<MultiHold> {
+  const sql = connect(loadDbEnv('migrator', localDbEnv('multi')).platformUrl);
+  const id = `ts6b_${Math.floor(Date.now() / 1000)}_${randomBytes(4).toString('hex')}`;
+  let letGo = (): void => {};
+  let held: Promise<void> | undefined;
+  try {
+    await new Promise<void>((locked, fail) => {
+      held = withAdvisoryLock(sql, 'ts6b:multi', () => {
+        locked();
+        return new Promise<void>((done) => {
+          letGo = done;
+        });
+      });
+      held.catch(fail);
+    });
+    const stale = await sql.unsafe(
+      `select id from platform.databases
+        where id ~ '^ts6b_[0-9]{1,12}_[0-9a-f]+$'
+          and split_part(id, '_', 2)::bigint < extract(epoch from now()) - 3600`,
+    );
+    await unregister(
+      sql,
+      stale.map((r) => String(r.id)),
+    );
+  } catch (e) {
+    letGo();
+    await sql.end({ timeout: 5 });
+    throw e;
+  }
+  return {
+    sql,
+    id,
+    release: async () => {
+      try {
+        await unregister(sql, [id]);
+      } finally {
+        letGo();
+        await held;
+        await sql.end({ timeout: 5 });
+      }
+    },
+  };
 }
 
 /** Expects no URL, password, key or sealed value in any of `values` (texts and errors, whole). */
