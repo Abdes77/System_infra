@@ -170,6 +170,14 @@ the limit's value in `limits.report` (the link leads to it); the price of a plan
 **Missing and not built here:** (1) a procedure that stops a subscription: nothing in the server does it; staff do it in the payment service. (2) The answer of `signup.start` gives only the days and whether a card is needed: the plan's name, the features the trial leaves out and its limits are not in it. A change of sign-up code needs its own review, so this is left to TOF1; the page says nothing it does not know.
 **Reviews owed on Fable** (`autobuild/COORDINATION.md` section 13), written to `autobuild/FABLE_OWED.md` by S18: M1 (S01, a new tenant procedure), S12 and S13 (they start a charge). Each has its opus review at once.
 
+### Conditions for M1 to M5 (the chain session, 23 December 2026; part of "Done when" of TUI08S01 and TUI08S02)
+
+- Each procedure names an existing feature key.
+- **M1**: `settings.module.list` answers only modules whose own feature (where the module or its declarations name one) the workspace holds and whose settings the caller may read by the same rule as `settings.module.get`; a test shows that a module `get` refuses is not listed. It has its isolation input and is covered by K1 and the permission matrix (K2): the report names the rows. The report's "For the chain session" holds the line owed in `autobuild/FABLE_OWED.md`: independent review of a new tenant procedure (permissions).
+- **M2**: before the content of `plan.name` changes, the report says where the shape of `billing.status` is pinned (the public API reference, the contract tests) and that nothing there breaks.
+- **M3, M4**: only in the staff packages, behind the permission that guards presets and overrides today, audited as the neighbouring procedures are (the report names the neighbour).
+- **M5**: optional in the contract, always sent by this track's pages; a mismatch answers the existing `CONFLICT` error; callers without it behave as today. One line in `docs/DECISIONS.md` says that a save without a version still overwrites and names who still calls `plans.save` and `trials.offers.save` that way (search `apps`, `packages`, `tools`, `e2e`).
+
 ## 6. For the shell (track TUI01)
 
 The shared shell, the navigation and the tokens are TUI01's; this track never touches `apps/client/src/views/shell.tsx`, `packages/ui/src/layout` or `styles.css`. Until TUI01 is in main:
