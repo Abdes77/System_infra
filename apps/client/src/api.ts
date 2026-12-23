@@ -120,6 +120,15 @@ const link = new RPCLink({
 
 export const api: ContractRouterClient<TenantContract> = createORPCClient(link);
 
+/**
+ * `inbox.settings.bind`. On oRPC's client `.bind` is JavaScript's own method of functions, so
+ * `api.inbox.settings.bind()` compiles, calls nothing and succeeds: a procedure of that name is
+ * reached by its path.
+ */
+export const bindInbox: typeof api.inbox.settings.bind = createORPCClient(link, {
+  path: ['inbox', 'settings', 'bind'],
+});
+
 /** What a preview client asks for (configuration.md §8.3). */
 export interface PreviewRequest {
   /** Live actions: `x-config-preview: live`; the server honours it only for `config.publish`. */

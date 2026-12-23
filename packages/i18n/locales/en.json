@@ -3167,5 +3167,131 @@
       "dependsOnRefused": "Depends on a change that was not sent.",
       "idTaken": "A record with this id already exists, so this new record was not saved."
     }
+  },
+  "channels": {
+    "menu": {
+      "label": "Inbox settings",
+      "channels": "Channels"
+    },
+    "intro": "Where your customers write to you: mailboxes, messaging accounts and the chat on your website.",
+    "loading": "Loading…",
+    "tryAgain": "Try again",
+    "trying": "Trying…",
+    "saving": "Saving…",
+    "readOnly": "This workspace is read-only until the payment is made, so nothing can be changed here.",
+    "general": "That did not work ({{code}}). Try again.",
+    "noAnswer": "The server did not answer. Check your connection and try again.",
+    "errors": {
+      "FORBIDDEN": "You may not do this.",
+      "NOT_FOUND": "This no longer exists, or you may not open it.",
+      "CONFLICT": "Someone else changed this in the meantime.",
+      "UNAUTHENTICATED": "You are signed out. Sign in again.",
+      "SIGNIN_REQUIRED": "Sign in again to do this.",
+      "REFRESH_REQUIRED": "A new version is ready. Reload the page.",
+      "TENANT_LOCKED": "This workspace is closed until the payment is made.",
+      "TENANT_READ_ONLY": "This workspace is read-only until the payment is made. Nothing was changed.",
+      "TENANT_MOVING": "This workspace is being moved. Try again in a few minutes.",
+      "SERVICE_UNAVAILABLE": "The service is briefly unavailable. Try again in a minute.",
+      "RATE_LIMITED": "Too many requests. Try again in a few seconds.",
+      "TENANT_BUSY": "This workspace is busy. Try again in a few seconds.",
+      "QUOTA_EXCEEDED": "This workspace has reached a usage limit.",
+      "NETWORK_NOT_ALLOWED": "This workspace cannot be used from your network."
+    },
+    "conflict": {
+      "reading": "Someone else changed this in the meantime. Reading the current version…",
+      "read": "Someone else changed this in the meantime. What you typed is still here. Save again to replace their change.",
+      "failed": "Someone else changed this in the meantime, and the current version could not be read. What you typed is still here."
+    },
+    "secret": {
+      "stored": "Stored",
+      "replace": "Replace",
+      "replaceNamed": "Replace: {{secret}}",
+      "keep": "Keep the stored one",
+      "keepNamed": "Keep the stored one: {{secret}}"
+    },
+    "types": {
+      "inbox_conversation": "Conversation",
+      "inbox_message": "Message",
+      "lead": "Lead"
+    },
+    "fields": {
+      "inbox_conversation": {
+        "subject": "Subject",
+        "channel": "Channel",
+        "customer_name": "Customer name",
+        "customer_email": "Customer email",
+        "customer_phone": "Customer phone",
+        "status": "Status",
+        "assignee": "Assignee",
+        "last_message_at": "Last message at",
+        "last_message_preview": "Last message",
+        "lead": "Lead",
+        "ai_state": "AI replies"
+      },
+      "inbox_message": {
+        "conversation": "Conversation",
+        "direction": "Direction",
+        "author": "Author",
+        "author_user": "Author user",
+        "body": "Body",
+        "preview": "Preview",
+        "sent_at": "Sent at",
+        "kind": "Kind",
+        "email_subject": "Email subject",
+        "template_name": "Template",
+        "template_language": "Template language",
+        "template_params": "Template values",
+        "attachments": "Attachments"
+      },
+      "lead": {
+        "name": "Name",
+        "email": "Email",
+        "phone": "Phone",
+        "channels": "Channels",
+        "last_message_at": "Last message at",
+        "last_message_preview": "Last message",
+        "last_channel": "Last channel",
+        "assignee": "Assignee"
+      }
+    },
+    "readiness": {
+      "title": "Is the inbox ready?",
+      "ready": {
+        "state": "Ready",
+        "text": "The inbox is connected to your conversations, messages and leads. Messages from your channels arrive there."
+      },
+      "notConnected": {
+        "state": "Not connected",
+        "text": "The inbox is not connected to your conversations, messages and leads yet. Until it is, no channel can be added.",
+        "action": "Connect the inbox"
+      },
+      "stale": {
+        "state": "No longer fits",
+        "text": "Conversations, messages or leads were changed, and the inbox no longer fits them. Until it is connected again, it stores no messages.",
+        "action": "Connect again"
+      },
+      "connecting": "Connecting…",
+      "connected": "The inbox is connected.",
+      "check": "Check again",
+      "checking": "Checking…",
+      "checked": "Checked again.",
+      "blocked": "Connecting cannot solve this. Correct it in Customize, publish the change, then check again.",
+      "issue": {
+        "inbox_type_missing": {
+          "type": "The record type “{{type}}” is missing."
+        },
+        "inbox_field_missing": {
+          "field": "“{{type}}” has no field “{{field}}”."
+        },
+        "inbox_field_type": {
+          "field": "The field “{{field}}” of “{{type}}” has the wrong type."
+        },
+        "inbox_binding_stale": {
+          "type": "The record type “{{type}}” was removed or replaced.",
+          "field": "The field “{{field}}” of “{{type}}” was removed or changed."
+        },
+        "unknown": "Something the inbox needs does not fit: {{key}} ({{code}})."
+      }
+    }
   }
 }

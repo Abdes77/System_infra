@@ -1,6 +1,6 @@
 // Routes (docs/ARCHITECTURE.md section 9). On a workspace address: `/login`, `/accept-invitation`
 // (the link of an invitation email), then the authenticated layout with `/`, `/p/<pageId>`,
-// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
+// `/builder`, `/settings/members`, `/settings/staff-access`, `/settings/organisation`, `/settings/groups`, `/settings/domain`, `/settings/email`, `/settings/connections` (its own lazy chunk), the inbox's setup pages (named in `views/settings/inbox-setup/routes.tsx`), `/settings/device` and `/billing` (the only page a locked workspace opens). On `app.<domain>`: `/login`, `/signup`, `/signup/done` and `/`, the tenant picker.
 import { useTranslation } from '@erp/i18n';
 import { PageView } from '@erp/runtime';
 import {
@@ -30,6 +30,7 @@ import {
   loadDesignSettingsPage,
 } from './views/settings/design';
 import { DevicePage, DevicePending, loadDevicePage } from './views/settings/device';
+import { SETUP_PAGES, SetupPending } from './views/settings/inbox-setup/routes';
 import {
   loadNavigationSettingsPage,
   NavigationSettingsPage,
@@ -279,6 +280,19 @@ const connectionsRoute = createRoute({
   component: () => (isAppHost() ? <NotFound /> : <ConnectionsPage />),
 });
 
+// The inbox's setup pages: one route per entry of their table, which alone names them (QU18.17).
+const setupRoutes = SETUP_PAGES.map(({ page: SetupPage, ...entry }) =>
+  createRoute({
+    getParentRoute: () => authRoute,
+    path: entry.path,
+    // The page's chunk, then its fresh data, before the page shows; every visit waits (QNAV2.1).
+    gcTime: 0,
+    loader: () => SetupPage.load(entry),
+    pendingComponent: SetupPending,
+    component: () => (isAppHost() ? <NotFound /> : <SetupPage entry={entry} pages={SETUP_PAGES} />),
+  }),
+);
+
 const billingRoute = createRoute({
   getParentRoute: () => authRoute,
   path: '/billing',
@@ -347,6 +361,7 @@ export const router = createRouter({
       domainRoute,
       emailRoute,
       connectionsRoute,
+      ...setupRoutes,
       deviceRoute,
       billingRoute,
     ]),
