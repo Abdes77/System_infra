@@ -781,4 +781,20 @@ describe('runAsk with proposals on (T13BS02B)', () => {
     expect(outcome.grounds[DEAL]).toHaveLength(200);
     expect(store.totals).toHaveBeenCalledTimes(1);
   });
+
+  it('never overflows: after a create a total over more records than one page is refused', async () => {
+    const { ctx } = writing();
+    ctx.store.list = vi.fn(async () => ({
+      rows: [row(DEAL, newId())],
+      nextCursor: 'more',
+    })) as never;
+    const { ask, given } = scripted(
+      turn('', [createCall('a'), call('totals', countQuery)]),
+      turn('Enough.'),
+    );
+    const outcome = await propose(ctx, ask);
+    expect(errors(given)).toEqual(['ok', 'too_many_records']);
+    expect(outcome.proposals).toHaveLength(1);
+    expect(outcome).toMatchObject({ grounds: {}, groundsOverflow: false });
+  });
 });

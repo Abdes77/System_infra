@@ -11,7 +11,7 @@ import { canonicalJson } from '@erp/workflow';
 import { z } from 'zod';
 import type { ModelToolCall, ModelToolResult, ModelTools } from '../adapters/model.ts';
 import type { TenantContext } from '../middleware/context.ts';
-import { MAX_TEXT } from './clip.ts';
+import { cutAt, MAX_TEXT } from './clip.ts';
 import { failure } from './parts.ts';
 
 export type ProposalAction =
@@ -76,7 +76,8 @@ function sendsCutText(row: RecordRow, values: ValuesPatch): boolean {
     const stored = row.values[fieldId];
     if (typeof stored !== 'string' || typeof value !== 'string') return false;
     if (stored.length <= MAX_TEXT) return false;
-    return value.includes(`${stored.slice(MAX_TEXT - CUT_PLACE, MAX_TEXT)}…`);
+    const cut = cutAt(stored);
+    return value.includes(`${stored.slice(cut - CUT_PLACE, cut)}…`);
   });
 }
 

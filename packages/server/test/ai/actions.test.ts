@@ -235,6 +235,17 @@ describe('the proposal tools', () => {
     expect(whole.draft?.action.values).toEqual({ [DESCRIPTION]: `${long}${long}` });
   });
 
+  it('refuse a cut text whose cut falls on an emoji, as the model gets it', async () => {
+    const long = `${'a'.repeat(499)}\u{1f600}${' tail'.repeat(20)}`;
+    const row = await stored({ [DESCRIPTION]: long });
+    // The way to the model is UTF-8, which has no half of a surrogate pair.
+    const shown = Buffer.from(clip(long) as string, 'utf8').toString('utf8');
+    expect(shown).toBe(`${'a'.repeat(499)}…`);
+    expect(output(await update(row, { [DESCRIPTION]: shown }))).toMatchObject({
+      error: 'cut_value',
+    });
+  });
+
   it('give one draft for the same call twice', async () => {
     const first = await create(deal('Twice'));
     const made = [first.draft as ProposalDraft];

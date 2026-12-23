@@ -6473,3 +6473,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13BS02B: with a draft, a totals call is still computed before it is refused as too_many_records (a query the store refuses keeps its own tool error; no data of it reaches the model).
 - T13BS02B: cut_value looks at the normalised values of an update's text fields against the stored text (only a text the model could have been given cut).
 - T13BS02B: the loop tests replace checkWrite with a stand-in (they use a fake context; actions.test.ts runs the real check on a seeded workspace).
+- T13BS02B (review): a long text is cut before a surrogate pair that would be split, in `ai.ask` too (half an emoji reaches the model as a broken character, and the copy it sends back would pass `cut_value` and overwrite the whole text).
