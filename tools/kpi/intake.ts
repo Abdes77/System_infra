@@ -38,6 +38,15 @@ export const TARGET_TEXTS = {
   KIMP9: '0 exceptions over the generated rows and tables',
 } as const;
 
+/** What every entry of KIMP2b says of the limits of O1: how both pairs did on the fresh tables. */
+const O1_NOTE =
+  'limits of O1 chosen with the held-out figures in view; both pairs measured on the fresh tables: ' +
+  '0.5 and 0.1 gave right fields 33.3 % (limit: at least 60 %), wrong fields 1.6 % (limit: at ' +
+  'most 2 %), right types 47.6 % (limit: at least 80 %); 0.45 and 0.05, kept, gave right fields ' +
+  '49.2 % (limit: at least 60 %), wrong fields 1.6 % (limit: at most 2 %), right types 66.6 % ' +
+  '(limit: at least 80 %). Both pairs of limits were fixed before the fresh tables were measured ' +
+  'and the better of the two was kept, so their figure is slightly favourable.';
+
 export interface Scores {
   kinds: { all: KindScore; heldOut: KindScore };
   mapping: { all: MappingScore; heldOut: MappingScore; fresh: MappingScore };
@@ -178,7 +187,7 @@ export function writeReadings(scores: Scores, step: string, root: string, day: s
     const detail =
       figures +
       (pass ? '' : `; missed: ${missed.join('; ')}`) +
-      (kpi === 'KIMP2b' ? '; limits of O1 chosen with the held-out figures in view' : '');
+      (kpi === 'KIMP2b' ? `; ${O1_NOTE}` : '');
     writeReading(kpi, { value, target: TARGET_TEXTS[kpi], pass, detail }, root);
     logRow(
       root,

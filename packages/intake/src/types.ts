@@ -195,7 +195,8 @@ export interface ProposeHints {
   allowNewFields?: boolean;
 }
 export type OpenItem =
-  | { kind: 'type_unknown'; table: string }
+  // `given`: the type the caller gave the table when it is no target; absent in every other case
+  | { kind: 'type_unknown'; table: string; given?: string }
   | {
       kind: 'column_unmatched' | 'date_order' | 'reference_unresolved';
       table: string;

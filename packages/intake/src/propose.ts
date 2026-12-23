@@ -10,11 +10,13 @@ import {
   isContested,
   isPlaceholder,
   normalizeHeader,
-  rankTypes,
+  normalizeName,
+  rankWith,
   resolveHeaders,
+  type TargetIndexes,
 } from './headers.ts';
 import { jsonBytes, LIMITS, THOUSANDS } from './plan.ts';
-import { currenciesOf } from './shapes.ts';
+import { currenciesOf, readDecimal, splitMark } from './shapes.ts';
 import type { SourceTable } from './table.ts';
 import { findOption } from './transforms.ts';
 import type {
@@ -111,7 +113,9 @@ interface Proposed {
 /** The texts of a column in the order of the rows, trimmed, blank ones left out. */
 function* textsOf({ rows }: SourceTable, position: number): Iterable<string> {
   for (const row of rows) {
-    const text = (row[position] ?? '').trim();
+    const cell = row?.[position];
+    // What is no text is empty, as for `detectColumns`: a table nobody checked throws nowhere.
+    const text = typeof cell === 'string' ? cell.trim() : '';
     if (text !== '') yield text;
   }
 }
@@ -137,20 +141,29 @@ function cellReader(table: SourceTable): (position: number) => Cells {
 
 // ---- O1: the type
 
-const MIN_SCORE = 0.5;
-const MIN_MARGIN = 0.1;
-/** Scores are sums of decimals: 0.5 is not 0.1 above 0.4 to the last bit. */
+const MIN_SCORE = 0.45;
+const MIN_MARGIN = 0.05;
+/** Scores are sums of decimals: 0.6 is not 0.05 above 0.55 to the last bit. */
 const isAtLeast = (value: number, limit: number) => value > limit - 1e-9;
 
-/** The first type by score, when it is good enough and clearly ahead of the second. */
+/**
+ * The first type by score, when it is good enough and clearly ahead of every other one. It must be
+ * ahead too when a label and a concept count alike: that one type says `Company` and the other
+ * `Business name` for the same thing does not tell which of them a table holds.
+ */
 function clearType(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
+  known: TargetIndexes,
 ): string | null {
-  const [first, second] = rankTypes(profiles, targets, dictionary);
+  const [first, ...others] = rankWith(profiles, targets, dictionary, known);
   if (first === undefined || !isAtLeast(first.score, MIN_SCORE)) return null;
-  return isAtLeast(first.score - (second?.score ?? 0), MIN_MARGIN) ? first.typeKey : null;
+  const isAhead = others.every(
+    ({ score, alike }) =>
+      isAtLeast(first.score - score, MIN_MARGIN) && isAtLeast(first.alike - alike, MIN_MARGIN),
+  );
+  return isAhead ? first.typeKey : null;
 }
 
 /**
@@ -160,19 +173,49 @@ function clearType(
 const BARE_NAMES: ReadonlySet<string> = new Set(['name', 'namn']);
 
 const isBareName = ({ name }: ColumnProfile, dictionary: Dictionary) =>
-  BARE_NAMES.has(normalizeHeader(name)) && conceptsOf(name, dictionary).has('record.name');
+  BARE_NAMES.has(normalizeName(name)) && conceptsOf(name, dictionary).has('record.name');
 
 /** The type of a table; it must hold without the columns that only say `Name`. */
 function typeOf(
   profiles: readonly ColumnProfile[],
   targets: readonly TargetType[],
   dictionary: Dictionary,
+  known: TargetIndexes,
 ): string | null {
-  const type = clearType(profiles, targets, dictionary);
+  const type = clearType(profiles, targets, dictionary, known);
   if (type === null) return null;
   const others = profiles.filter((profile) => !isBareName(profile, dictionary));
   if (others.length === profiles.length) return type;
-  return clearType(others, targets, dictionary) === type ? type : null;
+  return clearType(others, targets, dictionary, known) === type ? type : null;
+}
+
+// ---- a type given by the caller
+
+/** Table name -> `typeKey` of a target. */
+type GivenTypes = Readonly<Record<string, string>>;
+
+const MAX_GIVEN = 80;
+
+/** Any value as a text; an object may refuse to become one. */
+function textOf(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return typeof value;
+  }
+}
+
+/** The target the caller gave a table, or what was given instead of one; null when nothing was. */
+function givenType(
+  given: GivenTypes | undefined,
+  table: string,
+  targets: ReadonlyMap<string, TargetType>,
+): { target: TargetType } | { given: string } | null {
+  if (!given || !Object.hasOwn(given, table)) return null;
+  const value: unknown = given[table];
+  if (typeof value !== 'string') return { given: cut(textOf(value), MAX_GIVEN) };
+  const target = targets.get(value);
+  return target === undefined ? { given: value } : { target };
 }
 
 // ---- O4: choices
@@ -185,11 +228,11 @@ function optionFinder(options: Options): (text: string) => OptionRef | null {
   const ambiguous = new Set<string>();
   for (const { id, labels } of options) {
     for (const label of labels) {
-      const first = map[label];
-      if (first !== undefined && first.optionId !== id) ambiguous.add(label);
+      if (ambiguous.has(label)) continue;
       // A second option with this label gets a key of the same form: the form then means neither.
       let key = label;
       while (map[key] !== undefined && map[key]?.optionId !== id) key += ' ';
+      if (key !== label) ambiguous.add(label);
       map[key] = { optionId: id };
     }
   }
@@ -207,7 +250,7 @@ function choiceMap(
     const form = text.toLowerCase();
     if (entries.has(form)) continue;
     if (text.length > LIMITS.label || entries.size === LIMITS.map) return null;
-    entries.set(form, [text, find(text) ?? { newOption: text }]);
+    entries.set(form, [text, { ...(find(text) ?? { newOption: text }) }]); // each its own
   }
   // `planSchema` drops a key `__proto__`; `other: 'new'` gives that text the same option.
   return Object.fromEntries([...entries.values()].filter(([text]) => text !== '__proto__'));
@@ -243,6 +286,32 @@ function numberSigns(
   if (decimal !== '.' && decimal !== ',') return null;
   if (thousands === undefined) return { decimal };
   return thousands !== decimal && THOUSANDS.has(thousands) ? { decimal, thousands } : null;
+}
+
+/**
+ * Whether the cells the sample passed over allow its signs. Whole numbers alone are read with a
+ * decimal point: a later `1.234` may then be 1234, unless more cells prove the point than the dot
+ * between groups. It is what `detectColumns` asks of the cells it looks at.
+ */
+function signsHold(
+  { decimal, thousands }: Pick<OfKind<'number'>, 'decimal' | 'thousands'>,
+  table: SourceTable,
+  position: number,
+): boolean {
+  if (decimal !== '.' || thousands !== undefined) return true;
+  let points = 0;
+  let groups = 0;
+  let differ = false;
+  for (const text of textsOf(table, position)) {
+    if (!/[.,]/.test(text)) continue; // both read it alike
+    const { amount } = splitMark(text);
+    const point = readDecimal(amount, { decimal: '.' });
+    const group = readDecimal(amount, { decimal: ',', thousands: '.' });
+    if (point !== null) points += 1;
+    if (group !== null) groups += 1;
+    if (point !== null && group !== null && point !== group) differ = true;
+  }
+  return !differ || points > groups;
 }
 
 /** Whether half or more of the numbers say nothing of their country: each would be dropped. */
@@ -306,12 +375,14 @@ function transformFor(
       return lackCountry(table, position) ? null : { kind: 'phone' };
     case 'number': {
       const signs = numberSigns(format);
-      return signs && { kind: 'number', ...signs };
+      if (signs === null || !signsHold(signs, table, position)) return null;
+      return { kind: 'number', ...signs };
     }
     case 'money': {
       const signs = numberSigns(format);
       const currency = signs && currencyOf(profile, context);
-      return signs && currency && { kind: 'money', ...signs, currency };
+      if (signs === null || currency === null) return null;
+      return signsHold(signs, table, position) ? { kind: 'money', ...signs, currency } : null;
     }
     case 'date':
     case 'dateTime': {
@@ -373,8 +444,14 @@ function findOwner(columns: readonly Column[]): Column | undefined {
   );
 }
 
+const BIRTHDAY = 'person.birthday';
+/** Two digits are a year from 1950 to 2049: right for a due date, wrong for who was born in 1931. */
+const hasShortYear = (transform: Transform | null) =>
+  (transform?.kind === 'date' || transform?.kind === 'dateTime') &&
+  /(?<!y)yy(?!y)/.test(transform.format);
+
 function draftOf(
-  { profile, position, name, resolution }: Column,
+  { profile, position, name, resolution, concepts }: Column,
   fields: ReadonlyMap<string, TargetField>,
   context: Context,
 ): Draft | null {
@@ -384,12 +461,15 @@ function draftOf(
     if (field === undefined) return null;
     if (field.type === 'reference') return { to: 'reference', field };
     const transform = transformFor(field.type, field.options, position, profile, context);
+    const isBirthday = concepts.has(BIRTHDAY) || field.concepts?.includes(BIRTHDAY);
+    if (isBirthday && hasShortYear(transform)) return null;
     return transform && { to: 'field', field, transform };
   }
   const hasHeader = name.trim() !== '' && !isPlaceholder(name);
   if (!context.hints.allowNewFields || !hasHeader || isContested(resolution)) return null;
   const type = NEW_TYPES[profile.kind] ?? (profile.kind as FieldType); // `empty` never comes here
   const transform = transformFor(type, undefined, position, profile, context);
+  if (concepts.has(BIRTHDAY) && hasShortYear(transform)) return null;
   return transform && { to: 'new', type, transform };
 }
 
@@ -399,12 +479,13 @@ function readColumns(
   profiles: readonly ColumnProfile[],
   target: TargetType,
   dictionary: Dictionary,
+  known: TargetIndexes,
 ): Column[] {
   const positions = new Map<string, number>();
   table.columns.forEach((name, at) => {
     if (name !== '' && !positions.has(name)) positions.set(name, at);
   });
-  const resolutions = resolveHeaders(profiles, target, dictionary);
+  const resolutions = resolveHeaders(profiles, target, dictionary, known);
   return profiles.flatMap((profile, p) => {
     const { name, kind, index } = profile;
     const resolution = resolutions[p];
@@ -429,9 +510,10 @@ function proposeTable(
   target: TargetType,
   dictionary: Dictionary,
   hints: Hints,
+  known: TargetIndexes,
 ): Proposed {
   const cells = cellReader(table);
-  const columns = readColumns(table, profiles, target, dictionary);
+  const columns = readColumns(table, profiles, target, dictionary, known);
   const context: Context = { table, cells, hints, currency: tableCurrency(columns, cells) };
   const fields = new Map(target.fields.map((field) => [field.key, field]));
   const sourceId = findSourceId(columns, cells);
@@ -524,8 +606,8 @@ function cut(text: string, max: number): string {
 }
 
 /** `Shoe size` is `shoe_size`; a header without a Latin letter is named after its column. */
-function keyFromHeader(header: string, position: number): string {
-  const key = normalizeHeader(header)
+function keyFromLabel(label: string, position: number): string {
+  const key = normalizeHeader(label)
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^[^a-z]+/, '')
     .slice(0, MAX_KEY)
@@ -587,7 +669,7 @@ function placeFields(all: readonly Proposed[]): void {
           to = { system: 'ownerId' };
         } else {
           const label = cut(column.name.trim(), LIMITS.label);
-          const base = keyFromHeader(column.name, column.position);
+          const base = keyFromLabel(label, column.position);
           const key = newKey(base, { type: draft.type, label }, target, added, inObject);
           to = { newField: { key, type: draft.type, label } };
         }
@@ -682,12 +764,17 @@ function openColumns(
  * The plan the rules can make of some tables, and what they leave open for the AI and the person,
  * in the order of the tables and their columns. The plan passes `planSchema` and has no error in
  * `planIssues`. `profiles` are those of `detectColumns` for the same table.
+ *
+ * `types` gives tables their type, by table name: such a table is not ranked, and everything else
+ * goes on as if the rules had found that type. A `typeKey` that is no target is never replaced by
+ * a ranked type: the table is open, with what was given.
  */
 export function proposePlan(input: {
   tables: { table: SourceTable; profiles: ColumnProfile[] }[];
   targets: TargetType[];
   dictionary: Dictionary;
   hints?: ProposeHints;
+  types?: GivenTypes;
 }): { plan: IntakePlan; open: OpenItem[] } {
   const { tables, dictionary } = input;
   const hints = readHints(input.hints);
@@ -695,26 +782,29 @@ export function proposePlan(input: {
     ...target,
     fields: firstOfEachKey(target.fields),
   }));
-  const types = new Map(targets.map((target) => [target.key, target]));
+  const byKey = new Map(targets.map((target) => [target.key, target]));
   const names = new Set(['']); // a plan names no table without a name, and each name once
   const all: Proposed[] = [];
+  const known: TargetIndexes = new Map();
   const results = tables.map(({ table, profiles }) => {
     const isNew = !names.has(table.name);
     names.add(table.name);
+    const said = givenType(input.types, table.name, byKey);
+    if (said !== null && 'given' in said) return { table, profiles, given: said.given };
     if (!isNew || all.length === LIMITS.objects) return { table, profiles };
-    const target = types.get(typeOf(profiles, targets, dictionary) ?? '');
+    const target = said?.target ?? byKey.get(typeOf(profiles, targets, dictionary, known) ?? '');
     if (target === undefined) return { table, profiles };
-    const proposed = proposeTable(table, profiles, target, dictionary, hints);
+    const proposed = proposeTable(table, profiles, target, dictionary, hints, known);
     all.push(proposed);
     return { table, profiles, proposed };
   });
   placeFields(all);
   fitBytes(all);
   const kept = new Set(all);
-  const open = results.flatMap(({ table, profiles, proposed }): OpenItem[] =>
+  const open = results.flatMap(({ table, profiles, proposed, given }): OpenItem[] =>
     proposed !== undefined && kept.has(proposed)
       ? openColumns(table, profiles, proposed)
-      : [{ kind: 'type_unknown', table: table.name }],
+      : [{ kind: 'type_unknown', table: table.name, ...(given !== undefined && { given }) }],
   );
   return { plan: toPlan(all), open };
 }

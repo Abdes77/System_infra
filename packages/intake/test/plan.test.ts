@@ -170,7 +170,7 @@ describe('one change, one issue', () => {
       setTransform(plan, COMPANIES, 5, { kind: 'multiChoice', separator: ';', map, other: 'new' });
     });
     expect(issues).toEqual([
-      error('objects.0.fields.5.transform.map.partner.optionId', 'unknown_option'),
+      error('objects.0.fields.5.transform.map.0.optionId', 'unknown_option'),
     ]);
   });
 
@@ -417,8 +417,8 @@ describe('issues beside the plain cases', () => {
       fieldAt(plan, PEOPLE, 6).to = toNew('tongue', 'choice');
     });
     expect(issues).toEqual([
-      error('objects.1.fields.6.transform.map.english.optionId', 'unknown_option'),
-      error('objects.1.fields.6.transform.map.swedish.optionId', 'unknown_option'),
+      error('objects.1.fields.6.transform.map.0.optionId', 'unknown_option'),
+      error('objects.1.fields.6.transform.map.1.optionId', 'unknown_option'),
     ]);
   });
 
@@ -508,7 +508,7 @@ describe('issues beside the plain cases', () => {
     ],
     [
       'newOption',
-      'objects.0.fields.5.transform.map.vip.newOption',
+      'objects.0.fields.5.transform.map.0.newOption',
       (plan) => {
         const map = { vip: { newOption: 'x'.repeat(201) } };
         setTransform(plan, COMPANIES, 5, {
