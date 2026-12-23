@@ -227,6 +227,18 @@ describe('screen to page', () => {
     expect(notPart).toEqual([]);
   });
 
+  it('tabs that repeat an id do not fit: one part not in the copy, the content printed once', () => {
+    let deep = block('text', { text: { en: 'deep' } });
+    for (let i = 0; i < 5; i += 1) {
+      const tabs = Array.from({ length: 20 }, () => ({ id: 'a', label: { en: 'A' } }));
+      deep = block('tabs', { tabs, variable: 'v' }, { slots: { a: [deep] } });
+    }
+    const { blocks, notPart } = paper([deep]);
+    expect(notPart).toEqual(['tabs', 'tabs', 'tabs', 'tabs', 'tabs']);
+    expect(blocks).toHaveLength(6);
+    expect(set(blocks, 5)).toEqual({ text: { en: 'deep' } });
+  });
+
   it('keeps document order, a block before its children', () => {
     const child = (t: string, inside: BlockNode[] = []) =>
       block('text', { text: { en: t } }, { children: inside });

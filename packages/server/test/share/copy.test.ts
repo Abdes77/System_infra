@@ -21,7 +21,10 @@ const access = {} as Record<'admin' | 'limited', Awaited<ReturnType<typeof acces
 const dealIds: string[] = [];
 
 /** The amounts of the deals and their total, in minor units and as they may be printed. */
-const AMOUNTS = ['123456', '654321', '777777', '1,234', '6,543', '7,777', '1.2K', '6.5K', '7.8K'];
+const AMOUNTS = [
+  ...['123456', '654321', '777777', '1234.56', '6543.21', '7777.77'],
+  ...['1,234', '6,543', '7,777', '1.2K', '6.5K', '7.8K'],
+];
 
 const mine = {
   v: 1,
@@ -210,6 +213,34 @@ describe('the copy', () => {
     expect(second.html).not.toContain(`${MARK} Alpha`);
   });
 
+  it('prints of a detail the named record only', async () => {
+    const detail = block('detail', {
+      typeId: DEAL,
+      recordId: { value: dealIds[0] },
+      sections: [{ title: { en: 'One deal' }, fields: [NAME, AMOUNT] }],
+    });
+    const { html, missing } = await copy('admin', screenTree([detail]));
+    expect(html).toContain('One deal');
+    expect(html).toContain(`${MARK} Alpha`);
+    expect(html).toContain('€1,234.56');
+    expect(html).not.toContain(`${MARK} Beta`);
+    expect(missing).toBe(0);
+  });
+
+  it('prints no row for a condition on a field the person never sees', async () => {
+    const over = { op: 'gt', left: { field: AMOUNT }, right: { value: 500000 } };
+    const screen = screenTree([
+      block('list', {
+        typeId: DEAL,
+        columns: [{ field: NAME }],
+        filter: { v: 1, root: { op: 'and', args: [mine.root, over] } },
+      }),
+    ]);
+    const { html, missing } = await copy('limited', screen);
+    expect(html).not.toContain(`${MARK} Beta`);
+    expect(missing).toBe(1);
+  });
+
   it("prints the sender's texts as text, not as HTML", async () => {
     const hostile = '<img src=x onerror=alert(1)> <script>alert(2)</script>';
     const { html } = await copy('admin', screenTree([block('text', { text: { en: hostile } })]), {
@@ -245,6 +276,14 @@ describe('the copy', () => {
     expect(await codeOf(makeScreenCopy(passed))).toBe('too_large');
     const textOnly = input('admin', screenTree([]), { deadline: Date.now() - 1 });
     expect(await codeOf(makeScreenCopy(textOnly))).toBe('too_large');
+    expect(readFakePdfs()).toHaveLength(before);
+  });
+
+  it('is too_large for more on paper than one document may hold, and nothing is rendered', async () => {
+    const before = readFakePdfs().length;
+    const items = '- a\n'.repeat(4_900);
+    const long = Array.from({ length: 5 }, () => block('text', { text: { en: items } }));
+    expect(await codeOf(makeScreenCopy(input('admin', screenTree(long))))).toBe('too_large');
     expect(readFakePdfs()).toHaveLength(before);
   });
 

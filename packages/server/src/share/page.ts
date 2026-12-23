@@ -96,7 +96,10 @@ const tabsSource = z.object({
   tabs: z
     .array(z.object({ id: name, label: labelMap }))
     .min(1)
-    .max(20),
+    .max(20)
+    // As the block's own settings: a repeated id would print a slot twice, and 20 times 20 when
+    // nested.
+    .refine((tabs) => new Set(tabs.map((t) => t.id)).size === tabs.length),
 });
 
 // ---------- the paper blocks ----------
