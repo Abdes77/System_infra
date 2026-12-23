@@ -1,0 +1,822 @@
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index ff681b5d8..fd287b7a4 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -2284,6 +2284,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
+ | `print` (feature `core`) | `outputGet`, `outputList`, `outputDownload` (the caller's own files only; `outputDownload` follows the copy rule of permissions.md §5.2: `print_not_ready` until done or after it expired, `print_stale` when the caller's `permissionsVersion` changed or their store no longer returns the record, else a 60-second download link) |
+ | `print` (feature `files.attachments`) | `outputAttach` (track T10A, design part 10, 2.21: one of the caller's own `done`, unexpired, unattached outputs that passes the copy rule of `outputDownload`, else `NOT_FOUND`, `print_not_ready` or `print_stale`; the field must be an `attachment` field of the type the caller sees and may write, else `unknown_field`, `not_attachment` or `read_only`; three steps: one `commitChange` makes the file kind `attachment` with `created_at` now, then the caller's `store.update` adds its id to the field (T03's claim, refused as `records.update` refuses), then one `commitChange` sets the output's `attached_at` with audit and event `print.attached`; any failure after the first step puts the kind back to `print_output` unless a record claimed the file, and the daily `print.outputs.cleanup` repairs a crash between the steps; answers `{ row }` as `records.update`) |
+ | `reports` (feature `reports.export`) | `export` (track T10B, design part 10, 2.6, 2.25 to 2.27 and 4.3: the page comes only from the caller's resolved configuration and must hold a `report.*` block, else `NOT_FOUND`, as is every page while the tenant lacks `reports.pages`; `vars` hold only names the page declares, each a value of the declared type or null (`vars.<name>` `invalid`), at most 2,000 bytes (`vars` `too_large`), and are only compared by the blocks' own filters; refused as `print.render` is with `print_preview`, `print_unavailable` and `too_many`, the limit of 10 counting prints and exports together; one `commitChange` writes the output row (source `report`), the audit `report.export_requested` `{ outputId, pageId, format }` and the job `reports.export.pdf` or `reports.export.xlsx`, which makes the file as the person) |
++| `screens` (feature `assistant.share`, no grant) | `sharedList`, `sharedRevoke` (track TAS5, `docs/design/part-46.md` 4.6, `packages/server/src/share/store.ts`: the caller's own shares only; `sharedList` newest first with an opaque cursor, a page of 20 by default and at most 50, says of each share and each address whether a mail went out, never why one did not, and is refused to a support session with `FORBIDDEN`, because it holds addresses; `sharedRevoke` takes a share back at once and answers how many mails had gone out, the first time again on a repeat, `NOT_FOUND` for another person's, another tenant's and an unknown id, `FORBIDDEN` to a support session and under an honoured preview header) |
+ | `inbox.settings` (feature `inbox.core`, grant `customize`) | `get`, `bind` (track TINB, design part 36 §5: `get` answers `{ bound, bindings, issues }`; `bind` stores the ids of the published types `inbox_conversation`, `inbox_message`, `lead` or answers `VALIDATION` with one issue per key) |
+ | `inbox.channels` (feature `inbox.core`, grant `customize`) | `list`, `create`, `update`, `remove`, `test` (the handler also needs the kind's own key, `inbox.email` or `inbox.test`, else `VALIDATION` `feature_off`; `create` needs a binding (`inbox_not_bound`), claims the route of the account in `platform.inbox_routes` before the row is written and releases it when the write fails (`inbox_route_taken` when held); `remove` releases it after the row is gone; secrets are sealed in the row's box and only `secretNames` are answered or audited; `test` at most 10 per channel per hour, `rate_limited`) |
+ | `inbox.test` (feature `inbox.test`, grant `customize`) | `receive` (`channelId`, `from`, `text`; stages an inbound message on a test channel with `stageInbound`; `{ messageId }`) |
+diff --git a/docs/DECISIONS.md b/docs/DECISIONS.md
+index a4b4460df..31514577f 100644
+--- a/docs/DECISIONS.md
++++ b/docs/DECISIONS.md
+@@ -6322,3 +6322,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
+ - TAS5S03r: column totals and a `detail` list's 20-field pieces follow the first 20 columns only; a list with more than 20 columns gets one muted "not in this copy" line (type `list`) and no totals for the columns left off.
+ - TAS5S03r: a screen block's `visibleWhen` is kept, as a `stack` around the block and what is inside it (checked screens refuse it; dropping it would print what the screen hides); a block with no paper form keeps its children and slots, a known block its children only, `tabs` the slots of its tabs.
+ - TAS5S03r: a `detail` is printed only when `recordId.value` is a lower-case UUID; any other value, like `var`, is "not part", and a `calendar` with one unfit source is left out whole, so that no filter is ever dropped.
++- TAS5S05: accepted: in a workspace whose mail to outsiders is held or limited, `sent` for one address and `not_sent` for another in `screens.sharedList` lets the sender conclude which one is a member's. Sharing among colleagues is not refused for that; a member may see the list of members' names anyway.
++- TAS5S05: the state of a share counts confirmed mails only: `sent` when every address is `sent`, `not_sent` when none is, else `partly_sent`; an `unconfirmed` address does not count as sent, and its own word says that it is not known. `taken_back` goes before `expired`, and both before every other state.
++- TAS5S05: a link whose addresses were removed after 30 days is `open`: it still works, and whether its mails went out is no longer known, so nothing is said about them.
++- TAS5S05: `shareTitle` takes a blank typed title as none; the language of the catalog text is the share's own (`lang` of the row), because `screens.sharedList` takes no language.
+diff --git a/packages/api-contract/src/contract/index.ts b/packages/api-contract/src/contract/index.ts
+index 77c3c704a..c8e2461fe 100644
+--- a/packages/api-contract/src/contract/index.ts
++++ b/packages/api-contract/src/contract/index.ts
+@@ -34,6 +34,7 @@ import { push } from './push.ts';
+ import { records } from './records.ts';
+ import { reports } from './reports.ts';
+ import { schedule } from './schedule.ts';
++import { sharedScreens } from './screens-shared.ts';
+ import { settings } from './settings.ts';
+ import { signin } from './signin.ts';
+ import { signup } from './signup.ts';
+@@ -82,6 +83,7 @@ export const contract = {
+   knowledge,
+   print,
+   reports,
++  screens: sharedScreens,
+   settings,
+   changes,
+   portalSettings,
+diff --git a/packages/api-contract/src/contract/screens-shared.ts b/packages/api-contract/src/contract/screens-shared.ts
+new file mode 100644
+index 000000000..5a4859511
+--- /dev/null
++++ b/packages/api-contract/src/contract/screens-shared.ts
+@@ -0,0 +1,76 @@
++// `screens.shared*`: the screens a member shared (docs/design/part-46.md 4.6, track TAS5). Track
++// TAS10 adds the rest of the group `screens` in a file of its own. A person sees and takes back
++// their own shares only. An answer says of each address whether a mail went out, never why one did
++// not: a reason would tell that the address is dead or that its owner complained.
++import { z } from 'zod';
++import { procedure } from '../meta.ts';
++
++const sharing = { feature: 'assistant.share', scope: 'tenant' } as const;
++
++/** The most shares one `screens.sharedList` page holds, and the default. */
++const SHARED_LIST_MAX = 50;
++const SHARED_LIST_DEFAULT = 20;
++
++/**
++ * `open`: a link that works, of whose mails nothing is said (it had none, or their addresses were
++ * removed after 30 days). `sending`: mails still go out. `sent`, `partly_sent`, `not_sent`: to
++ * every address, to some, to none. `rights_changed`: the copy was not sent, because what the
++ * sender may see changed since. `taken_back` and `expired` go before all of these.
++ */
++const sharedScreenStateSchema = z.enum([
++  'open',
++  'sending',
++  'sent',
++  'partly_sent',
++  'not_sent',
++  'rights_changed',
++  'taken_back',
++  'expired',
++]);
++
++/** `unconfirmed`: the mail provider never answered, and the mail is not sent again. */
++const sharedRecipientStateSchema = z.enum(['waiting', 'sent', 'not_sent', 'unconfirmed']);
++
++/** One share, as the person who made it sees it. */
++const sharedScreenSchema = z.object({
++  id: z.string(),
++  kind: z.enum(['link', 'copy']),
++  /** What the sender typed, else the catalog text "Shared screen" in the share's language. */
++  title: z.string(),
++  /** `/shared/<id>` on the workspace's address for a link; null for a copy. */
++  path: z.string().nullable(),
++  /** ISO times (UTC). */
++  createdAt: z.string(),
++  expiresAt: z.string(),
++  revokedAt: z.string().nullable(),
++  state: sharedScreenStateSchema,
++  /** The addresses the sender gave; empty 30 days after sending. */
++  recipients: z.array(z.object({ address: z.string(), state: sharedRecipientStateSchema })),
++});
++
++export const sharedScreens = {
++  /**
++   * The caller's own shares, ended ones too, newest first, with an opaque cursor; any other cursor
++   * is `VALIDATION` `{ path: 'cursor', code: 'invalid_cursor' }`. `FORBIDDEN` to a support
++   * session: the list holds addresses.
++   */
++  sharedList: procedure({ ...sharing, effect: 'read' })
++    .input(
++      z
++        .object({
++          cursor: z.string().max(500).optional(),
++          limit: z.number().int().min(1).max(SHARED_LIST_MAX).default(SHARED_LIST_DEFAULT),
++        })
++        .optional(),
++    )
++    .output(z.object({ items: z.array(sharedScreenSchema), nextCursor: z.string().nullable() })),
++  /**
++   * Takes one of the caller's own shares back at once: nobody opens it any more, and a mail that
++   * was not begun is not sent. `alreadySent` counts the mails that went out or are going out. A
++   * second call answers the first time. Any id that is no share of the caller is `NOT_FOUND`;
++   * `FORBIDDEN` to a support session and under an honoured preview header.
++   */
++  sharedRevoke: procedure({ ...sharing, effect: 'change' })
++    .input(z.object({ id: z.string().max(100) }))
++    .output(z.object({ id: z.string(), revokedAt: z.string(), alreadySent: z.number().int() })),
++};
+diff --git a/packages/server/src/emails/locales/en.json b/packages/server/src/emails/locales/en.json
+index f1fb73997..760e79484 100644
+--- a/packages/server/src/emails/locales/en.json
++++ b/packages/server/src/emails/locales/en.json
+@@ -228,5 +228,8 @@
+   },
+   "platformNotice": {
+     "linkHint": "Or open this link: {{link}}"
++  },
++  "sharedScreen": {
++    "defaultTitle": "Shared screen"
+   }
+ }
+diff --git a/packages/server/src/emails/screen-share-title.tsx b/packages/server/src/emails/screen-share-title.tsx
+new file mode 100644
+index 000000000..c2ec72645
+--- /dev/null
++++ b/packages/server/src/emails/screen-share-title.tsx
+@@ -0,0 +1,8 @@
++// The title a shared screen goes by (docs/design/part-46.md 4.6): what the sender typed, else the
++// catalog text, for the list of own shares, the mail and the shared page alike.
++import { emailText } from './text.ts';
++
++/** The title of a share in `lang`; a missing or blank one is the catalog's "Shared screen". */
++export function shareTitle(title: string | null, lang = 'en'): string {
++  return title?.trim() ? title : emailText('sharedScreen.defaultTitle', lang);
++}
+diff --git a/packages/server/src/procedures/index.ts b/packages/server/src/procedures/index.ts
+index ed9721f64..c29529613 100644
+--- a/packages/server/src/procedures/index.ts
++++ b/packages/server/src/procedures/index.ts
+@@ -35,6 +35,7 @@ import { records } from './records.ts';
+ import { uniqueProcedures } from './records-unique.ts';
+ import { reports } from './reports.ts';
+ import { schedule } from './schedule.ts';
++import { sharedScreens } from './screens-shared.ts';
+ import { searchProcedures } from './search.ts';
+ import { settings } from './settings.ts';
+ import { signin } from './signin.ts';
+@@ -82,6 +83,7 @@ export const procedures = {
+   portalUsers,
+   print,
+   reports,
++  screens: sharedScreens,
+   settings,
+   notifications,
+   push,
+diff --git a/packages/server/src/procedures/screens-shared.ts b/packages/server/src/procedures/screens-shared.ts
+new file mode 100644
+index 000000000..a95943828
+--- /dev/null
++++ b/packages/server/src/procedures/screens-shared.ts
+@@ -0,0 +1,46 @@
++// `screens.shared*`: a member's own shared screens (docs/design/part-46.md 4.6, step TAS5S05). The
++// request path has already checked the feature `assistant.share` (else NOT_FOUND). Every statement
++// of the store names the caller as the owner, so another person's share, another tenant's and an
++// unknown id are the same NOT_FOUND. What a share and its mails are called to the sender is
++// `publicState`; the row's code, notes and mail ids are not answered.
++import { NotFoundError } from '@erp/records';
++import { shareTitle } from '../emails/screen-share-title.tsx';
++import { tenantContext } from '../middleware/context.ts';
++import { isPreviewRequest } from '../print/outputs.ts';
++import { listShares, publicState, revokeShare, type ShareRow } from '../share/store.ts';
++import { impl } from './base.ts';
++import { mapped } from './records.ts';
++
++const sharedScreen = (row: ShareRow, now: Date) => ({
++  id: row.id,
++  kind: row.kind,
++  title: shareTitle(row.title, row.lang),
++  path: row.kind === 'link' ? `/shared/${row.id}` : null,
++  createdAt: row.createdAt,
++  expiresAt: row.expiresAt,
++  revokedAt: row.revokedAt,
++  ...publicState(row, { now }),
++});
++
++export const sharedScreens = {
++  sharedList: impl.screens.sharedList.handler(({ input, context, errors }) =>
++    mapped(errors, async () => {
++      const t = tenantContext(context);
++      // The list holds the addresses the member wrote to.
++      if (t.actor.staffId) throw errors.FORBIDDEN();
++      const { items, nextCursor } = await listShares(t.db, t.user.id, input ?? {});
++      const now = new Date();
++      return { items: items.map((row) => sharedScreen(row, now)), nextCursor };
++    }),
++  ),
++
++  sharedRevoke: impl.screens.sharedRevoke.handler(({ input, context, errors }) =>
++    mapped(errors, async () => {
++      const t = tenantContext(context);
++      if (t.actor.staffId || isPreviewRequest(t)) throw errors.FORBIDDEN();
++      const revoked = await revokeShare(t.db, t.actor, t.user.id, input.id);
++      if (revoked === null) throw new NotFoundError('unknown share');
++      return revoked;
++    }),
++  ),
++};
+diff --git a/packages/server/src/share/store.ts b/packages/server/src/share/store.ts
+index 1fcbe2ea1..cc864e5b0 100644
+--- a/packages/server/src/share/store.ts
++++ b/packages/server/src/share/store.ts
+@@ -58,6 +58,18 @@ export type RecipientState =
+   | 'cancelled'
+   | 'unconfirmed';
+ 
++/** What `screens.sharedList` calls a share and one of its recipients (`publicState`). */
++export type PublicShareState =
++  | 'open'
++  | 'sending'
++  | 'sent'
++  | 'partly_sent'
++  | 'not_sent'
++  | 'rights_changed'
++  | 'taken_back'
++  | 'expired';
++export type PublicRecipientState = 'waiting' | 'sent' | 'not_sent' | 'unconfirmed';
++
+ export interface ShareRecipient {
+   /** 1 to 5; never changes, so a mail's idempotency key can name it. */
+   n: number;
+@@ -385,6 +397,52 @@ function positionOf(cursor: string): { at: string; id: string } {
+   throw refuse('cursor', 'invalid_cursor');
+ }
+ 
++/** What the sender is told of one address: whether its mail went out, never why it did not. */
++const RECIPIENT_WORDS = {
++  queued: 'waiting',
++  sending: 'waiting',
++  sent: 'sent',
++  held: 'not_sent',
++  limited: 'not_sent',
++  suppressed: 'not_sent',
++  paused: 'not_sent',
++  invalid: 'not_sent',
++  failed: 'not_sent',
++  cancelled: 'not_sent',
++  unconfirmed: 'unconfirmed',
++} as const satisfies Record<RecipientState, PublicRecipientState>;
++
++/** The state of a share in the words of `screens.sharedList`; `sent` counts confirmed mails only. */
++function shareWord(share: ShareRow, now: Date): PublicShareState {
++  if (share.revokedAt !== null) return 'taken_back';
++  if (Date.parse(share.expiresAt) <= now.getTime()) return 'expired';
++  if (share.state === 'rights_changed') return 'rights_changed';
++  if (share.state === 'queued') return 'sending';
++  // The addresses are emptied after 30 days: the link still works, and of its mails nothing is known.
++  const mailless = share.kind === 'link' && share.recipients.length === 0;
++  if (share.state === 'ready' || mailless) return 'open';
++  const sent = share.recipients.filter((r) => r.state === 'sent').length;
++  if (sent === 0) return 'not_sent';
++  return sent === share.recipients.length ? 'sent' : 'partly_sent';
++}
++
++/** What the sender sees of a share's state and of its recipients: no reason, no audience, no id. */
++export function publicState(
++  share: ShareRow,
++  o: ShareClock = {},
++): {
++  state: PublicShareState;
++  recipients: { address: string; state: PublicRecipientState }[];
++} {
++  return {
++    state: shareWord(share, o.now ?? new Date()),
++    recipients: share.recipients.map((r) => ({
++      address: r.address,
++      state: RECIPIENT_WORDS[r.state],
++    })),
++  };
++}
++
+ /** One page of a person's own shares, ended ones too, newest first by `(created_at desc, id)`. */
+ export async function listShares(
+   db: TenantDb,
+diff --git a/packages/server/test/billing-stage/matrix.test.ts b/packages/server/test/billing-stage/matrix.test.ts
+index 92ce17343..3afd9c15f 100644
+--- a/packages/server/test/billing-stage/matrix.test.ts
++++ b/packages/server/test/billing-stage/matrix.test.ts
+@@ -144,7 +144,7 @@ describe('the classification of the contract', () => {
+       inbox.ai.settings.get knowledge.sources.list knowledge.items.list knowledge.search
+       changes.since portalSettings.get portalUsers.list portalDomains.list signin.policyGet signin.account
+       signin.devices money.context money.entities.list money.currencies.list
+-      money.rates.list money.rates.table`.split(/\s+/);
++      money.rates.list money.rates.table screens.sharedList`.split(/\s+/);
+     // What costs money: the AI, a plan or seat change and a workspace's Checkout (design part 6,
+     // 4.3), and a crawl of a website (it reads pages and asks the model).
+     const spends = [
+diff --git a/packages/server/test/isolation-inputs/screens-shared.ts b/packages/server/test/isolation-inputs/screens-shared.ts
+new file mode 100644
+index 000000000..523698076
+--- /dev/null
++++ b/packages/server/test/isolation-inputs/screens-shared.ts
+@@ -0,0 +1,15 @@
++// Isolation inputs of `screens.shared*` (docs/design/part-46.md 4.6, step TAS5S05). Each tenant's
++// owner has two links without addresses, made through `createShare`, whose title, note and screen
++// carry the sentinel:
++// - `screens.sharedList` takes no id: the answer to A holds A's shares and nothing of B.
++// - `screens.sharedRevoke` takes back `spareSharedScreenId`; B's in its place, a link B's owner
++//   could take back in B, is `NOT_FOUND` and stays open.
++import type { ProcedureInputs } from './types.ts';
++
++export const procedures: ProcedureInputs = {
++  'screens.sharedList': { input: () => ({ limit: 50 }), swap: {} },
++  'screens.sharedRevoke': {
++    input: (t) => ({ id: t.spareSharedScreenId }),
++    swap: { spareSharedScreenId: 'spareSharedScreenId' },
++  },
++};
+diff --git a/packages/server/test/isolation-inputs/types.ts b/packages/server/test/isolation-inputs/types.ts
+index 6bd94c01c..391962676 100644
+--- a/packages/server/test/isolation-inputs/types.ts
++++ b/packages/server/test/isolation-inputs/types.ts
+@@ -173,6 +173,10 @@ export interface TenantIds {
+   reportPdfOutputId: string;
+   /** A `queued` report output of the owner from `reportPageId`, format `xlsx`. */
+   reportXlsxOutputId: string;
++  /** A link the owner shared (`tenant.shared_screens`), nobody mailed; its title, note and screen carry the sentinel. */
++  sharedScreenId: string;
++  /** A second such link of the owner, which `screens.sharedRevoke` takes back. */
++  spareSharedScreenId: string;
+   /**
+    * An active offline device of the owner (`tenant.offline_devices`, part 21); its label carries
+    * the sentinel. The tenant allows offline use (`tenant.offline_settings`).
+diff --git a/packages/server/test/isolation/world.ts b/packages/server/test/isolation/world.ts
+index ca453c4ec..7a3cecdb5 100644
+--- a/packages/server/test/isolation/world.ts
++++ b/packages/server/test/isolation/world.ts
+@@ -24,7 +24,8 @@
+ // settings row, an invited portal user, and an active one signed in on the tenant's portal host
+ // (`portalHostFor`) the way a person signs in, by an emailed code (T20AS11, T20AS12, T20AS14).
+ // Each tenant has a default legal entity, as provisioning makes it, and a manual USD to SEK rate of
+-// its own (T14ES05, T14ES06).
++// its own (T14ES05, T14ES06). Each tenant's owner shared two screens as links nobody was mailed
++// (TAS5S05).
+ import { createHash } from 'node:crypto';
+ import { mkdtempSync } from 'node:fs';
+ import { tmpdir } from 'node:os';
+@@ -67,6 +68,7 @@ import { portalHostFor } from '../../src/portal/domain.ts';
+ import { createOutput } from '../../src/print/outputs.ts';
+ import { bindSchedule } from '../../src/schedule/binding.ts';
+ import { readScheduleSettings, setScheduleSettings } from '../../src/schedule/settings.ts';
++import { createShare } from '../../src/share/store.ts';
+ import {
+   portalSignIn,
+   seedTenant,
+@@ -1124,6 +1126,33 @@ async function buildTenant(
+   };
+   const reportPdfOutputId = await reportOutput('pdf');
+   const reportXlsxOutputId = await reportOutput('xlsx');
++  // Two screens the owner shared as links (part 46). No address: a queued share would wait for a
++  // job that does not exist before TAS5S12r.
++  const sharedLink = async (name: string): Promise<string> => {
++    const share = await createShare(
++      db,
++      { userId: user(ownerEmail), staffId: null, requestId: actor.requestId },
++      {
++        kind: 'link',
++        title: `${sentinel} ${name}`,
++        note: `${sentinel} ${name} note`,
++        screen: {
++          format: 1,
++          title: `${sentinel} ${name}`,
++          root: { id: newId(), type: 'text', v: 1, settings: { text: en(`${sentinel} ${name}`) } },
++        },
++        typeIds: [],
++        permissionsVersion: null,
++        lang: 'en',
++        timeZone: 'UTC',
++        addresses: [],
++        commandId: newId(),
++      },
++    );
++    return share.id;
++  };
++  const sharedScreenId = await sharedLink('shared screen');
++  const spareSharedScreenId = await sharedLink('spare shared screen');
+   // A CSV import of the owner (T06CS05b), `running`, with one chunk whose cell is the sentinel.
+   const importId = newId();
+   await seedWorkflowRows(seeded.tenantId, [
+@@ -1249,6 +1278,8 @@ async function buildTenant(
+     reportPageId: own.reportPageId,
+     reportPdfOutputId,
+     reportXlsxOutputId,
++    sharedScreenId,
++    spareSharedScreenId,
+     importId,
+     offlineDeviceId,
+     scheduleBookingId: schedule.bookingId,
+@@ -1321,6 +1352,8 @@ async function buildTenant(
+       ids.reportPageId,
+       ids.reportPdfOutputId,
+       ids.reportXlsxOutputId,
++      ids.sharedScreenId,
++      ids.spareSharedScreenId,
+       ids.importId,
+       ids.offlineDeviceId,
+       ids.scheduleBookingId,
+diff --git a/packages/server/test/share/procedures.test.ts b/packages/server/test/share/procedures.test.ts
+new file mode 100644
+index 000000000..49d9a4e0f
+--- /dev/null
++++ b/packages/server/test/share/procedures.test.ts
+@@ -0,0 +1,392 @@
++// `screens.sharedList` and `screens.sharedRevoke` (step TAS5S05) through the API, as signed-in
++// members of a CRM workspace: whose shares a member sees, what they are told of each and of each
++// address, and taking one back. The mails themselves are a later step's: the states a sending job
++// leaves are written into the rows here.
++import { newId } from '@erp/db/id';
++import { beforeAll, describe, expect, it } from 'vitest';
++import { createSupportSession } from '../../src/auth/index.ts';
++import { PREVIEW_HEADER } from '../../src/context.ts';
++import { createShare, type NewShare, type RecipientState } from '../../src/share/store.ts';
++import { testApp } from '../../src/testing.ts';
++import { redeemedSupportHandoff } from '../notifications/support.ts';
++import { overrideFeatures } from '../permissions/support.ts';
++import { inTenant } from '../print/support.ts';
++import { crmWorkspace, type Member, type Workspace } from '../procedures/support.ts';
++import {
++  auditOf,
++  eventsOf,
++  newCopy,
++  newShare,
++  personActor,
++  setRecipientStates,
++  sharesOf,
++} from './support.ts';
++
++interface Item {
++  id: string;
++  kind: string;
++  title: string;
++  path: string | null;
++  createdAt: string;
++  expiresAt: string;
++  revokedAt: string | null;
++  state: string;
++  recipients: { address: string; state: string }[];
++}
++interface Page {
++  items: Item[];
++  nextCursor: string | null;
++}
++
++let ws: Workspace;
++let other: Workspace;
++/** A workspace without `assistant.share`. */
++let off: Workspace;
++let app: ReturnType<typeof testApp>;
++beforeAll(async () => {
++  [ws, other, off] = [await crmWorkspace(), await crmWorkspace(), await crmWorkspace()];
++  for (const w of [ws, other]) await overrideFeatures(w.tenantId, { 'assistant.share': true });
++  app = testApp();
++}, 180_000);
++
++interface Session {
++  session: { cookie: string };
++}
++const call = async (
++  w: Workspace,
++  as: Session,
++  path: string,
++  input?: unknown,
++  headers: Record<string, string> = {},
++): Promise<{ status: number; data: unknown }> => {
++  const res = await app.fetch(
++    new Request(`https://${w.host}/api/rpc/${path.replace('.', '/')}`, {
++      method: 'POST',
++      headers: {
++        origin: `https://${w.host}`,
++        cookie: as.session.cookie,
++        'content-type': 'application/json',
++        ...headers,
++      },
++      body: JSON.stringify({ json: input }),
++    }),
++  );
++  return { status: res.status, data: ((await res.json()) as { json: unknown }).json };
++};
++const list = async (m: Member, input?: unknown, w = ws): Promise<Page> => {
++  const res = await call(w, m, 'screens.sharedList', input);
++  expect(res.status, JSON.stringify(res.data)).toBe(200);
++  return res.data as Page;
++};
++const revoke = (m: Member, id: string, w = ws) => call(w, m, 'screens.sharedRevoke', { id });
++const share = async (m: Member, over: Partial<NewShare> = {}, now?: Date, w = ws) =>
++  (await createShare(w.db, personActor(m.userId), newShare(over), now ? { now } : {})).id;
++const itemOf = async (m: Member, id: string): Promise<Item> => {
++  const found = (await list(m, { limit: 50 })).items.find((i) => i.id === id);
++  if (!found) throw new Error('the share is not in the list');
++  return found;
++};
++/** Sets columns of a share, as a later job would. */
++const setShare = (id: string, set: string) =>
++  inTenant(
++    ws.tenantId,
++    `update tenant.shared_screens set ${set} where tenant_id = $1::uuid and id = $2::uuid`,
++    [ws.tenantId, id],
++  );
++const revokedAtOf = async (m: Member, id: string, w = ws) =>
++  (await sharesOf(w.tenantId, m.userId)).find((r) => r.id === id)?.revoked_at;
++const removeSharesOf = (m: Member) =>
++  inTenant(
++    ws.tenantId,
++    'delete from tenant.shared_screens where tenant_id = $1::uuid and owner_id = $2::uuid',
++    [ws.tenantId, m.userId],
++  );
++const supportOf = async (m: Member): Promise<Session> => {
++  const handoff = await redeemedSupportHandoff(m.userId, ws.tenantId);
++  const support = await createSupportSession(m.userId, ws.tenantId, handoff.id, handoff.staffId);
++  return { session: { cookie: support.setCookie.split(';')[0] as string } };
++};
++const refused = (res: { status: number; data: unknown }, status: number, code: string) => {
++  expect(res.status, JSON.stringify(res.data)).toBe(status);
++  expect(res.data).toMatchObject({ code });
++};
++const mails = (n: number) => Array.from({ length: n }, (_, i) => `person-${i + 1}@mail.test`);
++
++describe('screens.sharedList', () => {
++  it('gives the own shares only, newest first', async () => {
++    const { sales, viewer } = ws.members;
++    const older = await share(sales, { title: 'Older' }, new Date(Date.now() - 60_000));
++    const newer = await share(sales, { title: 'Newer' });
++    const theirs = await share(viewer, { title: 'A colleague' });
++    const elsewhere = await share(other.members.sales, { title: 'Elsewhere' }, undefined, other);
++    expect((await list(sales)).items.map((i) => i.id)).toEqual([newer, older]);
++    expect((await list(viewer)).items.map((i) => i.id)).toEqual([theirs]);
++    expect((await list(ws.members.limited)).items).toEqual([]);
++    expect((await list(other.members.sales, undefined, other)).items.map((i) => i.id)).toEqual([
++      elsewhere,
++    ]);
++  });
++
++  it('answers a link with its path and a copy without one, and no key beyond these', async () => {
++    const m = ws.members.sales;
++    const now = new Date();
++    const link = await share(m, { title: 'A link', note: 'The secret note' }, now);
++    const copy = await share(m, newCopy({ title: 'A copy' }), now);
++    await inTenant(
++      ws.tenantId,
++      `update tenant.shared_screens
++          set code = 'some_code', state = 'done', sent_at = now(),
++              recipients = jsonb_build_array(recipients->0 || $3::jsonb)
++        where tenant_id = $1::uuid and id = $2::uuid`,
++      [
++        ws.tenantId,
++        copy,
++        JSON.stringify({ state: 'suppressed', audience: 'external', messageId: newId(), tries: 2 }),
++      ],
++    );
++    const day = 24 * 60 * 60 * 1000;
++    // `toEqual` on the whole answer: a further key of an item or a recipient fails here.
++    expect(await itemOf(m, link)).toEqual({
++      id: link,
++      kind: 'link',
++      title: 'A link',
++      path: `/shared/${link}`,
++      createdAt: now.toISOString(),
++      expiresAt: new Date(now.getTime() + 90 * day).toISOString(),
++      revokedAt: null,
++      state: 'open',
++      recipients: [],
++    });
++    expect(await itemOf(m, copy)).toEqual({
++      id: copy,
++      kind: 'copy',
++      title: 'A copy',
++      path: null,
++      createdAt: now.toISOString(),
++      expiresAt: new Date(now.getTime() + 30 * day).toISOString(),
++      revokedAt: null,
++      state: 'not_sent',
++      recipients: [{ address: 'one@mail.test', state: 'not_sent' }],
++    });
++    const page = await call(ws, m, 'screens.sharedList');
++    expect(Object.keys(page.data as Page).sort()).toEqual(['items', 'nextCursor']);
++    for (const hidden of ['secret note', 'some_code', 'suppressed', 'external', 'messageId']) {
++      expect(JSON.stringify(page.data)).not.toContain(hidden);
++    }
++  });
++
++  it('pages 5 shares of one moment by 2, each once', async () => {
++    const m = ws.members.limited;
++    const now = new Date();
++    const ids = [];
++    for (let i = 0; i < 5; i += 1) ids.push(await share(m, {}, now));
++    const seen: string[][] = [];
++    let cursor: string | undefined;
++    do {
++      const page = await list(m, { limit: 2, ...(cursor ? { cursor } : {}) });
++      seen.push(page.items.map((i) => i.id));
++      cursor = page.nextCursor ?? undefined;
++    } while (cursor && seen.length < 10);
++    expect(seen.map((p) => p.length)).toEqual([2, 2, 1]);
++    expect(seen.flat()).toEqual([...ids].sort());
++  });
++
++  it('gives 20 without a limit and takes 1 to 50', async () => {
++    const m = ws.mover;
++    for (let i = 0; i < 21; i += 1) await share(m);
++    const first = await list(m);
++    expect(first.items).toHaveLength(20);
++    const rest = await list(m, { cursor: first.nextCursor });
++    expect(rest.items).toHaveLength(1);
++    expect(rest.nextCursor).toBeNull();
++    expect((await list(m, { limit: 50 })).items).toHaveLength(21);
++    for (const limit of [0, 51, 1.5]) {
++      expect((await call(ws, m, 'screens.sharedList', { limit })).status, String(limit)).toBe(400);
++    }
++    await removeSharesOf(m);
++  });
++
++  it('refuses a cursor from anywhere else', async () => {
++    for (const cursor of ['x', 'null', '!', Buffer.from('["2026",1]').toString('base64url')]) {
++      const res = await call(ws, ws.members.sales, 'screens.sharedList', { cursor });
++      expect(res.data, cursor).toMatchObject({
++        code: 'VALIDATION',
++        data: { issues: [{ path: 'cursor', code: 'invalid_cursor' }] },
++      });
++    }
++  });
++
++  it('gives the eleven states of a recipient as four words and no reason', async () => {
++    const m = ws.members.sales;
++    const words: Record<RecipientState, string> = {
++      queued: 'waiting',
++      sending: 'waiting',
++      sent: 'sent',
++      held: 'not_sent',
++      limited: 'not_sent',
++      suppressed: 'not_sent',
++      paused: 'not_sent',
++      invalid: 'not_sent',
++      failed: 'not_sent',
++      cancelled: 'not_sent',
++      unconfirmed: 'unconfirmed',
++    };
++    const states = Object.keys(words) as RecipientState[];
++    expect(states).toHaveLength(11);
++    for (let from = 0; from < states.length; from += 5) {
++      const some = states.slice(from, from + 5);
++      const id = await share(m, { addresses: mails(some.length) });
++      await setRecipientStates(ws.tenantId, id, some);
++      expect((await itemOf(m, id)).recipients).toEqual(
++        some.map((state, i) => ({ address: `person-${i + 1}@mail.test`, state: words[state] })),
++      );
++    }
++  });
++
++  it('names each state of a share', async () => {
++    const m = ws.members.sales;
++    const stateWith = async (states: RecipientState[], set: string) => {
++      const id = await share(m, { addresses: mails(states.length) });
++      await setRecipientStates(ws.tenantId, id, states);
++      await setShare(id, set);
++      return (await itemOf(m, id)).state;
++    };
++    const past = `expires_at = now() - interval '1 second'`;
++    expect((await itemOf(m, await share(m))).state).toBe('open');
++    expect(await stateWith(['sent', 'queued'], `state = 'queued'`)).toBe('sending');
++    expect(await stateWith(['sent', 'sent'], `state = 'done'`)).toBe('sent');
++    expect(await stateWith(['sent', 'held'], `state = 'done'`)).toBe('partly_sent');
++    expect(await stateWith(['sent', 'unconfirmed'], `state = 'done'`)).toBe('partly_sent');
++    expect(await stateWith(['held', 'failed'], `state = 'done'`)).toBe('not_sent');
++    expect(await stateWith(['unconfirmed'], `state = 'done'`)).toBe('not_sent');
++    expect(await stateWith(['cancelled'], `state = 'failed', code = 'no_host'`)).toBe('not_sent');
++    expect(await stateWith(['sent', 'cancelled'], `state = 'failed'`)).toBe('partly_sent');
++    expect(await stateWith(['cancelled'], `state = 'rights_changed'`)).toBe('rights_changed');
++    expect(await stateWith(['sent'], `state = 'done', ${past}`)).toBe('expired');
++    // Taken back goes before expired.
++    expect(await stateWith(['sent'], `state = 'done', revoked_at = now(), ${past}`)).toBe(
++      'taken_back',
++    );
++  });
++
++  it('claims nothing about mails once the addresses are gone: the link is open', async () => {
++    const m = ws.members.sales;
++    const id = await share(m, { addresses: mails(2) });
++    await setShare(id, `state = 'done', sent_at = now(), recipients = '[]'::jsonb`);
++    expect(await itemOf(m, id)).toMatchObject({ state: 'open', recipients: [] });
++  });
++
++  it('gives the catalog title for a share without a typed one', async () => {
++    const m = ws.members.sales;
++    const ids = [await share(m, { title: null }), await share(m, { title: ' ', lang: 'ar-XB' })];
++    for (const id of ids) expect((await itemOf(m, id)).title).toBe('Shared screen');
++  });
++
++  it('is NOT_FOUND without the feature and FORBIDDEN to a support session', async () => {
++    refused(await call(off, off.members.admin, 'screens.sharedList'), 404, 'NOT_FOUND');
++    const support = await supportOf(ws.members.sales);
++    refused(await call(ws, support, 'screens.sharedList'), 403, 'FORBIDDEN');
++  });
++});
++
++describe('screens.sharedRevoke', () => {
++  it('takes an own share back; the list says so', async () => {
++    const m = ws.members.sales;
++    const id = await share(m);
++    const res = await revoke(m, id);
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++    expect(res.data).toEqual({ id, revokedAt: expect.any(String), alreadySent: 0 });
++    const { revokedAt } = res.data as { revokedAt: string };
++    expect((await revokedAtOf(m, id))?.toISOString()).toBe(revokedAt);
++    expect(await itemOf(m, id)).toMatchObject({ state: 'taken_back', revokedAt });
++    const audit = (await auditOf(ws.tenantId, id)).filter(
++      (a) => a.action === 'screen.share_revoke',
++    );
++    expect(audit).toMatchObject([{ actor: m.userId, detail: { shareId: id, alreadySent: 0 } }]);
++  });
++
++  it('answers the first time when asked twice, and writes once', async () => {
++    const m = ws.members.sales;
++    const id = await share(m);
++    const first = await revoke(m, id);
++    const again = await revoke(m, id);
++    expect(again.status).toBe(200);
++    expect(again.data).toEqual(first.data);
++    const topics = (await eventsOf(ws.tenantId, id)).map((e) => e.topic);
++    expect(topics.filter((t) => t === 'screen.share_revoke')).toHaveLength(1);
++  });
++
++  it('counts the mails that went out and stops the rest', async () => {
++    const m = ws.members.sales;
++    const id = await share(m, { addresses: mails(4) });
++    await setRecipientStates(ws.tenantId, id, ['sent', 'sending', 'queued', 'held']);
++    const res = await revoke(m, id);
++    expect(res.data).toEqual({ id, revokedAt: expect.any(String), alreadySent: 2 });
++    const [row] = (await sharesOf(ws.tenantId, m.userId)).filter((r) => r.id === id);
++    expect(row?.recipients.map((r) => r.state)).toEqual(['sent', 'sending', 'cancelled', 'held']);
++    expect((await itemOf(m, id)).recipients.map((r) => r.state)).toEqual([
++      'sent',
++      'waiting',
++      'not_sent',
++      'not_sent',
++    ]);
++  });
++
++  it("answers NOT_FOUND for a colleague's, another tenant's and an unknown id alike", async () => {
++    const theirs = await share(ws.members.viewer);
++    const elsewhere = await share(other.members.admin, {}, undefined, other);
++    const answers = [];
++    // The admin of the workspace holds every grant and is still not the owner.
++    for (const id of [theirs, elsewhere, newId(), 'no id', '']) {
++      const res = await revoke(ws.members.admin, id);
++      refused(res, 404, 'NOT_FOUND');
++      answers.push(JSON.stringify(res.data));
++    }
++    expect(new Set(answers).size).toBe(1);
++    expect(await revokedAtOf(ws.members.viewer, theirs)).toBeNull();
++    expect(await revokedAtOf(other.members.admin, elsewhere, other)).toBeNull();
++  });
++
++  it('takes back an expired share', async () => {
++    const m = ws.members.sales;
++    const id = await share(m, {}, new Date(Date.now() - 91 * 24 * 60 * 60 * 1000));
++    expect((await itemOf(m, id)).state).toBe('expired');
++    expect((await revoke(m, id)).status).toBe(200);
++    expect((await itemOf(m, id)).state).toBe('taken_back');
++  });
++
++  it('is NOT_FOUND without the feature, and the share stays', async () => {
++    const m = off.members.sales;
++    const id = await share(m, {}, undefined, off);
++    refused(await revoke(m, id, off), 404, 'NOT_FOUND');
++    expect(await revokedAtOf(m, id, off)).toBeNull();
++  });
++
++  it('is FORBIDDEN under an honoured preview; a header that is not honoured changes nothing', async () => {
++    const { admin, sales } = ws.members;
++    const id = await share(admin);
++    for (const mode of ['1', 'live']) {
++      const headers = { [PREVIEW_HEADER]: mode };
++      refused(await call(ws, admin, 'screens.sharedRevoke', { id }, headers), 403, 'FORBIDDEN');
++    }
++    expect(await revokedAtOf(admin, id)).toBeNull();
++    // `sales` holds no grant of the builder, so the header asks for nothing.
++    const own = await share(sales);
++    const res = await call(
++      ws,
++      sales,
++      'screens.sharedRevoke',
++      { id: own },
++      { [PREVIEW_HEADER]: '1' },
++    );
++    expect(res.status, JSON.stringify(res.data)).toBe(200);
++  });
++
++  it('is FORBIDDEN to a support session, and the share stays', async () => {
++    const m = ws.members.sales;
++    const id = await share(m);
++    const support = await supportOf(m);
++    refused(await call(ws, support, 'screens.sharedRevoke', { id }), 403, 'FORBIDDEN');
++    expect(await revokedAtOf(m, id)).toBeNull();
++  });
++});
