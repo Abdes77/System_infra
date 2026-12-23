@@ -2,8 +2,8 @@
   "version": 1,
   "status": "running",
   "started_at": "2026-12-21T23:14:01Z",
-  "runner": "01LiNex31z7EWD94BdNFubvC",
-  "lean": true,
+  "runner": "016VpDmm4U6hRjtTpyW2tg3w",
+  "lean": false,
   "current": {
     "id": "T09AS14",
     "phase": "review",
@@ -168,7 +168,7 @@
     "T09AS15",
     "T09AS16"
   ],
-  "watchdog": "trig_01VFAmtKCw3vZYWdR5QVkVyb",
+  "watchdog": null,
   "runner_started_at": "2026-12-21T23:14:04Z",
   "last_failure": {
     "id": "T09AS07",
@@ -177,5 +177,6 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09AS07.md) says:\n# T09AS07 · What a key may learn: `publicApi.self` and `publicApi.schema`\n\nThe step is built. One assertion in a frozen file contradicts it, so the full verify cannot exit 0.\n\n## What blocks\n\n`tools/checks/test/public-api.test.ts`, line 170, under \"Do not change\" (`tools/checks/**`):\n\n    expect(ok.stdout).toContain(`8 paths in ${DOCUMENT}`);\n\nThe brief adds two public procedures, so the check `public-api` now prints\n`public-api ok: 10 public procedures, 10 paths in packages/api-contract/openapi/v1.json`. The check itself is right.\n\n**Correction needed:** change `8 paths` to `10 paths` in that line. Nothing else in the step has to change.\n\nThat case stops at line 170. I ran what its remaining lines assert by hand: the check on a copy of `v1.json` with\nanother title (`--document=<copy>`) exits 1 with one error line, \"... differs from what the generator writes; run\n`pnpm api:openapi`, then commit ...\".\n\n## Verify\n\nVerify: exit 1 in 1528 s\n\nThat full `pnpm verify` ran alone, after the last change to any source, test or document file (only this report was\nwritten after it). `ensure`, `typecheck`, `lint` and `check` passed. `pnpm test`: `Test Files 1 failed | 1389 passed\n| 26 skipped (1",
     "log": null,
     "at": "2026-12-22T12:48:37Z"
-  }
+  },
+  "taken_over_at": "2026-12-23T09:39:49Z"
 }

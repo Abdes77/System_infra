@@ -335,7 +335,7 @@ No agent of this track runs on Fable: each review below runs on Opus at high by 
 - T09A T09AS05: independent review of the `commandId` per key on the write path of every record (migration 0902, `claimCommand`) and of the frozen `docs/contracts/records.md` §6.14 — commits: see step
 - T09A T09AS06: independent sign-in and isolation review of the `/api/v1` stage (order of refusals, what a caller without a key may cost, one identical 401, cookie never read, only public procedures, plain error answers, route limit and front door) and of the frozen `docs/contracts/tenancy.md` §6.8 — commits: see step
 - T09A T09AS09: independent permissions review of the delegation in `apiKeys.create` (the caller's rights read in the write, fresh sign-in, support session and preview, `coverIssues` and `conditionIssues`, the race at the limit), of the lock-exempt `list` and `revoke` and of the key shown only once — commits: see step
-- T09A T09AS14: independent end-to-end review of the hardened path (stage, key, access, procedures, job, migrations, restore) — commits: see step
+- T09A T09AS14: independent end-to-end review of the hardened path (stage, key, access, procedures, job, migrations, restore) — commits: see step (runs on Fable itself from 23 December 2026, COORDINATION.md section 13; see T09AS14.review.md)
 
 - T13F plan review: completeness and architecture critic of the plan (was fable high, ran on opus high) — no commits (plan); `autobuild/archive/T13F/FABLE_OWED.md`
 - T13F T13FS02b: second look at the AI step's runner (rendering as the principal, model input, injection frame; independent review done on opus high) — commits: 59ac122cd, 47dad7dc1, 5614e5096, 30515c96d
