@@ -82,6 +82,7 @@
     "kpi:feed": "node tools/kpi/feed.mjs",
     "kpi:rollout": "node tools/kpi/rollout.mjs",
     "kpi:device": "node tools/kpi/device.mjs",
+    "kpi:offline": "node tools/kpi/offline.mjs",
     "kpi:limits": "node tools/kpi/limits.mjs",
     "seed:templates": "tsx tools/seed/templates.mjs",
     "seed:platform": "tsx tools/seed/platform.mjs",

@@ -139,7 +139,8 @@ const TENANT_FEATURES = FEATURE_KEYS.filter(
     key !== 'ai.history' &&
     key !== 'datasources.core' &&
     key !== 'imports.scheduled' &&
-    key !== 'money.packs',
+    key !== 'money.packs' &&
+    key !== 'assistant.files',
 );
 
 /**

@@ -11,7 +11,8 @@
 // valid `crawl` and `remove` then find A's world source again: their `prepare` writes it back
 // (`ready`, same id) when it is gone. `remove` comes last. `knowledge.search` has no id: its valid
 // call asks for A's own fact. `knowledge.profile.*` has no id either: the valid `update`, called
-// once, writes A's first profile.
+// once, writes A's first profile. `knowledge.playbook.*` (TKNW2S07) takes no id, no tenant and no
+// segment: the valid `override` writes A's own section, which the valid `reset` removes.
 import { seedKnowledge } from '../isolation/world.ts';
 import type { PrepareCall, ProcedureEntry, ProcedureInputs, TenantIds } from './types.ts';
 
@@ -64,6 +65,15 @@ export const procedures: ProcedureInputs = {
     swap: {},
   },
   'knowledge.search': { input: () => ({ query: 'Do you repair roofs and gutters?' }), swap: {} },
+  'knowledge.playbook.get': { input: () => undefined, swap: {} },
+  'knowledge.playbook.override': {
+    input: (t) => ({
+      section: 'vocabulary',
+      content: [{ term: `${t.subdomain} ridge vent`, definition: 'A vent along the ridge.' }],
+    }),
+    swap: {},
+  },
+  'knowledge.playbook.reset': { input: () => ({ section: 'vocabulary' }), swap: {} },
   'knowledge.items.update': byItem((t) => ({ title: `${t.subdomain} roof and gutter repairs` })),
   'knowledge.items.pin': byItem(() => ({ pinned: true })),
   'knowledge.items.archive': byItem(() => ({ archived: true })),

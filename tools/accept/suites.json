@@ -21,7 +21,7 @@
       "command": "pnpm test:e2e",
       "step": "S044",
       "timeout": 2400,
-      "minPassed": 190
+      "minPassed": 191
     },
     {
       "id": "test:a11y",
@@ -88,7 +88,7 @@
       "id": "access-scopes",
       "command": "pnpm test packages/permissions/test/vars.test.ts packages/records/test/org-unit-field packages/records/test/via packages/server/test/request-path/access-attributes.test.ts",
       "step": "T12CS07",
-      "timeout": 60
+      "timeout": 40
     },
     {
       "id": "access-delegation",
@@ -178,6 +178,12 @@
       "timeout": 200
     },
     {
+      "id": "kpi:offline",
+      "command": "pnpm kpi:offline --gate",
+      "step": "T21CS14a",
+      "timeout": 120
+    },
+    {
       "id": "kpi:k1:selftest",
       "command": "pnpm kpi:k1:selftest",
       "step": "S087",
@@ -217,25 +223,25 @@
       "id": "connectors:leak",
       "command": "pnpm test packages/server/test/connectors/leak.test.ts",
       "step": "T08AS16",
-      "timeout": 80
+      "timeout": 40
     },
     {
       "id": "findings:schema",
       "command": "node tools/checks/findings.mjs --schema",
       "step": "S087",
-      "timeout": 60
+      "timeout": 20
     },
     {
       "id": "findings:closed:S089",
       "command": "node tools/checks/findings.mjs --closed S089",
       "step": "S089",
-      "timeout": 60
+      "timeout": 20
     },
     {
       "id": "findings:closed:S090",
       "command": "node tools/checks/findings.mjs --closed S090",
       "step": "S090",
-      "timeout": 60
+      "timeout": 20
     },
     {
       "id": "live:email",
@@ -389,7 +395,7 @@
       "id": "S098:test-packages/blocks/test/print",
       "command": "pnpm test packages/blocks/test/print",
       "step": "S098",
-      "timeout": 60,
+      "timeout": 30,
       "extras": true
     },
     {
@@ -479,7 +485,7 @@
       "id": "workflow-format",
       "command": "pnpm test packages/workflow",
       "step": "T08BS07",
-      "timeout": 60
+      "timeout": 25
     },
     {
       "id": "rehearse:split",
@@ -637,6 +643,18 @@
       "command": "pnpm rehearse:standby --gate",
       "step": "TS7AS10",
       "timeout": 130
+    },
+    {
+      "id": "api-keys:safety",
+      "command": "pnpm test packages/server/test/api-keys/attacks.test.ts packages/server/test/api-keys/leak.test.ts",
+      "step": "T09AS15a",
+      "timeout": 50
+    },
+    {
+      "id": "api-keys:latency",
+      "command": "ERP_KC9=1 pnpm test packages/server/test/api-keys/latency.test.ts",
+      "step": "T09AS15a",
+      "timeout": 60
     }
   ]
 }

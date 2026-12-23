@@ -312,6 +312,16 @@ export interface UsageNow {
   /** The sum from the first UTC day of the current month. */
   monthSum: number;
 }
+/** The calls of one API key in one UTC hour, from `api_key_usage_of`. */
+export interface ApiKeyHour {
+  keyId: string;
+  /** The start of the hour. */
+  hour: Date;
+  calls: number;
+  errors: number;
+  /** At most five caller addresses, each of at most 64 characters, in the order first seen. */
+  addresses: string[];
+}
 export type FunnelEvent =
   | 'signup_started'
   | 'payment_completed'
@@ -433,6 +443,26 @@ export interface PlatformApi {
    * names the tenant and has checked it (tenancy.md §3). An unknown tenant gives no row.
    */
   usage_now(tenantId: string): Promise<UsageNow[]>;
+  /**
+   * Adds the calls and errors of one key in one UTC hour, and its caller's address when one is
+   * given; the caller names the tenant and has checked it (tenancy.md §3). `INVALID_HOUR`,
+   * `INVALID_COUNT`.
+   */
+  api_key_usage_add(
+    tenantId: string,
+    keyId: string,
+    hour: Date,
+    calls: number,
+    errors: number,
+    address: string | null,
+  ): Promise<void>;
+  /**
+   * The tenant's key hours with `from <= hour < to`, by key and hour. `INVALID_RANGE` over 35
+   * days or when `to` is before `from`.
+   */
+  api_key_usage_of(tenantId: string, from: Date, to: Date): Promise<ApiKeyHour[]>;
+  /** Deletes at most 5,000 of the tenant's key hours older than 100 days; the number deleted. */
+  api_key_usage_prune(tenantId: string): Promise<number>;
   funnel_track(
     signupId: string | null,
     tenantId: string | null,
@@ -644,6 +674,11 @@ export interface PlatformApi {
    */
   module_setting_preset_name(tenantId: string): Promise<string | null>;
   /**
+   * The published industry playbook of a segment (a trade): its version and document only; null
+   * when the segment has none. Platform data of no tenant, the same for every caller (TKNW2).
+   */
+  knowledge_playbook_published(segment: string): Promise<KnowledgePlaybookPublished | null>;
+  /**
    * Claims a Calendly route key (`kind`, `externalId`) for the tenant's scheduling connection.
    * Held already by the same tenant and connection: nothing changes. `ROUTE_TAKEN` when another
    * tenant, or another connection of this one, holds it; `TENANT_NOT_FOUND` for an unknown or
@@ -788,6 +823,12 @@ export interface ModuleSettingPresetRow {
   module: string;
   key: string;
   value: Json;
+}
+
+/** What `knowledge_playbook_published` answers: the published version and its document. */
+export interface KnowledgePlaybookPublished {
+  version: number;
+  document: Json;
 }
 
 /** What `schedule_route_find` answers: the tenant and connection of a route key, nothing else. */
@@ -943,7 +984,10 @@ export type PlatformErrorCode =
   | 'OAUTH_STATE_LIMIT'
   | 'NO_DATABASE'
   | 'DATABASE_IN_USE'
-  | 'DATABASE_NOT_ACTIVE';
+  | 'DATABASE_NOT_ACTIVE'
+  | 'INVALID_HOUR'
+  | 'INVALID_COUNT'
+  | 'INVALID_RANGE';
 
 // ---------- write path (tenancy.md §5) ----------
 

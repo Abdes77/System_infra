@@ -255,6 +255,12 @@ instance: `user` (extra column `role_key`), `session`, `account`, `verification`
 | `credit_schedule` | `below_pct numeric(7,4)`, `credit_pct int`; three rows from the migration: 99.9 → 10, 99.0 → 25, 95.0 → 50 |
 | `service_credits` | (`tenant_id`, `month`), `availability_pct`, `fee_minor`, `currency`, `credit_pct`, `credit_minor`, `state` (`none`, `computed`, `applied`, `waived`), `stripe_customer_id`, `stripe_txn_id`, `reason`, `computed_at`, `applied_at`, `applied_by` |
 
+`platform.api_key_hours` (track T09A, migration `0901`), key first (`tenant_id`, `key_id`, `hour`): calls,
+errors and at most five caller addresses of one API key in one UTC hour, kept 100 days. It is not in the
+tenant export: the export takes a fixed list of platform tables (`server-admin/src/procedures/export.ts`),
+and what this one holds of a finished hour is written into the tenant's own audit log (`api_key.usage`),
+which the export does hold.
+
 Foreign keys tie `tenants` to `databases` and `plans`, and the tenant-owned platform tables to
 `tenants`. Migrations: `packages/db/migrations/platform/0001` to `0003` (schemas and grants,
 these tables, the functions below); Drizzle definitions in `packages/db/src/schema/platform.ts`.
@@ -400,6 +406,9 @@ catalog and fails on any table in `tenant` that differs.
 `packages/db/src/schema/tenant.ts`); `records`, `rt_sample`, `config_versions` and
 `config_state` are added by the records and configuration steps, each protected in its own
 migration file.
+
+`packages/db/migrations/tenant/0900_api_keys.sql` (track T09A) adds `api_keys`, one row per API key of the
+workspace (the SHA-256 of its secret and its last four characters, never the key).
 
 `packages/db/migrations/tenant/1200_org_units.sql` (track T12B) adds `org_units`, `org_unit_closure`,
 `user_org_units`, `user_groups` and `user_group_members`. The closure holds a row for every unit
@@ -775,6 +784,10 @@ same 30-second cache (`middleware/tenant-state.ts`), and `rpc.ts` makes one deci
 `runtime.locked` is no longer read for enforcement. In `restricted`, `config.resolved` returns a
 read-only view (no create, update or delete, every field read-only) and the client shows a banner
 naming the payer; accepting an invitation into a `restricted` or `shut` workspace answers `402`.
+
+`POST /api/v1/*` (track T09A) is the request path of the public API: after items 1 to 3, the front door and
+the usage stage it takes its own stage (`api-keys/stage.ts`) in place of items 4 to 8; no cookie is read there
+(tenancy.md §6.8, and the section "API keys and the public API (track T09A)").
 
 Other routes of the client API are route modules listed in `packages/server/src/routes/index.ts`
 (`RouteModule`, stage `open`: mounted after item 2, before the host; stage `host`: after items 3
@@ -2464,6 +2477,32 @@ Corrections to design 4.1 as built: the queue's type parameter is as in the code
 
 What it does not do yet: no IndexedDB storage (sealed, encrypted), no API calls (the sender and `verifyCreate` are given to the replayer), no check of the signed-in profile before a send, not mounted in the app. The views `ChangesView` and `OfflineStatus` are deferred (`autobuild/UI_DEFERRED.md`, row T21A). All of that is T21C. Tests: `packages/runtime/test/offline`, with a reference model and a fake server.
 
+### Offline use in the app (track T21C)
+
+Offline use for a member who holds an enrolled device, under the feature `offline.use` (in no plan). Design: `docs/design/part-21.md`; the copy rules are `docs/contracts/permissions.md` §5.3 and §5.6. The browser code is in the folder `packages/runtime/src/offline-app`, beside T21A's pure engine `packages/runtime/src/offline`: `grant.ts`, `idb-queue.ts`, `binding.ts`, `channel.ts`, `runtime.ts`, `source.ts`, `workset.ts`, `workset-schedule.ts`, `entries.ts`, `wipe.ts`; the offline start is `packages/runtime/src/device/boot-offline.ts`. No screen is built (`autobuild/UI_DEFERRED.md`), and `enrollDevice` has no caller under `apps/`, so no user can switch offline use on yet.
+
+- **Stores.** `erp-device` is at version 2 (`DEVICE_DB_VERSION`). The upgrade keeps `profiles` and `entries` and adds four stores: `offline` (per profile the device id, the offline key, `wrap` and the stamp), `queue` (the queued changes, sealed under the offline key, format `QUEUE_FORMAT` 1), `worksets` (one sealed manifest per record type) and `rows` (the working-set rows in chunks of at most 100, without off-device values), the last two sealed under the device key. Caps: working sets 50 MB per profile, the queue 1,000 items and 5 MB.
+- **The offline key and `wrap`.** At enrolment (`enrollDevice`, which calls `offline.enroll`) the browser makes an AES-GCM 256 key that is not extractable and never leaves the device. `wrap` is the device key of the last `device.open` answer sealed under it, so the copy opens without a connection.
+- **The stamp and the window.** The stamp holds `checkedAt`, `until`, `maxDays`, `seenAt` and the two versions, sealed under the offline key. `windowOpen` closes the window at its end, which has two bounds: the server's `until`, and `maxDays` of the device's own time after the last re-check, whichever is first. The clock guard: `seenAt` is the largest device time seen (written at most once a minute, never lowered), and a clock more than 10 minutes behind it closes the window. `closeWindow` closes it when the server ends offline use and only unsent changes keep the grant.
+- **The queue on the device.** `idbQueueStorage` is T21A's `QueueStorage` on the store `queue`, one sealed row per command, written in one transaction.
+- **One writer and sender per profile.** `startOffline` binds the queue and the replayer to the API, the cache and the other tabs. The tab that holds the Web Lock `erp.offline.<tenant id>:<user id>` alone writes and sends; the other tabs ask it over the `BroadcastChannel` of the same name (without both, a tab is alone). Nothing is sent before the server confirmed the profile: `me.get` must name the queue's tenant and user, and no support session, asked at most 1 second before each send, and `offline.check` is asked before the first send of each connection and again before a change that waited, once that answer is a minute old. A command goes through `records.create`, `records.update` or `records.remove` with its `commandId`, under the session's own rights.
+- **Writing.** With an active grant, `createRecord`, `updateRecord` and `removeRecord` go through `writes.submit`: into the queue first, then sent at once. It answers `applied` with the server's row, or `queued` when no answer came within 20 seconds or there is no connection.
+- **Reads.** A read asks the server unless the connection is `offline`. Without an answer it takes, in this order, the in-memory cache, the device copy's stored entry or the type's working set (filtered and sorted on the device), else it fails with `OFFLINE`; totals come from the cache only. The overlay of the waiting changes is laid over every list, record and label answer in TanStack Query's `select`, so the cache holds server answers only.
+- **Working sets and their freshness.** For each set of `offline.policy` the newest `maxRows` records are downloaded through `records.list`. `offline.check` re-checks the stored ids, and the rows of T13A's entries (`entries.ts`), because the window it renews covers them too: at each start, then a download; with each answer of the change feed (a type the feed cannot list is downloaded again, at most once in 5 minutes); every 30 minutes without the feed; at each return of the connection (on a data saver only the grant is asked); and everything is downloaded again every 24 hours. On a data saver or 2G the start and daily downloads wait for `syncNow`.
+- **The server's check.** `offline.check` answers the grant (`active`, `revoked`, `not_eligible`, `unknown`) and, only when `active`, the rows by the rules of `device.open`: both call `checkItems` (`packages/server/src/device/check.ts`). At most 500 items over 20 types.
+- **The start without a connection.** When `device.open` cannot be asked, `bootDevice` takes `bootOffline`: for the latest profile with an open window it opens `wrap`, reads the stored `me`, configuration and last screen, and renders from them; `device.open` is asked again whenever the connection is there (`apps/client/src/offline.ts`). Without a usable grant the app starts as before (the "No connection" page is deferred).
+- **Wipes (`wipe.ts`).** Sign-out asks first when changes are unsent, revokes the device (best effort) and empties every store of the address. `UNAUTHENTICATED` wipes copies, working sets and every `wrap`, and keeps the queues and grants until their own user signs in. A device revoked by an admin loses everything of the profile and sends nothing. Any other grant that is not `active` (also the feature gone) wipes the copies at once and sends the queue first, then wipes it and the grant; a change that needs the user's attention keeps both. A new `permissionsVersion` wipes the working sets. A new `DEVICE_FORMAT` wipes copies, working sets and `wrap`, never the queue. When another profile signs in, its predecessor's copies, working sets and `wrap` go at once; its queue and grant stay for 14 days after its last re-check.
+
+What an answer of the server does to the device, on every path: `device.open` at a start, asked again on an open page (`recheckDeviceMode`) or after a start without a connection (`openAgain`), `me.get`, and a send of the replay:
+
+| Answer | Copy | Working sets | `wrap` | Queue and grant | Then |
+| --- | --- | --- | --- | --- | --- |
+| `FORBIDDEN`, `NOT_FOUND`, `SIGNIN_REQUIRED` from `device.open` or `me.get`, by our own server (`refusesUser`, `USER_REFUSALS` in `device/boot.ts`) | wiped | wiped | wiped | kept | the next `me` that allows a copy opens one in the same page. As the answer to a queued change they are about that change (`classify`) |
+| `NETWORK_NOT_ALLOWED` (track T12F: the workspace may not be used from this network), also as the answer to a queued change | wiped | wiped | wiped | kept; no change is failed, dropped or counted as tried | the replay stops and asks `me.get` again (5 to 132 seconds apart); the changes are sent once the same user is answered from an allowed network |
+| `TENANT_MOVING` (track TS6A), `SERVICE_UNAVAILABLE` (track TS7A) | kept | kept | kept | kept; a change stays `pending` | today's start; an open page asks again at its next check, `openAgain` every 15 seconds, the replay with its back-off (5 to 132 seconds) |
+
+A read that the server refuses with `NETWORK_NOT_ALLOWED` is not answered from the device either (`REFUSALS` in `data/cache.ts`). The rows of data sources (`dataSources.rows`) are not kept on the device: without a connection they fail like any other read the device does not hold, and are asked again by `refetch` or the next mount.
+
 ## 10. API contracts
 
 `packages/config/src/features.ts` lists every feature key (`FEATURES`, re-exported by
@@ -2505,6 +2544,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
+| `assistantFiles` (feature `assistant.files`) | `add`, `get`, `remove` (track TAS9: the caller's own upload that no record holds, handed to the assistant for 24 hours from its upload; everything else, a support session, a preview and a tenant without `files.attachments` answer `NOT_FOUND`; `add` and `get` read the file once it is `clean`, outside any transaction, and store its lines in `tenant.assistant_files`; at most 20 per user; `remove` deletes that row, the daily job `assistant.files.sweep` the expired ones) |
 | `emailDomains` (feature `email.domains`, grant `customize`) | `list`, `add`, `check`, `remove` |
 | `emailSenders` (feature `email.domains`, grant `customize`) | `list`, `create`, `update`, `remove` |
 | `emailSettings` (feature `email.domains`, grant `customize`) | `get`, `set`, `sendTest` |
@@ -2517,6 +2557,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
 | `offline` (feature `offline.use`) | `policy`, `enroll`, `devices` (eligibility and the working sets the caller may read; enrolment, `FORBIDDEN` with `data.reason` when not eligible; the caller's own devices) |
 | `offline` (feature `offline.use`, lock-exempt) | `deviceRevoke` (the caller's own device, or any device of the tenant with `manageMembers`; else `NOT_FOUND`) |
+| `offline` (feature `offline.use`, read) | `check` (the re-check of the caller's enrolled device: its grant and, only when `active`, the rows it holds by the rules of `device.open`; track T21C, docs/design/part-21.md 4.3) |
 | `members` (grant `manageMembers`) | `list`, `invite`, `revokeInvitation`, `remove`, `setRoles` |
 | `staffAccess` (grant `manageMembers`) | `list` (each support sign-in of staff into the workspace, newest first: `id`, `staffName`, `userId`, `userName`, `startedAt`, `expiresAt`; `cursor?`, `limit?` 1 to 100, default 50; rows of `tenant.staff_access`, written before the support session exists) |
 | `money` | `context` (any member: `entities` with `id`, `code`, `name`, `baseCurrency`, `timeZone`, `fiscalYearStartMonth`, `isDefault`, `archived`; `defaultEntityId`, `baseCurrency`, `currencies`; design part 14, 4.3) |
@@ -2575,6 +2616,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `knowledge.sources` (feature `knowledge.crawl`, grant `customize`) | `list`, `add`, `remove`, `crawl` (track TKNW, design part 37 §4, `packages/server/src/procedures/knowledge.ts`: one website source per workspace, its address checked by the gate on `add`; `add` and `crawl` are `spend` and queue the job `knowledge.crawl`, at most 3 crawls of one site per UTC day counted with `countRequest` keyed by tenant, bare host and day, so `remove` and `add` again do not reset it; `remove` deletes the pages and archives the website facts no person edited; a source answers no person id and no page text) |
 | `knowledge.profile` (feature `knowledge.core`, grant `customize`) | `get`, `update` (track TWS5, design part 45 §6: the business profile field by field, each as `{ value, from, url, at }`, with its `version` (null before the first write); an update gives values only, null clears a field, and the server records them as a person's; a wrong value is `VALIDATION` at `fields.<name>`, a stale `expectedVersion` `CONFLICT`; no answer names a person) |
 | `knowledge.items` (feature `knowledge.core`, grant `customize`) | `list`, `create`, `update`, `archive`, `pin` (TKNW: the facts in display order, at most 500 not archived (`knowledge_item_limit`), a person's change marks the fact `edited`, a boolean, never who) |
+| `knowledge.playbook` (feature `knowledge.playbooks`, grant `customize`) | `get`, `override`, `reset` (track TKNW2, design part 37 §4: the published playbook of the workspace's trade, the AI setting `playbook.trade`, with the sections the workspace replaced; no input names a segment, a version or a tenant; `override` checks the section's content and refuses by path and code; the inbox's reply reads the same playbook with `playbookFor`) |
 | `knowledge` (feature `knowledge.core`, any member) | `search` (TKNW: `retrieveKnowledge` in the caller's workspace, `{ facts: { id, category, title, content }[] }`, no archived fact) |
 | `workflows` (feature `workflows.core`, grant `config.edit.workflows`) | `list`, `runs`, `runGet`, `cancel`, `retry` |
 | `workflows` (feature `workflows.core`, any member) | `start` (`workflowId`, `recordId?`, `commandId`; `{ runId }`) |
@@ -2584,6 +2626,9 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `portalUsers` (feature `portal`, grant `manageMembers`) | `list`, `invite`, `update`, `disable`, `enable`, `remove`, `resendInvitation`, `sessionsEnd` (T20AS12, design part 20 2.6, 4.4: the people outside the workspace invited to its customer portal; each write is one `commitChange` whose audit detail and payload `{ portalUserId }` never hold an address; a disabled, removed or re-addressed user loses every session and code in the same transaction; the linked record is read through the caller's own store; the invitation is sent in the request, at most 5 to a user in 24 hours) |
 | `portalDomains` (feature `portal.domains`, grant `customize`) | `list`, `request`, `verify`, `remove` (T20ES03a, design part 20 2.23, 3.3, 4.4: the portal on names of the tenant's own, inputs, outputs and errors as `domains.*`; one implementation with the workspace's, the surface `PORTAL_DOMAINS` of `custom-domains.ts`, on `platform_api.portal_domain_*` and the hosting project `portal` (`HOSTING_PORTAL_PROJECT_ID`); `request` and `verify` answer `NOT_FOUND` while that project is unavailable; removal drops the name from this process's resolve cache and ends the portal sessions made on it in one `commitChange` (`portal.domain.removed`), and activation ends any left on it) |
 | `limits` (grant `manageMembers`) | `status` |
+| `publicApi` (feature `api.keys`) | `self`, `schema` (T09AS07, design part 9 2.13: for an API key at `/api/v1` only, a session gets `NOT_FOUND`; no grant, no input; `self` answers `{ key: { id, name, expiresAt }, role: { id, name }, tenant: { id, name } }`; `schema` answers `{ recordTypes }`, what the key's role may see of the published configuration, in the shape of `config.resolved`) |
+| `apiKeys` (feature `api.keys`, grant `manageMembers`) | `create`, `rename`, `usage` (T09AS09, design part 9 4.2: `create` and `rename` are `FORBIDDEN` in a support session and in a preview and need a sign-in no older than 15 minutes; `create` judges the caller's roles, read in its own transaction, against the role of the key (`run_as_exceeds`), counts the active keys under a lock per tenant (`too_many_keys`, `api.keys_max`) and is the only answer that ever holds the key; `rename` takes `expectedVersion`; `usage` gives the hours of one key over 1 to 30 days) |
+| `apiKeys` (grant `manageMembers`, lock-exempt) | `list`, `revoke` (they answer in a read-only or shut workspace and without `api.keys`, so a leaked key can be found and stopped there; `list` holds no hash; a revoked key is refused from its next request) |
 
 The theme (T04S21, design part 4, 2.11 and 2.12): `brandingOf` (`packages/server/src/branding.ts`)
 gives the host's tenant's name, short name, logo, colours and icons from its published theme
@@ -2622,7 +2667,17 @@ differs from the generated one, and on a path that is not `POST /<group>/<name>`
 imported through the subpath `@erp/api-contract/openapi/v1.json`, never from the package index.
 `pnpm contract:export` also writes `contracts/<date>-<build id>-public.json`, and `pnpm check:contract`
 keeps the public procedures for 365 days from such an export. The feature key is `api.keys`; the keys
-and the `/api/v1` handler come with track T09A. Policy for callers: `docs/API.md`.
+and the `/api/v1` handler were built by track T09A ("API keys and the public API (track T09A)", the last
+section of this document). Policy for callers: `docs/API.md`.
+
+Limits and metering of a key's request (T09AS08, `packages/server/src/api-keys/{stage,usage}.ts`): once
+the credential and the tenant state read for the request are accepted, `chargeRate` charges the tenant's
+and the key's bucket; then the quota `api.calls_month` (metric `api_key_calls`) is checked and an admitted
+call counts in it. Every request with an API key that passed the rate, whatever its answer, adds one call
+(and one error from status 500 on) with the address `clientIp` gives to `platform.api_key_hours` before
+the answer leaves (`noteKeyUse`). These writes and the `usage_add` of a request share one helper,
+`coalescedWrites` of `packages/server/src/usage.ts`: at most one write per tenant and key in flight, the
+rest summed into the next batch, so a flood of one key takes one platform connection.
 
 Track T07A adds three feature keys, `notifications.inbox`, `notifications.email` and `notifications.push`: all off, in no plan until the owner decides (`docs/HUMAN_TODO.md`, T07AS15). The rows of `notifications`, `people` and `push` above were added by the procedure steps; section 23 describes them.
 
@@ -2662,6 +2717,23 @@ state only, in this order: `support` (a support session), `preview` (any preview
 Nothing in the app calls these procedures until track T21C; no job and no `outboxHandlers` entry is
 added, the events (`offline.settings_changed`, `offline.device_enrolled`, `offline.device_revoked`) have no handler. Migration:
 `packages/db/migrations/tenant/2100_offline.sql`.
+
+`offline.check` (any member, read; track T21C, step T21CS01; `packages/server/src/offline/check.ts`)
+takes a device id and up to 500 items `{ typeId, id, version }` of at most 20 types (more:
+`VALIDATION` `too_many_items` with path `items`; an empty list renews the window). The device row is
+looked up in the request's tenant for the signed-in user only, else the grant is `unknown`; a revoked
+device answers `revoked` with its reason, an ineligible member `not_eligible` with the reason of
+`offlineEligibility`; only `active` checks items, through `checkItems`
+(`packages/server/src/device/check.ts`, the one check `device.open` also runs: readable types with
+their digest, ids only through `getMany` of the caller's store, at most 500 changed rows; a version
+`0` answers the readable row) and answers `until` = now plus `maxDays` days. The answer carries
+`permissionsVersion` and `configVersion` as `me.get` does. A check of an active device writes
+`last_check_at` (audit `offline.device_seen`, event of the same name, ids only) at most once in 24
+hours and never while the tenant is read-only. `offlineEligibility` gains the reason
+`device_memory` after `preview` (no feature `device.copy`, or the tenant's device mode `memory`), so
+the order is `support`, `preview`, `device_memory`, `not_allowed`, `role`. `offline.deviceRevoke`
+with reason `admin` adds the change-feed subject `offline.device` for the device's user to its event,
+so an online device re-checks within one feed poll.
 
 Track TS7A: the error `SERVICE_UNAVAILABLE` (503, data `{ retryAfterSeconds }`, header `Retry-After`) is answered by the client, staff and portal API for connection failures to the database only, never for a failure inside a started transaction (`isDbUnavailable` of `@erp/db`).
 
@@ -2776,11 +2848,13 @@ also not by a link made just before or by a call already running.
   (`networkGate` in `middleware/network.ts`, inside the router and before the library, so what is `404`
   stays `404`; from outside, without a session of the tenant, only the sign-in and second-step
   routes are refused); every session the library creates there (the session hook, the second layer);
-  `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off. The policy is
+  `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off; and, since track
+  T09A, `/api/v1` for every accepted credential (§6.8 there; "API keys and the public API (track T09A)").
+  The policy is
   cached 30 s per process ("no row" too), forgotten on save, and a failed read ends the request with an
   error. Exempt: support sessions and the `support` hand-off, `POST /sign-out`, the Stripe webhook,
-  portal sessions, the platform address, and requests without a member session (signed file links,
-  webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
+  portal sessions, the platform address, and requests with neither a member session nor a credential of
+  `/api/v1` (signed file links, webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
   (`procedures/signin-network.ts`; grant `manageMembers`; saving needs a fresh sign-in, the stored
   `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
   With the key off a stored list is kept and both procedures still work, so it can be repaired; with
@@ -3287,6 +3361,7 @@ Track T12H takes the staff API's reach into tenant databases away.
   production build registers it (`src/pwa/register.ts`). A new worker waits; when a page loads
   online while one waits, it takes over, removes the caches of other builds, and the page
   reloads once.
+- **The worker's navigation fall-back (track T21C).** A navigation goes to the network, and when the network has not answered within 4 seconds, or fails, the precached shell answers (`apps/client/src/pwa/sw-navigate.ts`, `NAVIGATION_FALLBACK_MS`; a late network answer is then dropped). This replaces the sentence above that navigations fall back to the shell "only offline". `/api`, non-GET and cross-origin requests are still never answered by the worker.
 - **Build id and refresh.** `tools/build/build-id.mjs` makes the id `<UTC timestamp>-<short
   hash>` (`BUILD_ID` keeps a given one). The page sends it as `x-build-id`; the client API
   answers `REFRESH_REQUIRED` (409) below `MIN_CLIENT_BUILD`. That answer, a failed preload
@@ -7176,6 +7251,40 @@ An id of another workspace answers `NOT_FOUND`, a stale `expectedVersion` `CONFL
 
 **Model adapter.** `AskModelInput` of `packages/server/src/adapters/model.ts` gained the optional members `toolChoice` (`{ tool }`, forces one tool), `maxOutputTokens` (capped), `abortSignal`, `timeoutMs` and `maxRetries`; a caller that sets none behaves as before. Since the merge with main (TEVLS01b), `maxOutputTokens` is one member for both tracks, capped at 16,000 (the largest limit a caller asks for, the evaluation judge), and main's `signal` is combined with `abortSignal` and `timeoutMs` into the one signal `generateText` gets.
 
+## Knowledge in AI answers and industry playbooks (track TKNW2)
+
+Track TKNW2 (design part 37) puts a business's facts into the AI replies and adds industry playbooks: staff-maintained guidance for one trade (a *segment*), researched with the model's web search and published by staff, in which a workspace may replace whole sections.
+
+**Facts in the reply prompt.** With `knowledge.core` on for the turn, the inbox reads `coreFacts(tenantId)` and puts them in the business block ("What you know") through `factsBlock`, and gives the model the tool `look_up_facts`. The reply guard additionally admits the amounts of the core facts and of the facts looked up in the turn, and no other new ones. The prompt's render version is 3; with knowledge off the section reads as before.
+
+**The fact look-up, for every automation** (`packages/server/src/knowledge/look-up.ts`): `lookUpFactsTool(tenantId, seen, options)` is a read-only AI SDK tool on `retrieveKnowledge`. The tenant is the run's, closed over when the tool is built; the input has one field, `question`, and other keys are dropped. `options`: `description`, `noMatch`, `limitReached`, `maxCalls` (1 to 10, default 3), `limit` (default 8) and `retrieve` for tests; the defaults name no caller. A call is counted before the read; a failed read answers a neutral `status: rejected` and is logged. `seen` collects the facts returned, which is what the run may state. `factsBlock(facts, empty)` shows facts as data in one `<facts>` block, one line each. The inbox is the first caller, with its own texts in `inbox/ai/tools/knowledge.ts`. An automation without a model loop calls `retrieveKnowledge` or `coreFacts`.
+
+**Playbook documents** (`@erp/knowledge/playbooks`, pure; it imports only `@erp/money` besides its package). `document.ts` holds the schema (moved unchanged from TINB3's prompt), the section names and labels, `parsePlaybookSchema`, `parsePlaybookDocument`, `parsePlaybookSection`, the rules `documentRuleIssues` (money only in price norms, no instruction to the assistant, distinct sources), `completenessIssues` with `COMPLETENESS_MINIMUMS`, `describeIssues` and `normalizeUrl`. `diff.ts`: `diffPlaybooks`, `summarizeDiff`. `sources.ts`, the search ledger: `createSearchLedger`, `recordSearches`, `findSource` (only pages a search returned count, never the model's own tool input). `starter.ts`: `starterPlaybook`. `placeholders.ts`: `placeholderPlaybook`, `PLACEHOLDER_PLAYBOOK_SLUGS`, `tradeSegment`. `overrides.ts`: `OVERRIDABLE_SECTIONS` (all but `sources`), `isOverridableSection`, `applyOverrides`. The rules read a text in several forms (as the prompt shows it, without invisible characters, full-width forms as plain ones; F-3710 to F-3712). They filter known wording and are no proof: staff review a draft, and playbook text stays data in the prompt.
+
+**Tables.** Tenant `3710`: `knowledge_playbook_overrides`, key `(tenant_id, section)`, protected with `tenant_fn.protect`, `restore` in `TENANT_TABLES`, content at most 65,536 bytes, with the published version it was written against. Platform `3711`: `knowledge_playbooks`, key `(segment, version)`, `status` generating, draft, published, retired or failed, at most one published and one generating row per segment, `document` at most 262,144 bytes; `erp_client` holds no privilege on it. A tenant reads it only through `platform_api.knowledge_playbook_published(segment)`, which answers the published version's number and document and nothing else. The research conversation is never stored.
+
+**Generation.** The task table of the model adapter (`AI_TASKS`, T13C) has the row `knowledge.playbook` (default route, effort `high`, 16,000 output tokens). `packages/server/src/adapters/web-search.ts` gives the provider's web search tool; only the default route has it, and it is given only to runs without tenant data, because the model's queries leave the platform. One generation is one `runModelSteps` call (`packages/server-admin/src/playbooks/generate.ts`: at most 12 steps, 3 searches a step, three research steps through `finish_research_step`, then the strict tool `submit_playbook`, at most 3 submissions, the document checks before anything is stored). There is no own loop.
+
+The staff worker runs it in a loop of its own (`startPlaybookRunner`, `playbooks/runner.ts`): every 30 s it claims one `generating` row under a lease of 600 s, longer than the call's timeout of 480 s; a lost lease starts again from the stored brief, at most 3 attempts; at most 3 generations are open at once. It is not a staff job, because a job is cut at 20 s and runs inside a tenant, and it is not part of the fleet tick or the cron route, whose budgets are seconds while a research call takes minutes. So without the worker nothing is generated. It stops with `FLEET_TICKS=off`, and without `ANTHROPIC_API_KEY` and `AI_MODEL` it says once that it is off. The log holds codes, counts and, for a failed call, the error's class and status.
+
+"Off" means that no model is asked, not that rows wait: without the two variables a pass still claims a waiting row and ends it `failed` with `playbook_search_unavailable`. Only with `FLEET_TICKS=off`, or without the worker, does a row stay `generating`. A call that failed or ran out of time (`playbook_model_failed`) goes back to a later pass within the 3 attempts; every other failure code ends the row at once.
+
+**Procedures.** Staff (`packages/server-admin/src/procedures/playbooks.ts`; each write has one staff audit row in its transaction, without document text) and tenant (`packages/server/src/procedures/knowledge.ts`):
+
+| Procedure | Feature or staff permission | Grant | Input -> output |
+| --- | --- | --- | --- |
+| `staff.playbooks.list` | `templates.read` | staff | `segment?` -> the segments (at most 500), or the segment's newest versions (at most 50) with document, research pages, issues, completeness and diff to the published one |
+| `staff.playbooks.generate` | `templates.write` | staff | `segment`, `name`, `description?`, `regions?` -> `{ segment, version, status: generating }` |
+| `staff.playbooks.edit` | `templates.write` | staff | `segment`, `document`, `basedOn?` -> a new draft and its completeness |
+| `staff.playbooks.publish` | `templates.write` | staff | `segment`, `version` -> `published`; the one before becomes `retired` |
+| `knowledge.playbook.get` | `knowledge.playbooks` | `customize` | none -> `{ segment, version, placeholder, document, overriddenSections, overrides }` |
+| `knowledge.playbook.override` | `knowledge.playbooks` | `customize` | `section`, `content` -> `{ section, version }`; refused by path and code |
+| `knowledge.playbook.reset` | `knowledge.playbooks` | `customize` | `section` -> `{ section, reset }` |
+
+**Segment and use.** The workspace's segment is `tradeSegment` of the inbox setting `playbook.trade`; no row and no procedure input names it. `playbookFor(tenantId, segment)` (`packages/server/src/knowledge/playbooks.ts`) answers the published playbook of the segment with the tenant's valid overrides, or null; overrides are checked again on every read, and one that breaks a rule is skipped. With `knowledge.playbooks` on, the reply engine gives that one snapshot to the prompt and to the guard; when it is null, or the feature is off, the built-in placeholder of the trade is used, without overrides. Price norms reach the model only with `playbook.usePriceNorms`. The feature key `knowledge.playbooks` starts off.
+
+`tradeSegment` makes the trade a slug and maps the other names of a built-in trade to its slug ("roofers" is `roofing`, "electrician" is `electrical`). A name that makes no valid slug ("Heating & cooling") has no segment, so the workspace stays on a built-in placeholder.
+
 ## Dated audit log and outbox (track T11A)
 
 The audit log and the outbox are written by every save, so their tables only grow. Track T11A
@@ -7765,7 +7874,7 @@ nothing. Platform migration `0620_limits_usage.sql` (`platform_api.usage_now`) a
 `0621_imports.sql` (`tenant.imports`, `tenant.import_chunks`). No screen was built: the three T06C
 rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limits`) wait.
 
-- **The ten limit keys.** `FAIR_USE` in `packages/config/src/fair-use.ts`, read with
+- **The limit keys.** `FAIR_USE` in `packages/config/src/fair-use.ts`, read with
   `fairUseOf(limits)` from `ctx.limits` (the plan's limits, then the tenant override). A value that
   is not a positive safe whole number takes the default:
 
@@ -7781,6 +7890,8 @@ rows of `autobuild/UI_DEFERRED.md` (usage view, import dialog, staff route `limi
   | `ai.tokens_month` | none (no quota) | AI tokens per UTC calendar month |
   | `import.rows` | 5000 | rows in one import |
   | `ai.conversationDays` | 90 | days a stored chat conversation is kept (track T13D; 3,650 at most) |
+  | `api.calls_month` | 100000 | calls by API key per UTC calendar month (T09AS08) |
+  | `api.keys_max` | 10 | API keys of the tenant (T09AS08; used by T09AS09) |
   | `limits.enforce` | none | 1 enforces, 0 observes, absent leaves it to `LIMITS_ENFORCE` |
 
   Track T13D added an eleventh key, `ai.conversationDays` (section 28); the "ten" above counts the
@@ -9039,3 +9150,161 @@ A role changes only when it has `customize`: it gets the allow-all rule for each
 ### Proof
 
 `packages/server/test/intake-setup/type-ops.expected.json` ties `setupOps` to the builder's editor: `expected.test.ts` there and `packages/builder/test/schema-editor/intake-type-ops.test.ts` read it, and neither writes it. When one fails, a rule changed on one side: change `setupOps`, the editor's functions and the file so that both tests agree. KIMP40 (`generated.test.ts`, 200 seeded set-ups) requires no role change beyond the rule above, no doubled field and no operation on a second run.
+
+## Files given to the assistant (track TAS9)
+
+A user can hand a photo, a text or a table to the assistant, which may use it for one day. This track builds the
+way from the upload to what a model gets (`FileForModel`). Nothing asks a model here, and nothing outside the track
+calls the two functions yet.
+
+**The way of a file.**
+
+1. `files.uploadStart` and `files.uploadComplete` take the bytes, as for any attachment. The job `files.scan` scans
+   them.
+2. `assistantFiles.add` names the upload to the assistant and writes its row in `tenant.assistant_files`, state
+   `waiting`. At most 20 files of a user at a time.
+3. Once the scan has answered, the next `add`, `assistantFiles.get` or `fileForModel` reads the file, outside any
+   transaction, and stores the result: `ready` with numbered lines and notices, or `unreadable` with a code. An
+   infected or failed file is `unreadable` with `file_blocked`, and none of its bytes are read. The first reading
+   stored stays.
+4. `fileForModel(ctx, fileId)` gives the caller's own file to a model: a cut copy of a picture, or lines in a closed
+   `<file>` block, at most 8,000 characters a call. It answers `file_not_ready` while the scan is not done.
+
+**Who reaches a file.** Only its uploader, only while no record holds it, and only for 24 hours from the upload.
+This condition is part of every statement, also of those that write. Everything else is `NOT_FOUND` with no reason.
+The same answer goes to a support session, a preview, and a workspace that lacks `assistant.files` or
+`files.attachments`. Without an object store the procedures answer `files_not_configured`.
+
+**The table** (migration 4630) holds one row per file: kind, state, code, notices, the hash of the original, and the
+lines as `[page, text]` (never the bytes of a picture). It is protected per tenant. A row lasts a day because an
+upload that no record holds lasts only that long (`files.sweep`), and because the hash shows within that day that the
+same paper came again (track TAS2 will use this). After the day nobody reaches the row, but it is deleted only by the
+next daily run of the job, so it can lie in the table for up to about two days.
+
+**Procedures, job, key.** `assistantFiles.add`, `.get` and `.remove` all have effect `change`, since `get` may store a
+reading. A read-only workspace gets none of them. `remove` deletes the row; the upload goes with `files.sweep`. The job
+`assistant.files.sweep` runs daily per tenant. It deletes expired rows, and it empties the lines of a younger row whose
+file a record holds or whose bytes are gone. Its feature is `core`, so it also runs after the key is switched off.
+The feature key is `assistant.files`, off unless granted. It works only with `files.attachments`.
+
+**A file a record holds.** `attachmentForModel(ctx, {typeId, recordId, fieldId, fileId})` uses the same gate as
+`files.download` (`fileForDownload`), with the caller's own rights. No byte is read before that check gives the file.
+It writes no row and keeps no copy.
+
+**Reading.** One registry of readers by content type, with a limit of 8 seconds. Every reader's lines pass one place:
+control characters, direction marks and invisible tag characters are removed (zero-width characters stay, since
+scripts and emoji need them), a line over 2,000 characters is divided, and a file is cut at 200,000 characters or
+50,000 lines, each with a notice. Of a text or CSV file only the first megabyte is read. CSV rows become one line each.
+A failure is a code, never an error that carries text of the file.
+
+**Pictures** are never decoded on the server. One walk over the parts of a JPEG or PNG copies only what is needed to
+show it: place, device and thumbnail are left out. A picture over 2,576 pixels a side, one whose cut copy is over
+3,750,000 bytes, or one that must be turned, is refused. GIF and WebP are refused. The cut copy is made anew at each
+call.
+
+**The browser side** is `loadAssistantFiles()` of `@erp/runtime`, loaded only when used. `prepareFile` draws a picture
+again, upright, at most 2,048 long, as JPEG, and writes a text that is not UTF-8 again as UTF-8. `sendFile` then
+uploads it and calls `assistantFiles.add`. There is no screen yet.
+
+## API keys and the public API (track T09A)
+
+A customer's software calls a workspace with a key at `POST /api/v1/<group>/<name>`. The caller's view is
+`docs/API.md`; the frozen clause is `docs/contracts/tenancy.md` §6.8; the design is `docs/design/part-09.md`.
+
+**The stage** (`packages/server/src/api-keys/stage.ts`, mounted by `app.ts` after the host, front-door and
+usage stages). Each step ends the request when it refuses:
+
+1. a tenant's own host (not the app host, not the staff workspace's address), else `404`;
+2. a `Bearer` credential whose kind names this tenant (`tenantOf`, reads nothing), else `401`;
+3. the front door's refusal, `429 TENANT_BUSY`;
+4. the tenant state from the 30 s cache: `active` with `api.keys`, else `404`;
+5. the kind verifies the credential (one read inside this tenant), else `401`;
+6. the tenant state **read now** (`runtime.fresh`): as step 4, and used from here on; the request is charged to
+   the tenant, else `429 RATE_LIMITED`; the workspace's network allow-list, else `403 NETWORK_NOT_ALLOWED`; then
+   it is charged to the credential, else `429 RATE_LIMITED`;
+7. a public procedure called by `POST` with the path exactly as sent, else `404`; the payment stage, `402`;
+   the procedure's feature, `404`; the quota `api.calls_month`, `402`; an admitted call counts in the
+   credential's metric;
+8. `withKeyAccess`: the access of the credential's role, else `403`; the procedure's own quota, `402`;
+9. the oRPC OpenAPI handler over `publicContract` (only the marked procedures) with that access.
+
+Without a valid credential the answer is `401` before anything else is told: no path, no payment state and no
+record of the workspace, and no uncached read on the platform database. Every refused credential gets the same
+`401` with `WWW-Authenticate: Bearer`. A workspace that is not active or lacks `api.keys` answers `404` at step
+4, before the secret is verified. **Fresh state:** after step 5 the tenant state is read without the cache, so a
+lock, a feature switched off or a closed workspace acts on the next request of a key (a feature switched on may
+take the 30 s of the cache); the key's row, the role and the configuration version are read on every request.
+**Networks:** an accepted credential, of whatever kind, is held to the allow-list of track T12F by the same
+`networkRefuses`, feature key, cached reader and client address as a member's session (tenancy.md §6.8), and in the
+same order as in `middleware/rpc.ts`: after the tenant's rate, before the caller's own rate, the role, the path, the
+payment stage, the feature and the quota. From outside even the `404` of a workspace closed since its kept state
+was read (step 6) gives way to it. A refused credential stays the one `401`, and no list is read for it. The refused
+call counts in the hour of its key, so a leaked key used from outside is seen in `apiKeys.usage`; it counts in no
+metric or quota, and not in the key's rate. A failed read of the list ends the request with an error. A workspace
+without `signin.network` pays no statement.
+**A moving workspace or a lost database** answers as on `/api/rpc` (sections 4 and 11), in the plain shape:
+`503 TENANT_MOVING` when the tenant's database refuses the request (a write while it is `read_only`; everything
+while it is `moved`, `incoming` or `restored`), `503 SERVICE_UNAVAILABLE` when a connection fails, whichever read
+finds it: the key, the list, the workspace's state, the role. It is never the `401` of a bad key, and no key is let
+through on an older state. Where the read of the key itself fails, a good and a bad key of the workspace get the
+same answer; a text that names no key of it stays `401`. The mapping is `middleware/procedure-errors.ts` around the
+handler, the stage's own `catch` and `onError` before it.
+**Plain errors:** `plainAnswerStage` wraps all of `/api/v1/*` and removes the `{ json, meta }` envelope of
+`/api/rpc` from every error, those of the shared stages and of `onError` included; answers carry
+`Cache-Control: private, no-store` unless they say otherwise. A handler gets the request's headers without the
+cookie, `authorization` and any header that repeats the credential, and an error of a credential kind that holds
+the credential is replaced before it reaches the reporter. The route limiter of main bounds `/api/v1/*` at
+6,000 calls a minute per address and hostname (`OPEN_ROUTE_LIMITS`).
+
+**The registry** (`api-keys/credentials.ts`). A kind of bearer credential is `{ prefix, tenantOf(text),
+verify(text, tenantId, now) }`, defined once with `defineApiCredentialKind` (frozen; prefixes may not equal or
+start one another). `verify` answers an `ApiPrincipal` (`kind`, `id`, `name`, `roleId`, `expiresAt`, `rate`,
+`meter`, `requestIdPrefix`) or null. A new kind gets the whole stage without a change to it: the order above,
+the rate, the role's access, the metering named by `meter` and `requestIdPrefix` in the audit log. What it does
+not get is listed in `docs/HOWTO.md`, "Add a credential kind". The one kind built is the API key
+(`api-keys/kind.ts`, prefix `erpk1_`; the text of a key is `api-keys/format.ts`, its rows `api-keys/store.ts`;
+the secret is compared as SHA-256 in constant time, also when there is no row).
+
+**The role's access.** `roleAccess` (`packages/server/src/role-access.ts`, moved out of the workflow engine,
+which calls it too) reads the **published** configuration and builds the schema, the service policy
+(`buildServicePolicy([role])`: no condition on `user.id` allows anything), the record store and an actor without
+a user. `withKeyAccess` (`api-keys/access.ts`) puts it on the request context and clears every access of a
+person: no user, session, resolved configuration, attributes or grant; the request id is
+`apikey:<key id>:<uuid>`. `accessContext` (`middleware/context.ts`) is how a public procedure reads its context
+(tenant, database, schema, policy, store); every other handler keeps `tenantContext`, which throws for a key.
+`publicApi.schema` answers `serviceRecordTypes` (`api-keys/schema.ts`), which shares `resolveRecordTypes` with the
+resolved configuration of members.
+
+**The two tables.** `tenant.api_keys` (migration `0900`, protected, `keep` in a tenant restore): name, role,
+SHA-256 of the secret, last four characters, status, end, `audited_until`, version. `platform.api_key_hours`
+(migration `0901`): per key and UTC hour calls, errors and at most five addresses (from `clientIp`), reached by
+`erp_client` only through `api_key_usage_add`, `api_key_usage_of` and `api_key_usage_prune`, and `keep` in
+`RESTORE_OUTSIDE`. When a tenant moves to another database, `tenant.api_keys` goes with it like every tenant table
+(design part 30, 5.4; a row left behind would be a key that no longer works), and `hosting.enter` refuses the old
+database before any row is read, so no key is ever looked up where its row is gone. `platform.api_key_hours` stays:
+it is in the platform's database, keyed by tenant and key id, and the calls of the move (refused writes included)
+count on. The standby copies both tables (`tools/standby/tables.mjs` skips neither). Migration `0902` adds `tenant.command_log.actor_principal`, so a `commandId` belongs to the key
+that sent it (records.md §6.14).
+
+**Metering and modes** (`api-keys/usage.ts`). The rate buckets are `rate.tenant` and `rate.key` (300 a minute by
+default), the quota `api.calls_month` (100,000 a month, metric `api_key_calls`), the number of keys
+`api.keys_max` (10). Limits follow the modes of "Tenant limits (track T06C)": they refuse only when the tenant's
+`limits.enforce` or `LIMITS_ENFORCE=1` says so, else they count. Every request of an accepted key that passed the
+rate, one refused for its network included, counts in its hour before the answer leaves (errors from status 500 on); one write of a key is in flight at a
+time and what ends meanwhile is summed into the next.
+
+**The job** `api_keys.audit` (`jobs/api-keys-audit.ts`, queue `bulk`, feature `api.keys`, hourly): one audit row
+`api_key.usage` (hour, calls, errors, addresses) per key and finished UTC hour with calls, written with
+`commitChange` and tracked in `audited_until`, so no hour is written twice; then platform rows older than 100 days
+are deleted. While the tenant moves the run ends with an error and is tried again: nothing is written,
+`audited_until` stays and nothing is pruned, so each hour is written once after the move. The numbers of the row
+count calls of the key that is its object, never records, so there is no record type for it to name (the rule of
+`auditDetailsFor`, track T12G), and `audit.list` shows it whole to the holder of `manageMembers`, who reads the same
+in `apiKeys.usage`. The rows of what a key writes name their type and are masked like a member's.
+
+**Managing keys**: `apiKeys.*` and `publicApi.*` are in section 10.
+
+**Files** (`packages/server/src`): `api-keys/` (`stage.ts`, `credentials.ts`, `kind.ts`, `format.ts`,
+`store.ts`, `access.ts`, `usage.ts`, `schema.ts`), `role-access.ts`, `procedures/api-keys.ts`,
+`procedures/public-api.ts`, `jobs/api-keys-audit.ts`; contracts `api-contract/src/contract/{api-keys,public-api}.ts`;
+tests `server/test/api-keys/` and `server/test/procedures/{api-keys,public-api}.test.ts`.

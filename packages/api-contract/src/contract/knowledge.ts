@@ -3,6 +3,8 @@
 // `knowledge.core`), its business profile (`knowledge.profile.*`, docs/design/part-45.md section 6)
 // and its website source (`knowledge.sources.*`, feature `knowledge.crawl`); any member of a
 // workspace with `knowledge.core` may try what the AI would find (`knowledge.search`).
+// They also replace sections of the playbook of their trade (`knowledge.playbook.*`, feature
+// `knowledge.playbooks`, Q37.24); the trade is the AI setting `playbook.trade` (`inbox.ai.settings.*`).
 // A source or fact id of another workspace answers `NOT_FOUND`, a stale `expectedVersion`
 // `CONFLICT`. No answer holds a person's id (`edited` is a boolean), a job payload or a page's
 // text. The categories come from the dependency-free `@erp/knowledge/categories`, never a copy.
@@ -14,6 +16,12 @@ import { procedure } from '../meta.ts';
 const sourceAdmin = { feature: 'knowledge.crawl', scope: 'tenant', grant: 'customize' } as const;
 /** The facts and the profile: feature `knowledge.core`, administrators only. */
 const itemAdmin = { feature: 'knowledge.core', scope: 'tenant', grant: 'customize' } as const;
+/** The playbook of the workspace's trade: feature `knowledge.playbooks`, administrators only. */
+const playbookAdmin = {
+  feature: 'knowledge.playbooks',
+  scope: 'tenant',
+  grant: 'customize',
+} as const;
 /** The search: feature `knowledge.core`, any member. */
 const member = { feature: 'knowledge.core', scope: 'tenant' } as const;
 
@@ -184,6 +192,47 @@ export const knowledgeProfileUpdateSchema = z.object({
   }),
 });
 
+/**
+ * The sections of a playbook a workspace can replace, in document order: every one but the sources
+ * (`OVERRIDABLE_SECTIONS` of `@erp/knowledge/playbooks`, which the server checks again).
+ */
+export const playbookSectionSchema = z.enum([
+  'commonJobs',
+  'customerLanguage',
+  'urgencySignals',
+  'qualificationQuestions',
+  'objections',
+  'seasonalPatterns',
+  'priceNorms',
+  'permitsAndRegulations',
+  'vocabulary',
+]);
+
+/** The playbook the AI works with. `document` is a `PlaybookDocument` of `@erp/knowledge/playbooks`. */
+export const knowledgePlaybookSchema = z.object({
+  /** The segment of the trade in the AI settings; null when they name none. */
+  segment: z.string().nullable(),
+  /** The published version; null when the segment has none. */
+  version: z.number().int().nullable(),
+  /** Nothing is published for the segment: `document` is the built-in one of the trade. */
+  placeholder: z.boolean(),
+  document: z.unknown(),
+  /** The sections of `document` that are the workspace's own. */
+  overriddenSections: z.array(z.string()),
+  /** Every stored replacement, also while nothing is published; never who wrote it. */
+  overrides: z.array(
+    z.object({
+      section: playbookSectionSchema,
+      version: z.number().int(),
+      /** The published version it was written against. */
+      baseVersion: z.number().int().nullable(),
+      /** False: its content breaks a rule, so the AI follows the published section. */
+      valid: z.boolean(),
+      updatedAt: z.string(),
+    }),
+  ),
+});
+
 const idVersion = z.object({ id: z.string(), expectedVersion: z.number().int() });
 
 export const knowledge = {
@@ -273,6 +322,22 @@ export const knowledge = {
     pin: procedure({ ...itemAdmin, effect: 'change' })
       .input(idVersion.extend({ pinned: z.boolean() }))
       .output(knowledgeItemSchema),
+  },
+  playbook: {
+    /** The playbook in force: the published one of the workspace's trade with its own sections. */
+    get: procedure({ ...playbookAdmin, effect: 'read' }).output(knowledgePlaybookSchema),
+    /**
+     * Replaces one section. `VALIDATION`, one issue per problem, `path` its place in the document
+     * (`objections[3].response`): `schema`, `money_outside_price_norms`, `instruction_text`,
+     * `duplicate`, or `playbook_not_storable` (path: the section) for a content too large to keep.
+     */
+    override: procedure({ ...playbookAdmin, effect: 'change' })
+      .input(z.object({ section: playbookSectionSchema, content: z.unknown() }))
+      .output(z.object({ section: playbookSectionSchema, version: z.number().int() })),
+    /** Follows the published section again; `reset` is false when it was not replaced. */
+    reset: procedure({ ...playbookAdmin, effect: 'change' })
+      .input(z.object({ section: playbookSectionSchema }))
+      .output(z.object({ section: playbookSectionSchema, reset: z.boolean() })),
   },
   /** The workspace's facts a message would bring to the AI, best first (no archived fact). */
   search: procedure({ ...member, effect: 'read' })

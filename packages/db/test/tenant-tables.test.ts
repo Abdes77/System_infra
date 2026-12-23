@@ -103,24 +103,29 @@ describe('the kinds of design part 38, 2.4', () => {
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
   // TWS5 adds `knowledge_profile` and `knowledge_images` as `restore` (TWS5S03).
+  // TKNW2S02 adds TKNW2's `knowledge_playbook_overrides` (tenant configuration, `restore`).
+  // TAS9S01 adds `assistant_files` as `keep`: read results of one day that may hold personal data.
+  // T09AS01 adds `api_keys` as `keep` (a credential: a restore must never revive a revoked key or
+  // remove a live one).
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 43 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2)', () => {
+  it('keeps the change log and the feed epoch, 45 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9, T09A)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(43);
+    expect(of('keep')).toHaveLength(45);
   });
 
-  it('has 57 restore, 41 keep, two counters, three transient and three guard', () => {
-    expect(of('restore')).toHaveLength(57);
+  it('has 58 restore, 43 keep, two counters, three transient and three guard', () => {
+    expect(of('restore')).toHaveLength(58);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(41);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(43);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_messages?.restore).toBe('keep');
     expect(TENANT_TABLES.integration_oauth?.restore).toBe('keep');
+    expect(TENANT_TABLES.api_keys?.restore).toBe('keep');
     expect(TENANT_TABLES.script_invocations?.restore).toBe('keep');
     expect(TENANT_TABLES.design_settings?.restore).toBe('keep');
     expect(TENANT_TABLES.inbox_ai_turns?.restore).toBe('keep');

@@ -68,6 +68,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   knowledge_profile: { restore: 'restore' },
   knowledge_images: { restore: 'restore' },
   knowledge_crawl_pages: { restore: 'restore' },
+  // TKNW2: the tenant's own sections of the industry playbook are its configuration.
+  knowledge_playbook_overrides: { restore: 'restore' },
   // T08E: a workflow's published bodies, its runs and their approvals go back with the records and
   // the configuration they act on; schedules are armed from the configuration (`workflows.arm`
   // arms anew a row whose job is no longer pending). Pages of at most about 10 MB: a body is at
@@ -117,6 +119,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   integration_connections: { restore: 'keep' },
   // TOAU: the OAuth token metadata of a connection, kept with the tokens in its secret box.
   integration_oauth: { restore: 'keep' },
+  // T09A: an API key is a credential: a restore must never revive a revoked key or remove a live one.
+  api_keys: { restore: 'keep' },
   connector_calls: { restore: 'keep' },
   push_subscriptions: { restore: 'keep' },
   device_settings: { restore: 'keep' },
@@ -164,6 +168,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
+  // so it is never rewound; a row whose file is gone is reached by nobody and swept.
+  assistant_files: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

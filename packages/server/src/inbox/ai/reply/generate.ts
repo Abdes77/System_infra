@@ -7,14 +7,26 @@
 // conversations are read with `leadTimeline` of `../../leads.ts` through the inbox's system store
 // (`inboxRecords`); the turn is one `inboxModelTurn` (the AI SDK runs the steps) checked by
 // `guardReply`; the after-hours directive and the turn's purpose are `describeSituation`'s;
-// attachments and enrichers are left out (the message record has text only).
+// attachments and enrichers are left out (the message record has text only). TKNW2S01: with
+// knowledge on, the context holds the business's core facts (`coreFacts` of the knowledge base)
+// and the turn gets the read-only tool `look_up_facts` of the knowledge module, with the inbox's texts (`../tools/knowledge.ts`).
+// TKNW2S07: with playbooks on, the context holds the published playbook of the tenant's trade with
+// the workspace's own sections (`playbookFor`); the prompt and the guard get that one snapshot.
 //
 // No transaction is open while the model runs: every read here is done before the call, and the
 // turn's writes are `commit.ts`'s, after it. No id reaches the model, and nothing the model
 // returns names a conversation: the turn's conversation is the claim's.
 import type { TenantDb } from '@erp/db';
+import { type PlaybookSnapshot, tradeSegment } from '@erp/knowledge/playbooks';
 import type { RecordRow } from '@erp/records';
 import type { AiRoute } from '../../../adapters/model.ts';
+import {
+  coreFacts,
+  LOOK_UP_FACTS,
+  lookUpFactsTool,
+  type PromptFact,
+  playbookFor,
+} from '../../../knowledge/index.ts';
 import type { InboxBindings } from '../../binding.ts';
 import { CHANNEL_CAPABILITIES, CHANNEL_KINDS, type ChannelKind } from '../../channels/contract.ts';
 import { leadScope } from '../../lead-scope.ts';
@@ -35,6 +47,7 @@ import { buildTurnPrompt } from '../prompt/build.ts';
 import { describeSituation } from '../prompt/situation.ts';
 import type { InboxAiSettings } from '../settings.ts';
 import { turnTools } from '../tools/definitions.ts';
+import { LOOK_UP_FACTS_OPTIONS } from '../tools/knowledge.ts';
 import { replyHooks } from './claim.ts';
 
 /** The delivery states of an outbound message the context keeps (no draft, skipped or failed). */
@@ -51,6 +64,11 @@ export interface ReplyContext {
   input: TurnInput;
   /** The keys of the conversation's scope (email, phone), for the guard's private-data rule. */
   leadKeys: LeadKey[];
+  /**
+   * The tenant's playbook, the same for the prompt and the guard; null or absent (playbooks off,
+   * or nothing published for the trade): the built-in placeholder of the trade.
+   */
+  playbook?: PlaybookSnapshot | null;
 }
 
 const str = (value: unknown): string | null => (typeof value === 'string' ? value : null);
@@ -101,6 +119,10 @@ export async function readContext(
     channelKind: ChannelKind;
     unanswered: number;
     settings: InboxAiSettings;
+    /** Whether knowledge is on for the turn (`knowledge.core`, TKNW2S01): the core facts are read. */
+    knowledge?: boolean;
+    /** Whether playbooks are on for the turn (`knowledge.playbooks`, TKNW2S07). */
+    playbooks?: boolean;
   },
 ): Promise<ReplyContext | null> {
   const { store, bindings: b } = records;
@@ -161,6 +183,18 @@ export async function readContext(
   const phone = scope.whole ? str(lead.values[lf.phone]) : null;
   if (email) leadKeys.push({ kind: 'email', value: email } as LeadKey);
   if (phone) leadKeys.push({ kind: 'phone', value: phone } as LeadKey);
+  // The business's core facts, of this tenant only; no id of a fact is kept.
+  const facts: PromptFact[] | null = input.knowledge
+    ? (await coreFacts(db.tenantId)).map(({ category, title, content }) => ({
+        category,
+        title,
+        content,
+      }))
+    : null;
+  // The playbook of the trade the settings name, with this tenant's own sections.
+  const playbook = input.playbooks
+    ? await playbookFor(db.tenantId, tradeSegment(input.settings.playbook.trade))
+    : null;
   return {
     input: {
       trigger: 'inbound_message',
@@ -177,8 +211,10 @@ export async function readContext(
       unanswered,
       settings: input.settings,
       firstReply,
+      ...(facts === null ? {} : { coreFacts: facts }),
     },
     leadKeys,
+    playbook,
   };
 }
 
@@ -267,6 +303,7 @@ export async function decideTurn(
   route: AiRoute,
 ): Promise<TurnDecision> {
   const { input } = context;
+  const playbook = context.playbook ?? null;
   const situation = describeSituation(input);
   if (situation.purpose === 'none') return plainDecision('silent');
   if (situation.afterHours === 'stay_silent') {
@@ -276,9 +313,18 @@ export async function decideTurn(
     return plainDecision('after_hours', { text: situation.afterHoursMessage });
   }
 
-  const prompt = buildTurnPrompt(input, { situation });
+  const prompt = buildTurnPrompt(input, { situation, playbook });
   const promptVersion = PROMPT_VERSION_ID.test(prompt.promptVersion) ? prompt.promptVersion : null;
   const actions: TurnAction[] = [];
+  // Knowledge on (core facts in the input): the read-only `look_up_facts` of this tenant joins the
+  // tools, and what it returns is admitted by the guard. Off: the tools are the kept ones only.
+  const knowledge = input.coreFacts !== undefined && input.coreFacts !== null;
+  const seen: PromptFact[] = [];
+  const tools = knowledge
+    ? turnTools(actions, {
+        [LOOK_UP_FACTS]: lookUpFactsTool(tenantId, seen, LOOK_UP_FACTS_OPTIONS),
+      })
+    : turnTools(actions);
   let result: Awaited<ReturnType<typeof inboxModelTurn>>;
   try {
     result = await inboxModelTurn({
@@ -287,7 +333,7 @@ export async function decideTurn(
       channelKind: input.channel.kind,
       system: prompt.system,
       messages: prompt.messages,
-      tools: turnTools(actions),
+      tools,
       signal,
       route,
     });
@@ -305,6 +351,8 @@ export async function decideTurn(
     input,
     situation,
     leadKeys: context.leadKeys,
+    playbook,
+    ...(knowledge ? { facts: seen } : {}),
   });
   const handoff = actions.some((a) => a.type === 'handoff_to_human');
   const notAFit = actions.some((a) => a.type === 'mark_not_a_fit');

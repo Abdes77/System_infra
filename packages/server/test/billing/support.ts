@@ -91,7 +91,8 @@ export async function ensureStandardPlan(): Promise<void> {
         k !== 'ai.history' &&
         k !== 'datasources.core' &&
         k !== 'imports.scheduled' &&
-        k !== 'money.packs',
+        k !== 'money.packs' &&
+        k !== 'assistant.files',
     )) {
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,

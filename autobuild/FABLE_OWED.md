@@ -304,6 +304,23 @@ code).
 | T13E | merge of main (453109cf9) | independent review of the merge on the builder help path (permissions, monthly AI quota added to `aiBuilder.propose`), done on Opus at high; Fable second look owed | `autobuild/archive/T13E/reports/T13EmergeMain.review.md` |
 | T13D | plan review | completeness and architecture critic of the plan (run on Opus at high, chain B: no Fable) | `autobuild/archive/T13D/PLAN_REVIEW.md` |
 
+## Track T21C: offline use in the app
+
+Owner rule of 9 December 2026 (chain B): no Fable agent until the owner says so. Each review below
+runs on Opus at high by an agent that did not see the work; it is also the independent review of
+`docs/REQUIREMENTS.md` section 12 (tenant isolation, sign-in, permissions) and, for T21CS09f, of the
+frozen-contract change. **Done on Fable at high on 23 December 2026, all 8, open: 0** (`autobuild/archive/T21C/reports/T21CSECURITY.review.md`: one medium finding, repaired). Before that, a Fable second look was owed for each (T21CS09 of the spec was split into T21CS09a, b and c by plan review round 1). Ids as re-planned on 21 December 2026.
+
+| Track | Step | What Fable was to do | Commits |
+| --- | --- | --- | --- |
+| T21C | T21CS01 | independent review (tenant isolation and permissions) of `offline.check`, `checkItems` shared with `device.open`, the device conditions of `offlineEligibility` and the feed subject of an admin revocation (done on Opus at high) | see `git log --grep '^T21CS01'` |
+| T21C | T21CS02b | independent review (sign-in and permissions: the key that opens a copy without the server) of `erp-device` version 2, the non-extractable offline key, `wrap`, the stamp and `windowOpen` with the clock guard (done on Opus at high) | see `git log --grep '^T21CS02b'` |
+| T21C | T21CS06c | independent review (who sends what, design 2.17; isolation of the queue) of `binding.ts`: one replaying tab per profile, the profile check before every send, the senders and `submit` (done on Opus at high) | see `git log --grep '^T21CS06c'` |
+| T21C | T21CS09d | independent review (sign-in: a start without the server) of `bootOffline` and the `offline` option of `bootDevice`: window, clock guard, only this profile's stores (done on Opus at high) | see `git log --grep '^T21CS09d'` |
+| T21C | T21CS09e | independent review (sign-in: the start and the session without the server) of the app's offline start, the one connection, the policy read and the lazily loaded binding (done on Opus at high) | see `git log --grep '^T21CS09e'` |
+| T21C | T21CS09f | independent review of the frozen clause `docs/contracts/permissions.md` §5.6 against the code it describes (done on Opus at high) | see `git log --grep '^T21CS09f'` |
+| T21C | T21CS10a | independent review (sign-in, sign-out, isolation on a shared browser) of the wipe rules of design 2.16 and the sign-out order (done on Opus at high) | see `git log --grep '^T21CS10a'` |
+| T21C | T21CS13a | independent review of the hardening pass over the whole offline flow against design 5.4 and of its repairs (done on Opus at high) | see `git log --grep '^T21CS13a'` |
 ## T05
 
 - T05 T05S02: independent review of the sign-in tables, the `auth_*` and `signin_*` definer functions, the `client-role.allow.json` and tenancy §1.3 change (design 5.5) — commits: 1309dd4a, c08ddff1
