@@ -46,9 +46,8 @@ describe('readDsaDefaults', () => {
   it('dsa-read: a name reads as text without control characters', () => {
     const value = goodOf(read({ id: 'act_1001', default_dsa_payor: 'a\nb' }));
     expect(value).toEqual({ payor: 'a b', beneficiary: null });
-    expect(
-      errorOf(readDsaDefaults.parse(ctx, {}, respond({ id: 'act_1001' }, 500))).class,
-    ).not.toBe('permission');
+    const broken = respond({ id: 'act_1001' }, 500);
+    expect(errorOf(readDsaDefaults.parse(ctx, {}, broken)).class).toBe('transient');
     expect(errorOf(read({ id: 'act_9' }))).toMatchObject(unreadable);
   });
 
@@ -71,7 +70,7 @@ describe('setDsaDefaults', () => {
   it.each([
     ['empty', ''],
     ['only spaces', '   '],
-    ['only other blanks', '  '],
+    ['only other blanks', '\u00a0\u3000'],
     ['513 characters', 'a'.repeat(513)],
     ['a line break', 'a\nb'],
     ['a NUL', 'a\u0000'],
