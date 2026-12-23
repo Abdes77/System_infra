@@ -252,6 +252,7 @@ beforeAll(async () => {
     'money.currencies': true,
     'money.packs': true,
     'finance.tax': true,
+    'finance.tax_provider': true,
     'files.attachments': true,
     'records.csv': true,
   });
@@ -755,6 +756,49 @@ describe('audit.list: tax registrations and VAT checks only `customize` reads', 
       .filter((line) => KINDS.some((kind) => line.includes(`"${kind}"`)));
     expect(lines).toHaveLength(full.length);
     for (const line of lines) expect(line).not.toMatch(/"DE"|2026-01-01|2026-11-30|"valid"/);
+  });
+
+  it('nor the tax provider account of a legal entity, whose rows are about the entity', async () => {
+    const admin = app.as(ws.members.admin.session, ws.host);
+    const made = await answer<{ id: string }>(
+      admin.call('money.entities.create', {
+        code: 'TAXUS',
+        name: 'Provider entity',
+        baseCurrency: 'USD',
+        country: 'US',
+      }),
+    );
+    expect(made.status, JSON.stringify(made.data)).toBe(200);
+    const legalEntityId = made.data.id;
+    const accounts = ['acct_1Audited000001', 'acct_1Audited000002'] as const;
+    for (const [path, input] of [
+      ['money.packs.apply', { legalEntityId }],
+      ['finance.taxProvider.set', { legalEntityId, accountRef: accounts[0], expectedVersion: 0 }],
+      ['finance.taxProvider.set', { legalEntityId, accountRef: accounts[1], expectedVersion: 1 }],
+    ] as const) {
+      const res = await answer(admin.call(path, input));
+      expect(res.status, `${path} ${JSON.stringify(res.data)}`).toBe(200);
+    }
+    const own = app.as(auditor.session, ws.host);
+    expect((await own.call('finance.taxProvider.get', { legalEntityId })).status).toBe(403);
+
+    const action = 'finance.taxProvider.set';
+    const full = await walk({ action }, 100, ws.members.admin);
+    // Newest first.
+    expect(full.map((i) => i.detail)).toEqual([
+      { changes: { accountRef: [accounts[0], accounts[1]] } },
+      { changes: { accountRef: [null, accounts[0]] } },
+    ]);
+    const cut = await walk({ action }, 100, auditor);
+    expect(cut.map((i) => [i.id, i.objectId, i.detail])).toEqual(
+      full.map((i) => [i.id, legalEntityId, { changes: {} }]),
+    );
+    for (const format of ['csv', 'jsonl'] as const) {
+      expect(await exported(format, ws.members.admin)).toContain(accounts[1]);
+      const text = await exported(format, auditor);
+      expect(text).toContain(action);
+      expect(text).not.toContain('acct_');
+    }
   });
 });
 
