@@ -120,6 +120,8 @@ interface State {
   day: Day;
   budget: Setting<number>;
   end: Setting<number>;
+  /** The latest end day that ever worked: a schedule cut short keeps the total it had. */
+  latestEnd: number;
   active: Setting<boolean>;
   /** The highest budget in force at any time of today. */
   dayBudget: number;
@@ -174,6 +176,7 @@ export function createSpender(input: SpenderInput): Spender {
       day: days.at(input.day),
       budget: setting(input.budget),
       end: setting(input.end),
+      latestEnd: input.end,
       active: setting(false),
       dayBudget: input.budget,
       daySpent: 0,
@@ -202,7 +205,7 @@ export function createSpender(input: SpenderInput): Spender {
     if (hasEnd && rule.withEndDay === 'schedule') {
       // nothing is published for a changed budget: the total of the schedule is then unknown
       if (s.changed) return Number.POSITIVE_INFINITY;
-      return s.budget.works * (s.end.works - scheduleFrom + 1) - s.total;
+      return s.budget.works * (s.latestEnd - scheduleFrom + 1) - s.total;
     }
     if (s.renewed !== null) return s.renewed - s.periodSpent;
     const full =
@@ -227,6 +230,7 @@ export function createSpender(input: SpenderInput): Spender {
   }
 
   function endWorks(): void {
+    s.latestEnd = Math.max(s.latestEnd, s.end.works);
     if (rule.changedEndDay !== 'nothing') startAnew(rule.changedEndDay);
   }
 

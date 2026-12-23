@@ -185,6 +185,23 @@ describe('a week', () => {
     expect(sim.total('2027-03-01T00:00:00Z')).toBe(28_000);
   });
 
+  it('LinkedIn with an end day moved nearer: the total of the longer schedule still holds', () => {
+    const early = drive('linkedin');
+    const id = early.start('2027-01-04T12:00:00Z', 1000, '2027-01-31');
+    early.setEndDay('2027-01-13T12:00:00Z', id, '2027-01-16');
+    // ten days of 2,000 are spent, more than 13 x 1,000; three more follow until the new end day
+    expect(early.total('2027-01-13T12:00:00Z')).toBe(20_000);
+    expect(early.total('2027-03-01T00:00:00Z')).toBe(26_000);
+    const late = drive('linkedin');
+    late.setEndDay(
+      '2027-01-13T12:00:00Z',
+      late.start('2027-01-04T12:00:00Z', 1000, '2027-01-31'),
+      '2027-01-25',
+    );
+    // 28 x 1,000 and no more, though 22 days of 2,000 would be 44,000
+    expect(late.total('2027-03-01T00:00:00Z')).toBe(28_000);
+  });
+
   it('LinkedIn with an end day moved later: more days in the schedule; after a cut the day rule', () => {
     const moved = drive('linkedin');
     const id = moved.start('2027-01-04T12:00:00Z', 1000, '2027-01-31');

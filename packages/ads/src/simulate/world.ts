@@ -174,7 +174,7 @@ export const RULES: Readonly<Record<AdsPlatform, PublishedRule>> = {
         sentence:
           'When you set a daily budget with a start and end date, the total campaign or ad set spend won’t exceed the amount equal to your daily budget multiplied by the number of days in the schedule.',
         reading:
-          'Of which budget, once it was changed, is not said: from then on only the day rule holds.',
+          'Of which budget, once it was changed, is not said: from then on only the day rule holds. Nor of which schedule, once the end day was moved: the longest one counts.',
       },
     ],
   },
