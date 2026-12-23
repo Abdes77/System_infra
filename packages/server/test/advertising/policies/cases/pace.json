@@ -1249,6 +1249,25 @@
       ],
       "expect": null,
       "step": "TADPS04a"
+    },
+    {
+      "id": "P-64",
+      "title": "a campaign that runs, asked with more than it has",
+      "why": "It may always run with the 850 it has, not with more: 0 + 860, above 1,714 / 2 = 857.",
+      "fn": "mayRun",
+      "args": [
+        {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-07T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 850, "lastRaiseAt": null }],
+          "sumAgoMinor": 850,
+          "idle": false
+        },
+        { "id": "a", "dailyMinor": 860 }
+      ],
+      "expect": false,
+      "step": "TADPS04a"
     }
   ]
 }

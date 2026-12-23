@@ -508,6 +508,127 @@
         "after": [{ "id": "a", "dailyMinor": 900 }]
       },
       "expect": null
+    },
+    {
+      "id": "PL-20",
+      "title": "a paused campaign comes back with more than 20 % more",
+      "why": "1,000 + 700 = 1,700, at most 1,500 x 1.2 = 1,800. But the budget of b goes from 500 to 700, and the claim holds that raise to 500 x 1.2 = 600, whether b runs or not. No waiting makes the step pass.",
+      "launch": {
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 500, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1500,
+          "idle": false
+        },
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 1500 },
+          { "at": "2026-12-09T12:00:00.000Z", "minor": 1000 }
+        ],
+        "after": [{ "id": "a", "dailyMinor": 1000 }, { "id": "b", "dailyMinor": 700 }]
+      },
+      "expect": {
+        "code": "pace_too_large",
+        "campaigns": [
+          { "id": "a", "wantedMinor": 1000, "largestMinor": 1000 },
+          { "id": "b", "wantedMinor": 700, "largestMinor": 600 }
+        ],
+        "until": null
+      }
+    },
+    {
+      "id": "PL-21",
+      "title": "a new campaign that the account does not hold yet",
+      "why": "c is not among the items: the launch has still to create it. 1,000 + 300 = 1,300, above 1,200: 200 are left for c. Waiting opens nothing.",
+      "launch": {
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null }],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 1000 }],
+        "after": [{ "id": "a", "dailyMinor": 1000 }, { "id": "c", "dailyMinor": 300 }]
+      },
+      "expect": {
+        "code": "pace_too_large",
+        "campaigns": [
+          { "id": "a", "wantedMinor": 1000, "largestMinor": 1000 },
+          { "id": "c", "wantedMinor": 300, "largestMinor": 200 }
+        ],
+        "until": null
+      }
+    },
+    {
+      "id": "PL-22",
+      "title": "what runs already is above the pace: nothing is left",
+      "why": "857 - 900 is below 0: b gets 0, never less, and a keeps its 900. In 4 days the slow start is over: 900 x 1.2 = 1,080, and 900 + 100 = 1,000.",
+      "launch": {
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-07T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 900, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 100, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 900,
+          "idle": false
+        },
+        "sums": [{ "at": "2026-12-07T12:00:00.000Z", "minor": 900 }],
+        "after": [{ "id": "a", "dailyMinor": 900 }, { "id": "b", "dailyMinor": 100 }]
+      },
+      "expect": {
+        "code": "pace_too_large",
+        "campaigns": [
+          { "id": "a", "wantedMinor": 900, "largestMinor": 900 },
+          { "id": "b", "wantedMinor": 100, "largestMinor": 0 }
+        ],
+        "until": "2026-12-14T12:00:00.000Z"
+      }
+    },
+    {
+      "id": "PL-23",
+      "title": "more fits later, though not all",
+      "why": "1,200 + 300 = 1,500, above 1,200: nothing is left for c. 38 hours from now 1,200 x 1.2 = 1,440, and 240 fit: `until` is when more passes, not when all does.",
+      "launch": {
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 200, "lastRaiseAt": null },
+            { "id": "c", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "sums": [
+          { "at": "2026-11-20T12:00:00.000Z", "minor": 1000 },
+          { "at": "2026-12-10T02:00:00.000Z", "minor": 1200 }
+        ],
+        "after": [
+          { "id": "a", "dailyMinor": 1000 },
+          { "id": "b", "dailyMinor": 200 },
+          { "id": "c", "dailyMinor": 300 }
+        ]
+      },
+      "expect": {
+        "code": "pace_too_large",
+        "campaigns": [
+          { "id": "a", "wantedMinor": 1000, "largestMinor": 1000 },
+          { "id": "b", "wantedMinor": 200, "largestMinor": 200 },
+          { "id": "c", "wantedMinor": 300, "largestMinor": 0 }
+        ],
+        "until": "2026-12-12T02:00:00.000Z"
+      }
     }
   ]
 }

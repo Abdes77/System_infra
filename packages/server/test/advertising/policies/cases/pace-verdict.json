@@ -2824,6 +2824,185 @@
         "rule": null
       },
       "expect": { "answer": "go_on" }
+    },
+    {
+      "id": "PV-95",
+      "title": "a raise of a paused campaign counts as if it ran",
+      "why": "The step allows 100 x 1.2 = 120. b does not run, but a raise is held to the sum too: 850 + 120 = 970, above 857. In 2 days the slow start is over: 850 x 1.2 = 1,020.",
+      "question": {
+        "action": { "kind": "budget", "campaignId": "b", "toMinor": 120 },
+        "basis": "plan",
+        "presentMinor": 100,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-05T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 850, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 100, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 850,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 850, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 100, "lastRaiseAt": null }
+        ],
+        "sums": [{ "at": "2026-12-05T12:00:00.000Z", "minor": 850 }],
+        "overtaken": false,
+        "rule": null
+      },
+      "expect": { "answer": "waiting", "until": "2026-12-12T12:00:00.000Z" }
+    },
+    {
+      "id": "PV-96",
+      "title": "a start in an account that is above its pace: nothing fits",
+      "why": "900 + 300 = 1,200, above 857; at the end of the slow start 900 x 1.2 = 1,080. 857 - 900 is below 0: the largest is 0, never less.",
+      "question": {
+        "action": { "kind": "start", "campaignId": "b" },
+        "basis": "plan",
+        "presentMinor": 300,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-07T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 900, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 900,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 900, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 300, "lastRaiseAt": null }
+        ],
+        "sums": [{ "at": "2026-12-07T12:00:00.000Z", "minor": 900 }],
+        "overtaken": false,
+        "rule": null
+      },
+      "expect": { "answer": "refused", "pace": "start_too_large", "largestMinor": 0 }
+    },
+    {
+      "id": "PV-97",
+      "title": "an undo that is overtaken",
+      "why": "A pause or a cut of a was made after this undo. That 600 would fit (500 x 1.2) does not matter: overtaken holds for every basis.",
+      "question": {
+        "action": { "kind": "budget", "campaignId": "a", "toMinor": 600 },
+        "basis": "undo",
+        "presentMinor": 500,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+          "sumAgoMinor": 500,
+          "idle": false
+        },
+        "settled": [{ "id": "a", "active": true, "dailyMinor": 500, "lastRaiseAt": null }],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 500 }],
+        "overtaken": true,
+        "rule": null
+      },
+      "expect": { "answer": "cancelled", "reason": "overtaken" }
+    },
+    {
+      "id": "PV-98",
+      "title": "a past end day moved, but the campaign was paused by a later change",
+      "why": "Judged as a start, so it is overtaken like one. That 1,000 + 200 = 1,200 would fit does not matter.",
+      "question": {
+        "action": { "kind": "end_day", "campaignId": "b", "wasPast": true },
+        "basis": "plan",
+        "presentMinor": 200,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 200, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 200, "lastRaiseAt": null }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 1000 }],
+        "overtaken": true,
+        "rule": null
+      },
+      "expect": { "answer": "cancelled", "reason": "overtaken" }
+    },
+    {
+      "id": "PV-99",
+      "title": "rules off: a past end day moved by a rule",
+      "why": "Judged as a start, so it is cancelled like one. That 1,000 + 200 = 1,200 would fit does not matter.",
+      "question": {
+        "action": { "kind": "end_day", "campaignId": "b", "wasPast": true },
+        "basis": "policy",
+        "presentMinor": 200,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 3000,
+          "firstActiveAt": "2026-11-10T12:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null },
+            { "id": "b", "active": false, "dailyMinor": 200, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 1000,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 1000, "lastRaiseAt": null },
+          { "id": "b", "active": false, "dailyMinor": 200, "lastRaiseAt": null }
+        ],
+        "sums": [{ "at": "2026-11-20T12:00:00.000Z", "minor": 1000 }],
+        "overtaken": false,
+        "rule": {
+          "on": false,
+          "ageDays": 1,
+          "set": { "decided": 3, "inForce": 3 },
+          "tenantRule": { "decided": null, "inForce": null }
+        }
+      },
+      "expect": { "answer": "cancelled", "reason": "rules_off" }
+    },
+    {
+      "id": "PV-100",
+      "title": "a raise that fits at neither instant, both ahead: the later one",
+      "why": "Back to 350: 350 + 500 + 200 = 1,050, above 857. In 12 hours the slow start is over: 850 x 1.2 = 1,020. In 47 hours: 800 x 1.2 = 960. Neither passes, and a raise is never refused for the sum: the later one.",
+      "question": {
+        "action": { "kind": "budget", "campaignId": "a", "toMinor": 350 },
+        "basis": "undo",
+        "presentMinor": 100,
+        "pace": {
+          "now": "2026-12-10T12:00:00.000Z",
+          "fullDailyMinor": 1714,
+          "firstActiveAt": "2026-12-04T00:00:00.000Z",
+          "items": [
+            { "id": "a", "active": true, "dailyMinor": 100, "lastRaiseAt": null },
+            { "id": "b", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+            { "id": "c", "active": true, "dailyMinor": 200, "lastRaiseAt": null }
+          ],
+          "sumAgoMinor": 850,
+          "idle": false
+        },
+        "settled": [
+          { "id": "a", "active": true, "dailyMinor": 100, "lastRaiseAt": null },
+          { "id": "b", "active": true, "dailyMinor": 500, "lastRaiseAt": null },
+          { "id": "c", "active": true, "dailyMinor": 200, "lastRaiseAt": null }
+        ],
+        "sums": [
+          { "at": "2026-12-04T00:00:00.000Z", "minor": 850 },
+          { "at": "2026-12-10T09:00:00.000Z", "minor": 600 },
+          { "at": "2026-12-10T11:00:00.000Z", "minor": 800 }
+        ],
+        "overtaken": false,
+        "rule": null
+      },
+      "expect": { "answer": "waiting", "until": "2026-12-12T11:00:00.000Z" }
     }
   ]
 }

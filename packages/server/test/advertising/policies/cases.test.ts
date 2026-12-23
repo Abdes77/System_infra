@@ -326,6 +326,12 @@ describe('what the cases cover', () => {
         c.expect &&
         c.args[1].dailyMinor === 900 &&
         c.args[0].items[0]?.active === true,
+      '4: counts already, asked with more than it has': (c) =>
+        c.fn === 'mayRun' &&
+        !c.expect &&
+        c.args[0].items.some(
+          (x) => x.id === c.args[1].id && x.active && x.dailyMinor < c.args[1].dailyMinor,
+        ),
       '5: a tie': (c) =>
         c.fn === 'splitLimits' &&
         c.args[0].totalMinor === 101 &&
@@ -403,6 +409,10 @@ describe('what the cases cover', () => {
       'an applied raise': (c) =>
         c.rows.changes.some((x) => x.state === 'applied') &&
         c.expect.settled.some((x) => x.lastRaiseAt !== null),
+      'an end day in flight that is past by now': (c) =>
+        only(c) && first(c, 'endDay') !== undefined && three(c) === '[300,0,300]',
+      'an unknown budget that does not run any more': (c) =>
+        c.expect.known && c.rows.campaigns.some((x) => x.dailyMinor === null && x.active && x.ours),
     });
     for (const c of list) {
       // Every campaign of ours, in the order of the ids; a change names a campaign of the case.
@@ -455,6 +465,15 @@ describe('what the cases cover', () => {
         c.args[0].length < 200 &&
         c.expect.length <= c.args[0].length &&
         c.expect[0]?.at !== c.args[0][0]?.at,
+      'an unchanged sum, old entries go': (c) =>
+        c.fn === 'withSum' &&
+        c.args[0].at(-1)?.minor === c.args[1].minor &&
+        c.expect.length < c.args[0].length,
+      // Of 0 and 500 the 500 are the higher, but without them the 1,000 before the 0 would answer.
+      '201 entries with a 0 among the oldest': (c) =>
+        add((x) => x.length === 200 && x[1]?.minor === 0)(c) &&
+        json((c.expect as { minor: number }[]).slice(0, 4).map((x) => x.minor)) ===
+          '[1000,0,500,0]',
       paceAt: (c) => c.fn === 'paceAt',
     });
   });
@@ -516,6 +535,20 @@ describe('what the cases cover', () => {
       'rules off, a cut': (c) => cut(c) && go(c) && c.question.rule?.on === false,
       'overtaken, a raise': all(raise, cancelled('overtaken')),
       'overtaken, a cut goes on': (c) => cut(c) && go(c) && c.question.overtaken,
+      'overtaken, an undo': all(raise, basis('undo'), cancelled('overtaken')),
+      'overtaken, a past end day': all(moved(true), cancelled('overtaken')),
+      'rules off, a past end day': all(moved(true), cancelled('rules_off')),
+      'row 3: a raise of a campaign that does not run': (c) =>
+        all(raise, slowEnd)(c) &&
+        c.question.pace.items.some((x) => !x.active && x.dailyMinor === c.question.presentMinor),
+      'row 3: neither instant passes, both are ahead': (c) =>
+        all(raise, basis('undo'), in48)(c) &&
+        c.question.pace.firstActiveAt !== null &&
+        plus(c.question.pace.firstActiveAt, 168 * HOUR) > c.question.pace.now,
+      'row 4: nothing at all fits, the account is above its pace': (c) =>
+        all(start, refused('start_too_large'))(c) &&
+        (c.expect as { largestMinor: number }).largestMinor === 0 &&
+        c.question.pace.items.some((x) => x.active && x.dailyMinor === 900),
     };
     for (const [kind, is] of Object.entries({ raise, start })) {
       for (const name of ['plan', 'policy', 'staff', 'test', 'runner', 'undo', 'safety']) {
@@ -575,6 +608,13 @@ describe('what the cases cover', () => {
       'a raise 10 hours after another': (c) =>
         c.launch.pace.items.some((x) => x.lastRaiseAt !== null) &&
         c.expect?.until === plus(c.launch.pace.now, 38 * HOUR),
+      'a paused campaign that comes back with a raise of 40 %': (c) =>
+        json(largest(c)) === '[1000,600]' && before(c, 'b') === 0,
+      'a new campaign that is not among the items': (c) =>
+        json(largest(c)) === '[1000,200]' && c.launch.pace.items.length === 1,
+      'what runs is above the pace': (c) => json(largest(c)) === '[900,0]',
+      'more fits later, though not all': (c) =>
+        c.expect?.campaigns.at(-1)?.wantedMinor === 300 && c.expect.until !== null,
     });
     for (const c of list) {
       if (!c.expect) continue;
