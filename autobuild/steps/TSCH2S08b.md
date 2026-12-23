@@ -113,3 +113,13 @@ leaves a live record without a hold) and TSCH2-07b-3 (a tenant without a live `s
 and the low finding of `autobuild/reports/TSCH2S07b.review.md` (a waiting holds sweep applies its old plan to restored holds). For each:
 can it end in a double booking or a lost one, how likely, and is the repair small and inside this track's code? Repair with a test if
 so; otherwise a `For the chain session:` line in your report that says what it takes.
+
+## For the reviewer: repair finding TSCH2-08b-2 (decided by the orchestrator, 23 December 2026)
+
+`writeEvents` (`packages/server/src/schedule/calendars/sync.ts`) stops at the first failure that may pass, so one booking whose event
+always answers such a failure holds back every later booking's event. Without a new column: a run that meets such a failure on one hold
+goes on to the next one and throws the first failure at the end of its batch, so the queue still tries again. It stops at once after
+three such failures in a row (the vendor is down), and a refused connection still ends the run as today. Cases, both vendors: the first
+of three bookings always answers 503 → the other two get their events, the job still fails and is tried again; everything answers 503 →
+at most three calls in the run; one create and one delete per booking hold as before. Change the line in `autobuild/FINDINGS.md` to
+"repaired" and add a `TSCH2S08b:` line to `docs/DECISIONS.md`.
