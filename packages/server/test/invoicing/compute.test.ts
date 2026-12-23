@@ -78,13 +78,13 @@ async function posted(
 ): Promise<CreditedInvoice> {
   const result = await run(lines, over);
   expect(result.issues).toEqual([]);
+  // Stored rates may carry trailing zeros.
   return {
     lines: result.lines.map((l) => ({
       taxCode: l.taxCode as string,
       category: l.category as NonNullable<typeof l.category>,
-      rate: l.rate as string,
+      rate: Number(l.rate).toFixed(4),
     })),
-    // Stored rates may carry trailing zeros.
     rows: result.breakdown.map((row) => ({
       ...row,
       rate: Number(row.rate).toFixed(4),
@@ -234,8 +234,10 @@ describe('computeInvoice', () => {
     const without = input(lines, { buyer: buyer({ country, hidden }) });
     const result = await computeInvoice(withValue);
     expect(result).toEqual(await computeInvoice(without));
-    expect(vatQuestion(withValue)).toBe(false);
-    expect(vatQuestion(without)).toBe(false);
+    // Also while the number is unchecked: asking about it would tell that there is one.
+    for (const given of [withValue, { ...withValue, vatValid: null }, without]) {
+      expect(vatQuestion(given)).toBe(false);
+    }
     expect(result).toMatchObject(noTotals);
     expect(result.issues).toEqual(
       country === 'SE'
@@ -260,7 +262,9 @@ describe('computeInvoice', () => {
     const without = input([line('a')], { buyer: buyer({ country: null, vatNumber, hidden }) });
     const result = await computeInvoice(withValue);
     expect(result).toEqual(await computeInvoice(without));
-    expect(vatQuestion(withValue)).toBe(false);
+    for (const given of [withValue, { ...withValue, vatValid: null }, without]) {
+      expect(vatQuestion(given)).toBe(false);
+    }
     expect(result).toMatchObject({
       ...noTotals,
       lines: [{ id: 'a', net: 20_000, category: null, rate: null, taxCode: null }],
@@ -283,6 +287,8 @@ describe('computeInvoice', () => {
   it('refuses an invoice total below 0 and takes a discount line in a positive one', async () => {
     const discount = line('b', { quantity: 1, unitPrice: -5_000 });
     expect(await run([line('a'), discount])).toMatchObject({ total: 18_750, issues: [] });
+    const nothing = line('b', { quantity: -2 });
+    expect(await run([line('a'), nothing])).toMatchObject({ total: 0, issues: [] });
     const below = await run([line('a', { quantity: -2 }), discount]);
     expect(below).toMatchObject({
       total: -31_250,
@@ -419,7 +425,8 @@ describe('computeInvoice of a credit note', () => {
       taxes.push(part.taxTotal as number);
       earlier.push({
         category: 'S',
-        rate: '25',
+        // As stored: read as another rate, the invoice could be credited twice.
+        rate: '25.0000',
         taxable: row?.taxable as number,
         tax: row?.tax as number,
         taxableBase: row?.taxableBase ?? (row?.taxable as number),
