@@ -8,7 +8,13 @@
 // `jobs.sleep`, with which an operator allows sleeping, and one note per sleeping database,
 // `jobs.sleep:<kind>:<id>`, which tells the other processes to leave it alone. The client role can
 // write any cursor, so neither is trusted: what is missing or malformed means awake.
-import { type DbRole, platformApi } from '@erp/db';
+//
+// `sleepsNow` is the one rule that puts them together (TS6CS09b): a starting worker, the drain pass
+// and the operator's list ask it with what they have read, and `databaseAsleep` reads the three
+// things for whoever has none of them (the expiry of the change feed). While no worker serves a
+// database that may sleep, the drain pass keeps what it has to remember from one pass to the next
+// under the same cursor (`DrainWatch`), which to everybody else is no note, so awake.
+import { type DbRole, listDatabases, platformApi } from '@erp/db';
 import type { QueueDatabase } from '@erp/db/queue';
 import type { ServingKind } from './lane.ts';
 
@@ -128,14 +134,19 @@ function objectOf(cursor: string | null): Record<string, unknown> | null {
   }
 }
 
-/** The switch as it stands; off when it is missing or malformed. Rejects when the platform fails. */
-export async function readSleepSwitch(role?: DbRole): Promise<SleepSwitch> {
-  const value = objectOf(await platformApi(role).job_cursor_get(SLEEP_SWITCH_CURSOR));
+/** The switch a cursor holds; off when it is missing or malformed. */
+export function parseSleepSwitch(cursor: string | null): SleepSwitch {
+  const value = objectOf(cursor);
+  const all = value?.all;
   const off = value?.off;
-  if (value?.all !== 'on' || !Array.isArray(off) || !off.every((id) => typeof id === 'string')) {
-    return { all: 'off', off: [] };
-  }
-  return { all: 'on', off: off.map((id) => id.toLowerCase()) };
+  const isSwitch = (all === 'on' || all === 'off') && Array.isArray(off);
+  if (!isSwitch || !off.every((id) => typeof id === 'string')) return { all: 'off', off: [] };
+  return { all, off: off.map((id) => id.toLowerCase()) };
+}
+
+/** The switch as it stands (`parseSleepSwitch`). Rejects when the platform fails. */
+export async function readSleepSwitch(role?: DbRole): Promise<SleepSwitch> {
+  return parseSleepSwitch(await platformApi(role).job_cursor_get(SLEEP_SWITCH_CURSOR));
 }
 
 /** Whether a database may sleep: of kind `dedicated`, and not switched off. */
@@ -163,13 +174,9 @@ export interface SleepNote extends Asleep {
 export const sleepCursor = (kind: ServingKind, databaseId: string): string =>
   `${SLEEP_SWITCH_CURSOR}:${kind}:${databaseId}`;
 
-/** The note about a database; null when there is none or it is not one. Rejects as the platform. */
-export async function readSleepNote(
-  kind: ServingKind,
-  databaseId: string,
-  role?: DbRole,
-): Promise<SleepNote | null> {
-  const value = objectOf(await platformApi(role).job_cursor_get(sleepCursor(kind, databaseId)));
+/** The note a cursor holds; null when there is none or it is not one. */
+export function parseSleepNote(cursor: string | null): SleepNote | null {
+  const value = objectOf(cursor);
   if (!value) return null;
   const { worker, since, until, touchedAt, reason, idleSince, openFailures } = value;
   if (typeof worker !== 'string' || (reason !== 'due' && reason !== 'check')) return null;
@@ -180,11 +187,80 @@ export async function readSleepNote(
   return { worker, since, until, touchedAt, reason, idleSince, openFailures } as SleepNote;
 }
 
-/** Writes the note about a database, or clears it (null). */
+/** The note about a database; null when there is none or it is not one. Rejects as the platform. */
+export async function readSleepNote(
+  kind: ServingKind,
+  databaseId: string,
+  role?: DbRole,
+): Promise<SleepNote | null> {
+  return parseSleepNote(await platformApi(role).job_cursor_get(sleepCursor(kind, databaseId)));
+}
+
+/**
+ * What the drain passes remember, one after the other, about a database that is awake and may
+ * sleep: what a lane keeps in memory. Times are in milliseconds of the passes' clock.
+ */
+export interface DrainWatch {
+  /** The id of the process that made the last pass. */
+  worker: string;
+  /** When that pass was: every other time but `askAt` is no later. */
+  seenAt: number;
+  /** When the first pass opened the database (again after each sleep). */
+  openedAt: number;
+  /** When the first of the passes was that have found nothing since; null when the last one did. */
+  idleSince: number | null;
+  /** The touch as last read, and when one that differed was last seen. */
+  touchedAt: number | null;
+  touchSeenAt: number | null;
+  /** Not to be asked for its next work before this time. */
+  askAt: number;
+  /** When each schedule with `mayWait` was last really claimed, by its name. */
+  claimedAt: Record<string, number>;
+}
+
+/** What a cursor of the drain passes holds; null when there is none or it is not one. */
+export function parseDrainWatch(cursor: string | null): DrainWatch | null {
+  const value = objectOf(cursor);
+  if (!value) return null;
+  const { worker, seenAt, openedAt, idleSince, touchedAt, touchSeenAt, askAt, claimedAt } = value;
+  if (typeof worker !== 'string' || typeof claimedAt !== 'object' || claimedAt === null)
+    return null;
+  if (![seenAt, openedAt, askAt].every(Number.isFinite)) return null;
+  if (![idleSince, touchedAt, touchSeenAt].every((at) => at === null || Number.isFinite(at))) {
+    return null;
+  }
+  // A claim ahead of its own pass would keep the schedule waiting until then.
+  const claims = Object.entries(claimedAt).filter(
+    ([, at]) => Number.isFinite(at) && (at as number) <= (seenAt as number),
+  );
+  const times = { seenAt, openedAt, idleSince, touchedAt, touchSeenAt, askAt };
+  return { worker, ...times, claimedAt: Object.fromEntries(claims) } as DrainWatch;
+}
+
+/** What stands under a database's cursor; at most one of the two is there. */
+export interface SleepState {
+  note: SleepNote | null;
+  watch: DrainWatch | null;
+  /** True when nothing stands there at all; something that is neither has to be cleared too. */
+  empty: boolean;
+}
+
+/** Reads the cursor of a database once, for a process that also writes it. Rejects as the platform. */
+export async function readSleepState(
+  kind: ServingKind,
+  databaseId: string,
+  role?: DbRole,
+): Promise<SleepState> {
+  const cursor = await platformApi(role).job_cursor_get(sleepCursor(kind, databaseId));
+  const note = parseSleepNote(cursor);
+  return { note, watch: note ? null : parseDrainWatch(cursor), empty: !cursor };
+}
+
+/** Writes the note about a database, or what the drain passes remember, or clears it (null). */
 export async function writeSleepNote(
   kind: ServingKind,
   databaseId: string,
-  note: SleepNote | null,
+  note: SleepNote | DrainWatch | null,
   role?: DbRole,
 ): Promise<void> {
   const cursor = note === null ? '' : JSON.stringify(note);
@@ -192,7 +268,7 @@ export async function writeSleepNote(
 }
 
 /** How far a note's start may lie ahead of the reader's clock: two machines never agree exactly. */
-const CLOCK_SLACK_MS = 60_000;
+export const CLOCK_SLACK_MS = 60_000;
 
 /**
  * Whether a note says that the database sleeps now. Any doubt means awake: a database that is not
@@ -208,4 +284,63 @@ export function isAsleep(
   if (note.since > now.now + CLOCK_SLACK_MS) return false;
   if (note.until > note.since + MAX_SLEEP_MS || note.until > now.now + MAX_SLEEP_MS) return false;
   return wakeReason(now.now, note, now.touchedAt) === null;
+}
+
+/**
+ * Whether a database is asleep: it is dedicated, the switch lets it sleep, and the note about it
+ * says so. The one rule for every process that asks before it goes to a database.
+ */
+export function sleepsNow(
+  database: Pick<QueueDatabase, 'id' | 'kind' | 'touchedAt'>,
+  allowed: SleepSwitch,
+  note: SleepNote | null,
+  now: number,
+): boolean {
+  if (!sleepAllowed(database, allowed)) return false;
+  const touchedAt = database.touchedAt?.getTime() ?? null;
+  return isAsleep(note, { kind: database.kind, touchedAt, now });
+}
+
+/**
+ * `sleepsNow` for a process that has read nothing yet: the list of databases (at most 60 seconds
+ * old, `listDatabases`), and only for a dedicated one the switch and then the note of the worker of
+ * `kind`. Never rejects: what cannot be read means awake.
+ */
+export async function databaseAsleep(
+  kind: ServingKind,
+  databaseId: string,
+  options: { role?: DbRole; now?: number } = {},
+): Promise<boolean> {
+  const { role, now = Date.now() } = options;
+  try {
+    const id = databaseId.toLowerCase();
+    const listed = await listDatabases(role === undefined ? {} : { role });
+    const database = listed.find((entry) => entry.id.toLowerCase() === id);
+    if (database?.kind !== 'dedicated') return false;
+    const allowed = await readSleepSwitch(role);
+    if (!sleepAllowed(database, allowed)) return false;
+    return sleepsNow(database, allowed, await readSleepNote(kind, id, role), now);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The two log lines, `db.sleep` and `db.wake`: the database id, the reason and for a sleep its end.
+ * The two workers write to logs of their own; the staff side names itself, for where both are read
+ * together.
+ */
+export function logSleep(kind: ServingKind, databaseId: string, note: SleepNote): void {
+  const until = new Date(note.until).toISOString();
+  logLine('db.sleep', kind, { databaseId, until, reason: note.reason });
+}
+export function logWake(
+  kind: ServingKind,
+  databaseId: string,
+  reason: SleepReason | 'touched' | 'off',
+): void {
+  logLine('db.wake', kind, { databaseId, reason });
+}
+function logLine(event: string, kind: ServingKind, fields: object): void {
+  console.log(`${event} ${JSON.stringify(kind === 'staff' ? { ...fields, kind } : fields)}`);
 }
