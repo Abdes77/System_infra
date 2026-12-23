@@ -369,3 +369,23 @@ Run on Opus at high by an agent that did not see the work; the track's plan name
 - TADT TADTS12: independent review of personal data: no plain e-mail or phone number in a request, an error or a refusal; consent respected (was fable high, ran on opus high) — commits: e300313c, review commit of TADTS12
 - TADT TADTS13: independent review of moving money: direction and amount, a lost answer never sent again, the right account credited (was fable high, ran on opus high) — commits: 927da9b5, review commit of TADTS13
 | part 45 | design review | review of the design of a new part before it is built (`autobuild/COORDINATION.md` section 13, Fable point 4): `docs/design/part-45.md`, the 18 specs `autobuild/specs/TWS*`, first of all the repairs listed in the review page, which nobody has reviewed again, `autobuild/tracks/part-45.json`. Done on Opus at high effort by an agent that did not see the work (`docs/design/part-45-review.md`); the Fable review is owed and arranged by chain D's session | branch `claude/part-45-design` |
+
+- TADH TADHS03: independent review of the sign-in dialects (state, session, the code's name) (was owed to Fable, ran on opus high) — commits: 9fbb2ea92, 9cd35587f
+- TADH TADHS04: independent review of TikTok's token exchange (sign-in, credentials) (was owed to Fable, ran on opus high) — commits: e89d3b571, 8e3d4b389
+- TADH TADHS05: independent review of the five connectors, keys and variables (was owed to Fable, ran on opus high) — commits: 04956ec47, a4a832914
+- TADH TADHS06: independent review of the pacing and alarm tables and their definer functions (was owed to Fable, ran on opus high) — commits: f394eb283, 4c76ef7e8
+- TADH TADHS07: independent review of the manager table and its functions (credentials) (was owed to Fable, ran on opus high) — commits: 34c06bbf2, d958c447f
+- TADH TADHS08: independent review of the staff procedures (permissions, credentials) (was owed to Fable, ran on opus high) — commits: 554c34203, d6bb21bed
+- TADH TADHS09: independent review of opening, sealing and refreshing manager credentials (was owed to Fable, ran on opus high) — commits: 1bb0e5257, 1653cb948
+- TADH TADHS10: independent review of the manager sign-in tool (credentials) (was owed to Fable, ran on opus high) — commits: 0b6710d36, 45b597e16
+- TADH TADHS11: independent review of the larger request body in the egress gate (was owed to Fable, ran on opus high) — commits: 9b887f585, 705ca06e1
+- TADH TADHS12: independent review of the request, account and secret checks (tenant isolation) (was owed to Fable, ran on opus high) — commits: 559ae53a7, 64b526865
+- TADH TADHS14a: independent review of `sendWire` for connected accounts (isolation, credentials) (was owed to Fable, ran on opus high) — commits: fa2d58c17, f5ad3582d
+- TADH TADHS14b: independent review of discovery, signed-in accounts and the fake (was owed to Fable, ran on opus high) — commits: 698850498, 903ff0578
+- TADH TADHS15: independent review of the managed door, `sendManager` and Page tokens (isolation) (was owed to Fable, ran on opus high) — commits: 576191d80, 783d0a829
+- TADH TADHS16: independent review of the whole door after the attack step (was owed to Fable, ran on opus high) — commits: 58fba5bf0, e0aa2c335
+- TADH TADHS16b: second look at what the last reviewer changed (was owed to Fable, ran on opus high) — commits: 2c31d414e
+- TADH TADHS16c: independent review of the results' pace key, the pause reserve and LinkedIn's `DELETE` (was owed to Fable, ran on opus high) — commits: 25ffe5a91, fc46d3470
+- TADH TADHS16d: independent review of what a managed account may ask besides (isolation) (was owed to Fable, ran on opus high) — commits: 05f0172f7, 21376540a
+- TADH TADHS16e: independent review of pauses leaving at every billing stage (was owed to Fable, ran on opus high) — commits: 70bcd2be9, c34602a22
+- TADH TADH-merge-main: review of the merge of `main`, with the repair of migration 4100's scan (was owed to Fable, ran on opus high) — commits: 2d45ccf3b

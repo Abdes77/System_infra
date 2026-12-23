@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T00:16:41Z",
   "runner": "01Mqro94uEwWaSpyCR2Y7Y1i",
   "lean": true,
@@ -173,8 +173,12 @@
       "review": "none"
     },
     "TADHS18": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:34:39Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "TADHS16c": {
       "status": "done",
@@ -229,6 +233,5 @@
   ],
   "watchdog": "trig_011SZ2dqmA4SzmrJ95eVPwZ9",
   "runner_started_at": "2026-12-22T00:16:44Z",
-  "taken_over_at": "2026-12-23T15:57:50Z",
-  "reason": "correcting the brief of TADHS18 between two steps (order 79)"
+  "taken_over_at": "2026-12-23T15:57:50Z"
 }

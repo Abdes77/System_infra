@@ -6516,3 +6516,22 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - **A tenant can report a "no" it heard by telephone**, compared only with what it approached itself, always with the same answer. Rejected: a lookup that says found or not; it would tell what others did.
 - **While lead finding is off, advertising is kept from what is held or charged and not booked**, not only from what is charged (the review's wording): a letter going out at that moment is still to be paid.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+- TADHS18: the staff side cannot seal a box, so `setCredential` encrypts for a public key and the client side seals (default 1); giving the admin API the sealing key was rejected, it could then open every tenant's box.
+- TADHS18: `check` only asks; the client side checks, for the same reason (default 2).
+- TADHS18: TikTok sends `code` and `auth_code` together, so the dialect decides which counts, not "exactly one" (default 3).
+- TADHS18: `paramsFromEnv` was added to `OAuthDialect` for Meta's `config_id` (default 4).
+- TADHS18: `packages/egress/src/check.ts` was edited too, because `validatePolicy` is there (default 5).
+- TADHS18: `advertising.managed` is added here, not by TADM, because `sendWire` reads it (default 6).
+- TADHS18: beyond design 7, `platform.ads_holds`, `platform.ads_alarms`, three columns of `ads_managers` and their functions (default 7).
+- TADHS18: beyond design 14.3, `noteRate`, `registerPlatformStop`, `sendWireAsPage` and `signedInAccounts` (default 8).
+- TADHS18: `SendAnswer` has no reason for a failed name lookup or a busy refresh; `paced` with a time is used, so callers try again (default 9).
+- TADHS18: a second look at the account beside the caller's `accountOf`: one mistake in a binding would otherwise spend for another tenant (default 10).
+- TADHS18: TikTok's ad creation costs 2 instead of having a second limit (default 11).
+- TADHS18: PKCE is off for Meta and LinkedIn; the secret, the state and the session binding still protect the exchange (default 12).
+- TADHS18: the two staff routers share no index file: TADH mounts `advertisingManagers`, TADY its own; the two permissions are the same lines in both (default 13).
+- TADHS18: what the contract of 14.3 cannot carry is left to others: TADM checks a TikTok transfer's target; TADS and TADF2 make Meta's Pages, forms, leads and datasets known to `owned`; TADS passes `objects` for every Microsoft request; TikTok account ids are kept among the connection's scopes, at most 60 (default 14).
+- TADHS18: the track has more steps than the design's fourteen: vendor facts, golden test, staff procedures, sign-in tool and documents each have their own, and 12a, 14a, 14b, 16b to 16e were added (default 15).
+- TADHS18: left the spec's text, `target`: `sendManager` takes one member more than design 14.3, so that the door itself holds that the id is the tenant's (see the TADHS15 line).
+- TADHS18: left the spec's text, the lease: `ads_managers` is leased by a random `lease_id`, not by comparing `lease_until` (see the TADHS07 line).
+- TADHS18: left the spec's text, `parentExternalId`: the rule of a managed row is per platform (Google, Meta, TikTok: our manager's id; Microsoft: the account's own customer), not one for all (see the TADHS15 line).
+- TADHS18: the manual stop before a credential is renewed is to pause the managed campaigns, since this track has no stop switch (`registerPlatformStop` is TADS's).
