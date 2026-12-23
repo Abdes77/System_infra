@@ -45,6 +45,8 @@ No new permission and no migration: `experiments.read` (owner and `support`), `.
 
 - `experiments.get` shows staff the code of a wanted return: `experimentSchema` (packages/api-contract-admin/src/contract.ts) gets `returnWanted: string | null`, filled from `TestRow.returnWanted` in both homes; with a case in the procedures test.
 
+- From TAB3S07 (autobuild/reports/TAB3S07.md, findings and "Plan changes needed"): `confirm` of `experiments.start` is `{ codes, rev, amounts }`, all three required, `amounts` handed on exactly as the refusal showed them. With codes and `rev` alone staff could still start a draft whose amounts they never saw (finding 1). A case with two drafts of one `rev` and different amounts.
+
 ## Done when
 
 - `needs TAB3S10a` passes; `pnpm test packages/api-contract-admin packages/server-admin/test/experiments packages/server-admin/test/coverage.test.ts packages/server-admin/test/gate packages/server-admin/test/overrides/no-record-data.test.ts packages/server-admin/test/staff-roles apps/admin/test/staff-catalog.test.ts` passes, every case of TAB1's procedures.test.ts among them

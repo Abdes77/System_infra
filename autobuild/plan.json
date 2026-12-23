@@ -8,7 +8,8 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus"
+    "opus",
+    "fable"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmoYh1MG3Pqa9udGgg",
   "notes": {
@@ -213,7 +214,9 @@
         "TAB3S15",
         "TAB3S16"
       ],
-      "fable_usage": {}
+      "fable_usage": {
+        "TAB3S07": 0.15
+      }
     },
     "lock_order": "One list for every transaction, in TAB3-common.md; the briefs of S02c, S03c, S04, S05, S08a, S08b, S09a and S10a point to it. TAB1's start takes the row before the subject; TAB3S04 turns it round before anything else takes both.",
     "gates": "No step runs plan.verify in its gate: a full run takes longer than 1,000 s, and the limit is never raised. **Every step runs one full `pnpm verify` to its end before it reports, those that add only tests, tools or documents too** (CLAUDE.md: \"Run `pnpm verify` before you report a step\"; asked for in the plan review, C10, and not cut). tab3-verify.sh compacts a bloated erp_test first, and `tab3-checks.mjs verified <step>` compares exit code, seconds, number of test files and the code that run saw. The two required reviews run it again when they changed code. The full run is also part of TAB3S15 and of closing.",
@@ -1628,7 +1631,7 @@
         }
       ],
       "review": {
-        "model": "opus",
+        "model": "fable",
         "effort": "high"
       },
       "protect": [

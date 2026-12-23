@@ -52,6 +52,8 @@ export function declineWinner(tx: SqlRunner, testId: string, by: By, now?: Date,
 - `hasApply(tx, testId)` answers whether a row stands, so `stopPlatformTest` with the outcome `applied` works only then. `waitMove` (running → waits, winner, event `waits`) and `declineMove` (waits → ended, `declined`) are only made here; TAB3S09a and S10a call `waitForStaff` and `declineWinner`; a `keep` on a running test is the stop with the outcome `declined`.
 - Staff's applies and undos are audited by the procedure; those of `ai`, `kind` and `watch` leave a row in `platform.staff_audit` without a staff id and with `source: 'auto'`, through `record` of store.ts, which does it for `ai` and `watch` today (its other events by a kind stay without one). Reasons and codes only, never content.
 
+- From TAB3S07 (autobuild/reports/TAB3S07.md, findings and "Plan changes needed"): new shares that take the watched winner to 0 are refused in both homes while it is in use (`setPlatformShares`, `setTenantShares`; finding 9); a stop, an undo or a return is the way. A case in each home.
+
 ## Done when
 
 - `needs TAB3S08a` passes; `told platform apply …/platform-guard.test.ts` passes (9 stories), and the groups before it still do

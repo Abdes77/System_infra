@@ -34,6 +34,8 @@ This step reads tables and events, nothing of the procedures of TAB1S09 (package
 - A tenant's silent watch has no rule: `watched_until` lies in the tenant and rules read platform tables only. It is safe by itself (after 3 hours `a` is given), and a job that fails raises `jobs_failing`. Write this into the file's comment and into the report.
 - `experiment_none_allowed` is raised by a refusal only: a failed read counts no touch (TAB3S06a).
 
+- From TAB3S07 (autobuild/reports/TAB3S07.md, findings and "Plan changes needed"): the alert that nothing could be given out is the only sign of finding 5 (a tenant's list stops the old version `a` while the test is paused); a case raises it for exactly that.
+
 ## Done when
 
 - `needs TAB3S10b` passes; `pnpm test packages/server-admin/test/fleet` passes
