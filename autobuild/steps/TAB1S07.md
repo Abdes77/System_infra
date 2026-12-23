@@ -16,6 +16,8 @@ A unit gets its version once and keeps it for as long as the test runs, whoever 
 - packages/server/src/experiments/{units,tenant-units,unit-name,open}.ts (new), lines in index.ts; one named rule in .dependency-cruiser.cjs
 - packages/server/test/experiments/{units,tenant-units,open}.test.ts, a fixture folder for the rule under tools/checks/fixtures/imports (follow `client-worker` there); `note` and `unitRow` in platform-home.ts and tenant-home.ts, the group `units` in their two story files
 
+- packages/db/test/experiments-functions.test.ts, only the case "erp_client has no right on any platform.experiment* table" (asked for by later tracks, which add tables with this prefix). Keep the catalog read, so a new `platform.experiment*` table without an entry still fails. Compare it with one list in that file, `EXPERIMENT_TABLE_RIGHTS`: one line per table, naming the table and the rights of `erp_client` expected on it (none for today's five), so that a later track adds one line per table. Today's assertions for the five tables stay exactly as strict, the refused select and delete included; nothing is loosened. Try it once with an entry removed (the case must fail), put it back, and say so in the report under `For later steps:`. The reviewer checks this point too.
+
 ## Do not change
 
 - packages/server-admin/test/experiments/stories/**, memory-home.ts, stories.test.ts, applied migrations, contract tests
