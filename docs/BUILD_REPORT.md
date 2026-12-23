@@ -4511,7 +4511,7 @@ Track TS7A built the standby copy in a second region: the engine in `tools/stand
 | Q31.12 rehearsal | `rehearse:standby` | suite `rehearse:standby` |
 | Q31.13 documents | runbook, architecture, HOWTO, `.env.example`, human to-do, this section | `pnpm check`, TS7AS13 |
 
-Readings of TS7AS12 (`autobuild/reports/TS7AS12.md`, `docs/KPI_LOG.md`, track TS7A):
+Readings of TS7AS12 (`autobuild/archive/TS7A/reports/TS7AS12.md`, `docs/KPI_LOG.md`, track TS7A):
 
 | KPI | Target | Reading | Verdict |
 | --- | --- | --- | --- |
