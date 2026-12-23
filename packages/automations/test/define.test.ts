@@ -48,8 +48,8 @@ describe('defineAutomation', () => {
     expect(() => defineAutomation(reply())).not.toThrow();
   });
 
-  it('throws on a definition with one fault put in, and names the automation', () => {
-    fc.assert(
+  it('throws on a definition with one fault put in, and names the automation', async () => {
+    await fc.assert(
       fc.property(fc.constantFrom(...FAULTS), ([path, value]) => {
         const def = reply();
         change(def, path, structuredClone(value));

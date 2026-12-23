@@ -196,6 +196,23 @@ describe('choose and drawOpen over random states', () => {
     });
   });
 
+  it('leaves a version in use that can be read only when nobody watches it in stage 4', async () => {
+    await always(44110, (state, input) => {
+      if (!state || state.base) return false;
+      const { why } = choose(def, state, input);
+      if (why !== 'previous' && why !== 'unreadable') return false;
+      // The version before the one in use and the own base are watched by nothing: no trial asks
+      // about them. A unit whose own arm cannot be read gets the version in use like everybody.
+      const { inUse, trial } = state;
+      if (inUse && readable(state, inUse.number)) {
+        expect(trial?.stage).toBe(4);
+        const until = Date.parse(trial?.watchedUntil ?? '') + 45 * 60_000;
+        expect(Date.parse(state.now) < until).toBe(false);
+      }
+      return true;
+    });
+  });
+
   it('does not change its arguments', async () => {
     await always(44109, (state, input) => {
       const before = JSON.stringify([def, state, input]);

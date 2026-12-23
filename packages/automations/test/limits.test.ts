@@ -63,8 +63,8 @@ describe('mayAct', () => {
     const some = (keys: string[]) =>
       fc.record(Object.fromEntries(keys.map((key) => [key, any])), { requiredKeys: [] });
 
-    it(`answers ok exactly when no limit of the act refuses (${name})`, () => {
-      fc.assert(
+    it(`answers ok exactly when no limit of the act refuses (${name})`, async () => {
+      await fc.assert(
         fc.property(
           fc.constantFrom(...def.acts),
           some(def.limits.map((l) => l.fact)),

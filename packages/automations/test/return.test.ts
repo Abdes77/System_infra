@@ -170,6 +170,14 @@ describe('a burst', () => {
     });
   });
 
+  it('needs 10 failing units also when a smaller least was stored', () => {
+    const at = (units: number, least: number) =>
+      shouldReturn(start('later', { burst: { units, least } }));
+    expect(at(0, 0)).toBeNull();
+    expect(at(9, 3)).toBeNull();
+    expect(at(10, 3)).toEqual({ cause: 'burst', code: 'burst' });
+  });
+
   it('has a least that rises by half a day at most and never falls below 10', () => {
     let least = burstLeast(3, 7, null) as number;
     const days = [least];
@@ -179,6 +187,13 @@ describe('a burst', () => {
     }
     expect(days).toEqual([10, 15, 23, 35, 53, 80, 120]);
     expect(burstLeast(0, 14, least)).toBe(10);
+  });
+
+  it('has no least that is no number: a day before that is missing is an error', () => {
+    // NaN as the least would say "no burst" for ever.
+    expect(() => burstLeast(5, 14, undefined as unknown as null)).toThrow(TypeError);
+    expect(() => burstLeast(5, 14, Number.NaN)).toThrow(TypeError);
+    expect(burstLeast(5, 14, null)).toBe(15);
   });
 });
 

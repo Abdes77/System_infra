@@ -88,16 +88,16 @@ const allowed = fc
 const GLUED = new Set(['email', 'placeholder', 'markup', 'invisible', 'direction']);
 
 describe('checkContent', () => {
-  it('never throws for anything, and accepts again what it accepted', () => {
-    fc.assert(fc.property(fc.anything(), againUnchanged), RUNS);
+  it('never throws for anything, and accepts again what it accepted', async () => {
+    await fc.assert(fc.property(fc.anything(), againUnchanged), RUNS);
   });
 
-  it('never throws for contents made from a definition, and accepts them again', () => {
-    fc.assert(fc.property(contents, againUnchanged), RUNS);
+  it('never throws for contents made from a definition, and accepts them again', async () => {
+    await fc.assert(fc.property(contents, againUnchanged), RUNS);
   });
 
-  it('finds a forbidden piece at any place of an allowed text', () => {
-    fc.assert(
+  it('finds a forbidden piece at any place of an allowed text', async () => {
+    await fc.assert(
       fc.property(allowed, pieces, fc.nat(), fc.boolean(), (words, { code, piece }, at, list) => {
         const place = at % (words.length + 1);
         const put = GLUED.has(code) ? piece : ` ${piece} `;

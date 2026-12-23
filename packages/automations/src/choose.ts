@@ -134,11 +134,20 @@ export function choose(
 
   // Of a remembered state only the version in use is taken: never its trial or its previous version.
   const trial = state?.trial ?? null;
-  const { version, why } = pick(known, trial, input);
+  let { version, why } = pick(known, trial, input);
+  let content = read(def, known, version);
+  // A version the trial gives to this unit's arm alone (the candidate; in stage 4 the old one) that
+  // this process cannot read is not given out: the unit gets what a unit without an arm gets, the
+  // old version of stage 1 to 3 or the version in use of stage 4 (design 5.4, "every unit gets the
+  // old version"). Never the version before the one in use while that one can be read: nothing
+  // watches it.
+  if (version !== null && content === null && input.arm !== null) {
+    ({ version, why } = pick(known, trial, { ...input, arm: null }));
+    content = read(def, known, version);
+  }
   if (version === null) return ownBase('base');
   if (version.number === known.inUse?.number && !sameCode(known, input)) return ownBase('base');
 
-  const content = read(def, known, version);
   if (content !== null) {
     // Either side counts only when the other could have run as well. The version in use is one of the
     // two; its own row is asked too, because that is the one stage 4 answers. With all this true the

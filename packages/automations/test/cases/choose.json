@@ -2067,8 +2067,8 @@
     },
     {
       "id": "choose-101",
-      "clause": "Q44.105 rule 6, plan P29",
-      "say": "The candidate cannot be read: the version before the one in use, not counted. The draw cannot see it.",
+      "clause": "Design 5.4, plan P29",
+      "say": "The candidate cannot be read: the unit gets the old version like every other, not counted. The draw cannot see it.",
       "in": {
         "definition": { "from": "plain" },
         "state": { "from": "trial1", "set": { "trial.candidate.format": 4 } },
@@ -2080,7 +2080,13 @@
           "remembered": null
         }
       },
-      "out": { "drawOpen": true, "number": 6, "content": 6, "why": "previous", "counted": false }
+      "out": {
+        "drawOpen": true,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
     },
     {
       "id": "choose-102",
@@ -2107,8 +2113,8 @@
     },
     {
       "id": "choose-103",
-      "clause": "Q44.105 rule 6, plan P29",
-      "say": "The content of the candidate does not pass checkContent.",
+      "clause": "Design 5.4, plan P29",
+      "say": "The content of the candidate does not pass checkContent: the old version, not counted.",
       "in": {
         "definition": { "from": "plain" },
         "state": {
@@ -2125,7 +2131,13 @@
           "remembered": null
         }
       },
-      "out": { "drawOpen": true, "number": 6, "content": 6, "why": "previous", "counted": false }
+      "out": {
+        "drawOpen": true,
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
+        "counted": false
+      }
     },
     {
       "id": "choose-104",
@@ -2157,8 +2169,8 @@
     },
     {
       "id": "choose-105",
-      "clause": "Q44.105 rule 6",
-      "say": "Neither the candidate nor the version before can be read: the own base, though the version in use could be.",
+      "clause": "Design 5.4",
+      "say": "Neither the candidate nor the version before can be read: the old version, which is in use and can be read.",
       "in": {
         "definition": { "from": "plain" },
         "state": { "from": "trial1", "set": { "trial.candidate.format": 4, "previous.format": 4 } },
@@ -2172,9 +2184,9 @@
       },
       "out": {
         "drawOpen": true,
-        "number": 0,
-        "content": "base",
-        "why": "unreadable",
+        "number": 7,
+        "content": 7,
+        "why": "old_in_trial",
         "counted": false
       }
     },
@@ -2301,8 +2313,8 @@
     },
     {
       "id": "choose-112",
-      "clause": "Q44.105 rule 6",
-      "say": "Stage 4, the old version cannot be read, and it is also the one before: the own base.",
+      "clause": "Q44.105 rule 3, design 5.4",
+      "say": "Stage 4, the old version cannot be read: a unit drawn for it gets the version in use, not counted.",
       "in": {
         "definition": { "from": "plain" },
         "state": { "from": "trial4", "set": { "previous.format": 2, "trial.against.format": 2 } },
@@ -2314,13 +2326,7 @@
           "remembered": null
         }
       },
-      "out": {
-        "drawOpen": true,
-        "number": 0,
-        "content": "base",
-        "why": "unreadable",
-        "counted": false
-      }
+      "out": { "drawOpen": true, "number": 8, "content": 8, "why": "in_use", "counted": false }
     },
     {
       "id": "choose-113",

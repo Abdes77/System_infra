@@ -27,7 +27,8 @@ export function burstLeast(
   daysOfHistory: number,
   yesterday: number | null,
 ): number | null {
-  for (const count of [highest, daysOfHistory, yesterday ?? 0]) {
+  // Only null says "no day before": anything else that is no number must not end as "no burst".
+  for (const count of [highest, daysOfHistory, yesterday === null ? 0 : yesterday]) {
     if (!(Number.isSafeInteger(count) && count >= 0)) {
       throw new TypeError(`units and days are whole numbers from 0, not ${count}`);
     }
@@ -79,7 +80,10 @@ function failuresCode(facts: ReturnFacts): string | null {
 
 /** A burst of the version in use, or "it is not one tenant alone". */
 function burstCode({ burst, switched }: ReturnFacts): 'burst' | 'tenants' | null {
-  if (burst && burst.least !== null && burst.units >= burst.least) return 'burst';
+  // Never for fewer than 10 units (section 5.4), also when a least of 0 was stored by mistake.
+  if (burst && burst.least !== null && burst.units >= Math.max(BURST_LEAST, burst.least)) {
+    return 'burst';
+  }
   if (!switched) return null;
   const { tenants, active } = switched;
   const several = active < 10 ? tenants >= 2 : tenants >= 3 && 20 * tenants >= active;
