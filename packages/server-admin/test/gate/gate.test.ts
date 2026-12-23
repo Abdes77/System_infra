@@ -133,6 +133,8 @@ describe('the gate', () => {
     expect([...withHandler].sort()).toEqual([
       'alerts.acknowledge',
       'alerts.list',
+      'assistantSwitch.get',
+      'assistantSwitch.set',
       'audit.list',
       'billingPolicies.list',
       'billingPolicies.save',

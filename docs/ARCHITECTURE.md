@@ -2247,6 +2247,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `emailSuppressions` (feature `email.domains`, grant `customize`) | `check`, `remove` |
 | `device` (feature `device.copy`) | `open` (the one request of a warm start: this session's device key and store id, and the check of the browser's sealed index through `getMany` of the caller's own store; `me` as `me.get`; mode `memory` gives no key; docs/design/part-13.md §2.5, §4.1) |
 | `device` (feature `device.copy`, grant `customize`) | `settingsGet`, `settingsSet` (the tenant's own switch of the device copy, `{ mode: 'device' \| 'memory' }`; docs/design/part-13.md §4.1) |
+| `assistant` (feature `assistant.core`, no grant) | `settingsGet`, `settingsSet` (track TAS8, docs/design/part-46.md section 3: the caller's own switch, `{ askBeforeSaving, speakAnswers }`, `true` and `false` without a row; `settingsSet` takes one or both and keeps the other, is `FORBIDDEN` for a support session and a preview, and writes nothing when nothing changes) |
 | `design` (feature `design.packs`, grant `customize`) | `settingsGet`, `settingsSet` (the workspace's own design pack, `{ pack: string \| null }` with `null` following the platform default; both answer `{ pack, effective, platform, packs }`; an unknown key is `VALIDATION` `unknown_pack`; QDSN.3, QDSN.6, TDSNS08) |
 | `offline` (feature `offline.use`, grant `customize`) | `settingsGet`, `settingsSet`, `workingSetSet`, `workingSetRemove` (the tenant's consent, window, roles and working sets; docs/design/part-21.md 4.2) |
 | `offline` (feature `offline.use`, grant `manageMembers`) | `devicesAll` (every enrolled device of the tenant with its user, active first, at most 500) |
@@ -2630,6 +2631,7 @@ feature `admin.core` and one staff permission (`adminProcedure`):
 | `credits.setSchedule`, `setUptime`, `compute`, `apply`, `hold`, `waive` (track T11C) | `credits.manage` |
 | `jobs.overview`, `jobs.failures` (workers, queues and failed jobs of every tenant database, read as `erp_dispatch` through `@erp/db/queue`; track T02A) | `jobs.read` (owner, support) |
 | `jobs.retry`, `jobs.discard` (one failure; the tenant and outbox id come from the failure row; track T02A) | `jobs.manage` (owner) |
+| `assistantSwitch.get`, `set` (the assistant's stop for everyone, `on`, `ask_always`, `read_only` or `off`, with a reason; `assistantMode()` of `packages/server/src/assistant/mode.ts` follows within 10 s, and answers `off` once it could not read the mode for 5 minutes; track TAS8) | `jobs.manage` (owner) |
 | `rollouts.create`, `list`, `get`, `targets`, `start`, `pause`, `resume`, `cancel`, `rollback` (track T11E) | `upgrades.run` |
 | `changeSets.list`, `get`, `preview` (track T11E) | `templates.read` |
 | `changeSets.create`, `apply` (track T11E) | `templates.write` |

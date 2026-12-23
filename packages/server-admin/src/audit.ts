@@ -54,6 +54,7 @@ export const READ_ONLY_PROCEDURES: ReadonlySet<string> = new Set([
   'alerts.list',
   'isolation.checks',
   'design.platformGet',
+  'assistantSwitch.get',
   'rollouts.list',
   'rollouts.get',
   'rollouts.targets',

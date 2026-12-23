@@ -2,6 +2,7 @@
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
+import { assistant } from './assistant.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
@@ -49,6 +50,7 @@ export const procedures = {
   ai,
   aiBuilder,
   approvals,
+  assistant,
   me,
   billing,
   branding,

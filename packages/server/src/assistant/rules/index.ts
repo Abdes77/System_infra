@@ -3,6 +3,7 @@
 import './ai.ts';
 import './aiBuilder.ts';
 import './approvals.ts';
+import './assistant.ts';
 import './billing.ts';
 import './branding.ts';
 import './builder.ts';

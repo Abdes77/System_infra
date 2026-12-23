@@ -1428,6 +1428,32 @@ const design = {
     .output(platformDesignSchema),
 };
 
+export const assistantSwitchModeSchema = z.enum(['on', 'ask_always', 'read_only', 'off']);
+export type AssistantSwitchMode = z.infer<typeof assistantSwitchModeSchema>;
+
+/**
+ * The assistant's stop for everyone (docs/design/part-46.md section 3) and its last change, all
+ * three null until staff made one. `on`: as each user chose; `ask_always`: every save is asked;
+ * `read_only`: it changes nothing; `off`: it does nothing.
+ */
+export const assistantSwitchSchema = z.object({
+  mode: assistantSwitchModeSchema,
+  reason: z.string().nullable(),
+  /** The staff id. */
+  setBy: z.string().nullable(),
+  /** ISO time. */
+  setAt: z.string().nullable(),
+});
+export type AssistantSwitch = z.infer<typeof assistantSwitchSchema>;
+
+const assistantSwitch = {
+  get: adminProcedure('jobs.manage').output(assistantSwitchSchema),
+  /** For every workspace, within 10 s. One staff audit row per call, with the mode and the reason. */
+  set: adminProcedure('jobs.manage')
+    .input(z.object({ mode: assistantSwitchModeSchema, reason: z.string().trim().min(3).max(500) }))
+    .output(assistantSwitchSchema),
+};
+
 // Rollouts in waves and change sets (docs/design/part-11.md 4.5, track T11E,
 // autobuild/steps/T11E-contract.md section 7). `upgrades.run` runs the nine `rollouts.*`;
 // `templates.read` lists, reads and previews change sets, `templates.write` creates and applies
@@ -1700,6 +1726,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  assistantSwitch,
   rollouts,
   changeSets,
 };

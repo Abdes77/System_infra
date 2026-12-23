@@ -268,6 +268,10 @@ describe('no record data in a staff answer', () => {
       // other files assert is never written here.
       'design.platformGet': undefined,
       'design.platformSet': { pack: 'no-such-pack' },
+      // The switch of the assistant is read; the change is refused (a reason too short), for the
+      // same reason.
+      'assistantSwitch.get': undefined,
+      'assistantSwitch.set': { mode: 'on', reason: 'no' },
       'limits.report': { days: 7 },
       // Presets of module settings hold no record data; `set` names no declared module and is
       // refused, `remove` of a value that is not there and `assign` succeed.
@@ -403,6 +407,7 @@ describe('no record data in a staff answer', () => {
       status: 422,
       data: issue('pack', 'unknown_pack'),
     });
+    expect(refusal('assistantSwitch.set')).toMatchObject({ status: 400 });
 
     // The export is the one answer with record data: the archive holds the sentinel.
     const exported = await staff.fetch(
