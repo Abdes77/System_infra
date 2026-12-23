@@ -1,0 +1,18 @@
+{
+ "step": "TADMS13a",
+ "at": "2026-12-23T21:28:59.914Z",
+ "exit": 0,
+ "seconds": 1450,
+ "files": 1560,
+ "tests": 59702,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "3c584f25dceccd19f5d5976e233eff7ac8d4b0d20464c6d2ebedb89a0abe6d48",
+ "code": {
+  "packages/server/src/advertising/managed/reasons.ts": "2e43afcfcaa54841c2776b409d2c05295f41a418eee8402ffefa638edce9716a",
+  "packages/server/src/advertising/managed/request.ts": "2b57d851d7c4ef6ce19a79d24ab24e25964fbc4e6c8dd9bd02f0ed5b3e859a96",
+  "packages/server/test/advertising/managed/reasons.test.ts": "0414a5235265665d85d8b69edd3b3c9caabeb36f21eda2954ab5f234e1aec879",
+  "packages/server/test/advertising/managed/request.test.ts": "10dd9d61e484fb2eac4e9d726c5cc51a5269c289353edea01afa5dc67bf72895",
+  "packages/server/test/advertising/managed/support.ts": "c68becd6ea787e058fb968abd5ff6183779f60a2d4738ea579b8bb248d2befe5"
+ }
+}
