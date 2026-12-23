@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T16:26:36.111Z",
+   "beat": "2026-12-23T16:26:38.959Z",
    "slots": 13,
-   "read": 59
+   "read": 60
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -1120,6 +1120,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 23 December 16:22 UTC: main is 7e474636: pull request 136 landed T14K (country packs in a workspace). Deploy: tenant migration 1420_money_country_packs.sql (additive, CI's migrate job runs it); feature key money.packs, new and off; no variable, no start-up check. The lane is free: pull request 156 (repair of main) is at the head. For tracks that merge main: the restore count of tenant-tables stands at 55 (41 keep), the feature-key list ends with money.packs, sixteen money.* procedures; frozen docs/contracts/tenancy.md section 1.4 gained the country_pack_entities clause beside main's audit_log clause. Chain C watches main's own run. Chain C also took TADH (19 of 24) and TADK (18 of 26) of chain E on copies (claude/final-build-tadh-c, -tadk-c): TADS, TADI and TADC wait for them; T17O is parked."
+  },
+  {
+   "n": 60,
+   "at": "2026-12-23T16:26:38.959Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23 December 16:30 UTC (order 57, the count of both chains). Working track sessions by list_sessions at 16:26 UTC: chain C 12 (T14F preparing its merge of main, T14N, T15K closing, T15D, T15I, T15U, T18L, the T15P repair, and on copies of chain E's branches TADH, TADK, TADI, TSI0), chain D 13 by its order 58: 25 together, beside the two chain sessions. The 26th track session, TADY on a copy, was REFUSED at 16:26 UTC ('start refused for a limit'); it was archived at once and TADY is released, nobody holds it. So on the third account the ceiling today is 25 working track sessions and 2 chain sessions while sessions that ended a few minutes ago (T14K, T17O, TADC between steps) may still hold a container; chain C does not try a 26th again before one of its tracks closes or parks, and then fills that one place. Parked and archived, not counted: T18A, T18R, T16C, T15N, T17O; T14K is in main and archived. The five-hour limit has not stopped the account since 15:40 UTC."
   }
  ],
  "parts": {
