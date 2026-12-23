@@ -294,7 +294,8 @@ The chain session runs on Opus at effort `medium`. Its id is `chain_session` in
   anything." It is never switched off for a pause (order 10); the one exception is a stop to save
   the first account's usage (order 11). Then do a check-in.
 - **Check-in.** `git pull --no-rebase` and `git fetch origin main` (always pull before you change this
-  branch); then the four commands of `COORDINATION.md` section 8, with `--slots 20` (order 15), then in this order:
+  branch); then the four commands of `COORDINATION.md` section 8, with `--slots <n>` (orders 14
+  and 15: places count sessions that work, not tracks that only wait for a need; 27 since 23 December), then in this order:
   - follow new orders, and pass each to the running track sessions it concerns within the hour;
   - stop the sessions of tracks that are no longer ours;
   - land our pull request when it is at the head of the lane ("Merge"); while we have one in the
