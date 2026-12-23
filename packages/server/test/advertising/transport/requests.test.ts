@@ -37,26 +37,27 @@ const OPERATIONS: Readonly<Record<BuiltAdsPlatform, string[]>> = {
     setAccountCap uploadImage uploadVideo videoState listLeadForms createLeadForm subscribeLeads
     listLeads getLead listConversions createConversion sendResults
     createAccount findAccounts requestIdentity identityState`),
-  // TADB Q41.803, Q41.814, Q41.815.
+  // TADB Q41.803, Q41.814, Q41.815; TADB2 Q41.1558.
   microsoft: words(`
     listAccounts getAccount listObjects getObject findByMarker findTargets submitReport pollReport
     downloadReport createCampaign createAdGroup createAd createKeywords addNegativeKeywords
     setStatus setBudget setEndDay setBid uploadImage listConversions createConversion sendResults
     createAccount findAccounts
-    setTargets readTargets setIntent placesFileUrl placesFile createPhone attachPhone`),
+    setTargets readTargets setIntent placesFileUrl placesFile createPhone attachPhone
+    searchOrders addOrder changeOrder endOrder`),
   // TADT Q41.902.
   tiktok: words(`
     listAccounts getAccount listIdentities listObjects getObject findByMarker findTargets
     readFigures createCampaign createAdGroup createAd setStatus setBudget setEndDay setBid
     uploadImage uploadVideo videoState listLeadForms listLeads listConversions createConversion
     sendResults createAccount findAccounts readBalance moveBalance`),
-  // TADL Q41.1010 to Q41.1025.
+  // TADL Q41.1010 to Q41.1025; TADL2 Q41.1586.
   linkedin: words(`
     listAccounts getAccount listIdentities listObjects getObject findByMarker findTargets
     readFigures createCampaign createAdGroup createAd startImageUpload uploadImage setStatus
     setBudget setEndDay setBid listLeadForms createLeadForm listLeads listConversions
     createConversion sendResults createAccount findAccounts requestIdentity identityState
-    closeAccount`),
+    closeAccount imageState`),
 };
 
 const KINDS: Readonly<Record<BuiltAdsPlatform, SampleKind[]>> = {

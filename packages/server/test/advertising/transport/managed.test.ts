@@ -14,6 +14,7 @@ import {
   noteRate,
   registerPlatformStop,
   type SendAnswer,
+  sendDiscovery,
   sendManager,
   sendWire,
   setFakeWire,
@@ -32,6 +33,7 @@ import {
   type AdsTenant,
   adsTenant,
   alarmsOf,
+  discoveryFor,
   inputFor,
   MANAGERS,
   managedRow,
@@ -239,8 +241,9 @@ describe('with a row of our manager', () => {
         // Our manager itself, and Google's list of an account without a manager.
         const foreign = platform === 'google' && s.manager !== MANAGERS.google;
         // The TikTok accounts of our Business Center are those of every tenant.
-        const center =
-          s.request.url.includes('/identity/get/') && s.identities.includes(MANAGERS.tiktok);
+        const center = s.request.url.includes('identity_authorized_bc_id=');
+        if (s.request.url.includes(`identity_authorized_bc_id=${MANAGERS.tiktok}`))
+          expect(connected, 'also with an own sign-in').toEqual(refused('wrong_account'));
         if (s.account === MANAGERS[platform] || foreign || center)
           expect(managed, s.operation).toEqual(refused('wrong_account'));
         else expect(managed, `${s.operation} ${s.request.url}`).toEqual(connected);
@@ -302,6 +305,58 @@ describe('with a row of our manager', () => {
       const { connectionId } = await signIn(a, platform);
       const connected = rowOf(platform, connectionId, { parentExternalId: MANAGERS[platform] });
       expect((await sendWire(inputFor(a, connected, { request }))).kind).toBe('answered');
+    });
+  });
+
+  describe('the TikTok accounts of a Business Center, at the doors of a tenant', () => {
+    const list = (center: string): WireRequest => ({
+      ...READS.tiktok.request,
+      url: `https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=${READS.tiktok.externalId}&identity_type=BC_AUTH_TT&identity_authorized_bc_id=${center}`,
+    });
+    const ours = MANAGERS.tiktok;
+    const theirs = foreignId(ours);
+    const discover = (connectionId: string, center: string) =>
+      sendDiscovery(discoveryFor(a, 'tiktok', connectionId, { request: list(center) }));
+
+    it.each(['ready', 'failed'] as const)(
+      'ours is refused with an own sign-in too, also while our row is %s',
+      async (state) => {
+        await putManager('tiktok', { state });
+        const { connectionId } = await signIn(a, 'tiktok');
+        for (const parentExternalId of [ours, theirs, null]) {
+          const row = rowOf('tiktok', connectionId, { parentExternalId });
+          const input = inputFor(a, row, { request: list(ours) });
+          await wrongAccount(a, 'tiktok', () => sendWire(input), 'connected', row.id);
+        }
+        await expect(discover(connectionId, ours)).rejects.toThrow(
+          new TypeError('advertising request: not for discovery (manager_call)'),
+        );
+        nothingSent();
+      },
+    );
+
+    it('a tenant lists its own center, with a row of our manager and without', async () => {
+      const { connectionId } = await signIn(a, 'tiktok');
+      const row = rowOf('tiktok', connectionId, { parentExternalId: theirs });
+      const own = () => sendWire(inputFor(a, row, { request: list(theirs), priority: 'safety' }));
+      // No row: there is no center of ours.
+      expect((await own()).kind).toBe('answered');
+      setPaceScopeForTests(`${newId()}:`);
+      expect((await discover(connectionId, theirs)).kind).toBe('answered');
+      await putManager('tiktok');
+      setPaceScopeForTests(`${newId()}:`);
+      expect((await own()).kind).toBe('answered');
+      setPaceScopeForTests(`${newId()}:`);
+      expect((await discover(connectionId, theirs)).kind).toBe('answered');
+      expect(world.api).toHaveLength(4);
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it('under a fake the made-up center is ours', async () => {
+      setFakeWire(async () => ({ kind: 'lost', code: 'passed' }));
+      const { connectionId } = await signIn(a, 'tiktok');
+      expect(await discover(connectionId, theirs)).toEqual({ kind: 'lost', code: 'passed' });
+      await expect(discover(connectionId, 'fake-manager-tiktok')).rejects.toThrow(TypeError);
     });
   });
 

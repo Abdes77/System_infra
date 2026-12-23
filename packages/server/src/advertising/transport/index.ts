@@ -21,6 +21,7 @@ import {
   notSent,
   sendThrough,
 } from './connected.ts';
+import { ourCenterFor } from './discovery.ts';
 import { managedSource } from './managed.ts';
 import { paceKeyOf } from './pacing.ts';
 import { isPageId, sendAsPage } from './page.ts';
@@ -128,10 +129,12 @@ async function sendForRow(
   // `closedFor` lets only a platform that is built pass.
   const platform = row.platform as BuiltAdsPlatform;
   if (!ACCOUNT_ID.test(row.externalId)) return notSent('wrong_account');
+  // Before the `try`: a database that does not answer is no wrong account.
+  const ours = await ourCenterFor(platform, request);
 
   try {
     checkRequest(platform, hosts, request);
-    if (!(await isOwn(input, row, platform, as))) return notSent('wrong_account');
+    if (!(await isOwn(input, row, platform, as, ours))) return notSent('wrong_account');
     // `sendWireAsPage` reads that token by itself.
     if (platform === 'meta' && asksForPageToken(request))
       throw new TypeError('advertising request: the token of a Page');
@@ -167,6 +170,7 @@ async function isOwn(
   row: AccountRef,
   platform: BuiltAdsPlatform,
   as: { pageId: string } | undefined,
+  ours: { ourCenter?: string | null },
 ): Promise<boolean> {
   const { db, request, objects } = input;
   let accountOf: string | null;
@@ -187,6 +191,7 @@ async function isOwn(
     request,
     row,
     accountOf,
+    ...ours,
     ...(given === undefined ? {} : { objects: given }),
   }).ok;
 }

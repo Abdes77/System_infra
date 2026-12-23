@@ -7,7 +7,8 @@
 // none gets the strictest, the tenant's:
 // - `tenant` (`sendWire`): the row's own account and its own objects;
 // - `discovery` (`sendDiscovery`): reads with the tenant's own connection, before a row exists. What
-//   they name is compared with nothing, so they can only read, and never at our manager's calls;
+//   they name is compared with nothing but our own Business Center, so they can only read, and never
+//   at our manager's calls;
 // - `manager` (`sendManager`): a fixed table of calls of our own manager account.
 //
 // Ids are compared as exact text after one percent-decoding in an address, as the platform decodes
@@ -37,6 +38,8 @@ export interface NamedId {
   id: string;
   /** Where: `path`, `query`, `header` or `body`. */
   place: 'path' | 'query' | 'header' | 'body';
+  /** TikTok: the center an identity hangs under, not one the request is about (`bc_id`). */
+  ofIdentity?: true;
 }
 
 export interface Named {
@@ -91,8 +94,8 @@ const MEMBERS: Readonly<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>
   }),
   tiktok: members({
     account: 'advertiser_id advertiser_ids',
-    manager: 'bc_id',
-    identity: 'identity_id identity_ids identity_authorized_bc_id',
+    manager: 'bc_id identity_authorized_bc_id',
+    identity: 'identity_id identity_ids',
     object: `campaign_id campaign_ids adgroup_id adgroup_ids ad_id ad_ids smart_plus_ad_id
       smart_plus_ad_ids video_id video_ids image_id image_ids web_uri page_id page_ids audience_ids
       excluded_audience_ids event_source_id event_source_ids pixel_id lead_id task_id
@@ -176,9 +179,10 @@ class Look {
     this.walk(parsed(text), '', []);
   }
 
-  private add(role: NamedRole, id: string): void {
+  private add(role: NamedRole, id: string, name = ''): void {
     if (id === '') throw new Unreadable();
-    this.ids.push({ role, id, place: this.place });
+    const ofIdentity = name === 'identity_authorized_bc_id';
+    this.ids.push({ role, id, place: this.place, ...(ofIdentity ? { ofIdentity } : {}) });
   }
 
   private readPath(path: string): void {
@@ -324,8 +328,8 @@ class Look {
     if (typeof value === 'string' && this.readWhole(value, name)) return;
     const role = this.roleOf(name, value, above);
     if (role === undefined || value === null) return;
-    if (typeof value === 'string') this.add(role, value);
-    else if (Number.isSafeInteger(value)) this.add(role, String(value));
+    if (typeof value === 'string') this.add(role, value, name);
+    else if (Number.isSafeInteger(value)) this.add(role, String(value), name);
     else throw new Unreadable();
   }
 
@@ -672,14 +676,44 @@ const isManagerOnly = (platform: BuiltAdsPlatform, method: string, address: stri
   );
 
 /**
- * LinkedIn's address of an ad account itself, or of all of them, in every version of its API: what a
- * `DELETE` must not end at. Below the account it removes a draft (TADL2 Q41.1596).
+ * The one form in which a `DELETE` may leave for LinkedIn: one campaign group, LinkedIn campaign or
+ * creative below an account, named as the wire names it (TADL2 Q41.1586, `deleteDraft`). A server
+ * may read any other address as that of the account itself, which only our manager closes, by a
+ * `POST`; or it holds an id that is not read here (fewer than five digits) and was compared with
+ * nothing.
  */
-const LINKEDIN_ACCOUNT = /\/adaccounts[^/]*(?:\/[^/]*)?$/;
+export const LINKEDIN_DRAFT =
+  /^\/rest\/adAccounts\/\d+\/(?:(?:adCampaignGroups|adCampaigns)\/\d{5,}|creatives\/urn%3Ali%3AsponsoredCreative%3A\d{5,})$/;
 
 /** TikTok's paths of a Business Center: under ours, its answers name every tenant's account. */
 const OF_BUSINESS_CENTER =
   /^business-api\.tiktok\.com\/open_api\/[^/]+\/(?:bc\/|advertiser\/balance\/)/;
+
+/**
+ * TikTok's lists about identities, seen more widely than `/open_api/v1.3/identity/get/`: in every
+ * version and spelling, and with whatever stands behind.
+ */
+const OF_IDENTITIES = /^business-api\.tiktok\.com\/.*identity/;
+
+/**
+ * The Business Centers whose identities a request asks TikTok for, else none. Under our own center
+ * that list names the TikTok accounts of every tenant, so the doors read which center is ours before
+ * they ask `checkAccount` about such a request. Never throws.
+ */
+export function centersAsked(platform: BuiltAdsPlatform, request: WireRequest): string[] {
+  const at = addressParts(request.url);
+  if (platform !== 'tiktok' || at === null || isOpaque(platform, at)) return [];
+  const { ids, unreadable } = named(platform, request);
+  if (unreadable || !OF_IDENTITIES.test(widened(`${at.host}${at.path}`))) return [];
+  // The query once more as it stands: `[]` or `{"7":1}` names a center without an id in `ids`.
+  const asked = queryMembers(at.query)
+    .filter(([name]) => MEMBERS.tiktok.get(memberName(name) ?? '') === 'manager')
+    .map(([, value]) => decoded(value.replaceAll('+', ' ')));
+  return [...ids.filter(({ role }) => role === 'manager').map(({ id }) => id), ...asked];
+}
+
+/** A center in the one form that can be compared: TikTok could read ` 07` as `7`. */
+const CENTER = /^[1-9]\d*$/;
 
 // ---------------------------------------------------------------------------------------------
 // The check
@@ -691,8 +725,17 @@ export interface AccountIds {
   parentExternalId: string | null;
 }
 
+/** What the doors of a tenant know of our own manager account. */
+interface KnownManager {
+  /**
+   * TikTok: our Business Center, as our manager's row has it; null when there is no row, so no
+   * center is ours. Needed only when `centersAsked` names one; left out, that request is refused.
+   */
+  ourCenter?: string | null;
+}
+
 export type AccountCheck =
-  | {
+  | ({
       /** `sendWire`. The default: a caller that names no door gets this one. */
       door?: 'tenant';
       platform: BuiltAdsPlatform;
@@ -702,8 +745,8 @@ export type AccountCheck =
       accountOf: string | null;
       /** What the caller gave, and whether `owned` said `true`. */
       objects?: { ids: readonly string[]; owned: boolean };
-    }
-  | { door: 'discovery'; platform: BuiltAdsPlatform; request: WireRequest }
+    } & KnownManager)
+  | ({ door: 'discovery'; platform: BuiltAdsPlatform; request: WireRequest } & KnownManager)
   | {
       door: 'manager';
       platform: BuiltAdsPlatform;
@@ -720,9 +763,9 @@ export type AccountRefusal =
   | 'other_manager'
   | 'other_object' // an object or identity that is not in `objects.ids`, or is not owned
   | 'no_account' // it names no account, and no objects were given
-  | 'objects_missing' // it names an identity or a Microsoft child, and no objects were given
+  | 'objects_missing' // it names an identity or a Microsoft child or order, and no objects were given
   | 'names_nothing'
-  | 'manager_call' // a path only `sendManager` may use
+  | 'manager_call' // only for `sendManager`: its paths, our center's identities, ending an account
   | 'not_listed'; // not on the fixed list of its door
 
 export type AccountAnswer =
@@ -751,8 +794,12 @@ export function checkAccount(input: AccountCheck): AccountAnswer {
   const at = addressParts(request.url);
   if (found.unreadable || at === null) return no('unreadable');
   const address = `${at.host}${at.path}`;
-  if (input.door === 'discovery') return checkDiscovery(platform, request, at);
   if (input.door === 'manager') return checkManager(input, found.ids, address);
+  const { ourCenter } = input;
+  const centers = centersAsked(platform, request);
+  if (centers.some((id) => ourCenter === undefined || id === ourCenter || !CENTER.test(id)))
+    return no('manager_call');
+  if (input.door === 'discovery') return checkDiscovery(platform, request, at);
   return checkTenant(input, found.ids, at);
 }
 
@@ -766,17 +813,15 @@ function checkTenant(
   // Its path has been read, so it can be decoded, unless it is opaque and no API's.
   if (!isOpaque(platform, at)) {
     if (isManagerOnly(platform, request.method, address)) return no('manager_call');
-    if (
-      platform === 'linkedin' &&
-      request.method === 'DELETE' &&
-      LINKEDIN_ACCOUNT.test(widened(address))
-    )
+    if (platform === 'linkedin' && request.method === 'DELETE' && !LINKEDIN_DRAFT.test(at.path))
       return no('manager_call');
     // Naming the own account beside it does not turn a listing into a request for that account.
     if (LISTINGS.has(`${request.method} ${widened(address)}`)) return no('not_listed');
   }
   // What a Business Center holds is read by its own row alone, not by an account below it.
-  const itself = ids.some(({ role, id }) => role === 'manager' && id === row.externalId);
+  const itself = ids.some(
+    ({ role, id, ofIdentity }) => role === 'manager' && !ofIdentity && id === row.externalId,
+  );
   if (platform === 'tiktok' && !itself && OF_BUSINESS_CENTER.test(widened(address)))
     return no('manager_call');
   if (accountOf !== null && accountOf !== row.externalId) return no('account_of');
@@ -794,13 +839,16 @@ function checkTenant(
   // At TikTok an own Business Center can be the account itself.
   if (ids.some(({ role }) => role === 'account') || (platform === 'tiktok' && itself)) {
     // Microsoft may not notice another account's object, and Meta acts on the object of the path
-    // whatever account a member names.
-    const needs = rest.some(
-      ({ role, place }) =>
-        role === 'identity' ||
-        (platform === 'microsoft' && at.host.startsWith('campaign.')) ||
-        (platform === 'meta' && place === 'path'),
-    );
+    // whatever account a member names. A `PUT` at the host of Microsoft's customers and orders
+    // changes what its `Id` names, also when that stands where nobody here reads it.
+    const needs =
+      rest.some(
+        ({ role, place }) =>
+          role === 'identity' ||
+          (platform === 'microsoft' && at.host.startsWith('campaign.')) ||
+          (platform === 'meta' && place === 'path'),
+      ) ||
+      (platform === 'microsoft' && at.host.startsWith('clientcenter.') && request.method === 'PUT');
     return needs && objects === undefined ? no('objects_missing') : FINE;
   }
 

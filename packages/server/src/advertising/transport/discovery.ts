@@ -5,14 +5,30 @@
 // may see.
 //
 // Never call `sendDiscovery` inside a database transaction, for the reasons at the top of `index.ts`.
-import type { Actor, TenantDb } from '@erp/db';
+import { type Actor, platformApi, type TenantDb } from '@erp/db';
 import { readConnection, readOAuthStatus } from '../../connectors/index.ts';
-import { checkAccount } from './accounts.ts';
+import { centersAsked, checkAccount } from './accounts.ts';
 import { closedFor, connectionSource, sendThrough } from './connected.ts';
+import { fakeManager } from './fake.ts';
 import type { SendAnswer } from './index.ts';
 import { ADS_PLATFORMS, type BuiltAdsPlatform } from './platforms.ts';
 import { checkRequest, copyOf } from './request.ts';
 import type { AdsPlatform, WireRequest } from './wire-types.ts';
+
+/**
+ * TikTok: our own Business Center, for `checkAccount`; it is read only for a request that asks for the
+ * identities of a center. From our manager's row in whatever state, because the center stays ours
+ * while its credential is refused. Null: there is no row, so none of ours that could be meant. A
+ * read that fails throws, and nothing is sent.
+ */
+export async function ourCenterFor(
+  platform: BuiltAdsPlatform,
+  request: WireRequest,
+): Promise<{ ourCenter?: string | null }> {
+  if (centersAsked(platform, request).length === 0) return {};
+  const row = await platformApi().ads_manager_get(platform);
+  return { ourCenter: (row ?? fakeManager(platform))?.externalId ?? null };
+}
 
 /**
  * Before an account row exists: discovery with a tenant's own connection. Reads only: any other
@@ -35,7 +51,8 @@ export async function sendDiscovery(input: {
   const platform = input.platform as BuiltAdsPlatform;
 
   checkRequest(platform, hosts, request);
-  const may = checkAccount({ door: 'discovery', platform, request });
+  const ours = await ourCenterFor(platform, request);
+  const may = checkAccount({ door: 'discovery', platform, request, ...ours });
   if (!may.ok) throw new TypeError(`advertising request: not for discovery (${may.reason})`);
 
   return sendThrough(

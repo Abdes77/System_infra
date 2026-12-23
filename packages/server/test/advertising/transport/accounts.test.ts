@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import {
   type AccountAnswer,
   type AccountIds,
+  centersAsked,
   checkAccount,
   type NamedId,
   named,
@@ -42,6 +43,11 @@ function doorOf(s: Sample): Door {
 const rowOf = (s: Sample): AccountIds => ({ externalId: s.account, parentExternalId: s.manager });
 const idsOf = (s: Sample) => [...s.objects, ...s.identities];
 const accountOf = (s: Sample) => (s.accountOf === 'throws' ? null : s.accountOf);
+/** What the caller must vouch for: TikTok's center of an identity is held against the row instead. */
+const vouchedOf = (s: Sample) =>
+  idsOf(s).filter((id) => s.platform !== 'tiktok' || id !== s.manager);
+/** The samples ask with the row's own Business Center; `our Business Center` below says it is ours. */
+const NO_CENTER = { ourCenter: null };
 
 /** At the tenant's door, with everything the sample names given and owned. */
 const atTenant = (s: Sample, request = s.request, row = rowOf(s)): AccountAnswer =>
@@ -51,6 +57,7 @@ const atTenant = (s: Sample, request = s.request, row = rowOf(s)): AccountAnswer
     row,
     accountOf: accountOf(s),
     objects: { ids: idsOf(s), owned: true },
+    ...NO_CENTER,
   });
 
 const atManager = (s: Sample, request = s.request): AccountAnswer =>
@@ -65,7 +72,8 @@ const atManager = (s: Sample, request = s.request): AccountAnswer =>
 function atDoor(s: Sample, request = s.request): AccountAnswer {
   const door = doorOf(s);
   if (door === 'manager') return atManager(s, request);
-  if (door === 'discovery') return checkAccount({ door, platform: s.platform, request });
+  if (door === 'discovery')
+    return checkAccount({ door, platform: s.platform, request, ...NO_CENTER });
   return atTenant(s, request);
 }
 
@@ -185,6 +193,7 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
           row,
           accountOf: said,
           objects,
+          ...NO_CENTER,
         });
         expect(answer.ok, label(s)).toBe(false);
       }
@@ -193,8 +202,14 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
 
   it('are refused when an object is left out, or is not owned', () => {
     for (const s of SAMPLES[platform].filter((x) => doorOf(x) === 'tenant')) {
-      const input = { platform, request: s.request, row: rowOf(s), accountOf: accountOf(s) };
-      const ids = idsOf(s);
+      const input = {
+        platform,
+        request: s.request,
+        row: rowOf(s),
+        accountOf: accountOf(s),
+        ...NO_CENTER,
+      };
+      const ids = vouchedOf(s);
       expect(checkAccount({ ...input, objects: { ids, owned: false } }).ok, label(s)).toBe(false);
       for (const id of ids) {
         const rest = ids.filter((other) => other !== id);
@@ -224,16 +239,23 @@ describe.each(PLATFORMS)('the samples of %s', (platform) => {
 describe('without `objects`', () => {
   const bare = (s: Sample, said = accountOf(s)) =>
     reason(
-      checkAccount({ platform: s.platform, request: s.request, row: rowOf(s), accountOf: said }),
+      checkAccount({
+        platform: s.platform,
+        request: s.request,
+        row: rowOf(s),
+        accountOf: said,
+        ...NO_CENTER,
+      }),
     );
 
   it('a request that names its account passes, unless it names an identity', () => {
     for (const s of ALL.filter((x) => doorOf(x) === 'tenant' && x.accountOf !== null)) {
       const child =
         s.platform === 'microsoft' &&
-        s.request.url.includes('campaign.api') &&
+        (s.request.url.includes('campaign.api') || s.request.method === 'PUT') &&
         s.objects.length > 0;
-      expect(bare(s), label(s)).toBe(s.identities.length > 0 || child ? 'objects_missing' : 'ok');
+      const identity = vouchedOf(s).some((id) => s.identities.includes(id));
+      expect(bare(s), label(s)).toBe(identity || child ? 'objects_missing' : 'ok');
     }
   });
 
@@ -337,6 +359,7 @@ describe('manager fields', () => {
         row: other,
         accountOf: other.externalId,
         objects: { ids: idsOf(s), owned: true },
+        ...NO_CENTER,
       });
       expect(answer.ok, label(s)).toBe(false);
     }
@@ -413,6 +436,17 @@ describe('a tenant’s door and calls of our manager', () => {
       `/v2/adAccounts/${own}`,
       `/v2/adAccountsV2/${own}?account=${urn}`,
       `/v2/adAccountsV2/${own}/?account=${urn}`,
+      // What stands behind or before it means nothing to a server that trims, so the form decides.
+      `/rest/adAccounts/${own}/%20`,
+      `/rest/adAccounts/${own}/-`,
+      `/rest/%20adAccounts/${own}`,
+      `/rest/adAccounts%20/${own}`,
+      `/rest/adAccounts/${own}/%09/%20`,
+      `/rest/adAccounts/${own}/x`,
+      `/rest/x/adAccounts/${own}`,
+      `/rest/adAccounts/${own}/adCampaigns`,
+      `/rest/adAccounts/${own}/adCampaigns/%20`,
+      `/rest/adAccounts/${own}/adCampaigns/1234`,
     ])
       for (const kind of [undefined, 'DELETE']) {
         const request: WireRequest = {
@@ -422,8 +456,8 @@ describe('a tenant’s door and calls of our manager', () => {
           secrets,
         };
         const platform = 'linkedin';
-        // An empty id is no id: refused before any door looks at the address.
-        const torn = path.includes('//');
+        // An empty id is no id, a control sign no text: refused before any door looks at the address.
+        const torn = path.includes('//') || path.includes('%09');
         checkRequest(platform, ADS_PLATFORMS[platform].hosts, request);
         const row = { externalId: own, parentExternalId: null };
         for (const accountOf of [own, null])
@@ -476,7 +510,7 @@ describe('the door of discovery', () => {
     } catch {
       return 'shape';
     }
-    return reason(checkAccount({ door: 'discovery', platform: s.platform, request }));
+    return reason(checkAccount({ door: 'discovery', platform: s.platform, request, ...NO_CENTER }));
   };
   const get = (platform: BuiltAdsPlatform, address: string) =>
     at({
@@ -700,6 +734,110 @@ describe('the door of our manager', () => {
   });
 });
 
+describe('our Business Center at TikTok’s list of identities', () => {
+  const list = find('tiktok', 'listIdentities', 'identity_authorized_bc_id');
+  const ours = list.manager ?? '';
+  const own = SAMPLES.tiktok.find((s) => s.manager !== ours) as Sample;
+  const at = (url: string): WireRequest => ({ ...list.request, url });
+  const doors = (request: WireRequest, given: { ourCenter?: string | null }, parent = ours) => {
+    const row = { externalId: list.account, parentExternalId: parent };
+    const objects = { ids: [ours, list.account], owned: true };
+    const input = { platform: 'tiktok' as const, request, ...given };
+    return [
+      reason(checkAccount({ ...input, row, accountOf: list.account })),
+      reason(checkAccount({ ...input, row, accountOf: list.account, objects })),
+      reason(checkAccount({ ...input, door: 'discovery' })),
+    ];
+  };
+
+  it('is refused at the doors of a tenant, whatever the parent of the row is', () => {
+    for (const parent of [ours, foreignId(ours), ''])
+      expect(doors(list.request, { ourCenter: ours }, parent)).toEqual(
+        Array(3).fill('manager_call'),
+      );
+    // The table of our manager does not have the list yet (TADM's row).
+    const input = { door: 'manager', platform: 'tiktok', request: list.request } as const;
+    expect(reason(checkAccount({ ...input, manager: ours, accountOf: null }))).toBe('not_listed');
+  });
+
+  it('is refused in every spelling of the address and of the center', () => {
+    const { url } = list.request;
+    for (const other of [
+      url.replace('/get/', '/get'),
+      url.replace('/get/', '/get//'),
+      url.replace('/get/', '/get/%20'),
+      url.replace('/get/', '/get/-'),
+      url.replace('/identity/', '/Identity/'),
+      url.replace('/identity/', '/%69dentity/'),
+      url.replace('/identity/', '/%20identity/'),
+      url.replace('/identity/', '//identity/'),
+      url.replace('v1.3', 'v1.2'),
+      url.replace('v1.3', 'v2.0'),
+      url.replace('identity_authorized_bc_id', 'IDENTITY_authorized_bc_id'),
+      url.replace('identity_authorized_bc_id', '%69dentity_authorized_bc_id'),
+      url.replace('identity_authorized_bc_id', 'bc_id'),
+      url.replace(ours, `%20${ours}`),
+      url.replace(ours, `+${ours}`),
+      url.replace(ours, `${ours}%20`),
+      url.replace(ours, `0${ours}`),
+      url.replace(ours, `${ours}.0`),
+      url.replace(ours, `%2B${ours}`),
+      url.replace(ours, `%37${ours.slice(1)}`),
+      url.replace(ours, `%2537${ours.slice(1)}`),
+      url.replace(ours, `${own.manager},${ours}`),
+      url.replace(ours, encodeURIComponent(JSON.stringify([ours]))),
+      url.replace(ours, encodeURIComponent(JSON.stringify(ours))),
+      url.replace(ours, encodeURIComponent(JSON.stringify({ [ours]: 1 }))),
+      url.replace(ours, '%5B%5D'),
+      `${own.request.url}&identity_authorized_bc_id=${ours}`,
+      `${url}&identity_authorized_bc_id=${own.manager}`,
+      `${own.request.url}&filtering=${encodeURIComponent(JSON.stringify({ identity_authorized_bc_id: ours }))}`,
+    ])
+      for (const answer of doors(at(other), { ourCenter: ours })) {
+        // An encoding in a second layer is not read at all.
+        expect(['manager_call', 'unreadable'], other).toContain(answer);
+      }
+  });
+
+  it('lets a tenant list the identities of its own center', () => {
+    const parent = own.manager ?? '';
+    for (const ourCenter of [ours, null])
+      expect(doors(own.request, { ourCenter }, parent)).toEqual(['ok', 'ok', 'ok']);
+    // And without a center, whoever asks: those of its own account.
+    const plain = find('tiktok', 'listIdentities', 'TT_USER');
+    expect(doors(plain.request, {})).toEqual(['ok', 'ok', 'ok']);
+  });
+
+  it('is refused with any center when nobody read which one is ours', () => {
+    for (const s of [list, own])
+      expect(doors(s.request, {}, s.manager ?? '')).toEqual(Array(3).fill('manager_call'));
+    // Only there: elsewhere the row alone decides, and nobody needs to read it.
+    const ad = SAMPLES.tiktok.find((s) => s.operation === 'createAd' && s.identities.length > 0);
+    if (ad === undefined) throw new Error('no ad');
+    expect(centersAsked('tiktok', list.request)).toContain(ours);
+    expect(centersAsked('tiktok', ad.request)).toEqual([]);
+    const answer = checkAccount({
+      platform: 'tiktok',
+      request: ad.request,
+      row: rowOf(ad),
+      accountOf: ad.account,
+      objects: { ids: idsOf(ad), owned: true },
+    });
+    expect(answer.ok).toBe(true);
+  });
+
+  it('an identity’s center does not make a request one of that center itself', () => {
+    const row = { externalId: ours, parentExternalId: ours };
+    const assets = (member: string) =>
+      at(`https://business-api.tiktok.com/open_api/v1.3/bc/asset/get/?${member}=${ours}`);
+    const input = { platform: 'tiktok' as const, row, accountOf: null, ourCenter: null };
+    expect(checkAccount({ ...input, request: assets('bc_id') }).ok).toBe(true);
+    expect(reason(checkAccount({ ...input, request: assets('identity_authorized_bc_id') }))).toBe(
+      'manager_call',
+    );
+  });
+});
+
 describe('what a request can hide', () => {
   const s = find('tiktok', 'setEndDay');
   const other = foreignId(s.account);
@@ -836,20 +974,29 @@ describe('what a request can hide', () => {
     expect(at({ call_to_action_id: 7333339 }, [mine])).toBe('other_object');
   });
 
-  it('keeps the center of a TikTok identity an identity, not a manager', () => {
+  it('holds the center of a TikTok identity against the row’s parent, vouched for or not', () => {
     const s = find('tiktok', 'listIdentities', 'identity_authorized_bc_id');
     const bc = s.manager ?? '';
     expect(named('tiktok', s.request).ids).toContainEqual({
-      role: 'identity',
+      role: 'manager',
       id: bc,
       place: 'query',
+      ofIdentity: true,
     });
-    // The row's own parent does not vouch for it, as it would for a manager field.
-    const input = { platform: s.platform, request: s.request, row: rowOf(s), accountOf: s.account };
-    expect(reason(checkAccount(input))).toBe('objects_missing');
-    expect(reason(checkAccount({ ...input, objects: { ids: [], owned: true } }))).toBe(
-      'other_object',
-    );
+    const input = {
+      platform: s.platform,
+      request: s.request,
+      accountOf: s.account,
+      ...NO_CENTER,
+    };
+    const at = (parentExternalId: string | null, objects?: { ids: string[]; owned: true }) => {
+      const row = { externalId: s.account, parentExternalId };
+      return reason(checkAccount({ ...input, row, ...(objects ? { objects } : {}) }));
+    };
+    expect(at(bc)).toBe('ok');
+    for (const parent of [foreignId(bc), null])
+      for (const objects of [undefined, { ids: [bc], owned: true as const }])
+        expect(at(parent, objects)).toBe('other_manager');
   });
 
   it('does not take the words of an advertisement for ids', () => {

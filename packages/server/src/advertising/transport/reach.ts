@@ -16,7 +16,7 @@
 //
 // Runs after `checkRequest` and `checkAccount`: the ids are the row's, the request can be read, and a
 // JSON body is written as `JSON.stringify` writes it. Pure.
-import { named } from './accounts.ts';
+import { LINKEDIN_DRAFT, named } from './accounts.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { addressParts, bodyText, isDownloadHost, memberName, queryMembers } from './request.ts';
 import type { WireRequest } from './wire-types.ts';
@@ -37,6 +37,15 @@ const jsonOf = ({ body }: WireRequest): Json => {
 };
 
 const paths = (text: string): ReadonlySet<string> => new Set(text.trim().split(/\s+/));
+
+/** Whether a value is an object with no member beside `members`, each written exactly so. */
+const hasOnly = (value: unknown, members: string): value is Json => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const known = paths(members);
+  return Object.keys(value).every((name) => known.has(name));
+};
+/** An id that is there: whose it is has been compared before. */
+const filled = (id: unknown): boolean => typeof id === 'string' || typeof id === 'number';
 
 /** The headers of the wires. One whose value is a placeholder holds our own credential. */
 const HEADERS: Readonly<Record<BuiltAdsPlatform, ReadonlySet<string>>> = {
@@ -150,22 +159,56 @@ const MICROSOFT_CALLS: Readonly<Record<string, ReadonlySet<string>>> = {
   DELETE: paths('Campaigns AdGroups Ads Keywords'),
 };
 
+/** The orders of one account, by the one condition that says whose they are. */
+function isOrderSearch(body: Json): boolean {
+  if (!hasOnly(body, 'Predicates Ordering PageInfo')) return false;
+  const { Predicates: list } = body;
+  const [one] = Array.isArray(list) && list.length === 1 ? list : [];
+  return (
+    hasOnly(one, 'Field Operator Value') &&
+    one.Field === 'AccountId' &&
+    one.Operator === 'Equals' &&
+    filled(one.Value)
+  );
+}
+
+/**
+ * One insertion order, the money of an account, with the account inside it: made, changed or ended,
+ * with the members TADB2 Q41.1558 names and no other. Microsoft reads a member in any letter case,
+ * so one written otherwise is refused as well.
+ */
+function isOrder(method: WireRequest['method'], body: Json): boolean {
+  const { InsertionOrder: order } = body;
+  if (!hasOnly(body, 'InsertionOrder') || !filled(Object(order).AccountId)) return false;
+  if (method === 'POST') return hasOnly(order, 'AccountId Name SpendCapAmount StartDate EndDate');
+  if (method !== 'PUT' || !filled(Object(order).Id)) return false;
+  return (
+    (hasOnly(order, 'AccountId Id PendingChanges') &&
+      hasOnly(order.PendingChanges, 'SpendCapAmount EndDate')) ||
+    (hasOnly(order, 'AccountId Id Status') && order.Status === 'Canceled')
+  );
+}
+
 /**
  * Microsoft: a call is about the account of its header, so the header must be there. Customer
- * Management answers for our user, whatever account the headers name, so only the read of one named
- * account is left there. A report names its account itself: without one it is about whatever the
- * user may see. A finished one is fetched by its id alone; the caller has vouched for it.
+ * Management and Billing answer for our user, whatever account the headers name, so only the read of
+ * one named account is left there, and the insertion orders of one. A report names its account
+ * itself: without one it is about whatever the user may see. A finished one is fetched by its id
+ * alone; the caller has vouched for it.
  */
 function microsoft({ request, host, path, query }: Asked): boolean {
   if (query.length > 0) return false;
   const body = jsonOf(request);
-  const filled = (id: unknown): boolean => typeof id === 'string' || typeof id === 'number';
-  if (host.startsWith('clientcenter.'))
+  if (host.startsWith('clientcenter.')) {
+    if (path === '/CustomerBilling/v13/InsertionOrder') return isOrder(request.method, body);
+    if (path === '/CustomerBilling/v13/InsertionOrders/Search')
+      return request.method === 'POST' && isOrderSearch(body);
     return (
       request.method === 'POST' &&
       path === '/CustomerManagement/v13/Account/Query' &&
       filled(body.AccountId)
     );
+  }
   if (!Object.keys(request.headers).some((name) => name.toLowerCase() === 'customeraccountid'))
     return false;
   if (host.startsWith('campaign.')) {
@@ -194,15 +237,33 @@ const TIKTOK_CALLS: Readonly<Record<string, ReadonlySet<string>>> = {
 };
 
 /**
+ * An ad without the centers that may stand in it: with each video, beside the TikTok account it is
+ * shown under (`create-ad.ts` of `@erp/ads-wire-tiktok`). A center anywhere else stays.
+ */
+function withoutCenters(request: WireRequest): WireRequest {
+  const body = jsonOf(request);
+  const videos: unknown[] = Array.isArray(body.creative_list) ? body.creative_list : [];
+  for (const video of videos) {
+    const info = Object(Object(video).creative_info) as Record<string, unknown>;
+    const { identity_type: type, identity_id: id, identity_authorized_bc_id: center } = info;
+    // Text that begins like JSON is read for its members, so it would not be compared as an id.
+    if (type !== 'BC_AUTH_TT' || typeof id !== 'string' || !/^[^\s[{]+$/.test(id)) continue;
+    if (typeof center === 'string') delete info.identity_authorized_bc_id;
+  }
+  return { ...request, body: JSON.stringify(body) };
+}
+
+/**
  * TikTok: nothing in the name of our Business Center. `report_type=BC` and the catalogs of a center
  * cover every advertiser in it, and `/identity/get/` with a center lists the TikTok accounts of that
  * center, which every tenant may have linked there. An ad may use one of them: it names the identity
- * beside the center, so the caller has vouched for it.
+ * beside the center, so the caller has vouched for it, and the center has been held against the row.
  */
 function tiktok({ request, path, query }: Asked): boolean {
   const [, call = ''] = /^\/open_api\/v1\.3\/(.+)$/.exec(path) ?? [];
   if (TIKTOK_CALLS[request.method]?.has(call) !== true) return false;
-  if (named('tiktok', request).ids.some(({ role }) => role === 'manager')) return false;
+  const rest = call === 'smart_plus/ad/create/' ? withoutCenters(request) : request;
+  if (named('tiktok', rest).ids.some(({ role }) => role === 'manager')) return false;
   if (request.method === 'POST') return query.length === 0;
   if (request.body !== undefined) return false;
   const only = (member: string, values: RegExp): boolean =>
@@ -217,16 +278,10 @@ function tiktok({ request, path, query }: Asked): boolean {
 }
 
 const LINKEDIN_PATH =
-  /^\/rest\/(?:adAccounts\/\d+(?:\/(?:adCampaignGroups|adCampaigns|creatives)(?:\/[^/]+)?)?|adAnalytics|adTargetingEntities|conversionEvents|conversions|images|leadFormResponses|leadForms)$/;
+  /^\/rest\/(?:adAccounts\/\d+(?:\/(?:adCampaignGroups|adCampaigns|creatives)(?:\/[^/]+)?)?|adAnalytics|adTargetingEntities|conversionEvents|conversions|leadFormResponses|leadForms)$/;
 
-/**
- * What our credential may delete: one campaign group, LinkedIn campaign or creative below the
- * account, named as the wire names it (TADL2 Q41.1586, `deleteDraft`). No other spelling: an id
- * that `accounts.ts` does not read (fewer than five digits) or that a server may read in another way
- * was compared with nothing.
- */
-const LINKEDIN_DRAFT =
-  /^\/rest\/adAccounts\/\d+\/(?:(?:adCampaignGroups|adCampaigns)\/\d{5,}|creatives\/urn%3Ali%3AsponsoredCreative%3A\d{5,})$/;
+/** One picture by its URN, plain or percent-encoded once (TADL2 Q41.1586, `imageState`). */
+const LINKEDIN_IMAGE = /^\/rest\/images\/urn(?::li:image:|%3Ali%3Aimage%3A)[A-Za-z0-9_-]+$/;
 
 /** The words of LinkedIn's targeting that are the same for everybody. */
 const LINKEDIN_FACET =
@@ -243,15 +298,24 @@ function isLinkedinWords(query: Asked['query']): boolean {
   );
 }
 
+/** Whether the wire has the call. */
+function isLinkedinCall({ request, path }: Asked): boolean {
+  const { method, url, body } = request;
+  // `?ids=` would make a batch of either of the two.
+  const isBare = !url.includes('?') && body === undefined;
+  if (method === 'DELETE') return isBare && LINKEDIN_DRAFT.test(path);
+  if (path === '/rest/images') return method === 'POST';
+  return LINKEDIN_PATH.test(path) || (method === 'GET' && isBare && LINKEDIN_IMAGE.test(path));
+}
+
 /**
- * LinkedIn: the paths of its wire, so none that lists by our signed-in member (`adAccountUsers`,
- * `organizationAcls`), and no projection, which goes on from a URN to what it names. A `DELETE` has
- * neither query nor body: `?ids=` would make a batch of it.
+ * LinkedIn: the calls of its wire, so none that lists by our signed-in member (`adAccountUsers`,
+ * `organizationAcls`), and no projection, which goes on from a URN to what it names. The objects of
+ * a path are among the ids the caller has vouched for.
  */
-const linkedin = ({ request, path, query }: Asked): boolean =>
-  (request.method === 'DELETE'
-    ? LINKEDIN_DRAFT.test(path) && !request.url.includes('?') && request.body === undefined
-    : LINKEDIN_PATH.test(path)) &&
+const linkedin = (asked: Asked): boolean => isLinkedinCall(asked) && isLinkedinQuery(asked);
+
+const isLinkedinQuery = ({ path, query }: Asked): boolean =>
   (path !== '/rest/adTargetingEntities' || isLinkedinWords(query)) &&
   query.every(
     ([name, value]) =>

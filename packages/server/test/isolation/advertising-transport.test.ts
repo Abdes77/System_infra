@@ -496,6 +496,185 @@ describe('our manager’s credential', () => {
   });
 });
 
+describe('what an account under our manager may ask besides (TADHS16d)', () => {
+  const mineOf = (platform: BuiltAdsPlatform, parentExternalId?: string) => {
+    const row = {
+      ...ownRow(a, platform, 'managed'),
+      ...(parentExternalId === undefined ? {} : { parentExternalId }),
+    };
+    return { row, account: { id: row.id, load: async () => row } };
+  };
+  /** Only what is A's is A's. */
+  const vouched = (ids: string[], own: string[]) => ({
+    ids,
+    owned: async (_db: unknown, _id: string, asked: readonly string[]) =>
+      asked.every((id) => own.includes(id)),
+  });
+  const passes = async (what: string, send: () => Promise<SendAnswer>) => {
+    setPaceScopeForTests(`${newId()}:`);
+    expect((await send()).kind, what).toBe('answered');
+    expect(world.api, what).toHaveLength(1);
+    world.reset();
+  };
+  const json = (platform: BuiltAdsPlatform) => ({
+    ...READS[platform].request.headers,
+    'content-type': 'application/json',
+  });
+
+  it('TikTok: the list of our center’s accounts at no door of a tenant', async () => {
+    const center = MANAGERS.tiktok;
+    const url = `https://business-api.tiktok.com/open_api/v1.3/identity/get/?advertiser_id=${a.account.tiktok}&identity_type=BC_AUTH_TT&identity_authorized_bc_id=${center}`;
+    const request = { ...READS.tiktok.request, url };
+    const objects = { ids: [center], owned: async () => true };
+    for (const origin of ORIGINS)
+      for (const parentExternalId of [center, foreignId(center), null]) {
+        const row = { ...ownRow(a, 'tiktok', origin), parentExternalId };
+        const account = { id: row.id, load: async () => row };
+        await isRefused(`${origin} below ${parentExternalId}`, () =>
+          sendWire(inputOf(a, row, { account, request, objects })),
+        );
+      }
+    const { connectionId } = a.signIns.tiktok;
+    await expect(
+      sendDiscovery(discoveryFor(a, 'tiktok', connectionId, { request })),
+    ).rejects.toThrow('not for discovery (manager_call)');
+    nothingArrived('discovery');
+    // Our manager's own door has no line for it yet.
+    await isRefused('sendManager', () =>
+      sendManager({
+        platform: 'tiktok',
+        tenantId: a.tenantId,
+        hosts: ADS_PLATFORMS.tiktok.hosts,
+        request,
+        accountOf: () => center,
+      }),
+    );
+  });
+
+  it('TikTok: an ad under A’s linked account, not under B’s, nor in another center', async () => {
+    const center = MANAGERS.tiktok;
+    const { row, account } = mineOf('tiktok', center);
+    const [own, other] = ['7444444444444444441', '7444444444444444442'];
+    const url = 'https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/';
+    const video = (id: string, bc = center) => ({
+      creative_info: {
+        identity_type: 'BC_AUTH_TT',
+        identity_id: id,
+        identity_authorized_bc_id: bc,
+      },
+    });
+    const ad = (list: object[], ids: string[] | null, change: object = {}) => {
+      const request: WireRequest = {
+        ...READS.tiktok.request,
+        method: 'POST',
+        url,
+        headers: json('tiktok'),
+        body: JSON.stringify({ advertiser_id: a.account.tiktok, creative_list: list }),
+        ...change,
+      };
+      const input = inputOf(a, row, { account, request });
+      const { objects: _, ...bare } = input;
+      return () => sendWire(ids === null ? bare : { ...input, objects: vouched(ids, [own]) });
+    };
+    await passes('two videos', ad([video(own), video(own)], [own]));
+    await isRefused('no objects', ad([video(own)], null));
+    await isRefused('B’s, not listed', ad([video(other)], [own]));
+    await isRefused('B’s, not owned', ad([video(other)], [other]));
+    await isRefused('B’s beside an own one', ad([video(own), video(other)], [own, other]));
+    await isRefused('two centers', ad([video(own), video(own, foreignId(center))], [own]));
+    const query = { url: `${url}?identity_authorized_bc_id=${center}` };
+    await isRefused('the center in the query', ad([video(own)], [own], query));
+    await isRefused('at another depth', ad([video(own).creative_info], [own]));
+  });
+
+  it('LinkedIn: the state of A’s picture, not of B’s', async () => {
+    const { row, account } = mineOf('linkedin');
+    const look = (tail: string, ids: string[]) => {
+      const url = `https://api.linkedin.com/rest/images${tail}`;
+      const request = { ...READS.linkedin.request, url };
+      const objects = vouched(ids, ['C56OWN1']);
+      return () => sendWire(inputOf(a, row, { account, request, objects, accountOf: () => null }));
+    };
+    await passes('A’s', look('/urn%3Ali%3Aimage%3AC56OWN1', ['C56OWN1']));
+    await isRefused('B’s, not listed', look('/urn%3Ali%3Aimage%3AC56HERS', ['C56OWN1']));
+    await isRefused('B’s, not owned', look('/urn%3Ali%3Aimage%3AC56HERS', ['C56HERS']));
+    await isRefused(
+      'both',
+      look('/urn%3Ali%3Aimage%3AC56OWN1,urn%3Ali%3Aimage%3AC56HERS', ['C56OWN1']),
+    );
+    await isRefused('a batch', look('?ids=List(urn%3Ali%3Aimage%3AC56OWN1)', ['C56OWN1']));
+  });
+
+  it('Microsoft: A’s insertion orders, not B’s', async () => {
+    const { row, account } = mineOf('microsoft');
+    const [own, other] = [a.account.microsoft, b.account.microsoft];
+    const { customeraccountid: _, ...headers } = json('microsoft') as Record<string, string>;
+    const send = (method: 'POST' | 'PUT', path: string, body: object, ids: string[] | null) => {
+      const url = `https://clientcenter.api.bingads.microsoft.com/CustomerBilling/v13/${path}`;
+      const request: WireRequest = {
+        ...READS.microsoft.request,
+        method,
+        url,
+        headers,
+        body: JSON.stringify(body),
+      };
+      const { objects: __, ...bare } = inputOf(a, row, { account, request });
+      return () => sendWire(ids === null ? bare : { ...bare, objects: vouched(ids, ['55555']) });
+    };
+    const of = (Value: string) => ({ Field: 'AccountId', Operator: 'Equals', Value });
+    const search = (...Predicates: object[]) =>
+      send('POST', 'InsertionOrders/Search', { Predicates }, null);
+    await passes('A’s list', search(of(own)));
+    await isRefused('B’s list', search(of(other)));
+    await isRefused('both', search(of(own), of(other)));
+    await isRefused('everybody’s', search());
+
+    const made = { Name: 'x', SpendCapAmount: 1, StartDate: 'x', EndDate: 'x' };
+    const add = (body: object) => send('POST', 'InsertionOrder', body, null);
+    await passes('a new one', add({ InsertionOrder: { AccountId: own, ...made } }));
+    await isRefused('for B', add({ InsertionOrder: { AccountId: other, ...made } }));
+    await isRefused('for nobody', add({ AccountId: own, InsertionOrder: made }));
+
+    const end = (Id: string, ids: string[] | null, AccountId = own) =>
+      send('PUT', 'InsertionOrder', { InsertionOrder: { AccountId, Id, Status: 'Canceled' } }, ids);
+    await passes('A’s is ended', end('55555', ['55555']));
+    await isRefused('without objects', end('55555', null));
+    await isRefused('B’s order in A’s account', end('66666', ['66666']));
+    await isRefused('B’s order, not listed', end('66666', ['55555']));
+    await isRefused('B’s account', end('55555', ['55555'], other));
+  });
+
+  it('LinkedIn: no spelling with which a tenant ends its ad account by DELETE', async () => {
+    const own = a.account.linkedin;
+    for (const origin of ORIGINS)
+      for (const path of [
+        `adAccounts/${own}`,
+        `adAccounts/${own}/%20`,
+        `adAccounts/${own}/-`,
+        `%20adAccounts/${own}`,
+      ]) {
+        const url = `https://api.linkedin.com/rest/${path}`;
+        const request: WireRequest = { ...READS.linkedin.request, method: 'DELETE', url };
+        const objects = { ids: [own], owned: async () => true };
+        await isRefused(`${origin} ${path}`, () =>
+          sendWire(inputOf(a, ownRow(a, 'linkedin', origin), { request, objects })),
+        );
+      }
+    // A draft below it goes, with an own sign-in too.
+    const url = `https://api.linkedin.com/rest/adAccounts/${own}/adCampaigns/55555`;
+    const request: WireRequest = { ...READS.linkedin.request, method: 'DELETE', url };
+    for (const origin of ORIGINS)
+      await passes(origin, () =>
+        sendWire(
+          inputOf(a, ownRow(a, 'linkedin', origin), {
+            request,
+            objects: vouched(['55555'], ['55555']),
+          }),
+        ),
+      );
+  });
+});
+
 describe('a request that changes after it was checked', () => {
   it.each(CASES)(
     '$platform, $origin: what was checked is what is sent',

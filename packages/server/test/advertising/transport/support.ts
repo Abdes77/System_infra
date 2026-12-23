@@ -340,15 +340,20 @@ export const discoveryFor = (
   ...change,
 });
 
+/** Our Business Center: the account of the manager's samples at TikTok. */
+const OUR_CENTER = SAMPLES.tiktok.find((s) => s.kind === 'manager')?.account ?? 'none';
+
 /**
- * Every request the wires make before a row exists (TADS Q41.1120), but TikTok's list for our
- * Business Center (TADT Q41.909): a tenant's discovery has no manager.
+ * Every request the wires make before a row exists (TADS Q41.1120), but TikTok's two lists for our
+ * Business Center (TADT Q41.909): a tenant's discovery has no manager, and another test file may
+ * hold the row that says which center is ours.
  */
 export const DISCOVERY_SAMPLES: readonly Sample[] = PLATFORMS.flatMap((p) => SAMPLES[p]).filter(
   (s) =>
     s.kind !== 'manager' &&
     ['listAccounts', 'listIdentities', 'getAccount'].includes(s.operation) &&
-    !s.request.url.includes('/advertiser/balance/get/'),
+    !s.request.url.includes('/advertiser/balance/get/') &&
+    !(s.request.url.includes('/identity/get/') && s.request.url.includes(OUR_CENTER)),
 );
 
 /** The first of them at a platform: what `listAccounts` sends. */

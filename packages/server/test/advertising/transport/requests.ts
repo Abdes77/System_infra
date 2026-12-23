@@ -1447,6 +1447,7 @@ const MS = {
   extension: '3555555557',
   report: 'invented-report-id-0001',
   goal: 'Invented goal [mk1]',
+  order: '3555555558',
 };
 
 const LEARN = 'https://learn.microsoft.com/en-us/advertising';
@@ -1462,11 +1463,13 @@ const B_RESULTS = learn('campaign-management-service/applyofflineconversions');
 const B_GOALS = learn('campaign-management-service/offlineconversion');
 const B_ACCOUNTS = learn('guides/get-started');
 const B_SIGNIN = learn('guides/migrate-to-rest');
+const B_ORDERS = learn('customer-billing-service/insertionorder');
 
 const MS_HOSTS = {
   campaign: 'https://campaign.api.bingads.microsoft.com/CampaignManagement/v13',
   reporting: 'https://reporting.api.bingads.microsoft.com/Reporting/v13',
   client: 'https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13',
+  billing: 'https://clientcenter.api.bingads.microsoft.com/CustomerBilling/v13',
 };
 
 function microsoft(
@@ -1477,7 +1480,7 @@ function microsoft(
   body: object,
   more: Partial<Draft> & { page: string },
 ): Sample {
-  const scoped = service !== 'client';
+  const scoped = service !== 'client' && service !== 'billing';
   return sample({
     platform: 'microsoft',
     operation,
@@ -1947,6 +1950,57 @@ const MICROSOFT: Sample[] = [
     },
     { account: MS.ourCustomer, manager: null, managed: true, page: B_ACCOUNTS },
   ),
+  // The insertion orders of an account, member by member as TADB2 Q41.1558 has them.
+  microsoft(
+    'searchOrders',
+    'billing',
+    'POST',
+    'InsertionOrders/Search',
+    {
+      Predicates: [{ Field: 'AccountId', Operator: 'Equals', Value: MS.account }],
+      Ordering: [{ Field: 'Id', Order: 'Ascending' }],
+      PageInfo: { Index: 0, Size: 100 },
+    },
+    { accountOf: MS.account, page: B_ORDERS },
+  ),
+  microsoft(
+    'addOrder',
+    'billing',
+    'POST',
+    'InsertionOrder',
+    {
+      InsertionOrder: {
+        ...account,
+        Name: NAME,
+        SpendCapAmount: 100,
+        StartDate: '2026-12-20T00:00:00Z',
+        EndDate: '2027-01-20T00:00:00Z',
+      },
+    },
+    { accountOf: MS.account, page: B_ORDERS },
+  ),
+  microsoft(
+    'changeOrder',
+    'billing',
+    'PUT',
+    'InsertionOrder',
+    {
+      InsertionOrder: {
+        ...account,
+        Id: MS.order,
+        PendingChanges: { SpendCapAmount: 150, EndDate: '2027-02-20T00:00:00Z' },
+      },
+    },
+    { accountOf: MS.account, objects: [MS.order], page: B_ORDERS },
+  ),
+  microsoft(
+    'endOrder',
+    'billing',
+    'PUT',
+    'InsertionOrder',
+    { InsertionOrder: { ...account, Id: MS.order, Status: 'Canceled' } },
+    { accountOf: MS.account, objects: [MS.order], page: B_ORDERS },
+  ),
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -1956,6 +2010,8 @@ const MICROSOFT: Sample[] = [
 const T = {
   account: '7111111111111111111',
   bc: '7222222222222222222',
+  /** The Business Center of a tenant with a sign-in of its own: not ours. */
+  ownBc: '7222222222222222223',
   campaign: '7333333333333333331',
   adGroup: '7333333333333333332',
   ad: '7333333333333333333',
@@ -1966,6 +2022,7 @@ const T = {
   task: '7333333333333333338',
   identity: '7444444444444444441',
   video: 'v10033invented0001',
+  video2: 'v10033invented0002',
   image: 'inventedimage0001',
   button: '7333333333333333339',
 };
@@ -2073,6 +2130,12 @@ const TIKTOK: Sample[] = [
     '/identity/get/',
     { ...adv, identity_type: 'BC_AUTH_TT', identity_authorized_bc_id: T.bc },
     { identities: [T.bc], page: TT_IDENTITY },
+  ),
+  ttGet(
+    'listIdentities',
+    '/identity/get/',
+    { ...adv, identity_type: 'BC_AUTH_TT', identity_authorized_bc_id: T.ownBc },
+    { manager: T.ownBc, page: TT_IDENTITY },
   ),
   ttGet(
     'listIdentities',
@@ -2251,6 +2314,34 @@ const TIKTOK: Sample[] = [
       ad_configuration: { identity_type: 'CUSTOMIZED_USER', identity_id: T.identity },
     },
     { objects: [T.adGroup, T.video, T.image], identities: [T.identity], page: TT_AD },
+  ),
+  // Two videos under one linked TikTok account: the wire writes its center with each of them.
+  ttPost(
+    'createAd',
+    '/smart_plus/ad/create/',
+    {
+      ...adv,
+      adgroup_id: T.adGroup,
+      ad_name: NAME,
+      operation_status: 'DISABLE',
+      creative_list: [T.video, T.video2].map((video_id) => ({
+        creative_info: {
+          ad_format: 'SINGLE_VIDEO',
+          video_info: { video_id },
+          image_info: [{ web_uri: T.image }],
+          identity_type: 'BC_AUTH_TT',
+          identity_id: T.identity,
+          identity_authorized_bc_id: T.bc,
+        },
+      })),
+      page_list: [{ page_id: T.form }],
+      ad_configuration: { dark_post_status: 'ON' },
+    },
+    {
+      objects: [T.adGroup, T.video, T.video2, T.image, T.form],
+      identities: [T.identity],
+      page: TT_AD,
+    },
   ),
   // An ad for leads with its button from a portfolio (TADT2 Q41.1572, Q41.1579 point 2).
   ttPost(
@@ -2698,6 +2789,17 @@ const LINKEDIN: Sample[] = [
     objects: [L.image],
     upload: true,
     opaque: true,
+    page: LI_IMAGES,
+  }),
+  // Whether a picture is ready (TADL2 Q41.1586), as the wire writes it and with a plain URN.
+  linkedin('imageState', 'GET', `images/${eUrn('image', L.image)}`, undefined, {
+    accountOf: null,
+    objects: [L.image],
+    page: LI_IMAGES,
+  }),
+  linkedin('imageState', 'GET', `images/${urn('image', L.image)}`, undefined, {
+    accountOf: null,
+    objects: [L.image],
     page: LI_IMAGES,
   }),
   linkedin(

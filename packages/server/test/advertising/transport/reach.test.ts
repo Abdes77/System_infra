@@ -83,6 +83,7 @@ describe('what the wires send stays in the account', () => {
         row: { externalId: s.account, parentExternalId: s.manager },
         accountOf: s.accountOf === 'throws' ? null : s.accountOf,
         objects: { ids: [...s.objects, ...s.identities], owned: true },
+        ourCenter: null,
       });
       if (!answer.ok) continue;
       taken += 1;
@@ -394,6 +395,168 @@ describe('Microsoft', () => {
     refusedHere('microsoft', changed('microsoft', { method: 'DELETE' }));
   });
 
+  describe('the insertion orders of an account', () => {
+    const billing = 'https://clientcenter.api.bingads.microsoft.com/CustomerBilling/v13';
+    const account = '3456789012';
+    const { customeraccountid: _, ...headers } = READS.microsoft.request.headers;
+    const call = (method: WireRequest['method'], path: string, body: object): WireRequest =>
+      changed('microsoft', {
+        method,
+        url: `${billing}/${path}`,
+        headers,
+        body: JSON.stringify(body),
+      });
+    const row = { externalId: account, parentExternalId: null };
+    const refusedBy = (request: WireRequest, ids: string[] | null = ['55555']): string => {
+      const objects = ids === null ? {} : { objects: { ids, owned: true } };
+      const check = { platform: 'microsoft', request, row } as const;
+      // Whatever the wire's `accountOf` says of it.
+      const answers = [account, null].map((accountOf) =>
+        checkAccount({ ...check, accountOf, ...objects }),
+      );
+      const [bad] = answers.filter((answer) => !answer.ok);
+      if (bad !== undefined && !bad.ok) return bad.reason;
+      return staysInAccount('microsoft', request, ids !== null) ? '' : 'reach';
+    };
+
+    it('a search: of the own account alone', () => {
+      const own = { Field: 'AccountId', Operator: 'Equals', Value: account };
+      const search = (body: object) => call('POST', 'InsertionOrders/Search', body);
+      const more = {
+        Ordering: [{ Field: 'Id', Order: 'Ascending' }],
+        PageInfo: { Index: 0, Size: 100 },
+      };
+      for (const ids of [null, ['55555']]) {
+        expect(refusedBy(search({ Predicates: [own], ...more }), ids)).toBe('');
+        expect(refusedBy(search({ Predicates: [own] }), ids)).toBe('');
+      }
+      expect(refusedBy(search({ Predicates: [{ ...own, Value: '93456789012' }] }))).toBe(
+        'other_account',
+      );
+      for (const body of [
+        {},
+        more,
+        { Predicates: [] },
+        { Predicates: null },
+        { Predicates: own },
+        { Predicates: [[own]] },
+        { Predicates: [own, own] },
+        { Predicates: [own, { Field: 'InsertionOrderId', Operator: 'Equals', Value: '55555' }] },
+        { Predicates: [{ Field: 'Name', Operator: 'Contains', Value: 'x' }] },
+        { Predicates: [{ Field: 'Name', Operator: 'Contains', Value: 'x' }], AccountId: account },
+        { Predicates: [{ ...own, Operator: 'NotEquals' }] },
+        { Predicates: [{ ...own, Operator: 'GreaterThan' }] },
+        { Predicates: [{ ...own, Field: 'accountid' }] },
+        { Predicates: [{ Field: 'AccountId', Value: account }] },
+        { Predicates: [{ Field: 'AccountId', Operator: 'Equals' }], AccountId: account },
+        { Predicates: [{ ...own, Value: [account] }] },
+        { Predicates: [{ ...own, field: 'Name' }] },
+        { Predicates: [own], predicates: [] },
+        { predicates: [own] },
+        { Predicates: [own], AccountId: account },
+        { Predicates: [own], ReturnAdditionalFields: 'x' },
+      ])
+        expect(refusedBy(search(body)), JSON.stringify(body)).not.toBe('');
+      // Nor with another method, path or a query.
+      const right = { Predicates: [own] };
+      expect(refusedBy(call('PUT', 'InsertionOrders/Search', right))).toBe('reach');
+      for (const path of ['InsertionOrders/search', 'InsertionOrders/Search/', 'InsertionOrders'])
+        expect(refusedBy(call('POST', path, right)), path).toBe('reach');
+      expect(refusedBy(call('POST', 'InsertionOrders/Search?x=1', right))).toBe('reach');
+    });
+
+    const made = {
+      AccountId: account,
+      Name: 'x',
+      SpendCapAmount: 100,
+      StartDate: '2026-12-20T00:00:00Z',
+      EndDate: '2027-01-20T00:00:00Z',
+    };
+    it('a new one: with the own account inside it, and nothing beside it', () => {
+      const add = (body: object) => call('POST', 'InsertionOrder', body);
+      const { AccountId: _own, ...nobodys } = made;
+      for (const ids of [null, ['55555']])
+        expect(refusedBy(add({ InsertionOrder: made }), ids)).toBe('');
+      const foreign = { ...made, AccountId: '93456789012' };
+      expect(refusedBy(add({ InsertionOrder: foreign }))).toBe('other_account');
+      expect(refusedBy(add({ AccountId: account, InsertionOrder: foreign }))).toBe('other_account');
+      expect(refusedBy(add({ InsertionOrder: made, x: foreign }))).toBe('other_account');
+      for (const body of [
+        {},
+        { InsertionOrder: null },
+        { InsertionOrder: nobodys },
+        { AccountId: account, InsertionOrder: nobodys },
+        { AccountId: account, InsertionOrder: made },
+        { InsertionOrder: { ...nobodys, AccountId: null } },
+        { InsertionOrder: { ...nobodys, accountId: account } },
+        { InsertionOrder: { ...made, accountId: account } },
+        { InsertionOrder: [made] },
+        { InsertionOrder: [made, made] },
+        { InsertionOrder: made, insertionOrder: made },
+        { InsertionOrder: made, InsertionOrders: [made] },
+        { insertionOrder: made },
+        { InsertionOrder: { ...made, Id: '55555' } },
+        { InsertionOrder: { ...made, PaymentMethodId: '55555' } },
+        { InsertionOrder: { ...made, PendingChanges: made } },
+        { InsertionOrder: { ...made, InsertionOrder: made } },
+      ])
+        expect(refusedBy(add(body)), JSON.stringify(body)).not.toBe('');
+    });
+
+    it('a changed one: vouched for at both doors, and with the members of the wire', () => {
+      const change = (body: object) => call('PUT', 'InsertionOrder', body);
+      const id = { AccountId: account, Id: '55555' };
+      const PendingChanges = { SpendCapAmount: 150, EndDate: '2027-02-20T00:00:00Z' };
+      for (const order of [
+        { ...id, PendingChanges },
+        { ...id, Status: 'Canceled' },
+      ]) {
+        const request = change({ InsertionOrder: order });
+        expect(refusedBy(request)).toBe('');
+        expect(refusedBy(request, null)).toBe('objects_missing');
+        expect(staysInAccount('microsoft', request, false)).toBe(false);
+        expect(refusedBy(request, ['66666'])).toBe('other_object');
+        const foreign = { ...order, AccountId: '93456789012' };
+        expect(refusedBy(change({ InsertionOrder: foreign }))).toBe('other_account');
+        for (const method of ['POST', 'PATCH', 'DELETE'] as const)
+          expect(refusedBy(call(method, 'InsertionOrder', { InsertionOrder: order }))).toBe(
+            'reach',
+          );
+      }
+      const { Id: __, ...noId } = id;
+      for (const body of [
+        { InsertionOrder: id },
+        { InsertionOrder: { ...noId, Status: 'Canceled' } },
+        { InsertionOrder: { Id: '55555', Status: 'Canceled' } },
+        { AccountId: account, InsertionOrder: { Id: '55555', Status: 'Canceled' } },
+        { Id: '55555', InsertionOrder: { ...noId, Status: 'Canceled' } },
+        { InsertionOrder: { ...id, Status: 'Active' } },
+        { InsertionOrder: { ...id, Status: 'Canceled', PendingChanges } },
+        { InsertionOrder: { ...id, PendingChanges: { ...PendingChanges, Id: '55555' } } },
+        { InsertionOrder: { ...id, PendingChanges: [PendingChanges] } },
+        { InsertionOrder: { ...id, PendingChanges, SpendCapAmount: 1 } },
+        { InsertionOrder: { ...id, Status: 'Canceled' }, x: { Id: '55555' } },
+        { InsertionOrder: [{ ...id, Status: 'Canceled' }] },
+      ])
+        expect(refusedBy(change(body)), JSON.stringify(body)).not.toBe('');
+      // Without an id that anybody read, or at another spelling of the path, it still needs the word.
+      const nobody = { InsertionOrder: { ...noId, Status: 'Canceled' } };
+      for (const path of ['InsertionOrder', 'insertionorder/', 'InsertionOrder/%20'])
+        expect(refusedBy(call('PUT', path, nobody), null), path).toBe('objects_missing');
+    });
+
+    it('nothing else of the billing service', () => {
+      for (const path of ['BillingDocumentsInfo/Query', 'AccountMonthlySpend/Query', 'Coupons'])
+        for (const method of ['GET', 'POST', 'PUT'] as const)
+          expect(refusedBy(call(method, path, { AccountId: account })), path).toBe('reach');
+      const other = call('POST', 'InsertionOrder', { InsertionOrder: made });
+      const url = other.url.replace('v13', 'v12');
+      expect(refusedBy({ ...other, url })).toBe('reach');
+      const host = other.url.replace('clientcenter.', 'campaign.');
+      expect(refusedBy({ ...other, url: host })).toBe('reach');
+    });
+  });
+
   it('a report by its id needs the caller’s word that it is the account’s', () => {
     const body = '{"ReportRequestId":"of-another-tenant"}';
     const request = changed('microsoft', { url: `${report}/Poll`, body });
@@ -442,11 +605,125 @@ describe('TikTok', () => {
       const url = `${api}/v1.3/identity/get/?${own}&identity_type=${type}&identity_authorized_bc_id=${center}`;
       const request = changed('tiktok', { url });
       const check = { platform: 'tiktok', request, row, accountOf: null, objects } as const;
-      expect(checkAccount(check).ok).toBe(true);
+      // The account check knows our center from our manager's row; this look needs no row.
+      expect(checkAccount({ ...check, ourCenter: null }).ok).toBe(true);
+      expect(checkAccount({ ...check, ourCenter: center })).toEqual({
+        ok: false,
+        reason: 'manager_call',
+      });
       expect(staysInAccount('tiktok', request, true)).toBe(false);
     }
     const url = `${api}/v1.3/identity/get/?${own}&identity_type=CUSTOMIZED_USER`;
     expect(staysInAccount('tiktok', changed('tiktok', { url }), true)).toBe(true);
+  });
+
+  describe('an ad under a TikTok account that is linked to our center', () => {
+    const center = '99999';
+    const row = { externalId: '4567890123', parentExternalId: center };
+    const create = `${api}/v1.3/smart_plus/ad/create/`;
+    const linked = {
+      identity_type: 'BC_AUTH_TT',
+      identity_id: '55555',
+      identity_authorized_bc_id: center,
+    };
+    const video = (info: object) => ({ creative_info: { ad_format: 'SINGLE_VIDEO', ...info } });
+    const post = (inside: object, url = create): WireRequest =>
+      changed('tiktok', {
+        method: 'POST',
+        url,
+        headers: { ...READS.tiktok.request.headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ advertiser_id: row.externalId, ...inside }),
+      });
+    /** The two looks in their order; `''` when both let it pass. */
+    const refusedBy = (request: WireRequest, ids: string[] | null = ['55555']): string => {
+      const objects = ids === null ? {} : { objects: { ids, owned: true } };
+      const check = { platform: 'tiktok', request, row, accountOf: row.externalId } as const;
+      const answer = checkAccount({ ...check, ...objects, ourCenter: center });
+      if (!answer.ok) return answer.reason;
+      return staysInAccount('tiktok', request, ids !== null) ? '' : 'reach';
+    };
+
+    it('passes with one video and with several, each naming the same center', () => {
+      expect(refusedBy(post({ creative_list: [video(linked)] }))).toBe('');
+      expect(refusedBy(post({ creative_list: Array(3).fill(video(linked)) }))).toBe('');
+    });
+
+    it('needs the caller’s word for the TikTok account', () => {
+      const ad = post({ creative_list: [video(linked)] });
+      expect(refusedBy(ad, null)).toBe('objects_missing');
+      expect(staysInAccount('tiktok', ad, false)).toBe(false);
+      // Another tenant's, alone and beside an own one.
+      expect(refusedBy(ad, ['66666'])).toBe('other_object');
+      expect(refusedBy(ad, [center])).toBe('other_object');
+      const both = [video(linked), video({ ...linked, identity_id: '66666' })];
+      expect(refusedBy(post({ creative_list: both }))).toBe('other_object');
+    });
+
+    it('is refused with another center, alone or beside ours', () => {
+      const other = video({ ...linked, identity_authorized_bc_id: '88888' });
+      for (const list of [[other], [video(linked), other], [other, video(linked)]])
+        expect(refusedBy(post({ creative_list: list }))).toBe('other_manager');
+    });
+
+    it('is refused when the center stands anywhere but beside that account in the body', () => {
+      const { identity_authorized_bc_id: _, ...bare } = linked;
+      const alone = { identity_authorized_bc_id: center };
+      const fine = { creative_list: [video(linked)] };
+      expect(refusedBy(post(fine, `${create}?identity_authorized_bc_id=${center}`))).toBe('reach');
+      expect(refusedBy(post(fine, `${create}?bc_id=${center}`))).toBe('reach');
+      const forms: object[] = [
+        alone,
+        { ...fine, ...alone },
+        { ...fine, bc_id: center },
+        { ...fine, ad_configuration: linked },
+        { ...linked },
+        { creative_list: [linked] },
+        { creative_list: video(linked) },
+        { creative_list: [[video(linked)]] },
+        { creative_list: [{ ...video(bare), ...alone }] },
+        { creative_list: [{ creative_info: [linked] }] },
+        { creative_list: [{ creative_info: { x: linked } }] },
+        { creative_list: [{ creative_info: JSON.stringify(linked) }] },
+        { creative_list: JSON.stringify([video(linked)]) },
+        { creative_list: [{ Creative_Info: linked }] },
+        { creative_list: [video({ ...bare, Identity_Authorized_BC_ID: center })] },
+        { creative_list: [video({ ...linked, bc_id: center })] },
+        { creative_list: [video({ ...linked, identity_authorized_bc_id: [center] })] },
+        { creative_list: [video({ ...linked, identity_authorized_bc_id: 99999 })] },
+        // Not beside a linked account that has been compared.
+        { creative_list: [video({ ...linked, identity_type: 'TT_USER' })] },
+        { creative_list: [video(alone)] },
+        { creative_list: [video({ ...alone, identity_type: 'BC_AUTH_TT' })] },
+        { creative_list: [video({ ...linked, identity_id: ['55555'] })] },
+        { creative_list: [video({ ...linked, identity_id: '{"x":"66666"}' })] },
+      ];
+      for (const inside of forms)
+        expect(refusedBy(post(inside)), JSON.stringify(inside)).toBe('reach');
+    });
+
+    it('is refused on every other path', () => {
+      for (const call of [
+        'smart_plus/ad/update/',
+        'smart_plus/ad/status/update/',
+        'smart_plus/adgroup/create/',
+        'smart_plus/campaign/create/',
+        'smart_plus/ad/create',
+        'smart_plus/ad/create//',
+        'Smart_plus/ad/create/',
+        'ad/create/',
+        'event/track/',
+      ])
+        expect(
+          refusedBy(post({ creative_list: [video(linked)] }, `${api}/v1.3/${call}`)),
+          call,
+        ).toBe('reach');
+      const other = `${api}/v1.2/smart_plus/ad/create/`;
+      expect(refusedBy(post({ creative_list: [video(linked)] }, other))).toBe('reach');
+      for (const path of ['ad/get/', 'smart_plus/ad/get/', 'report/integrated/get/']) {
+        const url = `${api}/v1.3/${path}?${own}&identity_authorized_bc_id=${center}`;
+        expect(refusedBy(changed('tiktok', { url })), path).toBe('reach');
+      }
+    });
   });
 
   it('an ad with a button portfolio, only when it is vouched for', () => {
@@ -470,6 +747,76 @@ describe('TikTok', () => {
 describe('LinkedIn', () => {
   const api = 'https://api.linkedin.com';
   const own = 'urn%3Ali%3AsponsoredAccount%3A567890123';
+
+  describe('the state of a picture', () => {
+    const mine = 'C5600FAKE0001';
+    const look = (tail: string, change: Partial<WireRequest> = {}): WireRequest =>
+      changed('linkedin', { url: `${api}/rest/images${tail}`, ...change });
+    const refusedBy = (request: WireRequest, ids: string[] | null = [mine]): string => {
+      const row = { externalId: '567890123', parentExternalId: null };
+      const objects = ids === null ? {} : { objects: { ids, owned: true } };
+      const check = { platform: 'linkedin', request, row, accountOf: null } as const;
+      const answer = checkAccount({ ...check, ...objects });
+      if (!answer.ok) return answer.reason;
+      return staysInAccount('linkedin', request, ids !== null) ? '' : 'reach';
+    };
+    const FORMS = [
+      (id: string) => `/urn%3Ali%3Aimage%3A${id}`,
+      (id: string) => `/urn:li:image:${id}`,
+    ];
+
+    it('is read for one picture the caller has vouched for', () => {
+      for (const form of FORMS) {
+        expect(refusedBy(look(form(mine)))).toBe('');
+        expect(refusedBy(look(form(mine)), null)).toBe('no_account');
+        expect(staysInAccount('linkedin', look(form(mine)), false)).toBe(false);
+        expect(refusedBy(look(form('C5600FAKE0002')))).toBe('other_object');
+      }
+    });
+
+    it.each([
+      ['a batch', `?ids=List(urn%3Ali%3Aimage%3A${mine})`],
+      ['a batch beside one', `/urn%3Ali%3Aimage%3A${mine}?ids=List(urn%3Ali%3Aimage%3A${mine})`],
+      ['any query', `/urn%3Ali%3Aimage%3A${mine}?fields=id`],
+      ['an empty query', `/urn%3Ali%3Aimage%3A${mine}?`],
+      ['a second URN', `/urn%3Ali%3Aimage%3A${mine},urn%3Ali%3Aimage%3A${mine}`],
+      ['a list', `/List(urn%3Ali%3Aimage%3A${mine})`],
+      ['one more segment', `/urn%3Ali%3Aimage%3A${mine}/urn%3Ali%3Aimage%3A${mine}`],
+      ['a slash at the end', `/urn%3Ali%3Aimage%3A${mine}/`],
+      ['a video', `/urn%3Ali%3Avideo%3A${mine}`],
+      ['a document', `/urn:li:document:${mine}`],
+      ['a creative', `/urn%3Ali%3AsponsoredCreative%3A${mine}`],
+      ['another namespace', `/urn%3Alla%3Aimage%3A${mine}`],
+      ['half encoded', `/urn:li%3Aimage%3A${mine}`],
+      ['encoded twice', `/urn%253Ali%253Aimage%253A${mine}`],
+      ['the kind in capitals', `/urn%3Ali%3AIMAGE%3A${mine}`],
+      ['the bare id', `/${mine}`],
+      ['no picture', ''],
+      ['no picture, the own account beside it', `?account=${own}`],
+    ])('%s is refused', (_, tail) => {
+      expect(refusedBy(look(tail))).not.toBe('');
+      expect(staysInAccount('linkedin', look(tail), true)).toBe(false);
+    });
+
+    it('is only read', () => {
+      const headers = { ...READS.linkedin.request.headers, 'content-type': 'application/json' };
+      for (const form of FORMS) {
+        for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const)
+          for (const body of [undefined, '{}']) {
+            const request = look(form(mine), { method, headers, ...(body ? { body } : {}) });
+            expect(refusedBy(request), method).not.toBe('');
+            expect(staysInAccount('linkedin', request, true), method).toBe(false);
+          }
+        expect(refusedBy(look(form(mine), { headers, body: '{}' }))).toBe('reach');
+      }
+    });
+
+    it('does not open the names of organizations', () => {
+      const url = `${api}/rest/organizationsLookup?ids=List(55555)`;
+      expect(refusedBy(changed('linkedin', { url }), ['55555'])).toBe('reach');
+    });
+  });
+
   it.each([
     ['the accounts of our member', `/rest/adAccountUsers?q=authenticatedUser&account=${own}`],
     ['the older API', `/v2/adAccountsV2?q=search&account=${own}`],
