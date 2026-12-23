@@ -26,19 +26,14 @@ export function specifiers(source: string): string[] {
 export const ALLOWED_PACKAGES = [
   '@csstools/css-tokenizer',
   'htmlparser2',
+  'jsvat',
   'libphonenumber-js',
   'robots-parser',
-  'stdnum',
   'zod',
 ];
 
 /** The subpaths of those packages that may be imported, each by exact match. */
-export const ALLOWED_SUBPATHS = [
-  'libphonenumber-js/max',
-  ...'at be bg ca cy cz de dk ee es fi fr gb gr hr hu ie it lt lu lv mt nl no pl pt ro se si sk us'
-    .split(' ')
-    .map((country) => `stdnum/${country}`),
-];
+export const ALLOWED_SUBPATHS = ['libphonenumber-js/max'];
 
 /**
  * `files` maps a path relative to the package folder (`src/index.ts`) to its source. Returns one
@@ -129,9 +124,7 @@ describe('imports of packages/knowledge/src', () => {
       "import { tokenize } from '@csstools/css-tokenizer';",
       "import { parsePhoneNumberFromString } from 'libphonenumber-js';",
       "import max from 'libphonenumber-js/max';",
-      "import { stdnum } from 'stdnum';",
-      "import { orgnr } from 'stdnum/se';",
-      "import { vat } from 'stdnum/gb';",
+      "import { checkVAT, sweden } from 'jsvat';",
     ].join('\n');
     expect(importViolations({ 'src/a.ts': source })).toEqual([]);
   });
@@ -140,15 +133,20 @@ describe('imports of packages/knowledge/src', () => {
     for (const spec of [
       'libphonenumber-js/min',
       'libphonenumber-js/max/metadata',
-      'stdnum/au',
-      'stdnum/se/orgnr',
-      'stdnum/lib/esm/se',
-      'stdnum/',
+      'jsvat/lib/es6',
+      'jsvat/',
       '@csstools/css-tokenizer/dist',
       '@csstools/css-parser-algorithms',
       'htmlparser2/lib/Parser',
       'css-tree',
     ]) {
+      expect(importViolations({ 'src/a.ts': `import x from '${spec}';` })).toHaveLength(1);
+    }
+  });
+
+  // Its README names python-stdnum (LGPL) as the source of many of its algorithms.
+  it('refuses stdnum', () => {
+    for (const spec of ['stdnum', 'stdnum/se', 'stdnum/gb']) {
       expect(importViolations({ 'src/a.ts': `import x from '${spec}';` })).toHaveLength(1);
     }
   });

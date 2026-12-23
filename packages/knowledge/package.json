@@ -14,9 +14,9 @@
   "dependencies": {
     "@csstools/css-tokenizer": "catalog:",
     "htmlparser2": "catalog:",
+    "jsvat": "catalog:",
     "libphonenumber-js": "catalog:",
     "robots-parser": "catalog:",
-    "stdnum": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

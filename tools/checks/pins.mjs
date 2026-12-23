@@ -152,8 +152,8 @@ const allowedMajor = {
   'simple-statistics': '8',
   // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
   'fast-check': '5',
-  // Company and VAT numbers with their check digits, packages/knowledge (TWS11S01a; MIT, no dependencies).
-  stdnum: '1',
+  // VAT numbers with their check digits, packages/knowledge (TWS11S01c; MIT, no dependencies).
+  jsvat: '2',
   // Reads style sheets for the brand colours, packages/knowledge (TWS11S01a; MIT, no dependencies).
   '@csstools/css-tokenizer': '4',
 };
