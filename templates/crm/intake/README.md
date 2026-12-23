@@ -199,3 +199,249 @@ One table each, all for the profile `outlook-contacts`.
 - `Loyalty card` (`Stamkundskort`) is an invented field of the customer's own.
 
 The note marks the list of Google's Outlook form [M] as a whole: every header of `google-contacts-outlook` is from the notes, marked [M], `Business Country`, `Home Country`, `Business Address`, `Home Address` and `Other Address` among them. The headers of the other four exports are from the note's lists. The file names, the forms of dates, `Sant` and `Falskt` for yes and no in a Swedish file, and the words of categories, priority and sensitivity come from memory.
+
+## Profiles
+
+A profile is data: `profiles/<id>.json`, in the format of `profileSchema` of `@erp/intake`. Each has a section of its name here, and `tools/seed/crm-profiles.test.ts` holds the two against each other, against the record types of the template and against every fixture export. Whoever adds or changes a profile changes its section too:
+
+- `### <table>` for each table that gives records, with every column the profile knows: the header as the vendor writes it, its other names, what it goes to and where the names come from. A column without a field says why: `none: system` (the old system's own bookkeeping), `none: duplicate` (says the same as a mapped column), `none: private` (nobody should import it unasked), `none: scale` (a number in a unit the field does not mean). Such a column is never filled and is shown to the person who imports.
+- A table `Left out | Reason` of the tables that must not become records.
+- `Limits:` with what the plan format cannot say for this system.
+
+"memory" in `From` means that no page of the notes has the name. The notes are in `docs/design/part-40-vendors/`; a name they mark [M] comes from a third party or from memory and was not seen at the vendor.
+
+
+## hubspot
+
+No real export file was available. Headers are the labels of the vendor's help pages, English or Swedish, as chosen for each export. A Swedish name stands here only where the notes know it, so an export with all headers in Swedish is recognised for contacts alone; its other tables come as tables nobody knows.
+
+A table is known by `Record ID` and, for contacts, last name, e-mail, telephone number and owner; for companies, name, owner and create date; for deals, name, stage and amount; for leads, name and stage; for tasks, title, due date and create date. `Create date` and `Amount` keep out other systems that also write `Record ID` and `Deal stage`.
+
+### contacts
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record ID` | `Post-ID` | `sourceId` | `hubspot.md` 2.3 |
+| `First name` | `Förnamn` | `first_name` | `hubspot.md` 2.3 |
+| `Last name` | `Efternamn` | `last_name` | `hubspot.md` 2.3 |
+| `Email` | `E-post` | `email` | `hubspot.md` 2.3 |
+| `Phone number` | `Telefonnummer` | `phone` | `hubspot.md` 2.3 |
+| `Mobile phone number` | | `mobile_phone` | `hubspot.md` 2.3 |
+| `Job title` | `Jobbtitel` | `job_title` | `hubspot.md` 2.3 |
+| `Company name` | `Företagsnamn` | `company_name` | `hubspot.md` 2.3 |
+| `Contact owner` | `Kontaktägare` | `owner`, `ownerId` | `hubspot.md` 2.3 |
+| `Lifecycle stage` | | `lifecycle_stage` | `hubspot.md` 2.3 |
+| `Lead status` | | `lead_status` | memory |
+| `Street address` | | `address` | `hubspot.md` 2.3 |
+| `City` | | `address` | `hubspot.md` 2.3 |
+| `State/Region` | | `address` | memory |
+| `Postal code` | | `address` | `hubspot.md` 2.3 |
+| `Country/Region` | | `address` | `hubspot.md` 2.3 |
+| `Stängningsdatum` | `Close date` | `customer_since` | `hubspot.md` 2.3; `Close date` memory |
+| `Last contacted` | | `last_contacted` | memory |
+| `Associated Company IDs` | | `company` | `hubspot.md` 2.3, marked [M] |
+| `Associated Company` | | none: duplicate | `hubspot.md` 2.3, marked [M] |
+| `Create date` | | none: system | `hubspot.md` 2.3 |
+
+### companies
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record ID` | `Post-ID` | `sourceId` | `hubspot.md` 2.3 |
+| `Company name` | | `name` | `hubspot.md` 2.3 |
+| `Website URL` | | `website` | `hubspot.md` 2.3 |
+| `Company domain name` | | `website` | `hubspot.md` 2.3 |
+| `Phone number` | | `phone` | `hubspot.md` 2.3 |
+| `Industry` | | `industry` | `hubspot.md` 2.3 |
+| `Number of employees` | | `employees` | `hubspot.md` 2.3 |
+| `Employee range` | | `employee_range` | `hubspot.md` 2.3 |
+| `Annual revenue` | | `annual_revenue` | `hubspot.md` 2.3 |
+| `Street address` | | `address` | `hubspot.md` 2.3 |
+| `Street address 2` | | `address` | `hubspot.md` 2.3 |
+| `City` | | `address` | `hubspot.md` 2.3 |
+| `State/Region` | | `address` | memory |
+| `Postal code` | | `address` | `hubspot.md` 2.3 |
+| `Country/Region` | | `address` | `hubspot.md` 2.3 |
+| `Description` | | `description` | `hubspot.md` 2.3 |
+| `Owner` | `Company owner` | `owner`, `ownerId` | `hubspot.md` 2.3; `Company owner` marked [M] |
+| `Create date` | | none: system | `hubspot.md` 2.3 |
+
+### deals
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record ID` | `Post-ID` | `sourceId` | `hubspot.md` 2.3 |
+| `Deal name` | | `name` | `hubspot.md` 2.3 |
+| `Deal stage` | | `stage` | `hubspot.md` 2.3 |
+| `Pipeline` | | `pipeline` | `hubspot.md` 2.3 |
+| `Amount` | `Belopp` | `amount` | `hubspot.md` 2.3 |
+| `Currency` | `Currency code`, `Currency ISO code`, `Valuta` | `currency` | memory |
+| `Close date` | | `expected_close` | `hubspot.md` 2.3 |
+| `Deal owner` | | `owner`, `ownerId` | `hubspot.md` 2.3 |
+| `Closed lost reason` | | `lost_reason` | `hubspot.md` 2.3 |
+| `Deal description` | | `description` | memory |
+| `Deal type` | | `deal_type` | memory |
+| `Associated Company IDs` | | `company` | `hubspot.md` 2.3, marked [M] |
+| `Associated Contact IDs` | | `contact` | memory |
+| `Associated Company` | | none: duplicate | `hubspot.md` 2.3, marked [M] |
+| `Associated Contact` | | none: duplicate | memory |
+| `Deal probability` | | none: scale | `hubspot.md` 2.3 |
+| `Create date` | | none: system | `hubspot.md` 2.3 |
+
+### leads
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record ID` | `Post-ID` | `sourceId` | `hubspot.md` 2.3 |
+| `Lead Name` | | `name` | `hubspot.md` 2.3 |
+| `Lead Owner` | | `assignee`, `ownerId` | `hubspot.md` 2.3 |
+| `Lead Pipeline` | | `pipeline` | `hubspot.md` 2.3 |
+| `Lead Pipeline Stage` | | `status` | `hubspot.md` 2.3 |
+| `Lead Label` | | `lead_label` | `hubspot.md` 2.3 |
+| `Lead Type` | | `lead_type` | `hubspot.md` 2.3 |
+| `Create date` | | none: system | `hubspot.md` 2.3 |
+
+### tasks
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Record ID` | `Post-ID` | `sourceId` | `hubspot.md` 2.3 |
+| `Task title` | | `title` | `hubspot.md` 2.3 |
+| `Due date` | | `due` | `hubspot.md` 2.3 |
+| `Assigned to` | | `assignee`, `ownerId` | memory |
+| `Priority` | | `priority` | memory |
+| `Task notes` | | `description` | memory |
+| `Task status` | | `done`, `status` | memory |
+| `Task type` | | `activity_type` | memory |
+| `Associated Company IDs` | | `company` | `hubspot.md` 2.3, marked [M] |
+| `Associated Contact IDs` | | `contact` | memory |
+| `Associated Deal IDs` | | `deal` | memory |
+| `Associated Company` | | none: duplicate | `hubspot.md` 2.3, marked [M] |
+| `Associated Contact` | | none: duplicate | memory |
+| `Associated Deal` | | none: duplicate | memory |
+| `Create date` | | none: system | `hubspot.md` 2.3 |
+
+| Left out | Reason |
+| --- | --- |
+| `tickets` | Support tickets: the CRM template has no record type for them. |
+| `products` | A price list: the CRM template has no record type for products. |
+| `line-items` | Lines of sales and quotes: without their quote they belong to no record of the CRM template. |
+| `quotes` | Quotes: their export has no lines, and a quote of the CRM template numbers itself and is made of lines. |
+
+The headers of the tables left out: `Name`, `SKU`, `Unit price`, `Unit cost`, `Billing frequency`, `Product type`, `Quantity`, `Unit discount` and `Net price` come from `hubspot.md` 2.3; those of tickets and quotes, and which columns products and line items share, come from memory.
+
+- `Website URL` fills `website`; without that column the domain name does.
+- A stage or an industry becomes an option of the template only when the word is the same; `Closed won` is `won`, `Closed lost` is `lost`. Every other word becomes a new option. `Task status` fills `done` (only `Completed` is done) and keeps its word in `status`.
+- An owner is found by the e-mail address. An export that writes names instead leaves the column open.
+- Notes, calls, e-mails and meetings are in no export of this system.
+
+Limits:
+
+- ids-joined: a cell with several ids (`Associated Company IDs` and the like, divided by `;`) becomes one key that finds nothing; the record comes without that link.
+- split-parent: a file over 1,000,000 rows arrives in parts; links to a table in parts are not made and stay open.
+- missing-required: a contact without a last name, a company, deal or lead without a name, a deal without a stage and a task without a title are refused by the store.
+- currency: the annual revenue of a company has no currency column, and a deal may lack one; the currency of the workspace is taken.
+
+## pipedrive
+
+No real export file was available. No page of the vendor lists the headers. They have the form `<Object> - <Field>`, in English only; whether an export follows the language of the user is not known.
+
+A table is known by columns of its own object: for people, name, organization and owner; for organizations, name, address and owner; for deals, title, value and stage; for activities, subject, type and due date; for notes, content, user and add time. Ids are not required, since a list view exports only the columns shown.
+
+### people
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Person - ID` | | `sourceId` | memory |
+| `Person - Name` | | `first_name`, `last_name` | `pipedrive.md` "Column headers", marked [M] |
+| `Person - Email` | | `email` | `pipedrive.md` "Column headers", marked [M] |
+| `Person - Email - Work` | | `email` | `pipedrive.md` "Column headers", marked [M] |
+| `Person - Phone` | | `phone` | `pipedrive.md` "Column headers", marked [M] |
+| `Person - Phone - Work` | | `phone` | memory |
+| `Person - Phone - Mobile` | | `mobile_phone` | memory |
+| `Person - Organization` | | `company` | `pipedrive.md` "Column headers", marked [M] |
+| `Person - Label` | | `tags` | `pipedrive.md` "Column headers", marked [M] |
+| `Person - Owner` | | `owner`, `ownerId` | memory |
+
+### organizations
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Organization - ID` | | `sourceId` | memory |
+| `Organization - Name` | | `name` | `pipedrive.md` "Column headers", marked [M] |
+| `Organization - Address` | | `address` | memory |
+| `Organization - Label` | | `tags` | memory |
+| `Organization - Owner` | | `owner`, `ownerId` | memory |
+
+### deals
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Deal - ID` | | `sourceId` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Title` | | `name` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Value` | | `amount` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Currency` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `pipedrive.md` "Column headers", marked [M]; the other names memory |
+| `Deal - Pipeline` | | `pipeline` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Stage` | | `stage` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Status` | | `stage` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Owner` | | `owner`, `ownerId` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Won time` | | `won_at` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Lost time` | | `lost_at` | memory |
+| `Deal - Lost reason` | | `lost_reason` | memory |
+| `Deal - Label` | | `tags` | memory |
+| `Deal - Expected close date` | | `expected_close` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Source Channel` | | `lead_source` | `pipedrive.md` "Column headers", marked [M] |
+| `Organization - Name` | | `company` | `pipedrive.md` "Column headers", marked [M] |
+| `Person - Name` | | `contact` | `pipedrive.md` "Column headers", marked [M] |
+| `Deal - Add time` | | none: system | `pipedrive.md` "Column headers", marked [M] |
+
+### activities
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Activity - ID` | | `sourceId` | memory |
+| `Activity - Subject` | | `title` | memory |
+| `Activity - Type` | | `activity_type` | memory |
+| `Activity - Due date` | | `due` | memory |
+| `Activity - Done` | | `done` | memory |
+| `Activity - Marked as done time` | | `completed_at` | memory |
+| `Activity - Assigned to user` | | `assignee`, `ownerId` | memory |
+| `Activity - Priority` | | `priority` | memory |
+| `Activity - Note` | | `description` | memory |
+| `Deal - ID` | | `deal` | memory |
+| `Deal - Title` | | `deal` | memory |
+| `Organization - Name` | | `company` | memory |
+| `Person - Name` | | `contact` | memory |
+| `Activity - Duration` | | none: scale | memory |
+| `Activity - Add time` | | none: system | memory |
+
+### notes
+
+| Column | Aliases | Goes to | From |
+| --- | --- | --- | --- |
+| `Note - ID` | | `sourceId` | memory |
+| `Note - Content` | | `body` | memory |
+| `Note - User` | | `author`, `ownerId` | memory |
+| `Deal - ID` | | `deal` | memory |
+| `Deal - Title` | | `deal` | memory |
+| `Organization - Name` | | `company` | memory |
+| `Person - Name` | | `contact` | memory |
+| `Note - Add time` | | none: system | memory |
+
+| Left out | Reason |
+| --- | --- |
+| `products` | A price list: the CRM template has no record type for products. |
+
+Both headers of the table left out come from memory, by the pattern of the others.
+
+- `Person - Email - Work` and `Person - Phone - Work` are taken when the plain column is not in the file.
+- `Deal - Status` decides the stage of a deal that is won or lost; an open one has the word of its stage. A stage becomes an option of the template only when the word is the same, every other a new option. Deleted deals keep their stage too.
+- Organizations and people are linked by name, since these files have no id of them. Of two with one name none is linked. A deal is linked by its id, without that column by its title.
+- An owner or user is found by the e-mail address. An export that writes names instead leaves the column open.
+- A due time and a location of an activity are named by no page and go through the rules, like a field of the customer's own.
+
+Limits:
+
+- split-parent: when people, organizations or deals come in several files, links to them are not made and stay open.
+- missing-required: a person known by one word (no last name), an organization without a name, a deal without a title or stage, an activity without a subject and a note without text are refused by the store.
+- currency: a deals file without `Deal - Currency` takes the currency of the workspace.
