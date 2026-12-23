@@ -1737,3 +1737,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-18 | TS9AS06 | KR2 | main p50 8875.3 ms; reporting p50 8519.2 ms; -4 % | recorded; target at most 20 % slower: met |
 | 2026-12-18 | TS9AS07 | KR2 | main p50 7911.1 ms; reporting p50 7920 ms; 0 % | recorded; target at most 20 % slower: met |
 | 2026-12-22 | TS9AS07 | KR2 | main p50 10162.6 ms; reporting p50 9893.8 ms; -3 % | recorded; target at most 20 % slower: met |
+| 2026-12-23 | TS9A-MERGE | K1 | 0 leaks (2518 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49) | target met after the merge of main 4a3dfb7e (main alone: 2510 cases); pnpm kpi:k1 --gate, 254 s and 227 s of wall time, main in a worktree 249 s |
+| 2026-12-23 | TS9A-MERGE | K2 | 100 % (13003 of 13003 matrix cases pass, 0 fail) | target met after the merge of main 4a3dfb7e; pnpm kpi:k2 --gate, 96 s |
