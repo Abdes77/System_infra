@@ -20,7 +20,9 @@
     "Fable reviews: TS6DS01b, TS6DS07b, TS6DS10b, TS6DS11a, TS6DS14. Read the account's Fable usage BEFORE the last gate of the step before each in plan order (TS6DS01a, TS6DS07a, TS6DS08b, TS6DS10c, TS6DS13c). At 70 % or more: pause, run that gate, set the next step's review.model to opus, replan, resume, and add the line to autobuild/FABLE_OWED.md; the brief says what the opus review covers. The plan cannot be edited once a step is issued.",
     "After an integrate step (TS6DS10a, TS6DS01a, TS6DS08b, TS6DS11d) read its 'Plan changes needed:' before `next`.",
     "Gates: CHAIN_C.md difference 8, in the order report lines, lint, typecheck, check, tests, KPI. Every step has skip_verify and needs the report line 'Verify: exit 0' of one full pnpm verify; a reviewer who changed something needs it too.",
-    "The 1,000,000-record move runs once in TS6DS13b, once in TS6DS15, and in TS6DS14 only if that step changed the engine."
+    "The 1,000,000-record move runs once in TS6DS13b, once in TS6DS15, and in TS6DS14 only if that step changed the engine.",
+    "Rescue of TS6DS03a (23 December 2026): the hook of tools/kpi/test/kpi.test.ts was slow because every test setup loaded the server's delete code (about 3.3 s) although nothing was to be deleted; the step loads it only when a tenant is there to delete. TS6A adds a second `pnpm db:migrate` to tools/db/global-setup.mjs (about 1 s more in that hook after the merge; measured 4.7 s alone with a stand-in for it, a second migrate of target test). Merging main: tools/db/prune-test-tenants.mjs is changed on both sides, in different places (a trial merge had no conflict); keep both. Until the merge no other step touches that file.",
+    "PENDING for the replan at the merge pause (from chain session A and TS6E): TS6DS11b must also refuse an in-place tenant restore to a moment before a move of that tenant. Reproduce first with a test (moved tenant, restore to before the move: the past of the PRESENT database holds no rows of it and the swap deletes the live ones), then refusal moved_since in checkRestoreGuards (packages/server-admin/src/restore/replay.ts), before anything is staged and again before the swap, judged by platform.tenant_moves.switched_at after the restore point (covers A to B to A) and by snapshot tenants.database_id <> the present one. Add replay.ts and its test to Owns, name it in the fable review of TS6DS14. If it does not reproduce tell session_016VpDmofqeEMTHahKnhzyj4 and session_016VpDmkayNDkECv3ua17Guo."
   ],
   "requirements": {
     "Q30.50": "Move rows: platform migration 3030 with platform.tenant_moves and three client functions; pnpm db:online refuses during a move; tenancy §3 and §8",
@@ -207,13 +209,13 @@
     },
     {
       "id": "TS6DS03a",
-      "title": "Copy transactions, two rights for the migrator, and the comparison of two databases",
+      "title": "Copy transactions, two rights for the migrator, the comparison of two databases, and a faster test setup",
       "milestone": "M1",
       "group": 1,
       "kind": "build",
       "model": "opus",
       "effort": "high",
-      "why": "The one file that keeps a copy inside its tenant, on the database; reviewed on Opus here, and read by the Fable reviews of TS6DS07b and TS6DS14 before anything in production uses it.",
+      "why": "The one file that keeps a copy inside its tenant, on the database; reviewed on Opus here, and read by the Fable reviews of TS6DS07b and TS6DS14 before anything in production uses it. Rescue: the first attempt's code is complete and saved as a patch; what is left is one small repair of the test setup's cause of slowness, so it stays one step.",
       "depends_on": [
         "TS6DS02"
       ],
@@ -242,6 +244,10 @@
         },
         {
           "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/db/test/copy packages/db/test/write-path",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/db/prune-load.test.ts tools/db/prune-test-tenants.test.ts tools/db/global-setup.test.ts tools/kpi/test/kpi.test.ts",
           "timeout_s": 900
         }
       ],
@@ -275,7 +281,17 @@
         "tools/contract-frozen.json",
         "docs/contracts",
         "packages/i18n/locales",
-        "packages/db/migrations"
+        "packages/db/migrations",
+        "tools/kpi",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "tools/db/prune-test-tenants.test.ts",
+        "tools/db/global-setup.test.ts",
+        ".env.test",
+        ".env.test.split",
+        "turbo.json"
       ]
     },
     {

@@ -12,6 +12,13 @@ at any point goes on where it was (Q30.52, Q30.53, Q30.54; design 2.17 to 2.20).
   through `databaseUrl(id, 'migrator', env)` of `registry.ts` and `connect` of `migrate.ts` (which refuses a
   pooler URL), errors scrubbed with `url-scrub.ts`. The one file of `copy/` that opens a connection: its line
   with the reason in the list of `packages/db/test/write-path/exports.test.ts`.
+  **A lane never reconnects.** `connect` gives a `postgres` client that opens a new connection by itself when the old
+  one is lost. `writeTenant` checks before its `commit` that the transaction is still open, but `SqlRunner` answers no
+  command tag: a connection lost between that check and the `commit` would send the `commit` on a new connection,
+  where it succeeds and has written nothing (remark of TS6DS03a's builder). So a lane belongs to one backend for its
+  whole life: once its connection is lost, every later statement of the lane, the `commit` included, is refused, and
+  the run opens new lanes and goes on from its cursor. The other way round, a `commit` that fails may have been
+  written: going on from the cursor must give the right rows in both cases.
 - **Rows**, `packages/db/src/copy/rows.ts`, on the migrator's platform connection: load a move; `setState(id,
   from, to, fields)`, an update guarded by the expected state, which throws when another process moved it on;
   `saveCursor`, `saveStats`. Each writes only its own key (`cursor = jsonb_set(cursor, '{copy}', …)`), never the
@@ -82,7 +89,9 @@ at any point goes on where it was (Q30.52, Q30.53, Q30.54; design 2.17 to 2.20).
   again; two runners at once: one works, one ends; `abort_requested` set between two batches is still there
   after the next save; a `db:online` that holds its lock, and one that starts during the copy; an app-role
   transaction for the tenant on the target is refused while `incoming`; a dated row of last month lands in its
-  month's part on the target
+  month's part on the target; a lane whose backend is ended (`pg_terminate_backend`) inside `writeTenant`, once
+  before its last check and once between that check and the `commit`: both reject, no cursor or count moves on, no
+  statement runs on a new backend, and the next run copies the batch
 - no error, log line or `error` column holds a URL or a password (a case with a wrong password)
 - `pnpm test packages/db/test/copy packages/db/test/write-path` passes; no case over 5 s
 - typecheck, lint and check pass, and the report has the line `Verify: exit 0`

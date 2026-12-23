@@ -1,0 +1,1181 @@
+diff --git a/packages/db/src/copy/preflight.ts b/packages/db/src/copy/preflight.ts
+new file mode 100644
+index 000000000..0c9f3e08b
+--- /dev/null
++++ b/packages/db/src/copy/preflight.ts
+@@ -0,0 +1,314 @@
++// Why a pair of databases may not be used for the move of a tenant (docs/design/part-30.md 2.18,
++// 2.19): what the two databases themselves can say. It writes nothing; what needs the registry is
++// checked by the runner of a move, which calls this.
++import type { SqlRunner } from '../contract.ts';
++import { quoteIdent } from '../migrate.ts';
++import {
++  type CatalogColumn,
++  type CatalogTable,
++  catalogTables,
++  comparePolicies,
++  MOVE_POLICIES,
++  type MovePolicy,
++  type TableName,
++  WHOLE_MAX_ROWS,
++} from './policies.ts';
++import { type CopySide, readTenant, writeTenant } from './session.ts';
++
++export type RefusalCode =
++  | 'replica_refused'
++  | 'stats_refused'
++  | 'version_differs'
++  | 'migrations_differ'
++  | 'policy_missing'
++  | 'columns_differ'
++  | 'whole_too_large'
++  | 'storage_copying'
++  | 'storage_default_differs'
++  | 'logs_flag_differs'
++  | 'target_not_empty';
++
++/** Texts name tables, columns, files, settings and database ids, never a value of a row. */
++export interface Refusal {
++  code: RefusalCode;
++  message: string;
++  /** Every place the cause was found: a database id, a table, a migration, one per entry. */
++  detail?: readonly string[];
++}
++
++// The line of docs/design/part-30.md section 8, "Replica mode for the migrator".
++const REPLICA_REFUSED =
++  'On each hosted database, as the owner role: `grant set on parameter session_replication_role ' +
++  "to erp_migrator;` Check Neon's documentation that its owner role may grant it; if it may not, " +
++  'ask Neon support, because moves need it.';
++
++const sqlState = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
++const PRIVILEGE = '42501';
++
++const laneOf = (side: CopySide): SqlRunner => {
++  const [lane] = side.lanes;
++  if (!lane) throw new TypeError(`databaseRefusals: database "${side.databaseId}" has no lane`);
++  return lane;
++};
++
++/** A table of the catalog as SQL. */
++const tableSql = (name: TableName): string => name.split('.').map(quoteIdent).join('.');
++
++const policyOf = (table: CatalogTable): MovePolicy | undefined =>
++  Object.hasOwn(MOVE_POLICIES, table.name) ? MOVE_POLICIES[table.name] : undefined;
++
++const isCopied = (table: CatalogTable): boolean => {
++  const policy = policyOf(table);
++  return policy !== undefined && policy.policy !== 'skip';
++};
++
++async function mayUseReplicaMode(lane: SqlRunner, tenantId: string): Promise<boolean> {
++  try {
++    await writeTenant(lane, tenantId, async () => {});
++    return true;
++  } catch (error) {
++    if (sqlState(error) === PRIVILEGE) return false;
++    throw error;
++  }
++}
++
++/** What a database is, apart from the tenant. */
++interface Facts {
++  databaseId: string;
++  replica: boolean;
++  stats: boolean;
++  major: number;
++  /** Checksum by file name. */
++  migrations: Map<string, string>;
++  catalog: CatalogTable[];
++  /** `storage.defaults`, value by key. */
++  defaults: Map<string, string>;
++  logs: string | undefined;
++}
++
++async function factsOf(side: CopySide, tenantId: string): Promise<Facts> {
++  const lane = laneOf(side);
++  const replica = await mayUseReplicaMode(lane, tenantId);
++  return readTenant(lane, tenantId, async (tx) => {
++    // `usage`: the role has the rights of the group without `set role`, as pg_stat_activity asks.
++    const [role] = await tx.query<{ stats: boolean }>(
++      `select pg_has_role(current_user, 'pg_read_all_stats', 'usage') as stats`,
++    );
++    const [server] = await tx.query<{ major: number }>(
++      `select current_setting('server_version_num')::int / 10000 as major`,
++    );
++    const migrations = await tx.query<{ name: string; checksum: string }>(
++      `select name, checksum from meta.schema_migrations where kind = 'tenant' order by name`,
++    );
++    const catalog = await catalogTables(tx);
++    const defaults = await tx.query<{ key: string; value: string }>(
++      'select key, value from storage.defaults order by key',
++    );
++    const [logs] = await tx.query<{ value: string }>(
++      `select value from lifecycle.settings where key = 'logs'`,
++    );
++    return {
++      databaseId: side.databaseId,
++      replica,
++      stats: role?.stats === true,
++      major: Number(server?.major),
++      migrations: new Map(migrations.map((m) => [m.name, m.checksum])),
++      catalog,
++      defaults: new Map(defaults.map((d) => [d.key, d.value])),
++      logs: logs?.value,
++    };
++  });
++}
++
++function migrationDifferences(source: Facts, target: Facts): string[] {
++  const names = new Set([...source.migrations.keys(), ...target.migrations.keys()]);
++  return [...names].sort().flatMap((name) => {
++    const [a, b] = [source.migrations.get(name), target.migrations.get(name)];
++    if (a === b) return [];
++    if (a === undefined) return [`${name}: only in "${target.databaseId}"`];
++    if (b === undefined) return [`${name}: only in "${source.databaseId}"`];
++    return [`${name}: another checksum`];
++  });
++}
++
++const typeOf = (column: CatalogColumn): string =>
++  column.generated ? `${column.type} generated` : column.type;
++
++/** Tables on one side only are left to `policy_missing`: they lack an entry or an entry its table. */
++function columnDifferences(source: Facts, target: Facts): string[] {
++  const targets = new Map(target.catalog.map((t) => [t.name, t]));
++  return source.catalog.filter(isCopied).flatMap((table) => {
++    const other = targets.get(table.name);
++    if (!other) return [];
++    const a = new Map(table.columns.map((c) => [c.name, typeOf(c)]));
++    const b = new Map(other.columns.map((c) => [c.name, typeOf(c)]));
++    return [...new Set([...a.keys(), ...b.keys()])].sort().flatMap((column) => {
++      const [inSource, inTarget] = [a.get(column), b.get(column)];
++      if (inSource === inTarget) return [];
++      const at = `${table.name}.${column}`;
++      if (inSource === undefined) return [`${at}: only in "${target.databaseId}"`];
++      if (inTarget === undefined) return [`${at}: only in "${source.databaseId}"`];
++      return [
++        `${at}: ${inSource} in "${source.databaseId}", ${inTarget} in "${target.databaseId}"`,
++      ];
++    });
++  });
++}
++
++/**
++ * The tables the role of the engine can read. A role that `replica_refused` or `stats_refused`
++ * names already may lack the right to a table too: the same fault, so that table is left out. For
++ * any other role the read itself fails.
++ */
++async function readable(
++  tx: SqlRunner,
++  side: Facts,
++  tables: readonly TableName[],
++): Promise<readonly TableName[]> {
++  if (side.replica && side.stats) return tables;
++  const rows = await tx.query<{ name: TableName }>(
++    `select t.name from json_array_elements_text($1::text::json) with ordinality as t(name, at)
++      where has_table_privilege(current_user, t.name, 'select') order by t.at`,
++    [JSON.stringify(tables)],
++  );
++  return rows.map((row) => row.name);
++}
++
++/** The names of the tables of one side that hold more than `more` rows of the tenant. */
++async function tablesAbove(
++  tx: SqlRunner,
++  side: Facts,
++  tenantId: string,
++  tables: readonly TableName[],
++  more: number,
++): Promise<TableName[]> {
++  const found: TableName[] = [];
++  for (const name of await readable(tx, side, tables)) {
++    const rows = await tx.query(
++      `select 1 from ${tableSql(name)} where tenant_id = $1::uuid offset $2::bigint limit 1`,
++      [tenantId, more],
++    );
++    if (rows.length > 0) found.push(name);
++  }
++  return found;
++}
++
++async function copyingPlaces(tx: SqlRunner, source: Facts, tenantId: string): Promise<string[]> {
++  const places: string[] = [];
++  const state = await tx.query(
++    `select 1 from tenant.storage_state
++      where tenant_id = $1::uuid and key = 'records' and value = 'copying'`,
++    [tenantId],
++  );
++  if (state.length > 0) places.push('tenant.storage_state');
++  const working: TableName[] = ['tenant.records_copy_dirty', 'tenant.restore_stage'];
++  return [...places, ...(await tablesAbove(tx, source, tenantId, working, 0))];
++}
++
++/** The storage keys whose default differs and that the tenant follows, having no row of its own. */
++async function changedDefaults(
++  tx: SqlRunner,
++  tenantId: string,
++  source: Facts,
++  target: Facts,
++): Promise<string[]> {
++  const keys = [...new Set([...source.defaults.keys(), ...target.defaults.keys()])]
++    .filter((key) => source.defaults.get(key) !== target.defaults.get(key))
++    .sort();
++  if (keys.length === 0) return [];
++  const own = await tx.query<{ key: string }>(
++    'select key from tenant.storage_state where tenant_id = $1::uuid',
++    [tenantId],
++  );
++  const set = new Set(own.map((row) => row.key));
++  return keys.filter((key) => !set.has(key));
++}
++
++/** The first entries of a list for a message; the whole list is in `detail`. */
++const some = (entries: readonly string[]): string =>
++  entries.length > 5
++    ? `${entries.slice(0, 5).join('; ')}; and ${entries.length - 5} more`
++    : entries.join('; ');
++
++/**
++ * Every reason why `tenantId` may not be moved from `source` to `target`, one entry per code;
++ * empty when there is none. `resuming`: the move copied rows already, so the target may hold some.
++ * Uses the first lane of each side.
++ */
++export async function databaseRefusals(
++  source: CopySide,
++  target: CopySide,
++  tenantId: string,
++  { resuming }: { resuming: boolean },
++): Promise<Refusal[]> {
++  const from = await factsOf(source, tenantId);
++  const to = await factsOf(target, tenantId);
++  const sides = [from, to];
++  const refusals: Refusal[] = [];
++  const refuse = (code: RefusalCode, detail: readonly string[], message: string): void => {
++    if (detail.length > 0) refusals.push({ code, message, detail });
++  };
++
++  const noReplica = sides.filter((s) => !s.replica).map((s) => s.databaseId);
++  refuse('replica_refused', noReplica, REPLICA_REFUSED);
++  refuse(
++    'stats_refused',
++    from.stats ? [] : [from.databaseId],
++    `On database "${from.databaseId}", as the owner role: \`grant pg_read_all_stats to erp_migrator;\` ` +
++      'Without it a move does not see how busy the other tenants are.',
++  );
++  refuse(
++    'version_differs',
++    from.major === to.major ? [] : sides.map((s) => `${s.databaseId}: ${s.major}`),
++    `PostgreSQL ${from.major} in "${from.databaseId}", ${to.major} in "${to.databaseId}"`,
++  );
++  const migrations = migrationDifferences(from, to);
++  refuse('migrations_differ', migrations, `the applied migrations differ: ${some(migrations)}`);
++  const policies = sides.flatMap((s) =>
++    comparePolicies(s.catalog).map((issue) => `${s.databaseId}: ${issue}`),
++  );
++  refuse('policy_missing', policies, `the move policies do not fit: ${some(policies)}`);
++  const columns = columnDifferences(from, to);
++  refuse('columns_differ', columns, `the columns of copied tables differ: ${some(columns)}`);
++
++  const wholes = from.catalog.filter((t) => policyOf(t)?.policy === 'whole').map((t) => t.name);
++  const { large, copying, defaults } = await readTenant(laneOf(source), tenantId, async (tx) => ({
++    large: await tablesAbove(tx, from, tenantId, wholes, WHOLE_MAX_ROWS),
++    copying: await copyingPlaces(tx, from, tenantId),
++    defaults: await changedDefaults(tx, tenantId, from, to),
++  }));
++  refuse(
++    'whole_too_large',
++    large,
++    `more than ${WHOLE_MAX_ROWS} rows of the tenant in a table that is copied whole every round ` +
++      `(give it another move policy): ${some(large)}`,
++  );
++  refuse(
++    'storage_copying',
++    copying,
++    `the tenant's records are being copied or restored in "${from.databaseId}": ${some(copying)}`,
++  );
++  refuse(
++    'storage_default_differs',
++    defaults,
++    'the tenant follows the storage default of its database and the other database has another ' +
++      `(give the tenant a row of its own): ${some(defaults)}`,
++  );
++  refuse(
++    'logs_flag_differs',
++    from.logs === to.logs ? [] : sides.map((s) => s.databaseId),
++    `the flag "logs" of lifecycle.settings differs between "${from.databaseId}" and "${to.databaseId}"`,
++  );
++  if (!resuming) {
++    const copied = to.catalog.filter(isCopied).map((t) => t.name);
++    const held = await readTenant(laneOf(target), tenantId, (tx) =>
++      tablesAbove(tx, to, tenantId, copied, 0),
++    );
++    refuse(
++      'target_not_empty',
++      held,
++      `"${to.databaseId}" holds rows of the tenant already: ${some(held)}`,
++    );
++  }
++  return refusals;
++}
+diff --git a/packages/db/src/copy/session.ts b/packages/db/src/copy/session.ts
+new file mode 100644
+index 000000000..352439b4f
+--- /dev/null
++++ b/packages/db/src/copy/session.ts
+@@ -0,0 +1,96 @@
++// The transactions of a tenant move (docs/design/part-30.md 2.19): every statement the copy engine
++// runs on a tenant database goes through `readTenant` or `writeTenant`. Both set the moving tenant
++// before anything else, so row-level security keeps the statement inside that tenant: it hides
++// the rows of a neighbour and refuses to write one (`42501`), in replica mode too. The engine
++// works on connections it is given; this file opens none.
++import type { Row, SqlRunner } from '../contract.ts';
++
++/** One database of a move, with the connections the engine may use there. */
++export interface CopySide {
++  readonly databaseId: string;
++  /** Each lane is one dedicated connection of `erp_migrator`, never a pool. */
++  readonly lanes: readonly SqlRunner[];
++}
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
++
++// Local to the transaction. The output settings make the text of a value the same on both sides.
++const SETTINGS = `select set_config('app.tenant_id', $1, true),
++  set_config('TimeZone', 'UTC', true), set_config('DateStyle', 'ISO', true),
++  set_config('IntervalStyle', 'postgres', true), set_config('extra_float_digits', '3', true)`;
++// Triggers and foreign keys do not fire: the target gets the rows as they are, in any table order.
++const REPLICA = 'set local session_replication_role = replica';
++// The last statement before the commit. It fails when a statement failed and `fn` swallowed the
++// error (the commit would roll back without a word), and finds no tenant when the transaction ended
++// early (`fn` ended it, or the connection was lost and opened again).
++const STILL_OPEN = `select current_setting('app.tenant_id', true) as tenant`;
++
++const busy = new WeakSet<SqlRunner>();
++
++async function transaction<T>(
++  lane: SqlRunner,
++  tenantId: string,
++  opening: readonly { text: string; params?: readonly unknown[] }[],
++  fn: (tx: SqlRunner) => Promise<T>,
++): Promise<T> {
++  if (busy.has(lane)) {
++    throw new Error('copy session: the lane has an open transaction; use one lane per transaction');
++  }
++  busy.add(lane);
++  let open = true;
++  const tx: SqlRunner = {
++    async query<R extends Row = Row>(text: string, params?: readonly unknown[]): Promise<R[]> {
++      if (!open) throw new Error('copy session: the transaction has ended');
++      return lane.query<R>(text, params);
++    },
++  };
++  try {
++    for (const { text, params } of opening) await lane.query(text, params);
++    const result = await fn(tx);
++    open = false;
++    const [row] = await lane.query<{ tenant: string | null }>(STILL_OPEN);
++    if (row?.tenant !== tenantId) {
++      throw new Error('copy session: the transaction ended before its commit');
++    }
++    await lane.query('commit');
++    return result;
++  } catch (error) {
++    open = false;
++    // A rollback that fails means the connection is gone, and the transaction with it.
++    await lane.query('rollback').catch(() => {});
++    throw error;
++  } finally {
++    busy.delete(lane);
++  }
++}
++
++function assertTenantId(tenantId: string): void {
++  if (typeof tenantId !== 'string' || !UUID.test(tenantId)) {
++    throw new TypeError('copy session: the tenant id is not a UUID');
++  }
++}
++
++/** Runs `fn` in one read-only transaction that sees the rows of `tenantId` only. */
++export async function readTenant<T>(
++  lane: SqlRunner,
++  tenantId: string,
++  fn: (tx: SqlRunner) => Promise<T>,
++): Promise<T> {
++  assertTenantId(tenantId);
++  const opening = [{ text: 'begin read only' }, { text: SETTINGS, params: [tenantId] }];
++  return transaction(lane, tenantId, opening, fn);
++}
++
++/**
++ * Runs `fn` in one transaction in replica mode that sees and writes the rows of `tenantId` only.
++ * It commits when `fn` resolves; any error rolls it back and is thrown on.
++ */
++export async function writeTenant<T>(
++  lane: SqlRunner,
++  tenantId: string,
++  fn: (tx: SqlRunner) => Promise<T>,
++): Promise<T> {
++  assertTenantId(tenantId);
++  const opening = [{ text: 'begin' }, { text: SETTINGS, params: [tenantId] }, { text: REPLICA }];
++  return transaction(lane, tenantId, opening, fn);
++}
+diff --git a/packages/db/test/copy/kit.ts b/packages/db/test/copy/kit.ts
+new file mode 100644
+index 000000000..88ba23b09
+--- /dev/null
++++ b/packages/db/test/copy/kit.ts
+@@ -0,0 +1,100 @@
++// Two databases for a test of the copy engine: `copyPair(name)`, called once at the top level of a
++// test file, makes a source and a target from the run's scratch template before the file's tests
++// and drops both after them. The grants the engine needs belong to the whole cluster and come from
++// `pnpm db:setup`: no test changes one.
++import type postgres from 'postgres';
++import { beforeAll } from 'vitest';
++import type { Row, SqlRunner } from '../../src/contract.ts';
++import { MOVE_POLICIES, type TableName } from '../../src/copy/policies.ts';
++import { type CopySide, writeTenant } from '../../src/copy/session.ts';
++import { quoteIdent } from '../../src/migrate.ts';
++import {
++  SCRATCH_TIMEOUT_MS,
++  type ScratchDb,
++  type ScratchRole,
++  scratchDatabases,
++} from '../dated/scratch.ts';
++import { tenantRows } from '../tenant-rows.ts';
++
++const LANES = 4;
++
++/** One dedicated connection as a lane. A JSON value travels as text: `$1::text::jsonb`. */
++function laneOn(sql: postgres.Sql): SqlRunner {
++  return {
++    async query<R extends Row = Row>(text: string, params: readonly unknown[] = []) {
++      const rows = await sql.unsafe(text, params as never[]);
++      return rows.map((row) => ({ ...row })) as unknown as R[];
++    },
++  };
++}
++
++export interface TestSide extends CopySide {
++  readonly db: ScratchDb;
++  /** The first of its four lanes, each a connection of `erp_migrator`. */
++  readonly lane: SqlRunner;
++  /** The same database with one new lane of another role. */
++  as(role: ScratchRole): CopySide;
++}
++
++/** Filled before the first test of the file. */
++export interface CopyPair {
++  source: TestSide;
++  target: TestSide;
++}
++
++/** The databases `source` and `target` of one test file; `name`: lower-case letters and digits. */
++export function copyPair(name: string): CopyPair {
++  const scratch = scratchDatabases(`erp_ts6d_${name}_`);
++  const pair = {} as CopyPair;
++  const side = async (databaseId: string): Promise<TestSide> => {
++    const db = await scratch.createMigrated();
++    const lanes = Array.from({ length: LANES }, () => laneOn(db.connect('migrator')));
++    return {
++      databaseId,
++      lanes,
++      db,
++      lane: lanes[0] as SqlRunner,
++      as: (role) => ({ databaseId, lanes: [laneOn(db.connect(role))] }),
++    };
++  };
++  beforeAll(async () => {
++    pair.source = await side('source');
++    pair.target = await side('target');
++  }, SCRATCH_TIMEOUT_MS);
++  return pair;
++}
++
++/** Every table a move copies, in name order. */
++export const COPIED_TABLES = (Object.keys(MOVE_POLICIES) as TableName[])
++  .filter((name) => MOVE_POLICIES[name]?.policy !== 'skip')
++  .sort();
++
++/** Inserts one row given as JSON (`tenant-rows.ts`); a row whose key exists already stays. */
++export async function insertRow(tx: SqlRunner, table: TableName, row: Row): Promise<void> {
++  const into = table.split('.').map(quoteIdent).join('.');
++  const columns = Object.keys(row).map(quoteIdent).join(', ');
++  await tx.query(
++    `insert into ${into} (${columns})
++     select ${columns} from jsonb_populate_record(null::${into}, $1::text::jsonb)
++     on conflict do nothing`,
++    [JSON.stringify(row)],
++  );
++}
++
++/**
++ * Gives the tenant at least one row in every copied table, from `tenantRows`, in one transaction.
++ * Called again it adds rows, except where the table holds one row per tenant.
++ */
++export async function seedEveryTable(lane: SqlRunner, tenantId: string): Promise<void> {
++  await writeTenant(lane, tenantId, async (tx) => {
++    for (const table of COPIED_TABLES) {
++      const factory = tenantRows[table.slice('tenant.'.length)];
++      if (!table.startsWith('tenant.') || !factory) {
++        throw new Error(`seedEveryTable: ${table} has no row in tenant-rows.ts`);
++      }
++      const { row, parents = [] } = factory(tenantId);
++      for (const parent of parents) await insertRow(tx, `tenant.${parent.table}`, parent.row);
++      await insertRow(tx, table, row);
++    }
++  });
++}
+diff --git a/packages/db/test/copy/preflight.test.ts b/packages/db/test/copy/preflight.test.ts
+new file mode 100644
+index 000000000..04e5eea5e
+--- /dev/null
++++ b/packages/db/test/copy/preflight.test.ts
+@@ -0,0 +1,240 @@
++// Why two databases may not be used for a move (`databaseRefusals`): each code with one planted
++// cause, none without. What a case plants in a database it takes out again; the rest is keyed by
++// a tenant of its own.
++import { describe, expect, it } from 'vitest';
++import type { SqlRunner } from '../../src/contract.ts';
++import { MOVE_POLICIES, type TableName, WHOLE_MAX_ROWS } from '../../src/copy/policies.ts';
++import { databaseRefusals, type Refusal } from '../../src/copy/preflight.ts';
++import { type CopySide, writeTenant } from '../../src/copy/session.ts';
++import { newTenantId } from '../../src/testing.ts';
++import { tenantRows } from '../tenant-rows.ts';
++import { COPIED_TABLES, copyPair, insertRow, seedEveryTable, type TestSide } from './kit.ts';
++
++const pair = copyPair('preflight');
++
++const refusals = (
++  tenantId: string,
++  { source = pair.source, target = pair.target }: { source?: CopySide; target?: CopySide } = {},
++  resuming = false,
++): Promise<Refusal[]> => databaseRefusals(source, target, tenantId, { resuming });
++const codes = (found: Refusal[]) => found.map((r) => r.code);
++
++/** Runs `fn` between two statements on one database, the second one always. */
++async function planted<T>(side: TestSide, plant: string, undo: string, fn: () => Promise<T>) {
++  await side.lane.query(plant);
++  try {
++    return await fn();
++  } finally {
++    await side.lane.query(undo);
++  }
++}
++
++const state = (lane: SqlRunner, tenantId: string, value: string) =>
++  writeTenant(lane, tenantId, (tx) =>
++    insertRow(tx, 'tenant.storage_state', { tenant_id: tenantId, key: 'records', value }),
++  );
++
++describe('databaseRefusals', () => {
++  it('finds nothing for a tenant with rows in every table and an empty target', async () => {
++    const tenantId = newTenantId();
++    await seedEveryTable(pair.source.lane, tenantId);
++    // A neighbour in the target is no row of the tenant.
++    await seedEveryTable(pair.target.lane, newTenantId());
++    expect(await refusals(tenantId)).toEqual([]);
++  });
++
++  it('replica_refused, stats_refused: a role without the grants', async () => {
++    const source = await refusals(newTenantId(), { source: pair.source.as('admin') });
++    expect(codes(source)).toEqual(['replica_refused', 'stats_refused']);
++    expect(source[0]?.detail).toEqual(['source']);
++    expect(source[0]?.message).toBe(
++      "On each hosted database, as the owner role: `grant set on parameter session_replication_role to erp_migrator;` Check Neon's documentation that its owner role may grant it; if it may not, ask Neon support, because moves need it.",
++    );
++    expect(source[1]?.message).toContain('grant pg_read_all_stats to erp_migrator');
++    const target = await refusals(newTenantId(), { target: pair.target.as('admin') });
++    expect(target.map((r) => [r.code, r.detail])).toEqual([['replica_refused', ['target']]]);
++  });
++
++  it('version_differs', async () => {
++    const { lane } = pair.target;
++    const newer: SqlRunner = {
++      query: (text, params) =>
++        text.includes('server_version_num')
++          ? Promise.resolve([{ major: 99 }] as never)
++          : lane.query(text, params),
++    };
++    const found = await refusals(newTenantId(), {
++      target: { databaseId: 'target', lanes: [newer] },
++    });
++    expect(codes(found)).toEqual(['version_differs']);
++    expect(found[0]?.detail?.[1]).toBe('target: 99');
++  });
++
++  it('migrations_differ: a file on one side, another checksum; platform files do not count', async () => {
++    const add = (kind: string) =>
++      `insert into meta.schema_migrations (kind, name, checksum) values ('${kind}', '9999_x.sql', 'c')`;
++    const remove = `delete from meta.schema_migrations where name = '9999_x.sql'`;
++    for (const [side, id] of [
++      [pair.source, 'source'],
++      [pair.target, 'target'],
++    ] as const) {
++      const found = await planted(side, add('tenant'), remove, () => refusals(newTenantId()));
++      expect(codes(found)).toEqual(['migrations_differ']);
++      expect(found[0]?.detail).toEqual([`9999_x.sql: only in "${id}"`]);
++    }
++    const file = `kind = 'tenant' and name like '0250%'`;
++    const [applied] = await pair.target.lane.query<{ checksum: string }>(
++      `select checksum from meta.schema_migrations where ${file}`,
++    );
++    const mark = (checksum: unknown) =>
++      `update meta.schema_migrations set checksum = '${checksum}' where ${file}`;
++    const changed = await planted(pair.target, mark('other'), mark(applied?.checksum), () =>
++      refusals(newTenantId()),
++    );
++    expect(codes(changed)).toEqual(['migrations_differ']);
++    expect(changed[0]?.message).toMatch(/0250_\w+\.sql: another checksum/);
++    const platform = await planted(pair.target, add('platform'), remove, () =>
++      refusals(newTenantId()),
++    );
++    expect(platform).toEqual([]);
++  });
++
++  it('policy_missing: a tenant table without a move policy, on either side', async () => {
++    for (const side of [pair.source, pair.target]) {
++      const found = await planted(
++        side,
++        'create table tenant.unlisted (tenant_id uuid primary key)',
++        'drop table tenant.unlisted',
++        () => refusals(newTenantId()),
++      );
++      expect(codes(found)).toEqual(['policy_missing']);
++      expect(found[0]?.detail).toHaveLength(1);
++      expect(found[0]?.message).toContain(`${side.databaseId}: tenant.unlisted`);
++    }
++  });
++
++  it('columns_differ: a column on one side, another type; another order is no difference', async () => {
++    const add = (columns: string) => `alter table tenant.comments ${columns}`;
++    const [a, b] = ['add column extra_a int', 'add column extra_b text'];
++    const drop = add('drop column if exists extra_a, drop column if exists extra_b');
++    const extra = (source: string | null, target: string | null) => {
++      const run = () => refusals(newTenantId());
++      const inner = target ? () => planted(pair.target, add(target), drop, run) : run;
++      return source ? planted(pair.source, add(source), drop, inner) : inner();
++    };
++    const details = async (source: string | null, target: string | null) => {
++      const found = await extra(source, target);
++      expect(codes(found)).toEqual(['columns_differ']);
++      return found[0]?.detail;
++    };
++    expect(await details(a, null)).toEqual(['tenant.comments.extra_a: only in "source"']);
++    expect(await details(null, b)).toEqual(['tenant.comments.extra_b: only in "target"']);
++    expect(await details(a, 'add column extra_a bigint')).toEqual([
++      'tenant.comments.extra_a: integer in "source", bigint in "target"',
++    ]);
++    const generated = 'add column extra_a int generated always as (1) stored';
++    expect(await details(a, generated)).toEqual([
++      'tenant.comments.extra_a: integer in "source", integer generated in "target"',
++    ]);
++    expect(await extra(`${a}, ${b}`, `${b}, ${a}`)).toEqual([]);
++  });
++
++  it('whole_too_large: one row more than the limit', async () => {
++    const { lane } = pair.source;
++    const tenantId = newTenantId();
++    const add = (rows: number) =>
++      writeTenant(lane, tenantId, (tx) =>
++        tx.query(
++          `insert into tenant.user_roles (tenant_id, user_id, role_id)
++           select $1::uuid, gen_random_uuid(), $1::uuid from generate_series(1, $2::int)`,
++          [tenantId, rows],
++        ),
++      );
++    expect(MOVE_POLICIES['tenant.user_roles']?.policy).toBe('whole');
++    await add(WHOLE_MAX_ROWS);
++    expect(await refusals(tenantId)).toEqual([]);
++    await add(1);
++    const found = await refusals(tenantId);
++    expect(codes(found)).toEqual(['whole_too_large']);
++    expect(found[0]?.detail).toEqual(['tenant.user_roles']);
++  });
++
++  it('storage_copying: the state, a noted record, a staged restore', async () => {
++    const { lane } = pair.source;
++    const copying = newTenantId();
++    await state(lane, copying, 'copying');
++    const places: [string, TableName][] = [[copying, 'tenant.storage_state']];
++    for (const table of ['records_copy_dirty', 'restore_stage']) {
++      const tenantId = newTenantId();
++      const row = tenantRows[table]?.(tenantId).row ?? {};
++      await writeTenant(lane, tenantId, (tx) => insertRow(tx, `tenant.${table}`, row));
++      places.push([tenantId, `tenant.${table}`]);
++    }
++    for (const [tenantId, place] of places) {
++      const found = await refusals(tenantId);
++      expect(codes(found)).toEqual(['storage_copying']);
++      expect(found[0]?.detail).toEqual([place]);
++    }
++  });
++
++  it('storage_default_differs: only for a tenant that follows the default', async () => {
++    const flip = `update storage.defaults
++      set value = case value when 'split' then 'legacy' else 'split' end where key = 'records'`;
++    const own = newTenantId();
++    await state(pair.source.lane, own, 'split');
++    const [follows, has] = await planted(pair.target, flip, flip, async () => [
++      await refusals(newTenantId()),
++      await refusals(own),
++    ]);
++    expect(codes(follows)).toEqual(['storage_default_differs']);
++    expect(follows[0]?.detail).toEqual(['records']);
++    expect(has).toEqual([]);
++  });
++
++  it('logs_flag_differs', async () => {
++    const flip = `update lifecycle.settings
++      set value = case value when 'v2' then 'legacy' else 'v2' end where key = 'logs'`;
++    const found = await planted(pair.target, flip, flip, () => refusals(newTenantId()));
++    expect(codes(found)).toEqual(['logs_flag_differs']);
++  });
++
++  it('target_not_empty: every copied table is looked at, and none when the move resumes', async () => {
++    const tenantId = newTenantId();
++    await seedEveryTable(pair.target.lane, tenantId);
++    const found = await refusals(tenantId);
++    expect(codes(found)).toEqual(['target_not_empty']);
++    expect(found[0]?.detail).toEqual(COPIED_TABLES);
++    expect(found[0]?.message).toMatch(/; and \d+ more$/);
++    expect(await refusals(tenantId, {}, true)).toEqual([]);
++  });
++
++  it('answers every refusal, not the first, and no value of a row', async () => {
++    const tenantId = newTenantId();
++    await state(pair.source.lane, tenantId, 'copying');
++    await state(pair.target.lane, tenantId, 'legacy');
++    const found = await planted(
++      pair.target,
++      'alter table tenant.comments add column extra_a int',
++      'alter table tenant.comments drop column extra_a',
++      () => refusals(tenantId, { source: pair.source.as('admin') }),
++    );
++    expect(codes(found)).toEqual([
++      'replica_refused',
++      'stats_refused',
++      'columns_differ',
++      'storage_copying',
++      'target_not_empty',
++    ]);
++    expect(JSON.stringify(found)).not.toContain(tenantId);
++  });
++
++  it('an error that is no refusal comes out, and a side without a lane is one', async () => {
++    const lost: SqlRunner = { query: () => Promise.reject(new Error('connection lost')) };
++    await expect(
++      refusals(newTenantId(), { source: { databaseId: 'source', lanes: [lost] } }),
++    ).rejects.toThrow('connection lost');
++    await expect(
++      refusals(newTenantId(), { target: { databaseId: 'target', lanes: [] } }),
++    ).rejects.toThrow('database "target" has no lane');
++  });
++});
+diff --git a/packages/db/test/copy/session.test.ts b/packages/db/test/copy/session.test.ts
+new file mode 100644
+index 000000000..aea60b3f4
+--- /dev/null
++++ b/packages/db/test/copy/session.test.ts
+@@ -0,0 +1,348 @@
++// The two transactions of a tenant move (docs/design/part-30.md 2.19, 5.4 case 2): what is set
++// inside them, that nothing stays set after them, and that neither reaches another tenant.
++import { describe, expect, it } from 'vitest';
++import type { SqlRunner } from '../../src/contract.ts';
++import { readTenant, writeTenant } from '../../src/copy/session.ts';
++import { newId } from '../../src/id.ts';
++import { newTenantId } from '../../src/testing.ts';
++import { tenantRows } from '../tenant-rows.ts';
++import { copyPair, insertRow } from './kit.ts';
++
++const pair = copyPair('session');
++
++const SETTINGS = `
++  select current_setting('app.tenant_id', true) as tenant,
++         current_setting('TimeZone') as timezone, current_setting('DateStyle') as datestyle,
++         current_setting('IntervalStyle') as intervalstyle,
++         current_setting('extra_float_digits') as digits,
++         current_setting('session_replication_role') as role,
++         current_setting('transaction_read_only') as read_only`;
++const settings = async (c: SqlRunner) => (await c.query(SETTINGS))[0];
++
++const userRole = (tenantId: string) => ({
++  tenant_id: tenantId,
++  user_id: newId(),
++  role_id: newId(),
++});
++const rolesOf = (lane: SqlRunner, tenantId: string): Promise<number> =>
++  readTenant(lane, tenantId, async (tx) => {
++    const [row] = await tx.query<{ n: number }>('select count(*)::int as n from tenant.user_roles');
++    return Number(row?.n);
++  });
++const addRole = (tx: SqlRunner, tenantId: string): Promise<void> =>
++  insertRow(tx, 'tenant.user_roles', userRole(tenantId));
++
++/** `idle`, or `idle in transaction…`, of a lane at rest, as another lane sees it. */
++async function stateOf(lane: SqlRunner): Promise<unknown> {
++  const [me] = await lane.query('select pg_backend_pid() as pid');
++  const watcher = pair.source.lanes[3] as SqlRunner;
++  const [row] = await watcher.query('select state from pg_stat_activity where pid = $1::int', [
++    me?.pid,
++  ]);
++  return row?.state;
++}
++
++/** A transaction of the tenant without replica mode, always rolled back. */
++async function plain(lane: SqlRunner, tenantId: string, fn: () => Promise<void>): Promise<void> {
++  await lane.query('begin');
++  try {
++    await lane.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
++    await fn();
++  } finally {
++    await lane.query('rollback');
++  }
++}
++
++/** A stand-in lane that records what it is sent; `answer` may throw for a statement. */
++function recorder(answer: (text: string) => void = () => {}) {
++  const sent: string[] = [];
++  let tenant: unknown;
++  const lane: SqlRunner = {
++    async query(text, params) {
++      sent.push(text);
++      if (params?.[0]) tenant = params[0];
++      answer(text);
++      return [{ tenant }] as never;
++    },
++  };
++  return { lane, sent };
++}
++
++describe('the rights of the roles', () => {
++  it('only the migrator may set replica mode and sees what other roles do', async () => {
++    const rows = await pair.source.lane.query(
++      `select rolname::text as role,
++              has_parameter_privilege(oid, 'session_replication_role', 'SET') as replica,
++              pg_has_role(oid, 'pg_read_all_stats', 'USAGE')
++                or pg_has_role(oid, 'pg_read_all_stats', 'MEMBER') as stats
++         from pg_roles
++        where rolname in ('erp_migrator', 'erp_client', 'erp_admin', 'erp_dispatch') order by 1`,
++    );
++    expect(rows).toEqual([
++      { role: 'erp_admin', replica: false, stats: false },
++      { role: 'erp_client', replica: false, stats: false },
++      { role: 'erp_dispatch', replica: false, stats: false },
++      { role: 'erp_migrator', replica: true, stats: true },
++    ]);
++  });
++});
++
++describe('the settings', () => {
++  it('hold inside both kinds of transaction, and the lane has its own again after them', async () => {
++    const lane = pair.source.lanes[1] as SqlRunner;
++    const tenantId = newTenantId();
++    await lane.query(`select set_config('TimeZone', 'Asia/Tokyo', false),
++      set_config('DateStyle', 'German', false), set_config('IntervalStyle', 'iso_8601', false),
++      set_config('extra_float_digits', '0', false)`);
++    const before = await settings(lane);
++    expect(before).toMatchObject({ timezone: 'Asia/Tokyo', digits: '0', role: 'origin' });
++    const inside = {
++      tenant: tenantId,
++      timezone: 'UTC',
++      datestyle: expect.stringMatching(/^ISO\b/),
++      intervalstyle: 'postgres',
++      digits: '3',
++    };
++
++    expect(await readTenant(lane, tenantId, settings)).toEqual({
++      ...inside,
++      role: 'origin',
++      read_only: 'on',
++    });
++    // Once a session has set it, a setting of its own is the empty string outside a transaction.
++    const after = { ...before, tenant: '' };
++    expect(await settings(lane)).toEqual(after);
++    expect(await writeTenant(lane, tenantId, settings)).toEqual({
++      ...inside,
++      role: 'replica',
++      read_only: 'off',
++    });
++    expect(await settings(lane)).toEqual(after);
++
++    const fail = () => Promise.reject(new Error('stop'));
++    await expect(readTenant(lane, tenantId, fail)).rejects.toThrow('stop');
++    await expect(writeTenant(lane, tenantId, fail)).rejects.toThrow('stop');
++    expect(await settings(lane)).toEqual(after);
++    expect(await stateOf(lane)).toBe('idle');
++  });
++
++  it('sets the tenant before any other statement, and replica mode only for a write', async () => {
++    const tenantId = newTenantId();
++    const read = recorder();
++    await readTenant(read.lane, tenantId, (tx) => tx.query('select 1'));
++    expect(read.sent[0]).toBe('begin read only');
++    expect(read.sent[1]).toContain(`set_config('app.tenant_id', $1, true)`);
++    expect(read.sent.slice(2)).toEqual([
++      'select 1',
++      expect.stringContaining('app.tenant_id'),
++      'commit',
++    ]);
++    expect(read.sent.join('\n')).not.toMatch(/session_replication_role|replica/);
++
++    const write = recorder();
++    await writeTenant(write.lane, tenantId, (tx) => tx.query('select 1'));
++    expect(write.sent[0]).toBe('begin');
++    expect(write.sent.slice(1, 4)).toEqual([
++      read.sent[1],
++      'set local session_replication_role = replica',
++      'select 1',
++    ]);
++    expect(write.sent.at(-1)).toBe('commit');
++    expect([...read.sent, ...write.sent].join('\n')).not.toContain(tenantId);
++  });
++});
++
++describe('one tenant', () => {
++  it('a read sees the rows of its tenant only and may write nothing', async () => {
++    const { lane } = pair.source;
++    const [a, b] = [newTenantId(), newTenantId()];
++    await writeTenant(lane, a, (tx) => addRole(tx, a));
++    await writeTenant(lane, b, (tx) => addRole(tx, b));
++    const seen = await readTenant(lane, a, (tx) =>
++      tx.query('select tenant_id from tenant.user_roles'),
++    );
++    expect(seen).toEqual([{ tenant_id: a }]);
++    await expect(readTenant(lane, a, (tx) => addRole(tx, a))).rejects.toMatchObject({
++      code: '25006',
++    });
++    expect(await rolesOf(lane, a)).toBe(1);
++  });
++
++  it('a forged row of tenant B in a write for A is refused with 42501 and nothing is written', async () => {
++    const { lane } = pair.target;
++    const [a, b] = [newTenantId(), newTenantId()];
++    await writeTenant(lane, b, (tx) => addRole(tx, b));
++    const batch = JSON.stringify([userRole(a), userRole(b)]);
++    const forged = writeTenant(lane, a, async (tx) => {
++      await addRole(tx, a);
++      await tx.query(
++        `insert into tenant.user_roles (tenant_id, user_id, role_id)
++         select tenant_id, user_id, role_id
++           from jsonb_populate_recordset(null::tenant.user_roles, $1::text::jsonb)`,
++        [batch],
++      );
++    });
++    await expect(forged).rejects.toMatchObject({ code: '42501' });
++    expect(await rolesOf(lane, a)).toBe(0);
++    expect(await rolesOf(lane, b)).toBe(1);
++  });
++
++  it('a write for A neither changes, moves nor deletes a row of B', async () => {
++    const { lane } = pair.target;
++    const [a, b] = [newTenantId(), newTenantId()];
++    await writeTenant(lane, b, (tx) => addRole(tx, b));
++    await writeTenant(lane, a, async (tx) => {
++      await tx.query('update tenant.user_roles set role_id = user_id');
++      await tx.query('delete from tenant.user_roles where tenant_id = $1::uuid', [b]);
++      await addRole(tx, a);
++    });
++    const unchanged = await readTenant(lane, b, (tx) =>
++      tx.query('select 1 from tenant.user_roles where role_id <> user_id'),
++    );
++    expect(unchanged).toHaveLength(1);
++    await expect(
++      writeTenant(lane, a, (tx) =>
++        tx.query('update tenant.user_roles set tenant_id = $1::uuid', [b]),
++      ),
++    ).rejects.toMatchObject({ code: '42501' });
++    expect([await rolesOf(lane, a), await rolesOf(lane, b)]).toEqual([1, 1]);
++  });
++});
++
++describe('replica mode', () => {
++  it('a trigger and a foreign key fire in a plain transaction and not in writeTenant', async () => {
++    const { lane } = pair.target;
++    const tenantId = newTenantId();
++    // While a tenant is `copying`, the guard trigger of the old records table notes changed ids.
++    await writeTenant(lane, tenantId, (tx) =>
++      insertRow(tx, 'tenant.storage_state', {
++        tenant_id: tenantId,
++        key: 'records',
++        value: 'copying',
++      }),
++    );
++    const noted = async (c: SqlRunner) =>
++      (await c.query('select id from tenant.records_copy_dirty')).length;
++    const record = () => ({ tenant_id: tenantId, id: newId(), type_id: newId() });
++    const orphan = () => tenantRows.portal_codes?.(tenantId).row ?? {};
++    const check = async () => {
++      await plain(lane, tenantId, async () => {
++        await insertRow(lane, 'tenant.records', record());
++        expect(await noted(lane)).toBe(1);
++      });
++      await expect(
++        plain(lane, tenantId, () => insertRow(lane, 'tenant.portal_codes', orphan())),
++      ).rejects.toMatchObject({ code: '23503' });
++    };
++
++    await check();
++    await writeTenant(lane, tenantId, async (tx) => {
++      await insertRow(tx, 'tenant.records', record());
++      await insertRow(tx, 'tenant.portal_codes', orphan());
++    });
++    const written = await readTenant(lane, tenantId, async (tx) => [
++      (await tx.query('select 1 from tenant.records')).length,
++      (await tx.query('select 1 from tenant.portal_codes')).length,
++      await noted(tx),
++    ]);
++    expect(written).toEqual([1, 1, 0]);
++    // The same lane fires them again afterwards.
++    await check();
++  });
++});
++
++describe('the end of a transaction', () => {
++  it('a throw rolls back, comes out as it was, and leaves the lane usable', async () => {
++    const { lane } = pair.source;
++    const tenantId = newTenantId();
++    const first = new Error('first');
++    const failed = writeTenant(lane, tenantId, async (tx) => {
++      await addRole(tx, tenantId);
++      throw first;
++    });
++    await expect(failed).rejects.toBe(first);
++    expect(await stateOf(lane)).toBe('idle');
++    expect(await rolesOf(lane, tenantId)).toBe(0);
++  });
++
++  it('a rollback that fails does not hide the first error', async () => {
++    const first = new Error('first');
++    const { lane, sent } = recorder((text) => {
++      if (text === 'rollback') throw new Error('second');
++    });
++    const failed = writeTenant(lane, newTenantId(), () => Promise.reject(first));
++    await expect(failed).rejects.toBe(first);
++    expect(sent.at(-1)).toBe('rollback');
++    expect(sent).not.toContain('commit');
++  });
++
++  it.each(['begin', 'set local', 'commit'])('a failing "%s" ends in a rollback', async (start) => {
++    const { lane, sent } = recorder((text) => {
++      if (text.startsWith(start)) throw new Error('lost');
++    });
++    let ran = false;
++    const failed = writeTenant(lane, newTenantId(), async () => {
++      ran = true;
++    });
++    await expect(failed).rejects.toThrow('lost');
++    expect(sent.at(-1)).toBe('rollback');
++    expect(ran).toBe(start === 'commit');
++  });
++
++  it('a failed statement whose error was swallowed does not pass for a commit', async () => {
++    const { lane } = pair.source;
++    const tenantId = newTenantId();
++    const swallowed = writeTenant(lane, tenantId, async (tx) => {
++      await addRole(tx, tenantId);
++      await tx.query('select 1 / 0').catch(() => {});
++    });
++    await expect(swallowed).rejects.toMatchObject({ code: '25P02' });
++    expect(await stateOf(lane)).toBe('idle');
++    expect(await rolesOf(lane, tenantId)).toBe(0);
++  });
++
++  it('a transaction that ended before its commit is an error', async () => {
++    const { lane } = pair.source;
++    const ended = readTenant(lane, newTenantId(), (tx) => tx.query('rollback'));
++    await expect(ended).rejects.toThrow('ended before its commit');
++    expect(await stateOf(lane)).toBe('idle');
++  });
++
++  it('its runner sends nothing after the end', async () => {
++    let kept: SqlRunner | undefined;
++    await readTenant(pair.source.lane, newTenantId(), async (tx) => {
++      kept = tx;
++    });
++    await expect(kept?.query('select 1')).rejects.toThrow('has ended');
++  });
++});
++
++describe('what is refused before anything is sent', () => {
++  it.each([
++    ['', 'an empty text'],
++    ['acme', 'a name'],
++    [`${newTenantId()}'`, 'a UUID and more'],
++    [undefined as unknown as string, 'nothing'],
++  ])('a tenant id that is not a UUID: %s (%s)', async (tenantId) => {
++    const { lane, sent } = recorder();
++    await expect(readTenant(lane, tenantId, async () => {})).rejects.toBeInstanceOf(TypeError);
++    await expect(writeTenant(lane, tenantId, async () => {})).rejects.toBeInstanceOf(TypeError);
++    expect(sent).toEqual([]);
++  });
++
++  it('a second call on a lane while the first runs; the first goes on', async () => {
++    const { lane } = pair.source;
++    const [a, b] = [newTenantId(), newTenantId()];
++    await writeTenant(lane, a, async (tx) => {
++      await expect(readTenant(lane, b, settings)).rejects.toThrow('open transaction');
++      await expect(writeTenant(lane, b, settings)).rejects.toThrow('open transaction');
++      expect(await settings(tx)).toMatchObject({ tenant: a, role: 'replica' });
++      await addRole(tx, a);
++    });
++    expect(await rolesOf(lane, a)).toBe(1);
++    // Another lane is free meanwhile.
++    await readTenant(lane, a, async () => {
++      expect(await rolesOf(pair.source.lanes[2] as SqlRunner, a)).toBe(1);
++    });
++  });
++});
+diff --git a/tools/db/ensure.mjs b/tools/db/ensure.mjs
+index b94bc8271..343b4aa48 100644
+--- a/tools/db/ensure.mjs
++++ b/tools/db/ensure.mjs
+@@ -1,6 +1,6 @@
+-// Makes sure PostgreSQL answers and the local roles and databases exist.
++// Makes sure PostgreSQL answers and the local roles, their rights and the databases exist.
+ import { spawnSync } from 'node:child_process';
+-import { answers, hasCommand, missing, root } from './lib.mjs';
++import { answers, hasCommand, missing, psql, root } from './lib.mjs';
+ 
+ const notRunning = 'PostgreSQL is not running. Start it with: pg_ctlcluster 16 main start';
+ 
+@@ -19,9 +19,22 @@ if (!answers()) {
+   }
+ }
+ 
++// The rights of `erp_migrator` that `pnpm db:setup` grants and an older cluster lacks. Asked only
++// when the role exists.
++function missingRights() {
++  const [set, stats] = psql(`select
++    has_parameter_privilege('erp_migrator', 'session_replication_role', 'SET'),
++    pg_has_role('erp_migrator', 'pg_read_all_stats', 'USAGE')`).split('|');
++  return [
++    ...(set === 't' ? [] : ['the right of erp_migrator to set session_replication_role']),
++    ...(stats === 't' ? [] : ['erp_migrator in pg_read_all_stats']),
++  ];
++}
++
+ let absent;
+ try {
+   absent = missing();
++  if (absent.length === 0) absent = missingRights();
+ } catch (e) {
+   console.error(`Cannot inspect PostgreSQL as its superuser: ${e.message}`);
+   process.exit(1);
+diff --git a/tools/db/setup.mjs b/tools/db/setup.mjs
+index a08146491..13a1240a8 100644
+--- a/tools/db/setup.mjs
++++ b/tools/db/setup.mjs
+@@ -22,6 +22,12 @@ psql(`
+   alter role ${superuser.name} with login superuser password ${literal(superuser.password)};
+ `);
+ 
++// A tenant move writes on its target in replica mode and slows down when the source is busy, which
++// only a member of pg_read_all_stats sees of other roles (docs/design/part-30.md 2.19).
++// `tools/db/ensure.mjs` checks both.
++psql('grant set on parameter session_replication_role to erp_migrator');
++psql('grant pg_read_all_stats to erp_migrator');
++
+ const existing = psql('select datname from pg_database').split('\n');
+ for (const db of databases) {
+   if (existing.includes(db)) psql(`alter database ${db} owner to erp_migrator`);

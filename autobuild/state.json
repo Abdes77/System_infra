@@ -16,7 +16,8 @@
     },
     "TS6DS03a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TS6DS04": {
       "status": "todo",
@@ -149,5 +150,13 @@
     "TS6DS16"
   ],
   "watchdog": "trig_012r2dL55KMnHkfa4Q1awm2w",
-  "runner_started_at": "2026-12-22T21:49:30Z"
+  "runner_started_at": "2026-12-22T21:49:30Z",
+  "last_failure": {
+    "id": "TS6DS03a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS6DS03a.md) says:\nThe code and tests of this step are complete, but `pnpm verify` ended red twice (exit 1 after 1843 s, exit 1 after\n1950 s), both times on one hook of `tools/kpi/test/kpi.test.ts`, a file outside this step. The step's rule makes\nred twice BLOCKED, so there is no green verify to report. No other test failed: 57,618 passed in both runs, 1,499\nof 1,500 files that ran.\n\n## What blocks\n\n`runSuite` in `tools/kpi/test/kpi.test.ts:228`: `Hook timed out in 10000ms`. The hook starts a Vitest of its own,\nwith the whole global setup, inside the default hook limit of 10 s.\n\n| Run | Time of the hook |\n| --- | --- |\n| Verify of TS6DS02, before this step (`verify1.log` in the scratchpad) | whole file 9.9 s, passed |\n| Verify 1 of this step | over 10 s; global setup inside it 9.0 s |\n| Verify 2 of this step | 10.2 s; global setup inside it 7.7 s |\n| The file alone, three times | 8.5 s, 7.8 s, 7.7 s, passed |\n\nThis step is not free of blame: the global setup runs `tools/db/ensure.mjs`, which now asks the database one more\nquestion. Measured over 20 runs each, it takes about 250 ms instead of about 182 ms, so about 65 ms more in that\nhook. The margin before was already well under a second. I did not r",
+    "log": null,
+    "at": "2026-12-23T00:53:33Z"
+  }
 }
