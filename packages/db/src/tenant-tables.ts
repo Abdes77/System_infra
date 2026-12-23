@@ -149,6 +149,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   schedule_calendly: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
+  // TADS: who may advertise, through which accounts and up to how much. Rewinding it would open a
+  // limit or forget money already spent.
+  ads_settings: { restore: 'keep' },
+  ads_accounts: { restore: 'keep' },
+  ads_limits: { restore: 'keep' },
+  ads_months: { restore: 'keep' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).

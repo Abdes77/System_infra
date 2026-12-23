@@ -688,4 +688,31 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // Advertising (TADS, migrations 4110 and 4111). A connected account: a tenant has at most one
+  // managed one per platform, so two rows of this factory can stand side by side.
+  ads_settings: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  ads_accounts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      origin: 'connected',
+      connection_id: newId(),
+      platform: 'google',
+      external_id: newId(),
+      currency: 'EUR',
+      time_zone: 'Europe/Berlin',
+      status: 'active',
+    },
+  }),
+  ads_limits: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      scope_id: newId(),
+      amount_minor: 50_000,
+      currency: 'EUR',
+      set_by: 'tenant',
+      set_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  ads_months: (tenantId) => ({ row: { tenant_id: tenantId, month: '2030-01', currency: 'EUR' } }),
 };

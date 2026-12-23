@@ -2127,3 +2127,211 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+// Advertising: settings, accounts, limits, months (part 41, migrations 4110_ads_accounts and
+// 4111_ads_limits).
+export const adsSettings = tenantSchema.table(
+  'ads_settings',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    state: text('state').notNull().default('off'),
+    onlyPlatform: text('only_platform'),
+    termsVersion: text('terms_version'),
+    termsBy: uuid('terms_by'),
+    termsAt: at('terms_at'),
+    mode: text('mode').notNull().default('automatic'),
+    budgetMinor: bigint('budget_minor', { mode: 'number' }),
+    budgetCurrency: text('budget_currency'),
+    ceilingMinor: bigint('ceiling_minor', { mode: 'number' }),
+    ceilingCurrency: text('ceiling_currency'),
+    stoppedAt: at('stopped_at'),
+    stoppedBy: uuid('stopped_by'),
+    stoppedByStaff: boolean('stopped_by_staff').notNull().default(false),
+    stopReason: text('stop_reason'),
+    domains: jsonb('domains').notNull().default(sql`'[]'::jsonb`),
+    bindings: jsonb('bindings').notNull().default(sql`'{}'::jsonb`),
+    runRoleId: uuid('run_role_id'),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId] }),
+    check('ads_settings_state_check', sql`${t.state} in ('off', 'starting', 'on', 'stopping')`),
+    check(
+      'ads_settings_only_platform_check',
+      sql`${t.onlyPlatform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')`,
+    ),
+    check(
+      'ads_settings_terms_together',
+      sql`num_nulls(${t.termsVersion}, ${t.termsBy}, ${t.termsAt}) in (0, 3)`,
+    ),
+    check(
+      'ads_settings_terms_version_length',
+      sql`char_length(${t.termsVersion}) between 1 and 60`,
+    ),
+    check('ads_settings_mode_check', sql`${t.mode} in ('automatic', 'approve', 'suggest')`),
+    check(
+      'ads_settings_budget_together',
+      sql`num_nulls(${t.budgetMinor}, ${t.budgetCurrency}) in (0, 2)`,
+    ),
+    check('ads_settings_budget_min', sql`${t.budgetMinor} >= 0`),
+    check('ads_settings_budget_currency_check', sql`${t.budgetCurrency} ~ '^[A-Z]{3}$'`),
+    check(
+      'ads_settings_ceiling_together',
+      sql`num_nulls(${t.ceilingMinor}, ${t.ceilingCurrency}) in (0, 2)`,
+    ),
+    check('ads_settings_ceiling_min', sql`${t.ceilingMinor} >= 0`),
+    check('ads_settings_ceiling_currency_check', sql`${t.ceilingCurrency} ~ '^[A-Z]{3}$'`),
+    check('ads_settings_stop_reason_length', sql`char_length(${t.stopReason}) <= 500`),
+    check(
+      'ads_settings_domains_check',
+      sql`jsonb_typeof(${t.domains}) = 'array' and octet_length(${t.domains}::text) <= 65536`,
+    ),
+    check(
+      'ads_settings_bindings_check',
+      sql`jsonb_typeof(${t.bindings}) = 'object' and octet_length(${t.bindings}::text) <= 65536`,
+    ),
+    check('ads_settings_version_min', sql`${t.version} >= 1`),
+  ],
+);
+
+export const adsAccounts = tenantSchema.table(
+  'ads_accounts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    origin: text('origin').notNull(),
+    connectionId: uuid('connection_id'),
+    platform: text('platform').notNull(),
+    externalId: text('external_id'),
+    parentExternalId: text('parent_external_id'),
+    identityId: text('identity_id'),
+    name: text('name').notNull().default(''),
+    currency: text('currency').notNull(),
+    timeZone: text('time_zone').notNull(),
+    status: text('status').notNull(),
+    closedAt: at('closed_at'),
+    mode: text('mode'),
+    usable: boolean('usable').notNull().default(false),
+    payable: boolean('payable'),
+    needs: text('needs'),
+    needsWho: text('needs_who'),
+    needsFrom: text('needs_from'),
+    stoppedAt: at('stopped_at'),
+    stopCause: text('stop_cause'),
+    pausedUntilFixed: boolean('paused_until_fixed').notNull().default(false),
+    resumePlan: jsonb('resume_plan'),
+    capMinor: bigint('cap_minor', { mode: 'number' }),
+    spentArchivedMinor: bigint('spent_archived_minor', { mode: 'number' }).notNull().default(0),
+    openedAt: at('opened_at'),
+    firstActiveAt: at('first_active_at'),
+    structureReadAt: at('structure_read_at'),
+    figuresReadAt: at('figures_read_at'),
+    figuresThrough: date('figures_through'),
+    bookedThrough: date('booked_through'),
+    accessErrorAt: at('access_error_at'),
+    nextWatchAt: at('next_watch_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('ads_accounts_origin_check', sql`${t.origin} in ('managed', 'connected')`),
+    check(
+      'ads_accounts_connection_check',
+      sql`case when ${t.origin} = 'managed' then ${t.connectionId} is null else ${t.connectionId} is not null or ${t.status} = 'closed' end`,
+    ),
+    check(
+      'ads_accounts_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')`,
+    ),
+    check('ads_accounts_external_id_length', sql`char_length(${t.externalId}) between 1 and 200`),
+    check(
+      'ads_accounts_parent_external_id_length',
+      sql`char_length(${t.parentExternalId}) between 1 and 200`,
+    ),
+    check('ads_accounts_identity_id_length', sql`char_length(${t.identityId}) between 1 and 200`),
+    check('ads_accounts_name_length', sql`char_length(${t.name}) <= 200`),
+    check('ads_accounts_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_accounts_time_zone_length', sql`char_length(${t.timeZone}) between 1 and 64`),
+    check(
+      'ads_accounts_status_check',
+      sql`${t.status} in ('requested', 'active', 'closed', 'lost_access')`,
+    ),
+    check(
+      'ads_accounts_closed_at_check',
+      sql`(${t.status} = 'closed') = (${t.closedAt} is not null)`,
+    ),
+    check('ads_accounts_mode_check', sql`${t.mode} in ('automatic', 'approve', 'suggest')`),
+    check('ads_accounts_needs_pattern', sql`${t.needs} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('ads_accounts_needs_who_check', sql`${t.needsWho} in ('tenant', 'staff')`),
+    check('ads_accounts_needs_from_length', sql`char_length(${t.needsFrom}) between 1 and 60`),
+    check(
+      'ads_accounts_needs_together',
+      sql`${t.needs} is not null or (${t.needsWho} is null and ${t.needsFrom} is null)`,
+    ),
+    check('ads_accounts_stop_cause_pattern', sql`${t.stopCause} ~ '^[a-z][a-z0-9_]{0,59}$'`),
+    check('ads_accounts_resume_plan_size', sql`octet_length(${t.resumePlan}::text) <= 65536`),
+    check('ads_accounts_cap_min', sql`${t.capMinor} >= 0`),
+    check('ads_accounts_spent_archived_min', sql`${t.spentArchivedMinor} >= 0`),
+    uniqueIndex('ads_accounts_managed_idx')
+      .on(t.tenantId, t.platform, t.origin)
+      .where(sql`${t.origin} = 'managed' and ${t.status} <> 'closed'`),
+    uniqueIndex('ads_accounts_external_idx')
+      .on(t.tenantId, t.platform, t.externalId)
+      .where(sql`${t.status} <> 'closed'`),
+  ],
+);
+
+export const adsLimits = tenantSchema.table(
+  'ads_limits',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    scopeId: uuid('scope_id').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').notNull(),
+    setBy: text('set_by').notNull(),
+    setAt: at('set_at').notNull(),
+    peakMonth: text('peak_month'),
+    peakMinor: bigint('peak_minor', { mode: 'number' }),
+    splitMinor: bigint('split_minor', { mode: 'number' }),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.scopeId] }),
+    check('ads_limits_amount_min', sql`${t.amountMinor} >= 0`),
+    check('ads_limits_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check('ads_limits_set_by_check', sql`${t.setBy} in ('tenant', 'planner', 'staff')`),
+    check('ads_limits_peak_together', sql`num_nulls(${t.peakMonth}, ${t.peakMinor}) in (0, 2)`),
+    check('ads_limits_peak_month_check', sql`${t.peakMonth} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check('ads_limits_peak_min', sql`${t.peakMinor} >= 0`),
+    check('ads_limits_split_min', sql`${t.splitMinor} >= 0`),
+    check(
+      'ads_limits_split_budget_only',
+      sql`${t.splitMinor} is null or ${t.scopeId} = ${t.tenantId}`,
+    ),
+  ],
+);
+
+export const adsMonths = tenantSchema.table(
+  'ads_months',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    month: text('month').notNull(),
+    currency: text('currency').notNull(),
+    rates: jsonb('rates').notNull().default(sql`'{}'::jsonb`),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.month] }),
+    check('ads_months_month_check', sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`),
+    check('ads_months_currency_check', sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      'ads_months_rates_check',
+      sql`jsonb_typeof(${t.rates}) = 'object' and octet_length(${t.rates}::text) <= 65536`,
+    ),
+  ],
+);

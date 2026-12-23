@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T22:24:15Z",
   "runner": "01LiNex4BZM8BniiXoWmLa6s",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TADSS03a",
+    "phase": "review",
+    "attempt": 1,
+    "base": "c96fa22dfcf40c2e59f4346b3a1089a56b51cafc",
+    "issued": false,
+    "issued_at": "2026-12-23T01:15:08Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TADSS07a": {
       "status": "done",
@@ -32,7 +41,7 @@
     },
     "TADSS03a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TADSS03b": {
       "status": "todo",
@@ -249,6 +258,42 @@
     "TADSS32": {
       "status": "todo",
       "attempts": 0
+    },
+    "TADSS09c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS10c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS11c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS14b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS15d": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS16b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS17b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TADSS23b": {
+      "status": "todo",
+      "attempts": 0
     }
   },
   "known": [
@@ -321,6 +366,5 @@
     "TADSS32"
   ],
   "watchdog": "trig_01MrnKEy4BWpDcd6heyVHyfK",
-  "runner_started_at": "2026-12-22T22:24:17Z",
-  "reason": "briefs take in the asks of other tracks"
+  "runner_started_at": "2026-12-22T22:24:17Z"
 }
