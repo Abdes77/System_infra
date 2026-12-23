@@ -172,6 +172,10 @@ const SURFACE: Record<string, Surface> = {
   inbox_route_release: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-8 too: the type moves of track TS10A (migration 3300; pg_temp last), reported and read by
+  // the tenant id the server passes; the report never writes a staff request or confirmation.
+  record_type_move_report: at('CF-8'),
+  record_type_moves_for: at('CF-8'),
   // CF-10: the sign-in methods (T05S02, migration 0501), keyed like CF-3 and CF-4: with a user id
   // the chain gave, its devices are read (never a token) and its sessions ended; with a tenant id,
   // that tenant's sessions ended or shortened by a policy; a passkey, an authenticator or a

@@ -8570,3 +8570,95 @@ In the browser, `useDataSourceRows(dataSourceId, params)` of `@erp/blocks` gives
 ### What later parts use
 
 T19 (scripts) adds a kind with `defineDataSourceKind` (`script`) and widens `DataSourceBody.kind`; `connector_calls.source` already holds `script`.
+
+## Generated tables (track TS10A)
+
+A very large record type can get a table of its own, `tenant.rt_m_<40 hex>`, one per type of one
+tenant. TS10A builds the path that makes such a table; no record is moved yet and nothing writes a
+plan in the product (TS10B). Design: `docs/design/part-33.md`; contracts: `records.md` 1.5,
+`tenancy.md` 3 and 8.4. The configuration does not change: where a type's records live is a
+*placement* in the tenant's database. Code: `packages/db/src/generated/{plan,render,apply,replay}.ts`.
+
+### Plans and names
+
+A tenant writes only a plan, never SQL or a name: `{ v: 1, typeId, columns: [{ fieldId, kind, text,
+indexed }] }`, a strict zod schema with at most 400 columns, distinct lower-case uuids, the kinds of
+`records.md` 2.1, and `text: true` only on a `text` column. `generatedTableName(tenantId, typeId)` is
+`rt_m_` and the first 40 hex digits of `sha256('<tenant id>:<type id>')`; `fieldColumn(fieldId)` is
+`f_` and the 32 hex digits of the id; `planHash` goes into the table comment.
+
+### The renderer and its refusals
+
+`renderCreate`, `renderColumns`, `renderIndex` and `renderParity` are pure and are the only path from
+data to DDL. Names come from ids, types and defaults from fixed maps, every other word is a fixed
+word of a template. The base columns are those of the json records table (`tenant.records_v2`, else
+`tenant.records`) without `data` and `data_long`; a `create` adds the field columns, `extra`, the
+primary key `(tenant_id, id)`, the checks, `tenant_fn.protect`, the comment and the indexes. A plan,
+an id or a base column outside the patterns throws `GeneratedPlanError` before any text exists.
+`checkRenderedSql` then accepts only the whole of one template: one generated table, a `create`
+never without its `protect`, a concurrent index alone behind `-- erp:no-transaction`. A test writes
+sample output as files and runs the migration check on them.
+
+### The phase in `pnpm db:migrate`
+
+`applyGeneratedMigrations` runs after the files (`--generated` runs it alone, `--no-generated`
+leaves it out), as the migrator with direct URLs.
+
+- **Tenant set per placement.** It reads the platform rows with `ddl_pending`, groups them by the
+  database of the tenant (`platform.tenants.database_id` over the migrator's tenant URLs) and handles
+  each in a transaction with `app.tenant_id` set before anything of the tenant is read, so row
+  security binds the migrator too. The table name is derived from that tenant.
+- **Lock.** Per database the advisory lock of the file runner, `erp:migrate:<schema>`, taken by
+  retrying `pg_try_advisory_lock` without an end (a waiting statement would deadlock with a
+  concurrent index build). Every transaction and lone statement checks that the backend that took
+  the lock still runs it; otherwise the run ends (`CONNECTION_LOCK_LOST`).
+- **Kinds.** `create` for a `planned` placement, `columns` for column rows `requested` on a table
+  that exists, `index` one at a time outside a transaction. DDL, ledger row and states commit
+  together. An index build that ends invalid is dropped; after three such builds the column row is
+  `index_state = 'failed'` with `last_error = { code: 'index_failed', fieldId }`.
+- **Restart points.** A stop leaves (a) the tenant committed and the platform row not: the row is
+  written next run; (b) an index built and not recorded: recorded without a second build; (c) a
+  table without its ledger row: recorded without DDL only if columns, constraints, indexes,
+  comment, row security, policy, owner and grants match what the plan renders.
+- **One tenant does not stop the others.** A failure is that item's (`failed`, `last_error` on the
+  platform row, tried again next run). Statements have a lock timeout; a tenant whose lock used up
+  the tries is left for the next run. An index build that gives up waiting leaves the other index
+  builds of that database for the next run.
+- **Exit rule.** `pnpm db:migrate` exits 0 when every file applied, whatever the items did, so no
+  tenant blocks a release. `pnpm db:migrate --generated` exits 1 when an item failed. A lost
+  connection or another error that is no tenant's ends both with an error.
+
+### Parity, ledger and replay
+
+After the items, every visited database gets system-column parity under the same lock: a generated
+table gets, by a `parity` migration, each column the json records table has and it lacks. The tenant
+and type come from the placement row, never from the table's name. A column added to the records
+table may only use a type and default the renderer holds (check `record-tables`).
+
+Each applied migration is a row of `meta.generated_migrations` (`name` = `g_<table>_<kind>_<n>`,
+tenant, type, kind, SQL, sha256, time), created by `ensureMetaTables`, apart from
+`meta.schema_migrations` because it differs per database. `replayGeneratedMigrations({ tenantId,
+from, to })` runs on another database the entries of one tenant that it lacks, after verifying every
+row and their order, under the lock of both sides.
+
+### Tables and functions
+
+- Platform (`3300_record_type_moves.sql`): `platform.record_type_moves` (one row per tenant and type,
+  the staff-facing mirror, with `ddl_pending`) and `platform.record_type_move_settings` (one row).
+  `erp_client` has no privilege on either; it reaches them through
+  `platform_api.record_type_move_report` and `platform_api.record_type_moves_for`.
+- Tenant (`3301_record_type_placements.sql`): `tenant.record_type_placements`,
+  `tenant.record_type_columns`, `tenant.record_type_move_dirty`, each protected. Triggers enforce the
+  transitions for every role: placements `flagged → planned → created → copying → ready →
+  switching → moved`, with `failed`, `cancelled` and `reverting → reverted`; `planned → created`,
+  `moved → reverting`, `reverting → reverted`, any change of `table_name` or `table_created_at`, a
+  column row to `added` or `live` from `requested`, and an index to `ready` or `failed` are the
+  migrator's alone. Every change bumps the placement's `rev`. The migrator may insert a row in any
+  state (tenant restore and move).
+
+### Tests and schedule
+
+A test that makes a generated table uses the local target `moved`, never `test`
+(`docs/HOWTO.md`, "Write a test that makes a generated table"). The workflow
+`.github/workflows/generated-migrations.yml` runs the phase every hour and by hand, on `main` only,
+in its own concurrency group with a 15 minute limit, and does nothing without the migrator secret.

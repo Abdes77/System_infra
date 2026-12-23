@@ -10,14 +10,22 @@
 //     STANDBY_SOURCE_URLS); (4) one `migrate()` of the primaries with the environment as it is, then
 //     `standbySync` of every pair (new tables published and copied, parts, sequences; 2.5); (5) the
 //     marks are cleared once the standbys caught up. A pair whose standby was never set up (before
-//     its first `standby:init`) is migrated, named and otherwise left alone.
+//     its first `standby:init`) is migrated, named and otherwise left alone. The generated-migrations
+//     phase (docs/design/part-33.md 2.2) is left out on both sides: it makes tables from rows and
+//     writes rows that a standby gets by the copy, so no order of the two sides is right yet; a
+//     pending type move waits, and `--generated` is refused.
 // The migrator is `migrate()` itself, given another environment: no second migrator. Any failure
 // stops before the next stage, prints a message clean of secrets (KSB5) and exits 1. `pnpm
 // db:migrate` refuses while STANDBY_URLS is set (`standbyRefusal`), so this order is not skipped.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { targetFromArgs } from '../../packages/db/src/env.ts';
-import { extraFilesFromArgs, migrate, standbyRefusal } from '../../packages/db/src/migrate.ts';
+import {
+  extraFilesFromArgs,
+  generatedFromArgs,
+  migrate,
+  standbyRefusal,
+} from '../../packages/db/src/migrate.ts';
 import { loadStandbyConfig, StandbyConfigError, standbyEnv } from './config.mjs';
 import { cleanError, standbyCleaner } from './secrets.mjs';
 import { openSeeds } from './seeds.mjs';
@@ -45,10 +53,12 @@ export async function standbyMigrate({
   try {
     const target = targetFromArgs(argv);
     const extraFiles = extraFilesFromArgs(argv);
+    const generated = generatedFromArgs(argv);
     // One condition decides both: db:migrate refuses exactly when there is a standby to migrate.
     if (!standbyRefusal(env)) {
       stage = 'the migration';
-      await migrateFn({ env, target, extraFiles, log: say });
+      const phase = generated === 'also' ? {} : { generated };
+      await migrateFn({ env, target, extraFiles, ...phase, log: say });
       return 0;
     }
     stage = 'the standby configuration';
@@ -60,6 +70,11 @@ export async function standbyMigrate({
         '--target cannot be combined with STANDBY_URLS: the primaries come from the environment',
       );
     }
+    if (generated === 'only') {
+      throw new StandbyConfigError(
+        '--generated cannot be combined with STANDBY_URLS: a standby does not get generated tables',
+      );
+    }
     const names = config.pairs.map((p) => p.name).join(', ');
     stage = 'the look at the standbys';
     seeds = await seedsFn(config.pairs, { log: say, clean });
@@ -67,12 +82,14 @@ export async function standbyMigrate({
     await seeds.mark();
     stage = 'the standbys';
     say(`standby:migrate: migrating the standbys first (${names})`);
-    const { applied } = await migrateFn({ env: standbyEnv(config), extraFiles, log: say });
+    // Neither side runs the generated-migrations phase (see the top of this file).
+    const files = { extraFiles, generated: 'skip', log: say };
+    const { applied } = await migrateFn({ env: standbyEnv(config), ...files });
     stage = 'the seed rows of the standbys';
     await seeds.purge(applied);
     stage = 'the primaries';
     say('standby:migrate: migrating the primaries');
-    await migrateFn({ env, target, extraFiles, log: say });
+    await migrateFn({ env, target, ...files });
     const notSetUp = [];
     for (const pair of config.pairs) {
       stage = `the sync of "${pair.name}"`;

@@ -2596,3 +2596,60 @@ Tried on 23 December 2026 on two private PostgreSQL 16 clusters, with these comm
 **On your computer:** `pnpm rehearse:standby --gate` runs the whole life of a standby on two private PostgreSQL clusters (set up, write load, a lost primary, cleanup, rebuild, planned switch back) and prints the readings: lag (KSB1), the disaster switch (KSB2, at most 300 s), the planned switch back (KSB3, pause at most 120 s). `--log` writes them into `docs/KPI_LOG.md`. It needs the PostgreSQL 16 server binaries (`PG_BINDIR` if they are elsewhere). It seeds with `pnpm seed --urls-from-env`, which seeds the database named by the environment and refuses any database that is not on this machine.
 
 **On staging, twice a year:** with a staging standby and staging hosting projects, run `pnpm standby:switch --planned --driver vercel --log` as in "Switch to the standby (lost region)", then "Switch back to the first region", and keep the times in `docs/KPI_LOG.md` (`docs/HUMAN_TODO.md` items `9.TS7A-1` and `9.TS7A-2`).
+
+## Generated tables of large record types (track TS10A)
+
+### Run the generated migrations
+
+`pnpm db:migrate` runs them after the files, and the workflow `generated-migrations` runs them every
+hour. To run them by hand, with the direct (non-pooled) migrator addresses, as for any migration:
+
+```
+export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, migrator role>"
+export MIGRATOR_TENANT_DATABASE_URL="<direct address, migrator role>"
+pnpm db:migrate --generated
+```
+
+It prints a line `migrate: generated applied <name>` per migration, `migrate: generated <name>
+failed: <code>` per failure, a line for each row it skips or leaves for the next run, and ends with
+`migrate: generated ok, <n> applied, <m> failed`. It exits 1 when `<m>` is not 0. Running it again is
+safe. While another migration holds the lock it waits.
+
+### See where they stand
+
+`pnpm db:typemoves status` (same two variables; locally `--target dev` and the like) only reads and
+prints no address. Per tenant database: `database <id>: <n> generated table(s), ledger <n> entries`
+(last entry, count per kind), then `table <name>: <columns> columns, <size>` per table. Then
+`pending <n>` and a line `pending <tenant> <type> <state>` per type still waiting. A database it could
+not read shows `not read: <reason>`.
+
+### An index request is `failed`
+
+Three builds ended invalid. The table works; the index is missing and nothing retries it.
+`db:typemoves status` does not list it. Find it on the platform database:
+
+```sql
+select tenant_id, type_id, last_error from platform.record_type_moves
+ where last_error ->> 'code' = 'index_failed';
+```
+
+Fix the cause first (the database log of the build names it; a text value too long for an index entry
+is one). Then, as `erp_migrator`, on the tenant's database in one transaction:
+
+```sql
+select set_config('app.tenant_id', '<tenant id>', true);
+update tenant.record_type_columns set index_state = 'requested', index_attempts = 0
+ where type_id = '<type id>' and field_id = '<field id>';
+update tenant.record_type_placements set last_error = null where type_id = '<type id>';
+```
+
+and on the platform database:
+
+```sql
+update platform.record_type_moves set ddl_pending = true, updated_at = now()
+ where tenant_id = '<tenant id>' and type_id = '<type id>';
+```
+
+then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave the request `failed`.
+Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
+placement differs from what the plan renders, and a person has to compare them.

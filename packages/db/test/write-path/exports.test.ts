@@ -36,6 +36,10 @@ const opensTransactions =
 
 // Every function the entry point exports today.
 const ENTRY_FUNCTIONS = [
+  // TS10AS06 (part 33, 2.2): the generated-migrations phase of `pnpm db:migrate`. It connects
+  // only with the migrator's URLs (which no app holds) and writes DDL, ledger and move states;
+  // no tenant data and no handle leaves it.
+  'applyGeneratedMigrations',
   'assertSafeDbRole',
   // T12GS03b (design part 12, 2.28): pure checks and builders of the audit log reader (a date
   // filter, the statement of a page); they reach no database.
@@ -47,6 +51,9 @@ const ENTRY_FUNCTIONS = [
   'authDb',
   // T06AS03 (part 6, 2.2): raises a tenant's feed epoch through one commitChange as the migrator.
   'bumpFeedEpoch',
+  // TS10AS05 (part 33, 2.6): a pure parse of rendered SQL against the renderer's templates; it
+  // runs nothing and reaches no database.
+  'checkRenderedSql',
   // The repeat-safe helper (T03S05): two add fixed statements to a given transaction, the sweep
   // writes only through commitChange.
   'claimCommand',
@@ -75,6 +82,9 @@ const ENTRY_FUNCTIONS = [
   // T06AS03 (part 6, 2.4): one fixed call of `feed.expire()` on a tenant database's client pool.
   'expireFeed',
   'failEvent',
+  // TS10AS04 (part 33): pure derivations of names and a hash from ids and a plan; no database.
+  'fieldColumn',
+  'generatedTableName',
   'getTenantDb',
   // T06CS11a (KL1): the count of hostname changes of this process and its increment, numbers in
   // memory only, for the hostname cache of the request path; they reach no database.
@@ -102,7 +112,10 @@ const ENTRY_FUNCTIONS = [
   // T11AS03: one fixed select of the given transaction's tenant on both outbox tables.
   'outboxRow',
   'parseKeyRing',
+  // TS10AS04: the input gate of a generated table's plan (zod); a pure check, no database.
+  'parseTypeTablePlan',
   'pingDb',
+  'planHash',
   'platformApi',
   'probeIsolation',
   'processOutbox',
@@ -121,6 +134,16 @@ const ENTRY_FUNCTIONS = [
   // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
   // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
   'reportingState',
+  // TS10AS05 (part 33, 2.5, 2.6): pure renderers of generated migrations from a validated plan;
+  // they return text and reach no database (the migrator applies it, TS10AS06).
+  'renderColumns',
+  'renderCreate',
+  'renderIndex',
+  'renderParity',
+  // TS10AS12 (part 33, 4.1, 10): replays one tenant's verified generated-migration ledger rows on
+  // another database, as the migrator (URLs or variables given by the caller); DDL and ledger
+  // rows only, no tenant data and no handle leaves it.
+  'replayGeneratedMigrations',
   // T11AS03: forgets the flags this process read; reaches no database.
   'resetLogFlagCache',
   // T06CS11a: the pure part of `resolveTenant` (the hostname it would look up, or null); it
@@ -181,6 +204,8 @@ const NAMES_THE_LIMIT = ['TransactionTimeoutError', 'setTransactionLimitMs'];
 // TRST1S01: the text of the swap's statement (part 38), which the swap runs in the transaction of
 // its commitChange; a string, no function.
 const STATEMENT_TEXT = ['RESTORE_SWAP_SQL'];
+// TS10AS05: a pure check of rendered DDL text (part 33, 2.6); it parses a string and runs nothing.
+const CHECKS_TEXT = ['checkRenderedSql'];
 
 describe('the write path is the only writable tenant transaction (§5.1)', () => {
   it('lists the functions of the entry point: a new one must be reviewed here', () => {
@@ -193,7 +218,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
 
   it('exports no function whose name suggests a transaction, or a pool or a connection, but the two that write into a given transaction and the two of the transaction limit', () => {
     const names = Object.keys(entry).filter((n) => WRITE_NAMES.test(n));
-    expect(names.sort()).toEqual([...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT].sort());
+    expect(names.sort()).toEqual(
+      [...WRITES_INTO_TX, ...NAMES_THE_LIMIT, ...STATEMENT_TEXT, ...CHECKS_TEXT].sort(),
+    );
     expect(typeof entry.RESTORE_SWAP_SQL).toBe('string');
     expect(new entry.TransactionTimeoutError(1)).toBeInstanceOf(Error);
     // The setter takes a number of milliseconds and returns nothing: no handle, no transaction.
@@ -332,6 +359,10 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // T11AS02a: the status read on the admin pool, and the owner run of the dated parts (one
         // transaction on a migrator connection; not exported from the entry).
         'dated-parts.ts',
+        // TS10AS06: the generated-migrations phase, as the migrator (part 33, 2.2, 2.6).
+        'generated/apply.ts',
+        // TS10AS12: the replay of one tenant's generated migrations, as the migrator (part 33, 4.1).
+        'generated/replay.ts',
         'isolation-probe.ts',
         // T11AS07: the switch of the audit log, owner code only (not exported from the entry): the
         // flag of each database on the migrator pool and the tenant list on a platform connection.

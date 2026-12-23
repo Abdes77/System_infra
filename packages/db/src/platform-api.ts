@@ -32,6 +32,8 @@ import type {
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
+  RecordTypeMoveReport,
+  RecordTypeMoveRequests,
   Row,
   ScriptConnection,
   SigninSession,
@@ -222,6 +224,23 @@ function toPlatformError(error: unknown): unknown {
     return new PlatformApiError(e.message as PlatformErrorCode);
   }
   return error;
+}
+
+/** A time of a jsonb answer (ISO text with its offset), or null. */
+const timeOf = (value: string | null | undefined): Date | null =>
+  value === null || value === undefined ? null : new Date(value);
+
+/**
+ * A reported type as the SQL function reads it: times as ISO text (UTC); a member the caller
+ * left out stays out, so the function stores its default.
+ */
+function moveReportJson(item: RecordTypeMoveReport): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(item)) {
+    if (value === undefined) continue;
+    out[key] = value instanceof Date ? iso(value) : value;
+  }
+  return out;
 }
 
 const signupOf = (r: Row): Signup => ({
@@ -838,6 +857,40 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         channelId: r.channel_id as string,
         createdAt: r.created_at as Date,
       }));
+    },
+    async record_type_move_report(tenantId, items) {
+      await rows('select platform_api.record_type_move_report($1::uuid, $2::text::jsonb)', [
+        tenantId,
+        jsonText(items.map(moveReportJson)),
+      ]);
+    },
+    async record_type_moves_for(tenantId) {
+      const r = (await first('select platform_api.record_type_moves_for($1::uuid) as moves', [
+        tenantId,
+      ])) as Row;
+      const moves = r.moves as {
+        settings: {
+          autoSwitch: boolean;
+          quietFrom: number;
+          quietTo: number;
+          maxTablesPerDatabase: number;
+        };
+        tablesInDatabase: number;
+        items: Record<string, string | null>[];
+      };
+      return {
+        settings: { ...moves.settings },
+        tablesInDatabase: Number(moves.tablesInDatabase),
+        items: moves.items.map(
+          (i): RecordTypeMoveRequests => ({
+            typeId: i.typeId as string,
+            requestedAt: timeOf(i.requestedAt),
+            confirmedAt: timeOf(i.confirmedAt),
+            cancelRequestedAt: timeOf(i.cancelRequestedAt),
+            retryRequestedAt: timeOf(i.retryRequestedAt),
+          }),
+        ),
+      };
     },
     async script_run_target(tenantId, scriptId, key) {
       const r = await first(

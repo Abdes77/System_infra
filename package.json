@@ -26,6 +26,7 @@
     "db:parts": "tsx tools/db/parts.mjs",
     "db:logs": "tsx tools/db/logs.mjs",
     "db:storage": "tsx tools/db/storage.mjs",
+    "db:typemoves": "tsx tools/db/typemoves.mjs",
     "feed:reset": "tsx tools/db/feed-reset.mjs",
     "db:reporting": "tsx tools/db/reporting.mjs",
     "db:replica": "node tools/db/replica.mjs",

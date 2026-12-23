@@ -4962,3 +4962,96 @@ Readings of TS7AS12 (`autobuild/archive/TS7A/reports/TS7AS12.md`, `docs/KPI_LOG.
 **Reviews owed to Fable** (the TS7A lines of `autobuild/FABLE_OWED.md`): roles and `standby:init` (TS7AS03), the switch-over database stages (TS7AS06) and the end-to-end security review (TS7AS11) were run on Opus at high and are recorded there as done on Fable at high on 22 December 2026. The plan review ran on Opus and is sufficient by the owner's rule of 22 December 2026.
 
 **Not verified:** no hosted standby exists; Vercel's calls, Neon's logical replication and role attributes and `ALTER DATABASE ... OWNER` there are unchecked. **What the owner must do:** `docs/HUMAN_TODO.md` `9.TS7A-1` and `9.TS7A-2` (the Vercel calls on staging), `9.TS7A-3` (where the standby lives), `9.TS7A-4` (logical replication), `9.TS7A-5` (roles), `9.TS7A-6` (database ownership), `9.TS7A-7` (watcher and heartbeat), `9.TS7A-8` (privacy notice for London), `9.TS7A-9` (the portal target). **UI deferred:** none.
+
+## Final build, track TS10A
+
+Track TS10A built the path that gives a very large record type a table of its own: plans, the
+renderer, the generated-migrations phase of `pnpm db:migrate` with its ledger, column parity and
+replay, the tables of migrations 3300 and 3301 with the transition triggers, the local target
+`moved`, `pnpm db:typemoves status` and the hourly workflow (`docs/ARCHITECTURE.md`, "Generated
+tables (track TS10A)"). No record is moved yet and nothing changes on screen from the generated
+tables; TS10B moves data.
+
+Deploy: migrations `platform/3300_record_type_moves.sql` and `tenant/3301_record_type_placements.sql`
+(additive, applied by the usual migration run) and the workflow `generated-migrations`; no online
+step, no new variable.
+
+Also in this track:
+
+- Permissions repair: a page of `config.resolved` never names a field its reader may not read. The CRM
+  viewer role keeps the deals board, without its sum and the hidden amount (TS10AS20). Print titles
+  follow the same rule.
+- The job queue: a queue or drain scoped to tenants claims, runs and changes only their jobs.
+- Three test repairs by cause: `implies.test.ts` (a rule is checked once), `tools/tenant-restore`
+  `cli.test.ts` (its capture case uses a scratch database), and a race in the guard test of generated
+  tables. `packages/server/test/security` runs isolated.
+- Reviews: an independent database review (one MUST and ten SHOULD repaired or handed on), an
+  independent permissions review, and one of the pages repair.
+- `pnpm verify` is over its time limit of 1,000 s on the build machine (1554 s at acceptance; the
+  time belongs to track TVSP2). No limit was raised.
+
+### KPIs (readings of TS10AS10, 23 December 2026)
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation leaks | 0, full coverage | 0 leaks, 2570 cases; tables 99/99, procedures 225/225, jobs 49/49 | met |
+| K2 permission matrix | 100 % | 13123 of 13123 | met |
+| K4 upgrade under load | 0 failed of at least 5,000 | 0 of 5114; 1534 job events, 0 lost, 0 twice; 3300 and 3301 applied under load | met |
+| Generator | samples pass the migration check, no plan escapes | 165 of 165 tests | met |
+| K3 | list at most 300 ms, total at most 1,000 ms, not worse than main | p95 57.7 ms, total 728.6 ms; against main (7 rounds) ratio 1.002 | met |
+| K5 | signup 60 s, provisioning 5 s | 6.91 s, 1.3 s (over the start value 6.11 s; alternating runs with main show no regression) | met |
+| K6 | navigation 150 ms, shell 350 kB | 86.3 ms, 319.72 kB | met |
+| K7 | 100 % | 69 of 69 | met |
+| Browser suite | 100 % | 190 of 190 (2110 s) | met |
+
+One run of shard 1/2 failed once on an intermittent test (TS10A-F6 in `autobuild/FINDINGS.md`) and
+passed on the rerun.
+
+Not measured: the hourly workflow has not run on GitHub and nothing ran against a hosted database;
+K3 was read with no type moved, so it says nothing about the speed of a generated table.
+
+### Open items for later tracks
+
+TS10B:
+
+- **Restore gap.** Generated tables are not in the restore manifest (TRST1 walks `TENANT_TABLES`): a
+  tenant restore after a move would not rewind the moved records. `rt_m_` tables need a pattern entry
+  and the restore's catalog walk before the first move (the TS10B spec does not mention restore).
+- `pnpm db:typemoves revert`, and placements in `status`.
+- S6: the restore functions let `erp_admin` reach migrator-only states (a forged placement; the phase
+  refuses to act on it). Close it before the record store reads placements to choose a table; the
+  functions are installed by migration 3810, so the repair needs a number after it.
+- S7: an app role can change `kind` or `text_class` of a column row that is already `added` or `live`,
+  and may repeat `rev`. Nothing reads the two yet; take a column's kind from the field or plan, or
+  freeze both once the row has left `requested`.
+- S13: a long text value cannot be in a btree index; the index request ends `failed`, and on an
+  indexed table such a save is refused. The copy and the store need a rule.
+- S5, second half: `tablesInDatabase` counts reported rows, not tables; enforce the cap on that basis.
+- T1: parity skips a tenant whose item met a lock, so its existing table gets a new system column one
+  run later.
+- Limits of TS10AS17 and TS10AS19: a lock on a whole table by an app role fails every tenant's item
+  (`platform.record_type_moves` locked as a whole ends the run); a tenant's lock on its own generated
+  table can put off the index builds of its database by one run; the write of the platform row for a
+  row with a placement does not check that the row is unchanged since it was read, so `ddl_pending`
+  can be wrong until the next report or run; the file runner of `migrate.ts` goes on without its lock
+  after a connection lost while idle (TS10A-F2); `runAlone` checks the backend just before its
+  statement only; `online.ts` still waits for its lock with a waiting statement.
+- `tools/tenant-restore/test/cli.test.ts`: the capture in `beforeAll` still reads the shared database
+  (failed 2 of 3 times only under an artificial, much heavier load).
+
+TS6D (part 30, moving a tenant):
+
+- `rt_m_` tables need the `record` policy (record-id column `id`) by prefix in `MOVE_POLICIES`;
+  `tenant.record_type_placements` and `tenant.record_type_columns` are `whole`;
+  `tenant.record_type_move_dirty` is `whole` with sequence column `seq`.
+- `replayGeneratedMigrations` in its preflight; a tenant move refused while a placement is
+  `switching` or `reverting`.
+
+Reviews: all owed reviews (`autobuild/archive/TS10A/FABLE_OWED.md`) are done.
+
+A suite that `docs/acceptance/suites.json` records on `main` and that had no row in this report; it is
+another track's reading of 22 December 2026, not run again here:
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| kpi:ai | `pnpm kpi:ai --gate` | pass |

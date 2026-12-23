@@ -838,6 +838,13 @@ async function buildTenant(
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
     );
+    // A type move of the tenant's own type (TS10AS02), with a staff request; never ddl_pending.
+    await c.query(
+      `insert into platform.record_type_moves
+         (tenant_id, type_id, state, live_count, requested_at, requested_by)
+       values ($1::uuid, $2::uuid, 'flagged', 30000, now(), $3::uuid)`,
+      [seeded.tenantId, own.typeId, recordId],
+    );
     // The script of the tenant (T19AS10): key `k1_script`, its name the sentinel, an `active`
     // version whose code holds the sentinel too, and a live deployment of that version.
     const scriptId = newId();
@@ -1825,6 +1832,10 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.record_type_moves': [
+      'x::text',
+      'platform.record_type_moves x where x.tenant_id = $1::uuid',
+    ],
     'platform.scripts': ['x::text', 'platform.scripts x where x.tenant_id = $1::uuid'],
     'platform.script_versions': [
       'x::text',

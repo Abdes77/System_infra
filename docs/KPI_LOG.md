@@ -1945,3 +1945,22 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | TS7AS12 | K3 vs base | branch median total 458.8 ms, base 444.4 ms (ratio 1.032); list p95 median 36.7 ms | not worse than 4a3dfb7e; 3 rounds each; absolute 1000 ms met |
 | 2026-12-23 | S066 | K5 | signup 4.72 s; provisioning 0.99 s | target met; mock payment; browser test e2e/signup.spec.ts |
 | 2026-12-23 | S081 | K6 | navigation p95 71 ms; shell 319.75 kB gzip | target met; visited p95 71 ms, hovered p95 32.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | S083 | K4 | 0 failed of 5114; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2501 ms, p95 6478 ms; queue empty after 4 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS10AS10 | KS2 | split of 2000000 records in 3.4 min; longest lock 14 ms | target met; 1001 tenants moved |
+| 2026-12-23 | TS10AS10 | K3 | list p95 64.2 ms; total 720.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TS10AS10 | K3 | list p95 57.7 ms; total 728.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TS10AS10 | K3 vs base | branch median total 672.6 ms, base 671 ms (ratio 1.002); list p95 median 54.3 ms | not worse than 6befe96f; 7 rounds each; absolute 1000 ms met |
+| 2026-12-23 | S066 | K5 | signup 6.91 s; provisioning 1.3 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 86.3 ms; shell 319.72 kB gzip | target met; visited p95 86.3 ms, hovered p95 50.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | S066 | K5 | signup 7.66 s; provisioning 1.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S066 | K5 | signup 7.9 s; provisioning 1.53 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S066 | K5 | signup 7.71 s; provisioning 1.41 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S066 | K5 | signup 7.21 s; provisioning 1.52 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S066 | K5 | signup 6.91 s; provisioning 1.42 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S066 | K5 | signup 7.28 s; provisioning 1.56 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S083 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 113 ms, p95 3940 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TS10AS10 | KS2 | split of 2000000 records in 2.7 min; longest lock 16 ms | target met; 1001 tenants moved |
+| 2026-12-23 | TS10AS10 | K3 | list p95 57.1 ms; total 693.7 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TS10AS10 | K3 vs base | branch median total 619.6 ms, base 678.9 ms (ratio 0.913); list p95 median 51.6 ms | not worse than 6befe96f; 7 rounds each; absolute 1000 ms met |
+| 2026-12-23 | S066 | K5 | signup 6.3 s; provisioning 1.39 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 88.4 ms; shell 319.72 kB gzip | target met; visited p95 88.4 ms, hovered p95 48.8 ms; browser test e2e/perf/navigation.spec.ts |

@@ -212,7 +212,10 @@ export interface BlockNode {
   type: string;
   /** The version of the block type the settings were written for. */
   v: number;
-  /** Opaque: kept as it is, never read, compared or migrated by `@erp/config`. */
+  /**
+   * Opaque: never compared or migrated by `@erp/config`; `resolveConfig` only removes the parts
+   * that name a field hidden from the user (configuration.md §5.9).
+   */
   settings: JsonObject;
   /** Event name to action. */
   on?: Record<string, Action>;

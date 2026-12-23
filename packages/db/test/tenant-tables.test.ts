@@ -23,7 +23,11 @@ describe('TENANT_TABLES matches the catalog', () => {
   }
 
   it('TRANSIENT_TABLES are the entries of kind transient', () => {
-    expect(TRANSIENT_TABLES).toEqual(['restore_stage', 'records_copy_dirty']);
+    expect(TRANSIENT_TABLES).toEqual([
+      'restore_stage',
+      'records_copy_dirty',
+      'record_type_move_dirty',
+    ]);
   });
 });
 
@@ -98,13 +102,15 @@ describe('the kinds of design part 38, 2.4', () => {
   // T13D's two conversation tables are keep too (T13DS01).
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
+  // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
+  // guard, one transient.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
   it('keeps the change log and the feed epoch, 41 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
     expect(of('keep')).toHaveLength(41);
   });
 
-  it('has 54 restore, 39 keep, two counters, two transient and one guard', () => {
+  it('has 54 restore, 39 keep, two counters, three transient and three guard', () => {
     expect(of('restore')).toHaveLength(54);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(39);
@@ -122,8 +128,13 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('counter')).toEqual(['record_counters', 'record_counter_scopes']);
     expect(TENANT_TABLES.record_counters?.columns).toEqual(['next_value']);
     expect(TENANT_TABLES.record_counter_scopes?.columns).toEqual(['next_value']);
-    expect(of('transient')).toEqual(['restore_stage', 'records_copy_dirty']);
-    expect(of('guard')).toEqual(['storage_state']);
+    expect(of('transient')).toEqual([
+      'restore_stage',
+      'records_copy_dirty',
+      'record_type_move_dirty',
+    ]);
+    // TS10A: where a type's records live is guarded like the record layout (design part-33 3.2).
+    expect(of('guard')).toEqual(['storage_state', 'record_type_placements', 'record_type_columns']);
     expect(TENANT_TABLES.files?.pageRows).toBe(20);
     expect(
       ['audit_log', 'outbox', 'jobs_done', 'staff_access', 'audit_log_v2', 'outbox_v2'].map(

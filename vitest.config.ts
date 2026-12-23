@@ -60,6 +60,7 @@ const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `t
 const ISOLATED_DIRS = [
   'packages/server/test/isolation',
   'packages/server/test/permissions',
+  'packages/server/test/security',
   'packages/permissions/test',
 ];
 export const ISOLATED_SUITES = ISOLATED_DIRS.map((dir) => `${dir}/${testFile}`);

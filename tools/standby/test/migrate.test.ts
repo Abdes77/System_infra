@@ -81,6 +81,20 @@ describe('standby:migrate without a standby', () => {
     expect(sync).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['--generated', 'only'],
+    ['--no-generated', 'skip'],
+  ])('passes %s on, as pnpm db:migrate does', async (flag, generated) => {
+    const r = recorder();
+    const argv = [flag];
+    expect(await standbyMigrate({ env: primaries, argv, migrateFn: r.migrateFn, log: r.log })).toBe(
+      0,
+    );
+    expect(r.calls).toEqual([
+      { env: primaries, target: undefined, extraFiles: [], generated, log: expect.any(Function) },
+    ]);
+  });
+
   it('passes no target when the command has none', async () => {
     const r = recorder();
     expect(await standbyMigrate({ env: primaries, migrateFn: r.migrateFn, log: r.log })).toBe(0);
@@ -148,6 +162,7 @@ describe('standby:migrate with standbys', () => {
         MIGRATOR_TENANT_DATABASE_URL_B: url('erp_migrator', 2, 'sb'),
       },
       extraFiles,
+      generated: 'skip',
       log: expect.any(Function),
     });
     // The primaries: the environment passed in, as it is.
@@ -155,6 +170,7 @@ describe('standby:migrate with standbys', () => {
       env: withStandbys,
       target: undefined,
       extraFiles,
+      generated: 'skip',
       log: expect.any(Function),
     });
     expect(r.calls[1]?.env).toBe(withStandbys);
@@ -167,6 +183,17 @@ describe('standby:migrate with standbys', () => {
     expect(r.lines.at(-1)).toBe(
       'standby:migrate: ok, standbys and primaries migrated and in step (platform, main, b)',
     );
+  });
+
+  // TS10A's phase makes tables from rows a standby gets by the copy: neither side runs it.
+  it('refuses the generated-migrations phase before any migration', async () => {
+    const r = recorder();
+    const argv = ['--generated'];
+    expect(
+      await standbyMigrate({ env: withStandbys, argv, migrateFn: r.migrateFn, log: r.log }),
+    ).toBe(1);
+    expect(r.migrateFn).not.toHaveBeenCalled();
+    expect(r.lines.at(-1)).toMatch(/--generated cannot be combined with STANDBY_URLS/);
   });
 
   it('a failing standby migration runs neither the primaries nor the sync', async () => {

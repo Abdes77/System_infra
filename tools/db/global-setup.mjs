@@ -1,5 +1,5 @@
 // Vitest global setup: database check, then migrations of the test target (`split` under pnpm test:split)
-// and of target `multi`.
+// and of the targets `multi` and `moved`.
 // Every node project of vitest.config.ts names this file; the work runs once per vitest process,
 // whichever project asks first, and every project is given the same counts.
 import { spawnSync } from 'node:child_process';
@@ -315,6 +315,9 @@ async function prepare() {
   // Target `multi` (two tenant databases, design part 30, 2.8) is migrated here once per run,
   // so no test file migrates it (docs/DECISIONS.md, TS6AS05a).
   run('pnpm', ['db:migrate', '--target', 'multi']);
+  // `moved` (tests that make generated tables, design part 33, 2.3) is ready before any file runs.
+  // Without the generated phase: each test runs it for its own tenants only.
+  run('pnpm', ['db:migrate', '--target', 'moved', '--no-generated']);
   setTestRecordDefaults(target);
   setTestLogsFlag(target);
   prepareMultiTarget();

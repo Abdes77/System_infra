@@ -6,7 +6,8 @@
 // database already holds another one, and then tops up the parts of the dated tables as their
 // owner (`maintainDatedPartsOn`, part 11). `--extra tenant=<file>` (repeatable) adds one more file
 // of that kind after the folder's files: the rehearsal migration of `pnpm rehearse:upgrade`,
-// which never belongs in packages/db/migrations.
+// which never belongs in packages/db/migrations. Then the generated-migrations phase (design part
+// 33, 2.2): `--generated` runs that phase alone, `--no-generated` leaves it out.
 import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -15,6 +16,7 @@ import postgres from 'postgres';
 import { DatabaseIdentityError } from './contract.ts';
 import { formatDatedPartAction, maintainDatedPartsOn } from './dated-parts.ts';
 import { commandEnv, type Env, loadDbEnv, targetFromArgs } from './env.ts';
+import { type ApplyGeneratedResult, applyGeneratedMigrations } from './generated/apply.ts';
 
 export type MigrationKind = 'platform' | 'tenant';
 
@@ -36,12 +38,25 @@ export interface MigrateOptions {
   /** First pause before a retry; it grows with every retry. */
   retryPauseMs?: number;
   log?: (line: string) => void;
+  /**
+   * The generated-migrations phase (design part 33, 2.2): `also` after the files (default),
+   * `only` the phase (`--generated`), `skip` the files alone (`--no-generated`).
+   */
+  generated?: GeneratedMode;
+  /** The phase acts on the platform rows of these tenants only (tests); default: every tenant. */
+  generatedTenantIds?: string[];
+  /** Stops the phase before its next item. */
+  signal?: AbortSignal;
 }
+
+export type GeneratedMode = 'also' | 'only' | 'skip';
 
 export interface MigrateResult {
   applied: { database: string; kind: MigrationKind; name: string }[];
   /** Number of retries over all files. */
   retries: number;
+  /** What the generated-migrations phase did; absent when it was skipped. */
+  generated?: ApplyGeneratedResult;
 }
 
 export class PoolerUrlError extends Error {
@@ -127,6 +142,61 @@ export async function withAdvisoryLock<T>(
   } finally {
     await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [name]);
   }
+}
+
+/** The connection that held a session advisory lock is gone, and the lock with it. */
+export class LockLostError extends Error {
+  /** One of the driver's connection codes: such an error ends a run and is never retried. */
+  readonly code = 'CONNECTION_LOCK_LOST';
+  constructor() {
+    super('the connection that held the migration lock was lost');
+    this.name = 'LockLostError';
+  }
+}
+
+/**
+ * Holds a session advisory lock named `name` on `sql` while `fn` runs, taking it with
+ * `pg_try_advisory_lock` in a short loop: a session waiting in a lock statement holds a snapshot,
+ * which a `create index concurrently` of the lock's holder waits for (a deadlock). Without `wait`
+ * it tries until it has the lock, with it it throws `wait.busy()` after `wait.ms`. `onWait` is
+ * called once, when the first try found the lock taken. `fn` gets the backend that holds the lock:
+ * the driver opens a new connection without an error when one ends between two statements, so work
+ * that needs the lock compares it (`assertLockHolder`).
+ */
+export async function withTryLock<T>(
+  sql: postgres.Sql,
+  name: string,
+  fn: (backend: number) => Promise<T>,
+  wait?: { ms: number; busy: () => Error },
+  onWait?: () => void,
+): Promise<T> {
+  const started = Date.now();
+  let backend: number;
+  let waiting = false;
+  for (;;) {
+    const [row] = await sql.unsafe(
+      'select pg_try_advisory_lock(hashtextextended($1, 0)) as ok, pg_backend_pid() as backend',
+      [name],
+    );
+    if (row?.ok === true) {
+      backend = Number(row.backend);
+      break;
+    }
+    if (wait && Date.now() - started >= wait.ms) throw wait.busy();
+    if (!waiting) onWait?.();
+    waiting = true;
+    await sleep(100);
+  }
+  try {
+    return await fn(backend);
+  } finally {
+    await sql.unsafe('select pg_advisory_unlock(hashtextextended($1, 0))', [name]);
+  }
+}
+
+/** Throws `LockLostError` unless `backend`, read on the connection now, is the lock's holder. */
+export function assertLockHolder(holder: number, backend: unknown): void {
+  if (Number(backend) !== holder) throw new LockLostError();
 }
 
 // lock_not_available, serialization_failure, deadlock_detected, query_canceled, and the
@@ -247,6 +317,24 @@ export async function ensureMetaTables(sql: postgres.Sql, schema: string): Promi
       grant select on ${s}.schema_migrations, ${s}.online_steps to erp_admin;
     end if;
   end $grant$`);
+  await ensureGeneratedLedger(sql, schema);
+}
+
+/**
+ * The ledger of generated migrations (design part 33, 2.6), beside `schema_migrations` on
+ * purpose: generated migrations differ per database, and `pnpm db:versions` compares
+ * `schema_migrations` with the build's files. No app role is granted anything on it.
+ */
+export async function ensureGeneratedLedger(sql: postgres.Sql, schema: string): Promise<void> {
+  await sql.unsafe(`create table if not exists ${quoteIdent(schema)}.generated_migrations (
+    name text primary key,
+    tenant_id uuid,
+    type_id uuid,
+    kind text not null,
+    sql text not null,
+    checksum text not null,
+    applied_at timestamptz not null default now()
+  )`);
 }
 
 interface Settings {
@@ -436,8 +524,9 @@ async function migrateDatabase(
   const database = databaseName(url);
   const sql = connect(url);
   try {
-    // The lock comes first: a second runner waits here, then finds every file recorded.
-    await withAdvisoryLock(sql, `erp:migrate:${s.schema}`, async () => {
+    // The lock comes first: a second runner waits here, then finds every file recorded. It waits
+    // without a snapshot, as the generated phase that may hold the lock builds indexes concurrently.
+    const work = async (): Promise<void> => {
       await ensureMetaTables(sql, s.schema);
       const rows = await sql.unsafe(
         `select kind, name, checksum from ${quoteIdent(s.schema)}.schema_migrations`,
@@ -472,7 +561,10 @@ async function migrateDatabase(
       if (groups.some((g) => g.kind === 'tenant' && g.files.length > 0)) {
         await maintainParts(sql, database, s);
       }
-    });
+    };
+    await withTryLock(sql, `erp:migrate:${s.schema}`, work, undefined, () =>
+      s.log(`migrate: ${database}: another run holds the migration lock; waiting for it`),
+    );
   } finally {
     await sql.end({ timeout: 5 });
   }
@@ -536,8 +628,12 @@ export async function migrate(options: MigrateOptions = {}): Promise<MigrateResu
     plan.set(url, planned);
   }
   const result: MigrateResult = { applied: [], retries: 0 };
-  for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
-  s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
+  const mode = options.generated ?? 'also';
+  if (mode !== 'only') {
+    for (const [url, planned] of plan) await migrateDatabase(url, planned, s, result);
+    s.log(`migrate: ok, ${result.applied.length} file(s) applied`);
+  }
+  if (mode !== 'skip') result.generated = await migrateGenerated(env, options, s);
   return result;
 }
 
@@ -555,6 +651,41 @@ export function standbyRefusal(env: Env): string | undefined {
   return typeof urls === 'string' && urls.trim() !== '' ? STANDBY_REFUSAL : undefined;
 }
 
+/** The generated-migrations phase with the runner's settings. */
+function migrateGenerated(
+  env: Env,
+  options: MigrateOptions,
+  s: Settings,
+): Promise<ApplyGeneratedResult> {
+  return applyGeneratedMigrations({
+    env,
+    schema: s.schema,
+    lockTimeoutMs: s.lockTimeoutMs,
+    retries: s.retries,
+    retryPauseMs: s.retryPauseMs,
+    log: s.log,
+    ...(options.generatedTenantIds ? { tenantIds: options.generatedTenantIds } : {}),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
+/** `--generated`: the phase alone; `--no-generated`: the files alone; neither: both. */
+export function generatedFromArgs(argv: string[]): GeneratedMode {
+  const only = argv.includes('--generated');
+  const skip = argv.includes('--no-generated');
+  if (only && skip) throw new Error('--generated and --no-generated exclude each other');
+  return only ? 'only' : skip ? 'skip' : 'also';
+}
+
+/**
+ * The exit code of `pnpm db:migrate` (docs/DECISIONS.md, TS10AS06): 0 when every file applied,
+ * whatever one tenant's generated item did (it is logged and retried at the next run, so it never
+ * blocks a release); with `--generated` (the hourly workflow) 1 when an item failed.
+ */
+export function migrateExitCode(mode: GeneratedMode, result: MigrateResult): 0 | 1 {
+  return mode === 'only' && (result.generated?.failed.length ?? 0) > 0 ? 1 : 0;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // Before any argument is read or connection made; the message names no value.
   const refusal = standbyRefusal(process.env);
@@ -564,7 +695,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   try {
     const argv = process.argv.slice(2);
-    await migrate({ target: targetFromArgs(argv), extraFiles: extraFilesFromArgs(argv) });
+    const generated = generatedFromArgs(argv);
+    const result = await migrate({
+      target: targetFromArgs(argv),
+      extraFiles: extraFilesFromArgs(argv),
+      generated,
+    });
+    if (migrateExitCode(generated, result) !== 0) {
+      console.error(`migrate: ${result.generated?.failed.length} generated item(s) failed`);
+      process.exit(1);
+    }
   } catch (e) {
     console.error(`migrate: ${(e as Error).message}`);
     process.exit(1);

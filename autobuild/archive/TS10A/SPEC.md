@@ -180,3 +180,13 @@ TS10AS09 after every build step; then TS10AS10, TS10AS11.
 Shared with later tracks: TS10S and TS10B add lines to `tools/db/typemoves.mjs`,
 `tools/accept/suites.json`, `package.json` scripts and the two contract files; nothing here is
 rewritten by them.
+
+## First step: two test repairs (merge session, 17 December 2026)
+
+Before the track's own work, one step repairs by cause (never a longer timeout, no assertion or
+test removed):
+1. `packages/records/test/scope-index-review/implies.test.ts` times out at 5 s on GitHub's 4-vCPU
+   runner (FINDINGS 17 December; TOBX pull request 53). Find why it is slow and fix that.
+2. Add `packages/server/test/security` to the isolated test directories in `vitest.config.ts`
+   (TVSP review SHOULD: the node project runs with `isolate: false`), and check verify time stays
+   under 1,000 s.
