@@ -1728,6 +1728,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | T13E | KX1 | 100 % (20 of 20 permission, injection and canary cases pass; at least 14 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | T13E | KX2 | 100 % (19 of 19 quality cases pass; at least 10 required) | target met; pnpm kpi:ai, the stand-in |
 | 2026-12-22 | T13E | KX7 | 100 % (12 of 12 builder cases pass; at least 12 required) | target met; pnpm kpi:ai, the stand-in |
+| 2026-12-22 | S083 | K4 | 0 failed of 5111; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2537 ms, p95 5703 ms; queue empty after 5 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4927 ms, p95 8248 ms; queue empty after 9 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | S083 | K4 | 0 failed of 5174; old session worked; jobs 1552 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 4975 ms, p95 7722 ms; queue empty after 8 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | TADNS09 | KAD6 | signals part: 0 of 10000 cases differ in 5 ways of repeating and 4 runs of the golden file (seed 4106); 1415 of 1415 fixed cases; 0 disagreements with the reference; 0 of 10000 splits break a promise | target met |
 | 2026-12-22 | TADNS09 | K6 | navigation p95 82.2 ms; shell 317.61 kB gzip | target met; visited p95 82.2 ms, hovered p95 46.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADN | K6 | navigation p95 86 ms; shell 319.67 kB gzip | target met; visited p95 86 ms, hovered p95 62.8 ms; browser test e2e/perf/navigation.spec.ts |
@@ -1751,6 +1754,18 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
 | 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T12FS07 | K4 | 1 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 1984 ms, p95 5187 ms; queue empty after 7 s | target missed; pnpm rehearse:upgrade |
+| 2026-12-22 | T12FS07 | K5 | signup 6.35 s; provisioning 3.37 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-22 | T12FS07 | K6 | navigation p95 73.7 ms; shell 319.76 kB gzip | target met; visited p95 73.7 ms, hovered p95 48.3 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | T12FS07 | K4 | 0 failed of 5105; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 223 ms, p95 4467 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | T12FS07 | KS2 | split of 2000000 records in 5.3 min; longest lock 13 ms | target met; 1001 tenants moved |
+| 2026-12-22 | T12FS07 | K3 | list p95 50.2 ms; total 644.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T12FS07 | K3 | list p95 52.2 ms; total 644 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | T12FS07 | K1 | 0 leaks (2526 cases, 0 failed); tables 97 of 97, procedures 227 of 227, jobs 49 of 49 | target met; pnpm kpi:k1 --gate |
+| 2026-12-22 | T12FS07 | K2 | 100% (13003 of 13003) | target met; pnpm kpi:k2 |
+| 2026-12-22 | T12FS07 | K7 | 100% (69 of 69 fixture cases open) | target met; pnpm kpi:k7 |
+| 2026-12-22 | T12FS07 | KA | 100 % (190 passed, 0 failed, 0 flaky, 0 skipped) | target met; pnpm test:e2e, 2125.8 s of the 2400 s limit |
+| 2026-12-22 | T12FS07 | KB | 0 serious findings (29 of 29 pass) | target met; pnpm test:a11y |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | T11BS05 | KF1 | max p95 18.8 ms at 5,000 tenants | target met; p95 at 5,000: first page 4.6 ms, search 18.8 ms, filtered next page 4.7 ms, health next page 6.2 ms; at 50,000 (no target): first page 6.3 ms, search 108.3 ms, filtered next page 9.3 ms, health next page 15.3 ms; plans at 50,000: created_desc on tenants_created_idx, name_asc on tenants_name_idx; search "Copper Garden" matched 35 at 5,000; page 50 |
 | 2026-12-22 | T11DS05b | KF2 | 2 ticks of one minute at 5,000 tenants | target met; 4500 of 4500 active tenants refreshed in 2 ticks (2 simulated minutes); slowest tick 1 6060.4 ms of its 8000 ms budget (isolation+rules+credits+health); no tick over its budget; isolation check on tick 1: probe 215 ms (part 238.2 ms, 1 database(s)); pages per tick 40/5, rows per tick 4000/500; configurations: every fleet tenant holds a real published configuration copied from one provisioned by commitVersion, 4500 snapshots carry its version |
@@ -1758,3 +1773,4 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | S081 | K6 | navigation p95 87.7 ms; shell 320 kB gzip | target met; visited p95 87.7 ms, hovered p95 68.9 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | S081 | K6 | navigation p95 81.3 ms; shell 320.01 kB gzip | target met; visited p95 81.3 ms, hovered p95 50.7 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-23 | S083 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 68 ms, p95 3754 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-22 | T12F | K4 | 0 failed of 5110; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 275 ms, p95 3691 ms; queue empty after 6 s | target met; pnpm rehearse:upgrade |

@@ -23,6 +23,7 @@ export const ERROR_CODES = [
   'RATE_LIMITED',
   'TENANT_BUSY',
   'QUOTA_EXCEEDED',
+  'NETWORK_NOT_ALLOWED',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -117,6 +118,8 @@ export const ERRORS = {
   RATE_LIMITED: { status: 429, message: 'Too many requests', data: rateLimitedDataSchema },
   TENANT_BUSY: { status: 429, message: 'The workspace is busy', data: tenantBusyDataSchema },
   QUOTA_EXCEEDED: { status: 402, message: 'Quota used up', data: quotaExceededDataSchema },
+  /** The workspace may only be used from its own networks, and this request comes from another. */
+  NETWORK_NOT_ALLOWED: { status: 403, message: 'Not allowed from this network' },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */

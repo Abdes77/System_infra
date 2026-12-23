@@ -2335,6 +2335,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `money` (feature `money.currencies`, grant `customize`) | `currencies.set`, `rates.list`, `rates.set`, `rates.remove` (`rates.list` reads, the others change; design part 14, 4.3) |
 | `signin` (feature `signin.policy`, grant `manageMembers`) | `policyGet`, `policySet` (the tenant's sign-in policy, `tenant.signin_policy`, docs/design/part-05.md 4.6: `policyGet` gives the stored row or the default, `isDefault`, `version` 0 without a row and `available`; `policySet` needs a sign-in no older than 15 minutes, else `SIGNIN_REQUIRED` `reason: 'fresh'`, the stored `version`, else `CONFLICT`, and a policy nobody is locked out by, else `VALIDATION` `no_method`, `method_unavailable`, `needs_second_factor`, `second_factor_unavailable`, `limits` or `own_session`; `dryRun` counts the sessions it would end; otherwise one `commitChange`, event `signin.policy_changed`, then `applyPolicy` ends the tenant's sessions that fail it and shortens the others, the caller's kept, and the outbox handler applies it again) |
 | `signin` (grant `manageMembers`, lock-exempt) | `sessionsEnd` (`userId`; `NOT_FOUND` for a person who is no member of this tenant; an audit row `signin.sessions_ended`, then `signin_sessions_end_in_tenant` ends that member's sessions of this tenant only) |
+| `signin` (grant `manageMembers`) | `networkGet`, `networkSet` (the tenant's network allow-list, `tenant.network_policy`, docs/design/part-12.md, Q12.68 to Q12.70; both check `signin.network` in the handler: without the key and without a kept list `NOT_FOUND`, a kept list is read and saved also while the key is off; `networkGet` gives `cidrs`, `version` (0 without a list), `active` and the `address` the server sees; `networkSet` takes `cidrs` and the `version` read, refuses a support session with `FORBIDDEN`, a sign-in older than 15 minutes with `SIGNIN_REQUIRED` `reason: 'fresh'`, a stale version with `CONFLICT`, and with `VALIDATION` `too_many_ranges` (more than 50), `invalid_cidr` or `would_lock_out`; one `commitChange`, audit `signin.network_set`, event `signin.network_changed`; an empty list deletes the row) |
 | `signin` (scope `app`) | `account`, `devices`, `deviceEnd`, `devicesEndOthers` (the caller's own credentials and devices on the platform address, docs/design/part-05.md 4.6, always by the session's own user id: `account` gives the address, the deployed methods, `password`, `authenticator`, the linked `providers`, the `passkeys` (id, name, created, device type, backed up) and `fresh`, read only through `packages/server/src/auth/account.ts` and the keyed functions of the library's adapter; `devices` lists `signin_sessions_of_user` by id with `current`; `deviceEnd` answers `ended: false` for a session that is not the caller's; `devicesEndOthers` keeps this session and support sessions; no answer holds a token, key or secret) |
 | `audit` (feature `audit.log`, grant `manageMembers`) | `list` (the workspace's own audit log, newest first by `(at, id)`, T12GS03b, docs/design/part-12.md 2.28: `id`, `at`, `actorUserId`, `actorStaffId`, `staffName` (from the tenant's own `staff_access.*` rows, else `tenant.staff_access`; never an email), `action`, `objectKind`, `objectId`, `detail`, `requestId`; `cursor?` opaque, `limit?` 1 to 100, default 50, `from?`, `to?`, `actorUserId?`, `action?`, `objectKind?`, `staffOnly?`; read by the shared reader `readAuditPage` of `@erp/db` on the client role; a record row's `detail` passes `auditDetailsFor` of `@erp/records`: hidden fields cut from `changes`, `{}` for a record or type the reader cannot read now; a `schedule.book` row, which repeats values of its booking record, follows the same rule) |
 | `org` (feature `org.units`) | `unitsList`, `groupsList` (any member; `memberIds` only for `manageMembers`) |
@@ -2562,6 +2563,29 @@ also not by a link made just before or by a call already running.
   `false` and answers its `404`; `support.start` answers the internal error and writes nothing.
 - So the link of a disabled staff member no longer opens: the change ends their support hand-offs
   and sessions, and a redeem that had already spent the token is refused by the questions above.
+
+- Network allow-list (track T12F): a tenant may limit the ranges its members use the workspace from
+  (`docs/contracts/tenancy.md` §6.2). The list is one row per tenant in `tenant.network_policy`
+  (migration `1215`; no row means no restriction; `erp_admin` may only read it) and applies only while
+  the tenant holds the feature key `signin.network` (off by default; billing stages never take it
+  away). `networkRefuses` (`packages/server/src/network-policy.ts`) is the one place that decides;
+  `network.ts` reads addresses and ranges, and the address comes from `trustedClientIp`
+  (`middleware/client-ip.ts`: the configured header or hop count, no fallback; an unreadable address
+  is in no range). Order of checks in `authenticate` (`middleware/session.ts`): no session `401`,
+  workspace host `401`, tenant `401`, then the network `403 NETWORK_NOT_ALLOWED`, then enrolment-only
+  and membership. Entry points: `/api/rpc` procedures of a tenant; `/api/auth/*` on a tenant host
+  (`networkGate` in `middleware/network.ts`, inside the router and before the library, so what is `404`
+  stays `404`; from outside, without a session of the tenant, only the sign-in and second-step
+  routes are refused); every session the library creates there (the session hook, the second layer);
+  `GET /api/connections/oauth/finish`; `GET /api/handoff/redeem` of a `self` hand-off. The policy is
+  cached 30 s per process ("no row" too), forgotten on save, and a failed read ends the request with an
+  error. Exempt: support sessions and the `support` hand-off, `POST /sign-out`, the Stripe webhook,
+  portal sessions, the platform address, and requests without a member session (signed file links,
+  webhooks, the website chat). Two procedures, `signin.networkGet` and `signin.networkSet`
+  (`procedures/signin-network.ts`; grant `manageMembers`; saving needs a fresh sign-in, the stored
+  `version` and a list that is empty or holds the caller's own address; audit `signin.network_set`).
+  With the key off a stored list is kept and both procedures still work, so it can be repaired; with
+  the key off and no list they answer `NOT_FOUND`.
 
 ## 12. Billing, plans, usage, funnel
 

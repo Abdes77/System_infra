@@ -316,6 +316,11 @@ export const FEATURES = [
     key: 'audit.log',
     description: "Tenants' admins read and export the audit log; off unless granted",
   },
+  {
+    key: 'signin.network',
+    description:
+      'Members of the workspace sign in and work only from its allowed networks, once a list of ranges is saved; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

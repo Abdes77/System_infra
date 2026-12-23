@@ -5,16 +5,17 @@
 // creates a session. A `self` hand-off carries the sign-in of the platform session it was made
 // from (docs/design/part-05.md 2.9): the tenant takes it only when it satisfies the tenant's
 // policy and limits, and for a member or a person invited under their own verified address; a
-// refusal is a `403`, the token spent; so is a hand-off without a second factor to a tenant that
-// requires one, or of a person who has an authenticator (rules R-A and R-B: through the hand-off
-// there is no enrolment-only session). The browser then goes to `next` when it is a safe path on
-// this host, else to `/`. A `support`
-// hand-off (made by the staff API's `support.start`) opens a session as that user which names the
-// staff member and ends one hour after redemption (docs/ARCHITECTURE.md section 11). Before that
-// session exists, the tenant's own database gets its row of `tenant.staff_access` (docs/design/
-// part-01.md 2.10): no row, no session. On the staff workspace's host (design part 19, 2.36) no
-// hand-off is redeemed: they go to the tenant's own host, so the answer is 404 and the token is
-// not spent. A `support` hand-off is redeemed only while its staff member is still allowed
+// refusal is a `403`, the token spent; so is one from outside the tenant's network allow-list
+// (`NETWORK_NOT_ALLOWED`, tenancy.md §6.2), which a `support` hand-off is exempt from; so is a
+// hand-off without a second factor to a tenant that requires one, or of a person who has an
+// authenticator (rules R-A and R-B: through the hand-off there is no enrolment-only session).
+// The browser then goes to `next` when it is a safe path on this host, else to `/`. A `support`
+// hand-off (made by the staff API's `support.start`) opens a session as that user which names
+// the staff member and ends one hour after redemption (docs/ARCHITECTURE.md section 11). Before
+// that session exists, the tenant's own database gets its row of `tenant.staff_access`
+// (docs/design/part-01.md 2.10): no row, no session. On the staff workspace's host (design part
+// 19, 2.36) no hand-off is redeemed: they go to the tenant's own host, so the answer is 404 and
+// the token is not spent. A `support` hand-off is redeemed only while its staff member is still allowed
 // (`handoff_staff_allowed`: not disabled, still holding `support.signin`), asked before the tenant's
 // row is written and again once the session exists (T12GS01).
 import { createHash } from 'node:crypto';
@@ -36,12 +37,14 @@ import {
   LOCAL_PATH_MAX_LENGTH,
   localPath,
   supportSessionEnd,
+  tenantFeaturesOf,
 } from '../auth/index.ts';
-import { instanceOf } from '../auth/instance.ts';
+import { depsOf, instanceOf } from '../auth/instance.ts';
 import { hasAuthenticator } from '../auth/signin-hooks.ts';
 import { sessionState } from '../auth/signin-session.ts';
 import type { AppEnv, TenantInfo } from '../middleware/context.ts';
 import { fail } from '../middleware/errors.ts';
+import { networkRefuses } from '../network-policy.ts';
 import type { RouteModule } from './types.ts';
 
 /** The longest `next` the route follows (design 2.9). */
@@ -100,6 +103,12 @@ async function redeemSelf(
 ): Promise<Response> {
   // The hand-off was issued for another tenant: refused, the token is spent.
   if (handoff.tenantId !== tenant.id) return fail(c, 'NOT_FOUND');
+  // From outside the tenant's allow-list nobody gets a session, member or not. Checked here: the
+  // session hook sees no address in the server call below.
+  const features = await tenantFeaturesOf(tenant.id, depsOf(auth ?? createAuth()));
+  if (await networkRefuses({ tenantId: tenant.id, features, request: c.req.raw })) {
+    return fail(c, 'NETWORK_NOT_ALLOWED');
+  }
   const proof = await platformApi().signin_handoff_proof(handoff.id);
   if (!proof) return fail(c, 'NOT_FOUND');
   // A member, or a person invited to this tenant under their own verified address. A person
@@ -120,7 +129,7 @@ async function redeemSelf(
     { twoFactorEnabled: await hasAuthenticator(internalAdapter, handoff.userId) },
   );
   if (state !== 'full') return fail(c, 'FORBIDDEN');
-  const { policy } = await handoffPolicy(tenant.id, auth);
+  const { policy } = await handoffPolicy(tenant.id, auth, features);
   if (handoffRefusal(policy, carried) !== null) return fail(c, 'FORBIDDEN');
   let session: Awaited<ReturnType<typeof createHandoffSession>>;
   try {

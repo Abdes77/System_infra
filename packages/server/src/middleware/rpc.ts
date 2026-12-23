@@ -217,9 +217,12 @@ async function authorizeInState(
   // the front door's answer, any `over.*` count and any bucket charge. On a workspace host only
   // while the tenant is active: an inactive one answers "not found" after the session below.
   let outcome: SessionOutcome | null = null;
+  const features = runtime?.features ?? [];
   if (meta && (meta.scope === 'app') === (host.scope === 'app') && meta.scope !== 'public') {
-    outcome = await authenticate(c.req.raw, host, requestId, deps.auth);
-    if (outcome.ok && (await switchedOff(outcome.session, host, runtime, deps.auth))) {
+    outcome = await authenticate(c.req.raw, host, requestId, deps.auth, features);
+    // Also for a session refused for its network: switched off, it is absent from everywhere.
+    const session = outcome.ok || outcome.status === 'NETWORK_NOT_ALLOWED' ? outcome.session : null;
+    if (session && (await switchedOff(session, host, runtime, deps.auth))) {
       return refuse('UNAUTHENTICATED');
     }
   }
@@ -276,7 +279,7 @@ async function authorizeInState(
 
   if (meta.scope !== 'public') {
     // Looked up above, before the limits.
-    const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth));
+    const found = outcome ?? (await authenticate(c.req.raw, host, requestId, deps.auth, features));
     if (!found.ok) {
       return refuse(found.status, 'data' in found ? found.data : undefined);
     }
