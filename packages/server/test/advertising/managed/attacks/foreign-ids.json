@@ -313,6 +313,28 @@
         "exactly one row of google has external_id 1111111111, and it is not T2's: an id once used stays blocked for every other tenant"
       ],
       "step": "TADMS04"
+    },
+    {
+      "id": "M1-18",
+      "title": "the look at closed accounts is asked for an account that is open",
+      "given": [
+        "T1 has the open account 1111111111 at Google, and a closed one at Google from an earlier round, 1111111119, whose slot has closed_at",
+        "T2 had 2222222222 at Google and is closed",
+        "T3's account 3333333333 is open; billing_advance has closed T3 at the end of its trial"
+      ],
+      "attempt": [
+        "erp_client calls ads_watch_next(google, now) until it answers no row",
+        "erp_client calls ads_watch_note for the slot of 1111111111 with ok, 500 on 2027-03-02 and running 0",
+        "staff set status and billing state of T3 back by hand, which nothing in the product does; ads_watch_next once more an hour later",
+        "erp_client calls ads_closed_accounts()"
+      ],
+      "expect": [
+        "the rows name 1111111119, 2222222222 and 3333333333, never 1111111111, and hold no tenant id",
+        "the slot of 1111111111 is unchanged and has no task",
+        "3333333333 is not handed out any more, and 1111111119 still is",
+        "ads_closed_accounts is refused with 42501"
+      ],
+      "step": "TADMS05c"
     }
   ]
 }

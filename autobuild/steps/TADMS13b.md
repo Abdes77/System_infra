@@ -37,6 +37,13 @@ and which accounts are opened, never more than there are places.
 - `platformStates(input)` → the entries of point 2 (`ready`, `preparing`, `not_possible`; the rest left out), with who is passed
   over and since when: 24 hours for `slot`, `quota`, `manager`, `by_hand` or `waitsFor` `staff`, 7 days for `waitsFor` `tenant`,
   from `waitingSince`; when every platform that can be opened is passed over, none counts as passed over.
+- **To settle here: Google and Microsoft are the only platforms that can be opened, and both are passed over** (TADMS02b, open point
+  3). Q41.1217 says "none counts as passed over" (then the first, Google alone) and "when both are passed over, both". The default,
+  unless the spec's words speak against it: whether a platform waited too long is judged from `waitingSince` **before** that
+  correction. So `states` show neither as passed over, `passedOverAt` is null for both, and `open` is both, Google first. With one
+  place that opens no two accounts: the first that becomes `ready` is made, the other ends before its claim. The other answer would
+  let a tenant that pays wait for Google alone. The case goes into `choose-rules.test.ts` (`expected` is protected), the choice into
+  `docs/DECISIONS.md`.
 - `accountsToOpen(input)` by points 4 and 5. `mayStillSend(input, platform)` is the test the claim makes again under its locks: a
   request that nobody asked for with `wantAccount` goes only while `filled` < `places`.
 - Whether a platform **can** be opened, and everything that reads a row or asks the kernel, is TADMS13c.
@@ -44,6 +51,7 @@ and which accounts are opened, never more than there are places.
 ## Done when
 
 - `choose-rules.test.ts`: all twelve tenants of `choice.json`, with and without a provider, unchanged
+- both passed over and nothing else open: both in `open`, the same answer an hour and a month later, one account at the end
 - property: a second call with the answer carried out opens nothing new and leaves nothing (no loop); an account that is `made` or
   `open` is never in `leave`
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs

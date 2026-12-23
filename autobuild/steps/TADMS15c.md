@@ -30,7 +30,8 @@ from "started" to an open account.
 ## Interfaces and what is settled
 
 - `holdRequest`, `enterAccount` write rows (the staff procedures of TADMS26 call them); the job accepts only by Q41.1226 and answers
-  with its four codes, which name nobody. The place is taken with `by_hand`.
+  with its four codes, which name nobody. The place is taken with `by_hand`; `ads_slot_used` gets parent, currency and zone as the
+  platform answers them.
 - `first-whole.test.ts`: one tenant per platform that needs no Page (Google, Microsoft) and one made by hand, from
   `advertising.started` over the money to `open`, through the jobs only, with one lost answer and one kill at a seam; two tenants at
   once under one manager; counts at the end against the simulator's truth.

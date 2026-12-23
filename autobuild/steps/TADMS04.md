@@ -3,7 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1202, Q41.1227. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1202 Q41.1227`.
-- Beside: TADMS20a
+- Beside: nothing
 
 ## Outcome
 
@@ -14,7 +14,7 @@ stored in one table.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 5 6.1 6.15
-  6.19 6.20 8`
+  6.19 6.20 6.23 6.24 6.25 8`
 - docs/HOWTO.md: "How to add a definer function", "Add a table that names a tenant outside schema tenant"
 - `packages/db/migrations/platform/3722_schedule_hook_routes.sql` (the pattern), `packages/db/test/schedule-routes.test.ts`, and
   `schedule_route_*` in `packages/db/src/platform-api.ts`, `packages/db/src/contract.ts`,
@@ -46,11 +46,25 @@ stored in one table.
   name of another track. `ads_managed_settings.key` has a format check only, no list of keys: later tracks add some. `tenant_id`
   references `platform.tenants (id)`.
 - Functions in `platform_api`, for `erp_client` and `erp_admin`: `ads_slot_take(p_platform, p_tenant_id, p_by_hand, p_now)` →
-  `taken`, `wait`, `shut`; `ads_slot_used(p_platform, p_tenant_id, p_external_id, p_now)` → boolean; `ads_slot_extra(p_platform,
-  p_external_id, p_now)`; `ads_slot_free(p_platform, p_tenant_id, p_now)`; `ads_slots_waiting(p_platform, p_now)` → how many wait:
-  the `waiting` rows by the 36 hours, and the `held` rows taken more than 24 hours before `p_now` (contract section 6, point 20);
-  `ads_managed_setting(p_key)` → jsonb or null. `p_now`: contract section 6, point 1. The typed methods take the platform as
-  `string`.
+  `taken`, `wait`, `shut`; `ads_slot_used(p_platform, p_tenant_id, p_external_id, p_parent_external_id, p_currency, p_time_zone,
+  p_now)` → boolean (the last three before `p_now` may be null; the same id again fills what was null); `ads_slot_extra(p_platform,
+  p_external_id, p_parent_external_id, p_currency, p_time_zone, p_now)` → boolean; `ads_slot_free(p_platform, p_tenant_id, p_now)`;
+  `ads_slots_waiting(p_platform, p_now)` → how many wait: the `waiting` rows by the 36 hours, and the `held` rows taken more than 24
+  hours before `p_now` (contract section 6, point 20); `ads_managed_setting(p_key)` → jsonb or null. `p_now`: contract section 6,
+  point 1. The typed methods take the platform as `string`.
+- **Columns for the look at closed accounts** (contract section 6, points 24 and 25), beside those of Q41.1202: `parent_external_id
+  text`, `currency text` (three capitals), `time_zone text`; `closed_at` (since when no tenant's job looks after the account),
+  `watch_since` (first look), `watch_due_at` (null: at once), `read_at`, `read_ok_at`, `failed_since`, `missing_since`,
+  `close_ok_at`, `ended_at`, `new_at`, all `timestamptz` and null; `new_days jsonb not null default '{}'` (day → minor units spent
+  on days after closing, an object of at most 16 KiB), `new_minor bigint not null default 0` (its sum, not below 0), `running int`,
+  `cap_minor bigint`. Checks: `closed_at` and every column of the look only in `used` or `freed`; `ended_at` only with an external
+  id. An index on `(platform, watch_due_at)` where `ended_at is null`. A comment says who sets each. This step writes three of them:
+  `ads_slot_free` sets `closed_at` when `used` becomes `freed`, `ads_slot_extra` sets it at once, and `deleteTenant` sets it where
+  it is null. The functions of the look are TADMS05c's.
+- **`ads_slot_extra` only inserts.** When any slot row has the id, in whatever state and of whatever tenant, it changes nothing:
+  without this a second hit for a marker could close the running account of another tenant. It answers false then, and the caller
+  raises `wrong_account`; only for the row it made itself (no `tenant_id` and no `asked_at`, which `ads_slot_take` always sets) it
+  answers true again, because the job that found the account runs more than once.
 - The rule of Q41.1227 word for word: the advisory lock per platform; `held` answers `taken` at once; `asked_at` never moves;
   waiting rows count for 36 hours after `seen_at`; the lower of the two rooms. The defaults of the row `slots` of Q41.1203 and which
   platform's slots are `reusable` stand in the function as constants; TADMS06a compares them with `rules.ts`.
@@ -75,6 +89,10 @@ stored in one table.
   that stopped asking 37 hours ago holds nobody up; a place given back and taken again; Google's freed slot counts no more, Meta's
   does; `by_hand` over the limits; no setting: `shut`; `ads_slots_waiting` leaves out who stopped asking and counts a `held` row
   after 25 hours, not after 23; two slots in doubt without id and tenant count
+- `closed_at`: null while a tenant uses the account; set by the giving back, for a second account and by `deleteTenant`; never moved
+  afterwards; a second `ads_slot_used` with the parent's id fills it and changes nothing else
+- `ads_slot_extra` with an id that another tenant's row has, `used`, `freed` and `held`, and one of a deleted tenant: false, and
+  every column of that row is as before; the same new id twice: true, one row
 - an id used once is refused for another tenant, also after `deleteTenant` of the first; the deletion of A leaves B's rows
 - each function with a foreign, unknown and deleted tenant; `erp_client` gets 42501 on both tables
 - `attacks --step TADMS04`, `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
@@ -90,7 +108,8 @@ stored in one table.
 
 ## Out of scope
 
-- `ads_need_put`, `ads_need_sum` (TADMS05b; their columns stand in 4121); tasks (TADMS05a); `settings.ts` (TADMS06a).
+- `ads_need_put`, `ads_need_sum`, `ads_watch_*`, `ads_closed_accounts` (TADMS05b, 05c; their columns stand in 4121); tasks
+  (TADMS05a); `settings.ts` (TADMS06a).
 
 ## Review
 

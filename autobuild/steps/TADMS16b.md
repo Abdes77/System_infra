@@ -12,7 +12,7 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.4 6.5
-  6.10 6.18 6.22 8`
+  6.10 6.18 6.22 6.27 8`
 - with `req`: Q41.1234 in full, twice; Q41.1231, Q41.1232
 - autobuild/specs/TADI/SPEC.md, Q41.1604, Q41.1613 to Q41.1615; when Q41.1615 is not in that file: `git show
   origin/claude/friendly-knuth-ssi1kl:autobuild/specs/TADI/SPEC.md`
@@ -54,6 +54,7 @@ can ask from when to when a sign-in, or only a person's word, stands for it.
 - **With TADI in `main`**: `giveUpPageHere` is not written; "Lost" calls `giveUpPage`; `registerPageProof({ pageProof, pageHolders
   })` runs where the server starts; `page-proof-leads.test.ts` holds the five cases and the three further ones of "Who connects it",
   each with a form that A's admin confirmed.
+- Every route here, given back or looked for, is `routeText` (contract section 6, point 27), `pageHolders` included.
 - The daily look finds a Page whose route this tenant no longer holds (`ads_routes_of`, or TADI's `ads_route_since`) and does the
   rest of "Lost". Nothing puts that route back.
 

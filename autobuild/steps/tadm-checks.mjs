@@ -161,7 +161,7 @@ const commands = {
         need(!to.startsWith('packages/server/test/advertising/') || to.startsWith(`${TESTS}/`), `${f} imports ${to}, which another track brings`);
       }
       const names = t.match(/\b(platform|tenant|platform_api)\.ads_[a-z_]+/g) ?? [];
-      for (const n of names) need(/^(tenant\.ads_(advertisers|account_requests|balances|deposits)|platform\.ads_(managed_settings|slots|tasks|invoice_lines)[a-z_]*|platform_api\.ads_(slot|need|task|tasks|managed_setting|unknown_accounts|look|trades)[a-z_]*)$/.test(n), `${f} names ${n}, which another track brings`);
+      for (const n of names) need(/^(tenant\.ads_(advertisers|account_requests|balances|deposits)|platform\.ads_(managed_settings|slots|tasks|invoice_lines)[a-z_]*|platform_api\.ads_(slot|need|task|tasks|managed_setting|unknown_accounts|look|trades|watch|closed_accounts)[a-z_]*)$/.test(n), `${f} names ${n}, which another track brings`);
       need(!/\bfeature\s*:\s*['"`]advertising\./.test(t), `${f} names a feature key advertising.*: TADH brings them`);
       if (f.startsWith(`${SERVER}/`)) need(!/Date\.now\(|new Date\(\s*\)|(?<!updated_at = )\bnow\(\)/.test(t), `${f} reads a clock: every rule takes "now"`);
     }

@@ -12,12 +12,14 @@ tested whether the proofs would notice a real mistake.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.15 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.15
+  6.23 6.24 6.25 6.26 8`
 - with `req`: Q41.1240 to Q41.1273, Q41.1281, Q41.1282
 - every change to `packages/server/src/advertising/managed/deposit-*.ts`, `packages/server/src/advertising/managed/held.ts` and
   `packages/server/src/advertising/limits/guard-input.ts` since review 3: `git log -p --grep '^TADMS22r' -1 --format=%H` and `git
   diff <that commit> HEAD -- <these files>`
-- `packages/server/src/advertising/managed/{leave,idle,force,daily-check,sweep,invoices,tasks}.ts`;
+- `packages/server/src/advertising/managed/{leave,idle,force,daily-check,watch,sweep,invoices,tasks}.ts`,
+  `packages/server/src/advertising/transport/{own,index,managed}.ts`;
   `packages/server-admin/src/procedures/advertising/{managed,deposits,invoices}.ts`,
   `packages/server-admin/src/procedures/{tenants,delete}.ts`
 - `tools/kpi/ads-managed.mjs`, `tools/kpi/ads-managed-*.ts`
@@ -38,6 +40,10 @@ tested whether the proofs would notice a real mistake.
   does not becomes an attack case with `step` `TADMS31r` and a finding (MUST or SHOULD).
 - **Plant a fault of your own**, one the runner does not know, in the working tree, see whether KAD17 or KAD22 finds it within 200
   runs, take it out again and prove with `git status` that it is gone. One that is not found is a finding on the proof.
+- **Can a closed tenant's account spend unseen?** (contract section 6, points 23 to 26) Every platform, every way to `closed`,
+  billing's among them: a campaign made at the platform a week later, a reading that fails each day, a list that lies, the last
+  tenant of a platform gone, the seal on. Say plainly for Google and Microsoft what is left between new spending and staff hearing
+  of it, in hours.
 - The three closing rules: `tenants.close`, `deleteTenant`, `force`, each at a moment of your choice; money and accounts afterwards
   against the simulator's truth.
 

@@ -34,6 +34,10 @@ Who opens a platform, meets a doubtful account or transfer, or builds the next t
 - For the later tracks: names and signatures of Q41.1267; for TADT2 what it registers and the live check before `deposits.on`; for
   TADI and TADA what is connected and what is theirs.
 - `docs/BUILD_REPORT.md` gets the section of the track without the KPI readings: TADMS32, which comes after this step, adds them.
+- In plain words in `docs/RUNBOOK.md` and `docs/ARCHITECTURE.md`: what stops a closed tenant's account at each platform and that at
+  Google and Microsoft it is the daily look alone; that a removal is final; that a customer who wants its Google account gets it
+  **before** leaving starts; the hours until staff hear of spending or of a failed reading. For TADO: `ads_closed_accounts()` with
+  its columns.
 - What other tracks wrote is not rewritten. `docs/HUMAN_TODO.md` gets the lines `41-TADM-1` on, and nothing that is there already.
 
 ## Done when

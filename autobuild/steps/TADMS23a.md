@@ -13,7 +13,7 @@ customer that comes back gets a new one.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.5 6.10
-  6.17 8`
+  6.17 6.23 6.27 6.28 8`
 - with `req`: Q41.1250 to Q41.1252, Q41.1220
 - `packages/server/src/advertising/managed/{request,job,deposit-back,door,identity-store,tasks}.ts`
 - `packages/server/src/advertising/accounts/{life,routes,disconnect}.ts`, `packages/server/src/advertising/core/state.ts`
@@ -34,14 +34,27 @@ customer that comes back gets a new one.
   job goes on where it was.
 - Closing the row follows contract section 6, point 3: `routeClaims` before the closing commit, `releaseRoutes` after it; the
   account's own route stays. When TADI is in `main`, its `beforeClose` is asked first, for at most an hour.
+- **Step (4) begins with the removal** (contract section 6, point 23): `proposeChanges` with `set_status` `removed`, basis `runner`,
+  for each campaign of the account that is not removed, whoever made it. TADS's claim lets lowering changes pass while the tenant is
+  stopped; when `main` does not take this basis there, the smallest addition in TADS's file, named under `Also changed:`. Done when
+  a complete structure read after the last change shows none that is not `removed`. `close_sent_at` is set before the first removal:
+  from then on nothing is cancelled. A campaign that cannot be removed for 10 days: the task `close_by_hand`, and leaving goes on,
+  because the daily look tries again.
+- Then the platform's own way by `closes`: TikTok `api`; LinkedIn `later` (TADMS24b); Meta's cap is set by TADMS24b too, right after
+  closing, because TADS takes no cap for a stopped account. `ads_slot_free` sets `closed_at`, and from there the platform's job
+  looks. It is called after the row `closed` is committed, never before (contract section 6, point 28).
+- `set_account_cap`, which TADS renews daily, is not proposed for an account that leaves: a test runs `advertising.end-days` between
+  steps (1) and (5).
 - `close_tried_since` and `close_sent_at` say what was tried and whether step (4) has begun. A lost answer to `closeAccount`:
   `getAccount`, never a second closing blindly. A request that ends without an account gives its Page back in the same transaction.
 - Coming back: Q41.1252, `barred_at`, and a `wantAccount` that waits for `left`.
 
 ## Done when
 
-- `leave.test.ts`: each platform's way; each step held up by its condition; a leaving cancelled before and after step 4; TikTok
-  refuses with each of its five reasons; the Page goes back in every end; a round after the leaving
+- `leave.test.ts`: each platform's way; at every platform no row says `closed` while a campaign is only paused; a campaign made at
+  the platform during leaving is removed too; each step held up by its condition; a leaving cancelled before and after step 4;
+  TikTok refuses with each of its five reasons; the Page goes back in every end; a stop between the row and the slot is put right by
+  the next run; a round after the leaving
 - `attacks --step TADMS23a` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

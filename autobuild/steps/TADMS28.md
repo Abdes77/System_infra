@@ -46,6 +46,8 @@ and nothing of a customer leaks.
   A with an id of B does nothing and **sends nothing**.
 - Leaks: marked values (name, address, amount, note, platform message, token) are searched in tasks, events, audit, logs, job
   payloads, answers and the browser bundle.
+- `ads_watch_next` and `sendForSlot` with every state of a slot: never an account that is open (no `closed_at`, and its tenant not
+  closed), never a tenant id; the closed account of an open tenant is handed out.
 - No normal page asks this track anything: count the queries of the home page and `records.list` (Q41.1272).
 - A defect is mended at its cause. A finding left open: docs/HOWTO.md, "Close a security finding"; an open high one is `STATUS:
   BLOCKED`.

@@ -4,7 +4,7 @@
   (contract section 2).
 - Requirements: Q41.1203, Q41.1204, Q41.1205. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1203 Q41.1204
   Q41.1205`.
-- Beside: TADMS01a
+- Beside: nothing
 
 ## Outcome
 
@@ -13,7 +13,8 @@ setting nothing opens and no money moves.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 7.rules 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 6.23 7.rules
+  8`
 - with `req`: Q41.1203, Q41.1204, Q41.1205
 - `packages/db/migrations/platform/4121_ads_slots.sql` and `ads_managed_setting` in `packages/db/src/platform-api.ts` (TADMS04)
 - Microsoft's documentation of `Customer.Industry` (learn.microsoft.com, Customer Management service) for the 20 values; when it
@@ -33,7 +34,8 @@ setting nothing opens and no money moves.
 ## Interfaces and what is settled
 
 - `rules.ts`: `PLATFORM_RULES`, the table of Q41.1203 as data, with the vendor's page in a comment beside each value, frozen;
-  `ManagedPlatform` is derived from its keys. No list of platforms is written a second time; TADMS06b ties it to the kernel's type.
+  `ManagedPlatform` is derived from its keys. **One cell differs from Q41.1203** (contract section 6, point 23): `closes` of
+  `linkedin` is `later`, not `leave`. No list of platforms is written a second time; TADMS06b ties it to the kernel's type.
 - `settings.ts`: `managedSetting(key)`, typed by key with the defaults of Q41.1204, through `platformApi().ads_managed_setting`; a
   zod schema per key; a stored value of the wrong form reads as the **closed** default (`opening` and `deposits.on` false) and is
   logged by its key only. Never cached. `settingSchemas` is exported for TADMS26. **Also `ourLegalName`** (TADF2, Q41.1547, reads
@@ -46,7 +48,7 @@ setting nothing opens and no money moves.
 
 ## Done when
 
-- `rules.test.ts`: every cell of the table; `slots` and `reusable` equal the constants in 4121
+- `rules.test.ts`: every cell of the table, `later` at LinkedIn; `slots` and `reusable` equal the constants in 4121
 - `settings.test.ts`: each key unset, set and broken, `ourLegalName` with 0, 1, 512 and 513 characters; read again after a change
   without a restart
 - `trades.test.ts`: count, unique keys, every held trade of the spec, `microsoft` one of the 20 values, a trade without a number

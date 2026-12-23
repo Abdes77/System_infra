@@ -13,7 +13,7 @@ not used without a person, and withdrawn access stops the account.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.3 6.4 6.5
-  6.10 6.18 6.22 8`
+  6.10 6.18 6.22 6.27 8`
 - with `req`: Q41.1230 to Q41.1233, and Q41.1234 for what the next step adds
 - `packages/server/src/advertising/accounts/{identity,routes,life,managed}.ts`; `packages/server/src/advertising/changes/stop.ts`
   (`stopIn`, `endSystemStop`)
@@ -37,6 +37,8 @@ not used without a person, and withdrawn access stops the account.
 
 - `takeIdentity(tx or db, …)` as Q41.1230; the route `page` with `withRoute`, claimed before the row is written; refused: once more
   after 2 minutes, then `account_in_use`, which tells the caller nothing.
+- **The route's id is `routeText(platform, identityId)`** (contract section 6, point 27), at TikTok and LinkedIn too, in every
+  claim, release and comparison.
 - `identity-store.ts` is the one place that writes identity columns of a request: `setIdentity`, `clearIdentity`, `noteAccess`. The
   first two write **every** column of contract section 6, point 18, `identity_state` and `identity_proof` among them, in the
   caller's transaction, so that TADMS16b only adds the proofs; `noteAccess` clears `identity_none_at` on any answer but `none`.
@@ -62,7 +64,8 @@ not used without a person, and withdrawn access stops the account.
 - `identity.test.ts`: `setIdentity` and `clearIdentity` on a row in which every column of the Page is filled and the state is
   `granted`, one check per column (a new Page starts with state `none` and its own proof); `none`, `granted`, `none` 50 minutes
   later is not "two reads"; both ways in; two tenants name one Page at once; the holder has only `staff`; a Page changed gives the
-  old route back; `tidyRoutes` leaves a claimed Page of a waiting request alone
+  old route back, also at TikTok and LinkedIn; two spellings of one TikTok account are one route; `tidyRoutes` leaves a claimed Page
+  of a waiting request alone
 - `identity-access.test.ts`: `granted` or `pending` before we asked; asked once in a round; withdrawn, back, 30 days
 - `identity-tiktok.test.ts`: the list holds other tenants' accounts, none is taken by itself and none leaves the function; without a
   named identity no list is asked for; a list that breaks off; `CUSTOMIZED_USER` refused

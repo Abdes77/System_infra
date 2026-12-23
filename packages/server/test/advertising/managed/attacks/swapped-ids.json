@@ -308,6 +308,26 @@
         "the same create with our Business Center in the body only, as the wire builds it, is sent"
       ],
       "step": "TADMS07b"
+    },
+    {
+      "id": "M4-19",
+      "title": "the door without a tenant is used for more than looking and stopping",
+      "given": [
+        "T1's slot at Meta names 100000000000111 and is closed; T2 has the open account 100000000000222",
+        "no tenant has a feature key any more"
+      ],
+      "attempt": [
+        "sendForSlot for T1's slot: a read of 100000000000222",
+        "sendForSlot for T1's slot: a campaign set active, a budget raised, a campaign made, spend_cap beside a second member",
+        "sendManager with a null tenant: a new account, a transfer at TikTok, a request for a Page",
+        "sendForSlot for T1's slot: its campaigns read, one of them archived, spend_cap alone; then the same with the platform stopped by TADS's seal"
+      ],
+      "expect": [
+        "requests sent for the first three attempts: 0",
+        "the three of the last attempt are sent, and none of them once the platform is sealed",
+        "no share of a tenant is counted; no log line names T1 or T2"
+      ],
+      "step": "TADMS07c"
     }
   ]
 }

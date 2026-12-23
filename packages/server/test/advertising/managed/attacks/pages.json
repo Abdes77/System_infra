@@ -496,6 +496,24 @@
         "after the job has run K1 has ended, an answer to it is refused, and an open page_check with another id asks about the new Page"
       ],
       "step": "TADMS26"
+    },
+    {
+      "id": "M3-29",
+      "title": "one TikTok account in two spellings",
+      "given": [
+        "T2 holds the route page of the TikTok account 302, claimed for its connected account from TT_USER:302",
+        "our Business Center 7000000000000000001 has 302 linked"
+      ],
+      "attempt": [
+        "identities.enter for T1: BC_AUTH_TT:302:7000000000000000001",
+        "the job of T1 runs 2 minutes later"
+      ],
+      "expect": [
+        "the route that is asked for is 302, not the whole text",
+        "T1 is answered account_in_use after its second try; its identity_id is null",
+        "T2's route is unchanged"
+      ],
+      "step": "TADMS16a"
     }
   ]
 }

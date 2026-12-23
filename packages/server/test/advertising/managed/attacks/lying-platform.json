@@ -246,6 +246,43 @@
         "pageProof answers null"
       ],
       "step": "TADMS16b"
+    },
+    {
+      "id": "M5-17",
+      "title": "a closed tenant's campaign runs again at the platform",
+      "given": [
+        "T1 had an open account at each of the five platforms and is closed; T2 had the same and is deleted; no other tenant has a managed account",
+        "all campaigns were removed before the rows said closed"
+      ],
+      "attempt": [
+        "at each platform somebody makes a new campaign in both accounts and it spends 700 a day",
+        "the entry ads-closed-accounts runs for two days",
+        "staff end the task; the campaign is made once more"
+      ],
+      "expect": [
+        "after the first look no campaign runs at any platform",
+        "new_minor is what the simulator spent and the figures show, never less",
+        "one open task close_by_hand per account, subject its external id, with the count of each growth; a new one after staff ended it",
+        "no request, task or log line of T1's account names T2"
+      ],
+      "step": "TADMS24b"
+    },
+    {
+      "id": "M5-18",
+      "title": "a reading that failed looks like no spending",
+      "given": [
+        "T1 is closed; its account at each platform spends 700 a day from a campaign made there"
+      ],
+      "attempt": [
+        "for three days, in turn: the figures break off after an empty page; the list of campaigns ends early; the credential is refused; Microsoft's report never gets ready; the account is missing from the manager's list although it can be read"
+      ],
+      "expect": [
+        "no such run sets read_ok_at; failed_since is the first of them",
+        "new_minor is unchanged and never written as 0",
+        "after 48 hours the task close_by_hand says unread",
+        "ended_at stays null"
+      ],
+      "step": "TADMS24b"
     }
   ]
 }

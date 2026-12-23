@@ -37,8 +37,8 @@ it is connected or left to them in writing.
   runs the other suites with `--strict`. A line in `docs/DECISIONS.md` says so.
 - A failure in our code is `STATUS: BLOCKED` with the command and its last thirty lines, never mended here. A red test outside the
   track: contract section 1.
-- The report has `Deploy:` ("migrations 4120 to 4123 run; no variable is needed; nothing opens until staff set `opening` and
-  `deposits`"; add 4124 and 4125 if they exist), `Deleted files:`, `For the chain session:`, `TADI and TADA:`.
+- The report has `Deploy:` ("migrations 4120 to 4123 and 4126 run; no variable is needed; nothing opens until staff set `opening`
+  and `deposits`"; add 4124 and 4125 if they exist), `Deleted files:`, `For the chain session:`, `TADI and TADA:`.
 
 ## Done when
 

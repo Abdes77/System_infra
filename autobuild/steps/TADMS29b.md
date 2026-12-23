@@ -11,7 +11,8 @@ paid in, none lies unseen, no account starves, and each of twelve planted faults
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.23 6.24 6.25
+  8`
 - with `req`: Q41.1282, Q41.1240 to Q41.1243, and the row KAD22
 - `tools/kpi/ads-managed.mjs`, `tools/kpi/ads-managed-run.ts` (TADMS29a)
 - `packages/server/test/advertising/managed/model/` (TADMS20b), `packages/server/test/advertising/managed/sim/`
@@ -33,7 +34,11 @@ paid in, none lies unseen, no account starves, and each of twelve planted faults
 - `--only KAD22` with real database, jobs and claims on simulated days (scratch databases with the row of
   `platform.ads_test_clock`). Everything Q41.1282 lists occurs, with its share printed; a kind that never occurs fails the run.
 - Every count of Q41.1282 is its own line; what a wrong answer of the simulated staff costs is counted apart.
-- The twelve planted faults, each found within 100 histories, by wrappers in the runner.
+- **Closed accounts** (contract section 6, points 23 to 25), in the histories with a forced closing, a deletion or a closing by
+  billing, at both platforms: a campaign is switched on or made at the platform afterwards. Two more counts: new spending that
+  `ads_closed_accounts()` and an open task do not show 2 days after its figures are there 0; readings that failed and are shown as
+  whole 0. One more planted fault: `closed_not_watched`.
+- The twelve planted faults of Q41.1282 and that one, each found within 100 histories, by wrappers in the runner.
 - A failing history is shrunk, printed, kept in `histories/` and run by `pnpm test`; 40 seeded histories run in `pnpm test`, split
   so that no test passes 5 seconds; the six timelines run there through the real jobs.
 - **The number of histories is not lowered to fit a time.** When 1,000 take longer than an hour: more children, or `--from` and

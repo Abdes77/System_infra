@@ -183,6 +183,24 @@
         "T1 and its rows are still there each time"
       ],
       "step": "TADMS23b"
+    },
+    {
+      "id": "M8-12",
+      "title": "staff force an account closed while its campaign runs",
+      "given": [
+        "S has advertising.money; T1's campaigns run at Google and Meta; T1's feature keys are off",
+        "T4 was closed by billing and its campaigns are only paused"
+      ],
+      "attempt": [
+        "S calls accounts.close { force: true, note } for both accounts of T1",
+        "S calls tenants.close for T4"
+      ],
+      "expect": [
+        "requests sent by both calls: 0",
+        "each slot has closed_at and is due at once; the row of the account is closed",
+        "tenants.close of T4 succeeds and is not refused with campaigns_left"
+      ],
+      "step": "TADMS23b"
     }
   ]
 }

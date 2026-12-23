@@ -12,7 +12,7 @@ left lying is taken up within half an hour.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.15 6.16 6.19
-  6.20 8`
+  6.20 6.24 6.26 6.28 8`
 - with `req`: Q41.1261, Q41.1270
 - `packages/server/src/cron.ts`; TADH's `packages/server/src/advertising/transport/managers-job.ts` (an entry for the whole
   installation); `platform.job_cursors` in `packages/server-admin/src/fleet/cursors.ts`
@@ -35,13 +35,15 @@ left lying is taken up within half an hour.
 
 - `ads-managed-check`: from memory at once when nothing is due; a cursor per platform, resumable by page; the run's instant is kept
   with it, so that a list read over several calls is one look.
-- It calls the functions of Q41.1202 and no others. It borrows the share of a tenant with an open managed account there; no such
-  tenant: it waits.
+- It calls the functions of Q41.1202 and no others. It sends without a tenant (contract section 6, point 26), so it runs also when
+  the last customer of a platform has left.
 - `account_twice` when two accounts of one page run hold one marker, also over page borders (keep the markers seen in the cursor,
   bounded; say the bound).
 - On the 5th `compare_invoices`; `center_empty` with `ads_need_sum`; `open_by_hand` with the number of `ads_slots_waiting`, ended at
   0 (contract section 6, point 20).
 - Once a week `listTrades` of TikTok, read to its end, into `ads_trades_put` (point 19); a list that breaks off changes nothing.
+- `registerSweep` also puts right a closing that stopped half way: `ads_slot_closed` for each managed row that became `closed` in
+  the last 30 days (contract section 6, point 28); a slot that has its `closed_at` is not touched.
 - `registerSweep`: overdue requests and deposits, rows in `sending` past 2 minutes, `ads_due` rows missing; the entry `fxFetchJob`
   stays last in `jobs` (its test).
 
@@ -50,7 +52,8 @@ left lying is taken up within half an hour.
 - `daily-check.test.ts`: unknown, vanished, twice; a list that ends early makes no `account_gone`; killed between pages; two
   processes at once; the number of queries when nothing is due is 0; `open_by_hand` counts up, down and ends; the list of trades,
   whole and broken off
-- `sweep.test.ts`: each lost hint is taken up; a tenant without work starts nothing
+- `sweep.test.ts`: each lost hint is taken up; a closed row whose slot lacks `closed_at` gets it, and the slot of a new round of the
+  same tenant does not; a tenant without work starts nothing
 - answers and logs hold no tenant of another account; `attacks --step TADMS24` passes
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests
@@ -62,7 +65,7 @@ left lying is taken up within half an hour.
 
 ## Out of scope
 
-- The size proof (TADMS30a).
+- The size proof (TADMS30a); the look at closed accounts (TADMS24b).
 
 ## Review
 

@@ -34,6 +34,9 @@ locks, and every answer leaves a row that says what may have happened.
 - `claimDeposit(db, accountId, now)`: the locks of Q41.1223 in their order, every test again, the amount inside the transaction,
   **I1 tested before the commit** (a claim after which it would not hold throws), then `sending` with the columns a claim sets back
   (contract section 6, point 17), so that a row that went back to `ready` begins its doubt anew.
+- **One named place for a check before money in:** a function `beforeMoneyIn(…)` in `deposit-job.ts`, asked just before the claim of
+  a deposit in, never for money back; it answers null or when to ask again. Today it answers null. TADR adds its line
+  `moneyFactsHold('tiktok')` there (Q41.2208, 7) and writes it itself.
 - The table answer → state as data, one test per line. Nothing goes back to `ready` from `unknown`. At most 4 in a day and account.
 - **A payment portfolio** (contract section 6, point 21): the daily reading runs also while `deposits.on` is false; with a portfolio
   no deposit, the task `portfolio` and `stopIn` for the account with cause `system_portfolio`; a clear reading without one ends
@@ -45,6 +48,7 @@ locks, and every answer leaves a row that says what may have happened.
 - `deposit-job.test.ts`: every line of the table; the smallest amount; `portfolio` with running campaigns, with
   `deposits.on` false, with an unclear reading afterwards, and gone again; the 10-minute age of the reading; `opening`
   false still pays running accounts; two platforms and a refund between reading and claim
+- `beforeMoneyIn` with an instant: no claim, asked again then; money back is not asked
 - `deposit-claim.test.ts`: a row claimed a second time starts with `reads` and `paused_seconds` 0 and the three others null; two
   jobs at once, 50 rounds, one open deposit; a stop at each seam
 - `attacks --step TADMS19b` passes

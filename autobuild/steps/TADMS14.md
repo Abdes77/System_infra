@@ -32,6 +32,8 @@ answer, the request says truthfully whether something may exist.
 - Look, claim, call, record, as Q41.1223 says; the order of the record: contract section 6, point 2.
 - The claim takes the locks in the order of the spec and tests **every** reason and `mayStillSend` again, then the place, then
   `sending` with `claimColumns` (contract section 6, point 17). Nothing is sent with less than 17 seconds left in the run.
+- `ads_slot_used` gets the parent's id (at Microsoft filled in by a second call), currency and zone: the look at closed accounts
+  needs them when no tenant row is left (contract section 6, point 24).
 - The table of errors as data, one test per line. `ads_slot_free` only in the cases of the last paragraph of Q41.1223.
 - The name: legal name without control characters and brackets, at most 90 characters with ` [<marker>]`, cut at a whole character.
 - Between claim and record throws at a seam stand for a killed process (the real kills are TADMS29a).

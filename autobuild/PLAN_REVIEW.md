@@ -114,6 +114,58 @@ and that point is struck. What the door answers at that commit was tried here on
 says yes, a list of the kind `TT_USER` passes without `objects`, and our Business Center passes in the query of the ad create when `owned`
 vouches for it. TADMS07b closes all three (M4-18). TADH may take the row or the entry of `DISCOVERY_SHARED` itself; 07b then writes neither twice.
 
+## A closed tenant's account cannot spend again, 23 December 2026
+
+Rule of the chain session, from TADO's work. Three new steps, 61 in all: TADMS05c (which accounts, 4126), TADMS07c (the door without a tenant) and TADMS24b
+(the look). Contract 6.23 to 6.26, 6.28; TADMS04, 05b, 06a, 08a, 09, 10, 10r, 14, 15c, 23a, 23b, 24, 26, 28, 29b, 30a, 31, 33; cases M1-18, M4-19, M5-17, M5-18, M8-12.
+
+1. **What each platform can do**, read from the wires: TikTok and LinkedIn can close, Meta can cap, Google (without invoicing) and Microsoft can do
+   neither. There the daily look is the only net after the removal, up to a day late plus the platform's own delay of figures. No text says more.
+2. **Removal instead of a pause: taken**, at every platform and not only where nothing else exists. All five wires have it. Google and TikTok call it
+   final, Meta's is the archive ("nothing archived is set back"), Microsoft says "does not come back", LinkedIn starts a deletion. Past figures stay by
+   the notes of Google, Meta and TikTok; the other two say nothing, so it comes after the last days are booked. A tenant that returns gets a new
+   account anyway (Q41.1252). Against it stands Google's handing over: it moves before leaving. A removal does not keep anybody from making a
+   new campaign, so the look stays.
+3. **LinkedIn is closed after all**, 35 days later, against A24 and default 11 of the spec ("stays paused"): the rule of the money is newer and the wire
+   can. The handing over was open there anyway. Final at the platform.
+4. **Who sends.** Removal: TADS's change path, while the tenant's jobs still run. Cap, and everything after `force`, billing's closing and deletion:
+   the platform's job from the slot. A cap before `closed` would need TADS's path, which takes no cap for a stopped account; it follows within
+   the first look instead, and by then nothing is left that could run.
+5. **Found on the way:** billing sets a tenant to `closed` without `tenants.close`, and its jobs stop. Leaving would never have run for it, and nobody
+   would have looked. The look takes such tenants by `tenant_billing.state`, and `tenants.close` does not wait for jobs that cannot run.
+6. **Found on the way:** the daily look borrowed the pace and the keys of a tenant with an open account; with the last one gone it stood still. It sends
+   without a tenant now. Refused: `sendWire` with a borrowed tenant and a made-up row. It would have worked without a change in TADH's files, and it
+   would have made "this account is this tenant's" untrue at the one place that keeps tenants apart.
+7. **Price:** `tenants.close` of a tenant with managed accounts waits until the last figures are booked, some days as a rule. `force` does not.
+8. **For TADO:** contract 6.25 is what it may rely on; it stands in 4126 (TADMS05c), the readings in it come with TADMS24b.
+9. **For TADH:** nothing but `onlyReduces` (TADHS16e). The change of `sendManager` and `sendForSlot` are ours, in its files, after its merge.
+10. **Known limit:** an account whose creation was in doubt when `force` ended it has no id in its slot. It is found by the daily list as `account_unknown`,
+    and looked at only from then on, by staff.
+
+**Review of this design: nine findings, all applied.**
+
+1. Watched is the account, not the tenant (contract 6.24; TADMS05c, 10, 28; M1-18): an open tenant's closed account is looked at too.
+2. A tenant that billing closed does not come back by itself (`0644_billing_notices.sql`). The pause is a time of grace of 30 days; then the slot gets
+   `closed_at`, set to the day the tenant was closed, not to the day of the look, so that `since` and the days that are read do not move.
+3. `since` is never null, and the days before the first look count (contract 6.25, TADMS05c).
+4. `ads_slot_extra` inserts only (TADMS04, 15b). **One change to the finding:** it answers true again for the row it made itself, told by its missing
+   `asked_at`. The job that found a second account runs more than once, and "false for any row" would raise `wrong_account` at each run. The
+   attack was there already: M2-15 and M5-4.
+5. `ads_watch_note` fills parent, currency and zone (TADMS05c, 24b). 6. An ended account that is seen again is looked at again (TADMS05b).
+7. The tenant's row commits before the slot (contract 6.28; TADMS23a, 23b, 24). The sweep could not have written the slot: it runs as the client, and
+   `ads_slot_free` would give the place back. So TADMS05c has one small function more, `ads_slot_closed`, for the tenant's own slot.
+8. `keys_missing` (TADMS23b). 9. TADMS05c with 4126.
+
+Found while applying: the check `free` knew no function `ads_watch_*` or `ads_closed_accounts` and would have refused the step; its list has them now.
+Read again: of the steps before TADS this design changes 04, 05b, 05c, 06a (one cell, `later`) and 00 (its lists and one line of its test), no other.
+
+**Open, for the chain session:** a tenant that has paid before and stops paying is never `closed` by billing, it stays `shut`. Its campaigns are paused, its
+keys may be gone, so neither leaving after 90 days nor any look runs, and its account is open and not watched until staff act. The rule speaks of
+closed tenants; whether `shut` is to count is not decided here.
+
+Besides, from TADR's spec: `routeText` (contract 6.27; TADMS16a, 16b, 23a, 23b; M3-29) and `beforeMoneyIn` (TADMS19b), where TADR writes its own line. From
+TADMS02b: Google and Microsoft both passed over is settled in TADMS13b, with "both" as the default.
+
 ## Open
 
 - Sizes are estimates. TADMS03 grew by the columns of A2, TADMS16b has the longest rules of the track: both may ask for a cut.

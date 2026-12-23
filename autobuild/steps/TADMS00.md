@@ -25,7 +25,7 @@ and one full run, and is written down, so that the run can wait and a new sessio
 - `packages/server/test/advertising/managed/free-half.test.ts`
 - `docs/ARCHITECTURE.md`: a new last section "Advertising: managed accounts (track TADM)"
 - only for a mistake (contract section 5): `packages/db/migrations/tenant/4120_ads_managed.sql`,
-  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4123_ads_daily_look}.sql`
+  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4123_ads_daily_look,4126_ads_closed_accounts}.sql`
 
 ## Do not change
 
@@ -38,7 +38,8 @@ and one full run, and is written down, so that the run can wait and a new sessio
 
 - `free-half.test.ts`: two tenants at once, each with saved details, a trade that is allowed, a request from `waiting` through
   `ready`, a taken place, `sending`, `unknown` and `made` with invented answers, a task put and ended, three deposits stored in
-  `ads_deposits` and read back into `putIn`; neither tenant sees the other; one is deleted and its slot stays without a tenant.
+  `ads_deposits` and read back into `putIn`; neither tenant sees the other; one is deleted and its slot stays without a tenant, is
+  answered by `ads_watch_next` and stands in `ads_closed_accounts()`; the other one's never.
 - Two functions that do the same thing in two files become one. The rows of the tables fit the shapes of section 7 without a cast.
 - The section of `docs/ARCHITECTURE.md`: tables and who writes them, the states, slots, "put in, not balance", what is still missing
   until TADS is here. TADMS33 completes it.

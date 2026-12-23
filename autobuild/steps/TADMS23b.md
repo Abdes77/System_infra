@@ -12,7 +12,7 @@ what is left is written where staff see it.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.15
-  7.deposit-loss 8`
+  6.23 6.24 6.27 6.28 7.deposit-loss 8`
 - with `req`: Q41.1253, Q41.1202 (the last bullet)
 - `packages/server/src/advertising/managed/{leave,deposit-loss,deposit-store,request,tasks}.ts`
 - `packages/server-admin/src/procedures/{tenants,delete}.ts` with TADS's and TADH's calls; `packages/server/src/index.ts` (what the
@@ -34,6 +34,19 @@ what is left is written where staff see it.
 ## Interfaces and what is settled
 
 - `managedIdle(db)`: rows only, usable in the staff app, the codes of Q41.1253.
+- **`campaigns_left`**, a further code of `managedIdle`, after `opening` and `money_out`: an account that is not `closed` has a
+  campaign that is not confirmed `removed`. `tenants.close` starts leaving and refuses until that is over, some days as a rule,
+  because the last days are booked first; staff who cannot wait use `accounts.close` with `force`. **When the tenant lacks a key
+  that leaving needs** (`advertising.core`, `advertising.managed`, `advertising.<platform>`; billing takes them away from one that
+  does not pay), its jobs send nothing and leaving would never end: the code is `keys_missing`, before `campaigns_left`, and its
+  text says what helps: give the key back, or `force`. **A tenant that billing has closed already** (`tenant_billing.state`
+  `closed`) has no jobs that could leave: for it the closing transaction closes every account as `force` does, and does not refuse
+  with this code.
+- **Every way to `closed` sets `closed_at` of the slot** (`force`, the closing transaction, `rememberMoney` in `deleteTenant`), with
+  `watch_due_at` null. The tenant's row lies in another database than the slot: **the row commits first, then the slot** (contract
+  section 6, point 28), and the same call again writes what is missing. From there the platform's job removes, caps and looks (point
+  24). None of them sends anything. A slot in doubt without an external id cannot be looked at: when its account shows up in the
+  manager's list, staff get `account_unknown`.
 - `closeInTransaction(tx, …)` for `tenants.close`: what needs no platform is done there; `CONFLICT` with the code otherwise.
 - `forceClose(tx, …)`: all writes in the staff transaction, nothing sent, nothing waited for, nothing written off; the slot stays
   `used` and loses its tenant. **From `unknown`** the slot becomes `used` with a null `external_id` and a null tenant (contract
@@ -42,11 +55,18 @@ what is left is written where staff see it.
   `leftMinor` per TikTok account into `left_minor` of its slot, and `money_left` without a tenant. The tenant's rows lie in another
   database: read them first, write in the transaction, and let the deletion fail when they cannot be read. `purgeTenantData` runs
   before it today: the order is yours to mend, and a second call after a failure must still know the amounts.
+- An open `close_by_hand` of the tenant is written again without a tenant before its tasks go (Q41.1202).
 - The task `money_left` ends with a note and clears `left_minor` of that external id only.
 
 ## Done when
 
-- `idle.test.ts`: each code; closed accounts and `deposit_stuck` do not count
+- `idle.test.ts`: each code, `campaigns_left` for a paused campaign and for a removal that was not read back; closed accounts and
+  `deposit_stuck` do not count
+- after `force`, `tenants.close` of a tenant closed by billing, and `deleteTenant`: `closed_at` is set and the slot is due, on every
+  platform
+- `keys_missing` with each of the three keys off, `force` helps, and with the key back leaving goes on
+- stopped between the two commits, for `force` and for `tenants.close`: the row is `closed`, the slot has no `closed_at`, no live
+  campaign is removed; the call again, and in another run the sweep's function, sets it
 - `force.test.ts`: from every state, from `unknown` with the slot as said (it counts, it is never "gone", the tenant may ask again),
   with the key off, for a closed tenant; an open deposit stays counted; the tenant comes back
 - `managed-closing.test.ts`: `tenants.close` and `deleteTenant` with each code; timeline 6; a deletion that breaks off after the

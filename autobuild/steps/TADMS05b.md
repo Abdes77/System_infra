@@ -3,7 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1202. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1202`.
-- Beside: TADMS20b
+- Beside: nothing
 
 ## Outcome
 
@@ -13,7 +13,7 @@ need can be added up; and the lines of a platform's invoice have a place.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 3 4 5 6.1 6.15
-  6.19 8`
+  6.19 6.24 8`
 - `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks}.sql` and `packages/db/test/ads-tasks.test.ts`
 - `packages/server/test/isolation/platform-api.test.ts` lines 140 to 330 (`ACROSS_TENANTS` and its cases)
 - with `req`: Q41.1202, Q41.1244, Q41.1261, Q41.1262
@@ -44,6 +44,11 @@ need can be added up; and the lines of a platform's invoice have a place.
 - `ads_look_note` stamps only slots of the platform given and answers nothing. `ads_unknown_accounts` answers only ids it was given:
   whether an id is known to us is the only thing it tells, and TADMS10 judges whether that is too much. **A slot without an external
   id** (contract section 6, point 15) is never "gone".
+- **Closed accounts** (contract section 6, point 24; the columns stand in 4121): `ads_look_end` sets `missing_since`, when it is
+  null, for every `used` or `freed` slot that this complete look did not stamp; `account_gone` is written, and "gone" counted, only
+  for slots with neither `closed_at` nor `ended_at`. `ads_look_note` clears `missing_since`; when `ended_at` is set, an account
+  thought gone is there again: it clears `ended_at` too and sets `watch_due_at` null, so that the look goes on at once. The look
+  itself is TADMS05c's.
 - All but `ads_need_put` take no tenant id: they go into `ACROSS_TENANTS`, each with a hand-written, rolled-back case.
 - A line in `docs/DECISIONS.md`: the invoice lines and these functions stand in 4123, not in 4122 as Q41.1202 says, and why.
 
@@ -53,6 +58,8 @@ need can be added up; and the lines of a platform's invoice have a place.
 - `ads-daily-look.test.ts`: a slot not stamped and older than 2 days gives one `account_gone`, a younger one and one in doubt none;
   a list of 501 ids is refused; the answers hold no tenant id; the sum leaves out other platforms; a list of trades that is no array
   or over 256 KiB is refused
+- `missing_since`: set by the first complete look without the account, kept by the second, cleared when it is seen; a closed slot
+  gives no `account_gone`; an ended account that is seen again has `ended_at` and `watch_due_at` null
 - deletion of A leaves B's lines
 - `attacks --step TADMS05b`, `pnpm test packages/db` and `pnpm kpi:k1 --gate` pass
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs free`, `node autobuild/steps/tadm-checks.mjs
@@ -67,7 +74,7 @@ need can be added up; and the lines of a platform's invoice have a place.
 
 ## Out of scope
 
-- The job of the daily look (TADMS24); comparing invoices (TADMS25).
+- The look at closed accounts (TADMS05c); the job of the daily look (TADMS24); comparing invoices (TADMS25).
 
 ## Review
 

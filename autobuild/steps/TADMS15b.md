@@ -31,7 +31,8 @@ used, paid and shown under a name.
 ## Interfaces and what is settled
 
 - `find.ts` reads all pages with `readPages`, counts complete reads only, adds the time in which reading was not allowed to
-  `paused_seconds`, and lets `judgeSearch` decide. A second account: `ads_slot_extra`, the alarm, the task with its id.
+  `paused_seconds`, and lets `judgeSearch` decide. A second account: `ads_slot_extra`, the alarm, the task with its id. When it
+  answers false, the id is another tenant's or was: nothing is written, alarm `wrong_account` (M2-15, M5-4).
 - `open.ts`: the times of Q41.1225; all conditions at once; the identity condition asks one function that TADMS16a fills (until then
   platforms that need one stay in `made`).
 - **TikTok:** `readBalance` through `askManager` before `open`. A portfolio keeps the request `made`, with the task `portfolio`; an

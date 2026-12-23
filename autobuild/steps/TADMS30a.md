@@ -12,7 +12,7 @@ app's normal pages do not feel it.
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 5 6.24 8`
 - with `req`: Q41.1283, Q41.1270, Q41.1272, and the rows KAD23, KAD24
 - `tools/kpi/ads-managed.mjs`, `tools/kpi/ads-managed-run.ts`; `tools/kpi/{fleet,limits}.mjs`, `tools/perf/fleet-seed.ts`; TADS's
   KAD11 and KAD12 in `tools/kpi/ads-server-run.ts`
@@ -35,6 +35,7 @@ app's normal pages do not feel it.
   second are printed; each number of the row KAD23 has its own line and verdict.
 - `--only KAD24`: home page and `records.list` with and without the work, measured in turns on the same machine; 0 queries of this
   track; no file of `managed/` in the browser bundle.
+- The look at 1,000 closed accounts of one platform beside the rest: its requests a day and the hours it takes have their own line.
 - The clock is set, the limits of the platforms are not. An index that is missing goes into our own migration file (contract section
   5).
 

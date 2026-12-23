@@ -124,10 +124,10 @@ committed by hand, or never applied, does not pass.
 ## 5. Migrations and the shared lists
 
 - Ours: `tenant/4120_ads_managed.sql` (TADMS03), `platform/4121_ads_slots.sql` (TADMS04), `platform/4122_ads_tasks.sql` (TADMS05a),
-  `platform/4123_ads_daily_look.sql` (TADMS05b). `4124` to `4129` stay free (`4124` and `4125` are kept for what TADMS01 and TADMS10
-  may ask for). **The spec puts the invoice lines and the functions of the daily look into 4122**; they have a file of their own so
-  that no step is twice the size it should be. TADMS05b writes that line into `docs/DECISIONS.md`; TADMS32's `Deploy:` names four
-  files. The migrator applies every file not yet applied, whatever
+  `platform/4123_ads_daily_look.sql` (TADMS05b), `platform/4126_ads_closed_accounts.sql` (TADMS05c). `4124` and `4125` are kept for what
+  TADMS01 and TADMS10 may ask for, `4127` to `4129` stay free. **The spec puts the invoice lines and the functions of the daily look into 4122**; they have a file of their own so
+  that no step is twice the size it should be. TADMS05b writes that line into `docs/DECISIONS.md`; TADMS32's `Deploy:` names five files. The
+  migrator applies every file not yet applied, whatever
   its number: on a fresh database 4120 runs after TADS's 4110 to 4119, on ours before them. So **a file of ours names no table,
   column, function or type of another track.**
 - `pnpm db:migrate` and `pnpm db:migrate --target test`. A migration applied once refuses a changed file. Until the track is merged,
@@ -251,6 +251,80 @@ committed by hand, or never applied, does not pass.
     account**, whatever `objects.owned` says, and so is our Business Center in the query of any request (TADMS07b). At TADH's `783d0a829` both
     still pass when `owned` says yes, and a list of the kind `TT_USER` passes without it. The body of an ad names our Business Center
     rightly, with `objects`.
+
+23. **A managed account of a closed tenant cannot spend again** (rule of the chain session, 23 December 2026: it is our money). It goes before
+    Q41.1251, Q41.1253 and design A24 where they say "paused and left". Three nets, in this order:
+    - **Removed, not paused.** Step (4) of leaving begins, at every platform, with `set_status` `removed` for every campaign of the account that
+      is not removed, after the pause is confirmed and the last days are booked, and **before** the row says `closed`. A removed campaign
+      cannot be switched on again; that is all it proves: a new one could still be made. TADS's change path sends it.
+    - **Closed or capped, where a platform can.** What really exists:
+
+      | Platform | Close | Cap | So the last net is |
+      | --- | --- | --- | --- |
+      | TikTok | `closeAccount`, 3 days after the last delivery | none; the balance is the limit | closing |
+      | LinkedIn | `closeAccount` (`PENDING_DELETION`), 35 days after our closing, so that the month's invoice is there | none | closing, until then the daily look |
+      | Meta | none in the interface, by hand | `setAccountCap` with `moreMinor` 0 | the cap |
+      | Google | none in the interface, by hand | **none**: `setAccountCap` always refuses; only with invoicing, by TADG2's `accountCapFor` | the daily look alone |
+      | Microsoft | none in the wire, by hand | **none** | the daily look alone |
+
+      Nobody writes "capped" or "cannot spend" of an account at Google or Microsoft.
+    - **Looked at every day** until it is gone (point 24).
+    `tenants.close` waits until leaving is over (new code `campaigns_left` of `managedIdle`); `force` waits for nothing, and point 24 removes
+    afterwards. The figures of past days stay after a removal at Google, Meta (archived, never deleted) and TikTok by their wires' notes; for
+    LinkedIn and Microsoft no page says so, therefore the last days are booked first. **A customer that wants its Google account** gets it
+    before leaving starts (staff change who pays and end the link to our manager); after it the account holds figures and no campaign that
+    can run. No history is promised anywhere.
+24. **The look at closed accounts is a job of the platform** (`managed/watch.ts`, TADMS24b): it reads `platform.ads_slots` and nothing of a
+    tenant, runs for no tenant, and takes the tenant id of the cron route as TADH's `ads-managers` does: ignored. **Watched** is a slot `used` or `freed` with
+    an external id and `ended_at` null whose **account** is not open: its `closed_at` is set, **or** its tenant is closed (`platform.tenants.status` or
+    `platform.tenant_billing.state` is `closed`: billing closes a trial without `tenants.close`, and its jobs stop). So an open tenant's closed account is
+    watched too (one platform given up, forced, or left after 90 days); an account with no `closed_at` whose tenant is open never is. At once after closing,
+    then once a day, one account at a time:
+    1. `getAccount`; `listObjects` of the campaigns to the end; the figures of level `account` for each day from the day after closing (at most 35
+       days back) with `readFigures`, at Microsoft `submitReport`, `pollReport`, `downloadReport` over several runs. **A reading counts only when all
+       three came whole.** No row for a day is 0 only then. Anything else is "not read", never "no spending".
+    2. A campaign that is not removed is removed. When only billing closed the tenant (`closed_at` null) it is paused
+       instead, for a time of grace: nothing in the product brings such a tenant back, only staff by hand. 30 days after `platform.tenants.closed_at`
+       `ads_watch_next` sets the slot's `closed_at` to that same instant, and from then on the account is treated like every closed one.
+    3. Meta: a cap that is missing or above what is spent is set with `moreMinor` 0 and the `spentMinor` just read (none read: 0, which Meta may
+       refuse; then it is tried the next day and the account counts as without a cap). It is read back.
+    4. `closeAccount`: LinkedIn 35 days after `closed_at`; TikTok 30 days after it when leaving did not do it (`force`), so that money back has had
+       its time.
+    5. **Spending on a day after closing** is new spending: staff task `close_by_hand` with the external id as subject and `params` `{ why: 'spending' }`,
+       `count` + 1 each time the sum grows; an ended task is put again. **Not read for 48 hours**: the same task, `why: 'unread'`. No new code.
+    6. The look ends when the account is missing from the manager's complete lists for 2 days **and** `getAccount` says `notFound`, or when our
+       `closeAccount` was accepted 3 days ago or more and a whole reading shows it not usable, nothing running and no spending since. "Not usable"
+       alone never ends it: the wires cannot tell closed from suspended.
+25. **What TADO reads: `platform_api.ads_closed_accounts()`**, for `erp_admin` only (4126, TADMS05c), one row for each watched slot: `slot_id uuid`,
+    `platform text`, `external_id text`, `tenant_id uuid` (null: deleted, forced or a second account), `currency text` (null: never known),
+    `since timestamptz` (never null: the first that is set of the slot's `closed_at`, `tenants.closed_at`, `tenant_billing.state_since`, `watch_since`;
+    the days that are read begin with the day after it, so that the days before the first look count), `read_at` (last try;
+    null: none), `read_ok_at` (last whole reading; null: none), `failed_since` (null: the last try was whole, or there was none), `new_minor bigint`
+    (spent after closing, minor units, never lower than before; 0: none **seen**, so it means something only with a fresh `read_ok_at`), `new_at`
+    (when it last grew; null: never), `running int` (campaigns still to stop at the last whole list: not removed, or, where only billing
+    closed the tenant, neither removed nor paused; null: never listed), `capped boolean` (true only where a platform took a cap). Critical:
+    `new_minor > 0`. Stale: `coalesce(read_ok_at, since)` older than 36 hours. TADO writes the rule.
+26. **How the platform's own jobs send** (TADMS07c). Neither a closed nor a deleted tenant has feature keys, and the last tenant of a platform may be
+    the one that left, so no share is borrowed any more: Q41.1261's "sends as the tenant it was called for" is gone, for the daily look too.
+    - `sendManager` takes `tenantId: null` for the rows marked for the platform: the lists of accounts, TikTok's list of trades, the two closings.
+    - `sendForSlot(input)`, new in `transport/`: one account under our manager that no tenant's job looks after. The row it judges is made from the
+      slot; then every check of a managed account at `sendWire` runs unchanged (`checkRequest`, `checkAccount`, `reach.ts`, our manager's
+      credential), and before them a list of its own: reads, `onlyReduces` (TADHS16e), and Meta's cap with `spend_cap` as the only member.
+    - **What counts instead of keys:** the platform is available, TADS's seal (`registerPlatformStop`), `EGRESS_BLOCKED_HOSTS`, the platform's pace
+      (`ads_pace_take` with a null tenant skips the share, never the window). There is no switch of a feature key for the whole installation; a
+      tenant's key is no switch for this. Sealed: nothing leaves, and the reading goes stale where TADO sees it.
+    - Imported below `managed/` only. A `wrong_account` without a tenant has no row in `ads_alarms`: the caller puts the task `alarm_wrong_account`
+      without a tenant.
+    These are changes in TADH's files, made by us after TADH is merged and reviewed as a contract; nothing is asked of TADH but `onlyReduces`.
+27. **The route `page` is claimed with the text of `namedAs`** (TADR, Q41.1519 point 10), at Meta, TikTok and LinkedIn alike, so that two spellings
+    of one identity collide: one function `routeText(platform, identityId)` in `identity-store.ts`. The binding's `namedAs` when it has one (TADR
+    adds the member), else: TikTok the bare id between the first and second `:`, the others the id as it is. Every claim, release, look for the
+    holder and `pageHolders` uses it; the request keeps the whole identity.
+
+28. **A closing writes two databases, so it can stop half way.** The tenant's row commits first, then the slot, never the other way: a slot with
+    `closed_at` whose account still runs for the tenant would let the platform's job remove live campaigns. (`deleteTenant` is no exception:
+    its tenant is closed, so its slots are watched already.) The call that closes may be repeated and then writes what is missing, and
+    `registerSweep` (TADMS24) calls `ads_slot_closed` for every managed row that became `closed` in the last 30 days.
 
 ## 7. The rules without a database: names and shapes
 

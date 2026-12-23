@@ -12,7 +12,7 @@ rows, and later tracks reach exactly the functions they were promised.
 ## Read
 
 - the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.10 6.11 6.19
-  8`
+  6.25 8`
 - with `req`: Q41.1266, Q41.1267, Q41.1204, Q41.1260
 - TADS's staff pair as the pattern: `packages/api-contract-admin/src/advertising/tenant.ts`,
   `packages/server-admin/src/procedures/advertising/tenant.ts`, its tests, `packages/server-admin/src/audit.ts`
@@ -46,6 +46,7 @@ rows, and later tracks reach exactly the functions they were promised.
   of that tenant has the `account_id` of its subject; without one (a connected account, TADT2) it only ends the task.
 - `accounts.list` and `tasks.list` by index and cursor, at most 100. `managedSettings.get` shows TikTok's list of trades beside
   `tiktokTrades` (point 19); `.set` refuses that key. `tasks.done` on `close_by_hand` of a TikTok account sets `closed_by_hand_at`.
+- `accounts.list` shows closed accounts by `ads_closed_accounts()` too: since when, the last whole reading, `new_minor`, `running`.
 - `exports.test.ts`: exactly the names of Q41.1267; `askManager`, the claims and `takeIdentity` cannot be reached from outside.
 - Reads go into `READ_ONLY_PROCEDURES`. If `pnpm check:contract` asks for a record: docs/HOWTO.md, "How to change a frozen
   contract".

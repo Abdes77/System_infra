@@ -11,7 +11,8 @@ names before it leaves, and says for every answer whether something may have hap
 
 ## Read
 
-- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.13 6.22 8`
+- the parts of autobuild/steps/TADM-contract.md this step needs, by `node autobuild/steps/tadm-checks.mjs part 1 2 4 6.13 6.22 6.24
+  6.26 8`
 - with `req`: Q41.1210, Q41.1211
 - `packages/server/src/advertising/transport/{index,accounts,fake}.ts`; `packages/server/src/advertising/core/{send,outcome}.ts`;
   `packages/server/src/advertising/accounts/rows.ts`
@@ -40,13 +41,18 @@ names before it leaves, and says for every answer whether something may have hap
   accounts; the Page or organisation with `owned` = "this
   request's identity" for `requestIdentity`, `identityState` and LinkedIn's `createAccount`. Which names want one is a table in
   `target.ts`.
-- `noteRate` with the **manager's id**, never null.
+- **Without a tenant** (contract section 6, point 26): `env` may say so for `findAccounts`, `listTrades` and `closeAccount`; the
+  last one gets as `target` the slot that `ads_watch_next` handed out, with `owned` = "it is this one".
+- `askSlot(slot, name, input)`: the only caller of `sendForSlot`. Closed list: `getAccount`, `listObjects`, `readFigures`,
+  `submitReport`, `pollReport`, `downloadReport`, `setStatus` (only `removed` or `paused`, only a campaign that `listObjects` named
+  in this run), `setAccountCap` (only `moreMinor` 0). It builds `ctx` from the slot; anything else is a `TypeError` before a build.
+- `noteRate` with the **manager's id**, never null. For `askSlot` with the account's own id.
 - `target.ts`: `ownAccount(db, accountId, name)` by Q41.1211: our id, this tenant, managed, the platform, a slot with the same
   external id; what a closed account still allows. It is asked before the build; `targetOf(request)` after it; the answer's account
   last.
 - A refusal sends nothing and raises `wrong_account` once (the door of TADH counts its own: not twice).
-- `manager-imports.test.ts` reads every source file: only `door.ts` imports `sendManager`; `askManager` is imported below `managed/`
-  only.
+- `manager-imports.test.ts` reads every source file: only `door.ts` imports `sendManager` and `sendForSlot`; `askManager` and
+  `askSlot` are imported below `managed/` only.
 
 ## Done when
 
@@ -54,6 +60,7 @@ names before it leaves, and says for every answer whether something may have hap
 - `target.test.ts`: for each of the five operations of Q41.1211 and for `listLinkedIdentities` the id swapped in the input, in the
   built request and in the answer; a closed account; a slot without a tenant after `force`; for **each** call that needs a `target`
   one test: right, missing, another tenant's
+- `askSlot`: each name; `active`, a cap with `moreMinor` 1, a campaign nobody listed, a name beside the list: nothing is sent
 - `attacks --step TADMS09` passes; the simulator's count of requests is 0 in every refusal
 - the plan's commands for this step pass: `node autobuild/steps/tadm-checks.mjs needs tads tadh tadt`, `node
   autobuild/steps/tadm-checks.mjs contract`, `node autobuild/steps/tadm-checks.mjs tests

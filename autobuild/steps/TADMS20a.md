@@ -3,7 +3,7 @@
 - Mark: free. It needs nothing that TADS, TADK, TADH, TADT or TADY bring, and leaves `main` of 22 December 2026 green on its own
   (contract section 2).
 - Requirements: Q41.1224, Q41.1242. Print them in full: `node autobuild/steps/tadm-checks.mjs req Q41.1224 Q41.1242`.
-- Beside: TADMS04
+- Beside: nothing
 
 ## Outcome
 

@@ -20,10 +20,10 @@ Every finding of review 1 is mended at its cause and kept from coming back by it
 
 - `packages/server/src/advertising/managed/`, `packages/server/test/advertising/managed/`
 - `packages/db/migrations/tenant/4120_ads_managed.sql`,
-  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4123_ads_daily_look,4125_ads_clock}.sql`, `packages/db/test/`,
-  `packages/db/src/`
+  `packages/db/migrations/platform/{4121_ads_slots,4122_ads_tasks,4123_ads_daily_look,4125_ads_clock,4126_ads_closed_accounts}.sql`,
+  `packages/db/test/`, `packages/db/src/`
 - `packages/server/test/isolation/`, `packages/server/test/isolation-inputs/`
-- `packages/server/src/advertising/transport/{accounts,managed,reach}.ts` (our four rows and TADMS07b's lines),
+- `packages/server/src/advertising/transport/{accounts,managed,reach,own,index,connected}.ts` (what TADMS07b and 07c wrote there),
   `packages/server/test/advertising/transport/`
 
 ## Do not change
