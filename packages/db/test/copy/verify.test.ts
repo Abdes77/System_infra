@@ -579,6 +579,30 @@ describe('a repair', () => {
     await expect(verifyAndRepair({ ...pair, tenantId, signal: stop.signal })).rejects.toBe(reason);
   });
 
+  it('keeps to the rate in every batch it deletes', async () => {
+    const tenantId = newTenantId();
+    const rows = Array.from({ length: 5 }, (_, i) => ({ ...newRow(name, tenantId), key: `k${i}` }));
+    await addRows(pair.target, name, rows);
+    // A clock that stands still but for the sleeps; the source has no row to write.
+    let now = 0;
+    const sleeps: number[] = [];
+    const sleep = async (ms: number) => {
+      sleeps.push(ms);
+      now += ms;
+    };
+    await repairBuckets({
+      ...pair,
+      tenantId,
+      table: tableOf(name),
+      buckets: 64,
+      differing: Array.from({ length: 64 }, (_, i) => i),
+      batchRows: 2,
+      throttle: { rowsPerSecond: 100, clock: () => now, sleep },
+    });
+    expect(sleeps).toEqual([20, 20, 10]);
+    expect(await rowsOf(pair.target, tenantId, name)).toEqual([]);
+  });
+
   it('refuses a bucket that is none', async () => {
     const bucket = '1) or (1 = 1' as never;
     const options = { ...pair, tenantId: newTenantId(), table: tableOf(name), buckets: 64 };

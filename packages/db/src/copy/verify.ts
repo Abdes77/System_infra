@@ -283,11 +283,9 @@ async function deleteRows(options: Omit<RepairOptions, 'source'>, only: string):
   const { target, tenantId, table, batchRows, throttle, signal } = options;
   const lane = laneOf(target);
   const limit = batchLimit(table, batchRows);
-  // As in the rounds, `maxActive` is about the source; the target keeps to the rate.
-  const pace = paceOf({ ...throttle, maxActive: Number.POSITIVE_INFINITY }, signal);
   const rowsOf = `from ${tableSql(table)} t where t.tenant_id = $1::uuid and ${only}`;
   signal?.throwIfAborted();
-  await pace.read(lane, tenantId, (tx) =>
+  await readTenant(lane, tenantId, (tx) =>
     tx.query(
       `declare copy_stale no scroll cursor with hold for
         select t.tableoid::text as part, t.ctid::text as address ${rowsOf}`,
@@ -297,6 +295,8 @@ async function deleteRows(options: Omit<RepairOptions, 'source'>, only: string):
   try {
     for (let deleted = limit; deleted === limit; ) {
       signal?.throwIfAborted();
+      // A new pace for each batch: its time counts from here, not from the start of the pass.
+      const pace = paceOf(throttle, signal);
       deleted = await writeTenant(lane, tenantId, async (tx) => {
         const rows = await tx.query<{ part: string; address: string }>(
           `fetch forward ${limit} from copy_stale`,
