@@ -3,9 +3,9 @@
 ## Outcome
 
 The track meets "A track is finished when" of `autobuild/CHAIN.md` and every KPI of
-`autobuild/SPEC.md` on this branch, and the readings are recorded. This step has `skip_verify`
-(the accept run below runs `verify` itself). Run each accept run once, in the background, and
-wait; write its readings down. The gate then runs this step's checks again, and that gate run is
+`autobuild/SPEC.md` on this branch, and the readings are recorded. This step has `skip_verify`: the
+gate runs all of `pnpm verify` in parts (`autobuild/verify-split.mjs`, item 4). Run each accept run once, in the
+background, and wait; write its readings down. The gate then runs this step's checks again, and that gate run is
 the proof (it does not read your results from `docs/acceptance/suites.json`).
 
 Order: the cheap checks first, so a missing row fails in seconds, then the long runs.
@@ -26,8 +26,12 @@ Order: the cheap checks first, so a missing row fails in seconds, then the long 
    is at least 90 %. KK5: `pnpm test packages/server-admin/test/playbooks.test.ts` passes; the
    printed KK5 line says every fixture document passes and 0 money figures outside price norms.
 4. `K4_STEP=TKNW2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`,
-   then `pnpm accept:run --only verify --strict` alone and last (together the spec's command; `verify` alone so
-   that nothing else competes with it for the machine). K1: 0 leaks, `tenant.knowledge_playbook_overrides` and the three
+   then one full `pnpm verify` to its end, alone and last, by `autobuild/steps/tknw2-gate.md`, with its line `Verify:
+   exit 0 in <n> s` in your report. Not `accept:run --only verify`: eleven full runs of this track took 1,287 to 1,691 s
+   on this machine, so its 1,000 s limit ends it on time alone (the T20E case). The gate proves verify itself: every
+   phase and every test file through `node autobuild/verify-split.mjs phases`, `test 1`, `test 2` and `merge`, each under
+   the unchanged 1,000 s. No limit is raised, no test skipped. Write one `docs/DECISIONS.md` line that says so
+   (`- TKNW2S09: ...`). K1: 0 leaks, `tenant.knowledge_playbook_overrides` and the three
    `knowledge.playbook.*` procedures covered (`k1.mjs` counts no platform table: the platform table
    and its function are proven by `client-functions.test.ts` and `TKNW2 attack 8`; the generation
    is the staff worker's runner, not a job, `docs/DECISIONS.md` TKNW2S05b). K2: 100 %. K4: passes
@@ -47,10 +51,7 @@ open finding in `docs/security/findings.json` (an id of the track's own block, `
 title that starts with `TKNW2: `) with its `docs/HUMAN_TODO.md` item (`12.3710` and on) and report the step as not done.
 
 Keep going (`autobuild/CHAIN.md`): a flaky test outside this track, a timing near a limit or a minor note is
-one row in `autobuild/FINDINGS.md` (id `TKNW2-<step>-<n>`) and a line in your report, then go on. If the `verify`
-suite ends only because its 1,000 s ran out, run the full verify to its end by `autobuild/steps/tknw2-gate.md`
-too and write its `Verify:` line with the lines `Acceptance verify: timed out` and the seconds: never a raised
-limit, a skip or a loosened test. `origin/main` is not merged here (the closing does it).
+one row in `autobuild/FINDINGS.md` (id `TKNW2-<step>-<n>`) and a line in your report, then go on. `origin/main` is not merged here (the closing does it).
 
 ## Read
 
@@ -60,7 +61,7 @@ limit, a skip or a loosened test. `origin/main` is not merged here (the closing 
 
 ## Owns
 
-- `docs/KPI_LOG.md` (lines); `autobuild/kpi.json` and `docs/acceptance/suites.json` (written by the
+- `docs/KPI_LOG.md` and `docs/DECISIONS.md` (lines); `autobuild/kpi.json` and `docs/acceptance/suites.json` (written by the
   measurements); small repairs of this track's non-protected tests; `docs/security/findings.json`,
   `findings.lock.json`, `docs/HUMAN_TODO.md` (open findings only); `autobuild/FINDINGS.md` (rows)
 
@@ -73,7 +74,7 @@ limit, a skip or a loosened test. `origin/main` is not merged here (the closing 
 
 - every cheap check of item 2 passes
 - the KK4 and KK5 commands of item 3 pass with their printed lines at target
-- the `--strict` accept runs of item 4 exit 0, and the run of item 5 has `pass` or `missed` for
+- the `--strict` accept run of item 4 exits 0, one full `pnpm verify` exits 0 (its line in the report), and the run of item 5 has `pass` or `missed` for
   `kpi:k3`, `kpi:k5`, `kpi:k6`, `kpi:k7`
 - the report has the readings of K1, K2, K3–K7, K4, KK4, KK5, the browser-suite line and the
   requirement lines, and `docs/KPI_LOG.md` has their rows

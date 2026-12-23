@@ -813,7 +813,7 @@
       "kind": "accept",
       "model": "sonnet",
       "effort": "medium",
-      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): runs named measurements by a written brief, writes the readings and no product code, so sonnet at medium; review opus at high compares the readings with the targets without running them again; skip_verify because the accept run includes verify.",
+      "why": "Model table of 22 December 2026 (COORDINATION.md section 13): runs named measurements by a written brief, writes the readings and no product code, so sonnet at medium; review opus at high compares the readings with the targets without running them again; skip_verify because the gate runs every phase and every test file of verify through verify-split.mjs, each part under the unchanged 1,000 s limit (docs/DECISIONS.md T20E).",
       "depends_on": [
         "TKNW2S08"
       ],
@@ -844,9 +844,19 @@
           "timeout_s": 3600
         },
         {
-          "cmd": "pnpm accept:run --only verify --strict",
-          "timeout_s": 1800
-        }
+          "cmd": "node autobuild/verify-split.mjs phases",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node autobuild/verify-split.mjs test 1",
+          "timeout_s": 1000
+        },
+        {
+          "cmd": "node autobuild/verify-split.mjs test 2",
+          "timeout_s": 1000
+        },
+        "node autobuild/verify-split.mjs merge",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TKNW2S09.md"
       ],
       "protect": [
         "packages/blocks/test/contract",

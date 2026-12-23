@@ -64,6 +64,8 @@ is not rewritten; `autobuild/CHAIN.md` rule 4, "Shared documents"):
 
 - The `autobuild/UI_DEFERRED.md` row of the staff screen says that source titles come from web pages and are shown as
   plain text.
+- The `THIRD_PARTY.md` row of `packages/knowledge/src/playbooks/document.ts` (the checks) still describes the rules as of
+  TKNW2S03: add what the repairs F-3710, F-3711 and F-3712 changed.
 
 ## Read
 

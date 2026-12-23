@@ -176,3 +176,10 @@ TKNW2S09 checks that the report or the row exists. The prompt:
 
 The reports and reviews of TKNW2S03, S05 and S05b held notes for later steps, and a builder reads only its own brief. They
 were added to the briefs of TKNW2S06, S07, S08 and S10 as a section "Carried over". No requirement, check or step changed.
+
+## TKNW2S09 and the time of verify, 23 December 2026
+
+Eleven full `pnpm verify` runs of this track took 1,287 to 1,691 s here, so `accept:run --only verify` (limit 1,000 s) can
+only end on time. Its place is taken by the stand-in `main` already has, `autobuild/verify-split.mjs` (track T20E): the gate
+runs every phase and every test file, each part under the unchanged limit. The builder also runs one full `pnpm verify` to
+its end. No limit was raised and no test left out. GitHub's `verify` decides before the merge (COORDINATION.md section 3).
