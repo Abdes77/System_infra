@@ -200,6 +200,84 @@ describe('a crash of the event job', () => {
   });
 });
 
+// Three more points (the review of TADVS05A).
+describe('a crash of the event job at other points', () => {
+  it('between the starts of two workflows: neither run stays, and both are started again', async () => {
+    const ids = [newId(), newId()];
+    const tenantId = await smallTenant(ids.map((id) => eventWorkflow(id, { topic: TOPIC })));
+    await runJobs(tenantId);
+    const id = await writeEventOf(tenantId, TOPIC, { chargeId: newId(), code: 'expired' });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let starts = 0;
+    faults.afterStart = async () => {
+      starts++;
+      if (starts === 2) throw crash();
+    };
+    expect(await runJob(queued({ tenantId, id }), { queue: queueOf(async () => true) })).toBe(
+      'failed',
+    );
+    expect(starts).toBe(2);
+    expect(await left(tenantId)).toEqual(NOTHING);
+    expect(outcomes(await runJobs(tenantId))).toEqual(['done']);
+    expect(await left(tenantId)).toEqual({
+      runs: 2,
+      audits: 1,
+      events: 2,
+      skips: 0,
+      steps: 2,
+      counted: 2,
+    });
+    const { runs } = await written(tenantId);
+    expect(runs.map((r) => r.workflow_id).sort()).toEqual([...ids].sort());
+    for (const run of runs) expect(run.trigger_key).toBe(`evt:${id}`);
+  });
+
+  it('after the job is recorded done, before its audit row: the record goes with the run', async () => {
+    const e = await eventOf();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let recorded = 0;
+    faults.afterStart = async (given) => {
+      faults.afterStart = null;
+      const tx = given as { query: TenantWriteTx['query'] };
+      const query = tx.query;
+      tx.query = (async (sql: string, params?: unknown[]) => {
+        const rows = await query(sql, params);
+        if (!/insert into tenant\.jobs_done/.test(sql)) return rows;
+        recorded++;
+        throw crash();
+      }) as typeof query;
+    };
+    expect(await runJob(queued(e), { queue: queueOf(async () => true) })).toBe('failed');
+    expect(recorded).toBe(1);
+    expect(await left(e.tenantId)).toEqual(NOTHING);
+    expect(outcomes(await runJobs(e.tenantId))).toEqual(['done']);
+    await expectOnce(e);
+  });
+
+  it('cut off by the time limit with the run written: the late commit is refused', async () => {
+    const e = await eventOf();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let go: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    let reached = false;
+    faults.afterStart = async () => {
+      faults.afterStart = null;
+      reached = true;
+      await held;
+    };
+    const options = { queue: queueOf(async () => true), timeLimitMs: 2000 };
+    expect(await runJob(queued(e), options)).toBe('failed');
+    expect(reached).toBe(true);
+    expect(await left(e.tenantId)).toEqual(NOTHING);
+    // The first attempt goes on while the event is delivered again.
+    go();
+    expect(outcomes(await runJobs(e.tenantId))).toEqual(['done']);
+    await expectOnce(e);
+  });
+});
+
 describe('the same event twice', () => {
   it('two jobs at the same moment on two connections: one starts the run, the other ends', async () => {
     const e = await eventOf();
