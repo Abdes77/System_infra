@@ -131,7 +131,7 @@ function checkReading(step, kpi) {
   const r = json(file)?.[kpi] ?? fail(`${file} has no ${kpi}`);
   const kept = json('autobuild/kpi.json')?.[kpi] ?? fail(`autobuild/kpi.json has no ${kpi}`);
   if (kept.value !== r.value || kept.pass !== r.pass) fail(`${kpi}: kpi.json and ${file} differ`);
-  // Fresh: measured in this step after its last change, or in TAB1S12 on the code that stands now.
+  // Fresh: measured in this step after its last change, or in TAB1S12 or its repair TAB1S12b on the code that stands now.
   const paths = ['packages', 'apps', 'tools', 'templates', 'package.json', 'pnpm-lock.yaml'];
   if (r.step === step) {
     const names = [
@@ -145,10 +145,10 @@ function checkReading(step, kpi) {
     if (!Number.isFinite(Date.parse(r.at)) || late.length > 0) {
       fail(`${kpi} was measured before the last change: ${late.join(', ') || 'no time'}`);
     }
-  } else if (step === 'TAB1S13' && r.step === 'TAB1S12') {
+  } else if (step === 'TAB1S13' && ['TAB1S12', 'TAB1S12b'].includes(r.step)) {
     const at = git(['log', '-1', '--format=%H', '--', file]);
     const changed = git(['diff', '--name-only', at, '--', ...paths]);
-    if (changed) fail(`${kpi} must be measured again, code changed since TAB1S12:\n${changed}`);
+    if (changed) fail(`${kpi} must be measured again, code changed since ${r.step}:\n${changed}`);
   } else fail(`${kpi} was measured by ${r.step}, not ${step}`);
   let verdict;
   if (r.value === null) {

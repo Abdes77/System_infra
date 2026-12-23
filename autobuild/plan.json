@@ -1404,6 +1404,94 @@
       "skip_verify": true
     },
     {
+      "id": "TAB1S12b",
+      "title": "Repair of KTB 4: a fresh list of open tests that callers share",
+      "milestone": "M6",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Added during the run: KTB 4 missed its target (24.42 ms against 10 ms) because each fresh read is made anew by every caller. The one repair plan the procedure allows; concurrency that the guard of TAB3 relies on, so opus at high with an opus review at high.",
+      "depends_on": [
+        "TAB1S12"
+      ],
+      "covers": [
+        "Q43.109"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs reading TAB1S12b KTB3",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs reading TAB1S12b KTB4",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test tools/kpi/test/experiments.test.ts packages/server/test/experiments packages/server/test/isolation/experiments.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; out=$(runuser -u postgres -- psql -X -Atc 'select datname from pg_database') || exit 1; test -n \"$out\" || exit 1; if printf '%s\\n' \"$out\" | grep -qx erp_experiments_kpi; then echo 'erp_experiments_kpi was left behind'; exit 1; fi",
+          "timeout_s": 120
+        },
+        {
+          "cmd": "node tools/checks/kpi-log.mjs KTB3 && node tools/checks/kpi-log.mjs KTB4",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs verified TAB1S12b",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node autobuild/steps/tab1-checks.mjs report TAB1S12b 'Rule 14:' 'Settled details:' 'For later steps:' 'KTB3:' 'KTB4:' 'Exit codes:' 'Seed:' 'Disk:'",
+          "timeout_s": 120
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "autobuild/steps/tab1-checks.mjs",
+        "autobuild/steps/tab1-verify.sh",
+        "packages/server-admin/test/experiments/stories",
+        "packages/server-admin/test/experiments/memory-home.ts",
+        "packages/server-admin/test/experiments/stories.test.ts",
+        "packages/db/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "tools/contract-baseline.json",
+        "tools/contract-frozen.json",
+        "packages/db/migrations/platform/4300_experiments.sql",
+        "packages/db/migrations/tenant/4301_tenant_experiments.sql",
+        "packages/db/migrations/platform/4303_experiments_functions.sql",
+        "packages/experiments",
+        "packages/server-admin/src",
+        "packages/db",
+        "tools/kpi/experiments.mjs",
+        "tools/kpi/experiments-child.ts",
+        "tools/kpi/experiments-statements.mjs"
+      ],
+      "skip_verify": true
+    },
+    {
       "id": "TAB1S13",
       "title": "Acceptance and documents",
       "milestone": "M7",
@@ -1412,7 +1500,7 @@
       "effort": "medium",
       "why": "Runs commands, copies readings and writes prescribed sections, with every code path protected so that it cannot repair or weaken anything, so sonnet at medium; the gate checks the record of the one full pnpm verify and runs KTB1, KTB2, K1, K2 and K4 again.",
       "depends_on": [
-        "TAB1S12"
+        "TAB1S12b"
       ],
       "covers": [
         "Q43.101",
