@@ -11,7 +11,7 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
 - autobuild/steps/TADK-common.md
 - autobuild/SPEC.md lines 657 to 677 (Q41.127, Q41.128), 678 to 724 (what TADKS17 will check), 225 to 247
   and 302 to 352 (what the caller owes the guard), 875 to 893 (the day of a raise, decision 30)
-- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13[AC]\|^- TADKS14\|^- TADKS15B" docs/DECISIONS.md`.
+- docs/DECISIONS.md, the lines of the steps whose cases judge this one: `grep -n "^- TADKS0[79]\|^- TADKS13[AC]\|^- TADKS14\|^- TADKS15[BC]" docs/DECISIONS.md`.
   Some answers go beyond the spec's words; those lines say how and why
 - docs/design/part-41.md lines 228 to 294 (4.4 to 4.7)
 - packages/ads/src/index.ts and the comments of src/item.ts, src/guard.ts, src/watch.ts, src/budget.ts;
@@ -71,6 +71,13 @@ follows design 4.4 to 4.7 and uses the real kernel. TADKS17 adds what must hold.
     TADKS15B says that `itemAfter` now covers it;
   - since TADKS15B a budget or end day sent again never lowers the worst case. The stand-in still sends none on purpose, but a
     lost answer can make one: some histories hold it.
+- **What the caller owes** (TADKS15C): a change reaches the platform at most 60 minutes after its verdict (Q41.110, decision 30).
+  - The claim and the verdict are one instant, `sentAt`; it is sent at once. What was not sent within 60 minutes (a crash, a dead system, a queue) is not sent
+    any more: it goes back to `ready` and through the claim, and so the guard, again. Pauses too, but they are claimed again at once.
+  - Histories hold changes and pauses that reach the platform 0 to 60 minutes after the verdict, 60 and 59 often, at least a third of them judged in the last
+    150 minutes before the end of a day, week (Sunday; at LinkedIn Monday begins it) or month; the answer comes then or later still. Until it is confirmed the change
+    stays in flight. The report line `Events: ` counts them, and how many crossed a midnight, a week end and a month end on their way.
+  - A test shows that the stand-in never sends a change older than 60 minutes.
 - `history.ts`: a `fast-check` arbitrary of a history as plain JSON (so that a failing one can be shrunk,
   printed and kept as a case), and the statistics TADKS17 needs for the shares of Q41.130.
 - `pipeline.ts`: `playHistory(history, options)` plays it and gives TADKS17 a call after every event and
@@ -102,7 +109,8 @@ harder test for limits and funds (design section 4), but pauses in flight, resum
 
 - at least 25 histories written by hand in `pipeline.test.ts`: each crash point of Q41.128, a lost answer
   read back, a create missing in two reads and sent again once, an end day moved, a late payment, a
-  refund, a dispute, a stop with a change in flight, 40 days dead, a person's campaign,
+  refund, a dispute, a stop with a change in flight, a raise judged 90 minutes before a month end that arrives 60 minutes later, a claim found again after 61
+  minutes, 40 days dead, a person's campaign,
   a safety pause and the resuming after it, the month end of the review of TADKS13 (Amsterdam 93,000 of 100,000, a raise in
   New York at 23:30 UTC on 31 January) and one with Kiritimati and Pago Pago
 - `node autobuild/steps/tadk-checks.mjs play 45 5` passes

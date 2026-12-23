@@ -54,7 +54,7 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
   a February into a March, an account that was never read, a refund between claim and answer, figures that stop, limits
   that are met exactly, items with lifetime budgets, a cut that costs more (E4).
 - Also a raise that works late on the day it was confirmed, a budget and an end day sent again just before midnight, and a raise
-  minutes after a pause (decision 30). A start on the day on which the budget was lowered while the campaign was paused is the
+  minutes after a pause (decision 30). Every change, pauses too, reaches the platform 0 to 60 minutes after its verdict, often 60, above all around week and month ends. A start on the day on which the budget was lowered while the campaign was paused is the
   caller's to avoid.
 - Hostile input for every exported function (`checkPlan`, `parseLanding`, `planChanges`,
   `planVersionProblems` included): largest amounts, thousands of items and rows, empty lists, doubled
@@ -65,8 +65,6 @@ the report that you kept to it (`Not opened: `). Afterwards you may read everyth
 
 - `node autobuild/steps/tadk-checks.mjs once independent 41` exits 0, and the two spoiled guards are found
   (report line `Can see: `)
-- `spot spend guard` holds five numbers of the rule before TADKS15B until the track session has changed them (docs/DECISIONS.md, `grep -n
-  "TADK plan (after TADKS15"`). If they are the only ones that fail, change nothing in `src`: `Plan changes needed: ` with the five
 - after your last change to the package: `... once kad1 TADKS18 18` exits 0 (another seed than TADKS17B's) and
   `... kad1 TADKS18 18` passes. The heavy runs and the full verify one after the other, in the background,
   never side by side

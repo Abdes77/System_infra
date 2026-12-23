@@ -306,7 +306,7 @@ const SPOT = {
       E2: [13, row(1, 13, 1000), row(1, 11, 1000), {}, [30400, 30400, 31000, 28000, 31750, 29750, 32500, 30750, 51000, 56000]],
       E3: [10, row(1, 10, 1000), row(1, 8, 2000), {}, [30400, 30400, 31000, 28000, 38750, 29750, 39500, 30750, 62000, 56000]],
       E4: [10, row(1, 10, 1000), row(1, 8, 2000), { dailyMinor: 950, since: { day: jan(10), previousMaxMinor: 1000 } }, [40900, 28880, 40900, 26600, 41350, 28263, 41825, 29213, 59900, 53200]],
-      E5: [20, [...row(1, 19, 1000), ...row(20, 20, 1200)], row(1, 18, 1000), { dailyMinor: 1200, since: { day: jan(20), previousMaxMinor: 1000 } }, [36400, 36480, 36400, 33600, 37100, 35700, 37400, 36900, 48800, 67200]],
+      E5: [20, [...row(1, 19, 1000), ...row(20, 20, 1200)], row(1, 18, 1000), { dailyMinor: 1200, since: { day: jan(20), previousMaxMinor: 1000 } }, [36800, 36480, 36800, 33600, 37450, 35700, 37750, 36900, 48800, 67200]],
       E6: [20, row(1, 20, 1000), row(1, 18, 1000), { status: 'paused' }, [22000, 0, 22000, 0, 21500, 0, 21500, 0, 22000, 0]],
       E7: [20, row(1, 20, 1000), row(1, 18, 500), { since: { day: jan(20), previousMaxMinor: 0 } }, [35000, 30400, 35000, 28000, 26500, 29750, 26750, 30750, 35000, 56000]],
       // E2 and E3 with the end day moved today: Google starts the month anew (5c).
@@ -358,7 +358,7 @@ const SPOT = {
     if (!TURNS) return;
     const to = (accountId, objectId, toMinor) => ({ ...change({ kind: 'set_budget', objectId, fromMinor: 100, toMinor }, { kind: 'runner', day: jan(31) }, 'k5'), accountId });
     const at2 = (now, over, changes) => m.guardChanges({ ...turn(now, over), changes }).map((v) => [v.verdict, v.reasons, v.worstCase && [v.worstCase.totalMinor, v.worstCase.totalNextMinor]]);
-    eq(at2(`${jan(31)}T22:30:00Z`, false, [to('nyc', 'n', 2500)]), [['refused', ['total_cap'], [100800, 79040]]], 'month end, both in January');
+    eq(at2(`${jan(31)}T22:30:00Z`, false, [to('nyc', 'n', 2500)]), [['refused', ['total_cap'], [103100, 79040]]], 'month end, both in January');
     eq(at2(`${jan(31)}T23:30:00Z`, true, [to('nyc', 'n', 2500)]), [['refused', ['total_cap'], null]], 'month end, a raise where it is still January');
     eq(at2(`${jan(31)}T23:30:00Z`, true, [to('ams', 'a', 200)]), [['allowed', [], [7040, 9120]]], 'month end, a raise where it is February');
     const stop = { ...change({ kind: 'set_status', objectId: 'n', planKey: null, status: 'paused' }, { kind: 'runner', day: jan(31) }, 'k6'), accountId: 'nyc' };

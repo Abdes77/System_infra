@@ -242,7 +242,7 @@ range.
     `spend` row is 0, so a caller sets `figuresReadAt` only after a complete read. The function cannot see what the
     caller leaves out, so the caller **keeps an item in the list, with its rows, until its last day is settled** (also
     removed ones), and gives an item seen for the first time a row with its budget for every day since `from` on
-    which it may have run. One more duty stands at the end of decision 30 **[TADKS15B]**.
+    which it may have run. Two more duties stand at the end of decision 30 **[TADKS15B]**, one of them the time a change may be on its way: at most 60 minutes from its verdict to the platform **[stricter, TADKS15C]**.
   - An ad, ad group or keyword that a change switches on is listed as an item with `dailyMinor: 0`
     and `lifetimeLeftMinor: 0`: a **costless item**. It costs nothing in every range.
 - **Q41.111 The cost of one item over a range of days** (Q41.5). Ranges: `this` (the month of
@@ -318,8 +318,8 @@ range.
   `x` the milli-days the uncertainty may add: 0 when `t0 = t1`; `1,000 × (t1 − t0)` within one period; else
   what the whole period has over the rest of it: month `max(K(M), 1,000 × days of M) − 1,000 × left(t1)` with `M`
   the month of `t1` **[stricter, TADKS10]**, week `7,000 − 1,000 × week(t1)` **[corrected: M1]**. (Google, 100 raised
-  to 1,000, sent 28 February, confirmed 2 March: `x` = 31,000 − 30,000 = 1,000; from the 2nd 2 × 600 + 30,000 =
-  31,200. The change can have worked on the 1st, and then 31 days are allowed.) `p` is at least the row of `t1` and, when the present
+  to 1,000, sent 28 February, confirmed 2 March: `x` = 31,000 − 30,000 = 1,000; from the 2nd, 5c with `p` 600,
+  2 × max(600, 1,000) + 30,000 = 32,000. The change can have worked on the 1st, and then 31 days are allowed.) `p` is at least the row of `t1` and, when the present
   `since` lies on `t1` already, its `previousMaxMinor`. A moved end day at Google adds `endDayMoved: true`;
   a budget change writes a `since` without it, also after a moved end day in the same month, so that 5d
   counts whenever `p` is 0 or equals `b`. A change of the end day adds nothing to `edits`. Other
@@ -329,8 +329,8 @@ range.
   - A: the most dangerous status and end day: active if it is, or if a change in flight makes it so;
     the latest end day (null is latest).
   - B, only when a budget is in flight, at Google also when an end day is (`b* = b` then)
-    **[corrected: G1]**: A with `b* =` the highest of `b` and all `toMinor`. `w` = local day of `now` +
-    `effectMinutes`, the last day on which the change can start to work. **[stricter: TADKS10 and its review]**
+    **[corrected: G1]**: A with `b* =` the highest of `b` and all `toMinor`. `w` = local day of `now` + 60 minutes +
+    `effectMinutes`, the last day on which the change can start to work **[stricter: TADKS10 and its review; the 60 minutes: TADKS15C]**. The 60 minutes are the longest time on the way to the platform (Q41.110, decision 30); `now` + 60 + `effectMinutes` is at most two hours, so `w` is `today` or the day after, and the change may work on either.
     `early` = `f × max(b*, B(w))` when `w` is after `today` and in the period at hand (that day can spend in
     full before the change works, also by a higher budget that a cut just before left in its row), else 0.
     - Week. At TikTok and LinkedIn only `f × ΣB`. At Meta: days before `today` count `f × ΣB`; the days from
@@ -346,7 +346,7 @@ range.
     Checked by hand: Google, 1 January 23:45, a moved end day in flight, 1,000: 2,000 + 2,000 + 30,000 = 34,000.
     Meta, a Sunday late: 1.75 + 1.75 + 6.25 = 9.75 budgets. Google, 28 February 23:45, `b*` 1,000: March 31,000 + 2,000
     = 33,000. Microsoft, 31 January, 9,000 cut to 500 at 23:40, at 23:45 a raise to 1,000 in flight: February 2 ×
-    9,000 + 28,000 = 46,000. Google, 10 January, the same amounts: 18,000 + 18,000 + 21,000 = 57,000.
+    9,000 + 28,000 = 46,000. Google, 10 January, the same amounts: 18,000 + 18,000 + 21,000 = 57,000. **[TADKS15C]** Amazon, 31 January 22:00, 1,000 raised to 2,000 in flight: February 28 × 2 × 2,000 + 4,000 = 116,000 (at 21:59 it is 56,000).
 
   A `create_campaign` in flight is an item `<accountId>/<planKey>`: paused, with its budget and end
   day. A `set_status` with `objectId: null` finds it by `planKey`.
@@ -483,7 +483,7 @@ range.
 - **Q41.119 What counts while judging** (Q41.6). Everything in flight, every change **allowed**
   earlier in the list, and the change itself, each both applied and not applied (the higher). An
   allowed or judged change counts as the item before it and as `itemAfter(item, action, { sentAt:
-  now, confirmedAt: now, … })`, the higher per range. A second budget change of one item in the
+  now, confirmedAt: now, … })` **and as the same with `confirmedAt` 60 minutes after `now` [stricter, TADKS15C]**, because it may still be on its way (Q41.113); the highest per range. A second budget change of one item in the
   list, or one on an item with a budget in flight, counts as in flight (state B); at Google a change of
   the end day counts here like one of the budget **[corrected: G1]**. So a lowering in
   the list makes no room for a later raise: room comes only when the platform has confirmed it.
@@ -515,7 +515,7 @@ range.
   | --- | --- |
   | `set_status` `active` | the item is not costless |
   | `set_budget` | `toMinor` is over the **lowest** value the budget may have now (its own and every one in flight or allowed); or the budget is null; or **[stricter]** the item's cost in any range is higher after the change (`itemAfter`) than before it |
-  | `set_end_day` | `toDay` is later than the earliest end day it may have now; or **[stricter] [corrected: G1]** the item's cost in any range that can be computed before and after is higher after the change (`itemAfter`) than before it: at Google also when the day is moved **nearer**. From null to a day only by this second test |
+  | `set_end_day` | `toDay` is later than the earliest end day it may have now; or **[stricter] [corrected: G1]** the item's cost in any range that can be computed before and after is higher after the change (`itemAfter`) than before it: at Google also when the day is moved **nearer**. From null to a day only by this second test. "After the change", here and for `set_budget`, is both looks of Q41.119, the higher **[stricter, TADKS15C]** |
   | everything else | never |
 
   The last line of `set_budget` is case E4: at Google and Microsoft a changed budget starts a new
@@ -539,13 +539,13 @@ range.
   - `knownMinor`: all figures read for this month, settled or not. Known of the total: the converted
     sum. Known of the funds: everything managed accounts ever spent.
   - `couldCome(i)` for an interval of `i` minutes: the local days touched by the time from `R −
-    figureDelayMinutes` to `now + i + effectMinutes`; for each such day of this month and each item
+    figureDelayMinutes` to `now + i + 60 minutes + effectMinutes`; for each such day of this month and each item
     `max(0, f × B(d) − 1,000 × figure of that day)`, rounded up per account; for an item with only a
     lifetime budget, `lifetimeLeftMinor`. `R` is `figuresReadAt`; when
     null, the first local day since `from` with a row of `days` over 0 is the first day touched (none: as with `R` =
     `now`), because nothing of it was ever read **[stricter, after TADKS13; it was `now`]**. For the funds
     every touched day counts, also in another month. `B` counts everything in flight. **[stricter]**
-    A pause needs the platform's `effectMinutes`, not 30 minutes everywhere.
+    A pause needs the platform's `effectMinutes`, not 30 minutes everywhere, and before that up to 60 minutes on its way, like every change **[stricter, TADKS15C]**.
   - Three tests: the account limit with the account's own amounts; the total with the converted
     sums (known and what could come each converted and rounded up, then added); the funds with all managed accounts. A null limit, total or funds counts as 0; a missing
     rate counts as over.
@@ -578,7 +578,7 @@ range.
     `ok`, 60, 3,100 (tomorrow is touched).
   - At least 40 fixed cases in `test/fixtures/watch/*.json`, before the code.
   - Property: a platform that keeps **only** the day rule and ignores week and month, figures on
-    time, checks when `nextCheckMinutes` says, pauses that work within `effectMinutes`: 0 of 2,000
+    time, checks when `nextCheckMinutes` says, pauses that reach the platform within 60 minutes and work within `effectMinutes`: 0 of 2,000
     histories pass the account limit, the total or the funds.
 - **Q41.124 `largestDaily`, `largestBudget`** (Q41.8, Q41.11). `largestDaily`: the largest whole `b
   ≥ 0` for which a new item, active from `startDay` with an end day, costs at most `limitMinor −
@@ -602,7 +602,7 @@ range.
   there has `total_cap`, so the answer is then the largest budget that is **not raising**, often lower than the
   present one and 0 at Google after an uneven month. The comment says that a caller does not act on it in
   those hours (it pauses and lowers nothing because of it) but asks again when they are over. With `endDay`: for which the end day can also be moved to that day on the same day, both changes
-  applied with `itemAfter`. Found by halving; a test compares it with trying every value for small limits.
+  applied with `itemAfter`, in both looks of Q41.119 **[stricter, TADKS15C]**. Found by halving; a test compares it with trying every value for small limits.
 
   Addition (chain session, 22 December 2026): a campaign at Google with the budget `largestDaily` cannot
   have its end day moved, because a move starts the month anew (Q41.111, 5c). The comments on
@@ -621,7 +621,7 @@ range.
   unknown for another cause than a missing end day. Nothing active: 35 days later, if the spending
   so far is covered. Without managed accounts: null. A caller that wants the day for campaigns that
   do not exist yet adds them as active items. At Google an item whose end day is not `D` already is
-  counted as `itemAfter` leaves it when its end day is moved to `D` now **[corrected: G1]**, else the guard
+  counted as `itemAfter` leaves it when its end day is moved to `D` now **[corrected: G1]**, the higher of both looks of Q41.119 **[stricter, TADKS15C]**, else the guard
   would refuse the day given here. The need need not grow with `D`: look from the latest day down.
 
 ### The simulated platform and the proof
@@ -670,7 +670,7 @@ range.
   a person's campaigns in a connected account (their budgets fixed); figures late or missing; rates
   that differ between months; crashes *before the claim, after the claim, after sending, before
   recording, after recording*; the whole system dead for 1 to 40 days; a change in the last minutes
-  of a day, of a month and before a clock change. `from` is the contract's day in half of the
+  of a day, of a month and before a clock change; changes, pauses too, that reach the platform up to 60 minutes after their verdict **[TADKS15C]**. `from` is the contract's day in half of the
   histories and up to 7 days earlier in the other half. **Month ends in several zones [decided after TADKS13]**:
   at least half of the histories with two or more accounts have two or three different zones, Amsterdam with New
   York and Kiritimati with Pago Pago (25 hours apart) each in at least 2 % of all histories; raises are tried
@@ -798,7 +798,7 @@ KAD1 is the proof.
    the loss with a `from` no later than the start of the week that holds the first of the month.
 5. **Amazon after a change of budget**: no published rule was found, so only the day rule counts.
 6. **A pause works after `effectMinutes`** (60 on four platforms), not after 30 minutes (design
-   4.6).
+   4.6), and it may be 60 minutes on its way before that (TADKS15C).
 
 **Where the design left something open:**
 
@@ -878,7 +878,7 @@ more may be spent than this spec said. Each correction is stricter; the marks st
       `f × p`. Google and Microsoft, 1,000 raised to 2,000 on 5 January at noon, 2,000 a day read to the 3rd: 6,000 + 2,000 + 4,000 +
       27 × 2,000 = 66,000 (it was 64,000). A cut is as before (`p` is the higher one). Google's page works the month out at
       the edit itself, which gives 64,000: the higher reading counts. With `p` 0 it makes a difference on the first two days of a
-      month or week at most. Q41.113 needed no change: state B counts the day by `B(today)`, which is at least `b*`.
+      month or week at most. Q41.113 needed no change for this: state B counts the day by `B(today)`, which is at least `b*` (its `w` changed in TADKS15C, below).
     - *Nothing changed.* `toMinor` is the budget the item has or, at Google, `toDay` the end day it has. The platform may start anew or
       not, and neither may cost more than is counted. `itemAfter` then writes `since = { day: c, previousMaxMinor: H + ceil((A × H −
       R × b) / f) }`, at Google for the end day with `endDayMoved: true`. `c` is the later of `t1` and the present `since.day`. `H` is the
@@ -890,7 +890,7 @@ more may be spent than this spec said. Each correction is stricter; the marks st
     - *A pause that does not work yet.* A `set_budget` on an item that is not active raises the rows over 0 of the days `t0` to `t1`
       to at least `b′`. TikTok, 500, paused at 19:00, 2,500 set at 19:30: 3,125 for the day (it was 625).
     - *What stays the caller's:* while a change is in flight it gives the `days` of `itemAfter(item, action, { sentAt, confirmedAt: now, … })`, nothing
-      else of it. A campaign whose budget was lowered while paused starts only after `since.day`: `days` does not hold the old budget.
+      else of it. A campaign whose budget was lowered while paused starts only after `since.day`: `days` does not hold the old budget. **A change is sent at once, and reaches the platform at most 60 minutes after its verdict; one that was not sent by then is not sent any more but judged anew [stricter, TADKS15C, 23 December 2026]** (review of TADKS15B). `sentAt` is the instant of the verdict. The kernel counts on it: `w` (Q41.113), both looks (Q41.119), the pause of the watchdog (Q41.123). Example: Amazon, 400 raised to 2,000 in New York, judged on 31 March 22:54, at the platform at 23:34, working at 00:34: April can cost 30 × 2 × 2,000 = 120,000, the guard counted 60,000. Why 60: sending takes seconds and design 4.4 calls it doubt after two minutes, so an hour leaves room for a queue; a change sent again after a doubt passes the claim, and so the guard, once more.
 
 ## Screens for later
 
@@ -924,6 +924,7 @@ typecheck`, `--only lint` and `--only check`, and the builder's line `Verify: ex
 | TADKS14 | Budgets and funded days | build | `budget.ts`: `largestDaily`, `largestBudget`, `fundedUntil`, their properties against the guard | opus, high | opus, high, owed | Q41.124, Q41.125 |
 | TADKS15 | The simulated platform | build | `simulate/`, its cases, the import test. The builder works from the vendors' pages and this spec and does not open `spend.ts` | opus, high | opus, high, owed | Q41.126 |
 | TADKS15B | The day of a raise | build | Added after TADKS15: the day of a change counts by the higher budget; a budget or end day sent again never lowers the worst case; the simulator against `worstCase` | opus, high | opus, high, owed | Q41.111, Q41.112, Q41.124 |
+| TADKS15C | A change on its way | build | Added after TADKS15B: a change may reach the platform up to 60 minutes after its verdict; `w`, the guard, the budgets, the funds and the watchdog count it; the simulator against `worstCase` from the instant of sending | opus, high | opus, high, owed | Q41.110, Q41.113, Q41.119, Q41.120, Q41.123 to Q41.125 |
 | TADKS16 | Histories and the server's stand-in | test | `test/kad1/history.ts`, `pipeline.ts`, crash points | opus, high | opus, high, owed | Q41.127, Q41.128 |
 | TADKS17 | The proof | test | The checks, planted faults, the watchdog's property, `worker.ts`, `tools/kpi/ads-kernel.mjs` and its test; 100,000 histories with 0 violations | opus, high | opus, high, owed | Q41.123, Q41.129 to Q41.132 |
 | TADKS18 | Independent proof and harden | harden | An agent that did not see the work writes its own generator and month model from design section 4 and this spec, without opening `test/kad1/` (at least 20,000 histories), and looks for inputs that throw, slow down or pass a limit; every find becomes a named case and is mended | opus, high | opus, high, owed | Q41.101 to Q41.133 |
@@ -931,7 +932,7 @@ typecheck`, `--only lint` and `--only check`, and the builder's line `Verify: ex
 
 Order: as numbered. TADKS03 to TADKS07 (plans) and TADKS08 to TADKS14 (money) touch different files;
 both need TADKS01 and TADKS02, and TADKS09 also needs the keys of TADKS05. So two builders may work
-side by side. TADKS15 needs TADKS08; TADKS16 needs TADKS07, TADKS14 and TADKS15B.
+side by side. TADKS15 needs TADKS08; TADKS16 needs TADKS07, TADKS14 and TADKS15C.
 
 The design counted 16 steps; this is 19: the fixed cases have a step of their own before the code,
 the proof is split into histories and checks, and the design's demand for a reviewer's own histories

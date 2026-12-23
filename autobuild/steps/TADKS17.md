@@ -37,8 +37,8 @@ planted faults show that the checks can see. If a property breaks, the function 
   also of those that have left it, compared after every event until the last account's midnight has passed. A sum of the
   accounts' present months would hide the very fault.
 - **The day of a raise** counts by the higher budget since TADKS15B, as the simulator spends it: `f` x (new - old) over the worst case is no
-  longer an open question but a violation. `Plan changes needed: ` also names the five numbers of `tadk-checks.mjs` that TADKS15B found
-  out of date, if `node autobuild/steps/tadk-checks.mjs spot spend guard` still fails on them.
+  longer an open question but a violation.
+  So is a change that arrives up to 60 minutes after its verdict (TADKS15C).
 - **A later month** (TADKS13C): the guard judges this month and the next, and counts a campaign without a near end day
   there as in the dearest month there is. So a raise allowed in January holds for March too. A history that breaks property
   1 or 2 in a third month is a violation like any other: never exclude it from the count.

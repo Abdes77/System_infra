@@ -110,7 +110,7 @@
     "Q41.102"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS01 'Rule 14:' 'Settled details:' 'Verify time:'",
     "node autobuild/steps/tadk-checks.mjs package",
     "node autobuild/steps/tadk-checks.mjs types",
@@ -314,7 +314,7 @@
     "Q41.103"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS02 'Rule 14:' 'Settled details:' 'Verify time:' 'Pages read:' 'Plan changes needed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS02",
     "node autobuild/steps/tadk-checks.mjs capabilities",
@@ -432,7 +432,7 @@
     "Q41.104"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS03 'Rule 14:' 'Settled details:' 'Verify time:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS03",
     "node autobuild/steps/tadk-checks.mjs signatures checkPlan planHash",
@@ -550,7 +550,7 @@
     "Q41.106"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS04 'Rule 14:' 'Settled details:' 'Verify time:' 'Cases per code:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS04",
     "node autobuild/steps/tadk-checks.mjs exports TADKS04",
@@ -668,7 +668,7 @@
     "Q41.133"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS05 'Rule 14:' 'Settled details:' 'Verify time:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS05",
     "node autobuild/steps/tadk-checks.mjs spot keys landing",
@@ -787,7 +787,7 @@
     "Q41.108"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS06 'Rule 14:' 'Settled details:' 'Verify time:' 'Left to TADKS07:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS06",
     "node autobuild/steps/tadk-checks.mjs signatures planChanges",
@@ -904,7 +904,7 @@
     "Q41.108"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS07 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS07",
     "node autobuild/steps/tadk-checks.mjs exports TADKS07",
@@ -1022,7 +1022,7 @@
     "Q41.108"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS07A 'Rule 14:' 'Settled details:' 'Verify time:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS07A",
     "node autobuild/steps/tadk-checks.mjs types",
@@ -1140,7 +1140,7 @@
     "Q41.109"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS08 'Rule 14:' 'Settled details:' 'Verify time:' 'Speed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS08",
     "ERP_SLOW_TESTS=1 pnpm test packages/ads/test/calendar.slow.test.ts",
@@ -1263,7 +1263,7 @@
     "Q41.115"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS09 'Rule 14:' 'Settled details:' 'Verify time:' 'By hand:' 'Found:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS09",
     "node autobuild/steps/tadk-checks.mjs cases spend",
@@ -1383,7 +1383,7 @@
     "Q41.123"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS09B 'Rule 14:' 'Settled details:' 'Verify time:' 'Unclear:' 'Plan changes needed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS09B",
     "node autobuild/steps/tadk-checks.mjs cases guard",
@@ -1509,7 +1509,7 @@
     "Q41.113"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS10 'Rule 14:' 'Settled details:' 'Verify time:' 'Provides:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS10",
     "node autobuild/steps/tadk-checks.mjs spot item",
@@ -1634,7 +1634,7 @@
     "Q41.116"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS11 'Rule 14:' 'Settled details:' 'Verify time:' 'Provides:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS11",
     "node autobuild/steps/tadk-checks.mjs spot spend item",
@@ -1762,7 +1762,7 @@
     "Q41.121"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS12 'Rule 14:' 'Settled details:' 'Verify time:' 'Provides:' 'Speed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS12",
     "node autobuild/steps/tadk-checks.mjs spot guard spend",
@@ -1884,7 +1884,7 @@
     "Q41.123"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS13 'Rule 14:' 'Settled details:' 'Verify time:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS13",
     "node autobuild/steps/tadk-checks.mjs spot watch",
@@ -2009,7 +2009,7 @@
     "Q41.123"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS13A 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:' 'Speed:' 'Held:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS13A",
     "node autobuild/steps/tadk-checks.mjs cases guard TADKS13A",
@@ -2135,7 +2135,7 @@
     "Q41.132"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS13B 'Rule 14:' 'Settled details:' 'Verify time:' 'Same answers:' 'Tests:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS13B",
     "node autobuild/steps/tadk-checks.mjs spot spend item guard watch turns",
@@ -2262,7 +2262,7 @@
     "Q41.119"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS13C 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:' 'Never read:' 'Speed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS13C",
     "node autobuild/steps/tadk-checks.mjs cases guard TADKS13C",
@@ -2393,7 +2393,7 @@
     "Q41.125"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS14 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS14",
     "node autobuild/steps/tadk-checks.mjs spot budget",
@@ -2519,7 +2519,7 @@
     "Q41.126"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS15 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:' 'Not opened:' 'Provides:' 'Speed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS15",
     "node autobuild/steps/tadk-checks.mjs signatures createSimPlatform",
@@ -2647,7 +2647,7 @@
     "Q41.124"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS15B 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:' 'Never lower:' 'Cut while paused:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS15B",
     "node autobuild/steps/tadk-checks.mjs cases spend TADKS15B",
@@ -2768,6 +2768,148 @@
    "skip_verify": true
   },
   {
+   "id": "TADKS15C",
+   "title": "A change on its way",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A change that reaches the platform some minutes after the guard judged it, close to the end of a week or month, could cost up to twice what was counted (Amazon: April 120,000 over 60,000); found by the build and the review of TADKS15B and decided the stricter way, before histories are built on it. Few lines in four files, but money rules at the instant every verdict is given, so opus at high builds and reviews them. Its independent review would have run on fable at high; it runs on opus at high and is written in FABLE_OWED.md.",
+   "depends_on": [
+    "TADKS15B"
+   ],
+   "covers": [
+    "Q41.110",
+    "Q41.113",
+    "Q41.119",
+    "Q41.120",
+    "Q41.123",
+    "Q41.124",
+    "Q41.125"
+   ],
+   "checks": [
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "node autobuild/steps/tadk-checks.mjs report TADKS15C 'Rule 14:' 'Settled details:' 'Verify time:' 'Plan changes needed:' 'Never lower:' 'On the way:'",
+    "node autobuild/steps/tadk-checks.mjs mended TADKS15C",
+    "node autobuild/steps/tadk-checks.mjs cases spend TADKS15C",
+    "node autobuild/steps/tadk-checks.mjs cases watch TADKS15C",
+    "node autobuild/steps/tadk-checks.mjs cases guard TADKS15C",
+    "node autobuild/steps/tadk-checks.mjs spot spend item guard watch budget turns",
+    "node autobuild/steps/tadk-checks.mjs signatures guardChanges worstCase largestDaily fundedUntil watchSpend",
+    "node autobuild/steps/tadk-checks.mjs exports all",
+    "node autobuild/steps/tadk-checks.mjs hardlimit",
+    "node autobuild/steps/tadk-checks.mjs run spend item guard watch",
+    "node autobuild/steps/tadk-checks.mjs kept spend item guard watch",
+    "node autobuild/steps/tadk-checks.mjs speed 4",
+    "node tools/verify.mjs --only typecheck",
+    "node tools/verify.mjs --only lint",
+    "node tools/verify.mjs --only check",
+    "node autobuild/steps/tadk-checks.mjs time 23"
+   ],
+   "protect": [
+    "apps",
+    "e2e",
+    "templates",
+    "patches",
+    "contracts",
+    "packages/ads-signals",
+    "packages/ads-wire-linkedin",
+    "packages/ads-wire-meta",
+    "packages/ai-evals",
+    "packages/api-contract",
+    "packages/api-contract-admin",
+    "packages/blocks",
+    "packages/blocks-staff",
+    "packages/builder",
+    "packages/config",
+    "packages/country-packs",
+    "packages/db",
+    "packages/egress",
+    "packages/einvoice",
+    "packages/formula",
+    "packages/i18n",
+    "packages/jobs",
+    "packages/knowledge",
+    "packages/ledger",
+    "packages/money",
+    "packages/permissions",
+    "packages/print",
+    "packages/purchasing",
+    "packages/records",
+    "packages/regions",
+    "packages/runtime",
+    "packages/scheduling",
+    "packages/script-sandbox",
+    "packages/script-sdk",
+    "packages/server",
+    "packages/server-admin",
+    "packages/settings-registry",
+    "packages/stock",
+    "packages/tax",
+    "packages/ui",
+    "packages/workflow",
+    "package.json",
+    "pnpm-workspace.yaml",
+    "pnpm-lock.yaml",
+    ".dependency-cruiser.cjs",
+    "vitest.config.ts",
+    "turbo.json",
+    "biome.json",
+    "tsconfig.base.json",
+    "playwright.config.ts",
+    "playwright.perf.config.ts",
+    "playwright.pwa.config.ts",
+    "CLAUDE.md",
+    "tools",
+    "docs/ACCOUNTS.md",
+    "docs/API.md",
+    "docs/ARCHITECTURE.md",
+    "docs/BLOCKS.md",
+    "docs/BUILD_REPORT.md",
+    "docs/FORMULAS.md",
+    "docs/HOWTO.md",
+    "docs/HUMAN_TODO.md",
+    "docs/KPI_LOG.md",
+    "docs/OPEN_QUESTIONS.md",
+    "docs/README.md",
+    "docs/REQUIREMENTS.md",
+    "docs/RUNBOOK.md",
+    "docs/SETTINGS.md",
+    "docs/SPEC.md",
+    "docs/THREAT_MODEL.md",
+    "docs/WORKFLOWS.md",
+    "docs/acceptance",
+    "docs/contracts",
+    "docs/design",
+    "docs/plan",
+    "docs/research",
+    "docs/samples",
+    "docs/security",
+    "autobuild/steps",
+    "autobuild/specs",
+    "autobuild/archive",
+    "autobuild/SPEC.md",
+    "autobuild/FABLE_OWED.md",
+    "autobuild/kpi.json",
+    "packages/ads/package.json",
+    "packages/ads/tsconfig.json",
+    "packages/ads/test/imports.test.ts",
+    "packages/ads/src/model.ts",
+    "packages/ads/src/capabilities.ts",
+    "packages/ads/src/change.ts",
+    "packages/ads/src/index.ts",
+    "packages/ads/src/simulate",
+    "packages/ads/test/simulate",
+    "packages/ads/src/item.ts",
+    "packages/ads/test/fixtures/item"
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true
+  },
+  {
    "id": "TADKS16",
    "title": "Histories and the stand-in of the server",
    "milestone": "M3",
@@ -2779,14 +2921,14 @@
     "TADKS07A",
     "TADKS13C",
     "TADKS14",
-    "TADKS15B"
+    "TADKS15C"
    ],
    "covers": [
     "Q41.127",
     "Q41.128"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS16 'Rule 14:' 'Settled details:' 'Verify time:' 'Per history:' 'Events:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS16",
     "node autobuild/steps/tadk-checks.mjs reviewed TADKS16",
@@ -2907,13 +3049,13 @@
    "why": "Split from TADKS17: it needs only the simulated platform and watchSpend, and proves the last net by itself; a generator that misses the worst moment would prove nothing, so opus at high. Its independent review would have run on fable at high; it runs on opus at high and is written in FABLE_OWED.md.",
    "depends_on": [
     "TADKS13A",
-    "TADKS15B"
+    "TADKS15C"
    ],
    "covers": [
     "Q41.123"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS16B 'Rule 14:' 'Settled details:' 'Verify time:' 'Watched:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS16B",
     "node autobuild/steps/tadk-checks.mjs exports all",
@@ -3037,7 +3179,7 @@
     "Q41.132"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS17 'Rule 14:' 'Settled details:' 'Verify time:' 'Planted faults:' 'Shares:' 'Violations found:' 'Plan changes needed:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS17",
     "node autobuild/steps/tadk-checks.mjs types",
@@ -3170,7 +3312,7 @@
     "Q41.132"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS17B 'Rule 14:' 'Settled details:' 'Verify time:' 'KAD1:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS17B",
     "node autobuild/steps/tadk-checks.mjs reviewed TADKS17B",
@@ -3415,7 +3557,7 @@
     "Q41.133"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS18 'Rule 14:' 'Settled details:' 'Verify time:' 'Not opened:' 'Can see:' 'Finds:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS18",
     "node autobuild/steps/tadk-checks.mjs reviewed TADKS18",
@@ -3589,7 +3731,7 @@
     "Q41.134"
    ],
    "checks": [
-    "echo 'ddb025407f9995b9c77ac64b59344623cd4121cacbe6c9ddf4c07efad0bd27d3  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
+    "echo '4b132811f2efda99511382397a83ac0775f7e583ccad20a57dad81e2b533ddec  autobuild/steps/tadk-checks.mjs' | sha256sum -c --quiet",
     "node autobuild/steps/tadk-checks.mjs report TADKS19 'Rule 14:' 'Settled details:' 'Verify time:' 'Copied files:' 'Requirements:' 'Deploy:' 'Ready message:'",
     "node autobuild/steps/tadk-checks.mjs mended TADKS19",
     "node autobuild/steps/tadk-checks.mjs reviewed TADKS19",

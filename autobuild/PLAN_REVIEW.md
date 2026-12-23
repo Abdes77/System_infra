@@ -283,6 +283,16 @@ Not run by the planner: the package's suite (it uses the shared test databases);
 
 Test seconds: 22 at TADKS15B, then as before. The package stood at 12.3 s in the review of TADKS15.
 
+## Window after TADKS15B (23 December 2026)
+
+| Point | What was done | Where |
+| --- | --- | --- |
+| 1 A change on its way to the platform | Up to 60 minutes from the verdict count in `w`, in the guard, the budgets, the funds and the watchdog. Tried on a copy, 30,000 stories per platform from the instant of sending: 0 above (before, of 5,000: 220, 53, 105, 41, 23, 115) | Q41.110, 113, 119, 120, 123 to 125, decision 30; new step TADKS15C |
+| 2 What the caller owes | Sent within 60 minutes of the verdict or judged anew; late arrivals in the histories | TADKS16, 16B, 17, 18 |
+| 3 Old text | The example in Q41.112; the sentences on the five numbers | SPEC.md; TADKS17, 18 |
+
+Test seconds: 23 at TADKS15C (20.0 in the review of TADKS15B), then as before: TADKS16 has 24, so TADKS15C aims at 21.
+
 ## For the ready message
 
 1. **Exports beside design 14.5:** `itemAfter`, `largestBudget` (with an optional `endDay`), `largestMovableDaily`,
