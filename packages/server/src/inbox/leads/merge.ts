@@ -1144,6 +1144,9 @@ async function finishMerge(run: MergeRun): Promise<MergeResult> {
  * Every other suggestion of the merged lead names the kept one from now on; one that would pair a
  * lead with itself, or repeat a pair and reason, is dismissed. A pair a member dismissed stays
  * dismissed by them under the kept lead: a repeated one gives their decision to the row it repeats.
+ * An open one gets a new id with its new pair: what a member decides on the pair they saw in the list
+ * (`strangersConfirmed`, a dismissal) must not reach a lead they did not see. Its queued job finds
+ * nothing then; `finishMerge` queues the new one.
  */
 async function repointSuggestions(tx: TenantWriteTx, run: MergeRun): Promise<void> {
   const others = await tx.query<{ id: string; other_id: string; state: string }>(
@@ -1158,7 +1161,8 @@ async function repointSuggestions(tx: TenantWriteTx, run: MergeRun): Promise<voi
     if (otherId !== run.keepId) {
       const moved = await tx.query(
         `update tenant.inbox_merge_suggestions m
-            set lead_id = least($3::uuid, $4::uuid), other_lead_id = greatest($3::uuid, $4::uuid),
+            set id = case when m.state = 'open' then $6::uuid else m.id end,
+                lead_id = least($3::uuid, $4::uuid), other_lead_id = greatest($3::uuid, $4::uuid),
                 keep_lead_id = case when m.keep_lead_id = $5::uuid then $3::uuid
                                     else m.keep_lead_id end,
                 updated_at = now()
@@ -1169,7 +1173,7 @@ async function repointSuggestions(tx: TenantWriteTx, run: MergeRun): Promise<voi
                  and repeated.lead_id = least($3::uuid, $4::uuid)
                  and repeated.other_lead_id = greatest($3::uuid, $4::uuid))
           returning m.id`,
-        [tx.tenantId, id, run.keepId, otherId, run.mergeId],
+        [tx.tenantId, id, run.keepId, otherId, run.mergeId, newId()],
       );
       if (moved.length > 0) continue;
       await tx.query(

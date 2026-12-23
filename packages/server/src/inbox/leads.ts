@@ -579,6 +579,10 @@ function decodeScan(list: ScanList, cursor: string): ScanPosition {
  * cursor names only a row that was returned in this call (TINBS14, F-19): one the caller may not
  * read is never named, nor its time. When the scan ends on `UNREAD_SCAN_MAX` rows without one that
  * was returned, there is nothing the cursor may name, and the list ends there.
+ *
+ * A full page has a cursor as soon as any row follows it. With `quiet` only when a row that is
+ * returned follows (looked for up to the same `UNREAD_SCAN_MAX`), so that a cursor to an empty page
+ * does not tell of rows the caller may not read.
  */
 export async function scanReturned<P extends ScanPosition, T>(scan: {
   list: ScanList;
@@ -589,6 +593,7 @@ export async function scanReturned<P extends ScanPosition, T>(scan: {
   /** The item of each row the caller may read, by the row's id. */
   returned(rows: P[]): Promise<ReadonlyMap<string, T>>;
   keep?(item: T): boolean;
+  quiet?: boolean;
 }): Promise<Page<T>> {
   const { list, limit } = scan;
   const kept: T[] = [];
@@ -599,26 +604,34 @@ export async function scanReturned<P extends ScanPosition, T>(scan: {
   /** Whether rows may follow `anchor` (unknown until a chunk ends short). */
   let more = true;
   let scanned = 0;
-  while (kept.length < limit && scanned < UNREAD_SCAN_MAX) {
-    const count = Math.min(limit + 1, UNREAD_SCAN_MAX - scanned);
+  while ((kept.length < limit || scan.quiet === true) && scanned < UNREAD_SCAN_MAX) {
+    // A full page only looks for the next returned row: in large chunks, however short the page.
+    const chunk = (kept.length < limit ? limit : LEADS_LIMIT_MAX) + 1;
+    const count = Math.min(chunk, UNREAD_SCAN_MAX - scanned);
     const rows = await scan.read(position, count);
     scanned += rows.length;
     const items = rows.length === 0 ? new Map<string, T>() : await scan.returned(rows);
     let full = false;
+    let follows = false;
     let rest = 0;
     for (const [i, row] of rows.entries()) {
       position = { at: row.at, id: row.id };
       const item = items.get(row.id);
       if (item === undefined) continue;
+      if (kept.length === limit) {
+        follows = true;
+        break;
+      }
       anchor = position;
       if (scan.keep && !scan.keep(item)) continue;
       kept.push(item);
-      if (kept.length === limit) {
+      if (kept.length === limit && scan.quiet !== true) {
         full = true;
         rest = rows.length - i - 1;
         break;
       }
     }
+    if (follows) break;
     if (full) {
       // Rows read after the last one shown, or a full chunk: more may follow.
       more = rest > 0 || rows.length === count;

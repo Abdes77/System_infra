@@ -567,6 +567,20 @@ describe('inbox.leads.assessNow', () => {
     expect(await queued()).toBe(10);
     await ok('inbox.leads.assessNow', { leadId: beside });
   });
+
+  it('calls at the same time do not pass the limit together', async () => {
+    const leadId = await onTest();
+    const answers = await Promise.all(
+      Array.from({ length: ASSESS_NOW_PER_DAY + 4 }, () =>
+        call('inbox.leads.assessNow', { leadId }, admin),
+      ),
+    );
+    expect(answers.map((a) => a.status).sort()).toEqual([
+      ...Array(ASSESS_NOW_PER_DAY).fill(200),
+      ...Array(4).fill(422),
+    ]);
+    expect(await eventsOf(INBOX_LEADS_ASSESS_JOB, 'leadId', leadId)).toBe(ASSESS_NOW_PER_DAY);
+  });
 });
 
 describe('inbox.leads.suggestions.list', () => {
@@ -648,6 +662,11 @@ describe('inbox.leads.suggestions.list', () => {
     expect(third.items.map((s) => s.id)).toEqual([readable[2]]);
     expect(third.nextCursor).toBeNull();
     expect((await list({})).items.map((s) => s.id)).toEqual(readable);
+
+    // Only pairs the caller cannot read follow: the page says that nothing does.
+    await unreadable([at(-10), at(-20), at(-30)]);
+    expect(await list({ limit: 1, cursor: second.nextCursor })).toEqual(third);
+    expect((await list({ limit: 3 })).nextCursor).toBeNull();
 
     await unreadable(Array.from({ length: UNREAD_SCAN_MAX }, (_, i) => at(3000 - i)));
     const capped = await list({ limit: 2 });
@@ -837,6 +856,25 @@ describe('accept, dismiss and merge', () => {
     ).toEqual({ suggestionId: id, state: 'merging' });
     // Whom the member confirmed: the two people, never the visitor beside them.
     expect(await confirmationsOf(id)).toBe(2);
+  });
+
+  it('a decision on a listed pair does not reach the lead that took one of the two in since', async () => {
+    const [x, y, z] = [await onTest(), await onTest(), await onTest()];
+    const listed = await suggest(x, y, 'conversation_key');
+    const { suggestionId } = await ok<{ suggestionId: string }>('inbox.leads.merge', {
+      keepId: z,
+      mergeId: y,
+    });
+    await runMerge(suggestionId);
+    // The member saw x and y: what they say of the two says nothing of x and z.
+    const accept = { id: listed, keepId: x, strangersConfirmed: true };
+    await refused('inbox.leads.suggestions.accept', accept, 'NOT_FOUND');
+    await refused('inbox.leads.suggestions.dismiss', { id: listed }, 'NOT_FOUND');
+    // The pair as it is now is a suggestion to decide on.
+    const { items } = await ok<SuggestionPage>('inbox.leads.suggestions.list', {});
+    const now = items.find((s) => s.leads.every((l) => [x, z].includes(l.id))) as Suggestion;
+    expect(now).toMatchObject({ reason: 'conversation_key', betweenStrangers: true });
+    await ok('inbox.leads.suggestions.accept', { ...accept, id: now.id });
   });
 
   it('a visitor alone on a lead and the owner of the number they typed are no strangers', async () => {

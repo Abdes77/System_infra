@@ -34,6 +34,10 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
   11. a member's merge joins for the AI only the people of its two sides: a visitor beside one of them
      still gets nothing of either, and an automatic merge confirms nobody; a visitor beside A who typed B's phone brings no
      member to join A and B without `strangersConfirmed`.
+  12. a visitor who opens 30 website chats at once past the daily AI limit gives staff 5 notices and one closing notice that
+     says how many wait, never 30 emails; an email customer in that hour still reaches staff, and so does a website chat whose emergency
+     the model marked before the limit (the cap is TINB4S08b's);
+  13. the attacks on AI replies with lead assessment on (next paragraph).
   Add cases where you find more; never loosen an existing one.
 - `packages/permissions/test/matrix/part-36.test.ts` and `part-36-oracle.ts`: the qualification
   fields of `lead` (TINB4S01) are, for each CRM role, neither hidden nor read-only beyond the lead's
@@ -49,27 +53,12 @@ section 12; `docs/design/part-36.md` 6 and 13 L7):
   `autobuild/FINDINGS.md` (`autobuild/CHAIN.md` "Keep going"). They are not repaired here.
 
 
-**From the review of TINB4S06d (decided by the orchestrator, 23 December): a flood of staff notices.** Past the daily AI limit every website chat raises its own `inbox.unanswered` for each recipient, with an instant email. An anonymous visitor who opens many chats can so send staff any number of emails; before TINB4S06d it was one a day. Repair: for conversations of the channel kinds in `UNPROVEN_KEY_CHANNELS` (the website chat) at most **5** such notices per tenant and hour are raised, counted safely under parallel runs; the writers still get their fixed notice, and the messages stay unanswered and visible in the inbox. Other channels are not capped. One attack case of its own (30 chats opened at once past the limit: 5 staff notices, 30 writers told; an email customer's message in the same hour still tells staff), one line in `docs/DECISIONS.md`. This adds one to the number of attack cases the gate asks for.
-Two binding points of chain session A (23 December):
-
-1. **The cap never holds back an emergency that was recognised.** Only the model recognises one (`handoff_to_human` with
-   urgency `high`); that notice is `inbox.handoff`, which the cap does not touch, on any channel. Assert it: with the cap
-   used up, a website chat whose emergency the model marked still reaches staff at once. Past the limit no model runs, so
-   nothing can tell an emergency among the held-back chats; do not add a word list that pretends to. Point 2 and the
-   writer's safety notice are what covers them; say so in the report and in `docs/DECISIONS.md`.
-2. **What the cap holds back is not lost silently.** The first notice held back in an hour raises one closing notice to the
-   same recipients, with the instant email: more website chats are waiting, look at the inbox list. It names how many wait, and
-   the number in the app is right at the end of the hour too (one row per recipient and hour that is brought up to date, not
-   a second email). Ids and counts only. Test: 30 chats at once give 5 notices and one closing notice that says 25; the next
-   hour starts anew.
-
 **From the build of TINB4S08 (orchestrator, 23 December): the attacks on AI replies with assessment on.** The TINB3 attack cases of
 `isolation/inbox.test.ts` take the lead binding away while they run, because their scripted model answers `inbox.reply` only. So they prove
 nothing for a tenant that has AI replies and lead assessment on together, which is the normal case. Add one attack case that has both on, with
 a model scripted per task (`inbox.reply`, `inbox.leads`): the texts of the TINB3 attacks (instructions in a customer's message, another
 tenant's ids, a visitor with V's typed address) go through ingest, reply and assessment, and neither model call holds anything of another tenant
-or of a person outside the scope, no reply and no record field carries it, and the `update_lead_fields` tool writes nothing. This adds one to the
-number of attack cases the gate asks for (13 now).
+or of a person outside the scope, no reply and no record field carries it, and the `update_lead_fields` tool writes nothing.
 
 ## Read
 
@@ -83,7 +72,7 @@ number of attack cases the gate asks for (13 now).
 ## Owns
 
 - `packages/server/test/isolation/inbox.test.ts` (added cases), `packages/permissions/test/matrix/part-36*.ts`
-- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration `3633_…` for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
+- Repairs in `packages/server/src/inbox/**`, `packages/server/src/procedures/inbox.ts`, `packages/server/src/adapters/model.ts` (its `runModelSteps` only), and only as a new additive migration (`3634_…` or the next free one) for the database, with tests under `packages/server/test/**`, `packages/db/test/**`
 - `docs/security/findings.json`, `findings.lock.json`, `docs/BUILD_REPORT.md` (only through `findings.mjs --report --write`), `docs/HUMAN_TODO.md` (one item per open finding), `docs/DECISIONS.md` (lines at the end)
 
 ## Do not change
@@ -103,7 +92,7 @@ number of attack cases the gate asks for (13 now).
 
 - a full `pnpm verify` exited 0 (common file section 1; the report's `Verify:` line)
 - in that run the attack cases, `part-36.test.ts` and every test of the track pass; the report gives the growth of `isolation/inbox.test.ts` and `part-36.test.ts`, read from `.tmp/tinb4-verify-TINB4S09.json`, against the seconds after TINB2 was merged (30.3 s and 4.2 s, `autobuild/reports/TINB4mergeTINB2.md`; at most 20 s more together)
-- `test $(grep -oE "it\(.TINB4 attack [0-9]+:" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 11` succeeds (distinct case titles)
+- `test $(grep -oE "it\(.TINB4 attack [0-9]+:" packages/server/test/isolation/inbox.test.ts | sort -u | wc -l) -ge 13` succeeds (distinct case titles)
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass (run them in the background)
 - `node tools/checks/findings.mjs --closed TINB4S09`, `--schema` and `--report` exit 0
 - the report names, per attack case, the line of code it guards, and holds `FINDINGS:` (or "none")
@@ -117,9 +106,9 @@ number of attack cases the gate asks for (13 now).
 You are the independent review of the whole track (`docs/REQUIREMENTS.md` section 12) and saw none
 of the work. It would run on Fable and runs on Opus at high (`autobuild/CHAIN.md`, "Fable reviews
 wait for the owner"). Form your own findings first; only then read the review reports of TINB4S01,
-S03, S04, S06, S07a, S07b and S08 (`autobuild/reports/*.review.md`) to see what they covered.
+S03, S04, S06, S07a, S06b, S06c, S06d, S07b, S08 and S08b (`autobuild/reports/*.review.md`) to see what they covered.
 Focus on what had no independent review (S02, S05, this step's attack cases and repairs) and on the
-seams between steps, from `git diff origin/main --stat`:
+seams between steps, from `git diff b9abb275c --stat` (TINB2's head, which this branch holds; what is TINB2's is not yours to review):
 
 1. The merge and the assessment: the merge's last step queues one assessment of the kept lead
    (S07b's line in `merge.ts`); a pending write of the merged lead is finished, never moved.
@@ -149,6 +138,6 @@ conversation keys, permissions) done on Opus at high; Fable second look owed | g
 --grep '^TINB4S09' |`. Copy the `FINDINGS:` lines of both reports into `autobuild/FINDINGS.md`.
 
 **For the independent review of this step (23 December):** the reviewers of TINB4S01, S04 and S07a had read the builder's report before
-forming their own findings. Review these three blind, from the code and the brief only, before opening any report: the tables and their
-isolation (S01), `leads/merge.ts` (S04), `leads/write.ts` (S07a). For S07a look also at a lead whose stored status is no longer an
+forming their own findings. Review these four blind, from the code and the brief only, before opening any report: the tables and their
+isolation (S01), `leads/merge.ts` (S04), `leads/write.ts` (S07a), the lead procedures and `scanReturned` (S08). For S07a look also at a lead whose stored status is no longer an
 option of the bound field (can a publish cause that?): its write must not pass over won, lost or merged.

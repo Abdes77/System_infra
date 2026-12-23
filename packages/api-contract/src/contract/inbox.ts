@@ -224,6 +224,7 @@ export const inboxLeadBindingSchema = z.object({
 
 /** Two leads that may be one person (TINB4S08), as the caller may see them. */
 export const inboxLeadSuggestionSchema = z.object({
+  /** Of this pair: another id once one of the two was merged into a third lead. */
   id: z.string(),
   /**
    * `shared_channel_key`: channels proved one address or number on both sides;
@@ -638,8 +639,9 @@ export const inbox = {
     suggestions: {
       /**
        * The open suggestions that two leads are one person (TINB4S08), newest first, at most 50 a
-       * page. Only those whose two leads the caller may read; the others are left out without a sign,
-       * so a page may be short while `nextCursor` is set. `VALIDATION` `invalid_cursor` for a cursor
+       * page. Only those whose two leads the caller may read; the others are left out without a sign:
+       * `nextCursor` is set when another one the caller may read follows, or after 1,000 rows read,
+       * where a page may be short. `VALIDATION` `invalid_cursor` for a cursor
        * of another list.
        */
       list: procedure({ ...member, effect: 'read' })

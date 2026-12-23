@@ -216,6 +216,7 @@ export async function listSuggestions(
     list: 's',
     cursor: input.cursor,
     limit: Math.min(Math.max(1, input.limit ?? LEADS_LIMIT_MAX), LEADS_LIMIT_MAX),
+    quiet: true,
     read: (after, count) => openSuggestions(db, typeId, after, count),
     returned: async (rows) => {
       const found = await store.getMany(
