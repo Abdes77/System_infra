@@ -1292,6 +1292,13 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
 12.TWS12-2 (Claude, after TWS12 and TWS15, only when the owner's site has its yes) **Put the owner's own website on the main domain**: connect `vanyretechnologies.com` and `www.` to the hosting project `site` and call `staff.sites.giveMainDomain`. The addresses `app.` and `admin.` stay with their projects; mail records are not touched.
    - Confirm: both names show the website, `app.` and `admin.` still work, and mail still arrives.
 
+## Part 47: each user's own app
+
+From `docs/design/part-47.md`, section 16. No account, key or paid service is needed.
+
+12.TUP2-1 (Claude prepares, **owner** reads, with the lawyer who reads the other privacy texts, before `personal.fields` is switched on for customers) **Name users' own fields in the privacy notice and the data-processing agreement**: a member can keep notes on the company's customers that colleagues and the company's admins do not see in the app; the company's full export and recorded staff access contain them; they are deleted 30 days after the member leaves. When a customer asks to be forgotten, all members' own notes on that customer are deleted with it; when a customer asks what is stored about them, the owner's staff give the company these notes on request, because the company's admins cannot see them. A company must know this to answer such a person in time.
+   - Confirm: both texts say it, in Swedish and English.
+
 ## Stored AI conversations (track T13D)
 
 From `docs/design/part-13.md`, section 8.
