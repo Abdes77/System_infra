@@ -1,1 +1,1 @@
-has no step that runs
+job static must have "- name: Frozen-contract changes are reviewed" where it has "- name: Browser-test exceptions are reviewed"
