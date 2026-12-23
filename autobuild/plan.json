@@ -1,0 +1,1711 @@
+{
+ "version": 1,
+ "project": "erp-final-TADL2",
+ "branch": "claude/final-build-tadl2",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex18MJ3X4Rco3E1UZYv",
+ "kpis": [
+  {
+   "id": "KAD14",
+   "name": "Fixtures of the wire's operations, extras included",
+   "target": "100 %: 28 of 28 and 7 of 7",
+   "how": "pnpm test packages/ads-wire-linkedin",
+   "step": "TADL2S03"
+  },
+  {
+   "id": "KAD26",
+   "name": "Conformance: differences between our tables and LinkedIn's truth",
+   "target": "0 in 200 histories over all cases of Q41.1507; each planted fault found",
+   "how": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD26 --gate, and --plant all --gate",
+   "step": "TADL2S13"
+  },
+  {
+   "id": "KAD27",
+   "name": "Account, identity, object or lead of another tenant reached or stored",
+   "target": "0 in every attack case of Q41.1509",
+   "how": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD27 --gate",
+   "step": "TADL2S17"
+  },
+  {
+   "id": "KAD28",
+   "name": "Limits and funds hold with the real wire",
+   "target": "0 violations in 200 histories; every planted fault found, our own three too; raising changes allowed in at least 80 % and refused in at least 50 % of the histories",
+   "how": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD28 --gate, and --plant all --gate",
+   "step": "TADL2S13"
+  },
+  {
+   "id": "KAD29",
+   "name": "Made twice, applied twice, lost, with killed processes and two workers",
+   "target": "0 in 200 killed runs; 0 groups active at LinkedIn without a counted item",
+   "how": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD29 --gate",
+   "step": "TADL2S14"
+  },
+  {
+   "id": "KAD30",
+   "name": "Tenants LinkedIn's pace carries",
+   "target": "largest number recorded; at least 1,000; 5,000 or a line in docs/HUMAN_TODO.md",
+   "how": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD30 --gate",
+   "step": "TADL2S14"
+  },
+  {
+   "id": "KAD31",
+   "name": "Start of the server; memory",
+   "target": "at most 50 ms; at most 20 MB",
+   "how": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD31 --gate",
+   "step": "TADL2S14"
+  },
+  {
+   "id": "KAD43",
+   "name": "Switched off: one tenant, all, sealed",
+   "target": "after the stop 0 raising requests begin and every campaign of ours reads back paused; 0 requests 60 s after the key is off or at once under the seal; 0 sent twice; 50 tenants",
+   "how": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD43 --gate",
+   "step": "TADL2S14"
+  },
+  {
+   "id": "KAD2",
+   "name": "Limits and funds hold in the real pipeline",
+   "target": "still 0 violations",
+   "how": "node tools/kpi/ads-server.mjs --only KAD2 --gate, in full because S07 and S08 edit files of TADS",
+   "step": "TADL2S08"
+  },
+  {
+   "id": "KAD3",
+   "name": "Created twice, applied twice, lost",
+   "target": "still 0",
+   "how": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
+   "step": "TADL2S08"
+  },
+  {
+   "id": "KAD17",
+   "name": "No account twice, none for two tenants",
+   "target": "still passes",
+   "how": "node tools/kpi/ads-managed.mjs --only KAD17 --gate",
+   "step": "TADL2S21"
+  },
+  {
+   "id": "KAD13",
+   "name": "Leaks between tenants",
+   "target": "0",
+   "how": "the full pnpm verify",
+   "step": "TADL2S21"
+  },
+  {
+   "id": "K1",
+   "name": "Tenant isolation",
+   "target": "pass, not worse",
+   "how": "pnpm kpi:k1 --gate",
+   "step": "TADL2S21"
+  },
+  {
+   "id": "K2",
+   "name": "Permissions",
+   "target": "pass, not worse",
+   "how": "pnpm kpi:k2 --gate",
+   "step": "TADL2S21"
+  },
+  {
+   "id": "K6",
+   "name": "Navigation and shell size",
+   "target": "not worse than at the start",
+   "how": "pnpm kpi:k6 --gate",
+   "step": "TADL2S21"
+  }
+ ],
+ "requirements": {
+  "Q41.1501": "Registration",
+  "Q41.1502": "Nothing goes live on an unread fact",
+  "Q41.1503": "The shared ground, built once, by a track of its own: TADR",
+  "Q41.1504": "A speaker that is not kinder than the platform",
+  "Q41.1505": "Connected accounts and identities",
+  "Q41.1506": "Managed accounts",
+  "Q41.1507": "The conformance run",
+  "Q41.1508": "A binding cannot spend past the guard",
+  "Q41.1509": "Whose account",
+  "Q41.1510": "Pacing and errors",
+  "Q41.1511": "The live check",
+  "Q41.1512": "Staff see whether a platform is ready",
+  "Q41.1513": "Leads and results",
+  "Q41.1514": "At 5,000 tenants",
+  "Q41.1515": "Killed or run twice",
+  "Q41.1516": "What it costs the app's normal pages: nothing",
+  "Q41.1517": "Switching off, without a deployment",
+  "Q41.1518": "Documents",
+  "Q41.1519": "What the core must carry for the bindings: one set of additions, made once",
+  "Q41.1586": "Seven more operations in the wire (seven more operations beside `wire`, fixtures first, the contract untouched)",
+  "Q41.1587": "The binding and the order of requests",
+  "Q41.1588": "The first start: the group is opened, then the LinkedIn campaign is started",
+  "Q41.1589": "Going on, stopping, killed half-way",
+  "Q41.1590": "What counts as one campaign",
+  "Q41.1591": "End days",
+  "Q41.1592": "Bids",
+  "Q41.1593": "A campaign that starts today",
+  "Q41.1594": "Pictures and ads",
+  "Q41.1595": "The platform's own hard limit: built, checked, and not used yet",
+  "Q41.1596": "Drafts that are left over",
+  "Q41.1597": "Results and leads",
+  "Q41.1598": "Pages and managed accounts",
+  "Q41.1599": "Errors, pace and the live check"
+ },
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "The free half, then (after the pause) the check of what was merged"
+  },
+  {
+   "id": "M2",
+   "title": "LinkedIn campaigns made, started, changed and stopped, and the conformance run"
+  },
+  {
+   "id": "M3",
+   "title": "Kills, pace, leads, live check, reviews, acceptance"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TADL2S01",
+   "title": "[free] Cases first",
+   "milestone": "M1",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "Working out by hand what must be sent, in which order, and what must never be sent is the judgment of the whole binding; the later steps then only have to satisfy it.",
+   "depends_on": [],
+   "covers": [
+    "Q41.1509"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm install --frozen-lockfile",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S01 'Rule 14:' 'Provides:' 'Left out:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S01",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S02",
+   "title": "[free] The wire: state, schedule, total (money)",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two of the three requests can raise what a campaign may spend and no page shows them in full, so the shape and what is refused need judgment; opus reviews against the vendor pages.",
+   "depends_on": [],
+   "covers": [
+    "Q41.1586",
+    "Q41.1591",
+    "Q41.1595"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S02 'Rule 14:' 'Provides:' 'Pages opened:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S02",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S03",
+   "title": "[free] The wire: drafts, picture, tie, names, member",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Four small operations in one package after the pattern of S02, each with its shape and tests named; opus reviews, because the member rule decides whose right a Page is.",
+   "depends_on": [
+    "TADL2S02"
+   ],
+   "covers": [
+    "Q41.1586",
+    "Q41.1598"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S03 'Rule 14:' 'Provides:' 'Pages opened:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S03",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S04",
+   "title": "[free] The speaker",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Every later proof trusts that this test code is not kinder than LinkedIn; writing it without the wire's own code, and showing it catches the wire's mistakes, needs judgment.",
+   "depends_on": [
+    "TADL2S01",
+    "TADL2S03"
+   ],
+   "covers": [
+    "Q41.1504"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S04 'Rule 14:' 'Provides:' 'For TADR:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S04",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S06a",
+   "title": "[free] The pure rules: raising list, start table, end days, bids, errors, live.json (money)",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "These tables decide what may start and what may spend; they need nothing but the wire, so they can stand and be reviewed before the core exists.",
+   "depends_on": [
+    "TADL2S01",
+    "TADL2S03"
+   ],
+   "covers": [
+    "Q41.1508",
+    "Q41.1592",
+    "Q41.1593",
+    "Q41.1590"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs free",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S06a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S06a 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S06a",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S05",
+   "title": "[after TADM, TADR] Check what was merged",
+   "milestone": "M1",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "Every later brief was written from specs and unfinished branches; one careful reading of the merged code, with the free half put into TADR's frame, keeps eighteen steps from guessing.",
+   "depends_on": [
+    "TADL2S01",
+    "TADL2S04",
+    "TADL2S06a"
+   ],
+   "covers": [
+    "Q41.1503",
+    "Q41.1519"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S05 'Names:' 'Q41.1519:' 'Exception:' 'Plan changes needed:' 'For the chain session:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S05",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S06",
+   "title": "[after TADM, TADR] Registration and readiness",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It joins our folder to the core's registration, live file and readiness across three tracks' code, and must keep LinkedIn off outside local environments.",
+   "depends_on": [
+    "TADL2S05"
+   ],
+   "covers": [
+    "Q41.1501",
+    "Q41.1502",
+    "Q41.1508",
+    "Q41.1512",
+    "Q41.1595"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S06 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S06",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S07",
+   "title": "[after TADM, TADR] The half-done start (money)",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A transaction rule in the journal on which counted money depends, with concurrency and killed processes: opus at high, reviewed by opus and later by Fable (S19).",
+   "depends_on": [
+    "TADL2S05"
+   ],
+   "covers": [
+    "Q41.1588",
+    "Q41.1519"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S07",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S07 'Rule 14:' 'Provides:' 'Already there:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S07",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S08",
+   "title": "[after TADM, TADR] The empty group, and what LinkedIn refuses to lower (money)",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "It changes what the guard is given; a wrong zero would let a campaign start unjudged and a wrong unknown would block every start.",
+   "depends_on": [
+    "TADL2S07"
+   ],
+   "covers": [
+    "Q41.1590",
+    "Q41.1589"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S08",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S08 'Rule 14:' 'Provides:' 'Already there:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S08",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S09",
+   "title": "[after TADM, TADR] The door's entries (isolation)",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Each entry widens what our manager's credential may ask for; one that is too wide reaches another tenant. Its review is one of the three that go to Fable.",
+   "depends_on": [
+    "TADL2S05"
+   ],
+   "covers": [
+    "Q41.1586",
+    "Q41.1509"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/transport",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S09",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S09 'Rule 14:' 'Provides:' 'Already there:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S09",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S10",
+   "title": "[after TADM, TADR] The order of requests: making",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Creates that pass the claim many times, with a secret that may not be stored and an answer that may be lost at each step.",
+   "depends_on": [
+    "TADL2S06",
+    "TADL2S08",
+    "TADL2S09"
+   ],
+   "covers": [
+    "Q41.1587",
+    "Q41.1593",
+    "Q41.1594",
+    "Q41.1597"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S10",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S10 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S10",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S11",
+   "title": "[after TADM, TADR] The order of requests: starting, changing, stopping (money)",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The one place where a request that spends is chosen; it stands on three reads of the same run and on the pure rules of S06a.",
+   "depends_on": [
+    "TADL2S10"
+   ],
+   "covers": [
+    "Q41.1587",
+    "Q41.1588",
+    "Q41.1589",
+    "Q41.1590",
+    "Q41.1591",
+    "Q41.1592",
+    "Q41.1596"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S11",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S11 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S11",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S12",
+   "title": "[after TADM, TADR] Connected accounts, Pages, managed accounts",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Whose account and whose Page it is, across three tracks' procedures and the database.",
+   "depends_on": [
+    "TADL2S06",
+    "TADL2S08",
+    "TADL2S09"
+   ],
+   "covers": [
+    "Q41.1505",
+    "Q41.1506",
+    "Q41.1598"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S12",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S12 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S12",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S13",
+   "title": "[after TADM, TADR] Conformance run",
+   "milestone": "M2",
+   "kind": "integrate",
+   "model": "opus",
+   "effort": "high",
+   "why": "The first time every piece runs together over whole histories; what differs must be traced to the right side.",
+   "depends_on": [
+    "TADL2S11",
+    "TADL2S12"
+   ],
+   "covers": [
+    "Q41.1507",
+    "Q41.1508"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD26 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD26 --plant all --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD28 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD28 --plant all --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S13 'Rule 14:' 'Plan changes needed:' 'Seeds:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S13",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S14",
+   "title": "[after TADM, TADR] Pace, errors, size, kills, switching off",
+   "milestone": "M3",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "Killed processes, two workers and measured numbers: what fails here is concurrency.",
+   "depends_on": [
+    "TADL2S13"
+   ],
+   "covers": [
+    "Q41.1510",
+    "Q41.1514",
+    "Q41.1515",
+    "Q41.1516",
+    "Q41.1517",
+    "Q41.1599"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD29 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD30 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD31 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD43 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases TADL2S14",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S14 'Rule 14:' 'KAD30:' 'Seeds:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S14",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S15",
+   "title": "[after TADM, TADR; TADI and TADC in either order] Leads and results",
+   "milestone": "M3",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "Two tracks that may or may not be there, personal data in the requests, and one platform whose repeats are never safe.",
+   "depends_on": [
+    "TADL2S13"
+   ],
+   "covers": [
+    "Q41.1513",
+    "Q41.1597"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S15 'Rule 14:' 'Leads:' 'Results:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S15",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S16",
+   "title": "[after TADM, TADR] The live check command",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A tool that staff will run on a real account: what it refuses matters more than what it does.",
+   "depends_on": [
+    "TADL2S11"
+   ],
+   "covers": [
+    "Q41.1511",
+    "Q41.1599"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test tools/test/ads-live-linkedin.test.ts",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S16 'Rule 14:' 'Provides:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S16",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S17",
+   "title": "[after TADM, TADR] Break it",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "An agent that did not see the work looks for what the builders did not think of; its cases stay as tests.",
+   "depends_on": [
+    "TADL2S14",
+    "TADL2S15",
+    "TADL2S16"
+   ],
+   "covers": [
+    "Q41.1509",
+    "Q41.1508"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD27 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs cases --all",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S17 'Attacks:' 'Repaired:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S17",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S18",
+   "title": "[after TADM, TADR] Fable review 1: isolation",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "The independent isolation review the spec names; the session starts it on Fable at high when the week allows, else on opus with a line owed; opus then reads what it repaired.",
+   "depends_on": [
+    "TADL2S17"
+   ],
+   "covers": [
+    "Q41.1509"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/transport",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S18 'Read:' 'Findings:' 'Model:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S18",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S19",
+   "title": "[after TADM, TADR] Fable review 2: money",
+   "milestone": "M3",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "The money review the spec names; as S18, on Fable at high when the week allows; the repair of a money finding is read by Fable again.",
+   "depends_on": [
+    "TADL2S18"
+   ],
+   "covers": [
+    "Q41.1588",
+    "Q41.1508"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD28 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD28 --plant all --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S19 'Exception:' 'Findings:' 'Planted:' 'Model:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S19",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S20",
+   "title": "[after TADM, TADR] Documents",
+   "milestone": "M3",
+   "kind": "docs",
+   "model": "sonnet",
+   "effort": "medium",
+   "why": "Writes down what is built from the reports, in fixed places; opus checks the statements against the code.",
+   "depends_on": [
+    "TADL2S19"
+   ],
+   "covers": [
+    "Q41.1518",
+    "Q41.1514"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/capacity",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S20 'For UI_DEFERRED:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S20",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADL2S21",
+   "title": "[after TADM, TADR] Licences and acceptance",
+   "milestone": "M3",
+   "kind": "accept",
+   "model": "opus",
+   "effort": "high",
+   "why": "Runs every number of the track and the one full verify of the gate, and judges what a miss means for the merge.",
+   "depends_on": [
+    "TADL2S20"
+   ],
+   "covers": [
+    "Q41.1586",
+    "Q41.1516"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs needs tads tadk tadh tadm tadr",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "pnpm check:licences",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "pnpm test packages/server/test/advertising/platforms/linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "pnpm test packages/ads-wire-linkedin",
+     "timeout_s": 1800
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD26 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD27 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD28 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD29 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD30 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD31 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-bindings.mjs --platform linkedin --only KAD43 --gate",
+     "timeout_s": 5400
+    },
+    {
+     "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node tools/kpi/ads-server.mjs --only KAD3 --gate",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "node tools/kpi/ads-managed.mjs --only KAD17 --gate",
+     "timeout_s": 7200
+    },
+    {
+     "cmd": "pnpm kpi:k1 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "pnpm kpi:k2 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "pnpm kpi:k6 --gate",
+     "timeout_s": 2400
+    },
+    {
+     "cmd": "pnpm verify",
+     "timeout_s": 3000
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs clean",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs report TADL2S21 'Deploy:' 'Leads and results:' 'Deleted files:' 'Fable owed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl2-checks.mjs verified TADL2S21",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": null,
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl2-checks.mjs",
+    "autobuild/specs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  }
+ ]
+}

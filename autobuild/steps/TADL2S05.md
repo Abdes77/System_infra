@@ -1,0 +1,74 @@
+# TADL2S05 · [after TADM, TADR] Check what was merged
+
+- **[after TADM, TADR]** Starts only when TADM (with TADS, TADK and TADH) and TADR are in `origin/main` and merged in
+  here.
+- Requirements, in full: `node autobuild/steps/tadl2-checks.mjs req Q41.1503 Q41.1504 Q41.1519 Q41.1588`
+
+## Outcome
+
+It is known, name by name, what TADS, TADK, TADH, TADM and TADR gave; the later briefs' corrections are written down;
+the speaker runs in TADR's frame.
+
+## Read
+
+- autobuild/steps/TADL2-contract.md (all of it: gate, rules, folders, reviews)
+- autobuild/SPEC.md: "A1", "Lines this track adds to lists another track keeps", "Asked, and what happens without it"
+- all briefs TADL2S06 to TADL2S21 of autobuild/steps/
+- the exports and comments of
+  `packages/server/src/advertising/{binding,core/*,changes/*,limits/guard-input,accounts/*,managed/*,platforms/*,capacity/*}.ts`
+  and `transport/{index,reach,request,accounts}.ts`;
+  `packages/server/test/advertising/{sim,managed/sim,platforms/shared}/`; `tools/kpi/ads-bindings.mjs`,
+  `tools/ads/live/run.mjs`
+- docs/DECISIONS.md: `grep -n "names that differ" docs/DECISIONS.md`; the reports of TADS, TADH, TADM and TADR in
+  autobuild/archive, lines `Provides:`
+
+## Owns
+
+- docs/DECISIONS.md: "TADL2: names that differ from the specs", one line per difference
+- packages/server/test/advertising/platforms/linkedin/speaker-types.ts (removed), speaker.ts (its import),
+  fixture-check.ts, speaker.test.ts
+
+## Do not change
+
+- briefs and plan (name the change; the session replans); TADR's files; any product code
+- what contract section 3 lists; under autobuild/ only your report and FINDINGS.md
+
+## Interfaces and what is settled
+
+- **Q41.1519 part by part**: each member of `AdsBinding`, `ApplyStep`, `ApplyFacts`, `ErrorVerdict`, `refuse`, points 1
+  to 10: there, there under another name, or missing (with a one-line test in `.tmp/` that shows it).
+  `facts.conversions` and `tieConversion` in `callWire`: there or not; without them S10 makes no `tie:` step.
+- **The exception of Q41.1588** in TADS's `core/steps.ts`: compare its lines with the spec, one by one; each line broken
+  alone must throw. Missing or wider than the spec: `STATUS: BLOCKED`.
+- **What S07, S08 and S09 are to build**: for each line of the spec's list say "there, only check" or "missing".
+  `partial` after `open_group` and `settlePartial`; the empty group; the pause refused with `invalid`; the two codes;
+  the door's three entries, `DELETE` of an account included.
+- What TADS took for every platform is there: `created_twice`, the pause of a create that came out different, stops read
+  again before each raising step, the mirror from `keep().object`.
+- **The speaker**: `speaker-types.ts` goes, its import is `../shared/speaker.ts`; `fixture-check.ts` gives way to TADR's
+  `speaker-check.ts` when that finds everything ours finds; what it lacks (`SAME_REQUEST`, `alike.json`) stays ours and
+  is run beside it, and is named for the chain session.
+- The verdict of `errors.ts` and the bid types of S06a fit TADS's types: assign them once in a file below `.tmp/` and
+  run `tsc` over it (the server's `tsconfig` covers `src` only).
+- The commands of the later steps in `autobuild/plan.json` exist with these arguments: list each that does not.
+- Run the whole free half once in the merged tree.
+
+## Done when
+
+- the report has `Names:`, `Q41.1519:` (member by member), `Exception:`, `Plan changes needed:` (step, old sentence, new
+  sentence; or "none") and `For the chain session:`
+- docs/DECISIONS.md has a line per difference
+- the speaker runs with the types of TADR's frame; every test of S04 still passes
+- `pnpm test packages/server/test/advertising/platforms/linkedin` and `pnpm test packages/ads-wire-linkedin` pass
+- the gate's `scope`, `report` (`Names:`, `Q41.1519:`, `Exception:`, `Plan changes needed:`, `For the chain session:`)
+  and the three `--only` phases pass; last, builder only, the full `pnpm verify` ends with exit 0 and the report has its
+  line `Verify: exit 0 in <s> s`
+
+## Out of scope
+
+- Building what is missing (S06 to S12).
+
+## Review
+
+By an agent that did not see the work, Opus, high. Check ten names yourself, all that are marked "differs", and the
+exception line by line.
