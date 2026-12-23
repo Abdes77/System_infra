@@ -280,3 +280,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 09:44 UTC: order 35 (owner: finish 100 % on all accounts): no stop at 97 %; chain A builds until the weekly limit stops it (62 % now, about 4 to 5 % an hour, so probably this evening), then is silent until 29 December 16:00 UTC. Every track pushes at the end of each step. TS7B told to take the repairs of 0ef34cd7b into its merge of TS6A and TS7A.
 - 2026-12-23 09:47 UTC: T11F's Neon client and mock are final (782543fe1); TS6B and TS6D merge its reviewed head b230194b2 without its run files and go on; TS6E still waits for TS6B and TS6D.
 - 2026-12-23 09:48 UTC: TS10A closed (pull request 152, head f491564b, verify 58,342 passed, e2e 190/190, three Fable reviews), in the lane, number 24. TS10S and TS10B told.
+- 2026-12-23 09:49 UTC: Fable review of T09F: OK TO MERGE (autobuild/reports/T09F.fable-review.md).
