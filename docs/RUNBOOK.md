@@ -2241,3 +2241,41 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Stored AI conversations (track T13D)
+
+**Switch `ai.history` on for a tenant.** It needs `ai.chat`. In the staff app open the tenant, then
+Overrides, and set `ai.history` to on (see "Turn a feature on or off for one customer"), with
+`ai.chat` on by the plan or an override. It is off for every plan unless granted. Read the privacy
+line of `docs/HUMAN_TODO.md` first: from then on the tenant's questions and answers are stored per
+user. Switching it off stops storing and showing them; the stored ones stay until they expire.
+
+**Keep conversations longer or shorter.** `ai.conversationDays` is 90 by default and takes a whole
+number from 1 to 3,650 (a larger one counts as 3,650, 0 as not set).
+
+- One tenant: the staff limit override, `overrides.setLimit` with `tenantId`, `key:
+  "ai.conversationDays"` and `value` (permission `plans.write`); `value: null` takes it off.
+- A plan: `plans.setLimit` with the plan's `key`, `limitKey: "ai.conversationDays"` and `value`.
+
+The change shows within the tenant's runtime cache time (30 seconds). **Existing conversations keep
+their date**: the new value applies to each from its next message. One that gets no further message
+expires on the date set when it was last answered. A user can delete their own at any time.
+
+**Check that the daily job runs.** `ai.conversations.expire` (queue `bulk`) is queued once a day for
+every active tenant and needs a live worker or the scheduled job ("When the scheduled job stops").
+
+1. In the tenant database, `select last_run_at, next_run_at from jobs.schedules where name =
+   'ai.conversations.expire';` shows a `last_run_at` within the last day.
+2. In the staff app, Operations lists the queues and failed jobs (`jobs.failures`, the code only).
+3. A run that deleted something leaves the audit entry `ai.conversations_expire` with the count; a
+   run with nothing to delete leaves none. Conversations with `expires_at` more than a day or two
+   in the past mean the job is not running.
+
+**A question fails or has no answer.** `QUOTA_EXCEEDED` is the monthly AI token quota
+(`ai.tokens_month`); `daily_limit` is the daily request limit (`aiRequests`). A stored answer with
+`step_limit` and no text used all six model turns or the 24 seconds the call gives the model: ask a
+narrower question. An internal error from `ai.converse` with `TransactionTimeoutError` in the error
+report means one of the model's reads reached the 5-second transaction limit: nothing was stored,
+and asking again calls the model again. A hosted function stopped at 30 seconds is possible when
+such slow reads come at the end of the 24 seconds. An answer shown as withheld drew on a record the
+user can no longer read, or on more than 200 records.

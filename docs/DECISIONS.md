@@ -6447,3 +6447,11 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13DS10: ai:conversations: new 30 s (measured 14.5 s) (measured again by T13DS10a; the floor for a suite is 30 s)
 - T13DS10: blocks:chat: new 30 s (measured 3.7 s) (measured again by T13DS10a; the floor for a suite is 30 s)
 - T13DS10: S098:test-packages/blocks/test/print: 120 -> 60 s (measured 1.7 s) (measured again by T13DS10a; it frees the 60 s the two new suites need under the 16,200 s cap)
+- T13DS11: default of the track: conversations are stored behind their own key `ai.history`; `ai.ask` stays for tenants without it and for support and preview (design part 13, 2.22).
+- T13DS11: default of the track: a conversation closes on a changed access digest, not on `permissionsVersion`, decided lazily at read (design 2.23).
+- T13DS11: default of the track: a stored answer is withheld when its grounds no longer all come back; at most 200 ids per answer (design 2.24).
+- T13DS11: default of the track: an answer's parts are the final text, then at most six components, as references only (design 2.25).
+- T13DS11: default of the track: 90 days, 40 messages per conversation, deletion by the user and by a daily job (design 2.26).
+- T13DS11: reuse existing support-session check (`ctx.session.supportStaffId`) for the `support_session` refusal of the stored-conversation procedures, beside `previewAsked` (added from T13DS03a, whose lines did not name it).
+- T13DS11: `docs/ARCHITECTURE.md` keeps T06C's bullet "The ten limit keys" as `main` has it (the merge of 23 December had changed it to "eleven") and gets an added sentence naming the eleventh (documents of a track only add lines, autobuild/CHAIN.md rule 4).
+- T13DS11: the documents say what the code does where the design differs: `ai.converse` has effect `spend`, grounds include the records behind `totals`, and the retention job writes nothing when nothing expired (the code is right).

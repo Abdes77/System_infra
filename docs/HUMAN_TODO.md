@@ -1183,3 +1183,10 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the text's version is noted.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
+
+## Stored AI conversations (track T13D)
+
+From `docs/design/part-13.md`, section 8.
+
+12.T13D-1 (**owner, with the privacy notice**, before `ai.history` is switched on for a customer) Privacy notice and data-processing agreement: AI conversations are stored per user for 90 days by default (`ai.conversationDays`).
+   - Confirm: the line is in both published texts.

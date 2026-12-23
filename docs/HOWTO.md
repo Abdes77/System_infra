@@ -1631,3 +1631,30 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
 6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
    `pnpm verify`.
+
+## Add a component to answers
+
+A component is what an answer of `ai.converse` shows after its text (`docs/ARCHITECTURE.md`,
+section 28). It holds references only (ids, field ids, a query), never record values.
+
+1. **The part.** Add a new kind to `AnswerPart` in `packages/api-contract/src/schemas/ai.ts`: its
+   schema in `answerPartSchema`, with limits as constants there. Mirror it in `AskPart` of
+   `packages/blocks/src/hooks.ts`; the type test in `packages/runtime/test/data/ask.test.tsx` fails
+   when the two differ.
+2. **The display tool and its checks** in `packages/server/src/ai/parts.ts`: an entry of
+   `DISPLAY_TOOLS` (Zod input, no `execute`) and its own `case` in `checkDisplayCall`. The last
+   branch there is the chart's `default`, so do not rely on it. Check with the caller's `config`,
+   `policy` and `store` only: the type is readable, every field is one the caller sees, a query is
+   accepted by the store. A failed check returns a tool error and no part.
+3. **Offer it.** `packages/server/src/ai/loop.ts` offers every entry of `DISPLAY_TOOLS` when display
+   is on; name the new tool and when to use it in `DISPLAY_SYSTEM_PROMPT`. If the tool gives the
+   model record data, note those records in the grounds, or the stored answer is shown after the
+   user lost them.
+4. **The limit.** An answer holds at most six components (`MAX_ANSWER_COMPONENTS`), all kinds
+   together; a seventh call gets `too_many_parts`.
+5. **Tests** in `packages/server/test/ai/parts.test.ts` and `loop.test.ts`: each failing check is a
+   tool error that adds no part, and a passing call adds it.
+6. **An evaluation case** under `packages/server/test/ai-eval/cases/chat/` with `partsInclude`
+   naming the new kind (the kinds are listed in `case.ts`), and let `runner.ts` read the new
+   component again as the screen would. Run `pnpm kpi:ai --gate`.
+7. **The screen part waits for the owner's mockups:** add its line to `autobuild/UI_DEFERRED.md`.
