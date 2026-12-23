@@ -7,11 +7,18 @@ import { readFileSync } from 'node:fs';
 import http from 'node:http';
 import https from 'node:https';
 import type { AddressInfo } from 'node:net';
+import { getTenantDb, platformApi, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
+import { createTestTenant, withConn } from '@erp/db/testing';
 import { createTestEgress } from '@erp/egress/testing';
 import { startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { setEgressForTests } from '../../src/adapters/egress.ts';
-import type { CheckoutInput, PaymentProvider } from '../../src/tenant-payments/provider/index.ts';
+import {
+  type CheckoutInput,
+  type PaymentProvider,
+  paymentProvider,
+} from '../../src/tenant-payments/provider/index.ts';
+import type { PreparePaymentInput } from '../../src/tenant-payments/types.ts';
 
 export const STRIPE_HOST = 'api.stripe.com';
 /** The key of a deployment, as the tests plant it. */
@@ -179,3 +186,70 @@ export function checkoutInput(
     ...extra,
   };
 }
+
+/** Switches the feature `payments.tenant` of one tenant on or off. */
+export async function setPayments(tenantId: string, on: boolean): Promise<void> {
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query(
+      `insert into platform.features (key) values ('payments.tenant') on conflict do nothing`,
+    );
+    await c.query(
+      `insert into platform.tenant_overrides (tenant_id, features)
+       values ($1::uuid, $2::jsonb)
+       on conflict (tenant_id) do update
+         set features = platform.tenant_overrides.features || excluded.features`,
+      [tenantId, JSON.stringify({ 'payments.tenant': on })],
+    );
+  });
+}
+
+export interface PayingTenant {
+  tenantId: string;
+  host: string;
+  db: TenantDb;
+  accountId: string;
+}
+
+/** Gives the tenant a new account that takes cards, in the place of a closed one or of none. */
+export async function giveAccount(rig: PaymentsRig, tenantId: string): Promise<string> {
+  const accountId = await readyAccount(rig, paymentProvider() as PaymentProvider);
+  const api = platformApi();
+  await api.payment_account_put(tenantId, 'stripe', accountId);
+  const row = await api.payment_account_get(tenantId);
+  if (row?.accountId !== accountId) throw new Error('the tenant has another account');
+  await api.payment_account_set(tenantId, accountId, 'ready', row.askedAt);
+  return accountId;
+}
+
+/** A tenant that can take payments: the feature is on, and its account takes cards. */
+export async function payingTenant(rig: PaymentsRig): Promise<PayingTenant> {
+  const { tenantId, host } = await createTestTenant();
+  await setPayments(tenantId, true);
+  const accountId = await giveAccount(rig, tenantId);
+  return { tenantId, host, db: getTenantDb(tenantId), accountId };
+}
+
+/** A payment of 2 x 100.00 SEK and 1 x 49.50 SEK, as a module asks for it. */
+export function paymentInput(
+  purpose: string,
+  extra: Partial<PreparePaymentInput> = {},
+): PreparePaymentInput {
+  return {
+    purpose,
+    referenceId: `order-${newId()}`,
+    commandId: newId(),
+    currency: 'SEK',
+    lines: [
+      { name: 'Chair & table', quantity: 2, unitMinor: 10_000 },
+      { name: 'Delivery', quantity: 1, unitMinor: 4_950 },
+    ],
+    email: 'payer@example.test',
+    automaticTax: false,
+    successUrl: 'https://shop.example.test/thanks?order=1',
+    cancelUrl: 'https://shop.example.test/basket',
+    ...extra,
+  };
+}
+
+/** The token of a pay address. */
+export const tokenOf = (payUrl: string): string => payUrl.split('/').at(-1) as string;

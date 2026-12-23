@@ -10,4 +10,7 @@ export {
   refreshAccount,
 } from './accounts.ts';
 export { PaymentProviderError, type PaymentProviderErrorKind } from './errors.ts';
+export { type OpenedPayment, openPayment } from './open.ts';
+export { preparePayment } from './prepare.ts';
+export { definePaymentPurpose, paymentPurpose } from './purposes.ts';
 export type * from './types.ts';

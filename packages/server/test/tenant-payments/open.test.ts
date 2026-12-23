@@ -1,0 +1,557 @@
+// Opening a pay address (step TWS9S04; autobuild/SPEC.md Q45.904, Q45.909) through the whole client
+// app, with the stand-in for Stripe behind the gate for outgoing calls: where each state of a
+// payment leads, that one payment gets one page however often, at once or interrupted it is opened,
+// and that an address works on its own tenant's host only.
+import { spawn } from 'node:child_process';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { platformApi, registerPreCommitCheck } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { openPayment } from '../../src/tenant-payments/open.ts';
+import { preparePayment } from '../../src/tenant-payments/prepare.ts';
+import { setPaymentProviderForTests } from '../../src/tenant-payments/provider/index.ts';
+import { definePaymentPurpose } from '../../src/tenant-payments/purposes.ts';
+import type { PreparePaymentInput } from '../../src/tenant-payments/types.ts';
+import { testApp } from '../../src/testing.ts';
+import { inChange } from '../inbox/support.ts';
+import { asMigrator } from '../schedule/support.ts';
+import {
+  giveAccount,
+  type PayingTenant,
+  type PaymentsRig,
+  payingTenant,
+  paymentInput,
+  setPayments,
+  startRig,
+  tokenOf,
+} from './support.ts';
+
+const PURPOSE = 'test.open';
+definePaymentPurpose({
+  key: PURPOSE,
+  paid: async () => {},
+  expired: async () => {},
+  refunded: async () => {},
+});
+const SUCCESS = 'https://shop.example.test/thanks?order=1';
+const CANCEL = 'https://shop.example.test/basket';
+const root = fileURLToPath(new URL('../../../..', import.meta.url));
+const childFile = fileURLToPath(new URL('./pay-child.ts', import.meta.url));
+
+const app = testApp();
+let rig: PaymentsRig;
+let shop: PayingTenant;
+const logged: string[] = [];
+const tokens: string[] = [];
+beforeAll(async () => {
+  rig = await startRig('gate');
+  rig.use();
+  shop = await payingTenant(rig);
+});
+afterAll(() => rig.close());
+beforeEach(() => {
+  rig.use();
+  rig.sent.length = 0;
+  logged.length = 0;
+  for (const name of ['log', 'info', 'warn', 'error'] as const) {
+    vi.spyOn(console, name).mockImplementation((...args) => {
+      logged.push(args.map(String).join(' '));
+    });
+  }
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  setPaymentProviderForTests(undefined);
+  rig.mock.connect.clearFaults();
+  // Whatever happened: no token, page, person or account in a log.
+  const text = logged.join('\n');
+  expect(text).not.toMatch(/acct_|@example\.test|pages\.stripe\.example|cs_test|shop\.example/);
+  for (const token of tokens) expect(text).not.toContain(token);
+});
+
+interface Made {
+  t: PayingTenant;
+  paymentId: string;
+  token: string;
+  input: PreparePaymentInput;
+}
+async function made(t: PayingTenant, extra: Partial<PreparePaymentInput> = {}): Promise<Made> {
+  const input = paymentInput(PURPOSE, extra);
+  const { paymentId, payUrl } = await inChange(t.db, (tx) => preparePayment(tx, input));
+  const token = tokenOf(payUrl);
+  tokens.push(token);
+  return { t, paymentId, token, input };
+}
+const visit = (host: string, path: string, headers: Record<string, string> = {}) =>
+  app.fetch(new Request(`https://${host}${path}`, { headers }));
+/** Opens an address as a browser does and checks what every answer has to have. */
+async function open(token: string, host: string, query = '') {
+  const res = await visit(host, `/api/pay/${token}${query}`);
+  expect(res.headers.get('cache-control')).toBe('no-store');
+  expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(res.headers.get('set-cookie')).toBeNull();
+  return { status: res.status, location: res.headers.get('location'), res };
+}
+const opened = async (p: Made) => {
+  const { status, location } = await open(p.token, p.t.host);
+  return { status, location };
+};
+const to = (location: unknown) => ({ status: 303, location });
+
+interface StoredRow {
+  state: string;
+  session_id: string | null;
+  session_url: string | null;
+  alarm_code: string | null;
+  expires_at: Date;
+}
+const stored = async (p: Made) => {
+  const [row] = await asMigrator<StoredRow>(
+    p.t.tenantId,
+    `select state, session_id, session_url, alarm_code, expires_at
+       from tenant.payments where tenant_id = $1::uuid and id = $2::uuid`,
+    [p.t.tenantId, p.paymentId],
+  );
+  return row as StoredRow;
+};
+/** Changes the row as its owner, past the guard: what a later step or the clock would do. */
+const set = (p: Made, change: string) =>
+  asMigrator(
+    p.t.tenantId,
+    `update tenant.payments set ${change} where tenant_id = $1::uuid and id = $2::uuid`,
+    [p.t.tenantId, p.paymentId],
+  );
+/** What the openings of a payment left in the audit log and the outbox. */
+const trace = async (p: Made) => {
+  const audit = await asMigrator<{ detail: unknown }>(
+    p.t.tenantId,
+    `select detail from tenant.audit_log
+      where tenant_id = $1::uuid and action = 'payments.open' and object_id = $2
+     union all
+     select detail from tenant.audit_log_v2
+      where tenant_id = $1::uuid and action = 'payments.open' and object_id = $2`,
+    [p.t.tenantId, p.paymentId],
+  );
+  const events = await asMigrator<{ topic: string; payload: unknown }>(
+    p.t.tenantId,
+    `select topic, payload from tenant.outbox
+      where tenant_id = $1::uuid and payload->>'paymentId' = $2 and topic <> 'payments.started'
+     union all
+     select topic, payload from tenant.outbox_v2
+      where tenant_id = $1::uuid and payload->>'paymentId' = $2 and topic <> 'payments.started'`,
+    [p.t.tenantId, p.paymentId],
+  );
+  return { audit: audit.map((row) => row.detail), events };
+};
+const OPENED = (p: Made) => ({
+  audit: [{ outcome: 'opened' }],
+  events: [{ topic: 'payments.opened', payload: { paymentId: p.paymentId, outcome: 'opened' } }],
+});
+const ALARM = (p: Made, code: string) => ({
+  audit: [{ outcome: code }],
+  events: [{ topic: 'payments.alarm', payload: { paymentId: p.paymentId, outcome: code } }],
+});
+const NOTHING = { audit: [], events: [] };
+/** The pages the stand-in made for a payment. */
+const pagesOf = (p: Made) =>
+  rig.mock.connect
+    .books()
+    .sessions.filter((s) => s.object.client_reference_id === p.paymentId)
+    .map((s) => ({
+      account: s.account,
+      id: String(s.object.id),
+      url: String(s.object.url),
+      expiresAt: Number(s.object.expires_at),
+      amount: s.object.amount_total,
+    }));
+const creates = () => rig.sent.filter((r) => r.method === 'POST' && /sessions$/.test(r.url));
+
+describe('the first opening', () => {
+  it('makes the page of the stored row, stores it and sends the browser there', async () => {
+    const p = await made(shop);
+    const answer = await opened(p);
+    const [page, ...more] = pagesOf(p);
+    expect(more).toEqual([]);
+    expect(answer).toEqual(to(page?.url));
+    const row = await stored(p);
+    expect(row).toMatchObject({
+      state: 'started',
+      session_id: page?.id,
+      session_url: page?.url,
+      alarm_code: null,
+    });
+    expect(page).toMatchObject({
+      account: shop.accountId,
+      amount: 24_950,
+      expiresAt: Math.floor(row.expires_at.getTime() / 1000),
+    });
+    expect(creates()).toHaveLength(1);
+    expect(creates()[0]?.headers['idempotency-key']).toBe(p.paymentId);
+    expect(await trace(p)).toEqual(OPENED(p));
+  });
+
+  it('reads no session: a cookie changes nothing and none is set', async () => {
+    const p = await made(shop);
+    const res = await visit(shop.host, `/api/pay/${p.token}`, { cookie: 'erp_session=abc.def' });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+});
+
+describe('an address that is none', () => {
+  it('is the same 404: malformed, unknown, of another tenant, on another host', async () => {
+    const other = await payingTenant(rig);
+    const mine = await made(shop);
+    const theirs = await made(other);
+    rig.sent.length = 0;
+    const bodies = new Set<string>();
+    const none = async (token: string, host: string, query = '') => {
+      const { status, location, res } = await open(token, host, query);
+      expect({ status, location }).toEqual({ status: 404, location: null });
+      bodies.add(await res.text());
+    };
+    await none('x', shop.host);
+    await none(`${mine.token}x`, shop.host);
+    await none(`${mine.token.slice(0, 42)}!`, shop.host);
+    await none('%E0%A4%A', shop.host);
+    await none('A'.repeat(43), shop.host);
+    // B's token on A's host, on the app host, and with a preview tenant on either.
+    await none(theirs.token, shop.host);
+    await none(theirs.token, 'app.erp.test');
+    const name = other.host.split('.')[0];
+    await none(theirs.token, shop.host, `?__tenant=${name}`);
+    await none(theirs.token, 'app.erp.test', `?__tenant=${name}`);
+    await none(theirs.token, 'app.erp.test.', `?__tenant=${name}`);
+    await none(mine.token, shop.host, `?__tenant=${name}`);
+    expect(bodies.size).toBe(1);
+    expect(rig.sent).toEqual([]);
+    for (const p of [mine, theirs]) {
+      expect(await stored(p)).toMatchObject({ state: 'started', session_id: null });
+      expect(await trace(p)).toEqual(NOTHING);
+    }
+    // And on its own host it works.
+    expect((await opened(theirs)).status).toBe(303);
+  });
+});
+
+describe('a payment that is over, or can no longer begin', () => {
+  it.each<[string, string, string]>([
+    ['paid', `state = 'paid', paid_at = now()`, SUCCESS],
+    [
+      'partly refunded',
+      `state = 'partly_refunded', paid_at = now(), refunded_minor = 100`,
+      SUCCESS,
+    ],
+    ['refunded', `state = 'refunded', paid_at = now(), refunded_minor = amount_minor`, SUCCESS],
+    [
+      'disputed',
+      `state = 'disputed', paid_at = now(), dispute_state = 'open', dispute_count = 1`,
+      SUCCESS,
+    ],
+    ['expired', `state = 'expired', expired_at = now()`, CANCEL],
+    ['past the time it opens', `opens_until = now() - interval '1 second'`, CANCEL],
+  ])('%s', async (_name, change, location) => {
+    const p = await made(shop);
+    await set(p, change);
+    expect(await opened(p)).toEqual(to(location));
+    // The same when it had a page.
+    if (!change.startsWith('opens_until')) {
+      await set(
+        p,
+        `session_id = 'cs_test_${p.token.slice(0, 8)}', session_url = 'https://x.test/'`,
+      );
+      expect(await opened(p)).toEqual(to(location));
+    }
+    expect(rig.sent).toEqual([]);
+    expect(await trace(p)).toEqual(NOTHING);
+  });
+
+  it('switched off, an account that is not ready, another account, no key here', async () => {
+    const t = await payingTenant(rig);
+    const p = await made(t);
+    const api = platformApi();
+    const account = async (state: 'ready' | 'limited' | 'closed') => {
+      const row = await api.payment_account_get(t.tenantId);
+      if (!row) throw new Error('no account');
+      expect(await api.payment_account_set(t.tenantId, t.accountId, state, row.askedAt)).toBe(true);
+    };
+    const back = async () => {
+      rig.sent.length = 0;
+      expect(await opened(p)).toEqual(to(CANCEL));
+      expect(rig.sent).toEqual([]);
+    };
+    await setPayments(t.tenantId, false);
+    await back();
+    await setPayments(t.tenantId, true);
+    setPaymentProviderForTests(null);
+    await back();
+    setPaymentProviderForTests(undefined);
+    await account('limited');
+    await back();
+    await account('closed');
+    await back();
+    await giveAccount(rig, t.tenantId);
+    await back();
+    expect(await stored(p)).toMatchObject({ state: 'started', session_id: null, alarm_code: null });
+    expect(await trace(p)).toEqual(NOTHING);
+  });
+});
+
+describe('a payment that has its page', () => {
+  it('leads to the stored page without a call, also switched off and late', async () => {
+    const t = await payingTenant(rig);
+    const p = await made(t);
+    const first = await opened(p);
+    rig.sent.length = 0;
+    expect(await opened(p)).toEqual(first);
+    await setPayments(t.tenantId, false);
+    await set(p, `opens_until = now() - interval '1 second'`);
+    expect(await opened(p)).toEqual(first);
+    expect(rig.sent).toEqual([]);
+    expect(pagesOf(p)).toHaveLength(1);
+    expect(await trace(p)).toEqual(OPENED(p));
+  });
+
+  it('both addresses of one command lead there', async () => {
+    const p = await made(shop);
+    const { payUrl } = await inChange(shop.db, (tx) => preparePayment(tx, p.input));
+    const first = await opened(p);
+    expect(await opened({ ...p, token: tokenOf(payUrl) })).toEqual(first);
+    expect(pagesOf(p)).toHaveLength(1);
+  });
+
+  it('opened at once by several: one page, stored once', { timeout: 15_000 }, async () => {
+    const p = await made(shop);
+    // Every request is at the stand-in before the first one is answered.
+    let waiting = 0;
+    let go = () => {};
+    const all = new Promise<void>((resolve) => {
+      go = resolve;
+    });
+    const stop = rig.mock.connect.onRequest(({ op, phase }) => {
+      if (op !== 'sessions.create' || phase !== 'received') return undefined;
+      waiting += 1;
+      if (waiting === 3) go();
+      return all;
+    });
+    const answers = await Promise.all([opened(p), opened(p), opened(p)]);
+    stop();
+    const [page, ...more] = pagesOf(p);
+    expect(more).toEqual([]);
+    expect(answers).toEqual([to(page?.url), to(page?.url), to(page?.url)]);
+    expect(creates().length).toBeGreaterThanOrEqual(3);
+    expect(new Set(creates().map((r) => r.body)).size).toBe(1);
+    expect(await trace(p)).toEqual(OPENED(p));
+  });
+});
+
+describe('meanwhile, while Stripe makes the page', () => {
+  /** Opens `p`; `change` is made of its row when the page is ready and not yet answered. */
+  async function meanwhile(p: Made, change: string) {
+    const stop = rig.mock.connect.onRequest(({ op, phase }) =>
+      op === 'sessions.create' && phase === 'done' ? set(p, change) : undefined,
+    );
+    try {
+      return await opened(p);
+    } finally {
+      stop();
+    }
+  }
+
+  it.each([
+    ['paid', `state = 'paid', paid_at = now()`, SUCCESS],
+    ['given up', `state = 'expired', expired_at = now()`, CANCEL],
+  ])('it was %s: that counts, and the page is not stored', async (_name, change, location) => {
+    const p = await made(shop);
+    expect(await meanwhile(p, change)).toEqual(to(location));
+    expect(await stored(p)).toMatchObject({ session_id: null, session_url: null });
+    expect(await trace(p)).toEqual(NOTHING);
+  });
+
+  it('another page was stored: an alarm, and that page is used', async () => {
+    const p = await made(shop);
+    const other = 'https://pages.stripe.example/other';
+    const change = `session_id = 'cs_test_other${p.token.slice(0, 6)}', session_url = '${other}'`;
+    expect(await meanwhile(p, change)).toEqual(to(other));
+    expect(await stored(p)).toMatchObject({ session_url: other, alarm_code: 'session_mismatch' });
+    expect(await trace(p)).toEqual(ALARM(p, 'session_mismatch'));
+    expect(logged.join('\n')).toContain('payments: session_mismatch');
+  });
+
+  it('its page became known without the address: the address is added', async () => {
+    const p = await made(shop);
+    const stop = rig.mock.connect.onRequest(({ op, phase }) =>
+      op === 'sessions.create' && phase === 'done'
+        ? set(p, `session_id = '${pagesOf(p)[0]?.id}'`)
+        : undefined,
+    );
+    const answer = await opened(p);
+    stop();
+    expect(answer).toEqual(to(pagesOf(p)[0]?.url));
+    expect(await stored(p)).toMatchObject({ session_url: pagesOf(p)[0]?.url, alarm_code: null });
+  });
+});
+
+describe('Stripe fails', () => {
+  it('for a while: 503, nothing stored, and the address works later', {
+    timeout: 15_000,
+  }, async () => {
+    const p = await made(shop);
+    rig.mock.connect.fail('sessions.create', 503, { times: 3 });
+    const { status, location, res } = await open(p.token, shop.host);
+    expect({ status, location }).toEqual({ status: 503, location: null });
+    expect(res.headers.get('retry-after')).toBe('5');
+    expect(await res.json()).toEqual({ code: 'payment_page_unavailable' });
+    expect(await stored(p)).toMatchObject({ session_id: null, alarm_code: null });
+    expect(await trace(p)).toEqual(NOTHING);
+    expect(await opened(p)).toEqual(to(pagesOf(p)[0]?.url));
+  });
+
+  it('with a failure it keeps: back to the shop, one alarm', { timeout: 15_000 }, async () => {
+    const p = await made(shop);
+    rig.mock.connect.fail('sessions.create', 500);
+    const report = vi.fn();
+    const options = { requestId: newId(), report };
+    for (let n = 0; n < 3; n += 1) {
+      expect(await openPayment(shop.tenantId, p.token, options)).toEqual({
+        kind: 'redirect',
+        location: CANCEL,
+      });
+    }
+    expect(await opened(p)).toEqual(to(CANCEL));
+    expect(pagesOf(p)).toEqual([]);
+    expect(await stored(p)).toMatchObject({ session_id: null, alarm_code: 'session_refused' });
+    expect(await trace(p)).toEqual(ALARM(p, 'session_refused'));
+    expect(report.mock.calls.map(([e, info]) => [(e as Error).message, info])).toEqual([
+      ['payments: session_refused', { requestId: options.requestId }],
+    ]);
+    const lines = logged.filter((line) => line.startsWith('payments: '));
+    expect(lines).toEqual([
+      `payments: session_refused ${JSON.stringify({
+        tenantId: shop.tenantId,
+        paymentId: p.paymentId,
+        requestId: options.requestId,
+      })}`,
+    ]);
+  });
+
+  it('by refusing: back to the shop with an alarm that may fail to be sent', async () => {
+    const p = await made(shop);
+    rig.mock.connect.fail('sessions.create', 400);
+    const report = vi.fn(async () => {
+      throw new Error('no network');
+    });
+    expect(await openPayment(shop.tenantId, p.token, { requestId: newId(), report })).toEqual({
+      kind: 'redirect',
+      location: CANCEL,
+    });
+    expect(report).toHaveBeenCalledTimes(1);
+    expect(await trace(p)).toEqual(ALARM(p, 'session_refused'));
+  });
+
+  it('because the key was used for another request: back to the shop with an alarm', async () => {
+    const p = await made(shop);
+    await interrupted(p);
+    await set(p, `lines = '[{"name":"Chair","quantity":1,"unitMinor":24950}]'::jsonb`);
+    expect(await opened(p)).toEqual(to(CANCEL));
+    expect(await stored(p)).toMatchObject({ session_id: null, alarm_code: 'session_refused' });
+    expect(pagesOf(p)).toHaveLength(1);
+  });
+
+  /** An opening whose change fails after Stripe made the page. */
+  async function interrupted(p: Made) {
+    const remove = registerPreCommitCheck(async (change) => {
+      if (change.action === 'payments.open') throw new Error('stopped');
+    });
+    try {
+      const { status, location, res } = await open(p.token, shop.host);
+      expect({ status, location }).toEqual({ status: 500, location: null });
+      expect(await res.text()).not.toContain('stopped');
+    } finally {
+      remove();
+    }
+    expect(await stored(p)).toMatchObject({ session_id: null });
+    expect(logged.join('\n')).toContain('payments pay: Error: stopped');
+  }
+
+  it('or our database after it: the next opening gets the same page', async () => {
+    const p = await made(shop);
+    await interrupted(p);
+    const [page] = pagesOf(p);
+    expect(await opened(p)).toEqual(to(page?.url));
+    expect(pagesOf(p)).toHaveLength(1);
+    expect(new Set(creates().map((r) => r.body)).size).toBe(1);
+    expect(await trace(p)).toEqual(OPENED(p));
+  });
+});
+
+describe('a client app that is killed', () => {
+  /** Opens the address in a process of its own; answers its lines once it was killed. */
+  async function killedWhile(p: Made, moment: 'received' | 'done' | 'committed') {
+    const { STRIPE_CONNECT_SECRET_KEY: _key, ...env } = process.env;
+    const url = `https://${p.t.host}/api/pay/${p.token}`;
+    const killed = moment === 'committed' ? 'committed' : 'provider';
+    const child = spawn(
+      process.execPath,
+      ['--import', 'tsx', childFile, JSON.stringify({ url, killed })],
+      {
+        cwd: root,
+        env: {
+          ...env,
+          STRIPE_MOCK_URL: rig.mock.url,
+          TSX_TSCONFIG_PATH: join(root, 'tools/dev/tsconfig.json'),
+        },
+        stdio: ['ignore', 'pipe', 'pipe'],
+      },
+    );
+    let text = '';
+    child.stdout.on('data', (chunk: Buffer) => {
+      text += chunk.toString('utf8');
+    });
+    child.stderr.on('data', (chunk: Buffer) => {
+      text += chunk.toString('utf8');
+    });
+    const ended = new Promise<NodeJS.Signals | null>((resolve) =>
+      child.once('close', (_code, signal) => resolve(signal)),
+    );
+    // The stand-in holds the request until the process is dead.
+    const stop = rig.mock.connect.onRequest(({ op, phase }) => {
+      if (op !== 'sessions.create' || phase !== moment) return undefined;
+      child.kill('SIGKILL');
+      return ended;
+    });
+    try {
+      expect(await ended, text).toBe('SIGKILL');
+    } finally {
+      stop();
+      child.kill('SIGKILL');
+    }
+    expect(text).toMatch(/^opening \d+$/m);
+    expect(text).not.toContain('answered');
+  }
+
+  it.each([
+    ['when its request has arrived at Stripe', 'received', false],
+    ['when Stripe has made the page and not answered', 'done', false],
+    ['right after our commit, before the browser was answered', 'committed', true],
+  ] as const)(
+    '%s: the next opening gets the same page',
+    { timeout: 60_000 },
+    async (_n, moment, kept) => {
+      const p = await made(shop);
+      await killedWhile(p, moment);
+      // The stand-in finishes what the dead process asked for, as Stripe does.
+      await vi.waitFor(() => expect(pagesOf(p)).toHaveLength(1));
+      const [page] = pagesOf(p);
+      expect((await stored(p)).session_id).toBe(kept ? page?.id : null);
+      rig.sent.length = 0;
+      expect(await opened(p)).toEqual(to(page?.url));
+      expect(await opened(p)).toEqual(to(page?.url));
+      expect(creates()).toHaveLength(kept ? 0 : 1);
+      expect(pagesOf(p)).toEqual([page]);
+      expect(await stored(p)).toMatchObject({ session_id: page?.id, session_url: page?.url });
+      expect(await trace(p)).toEqual(OPENED(p));
+    },
+  );
+});

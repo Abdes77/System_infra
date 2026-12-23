@@ -1,0 +1,78 @@
+// The row of a payment (`tenant.payments`, 4531) in code, its lock and its alarms.
+import type { Row, TenantWriteTx } from '@erp/db';
+import { scrubError } from '../adapters/scrub.ts';
+import { type ErrorReporter, reportError } from '../middleware/report.ts';
+import type { PaymentRow, PaymentState } from './types.ts';
+
+/** A database row of `tenant.payments` as callers see it. */
+export function paymentRow(row: Row): PaymentRow {
+  return {
+    id: row.id as string,
+    purpose: row.purpose as string,
+    referenceId: row.reference_id as string,
+    // `bigint` arrives as text; the table keeps both within the whole numbers.
+    amountMinor: Number(row.amount_minor),
+    currency: row.currency as string,
+    state: row.state as PaymentState,
+    refundedMinor: Number(row.refunded_minor),
+    accountId: row.account_id as string,
+    createdAt: row.created_at as Date,
+    paidAt: row.paid_at as Date | null,
+  };
+}
+
+/**
+ * The row of a payment under its lock. `for no key update`, never `for update`: a token, an event
+ * or a refund inserted meanwhile takes a key-share lock on the payment and must not wait (4531).
+ */
+export async function lockPayment(tx: TenantWriteTx, paymentId: string): Promise<Row> {
+  const [row] = await tx.query(
+    `select * from tenant.payments
+      where tenant_id = $1::uuid and id = $2::uuid
+        for no key update`,
+    [tx.tenantId, paymentId],
+  );
+  if (row === undefined) throw new Error('payments: no such payment');
+  return row;
+}
+
+// ---- alarms ----
+
+/** What a person has to look at; stored as `alarm_code` of the payment. */
+export type PaymentAlarmCode = 'session_mismatch' | 'session_refused';
+
+/**
+ * Sets the alarm of a payment in the transaction; false when it has this one already. After the
+ * commit the caller tells the operators of a new one (`reportPaymentAlarm`).
+ */
+export async function paymentAlarm(
+  tx: TenantWriteTx,
+  paymentId: string,
+  code: PaymentAlarmCode,
+): Promise<boolean> {
+  const rows = await tx.query(
+    `update tenant.payments set alarm_code = $3, updated_at = now()
+      where tenant_id = $1::uuid and id = $2::uuid and alarm_code is distinct from $3
+      returning id`,
+    [tx.tenantId, paymentId, code],
+  );
+  return rows.length > 0;
+}
+
+/**
+ * Tells the platform's operators of an alarm that is committed: ids and the code, nothing else. The
+ * server log names the payment, because `reportError` sends nothing without `SENTRY_DSN`. An
+ * alarm that cannot be sent fails nothing; it stands in the row.
+ */
+export async function reportPaymentAlarm(
+  alarm: { tenantId: string; paymentId: string; code: PaymentAlarmCode; requestId: string },
+  report: ErrorReporter = reportError,
+): Promise<void> {
+  const { tenantId, paymentId, code, requestId } = alarm;
+  console.error(`payments: ${code} ${JSON.stringify({ tenantId, paymentId, requestId })}`);
+  try {
+    await report(new Error(`payments: ${code}`), { requestId });
+  } catch (failure) {
+    console.error('payments: the alarm could not be sent', scrubError(failure));
+  }
+}

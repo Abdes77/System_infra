@@ -20,6 +20,10 @@ export const STANDIN_CONNECT_WEBHOOK_SECRET = 'whsec_erp_local_stripe_connect_mo
 /** The environments that run only on a developer's machine or in CI, never hosted. */
 const LOCAL_ENVS = new Set(['development', 'test']);
 
+/** Whether this process runs on a developer's machine or in CI. */
+export const localEnvironment = (env: Env = process.env): boolean =>
+  LOCAL_ENVS.has((env.APP_ENV ?? '').trim().toLowerCase());
+
 const textOf = (text: string | undefined): string | null => text?.trim() || null;
 
 /** The platform's key for connected accounts; null when it is not set. */
@@ -31,8 +35,7 @@ export function connectKey(env: Env = process.env): string | null {
 export function connectConfig(env: Env = process.env): ConnectConfig | null {
   const key = connectKey(env);
   if (key !== null) return { mode: 'stripe', livemode: !key.includes('_test_') };
-  const local = LOCAL_ENVS.has((env.APP_ENV ?? '').trim().toLowerCase());
-  return local ? { mode: 'standin', livemode: false } : null;
+  return localEnvironment(env) ? { mode: 'standin', livemode: false } : null;
 }
 
 /** The secret of connected accounts' events; null: every event is refused. */

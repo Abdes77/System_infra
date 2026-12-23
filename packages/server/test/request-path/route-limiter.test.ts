@@ -129,13 +129,14 @@ describe('addressKey', () => {
 });
 
 describe('OPEN_ROUTE_LIMITS', () => {
-  it('lists the open webhook prefixes and the widget calls, each per minute', () => {
+  it('lists the open webhook prefixes, the widget calls and the pay addresses, each per minute', () => {
     expect(OPEN_ROUTE_LIMITS).toEqual([
       { route: '/api/inbox/hooks/*', windowSeconds: 60, max: 600 },
       { route: '/api/schedule/hooks/*', windowSeconds: 60, max: 600 },
       { route: '/api/hooks/*', windowSeconds: 60, max: 600, keyByHost: true },
       { route: '/api/inbox/widget/session', windowSeconds: 60, max: 20 },
       { route: '/api/inbox/widget/config', windowSeconds: 60, max: 60 },
+      { route: '/api/pay/*', windowSeconds: 60, max: 60, keyByHost: true },
     ]);
   });
 });
@@ -295,6 +296,26 @@ describe('the default app mounts OPEN_ROUTE_LIMITS', () => {
       const over = await send(app, '/api/inbox/hooks/test', { address: '203.0.113.50', body: '' });
       expect(over.status).toBe(429);
       expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('limits /api/pay/* at call 61 of one address and host, whatever the token', async () => {
+    // As above: the clock stands at the start of a window.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+    try {
+      const pay = stubRoute('/api/pay');
+      const app = testApp({ routes: [pay] });
+      const open = (n: number, host: string) =>
+        send(app, `/api/pay/token-${n}`, { address: '203.0.113.80', host, method: 'GET' });
+      for (let i = 0; i < 60; i += 1) expect((await open(i, 'a.erp.test')).status).toBe(204);
+      const over = await open(60, 'a.erp.test');
+      expect(over.status).toBe(429);
+      expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect((await open(61, 'b.erp.test')).status).toBe(204);
+      expect(pay.calls()).toBe(61);
     } finally {
       vi.useRealTimers();
     }
