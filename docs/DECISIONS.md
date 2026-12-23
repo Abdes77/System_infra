@@ -6296,3 +6296,8 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - **A tenant can report a "no" it heard by telephone**, compared only with what it approached itself, always with the same answer. Rejected: a lookup that says found or not; it would tell what others did.
 - **While lead finding is off, advertising is kept from what is held or charged and not booked**, not only from what is charged (the review's wording): a letter going out at that moment is still to be paid.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+
+## Final build, track T15I
+
+- T15IS05a: a tax row is per category and rate (EN 16931), so `taxCode`, `exemptionCode` and `exemptionText` of a row are set only when every line of the row has the same value, each member judged on its own, else null; every line keeps its own code and the row's normalised rate text.
+- T15IS05a: a document with no lines answers the issue `empty` at no line (the code of `TaxCalcError`); a line has at most one issue, the tax code's before the arithmetic's, and no total exists while any line has one.
