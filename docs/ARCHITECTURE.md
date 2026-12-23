@@ -3605,8 +3605,13 @@ the whole history, a PostgreSQL 16 of its own, `pnpm db:setup` and `pnpm db:migr
 `--shard` gives every file to one shard by a hash of its path, `tools/test/shards.test.ts` proves
 that together they are the whole run). Job `verify`, the name pull requests, `migrate` and
 `deploy` wait for, needs both, always runs and is red unless both ended in `success`. Further jobs:
-`migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
-`E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
+`migrate` (pushes to `main` only, when the migrator secret is set) and `browser`, a matrix of three
+parts of the browser suite, each with a PostgreSQL 16, a database `erp_e2e` and servers of its own
+(`E2E_BROWSER=bundled`, `node tools/e2e/shard.mjs <n>/3`; no secret, no retry; per part one run per
+pull request, and one on `main`, at a time). `tools/e2e/shard.mjs` gives every spec file to one part
+by a hash of its path and runs `pnpm test:e2e` with them; `tools/test/e2e-shards.test.ts` proves that
+the parts are the whole suite, each file and test once. Job `e2e`, the name pull requests and
+`deploy` wait for, needs `browser`, always runs and is red unless every part ended in `success`.
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
 starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
 every workflow file to its reviewed copy in `tools/checks/ci-workflow/`, byte for byte, and refuses
@@ -3615,7 +3620,7 @@ conditions, environments) and to the rules that say why, the `push` trigger limi
 alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
 skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
-`testIgnore`, no retry or filter flag in a script, no axe scan that leaves something out. An
+`testIgnore`, no retry, filter or `--shard` flag in a script, no axe scan that leaves something out. An
 exception is an entry of `tools/e2e-gate-allow.json` (file, test, form, reason, review report;
 empty today), whose reviews `node tools/checks/e2e-gate.mjs --reviewed` checks at acceptance
 (suite `e2e-gate:reviewed`) and on pull requests into `main`.
