@@ -1,8 +1,8 @@
 {
   "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaign-groups?view=li-lms-2026-11",
   "read": "2026-12-23",
-  "confirmed": true,
-  "note": "A group without an end, as the page's search sample shows one: \"an open range with no end date\".",
+  "confirmed": false,
+  "note": "Not confirmed: the page shows no answer with the status `DRAFT`; its sample is `ACTIVE`. A group without an end, as the page's search sample shows one: \"an open range with no end date\".",
   "ctx": {},
   "input": {
     "kind": "campaign",

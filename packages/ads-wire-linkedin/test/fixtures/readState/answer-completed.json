@@ -1,8 +1,8 @@
 {
   "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
   "read": "2026-12-23",
-  "confirmed": true,
-  "note": "`COMPLETED`: the LinkedIn campaign \"has reached a specified budgetary or chronological limit\". The member is the page's sample with this word of its table.",
+  "confirmed": false,
+  "note": "Not confirmed: the page shows no answer with this status. `COMPLETED`: the LinkedIn campaign \"has reached a specified budgetary or chronological limit\". The member is the page's sample with this word of its table.",
   "ctx": {},
   "input": {
     "kind": "ad_group",

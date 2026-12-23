@@ -50,5 +50,6 @@ describe('setGroupTotal', () => {
     expect(LINKEDIN_NOTES.setGroupTotal?.note).toContain(
       'Nothing sends it but the live check (Q41.1595)',
     );
+    expect(LINKEDIN_NOTES.setGroupTotal?.note).toContain('may start a group again');
   });
 });

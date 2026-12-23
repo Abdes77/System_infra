@@ -2,7 +2,7 @@
 // Q41.1586 and Q41.1591: what the fixtures of `readState` and `setRun` do not show, and the schedule
 // `setRun` and `setGroupTotal` share, over 2,000 generated inputs each.
 import { describe, expect, it } from 'vitest';
-import { linkedinAds, wire } from '../src/index.ts';
+import { LINKEDIN_NOTES, linkedinAds, wire } from '../src/index.ts';
 import type { WireContext, WireRequest } from '../src/wire.ts';
 import { BASE_CONTEXT } from './fixtures.ts';
 import { mulberry32 } from './random.ts';
@@ -148,6 +148,10 @@ describe('setRun', () => {
     expect(String(still.body)).not.toMatch(/status|ACTIVE/);
     const again = setOf(setRun.build(BASE_CONTEXT, { ...RUN, startAgain: true }));
     expect(again).toStrictEqual({ ...setOf(still), status: 'ACTIVE' });
+  });
+
+  it('says in its note that a later end can start spending without `startAgain` too', () => {
+    expect(LINKEDIN_NOTES.setRun?.note).toContain('a later end alone may bring back an ad group');
   });
 
   it.each([undefined, null, 'true', 'false', 1, 0, {}])('refuses startAgain %j', (startAgain) => {
