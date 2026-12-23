@@ -285,6 +285,42 @@ describe('the hourly part autoDeletions', () => {
     expect(row?.status).toBe('active');
   });
 
+  it('makes no deletion and sends no notice without an ops store, and says so; with one it goes on', async () => {
+    const t = await tenant(at(-25 * DAY));
+    const undated = await tenant(null);
+    const since = Date.now();
+    const context = { now: T0, left: () => 60_000, cursorPrefix: 't11fs06' };
+    const report = await createAutoDeletions({ store: () => null })({
+      ...context,
+      tenantIds: [t.id, undated.id],
+    });
+    // The time a closed tenant counts from is still set: it needs no store.
+    expect(report).toEqual({
+      ran: true,
+      units: 0,
+      detail: { closedAtSet: 1, cancelled: 0, skipped: 'no_store' },
+    });
+    expect(await ops(t.id)).toEqual([]);
+    expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+
+    // The product's own store: none in production without OPS_S3_BUCKET.
+    vi.stubEnv('OPS_S3_BUCKET', '');
+    vi.stubEnv('APP_ENV', 'production');
+    try {
+      const hosted = await autoDeletions({ ...context, tenantIds: [t.id] });
+      expect(hosted.detail).toEqual({ closedAtSet: 0, cancelled: 0, skipped: 'no_store' });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(await ops(t.id)).toEqual([]);
+    expect(await readFakeInboxSince(t.email as string, since)).toEqual([]);
+
+    const withStore = await run(T0, [t.id]);
+    expect(withStore.detail).toMatchObject({ created: 1, noticesSent: 1 });
+    expect(await ops(t.id)).toHaveLength(1);
+    expect(await readFakeInboxSince(t.email as string, since)).toHaveLength(1);
+  });
+
   it('records no_billing_user for a tenant without a billing user, once', async () => {
     const t = await tenant(at(-23 * DAY), { billing: false });
     const first = await run(T0, [t.id]);

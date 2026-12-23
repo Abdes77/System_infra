@@ -14,6 +14,9 @@
 //     hours, or one cancelled by staff (any code but `extended` and the system's `not_closed`)
 //     made since the current `closed_at`: staff's hold lasts until the tenant is closed again;
 //   4 the notices owed (`notice.ts`).
+// Without an ops store (production without `OPS_S3_BUCKET`) 3 and 4 are left out and the report
+// says `skipped: 'no_store'`: a deletion would end `no_store` at its first retained file, so none
+// is made and nobody is told of a day that cannot be kept; 1 and 2 need no store.
 // The re-check of 3 is part of the insert, made after the tenant's row is locked (so a
 // `lifecycle.setRetention` in progress is waited for), and the open-operation index refuses a
 // second open deletion, so two runs at once make one operation.
@@ -22,6 +25,7 @@ import { newId } from '@erp/db/id';
 import { AUTOMATIC_REASON, NOTICE_LEAD_MS } from './delete.ts';
 import { type NoticeDeps, sendDeletionNotices } from './notice.ts';
 import type { LifecyclePartContext, LifecyclePartReport, LifecyclePartRun } from './operations.ts';
+import { type OpsStore, opsStore } from './ops-store.ts';
 
 /** Days a closed tenant is kept when it has no retention row (owner B4). */
 export const DEFAULT_CLOSED_KEEP_DAYS = 30;
@@ -54,7 +58,10 @@ const blocked = (now: string): string => `exists (
 const due = (now: string): string => `t.status = 'closed' and t.closed_at is not null
   and ${DELETE_AT_SQL} - make_interval(secs => ${NOTICE_LEAD_MS / 1000}) <= ${now}::timestamptz`;
 
-export type AutoDeletionsDeps = NoticeDeps;
+export interface AutoDeletionsDeps extends NoticeDeps {
+  /** The ops store a deletion keeps its files in; default `opsStore()`. */
+  store?: () => OpsStore | null;
+}
 
 /** The hourly part with `deps` (tests); the tick's default is `autoDeletions`. */
 export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePartRun {
@@ -85,6 +92,16 @@ export function createAutoDeletions(deps: AutoDeletionsDeps = {}): LifecyclePart
       returning o.id`,
       [now, tenants, NOT_CLOSED, AUTOMATIC_REASON],
     );
+
+    // Without an ops store no deletion can keep the audit rows (`delete.ts` ends `no_store`): none
+    // is made and no notice names a day.
+    if (!(deps.store ?? opsStore)()) {
+      return {
+        ran: true,
+        units: 0,
+        detail: { closedAtSet: dated.length, cancelled: stale.length, skipped: 'no_store' },
+      };
+    }
 
     // 3. the deletions now due
     const candidates = await db.query<{ id: string }>(
