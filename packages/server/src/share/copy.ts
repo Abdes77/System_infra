@@ -1,0 +1,96 @@
+// A screen as a PDF, as one person may see it now: the paper form of the screen (`screenPage`),
+// built by `buildPrint` through that person's own store and rendered. Nothing is stored and
+// nothing is sent. Whether the workspace may make a copy at all is the caller's question
+// (`mayExport`). The errors hold a code only: never a piece of the screen.
+import type { TenantDb } from '@erp/db';
+import { PrintLimitError } from '@erp/print';
+import { PdfRendererError, type PdfRendererErrorCode, renderPdf } from '../adapters/pdf.ts';
+import type { MemberAccess } from '../context.ts';
+import { MAX_ATTACHMENT_BYTES } from '../email/limits.ts';
+import { type BuildNotice, buildPrint } from '../print/build.ts';
+import { PrintDeadlineError } from '../print/load.ts';
+import { type ScreenTree, screenPage } from './page.ts';
+
+export interface ScreenCopyInput {
+  db: TenantDb;
+  tenantId: string;
+  userId: string;
+  access: MemberAccess;
+  features: readonly string[];
+  screen: ScreenTree;
+  title: string;
+  lang: string;
+  timeZone: string;
+  /** An epoch time in ms: past it the copy is `too_large`. */
+  deadline: number;
+  now?: Date;
+  signal?: AbortSignal;
+}
+
+export type ScreenCopyCode = 'too_large' | PdfRendererErrorCode;
+
+export class ScreenCopyError extends Error {
+  readonly code: ScreenCopyCode;
+  constructor(code: ScreenCopyCode) {
+    super(`screen copy: ${code}`);
+    this.name = 'ScreenCopyError';
+    this.code = code;
+  }
+}
+
+/** The notices that mean a part of the screen is not in the copy. */
+const MISSING_NOTICES: ReadonlySet<string> = new Set([
+  'reports:notice.leftOut',
+  'reports:notice.tooSlow',
+  'reports:notice.refused',
+  'print:notice.error',
+  'print:notice.migrate',
+]);
+
+const countMissing = (notices: readonly BuildNotice[]): number =>
+  notices.reduce((sum, n) => sum + (MISSING_NOTICES.has(n.key) ? n.count : 0), 0);
+
+/** The PDF of `screen` and how many of its parts are not in it. Throws `ScreenCopyError`. */
+export async function makeScreenCopy(
+  input: ScreenCopyInput,
+): Promise<{ pdf: Uint8Array; missing: number }> {
+  const { access, db, tenantId, deadline } = input;
+  const { page, notPart } = screenPage(input.screen, { title: input.title, lang: input.lang });
+  try {
+    const built = await buildPrint({
+      access: {
+        config: access.config,
+        schema: access.schema,
+        policy: access.policy,
+        features: input.features,
+      },
+      store: access.store,
+      db,
+      tenantId,
+      userId: input.userId,
+      page,
+      lang: input.lang,
+      timeZone: input.timeZone,
+      root: 'report',
+      deadline,
+      now: input.now,
+    });
+    if (!built.document) throw new Error('screen copy: no document was built');
+    // Every read above has ended: the renderer runs with no transaction open, for the time left.
+    const left = deadline - Date.now();
+    if (left <= 0) throw new ScreenCopyError('too_large');
+    const { pdf } = await renderPdf({
+      document: built.document,
+      timeoutMs: left,
+      ...(input.signal ? { signal: input.signal } : {}),
+    });
+    if (pdf.byteLength > MAX_ATTACHMENT_BYTES) throw new ScreenCopyError('too_large');
+    return { pdf, missing: notPart.length + countMissing(built.notices) };
+  } catch (error) {
+    if (error instanceof PrintDeadlineError || error instanceof PrintLimitError) {
+      throw new ScreenCopyError('too_large');
+    }
+    if (error instanceof PdfRendererError) throw new ScreenCopyError(error.code);
+    throw error;
+  }
+}

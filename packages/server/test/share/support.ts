@@ -1,8 +1,10 @@
 // Helpers of the share suites (docs/design/part-46.md, track TAS5): a tenant with members, a
 // share to create, and what the tables, the audit log, the outbox and the command log hold.
+import type { BlockNode } from '@erp/config';
 import { type Actor, AUDIT_LOG_SOURCE, getTenantDb, type Json, OUTBOX_SOURCE } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import type { ScreenTree } from '../../src/share/page.ts';
 import type { NewShare } from '../../src/share/store.ts';
 import { seedTenant } from '../../src/testing.ts';
 import { inTenant } from '../print/support.ts';
@@ -154,3 +156,24 @@ export const endMembership = (tenantId: string, userId: string) =>
       userId,
     ]),
   );
+
+// ---------- screens of blocks (the paper form and the copy) ----------
+
+/** A screen block (version 1); `more` holds `children`, `slots` or `visibleWhen`. */
+export const screenBlock = (
+  type: string,
+  settings: unknown,
+  more: Partial<BlockNode> = {},
+): BlockNode => ({
+  id: newId(),
+  type,
+  v: 1,
+  settings: settings as BlockNode['settings'],
+  ...more,
+});
+
+/** A screen whose root is a text block with `blocks` under it, as a page of blocks is built. */
+export const screenTree = (blocks: BlockNode[], title = 'Screen title'): ScreenTree => ({
+  title,
+  root: screenBlock('text', { text: { en: 'Top' } }, { children: blocks }),
+});

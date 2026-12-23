@@ -9,6 +9,9 @@
     "filesOther": "{{count}} files"
   },
   "reports": {
+    "screen": {
+      "notPart": "A part of the screen is not in this copy: {type}"
+    },
     "other": "Other",
     "total": "Total",
     "asOf": "As of {time}",

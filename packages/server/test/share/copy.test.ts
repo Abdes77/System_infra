@@ -1,0 +1,279 @@
+// `makeScreenCopy` and `mayExport`: a screen as a PDF on a real workspace, through the stand-in
+// renderer. `admin` sees every field; `limited`'s role hides the deal's amount.
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFakePdfs } from '../../src/adapters/pdf.ts';
+import { mayExport } from '../../src/reports/may-export.ts';
+import { makeScreenCopy, ScreenCopyError, type ScreenCopyInput } from '../../src/share/copy.ts';
+import type { ScreenTree } from '../../src/share/page.ts';
+import { accessOf, grantFeatures, type PrintWorkspace, printWorkspace } from '../print/support.ts';
+import { AMOUNT, DEAL, MARK, NAME, OWNER, reportEnv, STAGE } from '../reports/support.ts';
+import { screenBlock as block, screenTree } from './support.ts';
+
+const stubEnv = reportEnv();
+
+let ws: PrintWorkspace;
+let features: readonly string[];
+const access = {} as Record<'admin' | 'limited', Awaited<ReturnType<typeof accessOf>>>;
+const dealIds: string[] = [];
+
+/** The amounts of the deals and their total, in minor units and as they may be printed. */
+const AMOUNTS = ['123456', '654321', '777777', '1,234', '6,543', '7,777', '1.2K', '6.5K', '7.8K'];
+
+const mine = {
+  v: 1,
+  root: { op: 'startsWith', left: { field: NAME }, right: { value: MARK } },
+};
+
+/** Every block that could print an amount. */
+const amountScreen = (): ScreenTree =>
+  screenTree([
+    block('figure', {
+      typeId: DEAL,
+      filter: mine,
+      measure: { fn: 'sum', field: AMOUNT },
+      label: { en: 'Pipeline' },
+    }),
+    block('figure', { typeId: DEAL, filter: mine, measure: { fn: 'count' } }),
+    block('chart', {
+      typeId: DEAL,
+      filter: mine,
+      groupBy: { field: STAGE },
+      measure: { fn: 'sum', field: AMOUNT },
+      label: { en: 'By stage' },
+    }),
+    block('list', {
+      typeId: DEAL,
+      filter: mine,
+      columns: [{ field: NAME }, { field: AMOUNT, total: 'sum' }],
+    }),
+    block('board', {
+      typeId: DEAL,
+      filter: mine,
+      columnFieldId: STAGE,
+      titleFieldId: NAME,
+      sumFieldId: AMOUNT,
+    }),
+    block('detail', {
+      typeId: DEAL,
+      recordId: { value: dealIds[0] },
+      sections: [{ title: { en: 'Deal' }, fields: [NAME, AMOUNT] }],
+    }),
+  ]);
+
+const input = (
+  who: 'admin' | 'limited',
+  screen: ScreenTree,
+  more: Partial<ScreenCopyInput> = {},
+): ScreenCopyInput => ({
+  db: ws.db,
+  tenantId: ws.tenantId,
+  userId: ws.members[who].userId,
+  access: access[who].access,
+  features,
+  screen,
+  title: 'Shared figures',
+  lang: 'en',
+  timeZone: 'UTC',
+  deadline: Date.now() + 30_000,
+  ...more,
+});
+
+/** The copy and the HTML the renderer got for it. */
+async function copy(
+  who: 'admin' | 'limited',
+  screen: ScreenTree,
+  more: Partial<ScreenCopyInput> = {},
+) {
+  const before = readFakePdfs().length;
+  const made = await makeScreenCopy(input(who, screen, more));
+  const kept = readFakePdfs().slice(before);
+  expect(kept).toHaveLength(1);
+  return { ...made, html: kept[0]?.html ?? '' };
+}
+
+const codeOf = async (promise: Promise<unknown>): Promise<string> => {
+  try {
+    await promise;
+  } catch (error) {
+    if (error instanceof ScreenCopyError) return error.code;
+    throw error;
+  }
+  throw new Error('no error');
+};
+
+/** A renderer on this machine that answers every request with `answer`. */
+async function renderer(status: number, body: Buffer): Promise<Server> {
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on('end', () => {
+      res.writeHead(status, { 'content-type': 'application/pdf' });
+      res.end(body);
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  vi.stubEnv('PDF_RENDERER_URL', `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  return server;
+}
+
+beforeAll(async () => {
+  stubEnv();
+  ws = await printWorkspace();
+  await grantFeatures(ws.tenantId, ['records.csv']);
+  features = (await platformApi().tenant_runtime(ws.tenantId))?.features ?? [];
+  access.admin = await accessOf(ws, ws.members.admin.userId);
+  access.limited = await accessOf(ws, ws.members.limited.userId);
+  for (const [name, stage, amount, owner] of [
+    ['Alpha', 'lead', 123456, ws.members.admin.userId],
+    ['Beta', 'won', 654321, ws.members.limited.userId],
+  ] as const) {
+    const row = await access.admin.store.create(DEAL, {
+      values: {
+        [NAME]: `${MARK} ${name}`,
+        [STAGE]: stage,
+        [OWNER]: owner,
+        [AMOUNT]: { amount, currency: 'EUR' },
+      },
+    });
+    dealIds.push(row.id);
+  }
+}, 240_000);
+
+beforeEach(() => stubEnv());
+afterEach(() => vi.unstubAllEnvs());
+
+describe('mayExport', () => {
+  it('is true with records.csv', () => {
+    expect(mayExport({ features: ['core', 'records.csv'] })).toBe(true);
+  });
+  it('is true with reports.export', () => {
+    expect(mayExport({ features: ['reports.export'] })).toBe(true);
+  });
+  it('is false without features', () => {
+    expect(mayExport({ features: [] })).toBe(false);
+  });
+  it('is false with other report or file features', () => {
+    expect(mayExport({ features: ['reports.pages', 'print.templates', 'records'] })).toBe(false);
+  });
+});
+
+describe('the copy', () => {
+  it('is made for a workspace that has records.csv and no report feature', () => {
+    expect(features).toContain('records.csv');
+    expect(features).not.toContain('reports.export');
+    expect(features).not.toContain('reports.pages');
+    expect(mayExport({ features })).toBe(true);
+  });
+
+  it('holds the values admin sees', async () => {
+    const { pdf, html, missing } = await copy('admin', amountScreen());
+    expect(Buffer.from(pdf.slice(0, 5)).toString()).toBe('%PDF-');
+    expect(html).toContain('Shared figures');
+    expect(html).not.toContain('Screen title');
+    expect(html).toContain('Pipeline');
+    expect(html).toContain('€7,777.77');
+    expect(html).toContain('€1,234.56');
+    expect(html).toContain('€6,543.21');
+    expect(html).toContain(`${MARK} Alpha`);
+    expect(html).toContain('<svg');
+    expect(missing).toBe(0);
+  });
+
+  it('holds no amount for a person who never sees one, in text or attribute', async () => {
+    const { html } = await copy('limited', amountScreen());
+    expect(html).toContain(`${MARK} Alpha`);
+    for (const amount of AMOUNTS) expect(html, amount).not.toContain(amount);
+  });
+
+  it('reads a condition on user.id as the given person', async () => {
+    const screen = screenTree([
+      block('list', {
+        typeId: DEAL,
+        columns: [{ field: NAME }],
+        filter: {
+          v: 1,
+          root: {
+            op: 'and',
+            args: [mine.root, { op: 'eq', left: { field: OWNER }, right: { var: 'user.id' } }],
+          },
+        },
+      }),
+    ]);
+    const first = await copy('admin', screen);
+    expect(first.html).toContain(`${MARK} Alpha`);
+    expect(first.html).not.toContain(`${MARK} Beta`);
+    const second = await copy('limited', screen);
+    expect(second.html).toContain(`${MARK} Beta`);
+    expect(second.html).not.toContain(`${MARK} Alpha`);
+  });
+
+  it("prints the sender's texts as text, not as HTML", async () => {
+    const hostile = '<img src=x onerror=alert(1)> <script>alert(2)</script>';
+    const { html } = await copy('admin', screenTree([block('text', { text: { en: hostile } })]), {
+      title: '<b>bold title</b>',
+    });
+    expect(html).not.toContain('<img src=x');
+    expect(html).not.toContain('<script>alert');
+    expect(html).not.toContain('<b>bold title');
+    expect(html).toContain('&lt;script&gt;');
+    expect(html).toContain('&lt;b&gt;bold title');
+  });
+
+  it('counts what is missing: parts with no paper form and reads that are refused', async () => {
+    const screen = screenTree([
+      block('button', {}),
+      block('list', {
+        typeId: DEAL,
+        columns: [{ field: NAME }],
+        filter: mine,
+        sort: [{ field: newId(), dir: 'asc' }],
+      }),
+    ]);
+    const made = await copy('admin', screen);
+    expect(made.missing).toBe(2);
+    expect(made.html).toContain('A part of the screen is not in this copy: button');
+    const unfit = screenTree([block('figure', { typeId: 'x' })]);
+    expect((await copy('admin', unfit)).missing).toBe(1);
+  });
+
+  it('is too_large when the deadline has passed, and nothing is rendered', async () => {
+    const before = readFakePdfs().length;
+    const passed = input('admin', amountScreen(), { deadline: Date.now() - 1 });
+    expect(await codeOf(makeScreenCopy(passed))).toBe('too_large');
+    const textOnly = input('admin', screenTree([]), { deadline: Date.now() - 1 });
+    expect(await codeOf(makeScreenCopy(textOnly))).toBe('too_large');
+    expect(readFakePdfs()).toHaveLength(before);
+  });
+
+  it('says renderer_missing without a renderer', async () => {
+    vi.stubEnv('PDF_RENDERER_URL', 'ftp://nowhere');
+    expect(await codeOf(makeScreenCopy(input('admin', screenTree([]))))).toBe('renderer_missing');
+  });
+
+  it('says renderer_refused, and the error holds nothing of the screen', async () => {
+    const server = await renderer(400, Buffer.from('no'));
+    try {
+      const screen = screenTree([block('text', { text: { en: 'secret words' } })]);
+      const error = await makeScreenCopy(input('admin', screen)).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(ScreenCopyError);
+      expect((error as ScreenCopyError).code).toBe('renderer_refused');
+      expect(String((error as Error).message)).toBe('screen copy: renderer_refused');
+    } finally {
+      server.close();
+    }
+  });
+
+  it('is too_large for a PDF above the attachment limit', async () => {
+    const big = Buffer.alloc(10 * 1024 * 1024 + 1);
+    big.write('%PDF-1.7\n');
+    const server = await renderer(200, big);
+    try {
+      expect(await codeOf(makeScreenCopy(input('admin', screenTree([]))))).toBe('too_large');
+    } finally {
+      server.close();
+    }
+  });
+});
