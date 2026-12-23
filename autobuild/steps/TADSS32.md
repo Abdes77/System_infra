@@ -29,8 +29,10 @@ The track is proven as a whole, with every reading beside its target, ready for 
 ## Interfaces and what is settled
 
 - `git rev-parse --is-shallow-repository` prints `false`, else `git fetch --unshallow origin`.
-- `text-lengths.test.ts` (Q41.1197): `CAPABILITIES.texts` against `lengthRules` of `@erp/ads-text`, the first rule per field. When
-  `@erp/ads-text` is not in `main`, do not add the file (a skipped test is not allowed): put its full text into the report for TADA.
+- `text-lengths.test.ts` (Q41.1197): `CAPABILITIES.texts` against `lengthRules` of `@erp/ads-text`, the first rule per field. TADW
+  is in `main`, so the file is added and passes. Its numbers are the right ones; a difference that is left is mended in
+  `CAPABILITIES` by whom the chain session names (`packages/ads` is not ours): without that this step is BLOCKED with the lines that
+  differ.
 - In this order, one at a time: `pnpm check:licences`; KAD1 (`proof KAD1 TADSS32`); `pnpm kpi:k1 --gate`, `k2`, `k4`, `k6`, with the
   reading at the plan commit beside each (`git show <plan commit>:autobuild/kpi.json`); then KAD2, KAD3, KAD11, KAD12, each once in
   this step whatever was recorded before: `tads-checks.mjs proof <name> TADSS32`; the gate accepts that record while the code is the
@@ -39,7 +41,7 @@ The track is proven as a whole, with every reading beside its target, ready for 
   s. The gate runs `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict`. A line in docs/DECISIONS.md
   says so.
 - The report has `Deploy:`: "nothing new runs until a feature key is on and the platform's variables are set; migrations 4110 to
-  4118 run; no variable is needed to start", `Deleted files: none`, `Fable owed:` (the steps), `For the chain session:`.
+  4119 run; no variable is needed to start", `Deleted files: none`, `Fable owed:` (the steps), `For the chain session:`.
 
 ## Done when
 

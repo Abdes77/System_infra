@@ -49,8 +49,10 @@ A lost answer is cleared up by reading back, never by hoping, and what is found 
   `open_step`. Another key, null or a throw: alarm `our_mistake`, once, the row stays `unknown`, so its money is counted; **no other
   step is ever sent in its place**. A pause is excepted as always: it is sent again.
 - Without an `open_step` no changing request had left: the change goes back to `ready` and nothing is counted as unapplied.
-- Without the feature the door refuses reads too: a change in doubt then stays `unknown`, its money counted, asked again every 30
-  minutes, until a read works; nothing is concluded from `feature_off`.
+- **Without the feature the read-back still works** (TADHS16e; contract section 8): the door lets the reads of one object, its list
+  and its figures out for an account we hold. So a change in doubt, a pause above all, comes to its end by itself. Should the door
+  refuse all the same (`feature_off`), nothing is concluded from it: the change stays `unknown`, its money counted, asked again
+  every 30 minutes.
 
 ## Done when
 

@@ -57,9 +57,15 @@ TADSS10b gives it to the door.
   TADC: writes the row of kind `conversion` in `ads_objects`; the same call twice is one row; `removed` keeps the row, `ready`
   brings it back; the account is this tenant's and not closed; `data` is a plain object of at most 2 KiB (`{ source: 'results', kind
   }`). Structure reads never touch such a row (TADSS14).
+- From TADSS04: the table lets a conversion be `active` or `paused` too; `noteConversion` alone holds it to `ready` and `removed`.
+  `ours`, `status` and `first_seen_at` have no default. Ids of objects have at most 200 characters; `noteConversion` refuses a
+  longer one.
+- **A row of `ads_assets` in state `ready` or `running` vouches for its `platform_id`** (a video of ours that is still being
+  processed is ours); `none` does not (review of TADSS04).
 
 ## Done when
 
+- an asset `running` passes, one `none` does not
 - `noteConversion`: twice, removed and back, another tenant's account, a closed one, `data` too large
 - `owned.test.ts`: each source of a yes; the same id at tenant B, at another account of A, and mixed in as one of ten: no; a removed
   object; with `22~44` and `33~77` stored: `22~77` no, for one tenant and for two; campaign 12 with the budget of campaign 15 no; a

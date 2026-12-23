@@ -40,6 +40,8 @@ name and a way to end it.
   removed or paused**, and it is not `ours`: a copy made by a person carries our marker.
 - **The landing address of an ad that has a lead form is not compared**: the platform answers one of its own (Meta
   `https://fb.me/`). The rule goes by the form, not by the platform's name; every other field of that ad is compared.
+- `paused_by` may stand on an active object in the table: `platform` after a person changed a budget. Read it only together with
+  `status`.
 
 ## Done when
 

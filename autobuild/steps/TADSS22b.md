@@ -13,6 +13,7 @@ The spending of every account is read when it is due, by whichever way its platf
 ## Read
 
 - autobuild/steps/TADS-contract.md (gate, database, rules of the track: all of it)
+- contract section 8 of autobuild/steps/TADS-contract.md
 - packages/server/src/advertising/sync/{figures-store,pages}.ts, core/send.ts, jobs.ts, accounts/rows.ts
 - docs/design/part-41.md lines 778 to 805
 - autobuild/specs/part-41/NOTES.md section 8, the TADT lines under "From the running tracks"
@@ -49,14 +50,21 @@ The spending of every account is read when it is due, by whichever way its platf
 - **The first read of a new account is a `watch` reading over its whole span** (its first day until today), before the reads of
   other accounts. After every complete reading `wakeWaiting` for `stale`. `ads_reads.report_id` holds the id of a report under way,
   so that asking for it passes `sourcesOf`; it is cleared with it.
+- **The job has the feature `core`** (contract section 8). With `advertising.core` it reads what this brief says. Without it, only
+  what ends the money: for managed accounts, the levels `levelsNeeded` and the days that are not settled or not booked yet, and
+  nothing for reports (no `ad`, `ad_group` or `keyword`, no 28-day correction beyond the last booking). **When the last day is
+  settled and booked it reads nothing any more**: `ads_due_done` 30 days ahead, and a run that finds nothing to do makes no request.
+  A connected account is not read at all then.
+- After each complete reading of a managed account it calls `bookDays` (TADSS22c).
 
 ## Done when
 
 - a report that says `done` without a link
 - `spans.test.ts`: a month's end, clock changes, 40 days lost, a new account, the span after 5 dead days, LinkedIn in `UTC`
 - both ways on the simulated platforms: complete, stopped at each point, halved, failed after 2 hours
-- `figures_read_at` is the instant before the first page also through the job; a second account connected while a raise waits: its
-  first complete reading takes the raise up
+- `figures_read_at` is the instant before the first page also through the job; without `advertising.core`: only unsettled days of
+  managed accounts are asked for, and none after the last is booked (count the requests over 40 days); a second account connected
+  while a raise waits: its first complete reading takes the raise up
 - an account connected on the 20th with 900 spent since the 1st and a limit of 1,000: after the first reading the guard refuses a
   raise that needs more than the 100 left
 - the job dead for 5 days, then one `watch`: the guard's verdict counts every day in between

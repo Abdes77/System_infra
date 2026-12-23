@@ -50,6 +50,8 @@ widening it.
   whose key begins with `results:`. `carried` is the run's, not a row's. Only for the kinds of change that need them.
 - LinkedIn: a managed account has no search for audiences (TADHS16): such a target is left out and noted, like a word without an
   answer.
+- From TADSS04: a `ready` asset must have a `platform_id`, a `none` one has none (`ads_assets_platform_id_state`): both change in
+  one statement.
 
 ## Done when
 

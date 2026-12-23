@@ -53,6 +53,8 @@ kernel.
 - `core/refuse.ts`: `class AdsRefusal extends Error` with `code` and `field`, and `refuse(code, field?): ApplyStep`, a step whose
   `build` throws it. It is another thing than a `TypeError` with a `WireError` as cause, which is a wire's mistake.
 - Start-up also throws for `markerSettleMinutes` outside 1 to 60 and for a `tieConversion` whose `effect` is not `change`.
+- `@erp/ads-text` is in `main` when this is built: add `T('ads-text')` to .dependency-cruiser.cjs and the package to
+  packages/server/package.json unless TADW did.
 
 ## Done when
 

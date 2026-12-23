@@ -51,6 +51,11 @@ TADSS07a, and what else is in `main`.
   `origin/claude/specs-bindings` while it is not merged; a difference goes under `Plan changes needed:` with the brief (TADSS07b to
   17b). Check that `@erp/ads` exports a rule for "lowers" (`isLowering` stands inside `guard.ts` on its branch and is not exported):
   TADSS10c needs it; else name it there.
+- `@erp/ads-text` (TADW) is expected in `main` too: name what `checkAdText`, `lengthRules` and `textLength` take and give, and
+  whether `T('ads-text')` and the dependency of packages/server exist. **Run the comparison of Q41.1197 now** (first rule per field,
+  `min`, `max`, `chars`, and how each side counts a wide character) and write every difference under `Differs:`. On 23 December
+  there were two: Meta `feed` `primaryTexts` 1,024 there and 2,200 in `CAPABILITIES.texts`, LinkedIn `feed` `businessName` 100 there
+  and 25. TADW's data is the source; a difference that is left is a finding for the chain session, never changed here.
 
 ## Done when
 

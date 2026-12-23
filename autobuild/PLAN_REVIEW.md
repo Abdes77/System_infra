@@ -215,3 +215,11 @@ Where the code shows the list was not right:
 - "Closing" is no stage. But a trial that ends unpaid is closed by `billing_advance` in the database, past `tenants.close`, and `trial_readonly_days` may be 0: the watch stops 48 hours before `close_at` (24b).
 - The door lets no read out without the feature either. So a pause cannot be read back (19c) and the last days cannot be booked (24b). Asked of the chain session: that TADHS16e lets reads out too.
 
+## Fifth batch, 23 December 2026
+
+- Reads leave without the feature (TADHS16e): the read-back 17, 19c; the figures of the last days 22b (job with `core`, only unsettled or unbooked days of managed accounts); booking 22c; woken by 23; that it all ends by itself, and nothing is read after it, is tested in 24b; runbook 33; contract section 8. The alarm stays for a door that refuses. This settles the last point of the fourth batch.
+- The 48 hours before `close_at`: contract section 8, "For TADY". A settling day can take longer (`settleHours` up to 48, late figures up to 24 hours), so a trial closed that way may end with days not booked: for the chain session.
+- Text lengths come from `@erp/ads-text` alone: 18a, 01, 32; no brief had a number of its own. Q41.1197 compared today (TADW `85b9cf803`, TADK `6bb64a670`), 26 pairs of platform, kind and field: **two differ**. Meta `feed` `primaryTexts`: 1,024 in TADW, 2,200 in TADK. LinkedIn `feed` `businessName`: 100 in TADW, 25 in TADK. The other four of TADW's six (two second rules for Google, two advised lengths for Meta) have no place in `CAPABILITIES.texts`. TADK also counts an emoji that the width table calls narrow as 1 at Google, Microsoft and TikTok, TADW as 2.
+- TADW will be in `main`: 01 names its exports, 07b the dependency line, 18a keeps `text_check_missing` as a guard, 32 adds the test of Q41.1197.
+- Report of TADSS04: 09b (`platform_id` and `state` together), 10a (conversions, ids of 200), 14 (a swapped id whose row exists), 14b (`paused_by`), 22a (no defaults). For 05a, 05b, 05c: named constraints, a case per check; in 05c two checks on `kept_closed`, `lost` and `released_at`.
+

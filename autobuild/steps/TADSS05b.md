@@ -62,6 +62,8 @@ still spend; and it opens the breaker when failures pile up, without letting one
   `ads_budget_note(tenant_id, usd_cents)` writes only that tenant's hint (a new row has exposure 0) and takes no lock on the row
   `all`. **It is never part of the sum, the ceiling or any answer of `ads_exposure_put`.** A tenant with connected accounts only has
   no exposure and would else be woken last (TADSS19b).
+- Constraints as in TADSS05a. The `p_now` of every function here passes the clock check of TADSS05a; the time given to a direct
+  write (`ads:switch`) is the database's.
 
 ## Done when
 

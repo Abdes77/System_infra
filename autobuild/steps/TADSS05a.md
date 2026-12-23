@@ -71,6 +71,8 @@ a test database. The client role reaches the table only through functions.
   is named this minute, and the next minute asks again.** `runSchedules` logs it and goes on with the other schedules. A timed-out
   claim is rolled back, so no `due_at` has moved; when only the answer came too late, those tenants come again after their 10
   minutes.
+- From TADSS03a to 04: name every constraint and compare the **name** in the test, with one case that reads the checks from the
+  catalog and fails for one without a case; new counters are `integer`.
 
 ## Done when
 

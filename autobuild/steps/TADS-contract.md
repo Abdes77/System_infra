@@ -168,20 +168,25 @@ Written for TADY, TADA and TADO too.
 | --- | --- | --- |
 | our jobs (`runJob`, and the schedules before it) | the job's feature in `tenant_runtime`: plan and override, **not** the billing stage, a trial's offer or `readonly_features` | a plan or override without the key; a closed tenant runs no job at all |
 | our procedures | stage first (`lockExempt` passes), then the feature, reduced by a trial's offer and in stage `restricted` by `readonly_features`, but never by a key that a `lockExempt` procedure names | all of these; a tenant that is closed, or whose trial has run out, answers `NOT_FOUND` |
-| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; only **pauses and removals** leave without them, no lower budget, cap or end day, and **no read** |
+| the door (TADH, TADHS16e) | the keys of platform, account kind and connector | the same; without them only **pauses and removals** leave (no lower budget, cap or end day), and by its own list **reads of an account the row already holds**: one object, its list, its figures |
 
 There is no stage "closing": the stages are `ok`, `past_due`, `restricted`, `shut`.
 
 **What follows**
-- Jobs that stop, clear up or record have the feature `core`: `advertising.apply`, `.pause`, `.watch`, `.end-days`. The claim asks for
+- Jobs that stop, clear up or record have the feature `core`: `advertising.apply`, `.pause`, `.watch`, `.end-days`,
+  `.read-figures`. The claim asks for
   `advertising.core`, the account's keys and the stage (`tenantAllowance`) and lets only a pause or a removal through without them.
-  Jobs that only read, and the sweep, keep `advertising.core`.
+  `.read-structure` and the sweep keep `advertising.core`. Without it `.read-figures` reads only unsettled or unbooked days of managed
+  accounts, and nothing once the last day is booked.
 - `advertising.stop` and `accounts.disconnect` have the feature `core` and `lockExempt`.
 - What must work at every stage **pauses or removes, never lowers**. A lowering that cannot leave becomes a pause.
 - A feature lost while campaigns run: the watch stops the tenant (cause `stopped`, reason `feature_off`), at most 3 hours later, tells
   the tenant once (`advertising.stopped`) and staff once (`feature_off_running`). **The money received stays in the tenant's funds
   under the usual refund rules**; TADS books, moves and refunds nothing because of it. Having the key back starts nothing.
-- **For TADY:** without the key the door lets no figures in, so the last days are not booked and `advertisingSettled` is false until staff
-  give the key back for that time. A refund that waits for settled figures waits too.
+- **What was open ends by itself:** pauses are read back, the last days are read, settled and booked, then `advertisingSettled` is true.
+- **For TADY:** so a refund or a deletion waits for the last days as after any stop, no longer. Only when the door refuses a read does it
+  wait until staff give the key back; an alarm says so. **A trial that ends unpaid is closed by `billing_advance` in the database, past
+  `tenants.close`, and a closed tenant runs no job:** the watch stops advertising when `close_at` of `billing_state` is less than 48
+  hours ahead, so the money's last work has at most those 48 hours before the closing.
 - **For TADA:** a stop with `feature_off` is a stop like any other: state `stopping`, then `off`; plan nothing.
-- **For TADO:** show the reason; an override that gives the key back is the way to settle.
+- **For TADO:** show the reason, and whether days are still open; the override is only for a read that was refused.

@@ -43,6 +43,9 @@ anything.
 - The same plan again makes no version.
 - From TADSS03b: `ads_plan_versions` cannot be read `for update` (no app role has UPDATE): lock the row of `ads_plans`. A draft has
   no `running_version`; `problems` and `facts` have no default.
+- **Lengths of ad texts come from `@erp/ads-text` alone** (its `length.<platform>.json`), never from design 14.7, which is wrong in
+  six places, and never from a number in our code. `text_check_missing` stays as a guard for a build without the package; with it in
+  `main` no plan ever has it.
 
 ## Done when
 

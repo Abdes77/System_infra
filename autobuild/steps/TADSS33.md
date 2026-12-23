@@ -28,8 +28,8 @@ Who works on the next tracks, runs the system or must decide something finds it 
 ## Interfaces and what is settled
 
 - All of Q41.1199. HOWTO: "Add a binding", "Add a safety cause", "Switching advertising off": stop first, settle, then take the key;
-  when the key goes first, the watch stops the tenant within 3 hours, but nothing can be read any more (contract section 8).
-  RUNBOOK: a pause fails; the breaker opens; stop or seal a platform (`pnpm ads:switch`); after a database is brought back (stop
+  when the key goes first, the watch stops the tenant within 3 hours, and its last days are still read and booked (contract section
+  8). RUNBOOK: a pause fails; the breaker opens; stop or seal a platform (`pnpm ads:switch`); after a database is brought back (stop
   everything, read structure, compare, go on); more tenants than measured; "waits for the month to turn".
 - ARCHITECTURE says what protects the money and what does not (design 4.10).
 - HUMAN_TODO lines `41-TADS-1` on: the lawyer and `ADVERTISING_TERMS_READY` (points to 41-11): **when the lawyer has checked the
@@ -42,8 +42,9 @@ Who works on the next tracks, runs the system or must decide something finds it 
   `termsText(feeBp)` in order, before `advertising.start`; the same screen for newer terms while it runs (TADSS19d).
 - RUNBOOK also: a stop for everything needs the worker, how long it takes (TADSS30), and that repeating it wakes the tenants again;
   `budget_unreadable` and `change_stuck`: what staff do.
-- RUNBOOK: "A workspace lost advertising with days not settled": give the key back by an override, wait for the figures, take it
-  again. Also: `trial_readonly_days` of 0 closes a workspace at once; advertising stops 48 hours before.
+- RUNBOOK: "A workspace lost advertising": it stops, reads and books its last days by itself. Only when the alarm says that a read
+  was refused: give the key back by an override, wait for the figures, take it again. Also: `trial_readonly_days` of 0 closes a
+  workspace at once; advertising stops 48 hours before.
 
 ## Done when
 

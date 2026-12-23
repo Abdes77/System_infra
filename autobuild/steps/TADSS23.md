@@ -55,8 +55,8 @@ Accounts are looked at as often as their spending asks for, and paused before a 
 - 1,000 runs a minute need the worker; the cron drain alone does not carry them: say so in the job's comment (RUNBOOK: TADSS33).
 - **Registered with the feature `core`** (contract section 8): `runJob` skips a job whose feature is not in the plan. Its schedule
   has `due`, so only tenants with a row of `watch` are asked, never every workspace. Before figures or structure are read it asks
-  for `advertising.core`; without it the run is: the stop of TADSS24b, pauses that are open and have no job, done. **Whatever it
-  must do at every stage it does by a pause.**
+  for `advertising.core`; without it the run is: the stop of TADSS24b, pauses that are open and have no job, `figures` made due
+  while a managed account has a day that is not booked, done. **Whatever it must do at every stage it does by a pause.**
 
 ## Done when
 

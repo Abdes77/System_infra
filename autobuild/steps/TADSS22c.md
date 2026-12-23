@@ -35,6 +35,8 @@ Every settled day of a managed account is booked once, in order, and a later cor
 - **Every day of an open managed account is booked, also with 0, and 0 for the day before its first day** (`opened_at` in the
   account's zone): `booked_through` null means the first booking is that day before. TADY reads from it that an account exists (part
   39, "TADY" 4); a new account is never taken for none.
+- It asks no feature: whatever was spent is booked, also after the feature is gone (contract section 8). With the last booking of an
+  account that is `off`, `advertisingSettled` (TADSS24b) becomes true by itself.
 
 ## Done when
 

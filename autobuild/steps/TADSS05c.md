@@ -74,6 +74,7 @@ when. The client role reaches the routes only through functions.
   section 4).
 - Beside a deletion of the tenant a put waits or fails, and leaves no route of a tenant that is gone (left to this step by
   TADSS02a).
+- Constraints as in TADSS05a; `kept_closed` and `released_at` never together, `lost` only with `released_at`: two checks.
 
 ## Done when
 

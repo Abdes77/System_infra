@@ -45,9 +45,16 @@ word is handed on.
   object of ours is stored as its id (Google's swapped budget, by `sameId`), so `sourcesOf` finds it.
 - After a complete read: `structure_read_at` = the instant before its first request, and `wakeWaiting` for `stale` (TADSS15a). An
   account that was never read comes before the others.
+- From TADSS04: a swapped id is an update of `external_id`, and `ads_objects_external_key` refuses it when the new id already has a
+  row. So, under the tenant's lock, look for the object by `sameId` **before** a new row is written, and no second row arises. If
+  one is there all the same: the page is not written, `last_error` `id_conflict`, alarm `our_mistake`; no row is deleted. `name` of
+  an object goes into `data`, where the report reads it.
+- **A long or empty text from outside never fails a page** (review of TADSS04): `final_url` takes 1 to 8,192 characters and
+  `review_reasons` 64 KiB. The reader writes null for an empty or too long address and shortens the reasons before it writes.
 
 ## Done when
 
+- an object with an empty address, one of 9,000 characters and reasons of 70 KiB: the page is stored, the other objects too
 - a waiting `stale` change is taken up right after the read; a `conversion` row stays as it is
 - on all five simulated platforms: a full read, stopped at every page and resumed, an object gone in one list and in two, a value
   newer than ours, a change in flight, Google's budget swapped, a copy made by a person

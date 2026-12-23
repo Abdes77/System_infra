@@ -46,13 +46,15 @@ stage and in every plan.
   account needs are those the door asks for. The key back: it may start again, not by itself.
 - **Told once**: the alarm and `advertising.stopped` (TADSS27) hang on the transaction that makes the stop, not on each look. **TADS
   books, moves and refunds nothing because of it**: the money received stays in the tenant's funds under the usual rules of TADY.
-- **Without the feature nothing can be read**, so the last days cannot be booked and `advertisingSettled` stays false. That is said,
-  not guessed: staff give the key back by an override until the figures are settled; the tenant is `off`, so nothing starts.
 - **A trial that ends unpaid closes the workspace without `tenants.close`** (`platform_api.billing_advance`, 0644), and jobs of a
   closed tenant do not run; `trial_readonly_days` may be 0. So the watch also stops a tenant whose `billing_state` has a `close_at`
   less than 48 hours ahead, reason `unpaid`.
 - `stopped` and `unpaid` come from `billing_state`; a stage is `ok`, `past_due`, `restricted` or `shut`. In `past_due` advertising
   goes on.
+- **What is open ends by itself without the feature** (TADHS16e lets those reads out): the pauses are read back (TADSS17), the last
+  days are read, settled and booked (TADSS22b, 22c), and then `advertisingSettled` is true and nothing is read any more. Only when
+  the door refuses a read: it stays unsettled, which is said and not guessed, with one alarm to staff; giving the key back by an
+  override is then the way, and starts nothing.
 
 ## Done when
 
@@ -62,7 +64,9 @@ stage and in every plan.
   an end day and a cap of the same workspace do not. Built with real plans, policies and dates, not with a faked list. If the
   exemption of the door is not in `main`, the report says so (`Differs:`) and the step is BLOCKED, not weakened
 - a feature lost: one stop, one alarm, one notification over ten watch runs; the funds, the port's calls and the bookings are the
-  same before and after; one platform's key lost: only its account stops
+  same before and after; one platform's key lost: only its account stops; **the feature gone for good, 10 simulated days: the pauses
+  are read back, every spent day is booked, `advertisingSettled` is true without anybody's help, and after that no request leaves**;
+  with a door that refuses reads: unsettled, one alarm
 - the watch of a tenant at each stage
 - close refused, then done after the pauses; delete refused with a day not settled
 - `pnpm test packages/server-admin` passes
