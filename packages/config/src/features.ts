@@ -307,6 +307,11 @@ export const FEATURES = [
     description:
       'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
   },
+  {
+    key: 'finance.periods',
+    description:
+      'Period locks: the settings page where the months of a legal entity are locked and reopened; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
