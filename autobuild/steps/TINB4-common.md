@@ -19,6 +19,8 @@ The gate does not run `pnpm verify`: with every test passing it takes 1,000 to 1
 done. It contains typecheck, lint and check. Run nothing beside it (no test, build, server or second
 run): tests fail under load. With `ID` your step id:
 
+0. With no test running, compact the local test database first; it takes seconds and saves minutes:
+   `su postgres -c "vacuumdb --full --analyze -d erp_test"`.
 1. Start it detached (the command returns at once):
    `pg_ctlcluster 16 main start; ID=TINB4S01; mkdir -p .tmp && rm -f .tmp/tinb4-verify-$ID.* && setsid nohup bash -c 's=$(date +%s); pnpm verify > .tmp/tinb4-verify-'$ID'.log 2>&1; c=$?; [ $c -eq 0 ] && cp .tmp/verify/vitest.json .tmp/tinb4-verify-'$ID'.json; echo "exit $c in $(( $(date +%s) - s )) s" >> .tmp/tinb4-verify-'$ID'.log' >/dev/null 2>&1 &`
    The copy is needed: every later `node tools/verify.mjs`, also with `--only`, empties `.tmp/verify/`.

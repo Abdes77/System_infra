@@ -1,5 +1,7 @@
 # TINB4S07a · Lead writes: `writeAssessment`, member edits, ids first, the sweeper slice (KINB11)
 
+**If you review this step: do not open `autobuild/reports/TINB4S07a.md` until you have written down your own findings. Read this brief and the diff first, each with a command of its own.**
+
 ## Outcome
 
 A lead's mapped fields hold the latest assessment, written once per assessment, and a value a

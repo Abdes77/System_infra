@@ -722,23 +722,42 @@ async function updateOnce(
  * Deletes the merged lead's assessment row, once no record write of it is open: that one is finished
  * by whoever started it, on the record it was made for. Nothing of the row goes to the kept lead,
  * which is assessed again from the whole history. What it wrote to the merged record is remembered by
- * field: step 6 does not carry it over either, where it would pass for a member's value.
+ * field: step 6 does not carry it over either, where it would pass for a member's value. That is told
+ * by comparing with the record, so a record read before the assessment's last write is read again.
  */
 async function dropAssessment(
   run: MergeRun,
   records: MergeRecords,
 ): Promise<MergeResult | undefined> {
-  const { merge } = await readLeads(run, records);
-  let open = false;
+  for (let attempt = 0; ; attempt++) {
+    const { merge } = await readLeads(run, records);
+    const found = await dropAssessmentOf(run, merge, attempt < 2);
+    if (found === 'open') return { state: 'again', afterSeconds: PENDING_ASSESSMENT_SECONDS };
+    if (found === 'dropped') return;
+  }
+}
+
+/**
+ * The change of step 4, for the merged lead as it was read. Nothing is dropped while a record write of
+ * the row is `open`, nor, with `mayBeStale`, when one ended after the lead was read (`stale`).
+ */
+async function dropAssessmentOf(
+  run: MergeRun,
+  merge: RecordRow | undefined,
+  mayBeStale: boolean,
+): Promise<'dropped' | 'open' | 'stale'> {
+  let found: 'dropped' | 'open' | 'stale' = 'dropped';
   await mergeChange(run, 4, async (tx) => {
     await holdRun(tx, run);
-    const [row] = await tx.query<{ open: boolean }>(
-      `select writing_seq is not null as open from tenant.inbox_lead_assessments
+    const [row] = await tx.query<{ open: boolean; written_version: number | null }>(
+      `select writing_seq is not null as open, written_version from tenant.inbox_lead_assessments
         where tenant_id = $1::uuid and lead_id = $2::uuid for update`,
       [tx.tenantId, run.mergeId],
     );
-    open = row?.open === true;
-    if (open) return run.cursor;
+    if (row?.open) found = 'open';
+    else if (mayBeStale && merge && Number(row?.written_version ?? 0) > merge.version)
+      found = 'stale';
+    if (found !== 'dropped') return run.cursor;
     const written = merge ? await assessedFields(tx, merge) : [];
     const assessed = new Set([...(run.cursor.assessed ?? []), ...written]);
     await tx.query(
@@ -748,7 +767,7 @@ async function dropAssessment(
     );
     return { ...run.cursor, assessed: [...assessed], step: 5 };
   });
-  if (open) return { state: 'again', afterSeconds: PENDING_ASSESSMENT_SECONDS };
+  return found;
 }
 
 /** The fields of a lead (as the store answered it) that hold what an assessment wrote. */
@@ -813,18 +832,36 @@ async function moveUnread(run: MergeRun): Promise<undefined> {
 
 /**
  * Fills the kept lead, then marks the merged one; each under its command id of the cursor. A kept
- * lead that is gone by now ends the merge: the other one must not leave the lists for it.
+ * lead that is gone by now ends the merge: the other one must not leave the lists for it. A value the
+ * store refuses there (a unique field: the merged lead still holds it; a rule of the workspace) stays
+ * on the merged lead only, or the merge would stop here for good with everything moved already.
  */
 async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeResult | undefined> {
   const { store, bindings, lead } = records;
   const { typeId } = bindings.lead;
   const { fill, mark } = run.cursor as Required<Pick<MergeCursor, 'fill' | 'mark'>>;
   let there = false;
-  await updateOnce(store, typeId, run.keepId, fill, async (keep) => {
-    there = true;
-    const merge = await store.get(typeId, run.mergeId);
-    return merge ? fillPatch(run, records, keep, merge) : {};
-  });
+  const refused = new Set<string>();
+  for (;;) {
+    let filled: string[] = [];
+    try {
+      await updateOnce(store, typeId, run.keepId, fill, async (keep) => {
+        there = true;
+        const merge = await store.get(typeId, run.mergeId);
+        const patch = merge ? await fillPatch(run, records, keep, merge, refused) : {};
+        filled = Object.keys(patch).filter((id) => patch[id] !== null && !refused.has(id));
+        return patch;
+      });
+      break;
+    } catch (error) {
+      const named =
+        error instanceof ValidationError
+          ? error.issues.map((issue) => issue.path).filter((path) => filled.includes(path))
+          : [];
+      if (named.length === 0) throw error;
+      for (const fieldId of named) refused.add(fieldId);
+    }
+  }
   await mergeHooks.afterWrite?.(6, run.keepId);
   if (!there) {
     await endRun(run, 'dismissed');
@@ -849,18 +886,20 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
 
 const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
 
-/** What the merged lead gives the kept one. */
+/** What the merged lead gives the kept one, without the values of the fields the store `refused`. */
 async function fillPatch(
   run: MergeRun,
   records: MergeRecords,
   keep: RecordRow,
   merge: RecordRow,
+  refused: ReadonlySet<string>,
 ): Promise<ValuesPatch> {
   const f = records.bindings.lead.fields;
   const { mergedInto, ...assessment } = records.lead.fields;
   const values: Record<string, unknown> = {};
   const assessed = new Set(run.cursor.assessed);
-  const given = (fieldId: string) => (assessed.has(fieldId) ? undefined : merge.values[fieldId]);
+  const given = (fieldId: string) =>
+    assessed.has(fieldId) || refused.has(fieldId) ? undefined : merge.values[fieldId];
 
   // The latest message, all of it from the lead that has the newer one.
   const latest = [f.last_message_at, f.last_message_preview, f.last_channel];
@@ -901,11 +940,12 @@ async function fillPatch(
   const isTyped = (side: Side, fieldId: string) =>
     origins[side].get(fieldId) === 'typed' && !run.cursor.own?.[side].includes(fieldId);
   for (const fieldId of contacts.keys()) {
-    const value = isTyped('merge', fieldId)
-      ? undefined
-      : origins.merge.get(fieldId) === 'proven'
-        ? merge.values[fieldId]
-        : given(fieldId);
+    const value =
+      refused.has(fieldId) || isTyped('merge', fieldId)
+        ? undefined
+        : origins.merge.get(fieldId) === 'proven'
+          ? merge.values[fieldId]
+          : given(fieldId);
     if (isEmpty(keep.values[fieldId])) {
       if (!isEmpty(value)) values[fieldId] = value;
     } else if (isTyped('keep', fieldId) && run.cursor.proven?.merge) {

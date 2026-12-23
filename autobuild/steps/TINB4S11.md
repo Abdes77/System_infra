@@ -1,5 +1,7 @@
 # TINB4S11 · Documents: architecture, how-to, runbook, report, deferred screens, third-party rows, reuse lines
 
+**If you review this step: do not open `autobuild/reports/TINB4S11.md` until you have written down your own findings. Read this brief and the diff first, each with a command of its own.**
+
 ## Outcome
 
 The documents describe what TINB4 built, as added sections and lines only (what other tracks

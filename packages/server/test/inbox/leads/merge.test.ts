@@ -633,7 +633,7 @@ describe.concurrent(`merging (KINB14${FULL ? '' : ', short form'})`, () => {
     let wrong = 0;
     let closedMerged = 0;
     let mergedLeads = 0;
-    for (const { t, sharing, leads, closed, messages } of people) {
+    await each(people, async ({ t, sharing, leads, closed, messages }) => {
       const ids = leads.map((l) => l.leadId);
       expect(new Set(ids).size).toBe(leads.length);
       const now = await rows<{ id: string; lead_id: string }>(
@@ -648,7 +648,7 @@ describe.concurrent(`merging (KINB14${FULL ? '' : ', short form'})`, () => {
         const states = (await suggestionsOf(t, ...ids)).map((s) => s.state);
         expect(states.length).toBeGreaterThan(0);
         expect(new Set(states)).toEqual(new Set(['open']));
-        continue;
+        return;
       }
       const joined = leads.filter((l) => l.leadId !== closed);
       const kept = joined[0]?.leadId as string;
@@ -659,9 +659,8 @@ describe.concurrent(`merging (KINB14${FULL ? '' : ', short form'})`, () => {
         const intact = ['won', 'lost'].includes(String(row.values[t.lead.statusFieldId]));
         if (leadNow.get(own.identityId) !== closed || !intact) closedMerged += 1;
       }
-      let unread = 0;
-      for (const l of leads) unread += await unreadOf(t, l.leadId);
-      expect(unread).toBe(messages);
+      const unread = await Promise.all(leads.map((l) => unreadOf(t, l.leadId)));
+      expect(unread.reduce((sum, n) => sum + n, 0)).toBe(messages);
       for (const l of joined) {
         expect((await conversationLead(t, l.conversationId)).lead).toBe(kept);
         if (l.leadId === kept) continue;
@@ -676,7 +675,7 @@ describe.concurrent(`merging (KINB14${FULL ? '' : ', short form'})`, () => {
         }
         expect(at).toBe(kept);
       }
-    }
+    });
     const groups = people.filter((p) => p.sharing === 'verified' || p.sharing === 'closed').length;
     console.log(
       `KINB14 people=${PEOPLE} groups=${groups} one_lead=${oneLead} merged_leads=${mergedLeads} ` +
@@ -825,6 +824,93 @@ describe.concurrent('a run that is cut off', () => {
     expect(await unreadOf(a, x.leadId)).toBe(5);
   });
 
+  it('a conversation a member gave the merged lead goes with it, not to the lead of who writes there', async () => {
+    const person = await split(a);
+    const { x, y, suggestion } = person;
+    const phone = number();
+    const writer = await seeded(a, { phone, name: 'Writer' });
+    const { store, bindings } = await recordsIn(a);
+    const { typeId, fields } = bindings.inbox_conversation;
+    const { row } = await conversationLead(a, writer.conversationId);
+    await store.update(typeId, writer.conversationId, {
+      expectedVersion: (row as RecordRow).version,
+      values: { [fields.lead]: y.leadId },
+    });
+    const says = (text: string) => write(a, { from: writer.from, phone, text });
+    const placed = async () => (await conversationLead(a, writer.conversationId)).lead;
+    await runJob(a, suggestion.id);
+    const crashAfter = (step: number) =>
+      onStep.set(suggestion.id, (at) => {
+        if (at === step) throw new Crash();
+      });
+    // Under way, nothing moved yet: it stays where the member put it.
+    crashAfter(1);
+    await expect(runJob(a, suggestion.id)).rejects.toThrow(Crash);
+    await says('one');
+    expect(await placed()).toBe(y.leadId);
+    // The identities have moved, the conversations not yet: it goes where the merged lead went.
+    crashAfter(2);
+    await expect(runJob(a, suggestion.id)).rejects.toThrow(Crash);
+    await says('two');
+    expect(await placed()).toBe(x.leadId);
+    onStep.delete(suggestion.id);
+    await runJob(a, suggestion.id);
+    await expectMerged(a, person);
+    await says('three');
+    expect(await placed()).toBe(x.leadId);
+    expect(await unreadOf(a, writer.leadId)).toBe(4);
+  });
+
+  it('a value the kept lead may not take, a unique one the merged lead holds, stays there and does not stop the merge', async () => {
+    const { x, y, phone, suggestion } = await split(a);
+    const phoneField = a.bindings.lead.fields.phone;
+    const addressField = a.lead.fields.address as string;
+    await setLead(a, y.leadId, { [addressField]: 'Elm Street 2' });
+    // The workspace made the phone unique: the state row, and the key of the lead that has it.
+    const schema = {
+      ...a.schema,
+      types: a.schema.types.map((type) =>
+        type.id === a.lead.typeId
+          ? {
+              ...type,
+              fields: type.fields.map((f) => (f.id === phoneField ? { ...f, unique: true } : f)),
+            }
+          : type,
+      ),
+    };
+    await inChange(a.db, async (tx) => {
+      await tx.query(
+        `insert into tenant.record_unique_fields (tenant_id, field_id, type_id, state)
+         values ($1::uuid, $2::uuid, $3::uuid, 'active')`,
+        [tx.tenantId, phoneField, a.lead.typeId],
+      );
+      await tx.query(
+        `insert into tenant.record_unique_keys (tenant_id, field_id, value_hash, type_id, record_id)
+         values ($1::uuid, $2::uuid, encode(sha256(convert_to($3, 'UTF8')), 'hex'), $4::uuid, $5::uuid)`,
+        [tx.tenantId, phoneField, phone, a.lead.typeId, y.leadId],
+      );
+    });
+    const run = () =>
+      mergeSuggested(contextOf(a, { suggestionId: suggestion.id }), {
+        schemaOf: async () => schema,
+      });
+    await run();
+    await run();
+    expect(await suggestionOf(a, x.leadId, y.leadId)).toMatchObject({ state: 'merged' });
+    const [kept, merged] = [await leadRecord(a, x.leadId), await leadRecord(a, y.leadId)];
+    expect(kept.values[phoneField]).toBeUndefined();
+    expect(merged.values[phoneField]).toBe(phone);
+    expect(kept.values[addressField]).toBe('Elm Street 2');
+    expect(merged.values[a.lead.statusFieldId]).toBe('merged');
+    // Nor does it keep the person's next message out, which would fill it again.
+    const next = await stage(a, { from: y.from, phone, text: 'next' });
+    await ingestStaged(jobContext(a, next.messageId), { schemaOf: async () => schema });
+    expect((await whereIs(a, next.messageId)).leadId).toBe(x.leadId);
+    const after = (await leadRecord(a, x.leadId)).values;
+    expect(after[phoneField]).toBeUndefined();
+    expect(after[a.bindings.lead.fields.last_message_preview]).toBe('next');
+  });
+
   it('the merged lead got something after step 2: steps 2 to 6 run again', async () => {
     const person = await split(a);
     const { x, y, suggestion } = person;
@@ -936,6 +1022,78 @@ describe.concurrent('the assessments', () => {
     const kept = (await leadRecord(a, x.leadId)).values;
     expect([kept[f.score], kept[f.service as string]]).toEqual([undefined, undefined]);
     expect(kept[f.address as string]).toBe('Elm Street 1');
+  });
+
+  it('a write that ends after the merge read the lead is still known as one of an assessment', async () => {
+    const person = await split(a);
+    const { x, y, suggestion } = person;
+    const score = a.lead.fields.score;
+    const { version } = await leadRecord(a, y.leadId);
+    const commandId = newId();
+    const pending = { [score]: 70 };
+    await assess(a, y.leadId, { writing: 2, commandId, pending, base: version });
+    await runJob(a, suggestion.id);
+
+    // Holds the suggestion's row, so step 4 waits between its read of the lead and its change.
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let holding: Promise<unknown> = Promise.resolve();
+    let pid = 0;
+    onStep.set(suggestion.id, async (step) => {
+      if (step !== 3) return;
+      await new Promise<void>((held, failed) => {
+        holding = inChange(a.db, async (tx) => {
+          const [me] = await tx.query<{ pid: number }>(
+            `select pg_backend_pid() as pid from tenant.inbox_merge_suggestions
+              where tenant_id = $1::uuid and id = $2::uuid for update`,
+            [tx.tenantId, suggestion.id],
+          );
+          pid = me?.pid ?? 0;
+          held();
+          await released;
+        });
+        holding.catch(failed);
+      });
+    });
+    const merging = runJob(a, suggestion.id);
+    await expect
+      .poll(
+        async () =>
+          (
+            await rows<{ waits: boolean }>(
+              a,
+              `select $1::uuid is not null and exists (
+                 select 1 from pg_stat_activity w where $2::int = any(pg_blocking_pids(w.pid))
+               ) as waits`,
+              [pid],
+            )
+          )[0]?.waits,
+        { timeout: 10_000, interval: 20 },
+      )
+      .toBe(true);
+    const { store } = await recordsIn(a);
+    const done = await store.update(a.lead.typeId, y.leadId, {
+      expectedVersion: version,
+      values: pending,
+      commandId,
+    });
+    await inChange(a.db, (tx) =>
+      tx.query(
+        `update tenant.inbox_lead_assessments
+            set assessed_seq = 2, writing_seq = null, command_id = null, pending_values = null,
+                pending_base_version = null, written_values = $3::jsonb, written_version = $4
+          where tenant_id = $1::uuid and lead_id = $2::uuid`,
+        [tx.tenantId, y.leadId, JSON.stringify(pending), done.version],
+      ),
+    );
+    release();
+    await holding;
+    expect(await merging).toBeUndefined();
+    await expectMerged(a, person);
+    expect((await leadRecord(a, y.leadId)).values[score]).toBe(70);
+    expect((await leadRecord(a, x.leadId)).values[score]).toBeUndefined();
   });
 });
 

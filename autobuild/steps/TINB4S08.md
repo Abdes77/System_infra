@@ -1,5 +1,7 @@
 # TINB4S08 · Procedures: lead binding, lead settings, assessment, suggestions and merge
 
+**If you review this step: do not open `autobuild/reports/TINB4S08.md` until you have written down your own findings. Read this brief and the diff first, each with a command of its own.**
+
 ## Outcome
 
 Administrators bind the assessment map and set what qualifies a lead, and members read

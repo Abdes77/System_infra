@@ -1,5 +1,7 @@
 # TINB4S06 · Fact extraction over the lead's history on `inboxModelTurn`; the `update_lead_fields` hook (KINB10)
 
+**If you review this step: do not open `autobuild/reports/TINB4S06.md` until you have written down your own findings. Read this brief and the diff first, each with a command of its own.**
+
 ## Outcome
 
 The model reads everything a person wrote on every platform and records the facts it can quote;

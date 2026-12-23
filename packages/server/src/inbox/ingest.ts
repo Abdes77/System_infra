@@ -881,7 +881,7 @@ async function finish(
           [tx.tenantId, leadId, leadTypeId, at, identityId],
         );
         if (counted.length === 0 || (under.conversationLead ?? leadId) !== leadId) {
-          const moved = await movedOf(tx, conversationId, under);
+          const moved = await movedOf(tx, under);
           if (moved) throw new LeadMoved(moved);
         }
         if (notice) {
@@ -929,36 +929,30 @@ async function finish(
 }
 
 /**
- * Where the message belongs now: the identity's lead, and the lead of the thread's own identity when
- * the conversation record names one that was merged. A conversation a member gave another lead is
- * theirs to place and is left alone. Null when nothing moved.
+ * Where the message belongs now: the identity's lead, and, when the conversation record names a lead
+ * that was merged, the one that lead was merged into. Its identities have moved then (the cursor
+ * holds `proven` from step 2 of the merge on); before that the merge itself takes the conversation
+ * along. A conversation a member gave another lead so follows that lead, never the message's sender.
+ * Null when nothing moved.
  */
-async function movedOf(
-  tx: TenantWriteTx,
-  conversationId: string,
-  under: StoredUnder,
-): Promise<Moved | null> {
-  const [now] = await tx.query<{
-    lead_id: string | null;
-    thread_lead_id: string | null;
-    merged: boolean;
-  }>(
-    `select i.lead_id, own.lead_id as thread_lead_id,
-            exists (select 1 from tenant.inbox_merge_suggestions m
-                     where m.tenant_id = $1::uuid and m.state in ('merging', 'merged')
-                       and (m.lead_id = $4::uuid or m.other_lead_id = $4::uuid)
-                       and m.keep_lead_id <> $4::uuid) as merged
+async function movedOf(tx: TenantWriteTx, under: StoredUnder): Promise<Moved | null> {
+  const [now] = await tx.query<{ lead_id: string | null; into: string | null }>(
+    `select i.lead_id,
+            (select m.keep_lead_id from tenant.inbox_merge_suggestions m
+              where m.tenant_id = $1::uuid
+                and (m.state = 'merged'
+                     or m.state = 'merging' and m.merge_cursor -> 'proven' is not null)
+                and (m.lead_id = $3::uuid or m.other_lead_id = $3::uuid)
+                and m.keep_lead_id <> $3::uuid
+              order by m.id limit 1) as into
        from tenant.inbox_identities i
-       join tenant.inbox_threads t on t.tenant_id = $1::uuid and t.conversation_id = $3::uuid
-       join tenant.inbox_identities own on own.tenant_id = $1::uuid and own.id = t.identity_id
       where i.tenant_id = $1::uuid and i.id = $2::uuid`,
-    [tx.tenantId, under.identityId, conversationId, under.conversationLead],
+    [tx.tenantId, under.identityId, under.conversationLead],
   );
   // An identity whose lead a member deleted: the next run finds the record gone (`RecordGone`).
   const leadId = now?.lead_id ?? under.leadId;
   const from = under.conversationLead;
-  const to = now?.thread_lead_id ?? null;
-  const conversationLead = now?.merged && from && to && from !== to ? { from, to } : null;
+  const conversationLead = from && now?.into ? { from, to: now.into } : null;
   return leadId === under.leadId && !conversationLead ? null : { leadId, conversationLead };
 }
 
@@ -1271,7 +1265,7 @@ async function updateLead(
   preview: string,
 ): Promise<void> {
   const f = bindings.lead.fields;
-  await updateLatest(store, bindings.lead.typeId, leadId, new RecordGone('lead', leadId), (row) => {
+  const patchOf = (row: RecordRow, fill: readonly LeadKey[]) => {
     const values: Record<string, unknown> = {};
     const channels = Array.isArray(row.values[f.channels])
       ? (row.values[f.channels] as string[])
@@ -1285,13 +1279,27 @@ async function updateLead(
       setIfChanged(values, row, f.last_message_preview, preview);
       setIfChanged(values, row, f.last_channel, kind);
     }
-    fillIfEmpty(values, row, f.email, keys.find((k) => k.kind === 'email')?.value);
-    fillIfEmpty(values, row, f.phone, keys.find((k) => k.kind === 'phone')?.value);
+    fillIfEmpty(values, row, f.email, fill.find((k) => k.kind === 'email')?.value);
+    fillIfEmpty(values, row, f.phone, fill.find((k) => k.kind === 'phone')?.value);
     // The stand-in name gives way to the first name a channel tells.
     const name = displayNameOf(message);
     if (name && row.values[f.name] === inboxText('lead.unknown')) values[f.name] = name;
     return values;
-  });
+  };
+  const update = (fill: readonly LeadKey[]) =>
+    updateLatest(store, bindings.lead.typeId, leadId, new RecordGone('lead', leadId), (row) =>
+      patchOf(row, fill),
+    );
+  try {
+    await update(keys);
+  } catch (error) {
+    // A unique email or phone that another lead holds, as one merged into this lead does: the
+    // message is stored without it.
+    const reach = [f.email, f.phone];
+    if (!(error instanceof ValidationError)) throw error;
+    if (!error.issues.some((i) => i.code === 'not_unique' && reach.includes(i.path))) throw error;
+    await update([]);
+  }
 }
 
 /** The message record's values (the bound field ids of `inbox_message`). */

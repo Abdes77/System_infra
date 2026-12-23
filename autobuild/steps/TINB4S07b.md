@@ -1,5 +1,7 @@
 # TINB4S07b · The assess job: events, the 60-second fold, the reply and merge hooks, isolation
 
+**If you review this step: do not open `autobuild/reports/TINB4S07b.md` until you have written down your own findings. Read this brief and the diff first, each with a command of its own.**
+
 ## Outcome
 
 Every inbound message, every `update_lead_fields` or `mark_not_a_fit` of the AI and every merge

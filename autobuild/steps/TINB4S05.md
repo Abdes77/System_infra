@@ -1,5 +1,7 @@
 # TINB4S05 · Assessment rules: the ported `assess/*` and `contract.ts`
 
+**If you review this step: do not open `autobuild/reports/TINB4S05.md` until you have written down your own findings. Read this brief and the diff first, each with a command of its own.**
+
 ## Outcome
 
 Pure code turns a lead's facts and the tenant's qualification settings into an assessment, with
