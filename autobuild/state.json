@@ -9,7 +9,7 @@
     "phase": "review",
     "attempt": 1,
     "base": "0e9237eab713b0d2f5a3329c0e192a8605cb7301",
-    "issued": true,
+    "issued": false,
     "issued_at": "2026-12-23T21:27:03Z",
     "idle": 0,
     "review_try": 1,
@@ -188,9 +188,9 @@
     "TSCH2S09b",
     "TSCH2S10"
   ],
-  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
+  "watchdog": null,
   "runner_started_at": "2026-12-18T19:24:00Z",
-  "taken_over_at": "2026-12-23T21:21:27Z",
+  "taken_over_at": "2026-12-23T21:27:09Z",
   "last_failure": {
     "id": "TSCH2S09",
     "phase": "build",
