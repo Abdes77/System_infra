@@ -2,7 +2,7 @@
   "version": 1,
   "status": "paused",
   "started_at": "2026-12-22T21:49:25Z",
-  "runner": "016VpDmkfeuYsHUHB2SzpoSG",
+  "runner": "016VpDmnFEHGYaZNgnZQPcTp",
   "lean": true,
   "current": {
     "id": "TS6DS04",
@@ -162,7 +162,7 @@
     "TS6DS15",
     "TS6DS16"
   ],
-  "watchdog": "trig_012r2dL55KMnHkfa4Q1awm2w",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T21:49:30Z",
   "last_failure": {
     "id": "TS6DS04",
@@ -172,5 +172,6 @@
     "log": null,
     "at": "2026-12-23T04:58:10Z"
   },
-  "reason": "moving to a fresh container"
+  "reason": "moving to a fresh container",
+  "taken_over_at": "2026-12-23T06:15:20Z"
 }
