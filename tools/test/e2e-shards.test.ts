@@ -101,7 +101,7 @@ describe('the command', () => {
       const pnpm = join(dir, 'pnpm');
       writeFileSync(
         pnpm,
-        `#!/bin/sh\nprintf '%s\\n' "reset=$E2E_RESET_DONE" "$@" > '${dir}/given'\nexit ${code}\n`,
+        `#!/bin/sh\nprintf '%s\\n' "reset=$E2E_RESET_DONE" "$@" >> '${dir}/given'\nexit ${code}\n`,
       );
       chmodSync(pnpm, 0o755);
       const { E2E_RESET_DONE: _, ...env } = process.env;
@@ -110,7 +110,7 @@ describe('the command', () => {
         env: { ...env, PATH: `${dir}${delimiter}${process.env.PATH}` },
       });
       expect(status).toBe(code);
-      // No retry, no filter, no other option, and the database is built anew.
+      // One run (a second one would stand here too): no retry, no filter, no other option, and the database is built anew.
       expect(readFileSync(join(dir, 'given'), 'utf8').trimEnd().split('\n')).toEqual([
         'reset=',
         `test:${'e2e'}`,
