@@ -1,5 +1,5 @@
 // Three example sites, for tests and for the preview. Invented companies. `imageIds` names the
-// pictures a site shows; there are none while the pages have no sections.
+// pictures a site shows. Between them they have every variant of every part.
 import type { SiteDoc } from '../doc.ts';
 import { consultancy } from './consultancy.ts';
 import { craftsman } from './craftsman.ts';
@@ -12,7 +12,17 @@ export const EXAMPLE_SITES: readonly {
   doc: SiteDoc;
   imageIds: readonly string[];
 }[] = [
-  { key: 'craftsman', doc: craftsman, imageIds: [] },
-  { key: 'restaurant', doc: restaurant, imageIds: [] },
+  {
+    key: 'craftsman',
+    doc: craftsman,
+    imageIds: [
+      'craftsman-drawers',
+      'craftsman-kitchen',
+      'craftsman-stairs',
+      'craftsman-window',
+      'craftsman-workshop',
+    ],
+  },
+  { key: 'restaurant', doc: restaurant, imageIds: ['restaurant-oven', 'restaurant-table'] },
   { key: 'consultancy', doc: consultancy, imageIds: [] },
 ];

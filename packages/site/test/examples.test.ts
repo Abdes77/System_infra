@@ -3,7 +3,7 @@ import { dirOf } from '@erp/i18n/text';
 import { describe, expect, it } from 'vitest';
 import { EXAMPLE_SITES } from '../src/examples/index.ts';
 import * as site from '../src/index.ts';
-import { SITE_LIMITS, siteDocSchema } from '../src/index.ts';
+import { fieldsOf, PARTS, SITE_LIMITS, siteDocSchema } from '../src/index.ts';
 
 it('there are three, and the package itself does not export them', () => {
   expect(EXAMPLE_SITES.map((s) => [s.key, s.doc.languages])).toEqual([
@@ -24,7 +24,45 @@ it('they look clearly different', () => {
   expect(different((d) => d.design.colors.page)).toBe(3);
 });
 
-describe.each(EXAMPLE_SITES)('$key', ({ doc }) => {
+const sectionsOf = (doc: (typeof EXAMPLE_SITES)[number]['doc']) =>
+  doc.pages.flatMap((page) => page.sections);
+
+it('between them they show every variant of every part', () => {
+  const shown = new Set(
+    EXAMPLE_SITES.flatMap(({ doc }) => sectionsOf(doc).map((s) => `${s.part} ${s.variant}`)),
+  );
+  const all = PARTS.flatMap(({ key, variants }) => variants.map((name) => `${key} ${name}`));
+  expect([...shown].sort()).toEqual(all.sort());
+});
+
+describe.each(EXAMPLE_SITES)('$key', ({ doc, imageIds }) => {
+  it('opens with a hero that has an action, and has sections on another page too', () => {
+    expect(doc.pages[0]?.sections[0]).toMatchObject({
+      part: 'hero',
+      content: { action: { to: expect.any(String) } },
+    });
+    expect(doc.pages.filter(({ sections }) => sections.length > 0).length).toBeGreaterThan(1);
+  });
+
+  it('has every text of its sections in every language, and names the pictures it shows', () => {
+    const images = new Set<unknown>();
+    for (const section of sectionsOf(doc)) {
+      const part = PARTS.find(({ key }) => key === section.part);
+      if (part === undefined) throw new Error(`no part ${section.part}`);
+      for (const { kind, path, value } of fieldsOf(part.schema, section.content)) {
+        if (kind === 'image') images.add(value);
+        if (kind !== 'text' && kind !== 'markdown') continue;
+        const said = Object.entries(value as object).filter(([, words]) => words.trim() !== '');
+        expect([section.id, path, said.map(([language]) => language)]).toEqual([
+          section.id,
+          path,
+          doc.languages,
+        ]);
+      }
+    }
+    expect([...images].sort()).toEqual(imageIds);
+  });
+
   it('parses unchanged and is far under the limit of bytes', () => {
     expect(siteDocSchema.parse(doc)).toEqual(doc);
     expect(Buffer.byteLength(JSON.stringify(doc), 'utf8')).toBeLessThan(SITE_LIMITS.docBytes);

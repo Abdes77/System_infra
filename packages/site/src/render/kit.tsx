@@ -138,6 +138,8 @@ const SIZES = {
   full: '(min-width: 72rem) 70rem, 100vw',
   half: '(min-width: 72rem) 35rem, (min-width: 48rem) 50vw, 100vw',
   third: '(min-width: 72rem) 24rem, (min-width: 48rem) 34vw, 100vw',
+  /** A small one beside its text; the CSS of the part keeps it that small. */
+  thumb: '(min-width: 48rem) 11rem, 6rem',
 } as const;
 
 /** The width a browser without `srcset` gets. */

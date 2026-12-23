@@ -1,4 +1,8 @@
 {
+  "contact.address": "Address",
+  "contact.email": "E-mail",
+  "contact.map": "Show on a map",
+  "contact.phone": "Telephone",
   "frame.footer": "More pages",
   "frame.languages": "Languages",
   "frame.legal": "Company details",

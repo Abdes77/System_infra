@@ -1,4 +1,8 @@
 {
+  "contact.address": "العنوان",
+  "contact.email": "البريد الإلكتروني",
+  "contact.map": "عرض على الخريطة",
+  "contact.phone": "الهاتف",
   "frame.footer": "صفحات أخرى",
   "frame.languages": "اللغات",
   "frame.legal": "بيانات الشركة",

@@ -50,6 +50,8 @@ const SPACES = new Map<unknown, string>([
   ['airy', '1.375rem'],
 ]);
 
+// The headings of a page from right to left have higher lines: Arabic letters with their marks reach
+// further up and down than Latin ones, and two lines would touch.
 const BASE = `
 *,*::before,*::after{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -57,6 +59,7 @@ body{margin:0;background:var(--page);color:var(--text);font-family:var(--font);f
 line-height:1.6;overflow-wrap:anywhere}
 h1,h2,h3,h4,h5,h6,p,ul,ol,dl,dd,figure,blockquote{margin:0}
 h1,h2,h3,h4,h5,h6{line-height:1.2;font-weight:700;text-wrap:balance}
+[dir=rtl] :is(h1,h2,h3,h4,h5,h6){line-height:1.45}
 h1{font-size:clamp(1.875rem,1.35rem + 2.4vw,3rem)}
 h2{font-size:clamp(1.5rem,1.25rem + 1.2vw,2.125rem)}
 h3{font-size:1.25rem}

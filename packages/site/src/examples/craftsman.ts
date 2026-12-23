@@ -50,7 +50,143 @@ export const craftsman: SiteDoc = {
         en: 'We build fitted kitchens, restore stairs and repair old windows in and around Gothenburg. A fixed price before we start.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'home-hero',
+          part: 'hero',
+          variant: 'split',
+          facts: [],
+          content: {
+            title: {
+              sv: 'Kök, trappor och fönster som håller länge',
+              en: 'Kitchens, stairs and windows built to last',
+            },
+            intro: {
+              sv: 'Vi är fyra snickare i Göteborg. Vi mäter hemma hos dig, bygger i vår egen verkstad och ger ett fast pris innan vi börjar.',
+              en: 'We are four joiners in Gothenburg. We measure in your home, build in our own workshop and give you a fixed price before we start.',
+            },
+            action: { label: { sv: 'Boka ett hembesök', en: 'Book a home visit' }, to: 'contact' },
+            secondAction: { label: { sv: 'Se vad vi gör', en: 'See what we do' }, to: 'services' },
+            picture: {
+              image: 'craftsman-kitchen',
+              alt: {
+                sv: 'Platsbyggt kök i oljad ek med bänkskiva av ljus sten',
+                en: 'Fitted kitchen in oiled oak with a worktop of pale stone',
+              },
+              width: 1920,
+              height: 1440,
+            },
+          },
+        },
+        {
+          id: 'home-services',
+          part: 'services',
+          variant: 'cards',
+          facts: [],
+          content: {
+            title: { sv: 'Det vi bygger oftast', en: 'What we build most often' },
+            intro: null,
+            items: [
+              {
+                name: { sv: 'Platsbyggda kök', en: 'Fitted kitchens' },
+                text: {
+                  sv: 'Ritade efter ditt rum, även när väggarna är sneda. Stommar i björk, luckor i det träslag du väljer.',
+                  en: 'Drawn for your room, even when the walls are crooked. Birch carcasses, with doors in the wood you choose.',
+                },
+                price: { sv: 'från 95 000 kr', en: 'from SEK 95,000' },
+                picture: {
+                  image: 'craftsman-drawers',
+                  alt: {
+                    sv: 'Utdragen kökslåda med sinkade hörn',
+                    en: 'An open kitchen drawer with dovetailed corners',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                to: 'services',
+              },
+              {
+                name: { sv: 'Trappor', en: 'Stairs' },
+                text: {
+                  sv: 'Nya trappor och gamla som får nya steg, räcken och handledare.',
+                  en: 'New stairs, and old ones given new treads, railings and handrails.',
+                },
+                price: { sv: 'från 28 000 kr', en: 'from SEK 28,000' },
+                picture: {
+                  image: 'craftsman-stairs',
+                  alt: {
+                    sv: 'Vitmålad trappa med steg och handledare i ek',
+                    en: 'White-painted staircase with oak treads and handrail',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                to: 'services',
+              },
+              {
+                name: { sv: 'Fönsterrenovering', en: 'Window repairs' },
+                text: {
+                  sv: 'Vi skrapar, kittar och målar i verkstaden medan en tillfällig ruta sitter hemma hos dig.',
+                  en: 'We scrape, putty and paint in the workshop while a temporary pane keeps your home warm.',
+                },
+                price: { sv: '3 200 kr per båge', en: 'SEK 3,200 per sash' },
+                picture: {
+                  image: 'craftsman-window',
+                  alt: {
+                    sv: 'Fönsterbåge från 1920-talet på en arbetsbänk',
+                    en: 'A window sash from the 1920s on a workbench',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                to: 'services',
+              },
+            ],
+          },
+        },
+        {
+          id: 'home-workshop',
+          part: 'text',
+          variant: 'picture',
+          facts: [],
+          content: {
+            title: {
+              sv: 'Samma snickare från början till slut',
+              en: 'The same joiner from start to finish',
+            },
+            body: {
+              sv: 'Den som mäter hemma hos dig är också den som bygger och monterar. Du har ett telefonnummer att ringa och en person som vet hur det var tänkt.\n\nVirket köper vi av två sågverk i Västergötland. Det torkar hos oss på Hisingen i minst sex veckor innan vi rör det, för att lådorna ska gå lika lätt i februari som i augusti.\n\n[Läs mer om verkstaden](about)',
+              en: 'The person who measures your home is also the one who builds and fits. You have one number to call and one person who knows what was agreed.\n\nWe buy our timber from two sawmills in Västergötland. It dries with us on Hisingen for at least six weeks before we touch it, so that the drawers run as smoothly in February as in August.\n\n[More about the workshop](about)',
+            },
+            picture: {
+              image: 'craftsman-workshop',
+              alt: {
+                sv: 'En snickare hyvlar en ekplanka i verkstaden',
+                en: 'A joiner planes an oak board in the workshop',
+              },
+              width: 1600,
+              height: 1200,
+            },
+          },
+        },
+        {
+          id: 'home-contact',
+          part: 'contact',
+          variant: 'cards',
+          facts: [],
+          content: {
+            title: { sv: 'Berätta vad du vill ha gjort', en: 'Tell us what you would like done' },
+            intro: {
+              sv: 'Ring på vardagar mellan 7 och 16, eller mejla några bilder och ungefärliga mått. Vi svarar inom en arbetsdag.',
+              en: 'Call on weekdays between 7 am and 4 pm, or e-mail a few pictures and rough measurements. We answer within one working day.',
+            },
+            address: 'Exempelgatan 12\n411 00 Göteborg',
+            phone: '+46 31 390 06 12',
+            email: 'hej@kvistholm.example.com',
+            map: 'https://maps.example.com/?q=Exempelgatan+12',
+          },
+        },
+      ],
     },
     {
       key: 'services',
@@ -61,7 +197,111 @@ export const craftsman: SiteDoc = {
         en: 'Kitchens, stairs, windows, decks and made-to-measure interiors, from the first measurement to the last moulding.',
       },
       noindex: false,
-      sections: [],
+      sections: [
+        {
+          id: 'services-list',
+          part: 'services',
+          variant: 'list',
+          facts: [],
+          content: {
+            title: { sv: 'Arbeten och ungefärliga priser', en: 'Our work and approximate prices' },
+            intro: {
+              sv: 'Priserna är med moms och före rotavdrag. Efter hembesöket får du ett fast pris på papper.',
+              en: 'Prices include VAT, before any tax deduction for home improvements. After the visit you get a fixed price in writing.',
+            },
+            items: [
+              {
+                name: { sv: 'Kök på mått', en: 'Made-to-measure kitchens' },
+                text: {
+                  sv: 'Måttagning, ritning, tillverkning och montering. Räkna med åtta till tio veckor från beställning.',
+                  en: 'Measuring, drawing, building and fitting. Allow eight to ten weeks from your order.',
+                },
+                price: { sv: 'från 95 000 kr', en: 'from SEK 95,000' },
+                picture: {
+                  image: 'craftsman-kitchen',
+                  alt: {
+                    sv: 'Platsbyggt kök i oljad ek med bänkskiva av ljus sten',
+                    en: 'Fitted kitchen in oiled oak with a worktop of pale stone',
+                  },
+                  width: 1920,
+                  height: 1440,
+                },
+                to: null,
+              },
+              {
+                name: { sv: 'Trappor och räcken', en: 'Stairs and railings' },
+                text: {
+                  sv: 'Ny trappa på plats på två dagar, eller nya steg på den du har.',
+                  en: 'A new staircase fitted in two days, or new treads on the one you have.',
+                },
+                price: { sv: 'från 28 000 kr', en: 'from SEK 28,000' },
+                picture: {
+                  image: 'craftsman-stairs',
+                  alt: {
+                    sv: 'Vitmålad trappa med steg och handledare i ek',
+                    en: 'White-painted staircase with oak treads and handrail',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                to: null,
+              },
+              {
+                name: { sv: 'Renovering av gamla fönster', en: 'Repair of old windows' },
+                text: {
+                  sv: 'Skrapning, lagning av röta, nytt kitt och linoljefärg i din kulör.',
+                  en: 'Scraping, repair of rot, new putty and linseed oil paint in your colour.',
+                },
+                price: { sv: '3 200 kr per båge', en: 'SEK 3,200 per sash' },
+                picture: {
+                  image: 'craftsman-window',
+                  alt: {
+                    sv: 'Fönsterbåge från 1920-talet på en arbetsbänk',
+                    en: 'A window sash from the 1920s on a workbench',
+                  },
+                  width: 1500,
+                  height: 1000,
+                },
+                to: null,
+              },
+              {
+                name: { sv: 'Altaner', en: 'Decks' },
+                text: {
+                  sv: 'I lärk eller tryckt furu, med grund som klarar tjälen. Vi bygger från april till oktober.',
+                  en: 'In larch or treated pine, on foundations that stand up to frost. We build from April to October.',
+                },
+                price: { sv: 'från 1 900 kr per m²', en: 'from SEK 1,900 per m²' },
+                picture: null,
+                to: null,
+              },
+              {
+                name: { sv: 'Bokhyllor och garderober', en: 'Bookcases and wardrobes' },
+                text: {
+                  sv: 'Från golv till tak, runt snedtak, rör och eluttag.',
+                  en: 'From floor to ceiling, around sloping roofs, pipes and sockets.',
+                },
+                price: { sv: 'från 14 000 kr', en: 'from SEK 14,000' },
+                picture: null,
+                to: null,
+              },
+            ],
+          },
+        },
+        {
+          id: 'services-visit',
+          part: 'text',
+          variant: 'highlight',
+          facts: [],
+          content: {
+            title: { sv: 'Hembesöket kostar ingenting', en: 'The home visit is free' },
+            body: {
+              sv: 'Vi kommer hem till dig i Göteborg, Mölndal, Partille och Kungälv, mäter och säger rakt ut om något är en dålig idé. Inom en vecka har du ritning och fast pris.\n\n[Välj hur du vill nå oss](contact)',
+              en: 'We come to your home in Gothenburg, Mölndal, Partille or Kungälv, measure, and tell you plainly if something is a bad idea. Within a week you have a drawing and a fixed price.\n\n[Choose how to reach us](contact)',
+            },
+            picture: null,
+          },
+        },
+      ],
     },
     {
       key: 'about',

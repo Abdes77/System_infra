@@ -8,6 +8,7 @@ import { EXAMPLE_SITES } from '../../src/examples/index.ts';
 import {
   contrast,
   designFrom,
+  PARTS,
   SITE_COLOR_PAIRS,
   SITE_COLOR_ROLES,
   SITE_FONTS,
@@ -223,7 +224,20 @@ describe('the base', () => {
     expect(css).toContain('@media (prefers-reduced-motion:reduce)');
   });
 
+  it.each(PARTS.map((part) => [part.key, part.css ?? '']))(
+    'is not touched by the CSS of %s, which names its own sections alone',
+    (key, ofPart) => {
+      for (const { selector } of rules(ofPart)) {
+        for (const one of selector.split(/,(?![^(]*\))/)) {
+          expect(one.trim()).toMatch(new RegExp(`^\\.part-${key}(?![\\w-])`));
+        }
+      }
+    },
+  );
+
   it('is followed by the CSS of the parts', () => {
-    expect(createSiteCss(PAGE_PARTS)(design())).toBe(`${css}.part-pictures{gap:var(--space)}`);
+    const alone = createSiteCss([])(design());
+    expect(createSiteCss(PAGE_PARTS)(design())).toBe(`${alone}.part-pictures{gap:var(--space)}`);
+    expect(css).toBe(alone + PARTS.map((part) => part.css ?? '').join(''));
   });
 });
