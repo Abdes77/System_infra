@@ -10,11 +10,11 @@ that cuts, and the two readings of the spec: how long opening takes and how long
 - `packages/server/src/share/open.ts` (`openShared`, TAS5S11r), `packages/server/src/share/copy.ts` (TAS5S03r)
 - from TAS10, compare before use: `packages/server/test/assistant/screens-gen.ts` (`generateScreens(seed: number, from: number, count: number): GeneratedScreen[]`, with `role`, `features`, `input` and `planted.markers`; `REFERENCE_PATHS`), `packages/server/test/assistant/screens-support.ts` (`contextOf(role)`, `WORLD_ROLES`, `SEEN`, `READABLE`), and `describe('generated screens')`, `describe('the judge notices')` in `screens.test.ts` (how parts of 200 add up)
 - `packages/server/test/comments/kpi.test.ts` lines 1 to 45 (a time judged only with a variable), `packages/server/test/reports/kpi.test.ts` lines 1 to 40
-- `docs/HOWTO.md` lines 870 to 877 and 990 to 1000 (tests beside the whole suite)
+- `docs/HOWTO.md` lines 924 to 931 and 1056 to 1066 (tests beside the whole suite)
 
 ## Owns
 
-- `packages/server/test/share/generated.test.ts`, `packages/server/test/share/viewers.ts`, `packages/server/test/share/time.test.ts` (new); `.env.example`: `SHARE_KPI=` with its comment beside `COMMENTS_KPI` (line 311; the check `env-example` asks for it)
+- `packages/server/test/share/generated.test.ts`, `packages/server/test/share/viewers.ts`, `packages/server/test/share/time.test.ts` (new); `.env.example`: `SHARE_KPI=` with its comment beside `COMMENTS_KPI` (line 322; the check `env-example` asks for it)
 
 ## Do not change
 
@@ -48,5 +48,5 @@ that cuts, and the two readings of the spec: how long opening takes and how long
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
 - Each choice this brief leaves to you: one line `- TAS5S13r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
-- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
+- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes 35 to 45 minutes: in the background, output in a file, and do not stop it before 60. If its only failure is `tools/db/prune-test-tenants.test.ts` at its own 120 s, run that file alone more than 5 minutes after the last run (it clears what earlier runs left), then all of it again; neither file nor limit changes. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.

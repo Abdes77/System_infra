@@ -23,8 +23,8 @@ joined the shared lists: `screens: { ...screens, ...sharedScreens }` in both ind
 
 ## Read
 
-- the files of the table; `packages/server/src/share/store.ts`, `addresses.ts`, `reports/may-export.ts`
-- `packages/server/src/procedures/screens-shared.ts`, `packages/api-contract/src/contract/screens-shared.ts` (TAS5S05), `packages/server/src/procedures/print.ts` lines 85 to 120 (`catalogLang`, `zoneOf`), `packages/server/src/procedures/reports.ts` lines 48 to 68 (a list of refusals) and `packages/server/test/reports/codes.test.ts`
+- the files of the table; `packages/server/src/share/store.ts`, `addresses.ts`, `reports/may-export.ts` (`mayExport`, and `mayExportTypes` of TAS5S07r)
+- `packages/server/src/procedures/screens-shared.ts`, `packages/api-contract/src/contract/screens-shared.ts` (TAS5S05), `packages/server/src/procedures/print.ts` lines 90 to 115 (`catalogLang`, `zoneOf`) and 369 to 390 (`print.render` asks `exportAccess`), `packages/server/src/procedures/reports.ts` lines 59 to 72 (a list of refusals) and `packages/server/test/reports/codes.test.ts`
 - `packages/server/src/print/outputs.ts` (`isPreviewRequest`), `packages/server/src/procedures/me.ts` line 75 (`permissionsVersion` with the attributes)
 
 ## Owns
@@ -50,21 +50,24 @@ In this order, each a neutral `VALIDATION` (`SCREENS_SHARE_REFUSALS` lists all, 
 
 1. A support session (`actor.staffId`): `FORBIDDEN`. Without `assistant.screens`: `NOT_FOUND`. An honoured preview: `{ path: 'screen', code: 'share_preview' }` (what is kept comes only from the published configuration and rights).
 2. `kind: 'copy'` with `to: 'link'`: `{ kind, invalid }`; `emails` or `note` with `to: 'link'`: `{ emails | note, not_allowed }`; `to: 'email'` without `emails`: `{ emails, required }`; then `shareAddresses`. `timeZone` through `zoneOf`, `lang` through `catalogLang`.
-3. A copy: `mayExport`, else `{ kind, share_no_export }`; `pdfRendererMode() === null`: `{ kind, share_unavailable }`.
+3. A copy: `mayExport(ctx)` (the workspace), else `{ kind, share_no_export }`; `pdfRendererMode() === null`: `{ kind, share_unavailable }`.
 4. `checkScreen(ctx, input.screen)` with the caller's own context: issues come back as `{ path: 'screen.' + path, code }`. What is stored is the **checked** screen with `title` set to `''`: the screen's own title is not taken over and not used as the share's title. `ctx.config` never holds an unpublished field, so one's own fields (part 47) fall out here without a rule of their own: prove it with an id that is in no published type.
+   Then, for a copy, the person: `mayExportTypes(exportAccess(ctx.db, ctx, ctx.actor), screenTypeIds(screen))`, else `{ kind, share_no_export }` too: nobody mails out a copy of which they may export nothing. Its text fits both: a copy may not be made here, or of this; a link still can. When they may export some of it, the share is taken: the copy leaves out the rest and says so (TAS5S07r). A link asks no right to export: it holds no record.
 5. `title`: control and bidi characters out, trimmed, empty is null. `note` the same but line breaks stay. Neither is refused for holding a web address.
 6. `createShare` with the actor, `permissionsVersion(heldRoleIds, configVersion, attributesHash)` for a copy, `typeIds` from `screenTypeIds(screen)` (walks the tree with `SCREEN_REFS`, kind `type`, each once, sorted). `share_day` and `key_reused` come from it.
 
-A replayed command answers the first share, whatever the rest of the input says. But steps 1 to 4 run first, so a sender who lost a right gets a refusal, not a replay. The answer says nothing about the addresses.
+A replayed command answers the first share, whatever the rest of the input says. But steps 1 to 4 run first, so a sender who lost a right, that to export included, gets a refusal, not a replay. The answer says nothing about the addresses.
+
+The workspace's list of allowed networks (tenancy.md 6.2) is checked before the handler for every procedure of the contract; nothing is added here, and `packages/server/test/network/harden.test.ts` walks the new one by itself.
 
 K1: valid call: `to: 'link'`, a `figure` of A's own type and field (`typeId`, `fieldId`), a new `commandId` each; swaps of both to B are refused and store nothing.
 
 ## Done when
 
-- `pnpm test packages/server/test/share/share.test.ts` passes: `describe('screens.share')`, at least 20 tests through `testApp()`: link and mail and copy, the row, audit and event of each; `limited` shares a list with the amount column, sorted by it, or filtered by it: refused with the same issues as for an invented id, nothing stored; an unpublished field; every refusal above; the list of refusals equals what the file met; the 51st of a day; ten equal commands at once; marker words of title, note, address and screen in no audit row, event, log line or error body; a screen of 40 kB; the feature off, `assistant.screens` off, another tenant's member, not signed in.
+- `pnpm test packages/server/test/share/share.test.ts` passes: `describe('screens.share')`, at least 23 tests through `testApp()`: link and mail and copy, the row, audit and event of each; `limited` shares a list with the amount column, sorted by it, or filtered by it: refused with the same issues as for an invented id, nothing stored; **the right to export** (three): a role that reads deals and exports none is refused a copy with `share_no_export`, nothing stored, and gets a link of the same screen; one that exports the won deals only may ask for a copy; a screen of two types, one of them exportable, too; an unpublished field; every refusal above; the list of refusals equals what the file met; the 51st of a day; ten equal commands at once; marker words of title, note, address and screen in no audit row, event, log line or error body; a screen of 40 kB; the feature off, `assistant.screens` off, another tenant's member, not signed in.
 - `pnpm test packages/server/test/share/codes.test.ts packages/api-contract/test packages/server/test/billing-stage packages/i18n/test packages/server/test/share` passes: `describe('the texts of the share codes')`, at least 2.
 - `pnpm kpi:k1 --gate` and `pnpm kpi:k2 --gate` pass.
-- The report has `TAS10:`, `Plan changes needed:`, `Rows for TAS8:` (`screens.share` `always`; the card writes each address out in full and says that a copy cannot be called back) and `UI deferred:` (the share form).
+- The report has `TAS10:`, `Plan changes needed:`, `Rows for TAS8:` (`screens.share` `always`; the card writes each address out in full and says that a copy cannot be called back and holds only what the user may export) and `UI deferred:` (the share form).
 - `pnpm verify` exits 0 (last section).
 
 ## Out of scope
@@ -79,5 +82,5 @@ K1: valid call: `to: 'link'`, a `figure` of A's own type and field (`typeId`, `f
 - TAS8 (`packages/server/src/assistant/{rules/**,decide.ts,reactions.ts}`, `middleware/gate.ts`) and TAS9 (all named `assistant-files`) are built at the same time: touch none of it. New files lie in `packages/server/{src,test}/share/` or carry `share` in their name.
 - No variable is read at start-up. Never an address, a title, a note or a piece of a screen in a log line, an error text, an audit row or an event.
 - Each choice this brief leaves to you: one line `- TAS5S10r: ...` in `docs/DECISIONS.md` under `## Final build, track TAS5` (do not read the rest of that file).
-- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes about 30 minutes: in the background, output in a file, and do not stop it before 60. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
+- PostgreSQL: `pg_ctlcluster 16 main start`; stop everything you started. Order: the step's own tests; then `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` (these three at the same time, never beside a test that uses the database or measures time); then the K commands; last one full `pnpm verify`. It takes 35 to 45 minutes: in the background, output in a file, and do not stop it before 60. If its only failure is `tools/db/prune-test-tenants.test.ts` at its own 120 s, run that file alone more than 5 minutes after the last run (it clears what earlier runs left), then all of it again; neither file nor limit changes. The report has the line `Verify: exit 0 in <s> s`; with another code repair the cause and run it again.
 - **Reviewer:** if you change anything under `packages/`, run the step's tests and one full `pnpm verify` in the same way and write **your own** line `Verify: exit 0 in <s> s`: the gate refuses the review without it. If you changed nothing there, say so.
