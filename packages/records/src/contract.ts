@@ -197,7 +197,20 @@ export interface FieldDef {
   showWhen?: { formula: string };
   /** `orgUnit` only: `create` fills an empty value with the creator's primary unit (§6.8). */
   orgUnitDefault?: 'creator';
+  /**
+   * Classification tags (docs/design/part-12.md 2.12): 1 to `FIELD_TAGS_MAX` entries, each
+   * matching `TAG_PATTERN`, each once. The store never reads them; tag rules (permissions) and the
+   * device copy do. In a `SchemaView` of the configuration they are the field's effective tags:
+   * sorted, and on a computed field the union with those of every field its formula reads.
+   */
+  tags?: string[];
 }
+/** The most tags of one field (docs/design/part-12.md 2.12). */
+export const FIELD_TAGS_MAX = 20;
+/** A tag: built in or the tenant's own, the shape of a short key. */
+export const TAG_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
+/** The tags every tenant has (docs/design/part-12.md 2.12); any other tag of `TAG_PATTERN` may be used too. */
+export const BUILT_IN_TAGS = ['personal', 'financial', 'secret'] as const;
 /** A rule of a record type: `check` is a boolean formula that must hold for a record to be saved. */
 export interface RecordRuleDef {
   /** A lower-case UUID, unique within the type. */
@@ -252,6 +265,12 @@ export interface TypePolicy {
   create: AccessRule;
   update: AccessRule;
   delete: AccessRule;
+  /**
+   * Named actions (permissions.md §1.3, §2.2; design part 12, 2.14), keyed by action key: the union
+   * per key like the four actions. An absent `export` is `read`; any other absent key allows
+   * nothing (`namedRule` of `@erp/permissions`).
+   */
+  actions?: Record<string, AccessRule>;
   /** Field ids. */
   hidden: string[];
   /** Field ids. */
@@ -386,6 +405,12 @@ export interface ListQuery {
   cursor?: string;
   limit?: number;
   scope?: QueryScope;
+  /**
+   * §6.2 (design part 12, 2.14): a named action, `export` for a CSV export; absent is `read`. The
+   * list then holds the records on which `read` and this action both hold; a type on which the
+   * action is not allowed is `ForbiddenError`. The cursor belongs to the action too.
+   */
+  action?: string;
 }
 /** §6.13: on a guarded list that finished, the fields whose index would help it. */
 export interface ListNotice {
@@ -577,6 +602,13 @@ export interface RecordStore {
    * fields the caller may see now. An unknown or unreadable record is `NotFoundError`.
    */
   history(typeId: string, id: string, options?: HistoryOptions): Promise<HistoryPage>;
+  /**
+   * records.md §6.16 (design part 12, 2.14): whether the caller may do `action` (one of the four
+   * actions or a named key such as `export`). Without `recordId`, on the type; with it, on that
+   * record, which must exist and be readable by the caller. A named action always needs `read`.
+   * An unknown type is `NotFoundError`; every other refusal is `false`.
+   */
+  allows(typeId: string, action: string, recordId?: string): Promise<boolean>;
   /**
    * records.md §1.9, docs/design/part-07.md 2.21, 4.7: for at most `GET_MANY_IDS_MAX` ids, the
    * values of the type's fields computed on read (`read`), and of its `job` fields that are not

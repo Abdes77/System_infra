@@ -2,6 +2,7 @@
 // API (so hidden fields stay removed), builds the print layout and downloads it as a PDF.
 import type { BlockRegistry, DataNeed, PrintContext, RecordsQuery, Scope } from '@erp/blocks';
 import type { ResolvedPage, ResolvedRecordType } from '@erp/config';
+import { evaluate } from '@erp/records/expr';
 import type { RecordRow } from '@erp/records/model';
 import type { RuntimeApi } from '../data/index.ts';
 import { renderPdf } from './pdf.tsx';
@@ -23,6 +24,37 @@ export interface PrintEnv {
 /** The most ids one `records.labels` call takes (records.md, `LABEL_IDS_MAX`). */
 const LABEL_BATCH = 200;
 const recordKey = (typeId: string, id: string) => `${typeId}/${id}`;
+
+/** The message of the error `makePagePdf` rejects with when the page's own record may not be exported. */
+export const EXPORT_REFUSED = 'export_refused';
+
+/**
+ * What the type's `export` answer (configuration.md §5.8) says of printing its records: `yes`,
+ * `no`, or `row` (a condition to evaluate on each record). Without `access.export` the answer is
+ * the type's `read`, which the server already proved on every row a read procedure returned, so
+ * it is `yes`. `opaque` is `no`: the browser cannot decide it (fail closed), and so is a type
+ * the configuration does not hold.
+ */
+function verdict(type: ResolvedRecordType | undefined): 'yes' | 'no' | 'row' {
+  if (!type) return 'no';
+  const answer = type.access.export;
+  if (answer === undefined) return 'yes';
+  if (!answer.allow || answer.opaque) return 'no';
+  return answer.when === undefined ? 'yes' : 'row';
+}
+
+/** Whether one record of the type may be printed; a condition the evaluator refuses is false. */
+function printable(type: ResolvedRecordType | undefined, row: RecordRow, scope: Scope): boolean {
+  const v = verdict(type);
+  if (v !== 'row') return v === 'yes';
+  const when = type?.access.export;
+  if (!when?.allow || when.when === undefined) return false;
+  try {
+    return evaluate(when.when, { type: type as ResolvedRecordType, row }, scope);
+  } catch {
+    return false;
+  }
+}
 
 /** A list need as the key its rows are found by: the query without `source` and `kind`. */
 const queryKey = (q: RecordsQuery) =>
@@ -66,6 +98,7 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
   const listNeeds = allNeeds.filter(
     (n): n is Extract<DataNeed, { kind: 'list' }> => n.kind === 'list',
   );
+  const typeOf = (typeId: string) => env.recordTypes.find((x) => x.id === typeId);
   const lists = new Map<string, readonly RecordRow[]>();
   const loadLists = Promise.all(
     listNeeds.map(async (n) => {
@@ -76,7 +109,11 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
           ...(n.sort ? { sort: n.sort } : {}),
           ...(n.limit !== undefined ? { limit: n.limit } : {}),
         });
-        lists.set(queryKey(n), page.rows as RecordRow[]);
+        const type = typeOf(n.typeId);
+        lists.set(
+          queryKey(n),
+          (page.rows as RecordRow[]).filter((r) => printable(type, r, env.scope)),
+        );
       } catch {
         // a list that cannot be loaded prints as empty, as a record that cannot be loaded is null
       }
@@ -86,8 +123,13 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
   await Promise.all([
     loadLists,
     ...needs.map(async (n) => {
+      const type = typeOf(n.typeId);
+      // The page's own record: a type whose export is refused outright is not even read.
+      if (verdict(type) === 'no') throw new Error(EXPORT_REFUSED);
       const row = (await env.api.records.get({ typeId: n.typeId, id: n.id })) as RecordRow | null;
-      if (row) rows.set(recordKey(n.typeId, n.id), row);
+      if (!row) return;
+      if (!printable(type, row, env.scope)) throw new Error(EXPORT_REFUSED);
+      rows.set(recordKey(n.typeId, n.id), row);
     }),
   ]);
   // Reference and multiReference fields print the labels of the records they point to.
@@ -110,15 +152,20 @@ export async function loadPrintContext(env: PrintEnv): Promise<PrintContext> {
     }
   }
   const labels = new Map<string, string>();
+  // A label is a record's text, found without the record: a related type whose export is not a
+  // plain yes is left out, as a record that could not be loaded is.
+  const labelled = (typeId: string) => verdict(typeOf(typeId)) === 'yes';
   // One call takes at most LABEL_IDS_MAX (200) ids; a multiReference alone may hold 100.
-  const batches = [...wanted].flatMap(([typeId, ids]) => {
-    const all = [...ids];
-    const out: { typeId: string; ids: string[] }[] = [];
-    for (let i = 0; i < all.length; i += LABEL_BATCH) {
-      out.push({ typeId, ids: all.slice(i, i + LABEL_BATCH) });
-    }
-    return out;
-  });
+  const batches = [...wanted]
+    .filter(([typeId]) => labelled(typeId))
+    .flatMap(([typeId, ids]) => {
+      const all = [...ids];
+      const out: { typeId: string; ids: string[] }[] = [];
+      for (let i = 0; i < all.length; i += LABEL_BATCH) {
+        out.push({ typeId, ids: all.slice(i, i + LABEL_BATCH) });
+      }
+      return out;
+    });
   await Promise.all(
     batches.map(async ({ typeId, ids }) => {
       const found = await env.api.records.labels({ typeId, ids });
