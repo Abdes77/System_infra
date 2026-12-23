@@ -39,6 +39,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 127, TIMPD1, chain d. Deploy: nothing
 5. Pull request 132, TADB, chain e. Deploy: nothing
 6. Pull request 134, T12D, chain a. Deploy: nothing
+7. Pull request 128, chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only), chain e. Deploy: nothing
 
 ## Who builds what
 
