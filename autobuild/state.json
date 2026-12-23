@@ -4,8 +4,98 @@
   "started_at": "2026-12-23T21:20:39Z",
   "runner": "01Mqro96LpMNqYXMig55a8c6",
   "lean": false,
-  "current": null,
-  "steps": {},
+  "current": {
+    "id": "TUI19S01",
+    "phase": "review",
+    "attempt": 1,
+    "base": "9374df4f3ba05819f41db02f960d22ebecce0412",
+    "issued": false,
+    "issued_at": "2026-12-23T21:20:44Z",
+    "idle": 0,
+    "review_try": 1
+  },
+  "steps": {
+    "TUI19S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TUI19S02a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S02b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S05a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S05b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S07": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S10a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S10b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S13a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S13b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI19S16": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TUI19S01",
     "TUI19S02a",

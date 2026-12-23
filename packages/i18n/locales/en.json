@@ -2289,6 +2289,47 @@
         "topbar": "Top bar"
       },
       "readOnly": "Changing the platform default needs the permission to manage the design."
+    },
+    "phases": {
+      "state": {
+        "waiting": "Waiting",
+        "current": "In progress",
+        "done": "Done",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "skipped": "Skipped"
+      },
+      "tone": {
+        "running": "Running",
+        "waiting": "Waiting",
+        "done": "Done",
+        "failed": "Failed",
+        "cancelled": "Cancelled"
+      },
+      "count": "{{done}} of {{total}}",
+      "failed": "{{failed}} failed",
+      "at": "{{time}} UTC",
+      "readAt": "Read at {{time}} UTC",
+      "stale": "The newest state could not be read. This is the last answer.",
+      "none": "No steps have been reported yet."
+    },
+    "careParts": {
+      "health": {
+        "ok": "Well",
+        "watch": "To watch",
+        "bad": "In trouble",
+        "unknown": "Not measured yet"
+      },
+      "tone": {
+        "good": "Good",
+        "warning": "Needs a look",
+        "bad": "Problem"
+      },
+      "chart": {
+        "table": "Show as a table",
+        "day": "Day",
+        "none": "There are no numbers for these days."
+      }
     }
   },
   "emails": {

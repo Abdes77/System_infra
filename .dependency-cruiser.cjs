@@ -202,7 +202,8 @@ const allowed = {
     T('settings-registry'),
     T('regions'),
   ],
-  'packages/blocks-staff': [T('blocks')],
+  // Shared parts of the staff pages (TUI19); of config its types only.
+  'packages/blocks-staff': [T('blocks'), T('ui'), T('i18n'), T('config')],
   // Browser-safe settings declarations (design part 37, M6): money, and only the canonical JSON
   // of workflow.
   'packages/settings-registry': [T('money'), T('workflow', { subs: ['canonical'] })],
