@@ -16,6 +16,7 @@ import {
   tooOld,
 } from '../src/guard.ts';
 import { changeOf, createOf, deepFreeze, guardInput, shuffled } from './guard-inputs.ts';
+import { judgedCosts } from './reference/total.ts';
 import { runGuardChanges } from './run/guard.ts';
 import { expectEqual, expectSame } from './same.ts';
 
@@ -366,13 +367,13 @@ describe('tooOld', () => {
   });
 });
 
-it('a change that costs nothing gives the figures of worstCase: 400 inputs', async () => {
+it('a change that costs nothing gives worstCase, next month as Q41.119 has it: 400 inputs', async () => {
   let known = 0;
   await fc.assert(
     fc.property(guardInput(), ({ changes: _, approved, ...input }) => {
       const cap: ChangeAction = { kind: 'set_account_cap', moreMinor: 1 };
       const changes: Change[] = input.accounts.map(({ id }) => changeOf(id, cap, { key: id }));
-      const costs = worstCase(input);
+      const costs = judgedCosts(input, worstCase);
       for (const { key, worstCase: got } of guardChanges({ ...input, changes, approved })) {
         if (got === null) continue;
         known += 1;

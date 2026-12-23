@@ -24,12 +24,14 @@ import {
   type AccountBook,
   type AccountCost,
   type AccountFigures,
+  dearestNext,
   endDayStartsAnew,
   type ItemBook,
   type ItemCost,
   isSoundChange,
   itemCost,
   lacking,
+  MOST_DAYS_AHEAD,
   type NoFigures,
   readAccount,
   readItem,
@@ -39,8 +41,6 @@ import {
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 86_400_000;
-/** The furthest end day a raise may have, in days after the account's today (Q41.118). */
-const MOST_DAYS_AHEAD = 35;
 /** In the order of rule 6. */
 const MONEY_REASONS: readonly GuardReason[] = [
   'month_cap',
@@ -288,10 +288,11 @@ function higher(a: ItemCost | null, b: ItemCost | null): ItemCost | null {
   return costOf(b) > costOf(a) ? b : a;
 }
 
+/** Next month counts as the dearest one there can be for what runs on after it (Q41.119). */
 function rangesOf(read: AccountBook, item: ItemBook): ItemFigures['ranges'] {
   return {
     this: itemCost(read, item, 'this'),
-    next: itemCost(read, item, 'next'),
+    next: dearestNext(read, item),
     end: itemCost(read, item, 'end'),
   };
 }
@@ -722,6 +723,30 @@ export function tooOld(
   return Date.parse(now) - readAt > DAY_MS;
 }
 
+/**
+ * A campaign runs with a daily budget, and no row says since when: the days since the figures were read count
+ * as days without a budget. More than 24 hours of them are too many (stricter than Q41.118, TADKS13C). Only
+ * for the guard: `tooOld` also makes the watchdog pause.
+ */
+function ranUnseen({ now }: GuardInput, { figuresReadAt, from, items }: GuardAccount): boolean {
+  const age =
+    figuresReadAt === null ? Number.POSITIVE_INFINITY : Date.parse(now) - Date.parse(figuresReadAt);
+  // an instant that cannot be read has a reason of its own
+  if (!(age > DAY_MS)) return false;
+  return items.some(
+    ({ status, dailyMinor, endDay, days }) =>
+      status === 'active' &&
+      (dailyMinor ?? 0) > 0 &&
+      // platforms leave a campaign active that is over
+      (endDay === null || endDay >= from) &&
+      !days.some(({ maxMinor }) => maxMinor > 0),
+  );
+}
+
+/** What a connected account spent before it was first read is not known (Q41.118). */
+const isNeverRead = ({ origin, figuresReadAt }: GuardAccount): boolean =>
+  origin === 'connected' && figuresReadAt === null;
+
 /** The smallest daily budget of a kind that is not known counts as the smallest of the platform. */
 function smallestCents(platform: AdsPlatform, { creates }: Target): number {
   const { minDailyUsdCents } = CAPABILITIES[platform];
@@ -881,7 +906,7 @@ export function raisingReasons(
       isAny((a) => {
         const { today, isOld } = ageOf(ledger, a);
         return today !== null && isOld;
-      }),
+      }) || input.accounts.some((a) => isNeverRead(a) || ranUnseen(input, a)),
     ],
   ];
   const given = reasons.filter(([, holds]) => holds).map(([reason]) => reason);

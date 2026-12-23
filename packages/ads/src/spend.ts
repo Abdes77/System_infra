@@ -88,6 +88,51 @@ const META_EXTRA = 250;
  */
 const NO_WEEK_WITH_END_DAY: ReadonlySet<AdsPlatform> = new Set<AdsPlatform>(['linkedin']);
 
+/** Thousandths of the daily budget a whole week can cost when no change starts it anew. */
+function wholeWeek(platform: AdsPlatform, ends: boolean): number {
+  return FULL_WEEK + (platform === 'meta' && ends ? META_EXTRA : 0);
+}
+
+// ---------- the dearest month (Q41.119) ----------
+
+/**
+ * The furthest end day a raise may have, in days after the account's today (Q41.118). What ends later, or
+ * never, may run through a longer month than the next one.
+ */
+export const MOST_DAYS_AHEAD = 35;
+
+const LONGEST_MONTH = 31;
+
+/**
+ * Thousandths of the daily budget that the dearest month can cost in which nothing changes: one of 31 days,
+ * over the seven days of the platform's week it can begin on; `ends`: with an end day.
+ */
+function dearestMonth(platform: AdsPlatform, ends: boolean): number {
+  const { dayPerMille, period } = CAPABILITIES[platform].spend;
+  const byDay = dayPerMille * LONGEST_MONTH;
+  if (period.kind === 'month') {
+    return Math.min(byDay, period.fullMonthMilliDays ?? 1000 * LONGEST_MONTH);
+  }
+  if (ends && NO_WEEK_WITH_END_DAY.has(platform)) return byDay;
+  let dearest = 0;
+  for (let firstWeek = 1; firstWeek <= 7; firstWeek += 1) {
+    let month = 0;
+    let days = firstWeek;
+    for (let left = LONGEST_MONTH; left > 0; left -= days, days = Math.min(7, left)) {
+      month += Math.min(dayPerMille * days, wholeWeek(platform, ends));
+    }
+    dearest = Math.max(dearest, month);
+  }
+  return dearest;
+}
+
+const DEAREST_MONTH: ReadonlyMap<AdsPlatform, { endless: number; ending: number }> = new Map(
+  (Object.keys(CAPABILITIES) as AdsPlatform[]).map((platform) => [
+    platform,
+    { endless: dearestMonth(platform, false), ending: dearestMonth(platform, true) },
+  ]),
+);
+
 /** What the cost of an account rests on; a `GuardInput` is one. */
 export type SpendInput = Pick<GuardInput, 'now' | 'accounts' | 'inFlight'>;
 
@@ -749,7 +794,7 @@ function wholePeriod({ book, state, rule, period }: Group): number {
   if (rule.period.kind === 'month') {
     return rule.period.fullMonthMilliDays ?? 1000 * (period.last - period.first + 1);
   }
-  return FULL_WEEK + (book.platform === 'meta' && state.ends ? META_EXTRA : 0);
+  return wholeWeek(book.platform, state.ends);
 }
 
 /** Thousandths of the new budget a period can cost from a change on `day` on, that day included. */
@@ -890,19 +935,22 @@ function spanOf(book: AccountBook, item: ItemBook, state: State, range: SpendRan
   return { first: book.from, last: Math.max(last, item.lastRow) };
 }
 
+/** What a lifetime budget leaves for the open days `first` to `last`; null without one (Q41.111, 6). */
+function leftOn({ lifetimeLeftMinor, read }: ItemBook, first: number, last: number): bigint | null {
+  if (lifetimeLeftMinor === null) return null;
+  return 1000n * (readOn(read, first, last) + BigInt(lifetimeLeftMinor));
+}
+
 /** The open part of a range in one state, in thousandths (Q41.111, 3 to 6). */
 function openPart(book: AccountBook, item: ItemBook, state: State, range: SpendRange): bigint {
-  const { lifetimeLeftMinor, rows, read, since } = item;
+  const { rows, read, since } = item;
   const { dailyMinor, endDay } = state;
   const span = spanOf(book, item, state, range);
   const { last } = span;
   const open = Math.max(span.first, book.open);
   if (open > last) return 0n;
 
-  const most =
-    lifetimeLeftMinor === null
-      ? null
-      : 1000n * (readOn(read, open, last) + BigInt(lifetimeLeftMinor));
+  const most = leftOn(item, open, last);
   const isOver = endDay !== null && endDay < book.today;
   // without a daily budget what is left of the lifetime budget is the open part (Q41.111, 6)
   if (dailyMinor === null && most !== null && !(range === 'next' && isOver)) return most;
@@ -976,6 +1024,30 @@ export function itemCost(book: AccountBook, item: ItemBook, range: SpendRange): 
   const { first, last } =
     range === 'end' ? { first: book.from, last: settledLast } : book.ranges[range];
   return { settled: 1000n * readOn(item.read, first, Math.min(last, settledLast)), open };
+}
+
+/**
+ * What the guard counts for next month (Q41.119): `itemCost`, and for a campaign that may run on after it at
+ * least the dearest month there can be, so that no later month costs more than was judged.
+ */
+export function dearestNext(book: AccountBook, item: ItemBook): ItemCost | null {
+  const next = itemCost(book, item, 'next');
+  if (next === null) return null;
+  const { first, last } = book.ranges.next;
+  const { endless, ending } = DEAREST_MONTH.get(book.platform) as {
+    endless: number;
+    ending: number;
+  };
+  let { open } = next;
+  for (const { active, dailyMinor, endDay, ends } of item.states) {
+    if (!active || dailyMinor === null) continue;
+    if (endDay !== null && endDay <= book.today + MOST_DAYS_AHEAD) continue;
+    const dearest = BigInt((ends ? ending : endless) * dailyMinor);
+    const most = leftOn(item, first, last);
+    const cost = most !== null && most < dearest ? most : dearest;
+    if (cost > open) open = cost;
+  }
+  return { settled: next.settled, open };
 }
 
 /** Whole minor units of an amount in thousandths, rounded up. */

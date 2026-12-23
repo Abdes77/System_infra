@@ -10,7 +10,7 @@
 import { isCurrency, isRate } from '@erp/money';
 import { dayStart } from './calendar.ts';
 import { convertUp } from './convert.ts';
-import type { GuardAccount, GuardInput } from './guard.ts';
+import type { GuardAccount, GuardInput, GuardItem } from './guard.ts';
 import { type AccountCost, accountCost, type SpendInput } from './spend.ts';
 
 const DAY_MS = 86_400_000;
@@ -126,20 +126,30 @@ export interface MonthTurn {
 }
 
 /**
- * It spent nothing before the day `later`, and nothing in flight can have made it spend. A campaign with only
- * a lifetime budget has no rows in `days` (`itemAfter` writes the daily budget in force), so while something
- * is left of it nothing shows that it did not spend on the last evening, before the figures came.
+ * A campaign of a person that may have run on days for which nobody wrote a row, because it was not seen then:
+ * its daily budget is over 0, or none of its budgets is known (stricter than the text, TADKS13C).
+ */
+const mayHaveRunUnseen = ({ ours, dailyMinor, lifetimeLeftMinor }: GuardItem): boolean =>
+  !ours && (dailyMinor === null ? lifetimeLeftMinor === null : dailyMinor > 0);
+
+/**
+ * It spent nothing before the day `later`, and nothing in flight can have made it spend. An account that was
+ * never read shows nothing of the kind. A campaign with only a lifetime budget has no rows in `days`
+ * (`itemAfter` writes the daily budget in force), so while something is left of it nothing shows that it did
+ * not spend on the last evening, before the figures came.
  */
 function neverSpent(
   { inFlight }: Pick<GuardInput, 'inFlight'>,
-  { id, spentBeforeMinor, spend, items }: GuardAccount,
+  { id, spentBeforeMinor, figuresReadAt, spend, items }: GuardAccount,
   later: string,
 ): boolean {
   return (
+    figuresReadAt !== null &&
     spentBeforeMinor === 0 &&
     spend.every(({ minor }) => minor === 0) &&
     items.every(({ days }) => days.every(({ day, maxMinor }) => day >= later || maxMinor === 0)) &&
     !items.some((item) => item.dailyMinor === null && (item.lifetimeLeftMinor ?? 0) > 0) &&
+    !items.some(mayHaveRunUnseen) &&
     inFlight.every(({ accountId }) => accountId !== id)
   );
 }

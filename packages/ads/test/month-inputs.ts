@@ -7,7 +7,7 @@ import type { Change } from '../src/change.ts';
 import type { GuardAccount, GuardInput, GuardItem } from '../src/guard.ts';
 import { itemAfter } from '../src/item.ts';
 import { changeIn, changeOf, item } from './guard-inputs.ts';
-import { type Figures, referenceTotals } from './reference/total.ts';
+import { type Figures, judgedCosts, referenceTotals } from './reference/total.ts';
 import { iso, PLATFORMS } from './spend-items.ts';
 
 // ---------- the package with both sums ----------
@@ -156,15 +156,16 @@ let latest: { accounts: GuardInput['accounts']; action: Change['action']; costs:
   null;
 
 /**
- * What each account can cost with the change counted: applied or not, the higher (Q41.119). The limits have
+ * What each account can cost with the change counted: applied or not, the higher, next month as the dearest for
+ * what runs on (Q41.119). The limits have
  * no part in it.
  */
 export function costsWith(input: SpendInput, change: Change): Figures {
   if (latest?.accounts === input.accounts && latest.action === change.action) return latest.costs;
-  const [before, after] = [worstCase(input), worstCase(applied(input, change))];
+  const [before, after] = [input, applied(input, change)].map((one) => judgedCosts(one, worstCase));
   const costs: Figures = Object.fromEntries(
-    Object.entries(before).map(([id, was]) => {
-      const is = after[id];
+    Object.entries(before ?? {}).map(([id, was]) => {
+      const is = after?.[id];
       if (!was || !is) return [id, null];
       const minor = Math.max(was.minor, is.minor);
       return [id, { minor, nextMinor: Math.max(was.nextMinor, is.nextMinor) }];

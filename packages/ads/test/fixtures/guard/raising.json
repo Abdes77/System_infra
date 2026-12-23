@@ -2752,7 +2752,7 @@
   },
   {
     "name": "A first end day at Microsoft is not raising",
-    "why": "At Microsoft the cost is 31,000 and 28,000 before and after, so from null to a day is not raising: allowed with a limit of 0.",
+    "why": "At Microsoft January costs 31,000 before and after. Without an end day February counts as the dearest month, 31 x 1,000 = 31,000 (Q41.119); with 5 February it costs 28,000. So from null to a day is not raising: allowed with a limit of 0. The verdict holds the higher of the two: 31,000 and 31,000.",
     "tags": ["end-day-from-null", "never-raising"],
     "input": {
       "now": "2027-01-03T12:00:00Z",
@@ -2842,9 +2842,9 @@
         "reasons": [],
         "worstCase": {
           "accountMinor": 31000,
-          "accountNextMinor": 28000,
+          "accountNextMinor": 31000,
           "totalMinor": 31000,
-          "totalNextMinor": 28000,
+          "totalNextMinor": 31000,
           "fundsNeededMinor": null
         }
       }

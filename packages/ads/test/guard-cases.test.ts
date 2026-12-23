@@ -1,7 +1,7 @@
 // @vitest-environment node
 // What can be checked of the fixed cases of the guard and the watchdog before either exists: that they
-// are well formed, and that the figures in their answers are those of `test/reference/spend.ts` where
-// one change or none is counted (Q41.119). TADKS12 and TADKS13 run the cases themselves.
+// are well formed, and that the figures in their answers are those of `test/reference/spend.ts`, next month
+// with the dearest month of `test/reference/total.ts`, where one change or none is counted (Q41.119). TADKS12 and TADKS13 run the cases themselves.
 import { describe, expect, it } from 'vitest';
 import { addDays, dayStart, localDayAt } from '../src/calendar.ts';
 import { CAPABILITIES } from '../src/capabilities.ts';
@@ -9,7 +9,7 @@ import { type Change, changeKey } from '../src/change.ts';
 import { convertUp } from '../src/convert.ts';
 import type { GuardAccount, GuardInput, GuardItem, GuardReason, WorstCase } from '../src/guard.ts';
 import { type Cost, referenceItemAfter, referenceWorstCase } from './reference/spend.ts';
-import { referenceTotals, totalsOf } from './reference/total.ts';
+import { judgedCosts, referenceTotals, totalsOf } from './reference/total.ts';
 import { guardCases, watchCases } from './run/guard.ts';
 import type { SpendInput } from './run/spend.ts';
 
@@ -168,8 +168,8 @@ describe('the cases of the guard', () => {
     '%s: the figures are the reference',
     (_name, { input, change, verdict }) => {
       const costs = higher(
-        referenceWorstCase(input),
-        referenceWorstCase(withChange(input, change)),
+        judgedCosts(input, referenceWorstCase),
+        judgedCosts(withChange(input, change), referenceWorstCase),
       );
       expect(verdict?.worstCase).toStrictEqual(figures(input, costs, change.accountId));
     },
