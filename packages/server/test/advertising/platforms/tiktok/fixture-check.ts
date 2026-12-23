@@ -1,0 +1,273 @@
+// The local check of a part against the wire's fixtures (Q41.1504), until TADR's replaces it.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import { wire } from '../../../../../ads-wire-tiktok/src/index.ts';
+import type {
+  WireContext,
+  WireRequest,
+  WireResponse,
+} from '../../../../../ads-wire-tiktok/src/wire.ts';
+import { createTiktokSpeaker, type SpeakerPart, type SpeakerWorld } from './speaker.ts';
+import type { Heard, Json, Speaker } from './speaker-types.ts';
+
+export const FIXTURES = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../../../ads-wire-tiktok/test/fixtures',
+);
+
+/** Fixtures the check leaves out, with the reason. At most six. */
+export const NOT_HELD: Readonly<Record<string, string>> = {
+  'listAccounts/answer-centers.json':
+    'no account in the value: the Business Centers of the next cursor cannot be said',
+  'listAccounts/answer-assets.json':
+    'no account in the value: the accounts of the next cursor cannot be said',
+  'listAccounts/answer-account-gone.json':
+    'an error of one account that the list stage turns into no items; the value says no error',
+  'findByMarker/answer-ad-address.json':
+    'the marker stands in a second landing address, which the value does not hold',
+  'findByMarker/answer-ads-none-yet.json':
+    'the value holds none of the rows the wire filtered out of this page, so no page can be said',
+  'findTargets/answer-places.json':
+    'the labels are composed by the wire from parents and type; the value holds only the text',
+};
+
+interface Fixture {
+  ctx: WireContext;
+  input: Record<string, Json>;
+  request: WireRequest & {
+    query?: Record<string, Json>;
+    body?: Json;
+    bodyText?: string;
+  };
+  account: string | null;
+  response: {
+    status: number;
+    headers?: Record<string, string>;
+    body?: Json;
+    bodyText?: string;
+  };
+  value: Json;
+  error: { class: string; code: string };
+}
+
+interface Operation {
+  build(ctx: WireContext, input: unknown): WireRequest;
+  parse(
+    ctx: WireContext,
+    input: unknown,
+    response: WireResponse,
+  ): { ok: boolean; value?: unknown; error?: { class: string } };
+}
+const operationOf = (name: string) =>
+  (wire.operations as unknown as Record<string, Operation | undefined>)[name]!;
+
+export const filesOf = (operation: string): string[] =>
+  existsSync(join(FIXTURES, operation)) ? readdirSync(join(FIXTURES, operation)).sort() : [];
+
+export const load = (name: string) =>
+  JSON.parse(readFileSync(join(FIXTURES, name), 'utf8')) as Fixture;
+
+/** The request of a `build*` fixture as it goes out: the query written into the address. */
+export function requestOf({ request }: Fixture): WireRequest {
+  const { query, body, bodyText, ...rest } = request;
+  const parts = Object.entries(query ?? {}).map(([name, value]) => {
+    const text = typeof value === 'string' ? value : JSON.stringify(value);
+    return `${name}=${encodeURIComponent(text)}`;
+  });
+  const sent = bodyText ?? (body === undefined ? undefined : JSON.stringify(body));
+  return {
+    ...rest,
+    url: parts.length ? `${rest.url}?${parts.join('&')}` : rest.url,
+    ...(sent === undefined ? {} : { body: sent }),
+  };
+}
+
+/** Every path of member names with the type found there. */
+function shapeOf(value: unknown, path = '', into = new Set<string>()): Set<string> {
+  const type = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+  into.add(`${path}:${type}`);
+  if (Array.isArray(value)) for (const entry of value) shapeOf(entry, `${path}[]`, into);
+  else if (type === 'object') {
+    for (const [name, entry] of Object.entries(value as object))
+      shapeOf(entry, `${path}.${name}`, into);
+  }
+  return into;
+}
+
+const world = (byHand: boolean): SpeakerWorld => ({
+  account: (id) => (id ? current : null),
+  byHand: () => byHand,
+  now: () => '2026-12-22T00:00:00Z',
+  shortPages: true,
+});
+/** What TikTok knows of the account of the fixture at hand. */
+let current = { currency: 'USD', digits: 2, timeZone: 'UTC' };
+
+export type MakeSpeaker = (world: SpeakerWorld, parts: readonly SpeakerPart[]) => Speaker;
+
+/** Requests TikTok would refuse, each one change away from a good one. */
+function spoiled(request: WireRequest): [string, WireRequest][] {
+  const out: [string, WireRequest][] = [];
+  const url = new URL(request.url);
+  const withQuery = (name: string, text: string) => {
+    const copy = new URL(url);
+    copy.searchParams.set(name, text);
+    return { ...request, url: copy.href };
+  };
+  /** Every id of a JSON value as a number. */
+  const numbered = (text: string) => text.replace(/"(\d{16,})"/g, '$1');
+  if (request.method === 'GET') {
+    out.push(['an unknown member', withQuery('zzz', '1')]);
+    for (const [name, text] of url.searchParams) {
+      if (/^\d{16,}$/.test(text)) out.push([`${name} without digits`, withQuery(name, 'abc')]);
+      if (!/^[[{]/.test(text)) continue;
+      if (numbered(text) !== text)
+        out.push([`a number in ${name}`, withQuery(name, numbered(text))]);
+      if (text.startsWith('{')) {
+        out.push([`an unknown member of ${name}`, withQuery(name, `{"zzz":1,${text.slice(1)}`)]);
+      }
+    }
+  } else {
+    const body = request.body as string;
+    out.push(['an unknown member', { ...request, body: `{"zzz":1,${body.slice(1)}` }]);
+    if (numbered(body) !== body)
+      out.push(['a number for an id', { ...request, body: numbered(body) }]);
+  }
+  return out;
+}
+
+export function checkPart(
+  part: SpeakerPart,
+  make: MakeSpeaker = createTiktokSpeaker,
+): { problems: string[]; checked: string[] } {
+  const problems: string[] = [];
+  const checked: string[] = [];
+  for (const operation of part.operations) {
+    const files = filesOf(operation);
+    if (files.length === 0) problems.push(`${operation}: no fixture folder`);
+    const answers = files.filter((f) => f.startsWith('answer'));
+    const known = new Set<string>();
+    for (const f of answers) shapeOf(load(`${operation}/${f}`).response.body, '', known);
+    for (const file of files) {
+      const name = `${operation}/${file}`;
+      if (Object.hasOwn(NOT_HELD, name)) continue;
+      const fixture = load(name);
+      const { ctx, input } = fixture;
+      current = {
+        currency: ctx.currency,
+        digits: ctx.currencyDigits,
+        timeZone: ctx.timeZone,
+      };
+      const wrong = (what: string) => problems.push(`${name}: ${what}`);
+      try {
+        if (file.startsWith('build')) {
+          checked.push(name);
+          checkBuild(part, make, operation, name, fixture, wrong);
+          continue;
+        }
+        if (file.startsWith('error') && !/^(\d+|error_list)$/.test(fixture.error.code)) continue;
+        checked.push(name);
+        const request = operationOf(operation).build(ctx, input);
+        const byHand = !new URL(request.url).pathname.includes('/smart_plus/');
+        const speaker = make(world(byHand), [part]);
+        const heard = speaker.hear(request, { asPage: null });
+        let response: WireResponse;
+        if (file.startsWith('error')) {
+          response = speaker.say(heard, {
+            ok: false,
+            code: fixture.error.code,
+          });
+        } else {
+          response = speaker.say(heard, {
+            ok: true,
+            value: asSaid(operation, heard, fixture),
+          });
+        }
+        const parsed = operationOf(operation).parse(ctx, input, response);
+        if (file.startsWith('error')) {
+          if (parsed.error?.class !== fixture.error.class) wrong('another class of error');
+          continue;
+        }
+        if (!parsed.ok || !isDeepStrictEqual(parsed.value, fixture.value)) {
+          wrong(`another value: ${JSON.stringify(parsed.ok ? parsed.value : parsed.error)}`);
+        }
+        const said = JSON.parse(new TextDecoder().decode(response.body)) as unknown;
+        for (const path of shapeOf(said)) {
+          if (!known.has(path)) wrong(`no recorded answer has ${path}`);
+        }
+      } catch (error) {
+        wrong((error as Error).message);
+      }
+    }
+  }
+  return { problems, checked };
+}
+
+/**
+ * The value as the simulated platform would give it for this request: a next page is what the
+ * recorded answer's `page_info` says, not the wire's own cursor; a twin that asks for one object
+ * gives that one.
+ */
+function asSaid(operation: string, heard: Heard, fixture: Fixture): Json {
+  const value = fixture.value as {
+    items?: Json[];
+    nextCursor?: string | null;
+  } | null;
+  if (heard.operation !== operation && heard.operation === 'getAccount') return value!.items![0]!;
+  if (value === null || value.nextCursor === undefined) return fixture.value;
+  const body = fixture.response.body as {
+    data?: { page_info?: { page: number; total_page: number } };
+  };
+  const info = body.data?.page_info;
+  const nextCursor = info && info.page < info.total_page ? String(info.page + 1) : null;
+  return { ...value, nextCursor } as Json;
+}
+
+function checkBuild(
+  part: SpeakerPart,
+  make: MakeSpeaker,
+  operation: string,
+  name: string,
+  fixture: Fixture,
+  wrong: (what: string) => void,
+): void {
+  const speaker = make(world(false), [part]);
+  const request = requestOf(fixture);
+  const heard = speaker.hear(request, { asPage: null });
+  const asked = part.twins?.[name] ?? operation;
+  if (heard.operation !== asked) wrong(`heard as ${heard.operation}, not ${asked}`);
+  if (heard.accountId !== fixture.account) wrong(`heard the account ${heard.accountId}`);
+
+  const unheard = Object.keys(part.unheard[operation] ?? {});
+  const given = fixture.input;
+  const got = heard.input as Record<string, Json>;
+  const sent = decodeURIComponent(request.url) + String(request.body ?? '');
+  for (const member of new Set([...Object.keys(given), ...Object.keys(got)])) {
+    if (isDeepStrictEqual(given[member], got[member])) continue;
+    if (!unheard.includes(member)) wrong(`${member} is heard as ${JSON.stringify(got[member])}`);
+    else if (typeof given[member] === 'string' && sent.includes(given[member])) {
+      wrong(`${member} is named unheard and stands in the request`);
+    }
+  }
+  // A name that stands in every request that has it is not unheard at all.
+  for (const member of unheard) {
+    const values = filesOf(operation)
+      .filter((f) => f.startsWith('build'))
+      .map((f) => load(`${operation}/${f}`))
+      .flatMap((b) => {
+        const value = b.input[member];
+        return typeof value === 'string' ? [JSON.stringify(b.request).includes(value)] : [];
+      });
+    if (values.length > 0 && values.every(Boolean)) wrong(`${member} is named unheard and is sent`);
+  }
+  for (const [what, bad] of spoiled(request)) {
+    try {
+      speaker.hear(bad, { asPage: null });
+    } catch {
+      continue;
+    }
+    wrong(`accepted with ${what}`);
+  }
+}
