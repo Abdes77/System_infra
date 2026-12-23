@@ -303,6 +303,45 @@ describe.each(DEPLOYMENTS)('with APP_REGION %s', (appRegion, served, foreign) =>
     },
   );
 
+  it.each(foreign)(
+    'the hostname of a tenant of %s serves no preview tenant of this region either',
+    async (region) => {
+      vi.stubEnv('APP_REGION', appRegion);
+      const lines = misroutedLines();
+      const w = worlds[region];
+      const here = worlds[served[0] as Region];
+      const app = testApp();
+      const token = await handoffTicket('support', here.userId, here.tenantId);
+      for (const at of [
+        { host: w.host, query: here.subdomain },
+        { host: w.host, header: here.subdomain },
+        { host: w.domain, query: here.subdomain },
+      ]) {
+        // The sign-in library takes its tenant from the hostname: a code sent here would be `w`'s.
+        const code = request(at, 'POST', '/api/auth/email-otp/send-verification-otp', {
+          body: JSON.stringify({ email: `${unique('g')}@example.test`, type: 'sign-in' }),
+        });
+        const routes = memberRequests(here, at, token);
+        for (const [route, , req] of [...routes, ['code', 200, code] as const]) {
+          const { result, log } = await asked(() => app.fetch(req));
+          expect(result.status, route).toBe(404);
+          expect(beyondLookup(log), route).toEqual([]);
+        }
+      }
+      expect(await handoffUsed(token)).toBe(false);
+      // Whatever line is written names the tenant of the hostname, never the preview tenant.
+      expect(lines().filter((line) => !line.includes(w.tenantId))).toEqual([]);
+      // A hostname served here still gives way to a preview tenant.
+      const last = worlds[served.at(-1) as Region];
+      const swapped = request(
+        { host: last.host, query: here.subdomain },
+        'GET',
+        `/api/files/${here.fileId}`,
+      );
+      expect((await app.fetch(swapped)).status).toBe(200);
+    },
+  );
+
   it.each(served)('a tenant of %s answers on every route', async (region) => {
     vi.stubEnv('APP_REGION', appRegion);
     const lines = misroutedLines();
@@ -473,5 +512,23 @@ describe('who is guarded', () => {
     const lines = misroutedLines();
     expect(await statuses(ref('closed'))).toEqual([404, 404]);
     expect(lines()).toEqual([]);
+  });
+
+  it('a preview tenant is not served on the address of a closed tenant of another region', async () => {
+    vi.stubEnv('APP_REGION', undefined);
+    misroutedLines();
+    const statusOn = async (own: TenantRef | null) => {
+      const app = new Hono<AppEnv>();
+      const here = { ...ref('active'), region: 'eu' };
+      const resolve = async (_host: string, opts?: { previewTenant?: string }) =>
+        opts?.previewTenant ? here : own;
+      app.use('*', hostStage(null, { resolve }));
+      app.get('*', (c) => c.text('served'));
+      const url = `https://shop.${run}.example.test/api/x?__tenant=here`;
+      return (await app.fetch(new Request(url))).status;
+    };
+    expect(await statusOn(ref('closed'))).toBe(404);
+    expect(await statusOn({ ...ref('closed'), region: 'eu' })).toBe(200);
+    expect(await statusOn(null)).toBe(200);
   });
 });

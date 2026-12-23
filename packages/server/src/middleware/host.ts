@@ -99,6 +99,12 @@ export function hostStage(
       if (ref.status !== 'active') return fail(c, 'NOT_FOUND');
       // Nor is a tenant another region's deployment serves, before anything of it is read.
       if (refusedHere(ref)) return fail(c, 'NOT_FOUND');
+      // The sign-in library reads the tenant of the hostname itself, whatever the preview name: an
+      // address of another region's tenant (closed ones too) serves no preview tenant either.
+      if (honoured) {
+        const own = await resolver.resolve(hostname);
+        if (own && refusedHere(own)) return fail(c, 'NOT_FOUND');
+      }
       const subdomain = honoured ? (previewTenant as string).toLowerCase() : subdomainOf(hostname);
       host = {
         hostname,
