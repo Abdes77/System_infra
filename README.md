@@ -54,20 +54,19 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Lane into main
 
-1. Pull request 135, TLFR, chain e. Deploy: nothing
-2. Pull request 136, T14K, chain c. Deploy: tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step
-3. Pull request 128, chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only), chain e. Deploy: nothing
-4. Pull request 138, T20C, chain e. Deploy: nothing
-5. Pull request 139, TADW, chain e. Deploy: nothing
-6. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
-7. Pull request 124, TADG, chain e. Deploy: nothing
-8. Pull request 148, TIMPFB, chain d. Deploy: nothing
-9. Pull request 149, TIMPCB, chain d. Deploy: nothing
-10. Pull request 150, part 45 design: repairs after the second review (documents only), chain d. Deploy: nothing
-11. Pull request 127, TIMPD1, chain d. Deploy: nothing
-12. Pull request 153, TIMPK, chain d. Deploy: nothing
-13. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
-14. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
+1. Pull request 136, T14K, chain c. Deploy: tenant migration 1420_money_country_packs.sql (additive, run by CI's migrate job); no new variable, no start-up check, no online step
+2. Pull request 128, chain E: records of 23 December (accepted specs of part 41, tracks TADR and TADQ in the catalog; documents only), chain e. Deploy: nothing
+3. Pull request 138, T20C, chain e. Deploy: nothing
+4. Pull request 139, TADW, chain e. Deploy: nothing
+5. Pull request 122, chain D: CHAIN_D.md tidied by order 13, part 40 catalog corrected (documents only), chain d. Deploy: nothing
+6. Pull request 124, TADG, chain e. Deploy: nothing
+7. Pull request 148, TIMPFB, chain d. Deploy: nothing
+8. Pull request 149, TIMPCB, chain d. Deploy: nothing
+9. Pull request 150, part 45 design: repairs after the second review (documents only), chain d. Deploy: nothing
+10. Pull request 127, TIMPD1, chain d. Deploy: nothing
+11. Pull request 153, TIMPK, chain d. Deploy: nothing
+12. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
+13. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
 
 ## Who builds what
 

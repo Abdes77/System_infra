@@ -576,14 +576,6 @@
  },
  "lane": [
   {
-   "pr": 135,
-   "track": "TLFR",
-   "branch": "claude/final-build-tlfr",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-23T02:09:24.213Z"
-  },
-  {
    "pr": 136,
    "track": "T14K",
    "branch": "claude/final-build-t14k",
@@ -688,7 +680,7 @@
    "at": "2026-12-23T13:53:17.577Z"
   }
  ],
- "laneHeadSince": "2026-12-23T13:51:14.308Z",
+ "laneHeadSince": "2026-12-23T14:34:11.673Z",
  "orders": [
   {
    "n": 1,
