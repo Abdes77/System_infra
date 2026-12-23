@@ -201,8 +201,8 @@ function docs() {
     const removed = `${own}\n${git('diff', 'HEAD', '--', f)}`
       .split('\n')
       .filter((l) => l.startsWith('-') && !l.startsWith('--- a/'))
-      // Its own lines a track may correct: "- TIMPL1S01: ..." and "| TIMPL1 | ...".
-      .filter((l) => !/^-(- TIMPL1S\d\d: |\| (?:[^|]*\| )?TIMPL1(S\d\d)? \|)/.test(l)).length;
+      // Its own lines a track may correct: "- TIMPL1S01: ...", "| TIMPL1 | ...", "| CF-8 (TIMPL1S06) | ...".
+      .filter((l) => !/^-(- TIMPL1S\d\d: |\| (?:[^|]*\| )?TIMPL1(S\d\d)? \||\| CF-8 \(TIMPL1S\d\d\) \|)/.test(l)).length;
     if (removed > 0) bad.push(`${f}: ${removed} line(s) of others changed or removed`);
   }
 }
