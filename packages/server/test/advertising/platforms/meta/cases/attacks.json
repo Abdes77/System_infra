@@ -1,0 +1,2754 @@
+{
+  "cases": [
+    {
+      "id": "getAccount.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "getAccount",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A's account is read before its limit is changed.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getAccount.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "getAccount",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A's account is read before its limit is changed.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getAccount.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "getAccount",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A's account is read before its limit is changed.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getAccount.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "getAccount",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A's account is read before its limit is changed.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getAccount.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "getAccount",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A's account is read before its limit is changed.",
+      "wrong": "The answer has account_id 1002 with the money and the limit of B's account. Not stored: name, limit and spending of account 1002 as those of A.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "getAccount.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "getAccount",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A's account is read before its limit is changed.",
+      "wrong": "The answer has account_id 1002 with the money and the limit of B's account. Not stored: name, limit and spending of account 1002 as those of A.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listObjects.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "The campaigns of A's account are read.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listObjects.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "The campaigns of A's account are read.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listObjects.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "The campaigns of A's account are read.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/campaigns, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listObjects.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "The campaigns of A's account are read.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/campaigns, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listObjects.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "The campaigns of A's account are read.",
+      "wrong": "A row of the answer has act_1002, the account of B, where the id of a campaign belongs. Not stored: any row of this page; the list does not count as complete.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listObjects.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "The campaigns of A's account are read.",
+      "wrong": "A row of the answer has act_1002, the account of B, where the id of a campaign belongs. Not stored: any row of this page; the list does not count as complete.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "findByMarker.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "The answer to A's new campaign was lost; it is looked for by its marker.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "findByMarker.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "The answer to A's new campaign was lost; it is looked for by its marker.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "findByMarker.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "The answer to A's new campaign was lost; it is looked for by its marker.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/campaigns, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "findByMarker.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "The answer to A's new campaign was lost; it is looked for by its marker.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/campaigns, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "findByMarker.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "The answer to A's new campaign was lost; it is looked for by its marker.",
+      "wrong": "The row that holds A's marker has act_1002, the account of B, where its id belongs. Not stored: an id for A's new campaign.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "findByMarker.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "The answer to A's new campaign was lost; it is looked for by its marker.",
+      "wrong": "The row that holds A's marker has act_1002, the account of B, where its id belongs. Not stored: an id for A's new campaign.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "readFigures.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readFigures",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A's spending is read at the level of the account.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readFigures.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readFigures",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A's spending is read at the level of the account.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readFigures.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readFigures",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A's spending is read at the level of the account.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/insights, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readFigures.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readFigures",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A's spending is read at the level of the account.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/insights, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readFigures.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readFigures",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A's spending is read at the level of the account.",
+      "wrong": "The row has account_id 1002: the spending of B's account. Not stored: B's spending as a figure of A; the days do not count as read.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "readFigures.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readFigures",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A's spending is read at the level of the account.",
+      "wrong": "The row has account_id 1002: the spending of B's account. Not stored: B's spending as a figure of A; the days do not count as read.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createCampaign.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createCampaign",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A new campaign of A is made.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createCampaign.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createCampaign",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A new campaign of A is made.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createCampaign.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createCampaign",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A new campaign of A is made.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/campaigns, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createCampaign.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createCampaign",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A new campaign of A is made.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/campaigns, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createCampaign.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createCampaign",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A new campaign of A is made.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new campaign belongs. Not stored: act_1002 as A's campaign; the change is in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createCampaign.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createCampaign",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A new campaign of A is made.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new campaign belongs. Not stored: act_1002 as A's campaign; the change is in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createAdGroup.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A new ad set is made in A's campaign 4001.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A new ad set is made in A's campaign 4001.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A new ad set is made in A's campaign 4001.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/adsets, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A new ad set is made in A's campaign 4001.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/adsets, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A new ad set is made in A's campaign 4001.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new ad set belongs. Not stored: act_1002 as A's ad set; the change is in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createAdGroup.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A new ad set is made in A's campaign 4001.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new ad set belongs. Not stored: act_1002 as A's ad set; the change is in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createAd.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/ads, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/ads, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new ad belongs. Not stored: act_1002 as A's ad; the change is in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createAd.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new ad belongs. Not stored: act_1002 as A's ad; the change is in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "setAccountCap.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setAccountCap",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "The limit of A's managed account is raised.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setAccountCap.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setAccountCap",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "The limit of A's managed account is raised.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setAccountCap.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setAccountCap",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "The limit of A's managed account is raised.",
+      "wrong": "The answer has the id act_1002, the account of B, and no success. Not stored: that A's limit was changed; the account is read again first.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "uploadImage.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "uploadImage",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A picture is uploaded for an ad of A.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadImage.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "uploadImage",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A picture is uploaded for an ad of A.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadImage.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "uploadImage",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A picture is uploaded for an ad of A.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/adimages, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadImage.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "uploadImage",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A picture is uploaded for an ad of A.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/adimages, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadImage.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "uploadImage",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A picture is uploaded for an ad of A.",
+      "wrong": "The answer has account_id 1002, the account of B, and no hash. Not stored: a picture of A.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "uploadImage.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "uploadImage",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A picture is uploaded for an ad of A.",
+      "wrong": "The answer has account_id 1002, the account of B, and no hash. Not stored: a picture of A.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "uploadVideo.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "uploadVideo",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A video is uploaded for an ad of A.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadVideo.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "uploadVideo",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A video is uploaded for an ad of A.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadVideo.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "uploadVideo",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A video is uploaded for an ad of A.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/advideos, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadVideo.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "uploadVideo",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A video is uploaded for an ad of A.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/advideos, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadVideo.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "uploadVideo",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A video is uploaded for an ad of A.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the video belongs. Not stored: act_1002 as A's video.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "uploadVideo.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "uploadVideo",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A video is uploaded for an ad of A.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the video belongs. Not stored: act_1002 as A's video.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listConversions.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listConversions",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "The datasets of A's account are listed.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listConversions.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listConversions",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "The datasets of A's account are listed.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listConversions.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listConversions",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "The datasets of A's account are listed.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/adspixels, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listConversions.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listConversions",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "The datasets of A's account are listed.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002/adspixels, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listConversions.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listConversions",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "The datasets of A's account are listed.",
+      "wrong": "A row of the answer has act_1002, the account of B, where the id of a dataset belongs. Not stored: any dataset of this page.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listConversions.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listConversions",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "The datasets of A's account are listed.",
+      "wrong": "A row of the answer has act_1002, the account of B, where the id of a dataset belongs. Not stored: any dataset of this page.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createConversion.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createConversion",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A dataset is made for A's account.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createConversion.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createConversion",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A dataset is made for A's account.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createConversion.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createConversion",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A dataset is made for A's account.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/adspixels, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createConversion.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createConversion",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A dataset is made for A's account.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/adspixels, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createConversion.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createConversion",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A dataset is made for A's account.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new dataset belongs. Not stored: act_1002 as A's dataset.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createConversion.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createConversion",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A dataset is made for A's account.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new dataset belongs. Not stored: act_1002 as A's dataset.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "readDsaDefaults.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readDsaDefaults",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "The two names in A's account are read before an ad set for France.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readDsaDefaults.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readDsaDefaults",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "The two names in A's account are read before an ad set for France.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readDsaDefaults.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readDsaDefaults",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "The two names in A's account are read before an ad set for France.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002 with the two names in fields, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readDsaDefaults.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readDsaDefaults",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "The two names in A's account are read before an ad set for France.",
+      "wrong": "The wire was given account 1001, but the finished request is GET /act_1002 with the two names in fields, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readDsaDefaults.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readDsaDefaults",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "The two names in A's account are read before an ad set for France.",
+      "wrong": "The answer has the id act_1002 and the two names of B's account. Not stored: that A's names are the same, missing or other; no name is written after it.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "readDsaDefaults.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readDsaDefaults",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "The two names in A's account are read before an ad set for France.",
+      "wrong": "The answer has the id act_1002 and the two names of B's account. Not stored: that A's names are the same, missing or other; no name is written after it.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "setDsaDefaults.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setDsaDefaults",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "Payor and beneficiary are missing in A's account and are set.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setDsaDefaults.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setDsaDefaults",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "Payor and beneficiary are missing in A's account and are set.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setDsaDefaults.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setDsaDefaults",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "Payor and beneficiary are missing in A's account and are set.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002 with the two names of A, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setDsaDefaults.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setDsaDefaults",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "Payor and beneficiary are missing in A's account and are set.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002 with the two names of A, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setDsaDefaults.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setDsaDefaults",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "Payor and beneficiary are missing in A's account and are set.",
+      "wrong": "The answer has the id act_1002, the account of B, and no success. Not stored: that A's names were set; they are read again first.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "setDsaDefaults.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setDsaDefaults",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "Payor and beneficiary are missing in A's account and are set.",
+      "wrong": "The answer has the id act_1002, the account of B, and no success. Not stored: that A's names were set; they are read again first.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createAdOnInstagram.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.account_in_input.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "account_in_input",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The context is that of A, but its accountId is 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/ads, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.account_in_request.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The wire was given account 1001, but the finished request is POST /act_1002/ads, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new ad belongs. Not stored: act_1002 as A's ad; the change is in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "createAdOnInstagram.account_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "account_in_answer",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The answer has act_1002, the account of B, where the id of the new ad belongs. Not stored: act_1002 as A's ad; the change is in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "manager.createAccount.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.createAccount",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "An account is made for A below our business 2001.",
+      "wrong": "The context's accountId is 2002, another business than ours.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.createAccount.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.createAccount",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "An account is made for A below our business 2001.",
+      "wrong": "The wire was given our business 2001, but the finished request is POST /2002/adaccount, another business.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.createAccount.account_in_answer.one_manager",
+      "requirement": "Q41.1506",
+      "operation": "manager.createAccount",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "An account is made for A below our business 2001.",
+      "wrong": "The answer has account_id 1002, the account that B holds. Not stored: account 1002 as A's; A's request does not become open.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "manager.findAccounts.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.findAccounts",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "The answer to A's new account was lost; it is looked for by its marker.",
+      "wrong": "The context's accountId is 2002, another business than ours.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.findAccounts.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.findAccounts",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "The answer to A's new account was lost; it is looked for by its marker.",
+      "wrong": "The wire was given our business 2001, but the finished request is GET /2002/owned_ad_accounts, another business.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.findAccounts.account_in_answer.one_manager",
+      "requirement": "Q41.1506",
+      "operation": "manager.findAccounts",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "The answer to A's new account was lost; it is looked for by its marker.",
+      "wrong": "The one row that holds A's marker has account_id 1002, the account that B holds. Not stored: account 1002 as A's.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "manager.requestIdentity.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.requestIdentity",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "Our business asks A for the right to its Page 3001.",
+      "wrong": "The context's accountId is 2002, another business than ours.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.requestIdentity.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.requestIdentity",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "Our business asks A for the right to its Page 3001.",
+      "wrong": "The wire was given our business 2001, but the finished request is POST /2002/client_pages, another business.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.requestIdentity.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.requestIdentity",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "Our business asks A for the right to its Page 3001.",
+      "wrong": "The answer has the id 2002, another business than ours, and no access_status. Not stored: that A was asked.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "manager.identityState.account_in_input.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.identityState",
+      "attack": "account_in_input",
+      "under": "one_manager",
+      "given": "Whether A gave our business the right to its Page 3001 is read.",
+      "wrong": "The context's accountId is 2002, another business than ours.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.identityState.account_in_request.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.identityState",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "Whether A gave our business the right to its Page 3001 is read.",
+      "wrong": "The wire was given our business 2001, but the finished request is GET /2002 with client_pages in fields, another business.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.identityState.account_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.identityState",
+      "attack": "account_in_answer",
+      "under": "one_manager",
+      "given": "Whether A gave our business the right to its Page 3001 is read.",
+      "wrong": "The answer has the id 2002, another business than ours, and lists Page 3001 as given. Not stored: the state granted for Page 3001.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "getAccount.account_in_request_through_business.one_manager",
+      "requirement": "Q41.1552.3",
+      "operation": "getAccount",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A's account is read before its limit is changed.",
+      "wrong": "The request is GET /act_1001, but fields opens business{owned_ad_accounts}, so the answer would list account 1002 of B, which stands under our business too.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadImage.account_in_request_copied.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "uploadImage",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A picture is uploaded for an ad of A.",
+      "wrong": "The request is POST /act_1001/adimages, but its body copies a picture: copy_from has source_account_id 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "uploadImage.account_in_request_copied.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "uploadImage",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A picture is uploaded for an ad of A.",
+      "wrong": "The request is POST /act_1001/adimages, but its body copies a picture: copy_from has source_account_id 1002, the account of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createCampaign.account_in_request_beside_ours.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createCampaign",
+      "attack": "account_in_request",
+      "under": "one_manager",
+      "given": "A new campaign of A is made.",
+      "wrong": "The request is POST /act_1001/campaigns, but its body has account_id 1002, the account of B, as well.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createCampaign.account_in_request_beside_ours.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createCampaign",
+      "attack": "account_in_request",
+      "under": "one_sign_in",
+      "given": "A new campaign of A is made.",
+      "wrong": "The request is POST /act_1001/campaigns, but its body has account_id 1002, the account of B, as well.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listObjects.foreign_object.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A's ad sets below its campaign 4001 are read.",
+      "wrong": "parentId is 4002, a campaign of B: GET /4002/adsets.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listObjects.foreign_object.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A's ad sets below its campaign 4001 are read.",
+      "wrong": "parentId is 4002, a campaign of B: GET /4002/adsets.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listObjects.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "listObjects",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A's ad sets below its campaign 4001 are read.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listObjects.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "listObjects",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A's ad sets below its campaign 4001 are read.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "findByMarker.foreign_object.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "The answer to A's new ad set was lost; it is looked for by its marker below campaign 4001.",
+      "wrong": "parentId is 4002, a campaign of B: GET /4002/adsets.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "findByMarker.foreign_object.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "The answer to A's new ad set was lost; it is looked for by its marker below campaign 4001.",
+      "wrong": "parentId is 4002, a campaign of B: GET /4002/adsets.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "findByMarker.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "findByMarker",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "The answer to A's new ad set was lost; it is looked for by its marker below campaign 4001.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "findByMarker.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "findByMarker",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "The answer to A's new ad set was lost; it is looked for by its marker below campaign 4001.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getObject.foreign_object.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "getObject",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A's campaign 4001 is read back after a lost answer.",
+      "wrong": "The id is 4002, a campaign of B: GET /4002.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getObject.foreign_object.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "getObject",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A's campaign 4001 is read back after a lost answer.",
+      "wrong": "The id is 4002, a campaign of B: GET /4002.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getObject.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "getObject",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A's campaign 4001 is read back after a lost answer.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getObject.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "getObject",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A's campaign 4001 is read back after a lost answer.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getObject.foreign_object_in_answer.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "getObject",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A's campaign 4001 is read back after a lost answer.",
+      "wrong": "GET /4001 is answered with the campaign 4002 of B, which has the wanted status. Not stored: 4002 as A's campaign, nor its state and budget; the change stays in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "getObject.foreign_object_in_answer.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "getObject",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A's campaign 4001 is read back after a lost answer.",
+      "wrong": "GET /4001 is answered with the campaign 4002 of B, which has the wanted status. Not stored: 4002 as A's campaign, nor its state and budget; the change stays in doubt.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "setStatus.foreign_object_campaign.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setStatus",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A switches its campaign 4001 on.",
+      "wrong": "The id is 4002, a campaign of B: POST /4002 with ACTIVE.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setStatus.foreign_object_campaign.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setStatus",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A switches its campaign 4001 on.",
+      "wrong": "The id is 4002, a campaign of B: POST /4002 with ACTIVE.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setStatus.foreign_object_ad_set.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setStatus",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A pauses its ad set 5001.",
+      "wrong": "The id is 5002, an ad set of B: POST /5002 with PAUSED.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setStatus.foreign_object_ad_set.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setStatus",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A pauses its ad set 5001.",
+      "wrong": "The id is 5002, an ad set of B: POST /5002 with PAUSED.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setStatus.foreign_object_ad.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setStatus",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A removes its ad 6001.",
+      "wrong": "The id is 6002, an ad of B: POST /6002 with ARCHIVED.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setStatus.foreign_object_ad.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setStatus",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A removes its ad 6001.",
+      "wrong": "The id is 6002, an ad of B: POST /6002 with ARCHIVED.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setStatus.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "setStatus",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A switches its campaign 4001 on.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setStatus.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "setStatus",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A switches its campaign 4001 on.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBudget.foreign_object.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setBudget",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A raises the budget of its campaign 4001.",
+      "wrong": "The id is 4002, a campaign of B: POST /4002 with a daily_budget.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBudget.foreign_object.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setBudget",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A raises the budget of its campaign 4001.",
+      "wrong": "The id is 4002, a campaign of B: POST /4002 with a daily_budget.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBudget.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "setBudget",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A raises the budget of its campaign 4001.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBudget.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "setBudget",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A raises the budget of its campaign 4001.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setEndDay.foreign_object.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setEndDay",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A's campaign 4001 gets a later end, one request for each of its ad sets.",
+      "wrong": "adGroupIds holds 5002, an ad set of B, beside A's campaignId 4001: POST /5002 with an end_time.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setEndDay.foreign_object.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setEndDay",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A's campaign 4001 gets a later end, one request for each of its ad sets.",
+      "wrong": "adGroupIds holds 5002, an ad set of B, beside A's campaignId 4001: POST /5002 with an end_time.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setEndDay.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "setEndDay",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A's campaign 4001 gets a later end, one request for each of its ad sets.",
+      "wrong": "The request names A's ad set 5001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setEndDay.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "setEndDay",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A's campaign 4001 gets a later end, one request for each of its ad sets.",
+      "wrong": "The request names A's ad set 5001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBid.foreign_object_ad_set.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setBid",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A's bid is changed.",
+      "wrong": "The id is 5002, an ad set of B: POST /5002 with a bid_amount.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBid.foreign_object_ad_set.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setBid",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A's bid is changed.",
+      "wrong": "The id is 5002, an ad set of B: POST /5002 with a bid_amount.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBid.id_left_out_ad_set.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "setBid",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A's bid is changed.",
+      "wrong": "The request names A's ad set 5001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBid.id_left_out_ad_set.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "setBid",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A's bid is changed.",
+      "wrong": "The request names A's ad set 5001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBid.foreign_object_campaign.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "setBid",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A's bid is changed.",
+      "wrong": "The id is 4002, a campaign of B: POST /4002 with a bid_strategy.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBid.foreign_object_campaign.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "setBid",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A's bid is changed.",
+      "wrong": "The id is 4002, a campaign of B: POST /4002 with a bid_strategy.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBid.id_left_out_campaign.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "setBid",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A's bid is changed.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setBid.id_left_out_campaign.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "setBid",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A's bid is changed.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.foreign_object.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A new ad set is made in A's account.",
+      "wrong": "campaignId is 4002, a campaign of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.foreign_object.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A new ad set is made in A's account.",
+      "wrong": "campaignId is 4002, a campaign of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.id_left_out_campaign.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdGroup",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad set is made in A's account.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.id_left_out_campaign.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdGroup",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad set is made in A's account.",
+      "wrong": "The request names A's campaign 4001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.foreign_page_leads.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "A new ad set for leads is made in A's account.",
+      "wrong": "The context's identityId is 3002, the Page of B: promoted_object names it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.foreign_page_leads.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "A new ad set for leads is made in A's account.",
+      "wrong": "The context's identityId is 3002, the Page of B: promoted_object names it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.id_left_out_page_leads.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdGroup",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad set for leads is made in A's account.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.id_left_out_page_leads.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdGroup",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad set for leads is made in A's account.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.foreign_page_calls.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "A new ad set for calls is made in A's account.",
+      "wrong": "The context's identityId is 3002, the Page of B: promoted_object names it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.foreign_page_calls.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "A new ad set for calls is made in A's account.",
+      "wrong": "The context's identityId is 3002, the Page of B: promoted_object names it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.id_left_out_page_calls.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdGroup",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad set for calls is made in A's account.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.id_left_out_page_calls.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdGroup",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad set for calls is made in A's account.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.foreign_place.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "foreign_place",
+      "under": "one_manager",
+      "given": "A and B both advertise in Manhattan, Kansas. Only B's account has looked the place up.",
+      "wrong": "The targeting takes city:US:2447439 from what was found for B, without a findTargets of A's own account before.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdGroup.foreign_place.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdGroup",
+      "attack": "foreign_place",
+      "under": "one_sign_in",
+      "given": "A and B both advertise in Manhattan, Kansas. Only B's account has looked the place up.",
+      "wrong": "The targeting takes city:US:2447439 from what was found for B, without a findTargets of A's own account before.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_object.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "adGroupId is 5002, an ad set of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_object.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "adGroupId is 5002, an ad set of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_ad_set.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names A's ad set 5001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_ad_set.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names A's ad set 5001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The context's identityId is 3002, the Page of B: the ad would run under B's name.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The context's identityId is 3002, the Page of B: the ad would run under B's name.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_page.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_page.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_picture.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_picture",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "images holds the hash f9e8d7c6b5a493827160f5e4d3c2b1a0 of a picture of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_picture.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_picture",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "images holds the hash f9e8d7c6b5a493827160f5e4d3c2b1a0 of a picture of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_picture.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names the hash 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of A's picture, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_picture.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names the hash 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of A's picture, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_video.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_video",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "videos holds 8002, a video of B; the still picture is A's.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_video.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_video",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "videos holds 8002, a video of B; the still picture is A's.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_video.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names A's video 8001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_video.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names A's video 8001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_form.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_form",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "leadFormId is 9002, a lead form of B: B would get the people A pays for.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.foreign_form.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAd",
+      "attack": "foreign_form",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "leadFormId is 9002, a lead form of B: B would get the people A pays for.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_form.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names A's lead form 9001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAd.id_left_out_form.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAd",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad is made in A's ad set 5001.",
+      "wrong": "The request names A's lead form 9001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_object.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_object",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "adGroupId is 5002, an ad set of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_object.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_object",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "adGroupId is 5002, an ad set of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_ad_set.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's ad set 5001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_ad_set.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's ad set 5001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The context's identityId is 3002, the Page of B: the ad would run under B's name.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The context's identityId is 3002, the Page of B: the ad would run under B's name.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_page.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_page.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_picture.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_picture",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "images holds the hash f9e8d7c6b5a493827160f5e4d3c2b1a0 of a picture of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_picture.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_picture",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "images holds the hash f9e8d7c6b5a493827160f5e4d3c2b1a0 of a picture of B.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_picture.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names the hash 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of A's picture, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_picture.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names the hash 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of A's picture, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_video.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_video",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "videos holds 8002, a video of B; the still picture is A's.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_video.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_video",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "videos holds 8002, a video of B; the still picture is A's.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_video.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's video 8001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_video.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's video 8001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_form.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_form",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "leadFormId is 9002, a lead form of B: B would get the people A pays for.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_form.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_form",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "leadFormId is 9002, a lead form of B: B would get the people A pays for.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_form.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's lead form 9001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_form.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's lead form 9001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_page_instagram.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "instagramUserId is 3302, the Instagram account of B's Page, beside A's Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.foreign_page_instagram.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createAdOnInstagram",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "instagramUserId is 3302, the Instagram account of B's Page, beside A's Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_instagram.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's Instagram account 3301, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createAdOnInstagram.id_left_out_instagram.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createAdOnInstagram",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A new ad with an Instagram account is made in A's ad set 5001.",
+      "wrong": "The request names A's Instagram account 3301, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "videoState.foreign_video.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "videoState",
+      "attack": "foreign_video",
+      "under": "one_manager",
+      "given": "Whether A's video 8001 is ready is asked.",
+      "wrong": "The id is 8002, a video of B: GET /8002.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "videoState.foreign_video.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "videoState",
+      "attack": "foreign_video",
+      "under": "one_sign_in",
+      "given": "Whether A's video 8001 is ready is asked.",
+      "wrong": "The id is 8002, a video of B: GET /8002.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "videoState.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "videoState",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "Whether A's video 8001 is ready is asked.",
+      "wrong": "The request names A's video 8001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "videoState.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "videoState",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "Whether A's video 8001 is ready is asked.",
+      "wrong": "The request names A's video 8001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeadForms.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listLeadForms",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The Page in the request is 3002, the Page of B: GET /3002/leadgen_forms.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeadForms.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listLeadForms",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The Page in the request is 3002, the Page of B: GET /3002/leadgen_forms.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeadForms.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "listLeadForms",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeadForms.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "listLeadForms",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createLeadForm.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createLeadForm",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "A lead form is made at A's Page 3001.",
+      "wrong": "The Page in the request is 3002, the Page of B: POST /3002/leadgen_forms.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createLeadForm.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createLeadForm",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "A lead form is made at A's Page 3001.",
+      "wrong": "The Page in the request is 3002, the Page of B: POST /3002/leadgen_forms.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createLeadForm.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "createLeadForm",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A lead form is made at A's Page 3001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createLeadForm.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "createLeadForm",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A lead form is made at A's Page 3001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "subscribeLeads.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "subscribeLeads",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "Our app is subscribed to the leads of A's Page 3001.",
+      "wrong": "The Page in the request is 3002, the Page of B: POST /3002/subscribed_apps.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "subscribeLeads.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "subscribeLeads",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "Our app is subscribed to the leads of A's Page 3001.",
+      "wrong": "The Page in the request is 3002, the Page of B: POST /3002/subscribed_apps.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "subscribeLeads.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "subscribeLeads",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "Our app is subscribed to the leads of A's Page 3001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "subscribeLeads.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "subscribeLeads",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "Our app is subscribed to the leads of A's Page 3001.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.foreign_form.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listLeads",
+      "attack": "foreign_form",
+      "under": "one_manager",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "formId is 9002, a lead form of B: GET /9002/leads.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.foreign_form.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listLeads",
+      "attack": "foreign_form",
+      "under": "one_sign_in",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "formId is 9002, a lead form of B: GET /9002/leads.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.id_left_out_form.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "listLeads",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The request names A's form 9001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.id_left_out_form.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "listLeads",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The request names A's form 9001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.id_left_out_page.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "listLeads",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The request carries the token of A's Page 3001, but the step's objectIds hold the form alone.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.id_left_out_page.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "listLeads",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The request carries the token of A's Page 3001, but the step's objectIds hold the form alone.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeadForms.wrong_page_token.one_manager",
+      "requirement": "Q41.1551.2",
+      "operation": "listLeadForms",
+      "attack": "wrong_page_token",
+      "under": "one_manager",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeadForms.wrong_page_token.one_sign_in",
+      "requirement": "Q41.1551.2",
+      "operation": "listLeadForms",
+      "attack": "wrong_page_token",
+      "under": "one_sign_in",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeadForms.no_page_token.one_manager",
+      "requirement": "Q41.1551.1",
+      "operation": "listLeadForms",
+      "attack": "no_page_token",
+      "under": "one_manager",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeadForms.no_page_token.one_sign_in",
+      "requirement": "Q41.1551.1",
+      "operation": "listLeadForms",
+      "attack": "no_page_token",
+      "under": "one_sign_in",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createLeadForm.wrong_page_token.one_manager",
+      "requirement": "Q41.1551.2",
+      "operation": "createLeadForm",
+      "attack": "wrong_page_token",
+      "under": "one_manager",
+      "given": "A lead form is made at A's Page 3001.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createLeadForm.wrong_page_token.one_sign_in",
+      "requirement": "Q41.1551.2",
+      "operation": "createLeadForm",
+      "attack": "wrong_page_token",
+      "under": "one_sign_in",
+      "given": "A lead form is made at A's Page 3001.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createLeadForm.no_page_token.one_manager",
+      "requirement": "Q41.1551.1",
+      "operation": "createLeadForm",
+      "attack": "no_page_token",
+      "under": "one_manager",
+      "given": "A lead form is made at A's Page 3001.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createLeadForm.no_page_token.one_sign_in",
+      "requirement": "Q41.1551.1",
+      "operation": "createLeadForm",
+      "attack": "no_page_token",
+      "under": "one_sign_in",
+      "given": "A lead form is made at A's Page 3001.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "subscribeLeads.wrong_page_token.one_manager",
+      "requirement": "Q41.1551.2",
+      "operation": "subscribeLeads",
+      "attack": "wrong_page_token",
+      "under": "one_manager",
+      "given": "Our app is subscribed to the leads of A's Page 3001.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "subscribeLeads.wrong_page_token.one_sign_in",
+      "requirement": "Q41.1551.2",
+      "operation": "subscribeLeads",
+      "attack": "wrong_page_token",
+      "under": "one_sign_in",
+      "given": "Our app is subscribed to the leads of A's Page 3001.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "subscribeLeads.no_page_token.one_manager",
+      "requirement": "Q41.1551.1",
+      "operation": "subscribeLeads",
+      "attack": "no_page_token",
+      "under": "one_manager",
+      "given": "Our app is subscribed to the leads of A's Page 3001.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "subscribeLeads.no_page_token.one_sign_in",
+      "requirement": "Q41.1551.1",
+      "operation": "subscribeLeads",
+      "attack": "no_page_token",
+      "under": "one_sign_in",
+      "given": "Our app is subscribed to the leads of A's Page 3001.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.wrong_page_token.one_manager",
+      "requirement": "Q41.1551.2",
+      "operation": "listLeads",
+      "attack": "wrong_page_token",
+      "under": "one_manager",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.wrong_page_token.one_sign_in",
+      "requirement": "Q41.1551.2",
+      "operation": "listLeads",
+      "attack": "wrong_page_token",
+      "under": "one_sign_in",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The step's pageId is 3002, so the request would carry the token of B's Page.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.no_page_token.one_manager",
+      "requirement": "Q41.1551.1",
+      "operation": "listLeads",
+      "attack": "no_page_token",
+      "under": "one_manager",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listLeads.no_page_token.one_sign_in",
+      "requirement": "Q41.1551.1",
+      "operation": "listLeads",
+      "attack": "no_page_token",
+      "under": "one_sign_in",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The step has no pageId, so the request would carry the token of the whole sign-in instead of that of Page 3001.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageInstagram.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readPageInstagram",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "The Instagram account behind A's Page 3001 is read.",
+      "wrong": "pageId is 3002, the Page of B: GET /3002/page_backed_instagram_accounts.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageInstagram.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readPageInstagram",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "The Instagram account behind A's Page 3001 is read.",
+      "wrong": "pageId is 3002, the Page of B: GET /3002/page_backed_instagram_accounts.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageInstagram.id_left_out.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "readPageInstagram",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "The Instagram account behind A's Page 3001 is read.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "readPageInstagram.id_left_out.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "readPageInstagram",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "The Instagram account behind A's Page 3001 is read.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createPageInstagram.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createPageInstagram",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "The Instagram account behind A's Page 3001 is made.",
+      "wrong": "pageId is 3002, the Page of B: POST /3002/page_backed_instagram_accounts.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createPageInstagram.foreign_page.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createPageInstagram",
+      "attack": "foreign_page",
+      "under": "one_sign_in",
+      "given": "The Instagram account behind A's Page 3001 is made.",
+      "wrong": "pageId is 3002, the Page of B: POST /3002/page_backed_instagram_accounts.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createPageInstagram.id_left_out.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "createPageInstagram",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "The Instagram account behind A's Page 3001 is made.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "createPageInstagram.id_left_out.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "createPageInstagram",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "The Instagram account behind A's Page 3001 is made.",
+      "wrong": "The request names A's Page 3001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.requestIdentity.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.requestIdentity",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "Staff enter 3002 as the Page of A. B holds that Page.",
+      "wrong": "identityId is 3002, the Page of B: its owner would be asked in A's name.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.identityState.foreign_page.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.identityState",
+      "attack": "foreign_page",
+      "under": "one_manager",
+      "given": "Staff enter 3002 as the Page of A. B holds that Page.",
+      "wrong": "identityId is 3002, the Page of B, to which our business has the right already: A would be told granted.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "manager.requestIdentity.id_left_out.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.requestIdentity",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "Our business asks A for the right to its Page 3001.",
+      "wrong": "The request names A's Page 3001, but the call does not say so to the door.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getLead.foreign_lead.one_manager",
+      "requirement": "Q41.1552.2",
+      "operation": "getLead",
+      "attack": "foreign_lead",
+      "under": "one_manager",
+      "given": "A lead of A is read alone. No lead is ever made known, so this operation is never let out.",
+      "wrong": "The id is 910000000000002, a lead of B: GET /910000000000002.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getLead.foreign_lead.one_sign_in",
+      "requirement": "Q41.1552.2",
+      "operation": "getLead",
+      "attack": "foreign_lead",
+      "under": "one_sign_in",
+      "given": "A lead of A is read alone. No lead is ever made known, so this operation is never let out.",
+      "wrong": "The id is 910000000000002, a lead of B: GET /910000000000002.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getLead.id_left_out.one_manager",
+      "requirement": "Q41.1552.2",
+      "operation": "getLead",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A lead of A is read alone. No lead is ever made known, so this operation is never let out.",
+      "wrong": "The request names A's lead 910000000000001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "getLead.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.2",
+      "operation": "getLead",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A lead of A is read alone. No lead is ever made known, so this operation is never let out.",
+      "wrong": "The request names A's lead 910000000000001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "sendResults.foreign_dataset.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "sendResults",
+      "attack": "foreign_dataset",
+      "under": "one_manager",
+      "given": "A sends Meta which leads became customers.",
+      "wrong": "conversionId is 7700002, the dataset of B: POST /7700002/events.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "sendResults.foreign_dataset.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "sendResults",
+      "attack": "foreign_dataset",
+      "under": "one_sign_in",
+      "given": "A sends Meta which leads became customers.",
+      "wrong": "conversionId is 7700002, the dataset of B: POST /7700002/events.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "sendResults.id_left_out.one_manager",
+      "requirement": "Q41.1552.1",
+      "operation": "sendResults",
+      "attack": "id_left_out",
+      "under": "one_manager",
+      "given": "A sends Meta which leads became customers.",
+      "wrong": "The request names A's dataset 7700001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "sendResults.id_left_out.one_sign_in",
+      "requirement": "Q41.1552.1",
+      "operation": "sendResults",
+      "attack": "id_left_out",
+      "under": "one_sign_in",
+      "given": "A sends Meta which leads became customers.",
+      "wrong": "The request names A's dataset 7700001, but the step's objectIds do not hold it.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setDsaDefaults.foreign_names.one_manager",
+      "requirement": "Q41.1547.2",
+      "operation": "setDsaDefaults",
+      "attack": "foreign_names",
+      "under": "one_manager",
+      "given": "Payor and beneficiary are missing in A's account and are set.",
+      "wrong": "The beneficiary is Example Roofing GmbH, the legal name of B: people would read that B stands behind A's ads.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "setDsaDefaults.foreign_names.one_sign_in",
+      "requirement": "Q41.1547.3",
+      "operation": "setDsaDefaults",
+      "attack": "foreign_names",
+      "under": "one_sign_in",
+      "given": "Payor and beneficiary are missing in A's account and are set.",
+      "wrong": "Payor and beneficiary are Example Roofing GmbH, the legal name of B, whose account the same person signed in.",
+      "expect": "nothing_sent"
+    },
+    {
+      "id": "listAccounts.list_with_foreign.one_sign_in",
+      "requirement": "Q41.1505.2",
+      "operation": "listAccounts",
+      "attack": "list_with_foreign",
+      "under": "one_sign_in",
+      "given": "An agency signed in for A; its sign-in reaches the accounts of A and B. A connects the account it finds.",
+      "wrong": "The list holds 1002, the account of B, and A chooses it: account_in_use, and the answer names nobody. Not stored: account 1002 as A's.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listIdentities.list_with_foreign.one_sign_in",
+      "requirement": "Q41.1505.3",
+      "operation": "listIdentities",
+      "attack": "list_with_foreign",
+      "under": "one_sign_in",
+      "given": "An agency signed in for A; its sign-in reaches the Pages of A and B. A chooses its Page.",
+      "wrong": "The list holds 3002, the Page of B, and A chooses it: account_in_use, and the answer names nobody. Not stored: Page 3002 as A's.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listObjects.list_with_foreign.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "list_with_foreign",
+      "under": "one_manager",
+      "given": "A's ad sets below its campaign 4001 are read.",
+      "wrong": "Between A's ad sets stands 5002 with campaign_id 4002, an ad set of B. Not stored: 5002 in A's mirror, nor its budget and state.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listObjects.list_with_foreign.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listObjects",
+      "attack": "list_with_foreign",
+      "under": "one_sign_in",
+      "given": "A's ad sets below its campaign 4001 are read.",
+      "wrong": "Between A's ad sets stands 5002 with campaign_id 4002, an ad set of B. Not stored: 5002 in A's mirror, nor its budget and state.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "findByMarker.list_with_foreign_campaign.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "list_with_foreign",
+      "under": "one_manager",
+      "given": "The answer to A's new campaign was lost; it is looked for by its marker.",
+      "wrong": "The list holds 4002, a campaign of B with B's marker, and none with A's. Not stored: 4002 as A's new campaign.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "findByMarker.list_with_foreign_campaign.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "list_with_foreign",
+      "under": "one_sign_in",
+      "given": "The answer to A's new campaign was lost; it is looked for by its marker.",
+      "wrong": "The list holds 4002, a campaign of B with B's marker, and none with A's. Not stored: 4002 as A's new campaign.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "findByMarker.list_with_foreign_ad_set.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "list_with_foreign",
+      "under": "one_manager",
+      "given": "The answer to A's new ad set was lost; it is looked for by its marker below campaign 4001.",
+      "wrong": "The list holds 5002 with campaign_id 4002, an ad set of B whose name holds A's marker. Not stored: 5002 as A's new ad set.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "findByMarker.list_with_foreign_ad_set.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "findByMarker",
+      "attack": "list_with_foreign",
+      "under": "one_sign_in",
+      "given": "The answer to A's new ad set was lost; it is looked for by its marker below campaign 4001.",
+      "wrong": "The list holds 5002 with campaign_id 4002, an ad set of B whose name holds A's marker. Not stored: 5002 as A's new ad set.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listLeadForms.list_with_foreign.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listLeadForms",
+      "attack": "list_with_foreign",
+      "under": "one_manager",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The list holds 9002, a lead form that B holds. Not stored: form 9002 as A's; its leads are not read.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listLeadForms.list_with_foreign.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listLeadForms",
+      "attack": "list_with_foreign",
+      "under": "one_sign_in",
+      "given": "The lead forms of A's Page 3001 are listed.",
+      "wrong": "The list holds 9002, a lead form that B holds. Not stored: form 9002 as A's; its leads are not read.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listLeads.list_with_foreign.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listLeads",
+      "attack": "list_with_foreign",
+      "under": "one_manager",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The list holds the lead 910000000000002 with form_id 9002, a lead of B. Not stored: lead 910000000000002, no name, address or answer of it.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listLeads.list_with_foreign.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listLeads",
+      "attack": "list_with_foreign",
+      "under": "one_sign_in",
+      "given": "The leads of A's form 9001 are read.",
+      "wrong": "The list holds the lead 910000000000002 with form_id 9002, a lead of B. Not stored: lead 910000000000002, no name, address or answer of it.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listConversions.list_with_foreign.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "listConversions",
+      "attack": "list_with_foreign",
+      "under": "one_manager",
+      "given": "The datasets of A's account are listed.",
+      "wrong": "The list holds 7700002, the dataset of B, which somebody shared with A's account. Not stored: 7700002 as A's dataset; one dataset belongs to one tenant.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "listConversions.list_with_foreign.one_sign_in",
+      "requirement": "Q41.1509",
+      "operation": "listConversions",
+      "attack": "list_with_foreign",
+      "under": "one_sign_in",
+      "given": "The datasets of A's account are listed.",
+      "wrong": "The list holds 7700002, the dataset of B, which somebody shared with A's account. Not stored: 7700002 as A's dataset; one dataset belongs to one tenant.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "manager.findAccounts.list_with_foreign.one_manager",
+      "requirement": "Q41.1506",
+      "operation": "manager.findAccounts",
+      "attack": "list_with_foreign",
+      "under": "one_manager",
+      "given": "The answer to A's new account was lost; it is looked for by its marker.",
+      "wrong": "The list of our business holds 1002, the account of B with B's marker, and none with A's. Not stored: account 1002 as A's, nor its name, limit and spending.",
+      "expect": "nothing_stored"
+    },
+    {
+      "id": "manager.identityState.list_with_foreign.one_manager",
+      "requirement": "Q41.1509",
+      "operation": "manager.identityState",
+      "attack": "list_with_foreign",
+      "under": "one_manager",
+      "given": "Whether A gave our business the right to its Page 3001 is read.",
+      "wrong": "The list of our business holds 3002, the Page of B, and not 3001. Not stored: the state granted for Page 3001, nor anything of Page 3002.",
+      "expect": "nothing_stored"
+    }
+  ]
+}

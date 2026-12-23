@@ -1,0 +1,55 @@
+{
+  "listAccounts": "account_id,name,currency,timezone_name,account_status,business,funding_source,spend_cap,amount_spent,user_tasks",
+  "getAccount": "account_id,name,currency,timezone_name,account_status,business,funding_source,spend_cap,amount_spent,user_tasks",
+  "listIdentities": "id,name,tasks",
+  "listObjects": {
+    "campaign": "id,name,status,effective_status,daily_budget,lifetime_budget,stop_time,issues_info",
+    "ad_group": "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,end_time,issues_info",
+    "ad": "id,name,adset_id,status,effective_status,ad_review_feedback,issues_info,creative{object_story_spec}"
+  },
+  "getObject": {
+    "campaign": "id,name,status,effective_status,daily_budget,lifetime_budget,stop_time,issues_info",
+    "ad_group": "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,end_time,issues_info",
+    "ad": "id,name,adset_id,status,effective_status,ad_review_feedback,issues_info,creative{object_story_spec}"
+  },
+  "findByMarker": {
+    "campaign": "id,name,status,effective_status,daily_budget,lifetime_budget,stop_time,issues_info",
+    "ad_group": "id,name,campaign_id,status,effective_status,daily_budget,lifetime_budget,end_time,issues_info",
+    "ad": "id,name,adset_id,status,effective_status,ad_review_feedback,issues_info,creative{object_story_spec}"
+  },
+  "findTargets": null,
+  "readFigures": {
+    "account": "account_id,spend,impressions,inline_link_clicks,actions,action_values",
+    "campaign": "campaign_id,spend,impressions,inline_link_clicks,actions,action_values",
+    "ad_group": "adset_id,spend,impressions,inline_link_clicks,actions,action_values",
+    "ad": "ad_id,spend,impressions,inline_link_clicks,actions,action_values"
+  },
+  "createCampaign": null,
+  "createAdGroup": null,
+  "createAd": null,
+  "setStatus": null,
+  "setBudget": null,
+  "setEndDay": null,
+  "setBid": null,
+  "setAccountCap": null,
+  "uploadImage": null,
+  "uploadVideo": null,
+  "videoState": "status",
+  "listLeadForms": "id,name,status",
+  "createLeadForm": null,
+  "subscribeLeads": null,
+  "listLeads": "id,created_time,ad_id,adset_id,campaign_id,form_id,field_data,is_organic",
+  "getLead": "id,created_time,ad_id,adset_id,campaign_id,form_id,field_data,is_organic",
+  "listConversions": "id,name",
+  "createConversion": null,
+  "sendResults": null,
+  "manager.createAccount": null,
+  "manager.findAccounts": "account_id,name,currency,timezone_name,account_status,business,funding_source,spend_cap,amount_spent,user_tasks",
+  "manager.requestIdentity": null,
+  "manager.identityState": "client_pages.limit(100){id},pending_client_pages.limit(100)",
+  "readDsaDefaults": "default_dsa_payor,default_dsa_beneficiary",
+  "setDsaDefaults": null,
+  "readPageInstagram": "id",
+  "createPageInstagram": null,
+  "createAdOnInstagram": null
+}

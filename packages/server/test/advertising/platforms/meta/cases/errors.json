@@ -1,0 +1,1589 @@
+{
+  "cases": [
+    {
+      "code": "102",
+      "class": "auth",
+      "operation": "getAccount",
+      "origin": "connected",
+      "given": "The session key of the sign-in is not valid.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "104",
+      "class": "auth",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "The proof made with the app's secret does not fit the token.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "190",
+      "class": "auth",
+      "operation": "setBudget",
+      "origin": "connected",
+      "given": "The token is not valid, and a second request within 10 minutes says the same.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "190/463",
+      "class": "auth",
+      "operation": "listObjects",
+      "origin": "connected",
+      "given": "The token has expired.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "190/492",
+      "class": "auth",
+      "operation": "createLeadForm",
+      "origin": "connected",
+      "given": "The person behind the token has no role at the Page any more: a lost sign-in, not a missing right.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "457",
+      "class": "auth",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "The session has an origin that Meta does not accept.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "459",
+      "class": "auth",
+      "operation": "listIdentities",
+      "origin": "connected",
+      "given": "The person must pass a check at Meta before the token works again.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "483",
+      "class": "auth",
+      "operation": "listIdentities",
+      "origin": "connected",
+      "given": "The session behind the token has ended.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "17/1885172",
+      "class": "quota",
+      "operation": "setAccountCap",
+      "origin": "managed",
+      "given": "The account's limit was changed more than 10 times today; onError is never asked.",
+      "leaves": "next_hour",
+      "person": null
+    },
+    {
+      "code": "account_limit",
+      "class": "quota",
+      "operation": "manager.createAccount",
+      "origin": "managed",
+      "given": "The sixth account of our business: Meta answers 3979, which the wire writes as account_limit.",
+      "leaves": "open_by_hand",
+      "person": null
+    },
+    {
+      "code": "4",
+      "class": "rate",
+      "operation": "listConversions",
+      "origin": "managed",
+      "given": "The app made too many calls.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "4/1504022",
+      "class": "rate",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "The app asked for too many figures.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "17",
+      "class": "rate",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "The user of the token made too many calls; without the subcode 1885172 it is no quota.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "17/2446079",
+      "class": "rate",
+      "operation": "listObjects",
+      "origin": "connected",
+      "given": "The account got too many calls; Meta's page names 300 seconds.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "32",
+      "class": "rate",
+      "operation": "listIdentities",
+      "origin": "connected",
+      "given": "A person's token made too many calls about Pages.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "341",
+      "class": "rate",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "The app has reached a limit of its own.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "613",
+      "class": "rate",
+      "operation": "setEndDay",
+      "origin": "connected",
+      "given": "Too many calls, without a subcode: Meta's guard against abuse.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "613/1487742",
+      "class": "rate",
+      "operation": "setBudget",
+      "origin": "connected",
+      "given": "Too many calls from this account.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "613/1487632",
+      "class": "rate",
+      "operation": "setBudget",
+      "origin": "managed",
+      "given": "The budget of campaign A is changed a fifth time within an hour.",
+      "leaves": "object_waits",
+      "person": null
+    },
+    {
+      "code": "613/4841018",
+      "class": "rate",
+      "operation": "setAccountCap",
+      "origin": "managed",
+      "given": "cap_again leaves 5 seconds after cap: the same object was changed within 30 seconds.",
+      "leaves": "object_waits",
+      "person": null
+    },
+    {
+      "code": "613/4841018",
+      "class": "rate",
+      "operation": "setStatus",
+      "origin": "connected",
+      "given": "A campaign is switched on 10 seconds after its last change.",
+      "leaves": "object_waits",
+      "person": null
+    },
+    {
+      "code": "80000",
+      "class": "rate",
+      "operation": "readFigures",
+      "origin": "managed",
+      "given": "Too many requests for figures; first of the range 80000 to 80014.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "80004",
+      "class": "rate",
+      "operation": "setStatus",
+      "origin": "managed",
+      "given": "Too many changes in this account; its pauses would be refused as well.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "80004/2446079",
+      "class": "rate",
+      "operation": "listObjects",
+      "origin": "connected",
+      "given": "The header x-business-use-case-usage names 19 minutes.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "80005",
+      "class": "rate",
+      "operation": "listLeads",
+      "origin": "managed",
+      "given": "Too many calls about the lead forms of the Page.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "80014",
+      "class": "rate",
+      "operation": "createConversion",
+      "origin": "connected",
+      "given": "Last of the range 80000 to 80014.",
+      "leaves": "waits_as_told",
+      "person": null
+    },
+    {
+      "code": "3",
+      "class": "permission",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "The app lacks the ability to make this call.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "100/3191001",
+      "class": "permission",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "Figures are refused for lack of rights.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "415",
+      "class": "permission",
+      "operation": "manager.createAccount",
+      "origin": "managed",
+      "given": "Our own user must confirm with a second factor.",
+      "leaves": "manager_access",
+      "person": null
+    },
+    {
+      "code": "3980",
+      "class": "permission",
+      "operation": "manager.createAccount",
+      "origin": "managed",
+      "given": "An account of our business is in bad standing, so Meta makes no new one.",
+      "leaves": "manager_access",
+      "person": null
+    },
+    {
+      "code": "1815199",
+      "class": "permission",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "No access to the Instagram account: a long number of rights is none of 10 and 200 to 299.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "1815694",
+      "class": "permission",
+      "operation": "setStatus",
+      "origin": "connected",
+      "given": "The user has no right for this action.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "2708008",
+      "class": "permission",
+      "operation": "createCampaign",
+      "origin": "connected",
+      "given": "The person is not cleared for ads about politics.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "200/5258001",
+      "class": "permission",
+      "operation": "getAccount",
+      "origin": "managed",
+      "given": "Our app was blocked by Meta.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "10",
+      "class": "permission",
+      "operation": "getAccount",
+      "origin": "connected",
+      "given": "A right is missing on an operation that names no Page.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "200",
+      "class": "permission",
+      "operation": "setBudget",
+      "origin": "managed",
+      "given": "A right is missing on a managed account, but for a budget, which has nothing to do with the Page.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "270",
+      "class": "permission",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "The app has development access only; the campaign names no Page.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "10",
+      "class": "permission",
+      "operation": "createAd",
+      "origin": "connected",
+      "given": "In a connected account an ad without the right is the sign-in's matter, not the Page's.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "200/1870034",
+      "class": "permission",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The same for an ad set, with a subcode.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "299",
+      "class": "permission",
+      "operation": "createAd",
+      "origin": "connected",
+      "given": "Last of the range 200 to 299, in a connected account.",
+      "leaves": "account_needs_tenant",
+      "person": null
+    },
+    {
+      "code": "10",
+      "class": "permission",
+      "operation": "createLeadForm",
+      "origin": "managed",
+      "given": "Our user has no task at the customer's Page.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "10",
+      "class": "permission",
+      "operation": "createLeadForm",
+      "origin": "connected",
+      "given": "The person who signed in may not make forms at the Page.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "10/2018001",
+      "class": "permission",
+      "operation": "createLeadForm",
+      "origin": "managed",
+      "given": "The same with a subcode.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "200",
+      "class": "permission",
+      "operation": "createLeadForm",
+      "origin": "connected",
+      "given": "The general error of missing rights, for a form.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "299/1870034",
+      "class": "permission",
+      "operation": "createLeadForm",
+      "origin": "managed",
+      "given": "Last of the range 200 to 299, with a subcode.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "200",
+      "class": "permission",
+      "operation": "listLeadForms",
+      "origin": "connected",
+      "given": "The forms of the Page cannot be read.",
+      "leaves": "need_shown",
+      "person": {
+        "who": "tenant",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "200/1870034",
+      "class": "permission",
+      "operation": "listLeadForms",
+      "origin": "managed",
+      "given": "The same with a subcode, in a managed account.",
+      "leaves": "need_shown",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "210",
+      "class": "permission",
+      "operation": "subscribeLeads",
+      "origin": "connected",
+      "given": "The Page's own token is asked for: a number from between 200 and 299.",
+      "leaves": "need_shown",
+      "person": {
+        "who": "tenant",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "10",
+      "class": "permission",
+      "operation": "subscribeLeads",
+      "origin": "managed",
+      "given": "Our user may not subscribe the app to the Page.",
+      "leaves": "need_shown",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "10/2018001",
+      "class": "permission",
+      "operation": "listLeads",
+      "origin": "connected",
+      "given": "The leads of the form may not be read: no step toward lost_access.",
+      "leaves": "need_shown",
+      "person": {
+        "who": "tenant",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "299",
+      "class": "permission",
+      "operation": "listLeads",
+      "origin": "managed",
+      "given": "The leads may not be read in a managed account; what was read before stays.",
+      "leaves": "need_shown",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "10",
+      "class": "permission",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "The ad names a Page at which our user has no task.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "200/1870034",
+      "class": "permission",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "The same as 200 with a subcode.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "200",
+      "class": "permission",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "The ad set for leads names a Page at which our user has no task.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "299/1870034",
+      "class": "permission",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "Last of the range, with a subcode.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "staff",
+        "need": "page_access",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "100/200",
+      "class": "invalid",
+      "operation": "createLeadForm",
+      "origin": "connected",
+      "given": "200 stands after the slash: a wrong field, not a missing right.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "100/10",
+      "class": "invalid",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "10 stands after the slash.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "2000",
+      "class": "invalid",
+      "operation": "createLeadForm",
+      "origin": "managed",
+      "given": "A number that begins with 200 but lies outside the range; the wire knows no such code.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "199",
+      "class": "invalid",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "One below the range.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "300",
+      "class": "unknown",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "One above the range: an edit failure without a cause.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "11",
+      "class": "invalid",
+      "operation": "listLeads",
+      "origin": "connected",
+      "given": "One above 10.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "1000",
+      "class": "invalid",
+      "operation": "listLeadForms",
+      "origin": "connected",
+      "given": "A number that begins with 10.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "368",
+      "class": "policy",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "Meta blocks the action because rules were broken.",
+      "leaves": "rejected",
+      "person": null
+    },
+    {
+      "code": "500",
+      "class": "policy",
+      "operation": "createAd",
+      "origin": "connected",
+      "given": "The text of the ad holds banned content; 500 is the code, not the status.",
+      "leaves": "rejected",
+      "person": null
+    },
+    {
+      "code": "1404078",
+      "class": "policy",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "The action is blocked for a time.",
+      "leaves": "rejected",
+      "person": null
+    },
+    {
+      "code": "1404163",
+      "class": "policy",
+      "operation": "createCampaign",
+      "origin": "connected",
+      "given": "The account may no longer advertise.",
+      "leaves": "rejected",
+      "person": null
+    },
+    {
+      "code": "2490427",
+      "class": "policy",
+      "operation": "setStatus",
+      "origin": "connected",
+      "given": "The ad was rejected in the review and is to be switched on; a new ad is needed.",
+      "leaves": "rejected",
+      "person": null
+    },
+    {
+      "code": "2490468",
+      "class": "policy",
+      "operation": "setStatus",
+      "origin": "managed",
+      "given": "The same, under the other number.",
+      "leaves": "rejected",
+      "person": null
+    },
+    {
+      "code": "2859015",
+      "class": "policy",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "The action is blocked for a time, under another number.",
+      "leaves": "rejected",
+      "person": null
+    },
+    {
+      "code": "23007",
+      "class": "billing",
+      "operation": "setBudget",
+      "origin": "connected",
+      "given": "The way to pay is refused while a budget is raised.",
+      "leaves": "raising_held",
+      "person": null
+    },
+    {
+      "code": "23007",
+      "class": "billing",
+      "operation": "setStatus",
+      "origin": "managed",
+      "given": "The way to pay is refused when a campaign is switched on.",
+      "leaves": "raising_held",
+      "person": null
+    },
+    {
+      "code": "803",
+      "class": "notFound",
+      "operation": "setBudget",
+      "origin": "managed",
+      "given": "The campaign's id is unknown to Meta: somebody deleted it.",
+      "leaves": "looked_up",
+      "person": null
+    },
+    {
+      "code": "803",
+      "class": "notFound",
+      "operation": "setStatus",
+      "origin": "connected",
+      "given": "The ad is not there any more when it is paused.",
+      "leaves": "looked_up",
+      "person": null
+    },
+    {
+      "code": "100/33",
+      "class": "notFound",
+      "operation": "setStatus",
+      "origin": "connected",
+      "given": "Not there, or no right: the answer does not say which.",
+      "leaves": "object_kept",
+      "person": null
+    },
+    {
+      "code": "100/33",
+      "class": "notFound",
+      "operation": "getObject",
+      "origin": "managed",
+      "given": "The object cannot be read back; it may still be there.",
+      "leaves": "object_kept",
+      "person": null
+    },
+    {
+      "code": "506",
+      "class": "conflict",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "Meta says that the same post was made already.",
+      "leaves": "read_by_marker",
+      "person": null
+    },
+    {
+      "code": "3936",
+      "class": "conflict",
+      "operation": "manager.requestIdentity",
+      "origin": "managed",
+      "given": "The Page's owner was asked before.",
+      "leaves": "counts_as_asked",
+      "person": null
+    },
+    {
+      "code": "3944",
+      "class": "conflict",
+      "operation": "manager.requestIdentity",
+      "origin": "managed",
+      "given": "Our business has the Page already: identityState is asked, never the owner again.",
+      "leaves": "counts_as_asked",
+      "person": null
+    },
+    {
+      "code": "6200",
+      "class": "conflict",
+      "operation": "createConversion",
+      "origin": "connected",
+      "given": "The account has a dataset already.",
+      "leaves": "to_staff",
+      "person": null
+    },
+    {
+      "code": "6202",
+      "class": "conflict",
+      "operation": "createConversion",
+      "origin": "managed",
+      "given": "The account has more than one dataset already.",
+      "leaves": "to_staff",
+      "person": null
+    },
+    {
+      "code": "1/99",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "managed",
+      "given": "The level of the figures is wrong; 1 alone would be passing.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "2/1504041",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "A breakdown does not fit the figures.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "2/1504042",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "A number of our own does not fit the figures.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "1",
+      "class": "transient",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "Unknown fault, perhaps for a short time: the campaign may exist.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "2",
+      "class": "transient",
+      "operation": "findByMarker",
+      "origin": "managed",
+      "given": "Meta's service is down while a lost answer is cleared up.",
+      "leaves": "read_again",
+      "person": null
+    },
+    {
+      "code": "2",
+      "class": "transient",
+      "operation": "setBudget",
+      "origin": "connected",
+      "given": "Meta's service is down while a budget is raised; the higher amount counts meanwhile.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "2/1504038",
+      "class": "transient",
+      "operation": "readFigures",
+      "origin": "managed",
+      "given": "The figures took Meta too long.",
+      "leaves": "read_again",
+      "person": null
+    },
+    {
+      "code": "3902",
+      "class": "transient",
+      "operation": "manager.createAccount",
+      "origin": "managed",
+      "given": "Meta says that no account was made; it is looked for by its marker over all pages first.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "6001",
+      "class": "transient",
+      "operation": "uploadVideo",
+      "origin": "connected",
+      "given": "Meta asks to upload the video again.",
+      "leaves": "read_again",
+      "person": null
+    },
+    {
+      "code": "-1",
+      "class": "transient",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "A fault inside Meta: every number below 0.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "http_502",
+      "class": "transient",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "No answer of Meta's own: a gateway with status 502 and no JSON.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "300",
+      "class": "unknown",
+      "operation": "setBudget",
+      "origin": "connected",
+      "given": "Edit failure, no cause named: the budget may stand.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "1150",
+      "class": "unknown",
+      "operation": "getAccount",
+      "origin": "managed",
+      "given": "A number whose meaning Meta's page gives as unknown.",
+      "leaves": "read_again",
+      "person": null
+    },
+    {
+      "code": "5000",
+      "class": "unknown",
+      "operation": "createAd",
+      "origin": "connected",
+      "given": "The same for an ad, which may exist.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "3910001",
+      "class": "unknown",
+      "operation": "createCampaign",
+      "origin": "connected",
+      "given": "Meta has some trouble; the campaign may exist.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "unreadable",
+      "class": "unknown",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "A success without an id: the campaign may exist, and the wire writes a word of its own.",
+      "leaves": "in_doubt",
+      "person": null
+    },
+    {
+      "code": "dsa_name_missing",
+      "class": "invalid",
+      "operation": "setDsaDefaults",
+      "origin": "managed",
+      "given": "Nobody told us the customer's legal name; refused by us, nothing is changed.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "dsa_name_missing",
+      "class": "invalid",
+      "operation": "setDsaDefaults",
+      "origin": "connected",
+      "given": "Both names are missing in the account and the tenant's legal name is not known.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "our_name_missing",
+      "class": "invalid",
+      "operation": "setDsaDefaults",
+      "origin": "managed",
+      "given": "The legal name of our own company is not set, and we pay for the ads.",
+      "leaves": "waits_for_person",
+      "person": {
+        "who": "staff",
+        "need": "our_name",
+        "then": "wait"
+      }
+    },
+    {
+      "code": "dsa_name_too_long",
+      "class": "invalid",
+      "operation": "setDsaDefaults",
+      "origin": "managed",
+      "given": "The customer's legal name has 513 characters.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "dsa_name_too_long",
+      "class": "invalid",
+      "operation": "setDsaDefaults",
+      "origin": "connected",
+      "given": "The same in a connected account.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "dsa_unclear",
+      "class": "invalid",
+      "operation": "setDsaDefaults",
+      "origin": "connected",
+      "given": "Exactly one of the two names stands in the account.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "100/3858079",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "The payor is missing for an ad set shown in Europe.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "3858079",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The same number as a code of its own.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "3858079/33",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "The number before the slash.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "100/3858081",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The beneficiary is missing for an ad set shown in Europe.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "3858081",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "The same number as a code of its own.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "3858152",
+      "class": "invalid",
+      "operation": "createAd",
+      "origin": "managed",
+      "given": "The ad set of the ad has no payor or beneficiary.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "100/3858152",
+      "class": "invalid",
+      "operation": "createAd",
+      "origin": "connected",
+      "given": "The same as a subcode.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "legal_name",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "3858634",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "A country where Meta verifies persons by hand, such as Singapore: staff do it for a managed account.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "staff",
+        "need": "verify_advertiser",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "3858634",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The same in a connected account: only the tenant can do it.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "verify_advertiser",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "100/3858636",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "The verified person is missing, for example in Brazil.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "staff",
+        "need": "verify_advertiser",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "100/3858636",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The same in a connected account.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "verify_advertiser",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "3858636",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "The same number as a code of its own.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "staff",
+        "need": "verify_advertiser",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "100/3858634",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The first of the two numbers as a subcode.",
+      "leaves": "failed_for_person",
+      "person": {
+        "who": "tenant",
+        "need": "verify_advertiser",
+        "then": "fail"
+      }
+    },
+    {
+      "code": "100/3858078",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "One below the number of the payor.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "3858080",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "Between the numbers of payor and beneficiary.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "100/3858635",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "Between the two numbers of the verified persons.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "38580790",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The number of the payor with one more digit.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "100",
+      "class": "invalid",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "A field of the campaign is wrong.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "100",
+      "class": "invalid",
+      "operation": "setAccountCap",
+      "origin": "managed",
+      "given": "The limit is below what the account has spent.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "100/1349016",
+      "class": "invalid",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "The key against repeats was used with other contents.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "1349016",
+      "class": "invalid",
+      "operation": "createAd",
+      "origin": "connected",
+      "given": "The same number as a code of its own.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "100/1487534",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "managed",
+      "given": "Too much data for one answer.",
+      "leaves": "half_the_days",
+      "person": null
+    },
+    {
+      "code": "1487534",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "The same number as a code of its own.",
+      "leaves": "half_the_days",
+      "person": null
+    },
+    {
+      "code": "100/1504018",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "The figures took Meta too long, said as a wrong request.",
+      "leaves": "half_the_days",
+      "person": null
+    },
+    {
+      "code": "1504018",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "managed",
+      "given": "The same number as a code of its own.",
+      "leaves": "half_the_days",
+      "person": null
+    },
+    {
+      "code": "105",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "Too many parameters.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "2500",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "managed",
+      "given": "Meta cannot read the request.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "2635",
+      "class": "invalid",
+      "operation": "getAccount",
+      "origin": "managed",
+      "given": "This version of Meta's interface is no longer served.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "2642",
+      "class": "invalid",
+      "operation": "listObjects",
+      "origin": "connected",
+      "given": "The cursor of the next page is not valid.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "3001",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "connected",
+      "given": "The query is not valid.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "3018",
+      "class": "invalid",
+      "operation": "readFigures",
+      "origin": "managed",
+      "given": "The first day lies more than 37 months ago.",
+      "leaves": "read_failed",
+      "person": null
+    },
+    {
+      "code": "194",
+      "class": "invalid",
+      "operation": "createAd",
+      "origin": "connected",
+      "given": "A required field is missing.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "351",
+      "class": "invalid",
+      "operation": "uploadVideo",
+      "origin": "managed",
+      "given": "Something is wrong with the video file.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "352",
+      "class": "invalid",
+      "operation": "uploadVideo",
+      "origin": "connected",
+      "given": "Meta does not take this kind of video.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "382",
+      "class": "invalid",
+      "operation": "uploadVideo",
+      "origin": "managed",
+      "given": "The video file is too small.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "389",
+      "class": "invalid",
+      "operation": "uploadVideo",
+      "origin": "connected",
+      "given": "Meta could not fetch the video from the link.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "6000",
+      "class": "invalid",
+      "operation": "uploadVideo",
+      "origin": "managed",
+      "given": "There is a problem with the video file.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "2607",
+      "class": "invalid",
+      "operation": "createCampaign",
+      "origin": "connected",
+      "given": "The currency cannot be used for ads.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "2641",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "A place of the ad set is restricted.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "2695",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The campaign has reached its number of ad sets.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "1487007",
+      "class": "invalid",
+      "operation": "setEndDay",
+      "origin": "managed",
+      "given": "The ad set has ended already.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1487033",
+      "class": "invalid",
+      "operation": "setEndDay",
+      "origin": "connected",
+      "given": "The new end does not lie in the future.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1487056",
+      "class": "invalid",
+      "operation": "setEndDay",
+      "origin": "managed",
+      "given": "The ad set was deleted.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1487506",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "A number of the wire's table whose meaning our research does not name.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "1487566",
+      "class": "invalid",
+      "operation": "setStatus",
+      "origin": "connected",
+      "given": "The campaign was deleted.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1487901",
+      "class": "invalid",
+      "operation": "setBudget",
+      "origin": "connected",
+      "given": "The budget is too low.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1487990",
+      "class": "invalid",
+      "operation": "setStatus",
+      "origin": "managed",
+      "given": "There are too many archived ads to archive one more.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1815946",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "A radius stands beside several places.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "1870199",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "managed",
+      "given": "A member of the places is no longer allowed.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "1885088",
+      "class": "invalid",
+      "operation": "setStatus",
+      "origin": "managed",
+      "given": "The ad is archived; only its name can be changed.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1885204",
+      "class": "invalid",
+      "operation": "setBid",
+      "origin": "connected",
+      "given": "The bid must be automatic for this goal.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1885272",
+      "class": "invalid",
+      "operation": "setBudget",
+      "origin": "managed",
+      "given": "The budget is too low, under another number.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "1885621",
+      "class": "invalid",
+      "operation": "createAdGroup",
+      "origin": "connected",
+      "given": "The budget stands on the campaign and on the ad set.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "1885650",
+      "class": "invalid",
+      "operation": "setBudget",
+      "origin": "connected",
+      "given": "The budget is too low, under a third number.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "2238055",
+      "class": "invalid",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "The budget is too low for all ad sets of the campaign.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "4834002",
+      "class": "invalid",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "A budget is shared between ad sets beside a budget of the campaign.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "4834005",
+      "class": "invalid",
+      "operation": "createCampaign",
+      "origin": "connected",
+      "given": "A budget is shared between ad sets without a way to bid.",
+      "leaves": "our_mistake",
+      "person": null
+    },
+    {
+      "code": "4834006",
+      "class": "invalid",
+      "operation": "setBid",
+      "origin": "managed",
+      "given": "The way to bid is locked by the shared budget.",
+      "leaves": "failed",
+      "person": null
+    },
+    {
+      "code": "4834011",
+      "class": "invalid",
+      "operation": "createCampaign",
+      "origin": "managed",
+      "given": "Whether ad sets share a budget is not said.",
+      "leaves": "our_mistake",
+      "person": null
+    }
+  ]
+}
