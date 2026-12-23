@@ -519,7 +519,8 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
    `packages/config/src/features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
    plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
    `KEYS_WITH_OAUTH` for a connector with `oauth`, and `SAMPLE_SETTINGS` for one without a fixed host; the labels in
-   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`.
+   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`; `KEYS` in
+   `packages/server/test/intake/sources/registry.test.ts`.
 6. **A live check** `packages/server/test/live/intake-<source>.live.test.ts` that prints counts only and is skipped
    without its token, the token's name in `.env.example`, and one row in "Commands". Then run `pnpm verify`.
 

@@ -127,8 +127,8 @@ async function page(
 // ---------- the objects ----------
 
 describe('registered', () => {
-  it('as the only source, behind its own feature, with operations that only read', () => {
-    expect(intakeSources()).toEqual([pipedrive]);
+  it('with its key, behind its own feature, with operations that only read', () => {
+    expect(intakeSources()).toContain(pipedrive);
     expect(pipedrive).toMatchObject({
       key: 'pipedrive',
       feature: 'intake.pipedrive',
