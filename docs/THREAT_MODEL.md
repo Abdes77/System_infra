@@ -692,13 +692,16 @@ vendor user with fewer rights (what Pipedrive lets such a token read was not che
 
 **Hostile answers and the cursor.** An answer over 4 MiB, cut off, not strict UTF-8 JSON or nested over 64 levels
 is a code, never an exception or a log with the vendor's text. Rows, columns, cells, ids, cursors and fields are
-bounded (the Pipedrive source also bounds the characters of a page), U+0000 and broken surrogates are removed, and no next address is followed: a
-cursor is reduced to a value checked by pattern and sent as a query parameter. A saved state the runner cannot
-have written is not used. A vendor's text in a cell is untrusted wherever it is shown or given to a model later.
+bounded (the Pipedrive source also bounds the characters of a page), U+0000 is removed, a broken surrogate half
+becomes U+FFFD, and no next address is followed: a cursor is reduced to a value checked by pattern and sent as a
+query parameter. A saved state the runner cannot have written is not used. A vendor's text in a cell is untrusted
+wherever it is shown or given to a model later.
 
-**Reads that never end.** A repeated cursor is `bad_answer`; so are 6,000 pages without rows in a row or 500,000
-in all. An object ends at 250,000 rows or 524,288,000 bytes. A read waits at most 24 hours for one refusal and a
-week in all. A slice lasts 15 s.
+**Reads that never end.** A cursor equal to the one just used is `bad_answer`; so are more than 6,000 pages without
+rows in a row or 500,000 in all. Cursors that take turns are not recognised as such: they end at the limits of an
+object, 250,000 rows or 524,288,000 bytes, or at those of empty pages. A vendor that goes on refusing is asked for
+about 24 hours, and one read waits a week in all. No page starts that could end after 15 s of its slice; the time
+`onPage` takes to save it comes on top.
 
 **Known limits**, each as it is:
 

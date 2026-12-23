@@ -7900,7 +7900,8 @@ The connector is `packages/server/src/connectors/types/pipedrive.ts`; `'import'`
 
 1. `readSlice` checks the saved state (a state it cannot have written is `cursor_expired`, before any request) and,
    for a connector that signs in, refreshes a token that would run out meanwhile.
-2. A page starts only while the time used, the wait still due and the worst case of a page fit into 15 s.
+2. A page starts only while the time used, the wait still due and the worst case of a page fit into 15 s. Saving
+   the last page comes on top, so the job that calls it needs room after the 15 s.
 3. The source's `read` builds the input from the cursor and calls `ctx.call`; the runner calls `callConnector`
    with `source: 'import'`, so each request passes the gate and leaves a call record, an audit row and an event (a
    call refused before a request is built leaves none).
@@ -7948,7 +7949,8 @@ The source reads `organizations`, `persons`, `deals`, `leads`, `activities`, `no
 `deal_products` (lines, for at most 100 deals a call), with fields, pipelines, users and the list of files, one call
 a page, 500 rows (files 100), 250 ms between calls. Archived deals and leads are read from their own lists.
 Changes are read by `updated_since` except `deal_products` (`full`); archived leads older than `since` are dropped
-here. A read of changes does not say that a deal was deleted. "Stop at half of the daily budget" is not built,
+here. A 403 from a list that already gave a page is `rate_limited`, not `not_allowed`: Pipedrive answers overuse with
+403 too. A read of changes does not say that a deal was deleted. "Stop at half of the daily budget" is not built,
 because no header shows that budget. It is proven against a made-up vendor only; Pipedrive was never called.
 
 ### What holds for V1 to V11
@@ -7957,7 +7959,7 @@ because no header shows that budget. It is proven against a made-up vendor only;
 | --- | --- |
 | V1 | a failed `ctx.call` keeps the vendor's `status`; the Pipedrive source makes a 400 on a used cursor `cursor_expired` |
 | V2 | `readAnswer`: strict UTF-8, JSON, at most 64 levels; empty 204 or 304 is no rows. What an operation or a source throws is `bad_answer`; a fault of our own database is `unavailable` |
-| V3 | U+0000 and broken surrogate halves are removed from all text the runner lets through; an id or cursor left empty is `bad_answer` |
+| V3 | in all text the runner lets through U+0000 is removed and each broken surrogate half becomes U+FFFD; an id or cursor left empty is `bad_answer` |
 | V4 | `maxCalls` times the timeout is at most 12 s; the token is refreshed first and counted; a slice is 15 s; a slice or question whose time went into the refresh asks nothing |
 | V5 | `connection_missing`, `connection_disabled` and `connector_off` are `connection_off`, also in the middle of a read |
 | V6 | `account` gives the vendor account; Pipedrive: `company_id` and the company's name from `users/me` |

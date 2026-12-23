@@ -482,7 +482,7 @@ platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedri
    no live check, keep the key off.
 2. **The connector file** ("Add a connector"), feature `intake.<source>`, with read operations named `import_*`
    (`import_account`, `import_fields`, `import_page`, ...). Each has `output: []`; is a GET, or a POST whose path and
-   query are constants; checks every input with `ConnectorInputError` and takes no URL; sets
+   query document are constants; checks every input with `ConnectorInputError` and takes no URL; sets
    `policy: { timeoutMs, maxResponseBytes: 4_194_304 }`; reads the answer with `readAnswer` and returns rows, the
    next place and, when little is left of a limit, `waitMs`. The `test` operation is a separate one.
 3. **The source** `packages/server/src/intake/sources/<source>.ts`, registered with `defineIntakeSource`: key,
