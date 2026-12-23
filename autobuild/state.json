@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T23:40:10Z",
   "runner": "016VpDmkayNDkECv3ua17Guo",
   "lean": true,
-  "current": {
-    "id": "TS6ES02",
-    "phase": "review",
-    "attempt": 1,
-    "base": "f122e2524bb6cc2277ff7194a5e88d1c64e4fb10",
-    "issued": false,
-    "issued_at": "2026-12-23T00:25:02Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS6ES01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TS6ES02": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T01:03:38Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS6ES03": {
       "status": "todo",
@@ -98,5 +93,6 @@
     "TS6ES13"
   ],
   "watchdog": "trig_01AozvSjZANirf5wDkNirsFF",
-  "runner_started_at": "2026-12-22T23:40:13Z"
+  "runner_started_at": "2026-12-22T23:40:13Z",
+  "reason": "merge TS6A, TS6B, TS6D and T11F"
 }
