@@ -29,14 +29,14 @@ when a variable is missing. Repair what you find at its cause, each with a named
 - autobuild/SPEC.md (rules at the top, requirements)
 - autobuild/steps/TADY-contract.md sections 0, 3, 6 to 13, 17 (what the code promises: test the promises, do not trust them)
 - docs/design/part-41.md lines 917 to 953
-- packages/server/src/advertising/**, packages/server/src/billing/events.ts, packages/server-admin/src/procedures/advertising/funds.ts, procedures/delete.ts, packages/db/migrations/tenant/4105_ads_funds.sql, 4107_ads_funds_shared.sql, platform/4106_ads_fees.sql
+- packages/server/src/advertising/**, packages/server/src/billing/events.ts, packages/server-admin/src/procedures/advertising/funds.ts, procedures/delete.ts, packages/db/migrations/tenant/4105_ads_funds.sql, 4107_ads_funds_shared.sql, 4108_ads_charges_paid_at.sql, platform/4106_ads_fees.sql
 - packages/server/test/advertising/funds/support.ts; the titles of the other tests there (`grep -rn "describe(" packages/server/test/advertising`)
 - Do not read `autobuild/reports/TADY*`: your view must be your own.
 
 ## Owns
 
 - packages/server/test/advertising/funds/dodges.test.ts
-- repairs in the files of this track named in autobuild/SPEC.md "Own files" and "Existing files edited"; a schema fault only by a new additive migration 4108
+- repairs in the files of this track named in autobuild/SPEC.md "Own files" and "Existing files edited"; a schema fault only by a new additive migration 4109
 
 ## Do not change
 

@@ -3,7 +3,7 @@
 Part 41 (advertising; owner, 21 December 2026, `docs/REQUIREMENTS.md` section 16). Design:
 `docs/design/part-41.md` sections 4.11, 4.10, 5, 7, 8.2 to 8.4, 8.6, 10.1, 11, 13.3 and 14.8, and
 decision A22. Research: `docs/research/advertising-managed-accounts.md` section 7. Step ids
-`TADYS01` to `TADYS17`. Migrations 4105 to 4109; 4105, 4106 and 4107 are used. Branch
+`TADYS01` to `TADYS17`. Migrations 4105 to 4109; 4105 to 4108 are used. Branch
 `claude/final-build-tady`. Needs only `main`. The chain rules of this track are
 `autobuild/CHAIN.md` with the differences of `autobuild/CHAIN_E.md`.
 
@@ -71,7 +71,7 @@ creates and edits nothing under `packages/ads*`, `packages/ads-wire-*`, `package
 `packages/api-contract-admin/src/advertising/funds.ts`,
 `packages/server-admin/src/procedures/advertising/funds.ts`, `tools/stripe-mock/invoicing.mjs`,
 `tools/kpi/ads-funds.mjs` with its worker, `packages/server/src/advertising/share-port.ts`, and the
-three migrations.
+four migrations.
 
 **Existing files edited.** Before its first edit of a file, a step runs `git fetch` and looks at the
 branches named here.
@@ -110,7 +110,7 @@ manifest. Amounts are `bigint` in minor units, `currency char(3)`, times UTC, id
 | Table | Key and rules | Columns |
 | --- | --- | --- |
 | `tenant.ads_funds` | `(tenant_id, id)`; unique `(tenant_id, source_key)`; insert only, by grant | `source_key text`, `kind text` (`received`, `refunded`, `disputed`, `spent`, `corrected`, `absorbed`, `adjusted`; `shared` by migration 4107), `media_minor`, `fee_minor`, `tax_minor` (all signed), `currency`, `account_id`, `day date`, `charge_id`, `note` |
-| `tenant.ads_charges` | `(tenant_id, id)`; unique `(tenant_id, purpose, period)`; index `(tenant_id, state, next_at)` | `purpose` (`first`, `renewal`, `raise`), `period text`, `through_month char(7)`, `budget_minor`, `media_minor`, `fee_minor`, `fee_bp int`, `tax_minor`, `currency`, `stripe_invoice_id`, `payment_url`, `state` (`draft`, `open`, `paid`, `failed`, `void`), `tries smallint`, `next_at`, `error_code` |
+| `tenant.ads_charges` | `(tenant_id, id)`; unique `(tenant_id, purpose, period)`; index `(tenant_id, state, next_at)` | `purpose` (`first`, `renewal`, `raise`), `period text`, `through_month char(7)`, `budget_minor`, `media_minor`, `fee_minor`, `fee_bp int`, `tax_minor`, `currency`, `stripe_invoice_id`, `payment_url`, `paid_at` (migration 4108), `state` (`draft`, `open`, `paid`, `failed`, `void`), `tries smallint`, `next_at`, `error_code` |
 | `tenant.ads_funding` | `(tenant_id)` | `budget_minor`, `wanted_minor`, `currency` (all three may be null), `renew boolean`, `refund_after`, `fee_bp_override int`, `agreed_at`, `agreed_by uuid`, `agreed_fee_bp int`, `agreed_budget_minor` |
 | `tenant.ads_refunds` | `(tenant_id, id)`; index `(tenant_id, state, next_at)` | `charge_id`, `media_minor`, `fee_minor`, `tax_minor`, `currency`, `cause` (`stopped`, `asked`, `staff`, `deleted`), `state` (`sending`, `waiting`, `done`, `failed`), `stripe_credit_note_id`, `stripe_refund_id`, `error_code`, `next_at` |
 
@@ -418,23 +418,25 @@ later merged keeps one:
 ```ts
 export interface BudgetSharePort {
   /**
-   * After the locks on ads_settings, ads_months, ads_funding. months: every UTC month, 'YYYY-MM', that this month or the
-   * next month of any account of the tenant can touch in its own zone: three for one account away from UTC, four when a tenant has accounts on
-   * both sides of it. Both answers are 0 or more.
+   * Reads only. The caller holds the row lock on `ads_funding`; TADS's callers took `ads_settings` and `ads_months` before
+   * it. months: what TADS's `shareMonths` returns; they decide `claimedMinor` alone. Both answers are 0 or more.
    */
   view(tx: TenantWriteTx, months: string[]): Promise<{ claimedMinor: number; openMinor: number }>;
-  /** Books what is used and closes what can be closed. 'open': something is still under way, ask again. */
+  /**
+   * Books what is used and closes what can be closed. The caller holds `ads_funding` for update. Runs in the caller's
+   * transaction and can be repeated: after a commit it finds nothing more to book. 'open': something is still under way.
+   */
   settle(tx: TenantWriteTx): Promise<'settled' | 'open'>;
 }
 export function registerBudgetShare(port: BudgetSharePort): void;
 export function budgetShare(): BudgetSharePort | null;
 ```
 
-The caller holds the row lock on `ads_funding`; TADS's callers took `ads_settings` and `ads_months` before it. `view` and `settle` lock nothing but `finder_shares` and finder tables after it, and call nothing that locks.
-`view` reads only; only `settle` writes, and its caller holds `ads_funding` for update.
+`view` and `settle` lock nothing but `finder_shares` and finder tables after it, and call nothing that locks. (`budgetShareChanged` and the watchdog run later, in a
+transaction of their own.) `view` reads only; only `settle` writes, and its caller holds `ads_funding` for update.
 
-The two sentences above stand word for word in the head comment of the file; the block itself stays as
-part 39 sent it. `settle` can be repeated after a crash.
+These sentences stand word for word in the head comment of the file; the block itself stays as part 39
+sent it.
 
 None registered means zero, and then every amount and answer of this track is as without it, with one
 guard: no port, but a `shared` row in the ledger or the tenant's key `finder.core`, counts as `open`. What this
@@ -443,11 +445,12 @@ track does (the rules with their example: `autobuild/steps/TADY-contract.md` sec
 1. The ledger kind `shared`, added by migration 4107: media only, 0 or below, no charge, no account. What
    the ledger has no money for is `absorbed`. `bookEntry`, `lockFunding` and `ledgerOf` are exported for
    `packages/server/src/finder/money/`.
-2. Two readers: `paidThrough(tx)`, the last month that is paid (TADYS09c), and `monthMedia(tx, month)`,
-   the advertising money there is for a month (TADYS09d; part 39 still sends its definition).
+2. One reader, `paidDays(tx, month)`: how many days of a month the money covers (contract 17.3 has the
+   definition, the only one). It needs `ads_charges.paid_at`, the moment a charge's money was there,
+   added by migration 4108.
 3. A renewal keeps what lead finding may still use: `need` is the larger of the rule of Q41.516 and (the
-   same rule on the budget less `claimedMinor` of the present month, plus `openMinor`); without any
-   booked account, more than 14 days after collection began, `openMinor` alone. For a month that is paid already the rule of Q41.516 stays as it is. A `shared` row
+   same rule on the budget less `claimedMinor` of the present month, plus `openMinor`); without a
+   booked day in the last 14 days, and once the newest `first` is older than that too, `openMinor` alone. For a month that is paid already the rule of Q41.516 stays as it is. A `shared` row
    is no settled day.
 4. Every refund and the deletion of a tenant first call `settle`. While it says `open`, a refund is not
    made (`spend_open`) and a deletion is refused (`advertising_not_settled`). With nothing to refund, or
@@ -499,7 +502,7 @@ stops at the record in `docs/DECISIONS.md` and an independent review.
    the design's Q41.4.
 2. **Two migration numbers.** The design puts all in 4105. Tenant and platform migrations are
    separate files, and a number is used once: 4105 tenant, 4106 platform. Later came
-   4107 (tenant) with the ledger kind of part 39: 4105 was already applied in databases by then, and an
+   4107 (tenant) with the ledger kind of part 39 and 4108 (tenant) with `ads_charges.paid_at`: 4105 was already applied in databases by then, and an
    applied file is never edited.
 3. **More columns, and a table `ads_refunds`.** The design has no place for a refund on its way,
    waiting or failed, for the wanted budget, for the agreement or for `source_key`.
@@ -532,7 +535,7 @@ stops at the record in `docs/DECISIONS.md` and an independent review.
 18. **The notice about working with third parties** goes on every advertising invoice, not only the
     first and the renewals. It is one text and cannot be forgotten.
 19. **`no_customer`** also covers a customer that two organisations share. Rare, and safe.
-20. **Lead finding's share is one step of its own** (TADYS09c, built before TADYS09b), because it changes
+20. **Lead finding's share is one step of its own** (TADYS09c, then TADYS09d, both built before TADYS09b), because it changes
     the ledger and the port builds on it.
 
 ## Screens for later
@@ -558,12 +561,12 @@ The tenant's screens (budget, "we need something: pay") belong to TADS and use `
 | TADYS07 | `syncInvoice`, the webhook branch, service credits; the existing billing tests unchanged and green | build | `funds/sync.ts`, `funds/events.ts`; `billing/events.ts`, `credits/compute.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.512, Q41.513, Q41.526 |
 | TADYS08 | The agreement; no card, the bank asks, tax address missing, declined; notifications, alarms, events | build | `funds/agreement.ts`, `failure.ts`, `alarm.ts`; notification kinds and texts | `opus` high | `opus` high, independent, Fable owed | Q41.507, Q41.517, Q41.525 |
 | TADYS09 | First charge, raise, lower; the port | build | `funds/amounts.ts`, `set-budget.ts`, `funds-port.ts`, `funds/index.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.514, Q41.515, Q41.523 |
-| TADYS09c | (before TADYS09b) The share of lead finding: ledger kind `shared`, the share port, `paidThrough` | build | migration 4107, `share-port.ts`, `funds/share.ts`, `coverage.ts`; `ledger.ts`, `types.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.529, Q41.503 |
+| TADYS09c | (before TADYS09b) The share of lead finding: ledger kind `shared`, the share port, a first reader of what is paid | build | migration 4107, `share-port.ts`, `funds/share.ts`, `coverage.ts`; `ledger.ts`, `types.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.529, Q41.503 |
+| TADYS09d | (after TADYS09c, before TADYS09b) Which days of a month are paid, and the port's final text | build | migration 4108 (`ads_charges.paid_at`), `funds/coverage.ts` (`paidDays`), `share-port.ts`, `share.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.529, Q41.501 |
 | TADYS10 | The job; renewal and carry-over | build | `funds/job.ts`, `renewal.ts`; one line in `jobs/index.ts`; job isolation entry | `opus` high | `opus` high, independent, Fable owed | Q41.516, Q41.518 |
 | TADYS11 | Stop and refund by credit note; waiting and failed refunds | build | `funds/stop.ts`, `refund.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.519, Q41.520 |
 | TADYS12 | Outside refunds and disputes | build | `funds/dispute.ts`, additions to `sync.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.521 |
 | TADYS13 | Staff ledger, adjust, refund, compare; deleting a tenant | build | `funds.*`; `funds/deletion.ts`; one call in `delete.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.522, Q41.524 |
-| TADYS09d | (after TADYS13) `monthMedia`, the advertising money of a month, by the definition part 39 sends | build | `funds/coverage.ts` | `opus` high | `opus` high, independent, Fable owed | Q41.529 |
 | TADYS14 | The measures KAD15 and KAD16 with real processes and kills; the attack cases; K1, K2 | test | `tools/kpi/ads-funds.mjs`, `ads-funds-worker.ts`, sample in `pnpm test`, isolation inputs | `opus` high | `opus` high | Q41.528; KAD15, KAD16 |
 | TADYS15 | Harden: an agent that did not see the work looks for ways to charge twice, credit without money, refund too much, reach another tenant or touch a subscription | harden | findings as named tests, and the fixes | `opus` high, not seen the work | `opus` high, independent, Fable owed | all |
 | TADYS16 | Licences and `THIRD_PARTY.md`; acceptance: `pnpm accept:run --only verify,check:selftest --strict`, KAD15, KAD16, K1, K2, K4, K6 | accept | report with all readings, `docs/KPI_LOG.md` | `opus` medium | `opus` medium | KPIs |

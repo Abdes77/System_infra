@@ -94,7 +94,7 @@ Part 39 shares a tenant's one budget with advertising and asked eight things of 
 | The comment in `FundsPort` stays word for word | TADS holds the same block and compares it with design 14.8; the rule stands below the block in Q41.523 and in the test `funds port: a shared row` |
 | Notes of TADYS05b, 07b, 08 and 09a | Now in the briefs of TADYS09b to TADYS14c and in contract sections 9, 11, 12 and 14 |
 
-**The new warning of `ab.mjs validate`** ("milestone M5 has 4 steps but no integrate step"): TADYS14b integrates the whole track, reads these modules as one program and reviews their combined diff; each of the four steps has a review of its own.
+**The new warning of `ab.mjs validate`** ("milestone M5 has 5 steps but no integrate step"): TADYS14b integrates the whole track, reads these modules as one program and reviews their combined diff; each of the five steps has a review of its own.
 
 ### Independent critic of this amendment, 22 December 2026
 
@@ -135,3 +135,42 @@ the places that name kinds are all in brief 09c; no check, test title, limit, pr
 | An `open` that lasts | Alarm once from 2 days after `stopped_at`, end at 35 days. "Once" is the unique source key of a `shared` row of 0: no column, no change of the existing tests of `ads_funding` |
 | `monthMedia` | A step of its own, TADYS09d, after TADYS13b: part 39 still changes its definition. While the marker `WAIT:` stands in its brief or in contract 17.3 the gate refuses it. TADYS14a stands after it but does not depend on it: a definition that never comes must not leave out the measures and the hardening |
 | Review of TADYS09a | Contract 9 "As built"; TADYS09b: `budgetInForce`, not `paid`; TADYS09c shares only the condition, not the walk over raises of 0 |
+
+### Second amendment, 22 December 2026: the final text of part 39
+
+It came while TADYS09c was being built from the first text. In the table above it replaces the rows on `monthMedia`, on the months given to `view`, on "no managed account", and "would now be 4108". There are still 27 steps; no step after TADYS09c had begun.
+
+| Point | What was done |
+| --- | --- |
+| `paidDays` instead of `paidThrough` and `monthMedia` | TADYS09d, now directly after TADYS09c and before TADYS09b, so that nothing is built on the old reader. The definition stands in contract 17.3 only. Rule 0 of the renewal reads it too, so this track and part 39 cannot disagree on what is paid |
+| `ads_charges.paid_at` | Migration 4108, not in 4107 as the hand-over says: 4107 is applied by then. The hardening migration would now be 4109. For a paid void charge `countVoid` writes it |
+| One call of `view`, the present month | `shareMonths` and the second call go in TADYS09d |
+| "No managed account" | No booked day in the last 14 days (was 35), and the newest `first` older than 14 days as before. A share of 0 and 0 stays today's rule, also with a port registered |
+| `settle` and `spendOpen` | Unchanged and agreed with part 39: `spendOpen` first, the alarm `share_open` once, the first time a refund that is due meets `open`. No earlier question by the job |
+
+**Independent critic of the second amendment, 22 December 2026**
+
+*The addition to `paidDays` is right and needed.* Walked against `decide` (`set-budget.ts`), `countVoid`, `takeEffect` (`sync.ts`), `insertCharge` and `windDown`:
+
+| History | Days | Money |
+| --- | --- | --- |
+| A unpaid, replaced by B in the same order, A paid | from A's payment | A's budget is in force, B is replaced by the rest; without the addition 0 |
+| A unpaid, stopped, B made, A paid after it | from A's payment | the same: `renew` is true again, A's money pays the present order |
+| A paid after the stop, B made later | 0 until B is paid or costs 0 | A is only `left` and lowers B |
+| A paid, renewal paid, stopped, B made | 0 until B is paid | the old charges are neither void nor made after B |
+| A for November only, replaced on 2 December, A paid | December 0 until the job's renewal of December is paid | a `raise` stands in B's place and never counts: too few days for a while, never too many |
+
+Money of an earlier order can come after a new start only while Stripe has not been told of the void, and no charge of the new order is tried in that time. No renewal can come this way, for a stop voids the unpaid ones.
+**Narrowed** all the same to a void `first`, so that no other charge ever can; and the same moment now counts, else a clock that stands still in a test, or two servers a few milliseconds apart, give 0 days for a month that is paid.
+
+| Checked | Result |
+| --- | --- |
+| Rule 0 by `paidDays` | Not always the old answer, and better: a void `first` through the next month gives the same; a paid `raise` no longer counts, and the port reads the same function, so its `open` lacks that month too and the renewal keeps nothing twice |
+| `paid_at` null, 4108 | Null counts as not paid: too few days, never too many. A nullable column without a default rewrites no row; row security and grants hold for the table; `keep` in the restore |
+| New account booked with 0; paused account; 15 days without figures | Charge 593.60, January 1,000.00; the unsettled days are kept once and do not add up month by month (the charge never passes the wanted budget); rule 2, too low, only a pause |
+| Start after a stop | `decide` clears `stopped_at` before B is paid; the newest `first` alone then holds the answer at 0. Rows added to the table of 17.3 |
+| Plan compared by script | Gone are only the `WAIT:` gate, the `monthMedia` checks and `coverage.test.ts` in 09d (its cases move, with the reader they tested). No limit, model, review, requirement cover or other protected file changed |
+
+**Decided by the orchestrator: taken in, for S10** (contract 8, brief TADYS10). The "day collection began" of contract 8 is the day the newest paid `first` was *made*. With `paid_at` it could be the day its money *came*; nothing can be spent before. Today a `first` paid late, before any day is booked, keeps money for days without advertising,
+so the next charge can be higher by them (evened out by the renewal after it). Recommended for S10; it changes rule (b) of section 8 for tenants without lead finding too, so the author and critic left the choice open.
+

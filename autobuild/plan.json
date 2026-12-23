@@ -40,7 +40,7 @@
     "Q41.526": "Service credits leave advertising invoices out",
     "Q41.527": "The Stripe stand-in: invoices, credit notes, refunds, disputes, clock and control of events, each from a named page",
     "Q41.528": "Isolation and permission cases for every table, procedure, job and function, and the named attacks",
-    "Q41.529": "The share of lead finding: ledger kind shared, the share port, two readers, what a renewal keeps, settling before every refund and deletion"
+    "Q41.529": "The share of lead finding: ledger kind shared, the share port, the days of a month that are paid, what a renewal keeps, settling before every refund and deletion"
   },
   "kpis": [
     {
@@ -80,7 +80,7 @@
     },
     {
       "id": "K4",
-      "name": "Failed requests during an upgrade (the track adds three migrations)",
+      "name": "Failed requests during an upgrade (the track adds four migrations)",
       "target": "0 of at least 5,000, not worse than main",
       "how": "pnpm kpi:k4 --gate",
       "step": "TADYS16"
@@ -1492,6 +1492,135 @@
       "skip_verify": true
     },
     {
+      "id": "TADYS09d",
+      "title": "Which days of a month are paid, and the port's final text",
+      "milestone": "M5",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Another track gives out money by these days, and a charge keeps its moment for ever; stops, new starts and late payments are easy to get subtly wrong, so opus high with an independent opus high review.",
+      "depends_on": [
+        "TADYS09c"
+      ],
+      "covers": [
+        "Q41.529",
+        "Q41.501"
+      ],
+      "checks": [
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS09d packages/server/test/advertising/funds/paid-days.test.ts",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "node -e \"const f=require('fs');const cut=(t)=>{const a=t.indexOf('export interface BudgetSharePort');return [a<0?'':t.slice(a,t.indexOf('export function registerBudgetShare',a)).trim(),t.includes('export function budgetShare(): BudgetSharePort | null')]};const t=f.readFileSync('autobuild/SPEC.md','utf8');const h=f.readFileSync('packages/server/src/advertising/share-port.ts','utf8');const s=cut(t);const p=cut(h);const n=(x)=>x.replace(/[\\\\s,;]/g,'');if(!s[0]||n(s[0])!==n(p[0])||!p[1]){console.error('share-port.ts differs from Q41.529');process.exit(1)}const w=(x)=>x.replace(/[\\\\s*]+/g,' ');const i=t.indexOf('lock nothing but');const two=t.slice(i,t.indexOf('for update.',i)+11);if(i<0||!w(h.slice(0,h.indexOf('export interface BudgetSharePort'))).includes(w(two))){console.error('the head of share-port.ts lacks the sentences of Q41.529');process.exit(1)}\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "grep -q 'paid_at' packages/db/migrations/tenant/4108_ads_charges_paid_at.sql && grep -q \"'paid_at'\" packages/db/src/schema/tenant.ts || { echo 'paid_at is missing in 4108 or in schema/tenant.ts'; exit 1; }",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "if grep -rnE 'paidThrough|monthMedia' packages/server/src packages/server/test/advertising || grep -rn 'shareMonths' packages/server/src/advertising/funds; then echo 'a reader or helper of the first text is left'; exit 1; fi",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "git diff --numstat HEAD -- packages/server/test/advertising/funds/charges.test.ts | awk '$1+$2>6 {print \"charges.test.ts: more than paidAt was changed\"; exit 1}'",
+          "timeout_s": 30
+        },
+        {
+          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS09d 'funds readers: paidDays|funds readers: the answer stays|charges: paid at|share port: word for word|share port: nothing registered|share port: registered|ads funds tables: checks|charges: rows' packages/server/test/advertising/funds/paid-days.test.ts packages/server/test/advertising/funds/share-port.test.ts packages/server/test/advertising/funds/charges.test.ts packages/server/test/advertising/funds/sync.test.ts packages/db/test/ads-funds-tables.test.ts packages/db/test/tenant-tables.test.ts packages/server/test/advertising",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        }
+      ],
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "docs/contracts",
+        "docs/design",
+        "docs/plan",
+        "docs/REQUIREMENTS.md",
+        "autobuild/archive",
+        "autobuild/specs",
+        "tools/contract-frozen.json",
+        "tools/contract-pending.json",
+        "tools/accept",
+        "tools/checks",
+        "tools/test",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "vitest.config.ts",
+        "packages/jobs",
+        "packages/server/test/billing",
+        "packages/server/test/billing-stage",
+        "tools/kpi/k1.mjs",
+        "tools/kpi/k2.mjs",
+        "autobuild/steps/verify-proof.mjs",
+        "autobuild/steps/TADY-contract.md",
+        "package.json",
+        "packages/db/migrations/tenant/4105_ads_funds.sql",
+        "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/platform/4106_ads_fees.sql",
+        "packages/server/test/advertising/funds/ledger.cases.ts",
+        "packages/server/test/advertising/funds/ledger.properties.ts",
+        "packages/server/test/advertising/funds/ledger.reference.ts",
+        "tools/stripe-mock/test/subscriptions.test.ts",
+        "tools/stripe-mock/test/credits-routes.test.ts",
+        "packages/server-admin/test/credits/apply.test.ts",
+        "packages/server-admin/test/credits/compute.test.ts",
+        "packages/server-admin/test/credits/month.test.ts",
+        "packages/server-admin/test/credits/permissions.test.ts",
+        "packages/server-admin/test/credits/procedures.test.ts",
+        "packages/server-admin/test/credits/races.test.ts",
+        "packages/server-admin/test/credits/run.test.ts",
+        "packages/server-admin/test/credits/schema.test.ts",
+        "packages/server-admin/test/credits/support.ts",
+        "packages/server-admin/test/credits/tools.d.ts",
+        "packages/server-admin/test/credits/uptime.test.ts",
+        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
+        "packages/server-admin/test/export-delete/export-delete.test.ts",
+        "packages/server-admin/test/export-delete/object-order.test.ts",
+        "packages/server/test/advertising/funds/agreement.test.ts",
+        "packages/server/test/advertising/funds/amounts.test.ts",
+        "packages/server/test/advertising/funds/attempt.test.ts",
+        "packages/server/test/advertising/funds/book.test.ts",
+        "packages/server/test/advertising/funds/credit-back.test.ts",
+        "packages/server/test/advertising/funds/customer.test.ts",
+        "packages/server/test/advertising/funds/events.test.ts",
+        "packages/server/test/advertising/funds/fee.test.ts",
+        "packages/server/test/advertising/funds/invoice-race.test.ts",
+        "packages/server/test/advertising/funds/invoice.test.ts",
+        "packages/server/test/advertising/funds/ledger.selftest.test.ts",
+        "packages/server/test/advertising/funds/ledger.test.ts",
+        "packages/server/test/advertising/funds/set-budget-race.test.ts",
+        "packages/server/test/advertising/funds/set-budget.test.ts",
+        "packages/server/test/advertising/funds/sync.test.ts",
+        "packages/server/test/advertising/funds/tell.test.ts",
+        "packages/server/test/advertising/funds/shared.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TADYS09b",
       "title": "The port for the server core, and its registration at start",
       "milestone": "M5",
@@ -1500,7 +1629,7 @@
       "effort": "high",
       "why": "The interface another track builds on, and one line in the start-up of two hosted apps that must never fail, so opus high with an independent opus high review.",
       "depends_on": [
-        "TADYS09c"
+        "TADYS09d"
       ],
       "covers": [
         "Q41.523",
@@ -1569,6 +1698,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -1667,6 +1797,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -1764,6 +1895,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -1862,6 +1994,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -1957,6 +2090,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -2057,6 +2191,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -2153,6 +2288,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -2173,110 +2309,6 @@
         "packages/server-admin/test/export-delete/delete-cancels.test.ts",
         "packages/server-admin/test/export-delete/export-delete.test.ts",
         "packages/server-admin/test/export-delete/object-order.test.ts"
-      ],
-      "review": {
-        "model": "opus",
-        "effort": "high"
-      },
-      "skip_verify": true
-    },
-    {
-      "id": "TADYS09d",
-      "title": "The advertising money of a month, for lead finding",
-      "milestone": "M7",
-      "kind": "build",
-      "model": "opus",
-      "effort": "high",
-      "why": "A small reader, but another track sizes a share of the tenant's money by it, so opus high with an independent opus high review; placed late because part 39 still sends its definition.",
-      "depends_on": [
-        "TADYS13b"
-      ],
-      "covers": [
-        "Q41.529"
-      ],
-      "checks": [
-        {
-          "cmd": "if grep -n 'WAIT:' autobuild/steps/TADYS09d.md autobuild/steps/TADY-contract.md; then echo 'the definition of monthMedia has not been put in'; exit 1; fi",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "node autobuild/steps/verify-proof.mjs check TADYS09d packages/server/test/advertising/funds/month-media.test.ts",
-          "timeout_s": 60
-        },
-        {
-          "cmd": "test -z \"$(grep -rl monthMedia packages/server/src packages/server-admin/src | grep -vE 'advertising/funds/(coverage|index)[.]ts$')\" || { echo 'monthMedia is used outside coverage.ts and index.ts'; exit 1; }",
-          "timeout_s": 30
-        },
-        {
-          "cmd": "node autobuild/steps/verify-proof.mjs tests TADYS09d 'funds readers: monthMedia|funds readers: paidThrough' packages/server/test/advertising/funds/month-media.test.ts packages/server/test/advertising/funds/coverage.test.ts",
-          "timeout_s": 900
-        },
-        {
-          "cmd": "node tools/verify.mjs --only typecheck",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only lint",
-          "timeout_s": 600
-        },
-        {
-          "cmd": "node tools/verify.mjs --only check",
-          "timeout_s": 900
-        }
-      ],
-      "protect": [
-        "packages/blocks/test/contract",
-        "packages/config/test/contract",
-        "packages/db/test/contract",
-        "packages/permissions/test/contract",
-        "packages/records/test/contract",
-        "packages/server-admin/test/contract",
-        "packages/server/test/contract",
-        "docs/contracts",
-        "docs/design",
-        "docs/plan",
-        "docs/REQUIREMENTS.md",
-        "autobuild/archive",
-        "autobuild/specs",
-        "tools/contract-frozen.json",
-        "tools/contract-pending.json",
-        "tools/accept",
-        "tools/checks",
-        "tools/test",
-        "tools/verify.mjs",
-        "tools/verify-run.mjs",
-        "vitest.config.ts",
-        "packages/jobs",
-        "packages/server/test/billing",
-        "packages/server/test/billing-stage",
-        "tools/kpi/k1.mjs",
-        "tools/kpi/k2.mjs",
-        "autobuild/steps/verify-proof.mjs",
-        "autobuild/steps/TADY-contract.md",
-        "package.json",
-        "packages/db/migrations/tenant/4105_ads_funds.sql",
-        "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
-        "packages/db/migrations/platform/4106_ads_fees.sql",
-        "packages/server/test/advertising/funds/ledger.cases.ts",
-        "packages/server/test/advertising/funds/ledger.properties.ts",
-        "packages/server/test/advertising/funds/ledger.reference.ts",
-        "tools/stripe-mock/test/subscriptions.test.ts",
-        "tools/stripe-mock/test/credits-routes.test.ts",
-        "packages/server-admin/test/credits/apply.test.ts",
-        "packages/server-admin/test/credits/compute.test.ts",
-        "packages/server-admin/test/credits/month.test.ts",
-        "packages/server-admin/test/credits/permissions.test.ts",
-        "packages/server-admin/test/credits/procedures.test.ts",
-        "packages/server-admin/test/credits/races.test.ts",
-        "packages/server-admin/test/credits/run.test.ts",
-        "packages/server-admin/test/credits/schema.test.ts",
-        "packages/server-admin/test/credits/support.ts",
-        "packages/server-admin/test/credits/tools.d.ts",
-        "packages/server-admin/test/credits/uptime.test.ts",
-        "packages/server-admin/test/export-delete/delete-cancels.test.ts",
-        "packages/server-admin/test/export-delete/export-delete.test.ts",
-        "packages/server-admin/test/export-delete/object-order.test.ts",
-        "packages/server/test/advertising/funds/coverage.test.ts"
       ],
       "review": {
         "model": "opus",
@@ -2358,6 +2390,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -2465,6 +2498,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -2578,6 +2612,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -2692,6 +2727,7 @@
         "package.json",
         "packages/db/migrations/tenant/4105_ads_funds.sql",
         "packages/db/migrations/tenant/4107_ads_funds_shared.sql",
+        "packages/db/migrations/tenant/4108_ads_charges_paid_at.sql",
         "packages/db/migrations/platform/4106_ads_fees.sql",
         "packages/server/test/advertising/funds/ledger.cases.ts",
         "packages/server/test/advertising/funds/ledger.properties.ts",
@@ -2758,7 +2794,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "for i in TADYS01 TADYS03 TADYS04 TADYS06b TADYS07a TADYS07b TADYS08 TADYS09a TADYS09c TADYS09b TADYS10 TADYS11a TADYS11b TADYS12 TADYS13a TADYS13b TADYS09d TADYS15; do test -s autobuild/reports/$i.review.md && grep -q \"| TADY | $i |\" autobuild/FABLE_OWED.md || { echo \"missing review or FABLE_OWED line of $i\"; exit 1; }; done",
+          "cmd": "for i in TADYS01 TADYS03 TADYS04 TADYS06b TADYS07a TADYS07b TADYS08 TADYS09a TADYS09c TADYS09d TADYS09b TADYS10 TADYS11a TADYS11b TADYS12 TADYS13a TADYS13b TADYS15; do test -s autobuild/reports/$i.review.md && grep -q \"| TADY | $i |\" autobuild/FABLE_OWED.md || { echo \"missing review or FABLE_OWED line of $i\"; exit 1; }; done",
           "timeout_s": 60
         },
         {
@@ -2842,7 +2878,7 @@
           "timeout_s": 60
         },
         {
-          "cmd": "grep -qxF '## Advertising funds (track TADY)' docs/ARCHITECTURE.md && for w in ads_funds ads_charges ads_funding ads_refunds syncInvoice setBudget budgetInForce setFundsAlarm advertising.funds-closeout advertising.funds.lowered bookSpend BudgetSharePort paidThrough monthMedia finder_shares; do awk '/^## Advertising funds \\(track TADY\\)$/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done; grep -qxF '## Work on advertising funds' docs/HOWTO.md",
+          "cmd": "grep -qxF '## Advertising funds (track TADY)' docs/ARCHITECTURE.md && for w in ads_funds ads_charges ads_funding ads_refunds syncInvoice setBudget budgetInForce setFundsAlarm advertising.funds-closeout advertising.funds.lowered bookSpend BudgetSharePort paidDays paid_at finder_shares; do awk '/^## Advertising funds \\(track TADY\\)$/{s=1;next} /^## /{s=0} s' docs/ARCHITECTURE.md | grep -qF \"$w\" || { echo \"ARCHITECTURE lacks $w\"; exit 1; }; done; grep -qxF '## Work on advertising funds' docs/HOWTO.md",
           "timeout_s": 60
         },
         {
