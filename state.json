@@ -31,7 +31,7 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T21:47:46.776Z",
+   "beat": "2026-12-23T21:58:01.651Z",
    "slots": 12,
    "read": 130
   },
@@ -823,6 +823,14 @@
    "chain": "a",
    "deploy": "platform migration 1206_signin_company.sql and tenant migration 1210_signin_company.sql, both additive, before the new code serves; no new required variable (a warning without TENANT_SECRETS_KEYS), no start-up check; keys signin.sso and signin.scim stay off",
    "at": "2026-12-23T21:48:06.579Z"
+  },
+  {
+   "pr": 178,
+   "what": "repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4)",
+   "branch": "claude/repair-shutdown-c",
+   "chain": "c",
+   "deploy": "nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms",
+   "at": "2026-12-23T21:58:01.651Z"
   }
  ],
  "laneHeadSince": "2026-12-23T21:19:45.207Z",

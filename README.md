@@ -158,6 +158,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 14. Pull request 163, TIMPCO (chain D). Stood at place 5 until 21:19 UTC; dropped by the board through chain D's own mistake, see order 117, chain d. Deploy: nothing
 15. Pull request 176, TSCH2, chain a. Deploy: tenant migrations 3730 to 3733, additive, before the new code serves; no required variable (OAUTH_GOOGLE_*, OAUTH_MICROSOFT_* optional, for the sign-in only); no start-up check
 16. Pull request 177, T12E, chain a. Deploy: platform migration 1206_signin_company.sql and tenant migration 1210_signin_company.sql, both additive, before the new code serves; no new required variable (a warning without TENANT_SECRETS_KEYS), no start-up check; keys signin.sso and signin.scim stay off
+17. Pull request 178, repair of main: a stopping server no longer resets requests it has not read (order 99, T15K-F4), chain c. Deploy: nothing (no migration, variable, start-up check or online step); a normal stop takes about 0.1 s instead of 10 ms
 
 ## Who builds what
 
@@ -258,7 +259,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 - a: last heard from 2026-12-23T21:56Z, orders read 134 of 135; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 135; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T21:47Z, orders read 130 of 135; 12 places
+- c: last heard from 2026-12-23T21:58Z, orders read 130 of 135; 12 places
 - d: last heard from 2026-12-23T21:57Z, orders read 135 of 135; 14 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 135; marked away until 2026-12-24T21:00Z; 20 places
 
