@@ -43,7 +43,9 @@
     "Merge review of 23 December 2026, finding 2, four points left to track T11F through the chain session, NO step here: exportSourceFor picks `branch` for a database only the registry knows; lifecycle.exportLink and archiveLink write no row in the tenant's log (REQUIREMENTS section 9, B5); OPENER and DIRECT in packages/server-admin/test/tenant-access/logged.test.ts do not know purgeTenantBatch; finishArchiveRuns stays silent for a registry-only database. TS6DS14 checks whether main or T11F brought them; what is missing goes to the closing report.",
     "Generated tables (track TS10A), decided: a placed type is copied (record policy by prefix, the ledger replayed on the target first); the move is refused while a placement is copying, switching or reverting or a column is filling, and with a standby configured; the hourly generated phase waits for a moving tenant (TS6DS01c). To tell TS10B when this track lands: its jobs should not start a copy while the tenant has an open move.",
     "WORKED IN (TS6DS06d new; TS6DS06b, TS6DS07a, TS6DS07b, TS6DS10b, TS6DS14, TS6DS16). From TS6DS01b and its review, 23 December 2026. (1) db:logs switch, db:storage revert and feed:reset held no lock while they wrote: a lock per tenant on the platform database, erp:tenant-tools:<tenant>, shared for the tools, exclusive in setState for the moment a move becomes copying or read_only; not erp:online:meta, which a window holds for minutes and db:online for hours. Order: erp:move, erp:online:meta, erp:tenant-tools, erp:hosting. (2) The switch to the standby stops in stage `after` while a tenant is in its window: no code change; the operator ends the move with db:move run --id, then --resume (runbook by TS6DS16, proven by TS6DS14). (3) A move with notice_hours 0 is announced like any other while its window is still ahead (TS6DS10b, with a test).",
-    "WORKED IN (TS6DS01c, TS6DS07a), from chain session A and the review of TS6BS09b (23 December 2026): the generated-migrations phase read each tenant's database_id once, at its start; a tenant moved during a run would have lost its ddl_pending. TS6DS01c reads the open move and the present database again after the phase has its lock (movedAway in packages/db/src/generated/apply.ts) and tests a move that starts during a run; TS6DS07a tries again on lock_busy. MERGE: TS6B (claude/final-build-ts6b) changes the same phase; when it comes in with main, movedAway and its cases in apply.test.ts must survive, for its registry databases too."
+    "WORKED IN (TS6DS01c, TS6DS07a), from chain session A and the review of TS6BS09b (23 December 2026): the generated-migrations phase read each tenant's database_id once, at its start; a tenant moved during a run would have lost its ddl_pending. TS6DS01c reads the open move and the present database again after the phase has its lock (movedAway in packages/db/src/generated/apply.ts) and tests a move that starts during a run; TS6DS07a tries again on lock_busy. MERGE: TS6B (claude/final-build-ts6b) changes the same phase; when it comes in with main, movedAway and its cases in apply.test.ts must survive, for its registry databases too.",
+    "WORKED IN (TS6DS06e): TS6DS06c and its review left a window of at most 60 s at the switch in which an export of the live database that begins there may read the source by a kept route and miss a row written to the target. TS6DS06e closes it with the deletion's MOVE_SETTLE_MS.",
+    "TS6DS06c's review changed packages/server-admin/src/lifecycle/branch.ts, a file T11F owns: when T11F comes with main, keep both sides (a branch is used only if the tenant still lives in its database once it is ready; an old branch found by name is deleted first)."
   ],
   "requirements": {
     "Q30.50": "Move rows: platform migration 3030 with platform.tenant_moves and three client functions; pnpm db:online refuses during a move; tenancy §3 and §8",
@@ -896,6 +898,48 @@
       "skip_verify": true
     },
     {
+      "id": "TS6DS06e",
+      "title": "An export of the live database waits until a switch has settled",
+      "milestone": "M2",
+      "group": 2,
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Closes the window TS6DS06c left open: rows could be missing from an export that ends done. A race between processes with a kept route, so Opus builds and reviews it.",
+      "depends_on": [
+        "TS6DS06c"
+      ],
+      "covers": [
+        "Q30.56",
+        "Q30.57"
+      ],
+      "checks": [
+        "grep -qxF 'Verify: exit 0' autobuild/reports/TS6DS06e.md || { echo 'autobuild/reports/TS6DS06e.md lacks the line Verify: exit 0 (one full pnpm verify run to its end)'; exit 1; }",
+        "f=autobuild/reports/TS6DS06e.review.md; [ ! -f $f ] || grep -qxF 'No changes needed.' $f || grep -qxF 'Verify: exit 0' $f || { echo \"$f needs the line 'No changes needed.' or, after a change, 'Verify: exit 0'\"; exit 1; }",
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server-admin/test/lifecycle packages/server-admin/test/export-delete",
+          "timeout_s": 1500
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TS6DS06d",
       "title": "The owner tools and a move keep apart: one lock per tenant",
       "milestone": "M2",
@@ -951,7 +995,8 @@
       "depends_on": [
         "TS6DS01c",
         "TS6DS06d",
-        "TS6DS06c"
+        "TS6DS06c",
+        "TS6DS06e"
       ],
       "covers": [
         "Q30.52",
