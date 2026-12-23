@@ -25,6 +25,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the stored billing state of every tenant brought in line with the computed one (migration 0644): takes no id, answers tenant ids and two state names',
   billing_notices_claim:
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
+  tenant_moves_due_notices:
+    'the moves of every tenant whose notice is still to be sent (migration 3030): takes no id, answers move id, tenant id, window and minutes',
 };
 
 export const functions: PlatformInputs = {
@@ -1206,6 +1208,24 @@ export const functions: PlatformInputs = {
   database_endpoint: {
     args: [
       { type: 'text', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+  },
+  // The moves between databases (track TS6D, migration 3030). `tenant_move_notice` is asked with the
+  // tenant id the server passes (tenancy.md §3): B's id answers the window, the minutes and the state
+  // of B's own move (none in this world), an id of B that names no tenant nothing.
+  // `tenant_moves_due_notices` takes no id (`ACROSS_TENANTS`). `tenant_move_notice_sent` takes a
+  // move's id and its window: no id of B names a move, so it marks nothing.
+  tenant_move_notice: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
+  tenant_moves_due_notices: { args: [{ type: 'int', value: () => 100 }] },
+  tenant_move_notice_sent: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+      { type: 'timestamptz', value: () => later(HOUR) },
     ],
   },
   // The reference rates take no tenant id and store public data only. A's tenant id rides in the

@@ -666,6 +666,21 @@ export interface PlatformApi {
    * erp_client, `admin` for erp_admin); null when that role has none there.
    */
   database_endpoint(databaseId: string): Promise<string | null>;
+  /**
+   * The open move of the tenant to another database, from 24 hours before its window until the
+   * switch (part 30, 2.22 and 3.5); null otherwise.
+   */
+  tenant_move_notice(tenantId: string): Promise<TenantMoveNotice | null>;
+  /**
+   * At most `limit` moves (1 to 100, else `INVALID_LIMIT`) whose notice is still to be sent, of
+   * every tenant, the oldest window first.
+   */
+  tenant_moves_due_notices(limit: number): Promise<DueMoveNotice[]>;
+  /**
+   * Marks a move's notice as sent, once, and only while the move still has the window that was
+   * announced (`windowAt` as `tenant_moves_due_notices` gave it).
+   */
+  tenant_move_notice_sent(moveId: string, windowAt: Date): Promise<void>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -811,6 +826,33 @@ export interface DatabaseEntry {
   state: DatabaseState;
   acceptsNew: boolean;
   touchedAt: Date | null;
+}
+
+/** The life of a move of a tenant to another database (`platform.tenant_moves`, part 30, 3.5). */
+export type MoveState =
+  | 'scheduled'
+  | 'copying'
+  | 'ready'
+  | 'read_only'
+  | 'verifying'
+  | 'switching'
+  | 'switched'
+  | 'cleaning'
+  | 'done'
+  | 'aborted'
+  | 'failed';
+/** What `tenant_move_notice` answers: the window of the tenant's open move, nothing else of it. */
+export interface TenantMoveNotice {
+  windowAt: Date;
+  expectedMinutes: number | null;
+  state: MoveState;
+}
+/** A move whose notice is due, as `tenant_moves_due_notices` answers it; `id` is the move's. */
+export interface DueMoveNotice {
+  id: string;
+  tenantId: string;
+  windowAt: Date;
+  expectedMinutes: number | null;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */

@@ -386,6 +386,9 @@ describe('the write path is the only writable tenant transaction (§5.1)', () =>
         // flag of each database on the migrator pool and the tenant list on a platform connection.
         'logs-switch.ts',
         'migrate.ts',
+        // TS6DS01b: whether a tenant is being moved, for the owner tools (not exported from the
+        // entry): one read of `platform.tenant_moves` on a platform connection of the migrator.
+        'move-guard.ts',
         'online.ts',
         'platform-api.ts',
         // T11FS01: the two owner-function calls of the batch deletion on the admin pool.

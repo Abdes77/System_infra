@@ -1,8 +1,10 @@
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { Json, OnlineStep, OnlineStepContext } from '../../src/contract.ts';
+import { newId } from '../../src/id.ts';
 import { loadSteps, runOnline } from '../../src/online.ts';
+import { SCRATCH_TIMEOUT_MS, type ScratchDb, scratchDatabases } from '../dated/scratch.ts';
 import { run as runExample, total } from '../fixtures/online/0001_example.ts';
 import { scratch } from './support.ts';
 
@@ -169,5 +171,95 @@ describe('db:online', () => {
     await runOnline({ ...options(s, steps), log: (l) => lines.push(l) });
     await runOnline({ ...options(s, steps), log: (l) => lines.push(l) });
     expect(lines.filter((l) => l.includes('without a file'))).toEqual([]);
+  });
+});
+
+// The bookkeeping schema `meta` of a real run, in a platform database of this file's own: a move in
+// a working state in the shared one would refuse other files' runs.
+describe('db:online during a move of a tenant (docs/contracts/tenancy.md §8)', () => {
+  const dbs = scratchDatabases('erp_ts6d_online_');
+  const tenantId = newId();
+  const moveId = newId();
+  let db: ScratchDb;
+  beforeAll(async () => {
+    db = await dbs.createMigrated();
+    db.psql(
+      `insert into platform.plans (key, name) values ('moves', 'Moves');
+       insert into platform.databases (id, region) select 'other', region
+         from platform.databases where id = 'main';
+       insert into platform.tenants (id, name, subdomain, region, database_id, plan_key)
+         select '${tenantId}', 'Move', 'onlinemove', region, id, 'moves'
+           from platform.databases where id = 'main';
+       insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, window_at, reason)
+         values ('${moveId}', '${tenantId}', 'main', 'other', now() + interval '2 days', 'a test')`,
+    );
+  }, SCRATCH_TIMEOUT_MS);
+
+  const setState = (state: string) =>
+    db.psql(`update platform.tenant_moves set state = '${state}' where id = '${moveId}'`);
+  const recorded = () => db.psql(`select id from meta.online_steps where id like '9%' order by id`);
+  const online = (steps: OnlineStep[]) => runOnline({ env: db.env, steps, log: () => {} });
+  const step = (id: string, run: OnlineStep['run'] = async () => {}): OnlineStep => ({ id, run });
+
+  it('refuses from copying to switching with one line that names the move, and records nothing', async () => {
+    for (const state of ['copying', 'ready', 'read_only', 'verifying', 'switching']) {
+      setState(state);
+      let ran = false;
+      const message = await online([
+        step('9001_refused', async () => {
+          ran = true;
+        }),
+      ]).then(
+        () => 'accepted',
+        (e: Error) => e.message,
+      );
+      expect(message, state).toBe(
+        `refused before 9001_refused: 1 move(s) of a tenant in progress: ${moveId} (tenant ${tenantId}, ${state}); run this again when they have ended`,
+      );
+      expect(ran, state).toBe(false);
+      expect(recorded(), state).toBe('');
+    }
+  });
+
+  it('runs in every other state', async () => {
+    const states = ['scheduled', 'switched', 'cleaning', 'done', 'aborted', 'failed'];
+    for (const [i, state] of states.entries()) {
+      setState(state);
+      const id = `901${i}_allowed`;
+      expect((await online([step(id)])).ran, state).toEqual([id]);
+    }
+  });
+
+  it('looks before each step: a move that began during a step stops the next one', async () => {
+    setState('scheduled');
+    const steps = [
+      step('9101_first', async () => {
+        setState('copying');
+      }),
+      step('9102_second'),
+    ];
+    await expect(online(steps)).rejects.toThrow('refused before 9102_second');
+    expect(recorded()).toContain('9101_first');
+    expect(recorded()).not.toContain('9102_second');
+    setState('done');
+    expect(await online(steps)).toEqual({ ran: ['9102_second'], skipped: ['9101_first'] });
+  });
+
+  it('does not look in a run with another bookkeeping schema, nor refuse an older platform database', async () => {
+    setState('copying');
+    const own = await runOnline({
+      env: db.env,
+      schema: 'meta_t_moves',
+      steps: [step('9201_own')],
+      log: () => {},
+    });
+    expect(own.ran).toEqual(['9201_own']);
+    db.psql('alter table platform.tenant_moves rename to tenant_moves_later');
+    try {
+      expect((await online([step('9202_older')])).ran).toEqual(['9202_older']);
+    } finally {
+      db.psql('alter table platform.tenant_moves_later rename to tenant_moves');
+    }
   });
 });

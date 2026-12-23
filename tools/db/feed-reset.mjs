@@ -6,12 +6,16 @@
 // the migrator (`bumpFeedEpoch`), with its audit row. Without `--target` the databases come from
 // the environment (as `pnpm db:migrate`): `tools/rehearse/restore.mjs` runs it that way against
 // the restored copy. Prints one line per tenant and a last line `feed:reset <n> tenants`; exits 1
-// on a bad command line or when any tenant failed (the others are still raised).
+// on a bad command line or when any tenant failed (the others are still raised). A tenant in the
+// window of a move to another database (`read_only`, `verifying`, `switching`) is refused and counts
+// as failed; one that is only being copied is raised (after a switch to the standby every epoch must
+// be), and the move then copies anew.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { bumpFeedEpoch } from '../../packages/db/src/change-feed.ts';
 import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { movingReason, WINDOW_STATES, withMoveLookup } from '../../packages/db/src/move-guard.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const USAGE = 'usage: pnpm feed:reset -- --all | --tenant <uuid> [--target <t>]';
@@ -78,16 +82,24 @@ export async function main(argv, io = {}, env = process.env) {
   }
   let raised = 0;
   let failed = 0;
-  for (const id of tenants) {
-    try {
-      const epoch = await bumpFeedEpoch(id, vars);
-      out(`tenant ${id}: epoch ${epoch}`);
-      raised += 1;
-    } catch (e) {
-      err(`tenant ${id}: failed: ${reason(e)}`);
-      failed += 1;
+  await withMoveLookup(vars, async (moveOf) => {
+    for (const id of tenants) {
+      try {
+        const move = await moveOf(id);
+        if (move && WINDOW_STATES.includes(move.state)) {
+          err(`tenant ${id}: refused: ${movingReason(move)}`);
+          failed += 1;
+          continue;
+        }
+        const epoch = await bumpFeedEpoch(id, vars);
+        out(`tenant ${id}: epoch ${epoch}`);
+        raised += 1;
+      } catch (e) {
+        err(`tenant ${id}: failed: ${reason(e)}`);
+        failed += 1;
+      }
     }
-  }
+  });
   out(`feed:reset ${raised} tenants`);
   if (failed > 0) {
     err(`feed:reset: ${failed} tenant(s) failed`);

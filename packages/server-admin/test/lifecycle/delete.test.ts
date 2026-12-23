@@ -17,7 +17,12 @@ import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { fingerprint, rowCounts, tenantTables } from '../../../db/test/lifecycle/support.ts';
 import '../../src/index.ts';
-import { createDeleteRunner, type DeletePhase, RETAIN_LAG_MS } from '../../src/lifecycle/delete.ts';
+import {
+  createDeleteRunner,
+  type DeletePhase,
+  deleteTenant,
+  RETAIN_LAG_MS,
+} from '../../src/lifecycle/delete.ts';
 import {
   createOperation,
   getOperation,
@@ -328,6 +333,44 @@ describe('the deletion operation', () => {
       await withConn('migrator', 'platform', (c) =>
         c.query(`update platform.tenant_restore_runs set state = 'cancelled' where id = $1`, [run]),
       );
+    }
+  });
+
+  it('deletes the tenant’s moves between databases with it, and no other tenant’s (TS6DS01b)', async () => {
+    const gone = await newTenant('dlm');
+    const database = `dl${newId().replaceAll('-', '').slice(-16)}`;
+    const moves = (tenantId: string) =>
+      platformCount('platform.tenant_moves where tenant_id = $1::uuid', tenantId);
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        `insert into platform.databases (id, region, state, accepts_new)
+         values ($1, 'eu', 'retired', false)`,
+        [database],
+      );
+      for (const [tenantId, state] of [
+        [gone.tenantId, 'done'],
+        [gone.tenantId, 'scheduled'],
+        [b.tenantId, 'done'],
+      ]) {
+        await c.query(
+          `insert into platform.tenant_moves
+             (id, tenant_id, from_database_id, to_database_id, state, window_at, reason)
+           values ($1, $2, 'main', $3, $4, now() + interval '30 days', 'deletion check')`,
+          [newId(), tenantId, database, state],
+        );
+      }
+    });
+    try {
+      expect(await moves(gone.tenantId)).toBe(2);
+      await deleteTenant(gone.tenantId, undefined, { cancelSubscriptions: false });
+      expect(await moves(gone.tenantId)).toBe(0);
+      expect(await platformCount('platform.tenants where id = $1::uuid', gone.tenantId)).toBe(0);
+      expect(await moves(b.tenantId)).toBe(1);
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from platform.tenant_moves where to_database_id = $1', [database]);
+        await c.query('delete from platform.databases where id = $1', [database]);
+      });
     }
   });
 

@@ -29,6 +29,7 @@ import { DatedPartsError, formatDatedPartAction, maintainDatedParts } from './da
 import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { AUDIT_LOG_SOURCE, LOG_FLAG_CACHE_MS, type LogFlag, resetLogFlagCache } from './logs.ts';
 import { connect } from './migrate.ts';
+import { type MoveInProgress, movingReason, withMoveLookup } from './move-guard.ts';
 import { platformApi } from './platform-api.ts';
 import { openTenantPool, tenantDbFor, tenantStatement } from './tenant-db.ts';
 import { commitChange } from './write-path.ts';
@@ -674,27 +675,36 @@ export function stepLogsSwitchOptions(ctx: OnlineStepContext): LogsSwitchOptions
 /**
  * The engine's options for `pnpm db:logs switch`: every active tenant of the platform in id
  * order, its state kept in memory (each run starts over; every write is safe to repeat), and a
- * database whose flag changed less than the wait ago waits the rest.
+ * database whose flag changed less than the wait ago waits the rest. A tenant that is being moved
+ * is left out with a line and given to `onMoving`: the run is then not complete.
  */
 export function commandLogsSwitchOptions(
   env: Env,
   log?: (line: string) => void,
+  onMoving?: (move: MoveInProgress) => void,
 ): LogsSwitchOptions {
   const api = platformApi('migrator', env);
   return {
     env,
     databases: databasesOf(env),
-    async walk(fn) {
-      let after: string | null = null;
-      for (;;) {
-        const ids = await api.sweep_tenants(after, 100);
-        if (ids.length === 0) return;
-        for (const id of ids) {
-          await fn(id);
-          after = id;
+    walk: (fn) =>
+      withMoveLookup(env, async (moveOf) => {
+        let after: string | null = null;
+        for (;;) {
+          const ids = await api.sweep_tenants(after, 100);
+          if (ids.length === 0) return;
+          for (const id of ids) {
+            const move = await moveOf(id);
+            if (move) {
+              (log ?? console.log)(`tenant ${id}: skipped: ${movingReason(move)}`);
+              onMoving?.(move);
+            } else {
+              await fn(id);
+            }
+            after = id;
+          }
         }
-      }
-    },
+      }),
     async databaseOf(tenantId) {
       const runtime = await api.tenant_runtime(tenantId);
       return runtime ? runtime.databaseId : null;

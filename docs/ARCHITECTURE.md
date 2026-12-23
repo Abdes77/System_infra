@@ -616,6 +616,19 @@ definer functions of `platform_api`, granted to `erp_client`, `erp_admin` and, w
 - `database_endpoint(database_id)`: the sealed value of the row whose `role` is `session_user`
   (never `current_user`) without `erp_`, or null.
 
+Moves of tenants between databases (track TS6D, platform `3030_tenant_moves.sql`):
+`platform.tenant_moves` holds one row per move (from and to database, `window_at`, `notice_hours`,
+`expected_minutes`, the reason, progress in `cursor` and `stats`, its times) and its state:
+`scheduled`, `copying`, `ready`, `read_only`, `verifying`, `switching`, `switched`, `cleaning`,
+then `done`, `aborted` or `failed`; a partial unique index allows one open move per tenant.
+`erp_admin` holds the table, `erp_client` only `platform_api.tenant_move_notice`,
+`tenant_moves_due_notices` and `tenant_move_notice_sent` (tenancy.md §3). `deleteTenant` deletes
+the rows of its tenant. The migrator passes `hosting.enter`, so its tools look for a move
+themselves (`packages/db/src/move-guard.ts`): `pnpm db:online` starts no step while any move is
+between `copying` and `switching`, `pnpm db:storage revert` refuses that tenant, `pnpm db:logs
+switch` leaves it out and exits 1, and `pnpm feed:reset` does so in `read_only`, `verifying` and
+`switching` only.
+
 Placement (platform `3002_database_placement.sql`): the trigger `platform.tenants_place`
 (before insert on `platform.tenants`) sets `database_id` and `region`, with `r` the tenant's
 region or else that of the named database: (1) the named database when it is `shared`, `active`,

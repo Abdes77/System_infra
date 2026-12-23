@@ -201,6 +201,8 @@ export async function deleteTenant(
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [
       tenantId,
     ]);
+    // Moves between databases (TS6DS01b): they reference platform.tenants without a cascade.
+    await tx.query('delete from platform.tenant_moves where tenant_id = $1::uuid', [tenantId]);
     await tx.query('delete from platform.tenants where id = $1::uuid', [tenantId]);
     const deleted: DeletedTenant = {
       stripeCustomerId: removed.stripeCustomerId,

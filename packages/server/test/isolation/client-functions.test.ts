@@ -1,6 +1,6 @@
 // K1, the client role's function surface and the chain attack (T01AS23; docs/THREAT_MODEL.md, the
-// rows CF-1 to CF-10 and CF-TS6A-1; finding F-01; CF-10 is the sign-in methods of T05S02, CF-TS6A-1
-// the registry of databases of TS6AS01). The attacker runs arbitrary SQL as `erp_client` and knows
+// rows CF-1 to CF-10, CF-TS6A-1 and CF-TS6D-1; finding F-01; CF-10 is the sign-in methods of T05S02,
+// CF-TS6A-1 the registry of databases of TS6AS01, CF-TS6D-1 the moves of TS6DS01b). The attacker runs arbitrary SQL as `erp_client` and knows
 // nothing but the list of functions it may execute. This file pins that list (every function with
 // the threat-model row that admits or narrows it), proves that no function runs a temporary
 // object of the caller with its owner's rights (migration 0121), runs the chain from no id at all
@@ -32,7 +32,8 @@ type ThreatRow =
   | 'CF-7'
   | 'CF-8'
   | 'CF-10'
-  | 'CF-TS6A-1';
+  | 'CF-TS6A-1'
+  | 'CF-TS6D-1';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -236,6 +237,12 @@ const SURFACE: Record<string, Surface> = {
   // database that is not retired, and the caller's own sealed credential of any database.
   databases_list: at('CF-TS6A-1'),
   database_endpoint: at('CF-TS6A-1'),
+  // CF-TS6D-1: the moves of tenants between databases (track TS6D, migration 3030; pg_temp last):
+  // the window of a tenant's own move by its id; across tenants, ids and windows of the moves still
+  // to be announced; and the mark of one that was.
+  tenant_move_notice: at('CF-TS6D-1'),
+  tenant_moves_due_notices: at('CF-TS6D-1', 'recommended'),
+  tenant_move_notice_sent: at('CF-TS6D-1', 'recommended'),
 };
 
 /**
@@ -1232,6 +1239,63 @@ describe('the chain, as erp_client, from no id at all', () => {
     } finally {
       await withConn('migrator', 'platform', async (c) => {
         await c.query('delete from platform.database_credentials where database_id = $1', [db]);
+        await c.query('delete from platform.databases where id = $1', [db]);
+      });
+    }
+  });
+
+  it('CF-TS6D-1 admitted: with B’s id, the window, minutes and state of B’s move and nothing else; the table stays closed', async () => {
+    // A move of B to a retired database of this run, written as erp_migrator and removed at the
+    // end: its window is an hour ahead, and without its minutes it is not due to be announced.
+    const id = newId();
+    const db = `cf${id.replaceAll('-', '').slice(-16)}`;
+    const windowAt = new Date(Date.now() + HOUR);
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        "insert into platform.databases (id, region, state, accepts_new) values ($1, 'eu', 'retired', false)",
+        [db],
+      );
+      await c.query(
+        `insert into platform.tenant_moves
+           (id, tenant_id, from_database_id, to_database_id, window_at, reason)
+         values ($1::uuid, $2::uuid, 'main', $3, $4::timestamptz, 'cf reason')`,
+        [id, w.b.ids.tenantId, db, windowAt.toISOString()],
+      );
+    });
+    try {
+      await rolledBack(async (q) => {
+        const notice = (tenantId: string) => rowsOf(q, 'tenant_move_notice', ['uuid'], [tenantId]);
+        expect(await notice(w.b.ids.tenantId)).toEqual([
+          { window_at: windowAt, expected_minutes: null, state: 'scheduled' },
+        ]);
+        expect(await notice(w.a.ids.tenantId)).toEqual([]);
+        expect(await notice(id)).toEqual([]);
+        const due = await rowsOf(q, 'tenant_moves_due_notices', ['int4'], [100]);
+        expect(due.map((r) => r.id)).not.toContain(id);
+        for (const limit of [0, 101, null]) {
+          expect(await refusalOf(q, 'tenant_moves_due_notices', ['int4'], [limit])).toBe(
+            'INVALID_LIMIT',
+          );
+        }
+        // The mark needs the move's id and its window; with both it changes nothing else.
+        await rowsOf(
+          q,
+          'tenant_move_notice_sent',
+          ['uuid', 'timestamptz'],
+          [id, windowAt.toISOString()],
+        );
+        expect(await notice(w.b.ids.tenantId)).toHaveLength(1);
+        for (const text of [
+          'select * from platform.tenant_moves',
+          `update platform.tenant_moves set state = 'aborted'`,
+          'delete from platform.tenant_moves',
+        ]) {
+          expect((await q(text)).code, text).toBe('42501');
+        }
+      });
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from platform.tenant_moves where id = $1::uuid', [id]);
         await c.query('delete from platform.databases where id = $1', [db]);
       });
     }

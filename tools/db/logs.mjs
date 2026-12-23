@@ -7,7 +7,9 @@
 // (`mismatched`) and those left. `switch` runs the engine of the online step `1150_logs_switch`
 // (packages/db/src/logs-switch.ts) on every active tenant, as the migrator; it keeps no state, so
 // a stopped run is simply started again. Every statement lives in that file; this one names no
-// table of the log. Exits 0 on success, 1 with the reason on a bad command line or any error.
+// table of the log. `switch` leaves out a tenant that is being moved to another database, with a line
+// (packages/db/src/move-guard.ts). Exits 0 on success, 1 with the reason on a bad command line, any
+// error or a tenant left out (the others are still switched).
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { commandEnv, targetFromArgs } from '../../packages/db/src/env.ts';
@@ -88,6 +90,7 @@ export async function main(argv, io = {}, env = process.env) {
   try {
     const args = parseLogsArgs(argv);
     const vars = commandEnv(args.target, env);
+    const moving = [];
     let lines;
     if (args.command === 'status') {
       const tenants = await listLogsTenants(vars, args.tenantId);
@@ -96,9 +99,13 @@ export async function main(argv, io = {}, env = process.env) {
       }
       lines = formatLogsStatus(await logsSwitchStatus(tenants, vars));
     } else {
-      lines = formatSwitch(await switchLogs(commandLogsSwitchOptions(vars, out)));
+      const options = commandLogsSwitchOptions(vars, out, (move) => moving.push(move));
+      lines = formatSwitch(await switchLogs(options));
     }
     for (const line of lines) out(line);
+    if (moving.length > 0) {
+      throw new Error(`${moving.length} tenant(s) skipped while they are being moved`);
+    }
     return 0;
   } catch (e) {
     err(`db:logs: ${e instanceof Error ? e.message : String(e)}`);

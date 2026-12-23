@@ -3,6 +3,8 @@
 // the platform database, so a step that stops halfway continues from its saved state.
 // A row of meta.online_steps whose step has no file any more (the old example 0001_example)
 // is never changed or removed; the run logs one line naming such rows and goes on.
+// While a move of a tenant is between `copying` and `switched` no step starts (docs/contracts/
+// tenancy.md §8): the migrator's writes pass a move's window and its catch-up unseen.
 import { readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +18,7 @@ import {
   quoteIdent,
   withAdvisoryLock,
 } from './migrate.ts';
+import { movesInProgress, platformRunner } from './move-guard.ts';
 import { platformApi } from './platform-api.ts';
 import { tenantDbFor } from './tenant-db.ts';
 
@@ -82,6 +85,19 @@ async function everyTenant(
   return rows.map((r) => String(r.id));
 }
 
+/**
+ * Throws while a tenant is being moved. The caller holds the lock `erp:online:meta`, which the
+ * start of a copy and the window of a move take too, so none begins until the caller lets go.
+ */
+async function refuseDuringMove(sql: ReturnType<typeof connect>, stepId: string): Promise<void> {
+  const moves = await movesInProgress(platformRunner(sql));
+  if (moves.length === 0) return;
+  const names = moves.map((m) => `${m.id} (tenant ${m.tenantId}, ${m.state})`).join(', ');
+  throw new Error(
+    `refused before ${stepId}: ${moves.length} move(s) of a tenant in progress: ${names}; run this again when they have ended`,
+  );
+}
+
 export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResult> {
   const env = commandEnv(options.target, options.env);
   const { platformUrl } = loadDbEnv('migrator', env);
@@ -96,6 +112,7 @@ export async function runOnline(options: OnlineOptions = {}): Promise<OnlineResu
     await withAdvisoryLock(sql, `erp:online:${schema}`, async () => {
       await ensureMetaTables(sql, schema);
       for (const step of steps) {
+        if (schema === 'meta') await refuseDuringMove(sql, step.id);
         await sql.unsafe(`insert into ${table} (id) values ($1) on conflict (id) do nothing`, [
           step.id,
         ]);

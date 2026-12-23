@@ -5,11 +5,13 @@
 // database its `storage.defaults` row, then the tenants of `platform.tenants` (any status) by their
 // effective state. `revert` puts one split tenant back on the old tables as the migrator, under the
 // exclusive tenant lock (`revertTenantRecords` in packages/db/src/records-split.ts). Exits 0 on
-// success, 1 with the reason on a bad command line, an unknown tenant or any other error.
+// success, 1 with the reason on a bad command line, an unknown tenant, a tenant that is being moved to
+// another database (packages/db/src/move-guard.ts) or any other error.
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { commandEnv, loadDbEnv, targetFromArgs } from '../../packages/db/src/env.ts';
 import { connect } from '../../packages/db/src/migrate.ts';
+import { movingReason, withMoveLookup } from '../../packages/db/src/move-guard.ts';
 import { recordStorageStatus, revertTenantRecords } from '../../packages/db/src/records-split.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -95,6 +97,13 @@ export async function listTenants(env) {
   }
 }
 
+/** `revertTenantRecords`, refused while the tenant is being moved to another database. */
+async function revert(tenantId, env) {
+  const move = await withMoveLookup(env, (moveOf) => moveOf(tenantId));
+  if (move) throw new Error(`tenant ${tenantId}: refused: ${movingReason(move)}`);
+  return revertTenantRecords(tenantId, env);
+}
+
 /** Runs the command; resolves to its exit code. `io` takes the lines; `env` the process env. */
 export async function main(argv, io = {}, env = process.env) {
   const out = io.out ?? ((line) => console.log(line));
@@ -105,7 +114,7 @@ export async function main(argv, io = {}, env = process.env) {
     const lines =
       args.command === 'status'
         ? formatStatus(await recordStorageStatus(await listTenants(vars), vars))
-        : formatRevert(await revertTenantRecords(args.tenantId, vars));
+        : formatRevert(await revert(args.tenantId, vars));
     for (const line of lines) out(line);
     return 0;
   } catch (e) {
