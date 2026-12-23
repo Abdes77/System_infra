@@ -40,7 +40,10 @@ const skipPending = process.env.ERP_CONTRACT === '1' ? [] : pending.flatMap((p) 
 // Slow tests (`*.slow.test.ts`, minutes each) stay out of `pnpm test` and `pnpm verify`;
 // ERP_SLOW_TESTS=1 collects them.
 const skipSlow = process.env.ERP_SLOW_TESTS === '1' ? [] : ['**/*.slow.test.{ts,tsx}'];
-const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow];
+// Tests against the local hot standby (`*.replica.test.ts`) need `pnpm db:replica`; only
+// `pnpm test:replica` collects them (ERP_REPLICA_TESTS=1), so `pnpm test` skips nothing.
+const skipReplica = process.env.ERP_REPLICA_TESTS === '1' ? [] : ['**/*.replica.test.{ts,tsx}'];
+const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow, ...skipReplica];
 
 // Connection URLs and the rest of the local test environment.
 // `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
@@ -57,6 +60,7 @@ const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `t
 const ISOLATED_DIRS = [
   'packages/server/test/isolation',
   'packages/server/test/permissions',
+  'packages/server/test/security',
   'packages/permissions/test',
 ];
 export const ISOLATED_SUITES = ISOLATED_DIRS.map((dir) => `${dir}/${testFile}`);
@@ -512,8 +516,8 @@ function isolationOf(file: string): { reasons: string[]; undone: string[] } {
 /**
  * The node test files that exist now (paths relative to the root), with the exclusions applied:
  * `*.test.ts(x)` under the node packages and `tools/`, without node_modules, `.git`, the slow
- * tests and the pending contract tests (the include and exclude of the node projects, matched
- * by hand: this runs whenever the configuration loads).
+ * tests, the standby tests and the pending contract tests (the include and exclude of the node
+ * projects, matched by hand: this runs whenever the configuration loads).
  */
 export function nodeTestFiles(): string[] {
   const out: string[] = [];
@@ -532,6 +536,7 @@ export function nodeTestFiles(): string[] {
       else if (
         /\.test\.tsx?$/.test(e.name) &&
         !(skipSlow.length > 0 && /\.slow\.test\.tsx?$/.test(e.name)) &&
+        !(skipReplica.length > 0 && /\.replica\.test\.tsx?$/.test(e.name)) &&
         !(skipPending.length > 0 && pending.some((p) => rel === p || rel.startsWith(`${p}/`)))
       ) {
         out.push(rel);
@@ -593,6 +598,12 @@ export const ALONE_FILES: Record<string, string> = {
   // file takes about 37 s alone.
   'packages/jobs/test/tenant-drain.test.ts':
     'a speed measurement pushed over its target by a full run',
+  // A measurement of speed (Q40.614: deciding 100,000 import rows under 2 s of CPU time, best of
+  // three runs), pure CPU: 1,448 to 1,727 ms alone, 1,422 ms in a full `pnpm verify` on four
+  // CPUs. Alone for the room to its target, which a slower or busier machine would use up
+  // (docs/DECISIONS.md, TIMPD1S04).
+  'packages/server/test/intake/decide/speed.test.ts':
+    'a speed measurement close to its target, kept from the load of a full run',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 
@@ -617,7 +628,13 @@ const isolatedGlobs = [...ISOLATED_SUITES, ...isolatedFiles.map(literalGlob)];
 export class SlowFirstSequencer implements TestSequencer {
   constructor(private readonly ctx: Vitest) {}
 
-  /** Vitest's own sharding (`--shard`), loaded only when asked for. */
+  /**
+   * Vitest's own sharding (`--shard`), loaded only when asked for. GitHub runs every shard on a
+   * machine of its own, and each works out the split by itself: it must depend only on the list of
+   * files and their paths, as Vitest's does (a hash of the path). Never on anything that can differ
+   * between machines, such as the durations of earlier runs (`sort` may use those: it orders one
+   * machine's files): a file could then fall between the shards and run nowhere.
+   */
   async shard(files: TestSpecification[]): Promise<TestSpecification[]> {
     const { BaseSequencer } = await import('vitest/node');
     return new BaseSequencer(this.ctx).shard(files);

@@ -10,8 +10,8 @@ import {
   routes,
 } from '@erp/server';
 import { assertEgressConfig } from '@erp/server/adapters';
-import { assertSigninConfig } from '@erp/server/auth';
-import { shutdown } from '@erp/server/shutdown';
+import { afterAnswerDone, assertSigninConfig } from '@erp/server/auth';
+import { SHUTDOWN_GRACE_MS, shutdown } from '@erp/server/shutdown';
 import { serve } from '@hono/node-server';
 
 /**
@@ -87,7 +87,7 @@ export async function start(port: number): Promise<void> {
   console.log(`client API listening on ${port}`);
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     process.once(signal, () => {
-      void shutdown(server).then(() => process.exit(0));
+      void shutdown(server, SHUTDOWN_GRACE_MS, afterAnswerDone).then(() => process.exit(0));
     });
   }
 }
