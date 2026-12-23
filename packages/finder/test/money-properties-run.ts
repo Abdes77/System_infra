@@ -81,13 +81,14 @@ const event: fc.Arbitrary<ShareEvent> = fc.oneof(
   often(8, fc.record({ type: type('want'), wantedMinor: amount })),
   often(24, fc.record({ type: type('grant'), facts })),
   often(32, fc.record({ type: type('hold'), approachId, priceMinor: price, paidDays: fc.nat(0) })),
-  often(20, fc.record({ type: type('charge'), approachId })),
+  often(30, fc.record({ type: type('charge'), approachId })),
   often(16, fc.record({ type: type('release', 'lose'), approachId })),
   often(24, fc.record({ type: type('book'), minor: fc.nat(30) })),
-  often(18, fc.record({ type: type('funds_fell', 'budget_fell', 'ceiling_fell'), facts })),
+  often(12, fc.record({ type: type('funds_fell', 'budget_fell', 'ceiling_fell'), facts })),
   often(1, fc.record({ type: type('stop', 'close') })),
 );
-/** January's money comes first, February's perhaps; then anything happens in any month. */
+const mostlyJanuary = fc.constantFrom(...MONTHS, MONTHS[0], MONTHS[0], MONTHS[1]);
+/** January's money comes first, February's perhaps, and a grant; then anything, mostly there. */
 const history: fc.Arbitrary<History> = fc.record({
   days: fc.record({
     '2026-01': fc.constant(31),
@@ -98,13 +99,13 @@ const history: fc.Arbitrary<History> = fc.record({
     .tuple(
       paid(fc.integer({ min: 100, max: 600 }), 31),
       fc.option(paid(fc.integer({ min: 100, max: 600 }), 28)),
-      fc.array(fc.record({ month: fc.constantFrom(...MONTHS), event }), {
-        ...{ maxLength: 58, size: 'max' },
-      }),
+      fc.record({ type: type('grant'), facts }),
+      fc.array(fc.record({ month: mostlyJanuary, event }), { maxLength: 57, size: 'max' }),
     )
-    .map(([january, february, rest]) => [
+    .map(([january, february, grant, rest]) => [
       { month: MONTHS[0], event: january },
       ...(february ? [{ month: MONTHS[1], event: february }] : []),
+      { month: MONTHS[0], event: grant },
       ...rest,
     ]),
 });
@@ -121,10 +122,13 @@ const heldAs = (ledger: Ledger, state: string) =>
 const newestOf = (rows: readonly ShareState[]) =>
   [...rows].sort((a, b) => (a.month < b.month ? 1 : -1))[0]?.wantedMinor ?? 0;
 
-/** What the three months claim: the highest wish, a month without a row by the newest one. */
-function claimedOf(rows: readonly ShareState[]): number {
-  const wishes = rows.map((row) => (row.phase === 'closed' ? 0 : row.wantedMinor));
-  return Math.max(...wishes, rows.length < MONTHS.length ? newestOf(rows) : 0);
+/** What these months claim: the highest wish, a month without a row by the newest one. */
+function claimedOf(rows: readonly ShareState[], months: readonly string[]): number {
+  const wishes = months.map((month) => {
+    const row = rows.find((one) => one.month === month);
+    return row ? (row.phase === 'closed' ? 0 : row.wantedMinor) : newestOf(rows);
+  });
+  return Math.max(0, ...wishes);
 }
 
 /** What the rows keep open, by design 4.3; months without a row count the newest wish. */
@@ -187,7 +191,8 @@ function play({ days: atStart, commands }: History): Moment[] {
     ledgers.set(month, ledger);
     const rowsBefore = all();
     let sent = asked;
-    if (asked.type === 'paid' && asked.paidDays > 0) days = { ...days, [month]: asked.paidDays };
+    // `paid` without days stands for money that went back: the month is unpaid again.
+    if (asked.type === 'paid') days = { ...days, [month]: asked.paidDays };
     const paidDays = days[month] ?? 0;
     if (asked.type === 'hold') sent = { ...asked, paidDays };
     if ('facts' in asked) {
@@ -266,6 +271,11 @@ const AT_EVERY_MOMENT: Record<string, (now: Moment) => void> = {
     must(again.refused === null, 'refused the second time');
     expect(again.state).toEqual(after);
   },
+  'nothing is made anew, granted or held in a month whose money is not there': (now) => {
+    const { event: sent, refused } = now;
+    const days = 'facts' in sent ? sent.facts.paidDays : 'paidDays' in sent ? sent.paidDays : 1;
+    must(days > 0 || refused !== null || sent.type.endsWith('_fell'), 'accepted without money');
+  },
   'a fall lowers to the bounds, or to what is used, and never raises': (now) => {
     const { event: sent, refused, before, after } = now;
     if (!sent.type.endsWith('_fell') || !('facts' in sent)) return;
@@ -282,10 +292,19 @@ const AT_EVERY_MOMENT: Record<string, (now: Moment) => void> = {
     const received = receivedBefore - now.event.minor;
     must(received - open(now.rows) === receivedBefore - open(now.rowsBefore), 'it moved');
   },
-  'the view claims and keeps open what the design says': ({ rows, days }) => {
-    const seen = guardView(rows, MONTHS, days, true);
-    must(seen.openMinor === openOf(rows, days), 'another sum');
-    must(seen.claimedMinor === claimedOf(rows), 'another claim');
+  'the view claims and keeps open what the design says': ({ after, rows, days }) => {
+    const live = rows.filter((row) => row.phase !== 'closed');
+    const owed = total(live.map((row) => usedOf(row) - row.bookedMinor));
+    // All three months; then without the month of the event, so with every month that has no row.
+    const others: readonly string[] = MONTHS.filter((month) => month !== after.month);
+    for (const months of [MONTHS, others]) {
+      const on = guardView(rows, months, days, true);
+      const off = guardView(rows, months, days, false);
+      must(on.openMinor === openOf(rows, days) && off.openMinor === owed, 'another sum');
+      must(on.claimedMinor === claimedOf(rows, months), 'another claim');
+      const used = live.filter((row) => months.includes(row.month)).map(usedOf);
+      must(off.claimedMinor === Math.max(0, ...used), 'another claim when switched off');
+    }
   },
   'a paid row that is not closed keeps its whole share open': ({ rows, days }) => {
     for (const row of rows) {
@@ -320,7 +339,7 @@ export function registerMoneyPropertyTests(windowType: 'object' | 'undefined'): 
   });
 
   describe(`the money in ${RUNS} histories, seed ${SEED}`, () => {
-    it.each(Object.entries(AT_EVERY_MOMENT))('%s', { timeout: 120_000 }, async (_name, holds) => {
+    it.each(Object.entries(AT_EVERY_MOMENT))('%s', async (_name, holds) => {
       const property = fc.property(history, (one) => {
         for (const now of play(one)) holds(now);
       });
@@ -332,7 +351,7 @@ export function registerMoneyPropertyTests(windowType: 'object' | 'undefined'): 
       const accepted = new Map<string, number>();
       const refusals = new Set<string>();
       const phases = new Set<string>();
-      const seen = { unpaid: 0, longest: 0 };
+      const seen = { unpaid: 0, owed: 0, booked: 0, longest: 0 };
       for (const played of await fc.sample(history, { seed: SEED, numRuns: RUNS })) {
         const moments = play(played);
         seen.longest = Math.max(seen.longest, played.commands.length);
@@ -342,6 +361,8 @@ export function registerMoneyPropertyTests(windowType: 'object' | 'undefined'): 
             accepted.set(sent.type, (accepted.get(sent.type) ?? 0) + 1);
           phases.add(after.phase);
           if (days[after.month] === 0) seen.unpaid += 1;
+          if (days[after.month] === 0 && usedOf(after) > after.bookedMinor) seen.owed += 1;
+          if (sent.type === 'grant' && !refused && before.bookedMinor > 0) seen.booked += 1;
         }
         expect(moments.at(-1)?.rows.map((row) => row.phase)).not.toContain('open');
         expect(moments.at(-1)?.rows.every((row) => row.phase === 'closed')).toBe(true);
@@ -353,6 +374,8 @@ export function registerMoneyPropertyTests(windowType: 'object' | 'undefined'): 
       expect(refusals.size).toBe(11);
       expect(phases.size).toBe(4);
       expect(seen.unpaid).toBeGreaterThan(1_000);
+      // An unpaid month that still owes something, and a grant after a booking (bound 2).
+      expect(Math.min(seen.owed, seen.booked)).toBeGreaterThan(100);
       expect(seen.longest).toBe(60);
     });
   });
