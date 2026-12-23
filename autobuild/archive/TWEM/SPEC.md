@@ -6,7 +6,7 @@ ids `TWEMS01` to `TWEMS08`. No migration. Branch `claude/final-build-twem`. Sugg
 
 Needs: TINB2 (the widget routes `POST /api/inbox/widget/session`, `POST` and `GET
 /api/inbox/widget/messages`). Not merged when the track was planned: TWEMS01 to TWEMS04 are built
-before it is (against `autobuild/steps/TWEM-wire.md`), TWEMS05 to TWEMS08 after `main` with TINB2 was
+before it is (against `autobuild/archive/TWEM/steps/TWEM-wire.md`), TWEMS05 to TWEMS08 after `main` with TINB2 was
 merged here. Port source (rule 15): the logic of
 `packages/widget-embed/src/browser/main.ts` (session, send, poll, storage), `bundler/{bundle,
 write}.ts`, `bundle.test.ts`, commit `5e75fe36b576617e6b0c1c77781239d5c18196c1`. Not ported:
@@ -39,7 +39,7 @@ write}.ts`, `bundle.test.ts`, commit `5e75fe36b576617e6b0c1c77781239d5c18196c1`.
 | --- | --- | --- |
 | KW1 client | every case of Q37.152 passes, on the fake and on the real routes | `pnpm test packages/inbox-widget-client packages/server/test/inbox/widget/client-contract.test.ts` |
 | KW2 bundle | builds; at most 15 KiB gzipped | `pnpm build:widget` and its test |
-| Browser suite | 0 new tests | `node autobuild/steps/twem-checks.mjs code TWEMS07` (no change under `e2e` by this track, compared with TINB2 or `main`, whichever is later) |
+| Browser suite | 0 new tests | `node autobuild/archive/TWEM/steps/twem-checks.mjs code TWEMS07` (no change under `e2e` by this track, compared with TINB2 or `main`, whichever is later) |
 | Whole suite | exit 0 | the full `pnpm verify` in TWEMS07 and at closing; `pnpm test:e2e` once, at closing, before the pull request (`autobuild/CHAIN.md` step 6 c) |
 
 ## What changes for people using the app

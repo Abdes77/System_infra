@@ -1,4 +1,4 @@
-// What may be sent, by the server's own rules (autobuild/steps/TWEM-wire.md, section 1, but lengths
+// What may be sent, by the server's own rules (autobuild/archive/TWEM/steps/TWEM-wire.md, section 1, but lengths
 // are code points: the lines "contract drift:" of docs/DECISIONS.md). A broken text or start form is
 // answered by the server like any refusal, so the client checks first.
 //

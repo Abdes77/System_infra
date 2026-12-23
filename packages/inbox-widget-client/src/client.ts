@@ -1,5 +1,5 @@
 // One visitor's conversation: the session, sending, polling and recovery. In a browser on another
-// site a refusal cannot be told from being offline (autobuild/steps/TWEM-wire.md, section 3), so
+// site a refusal cannot be told from being offline (autobuild/archive/TWEM/steps/TWEM-wire.md, section 3), so
 // failed lists lead to a session check, whose answer says whether the session still lives.
 //
 // Ported from the owner's repository Abdes77/customer-support, branch claude/autobuild, commit

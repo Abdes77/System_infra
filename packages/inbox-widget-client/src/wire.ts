@@ -1,5 +1,5 @@
 // Paths, limits and body shapes of the website chat's routes as the server has them
-// (autobuild/steps/TWEM-wire.md, and the lines "contract drift:" of docs/DECISIONS.md where the
+// (autobuild/archive/TWEM/steps/TWEM-wire.md, and the lines "contract drift:" of docs/DECISIONS.md where the
 // page is wrong). No behaviour. The server's own values are compared with these in
 // packages/server/test/inbox/widget/client-contract.test.ts.
 

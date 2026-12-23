@@ -25,7 +25,7 @@ every need is on `main` today (T00, T02A, T03, T08A, T12A, TOBS as named in each
 | TEVL2 | Evaluation set of the inbox AI | TEVL, TINB4 | 6 | 4 | `autobuild/specs/TEVL2/SPEC.md` |
 | TSET | Typed settings registry for modules | merged only (T00, T12A) | 10 | 4 | `autobuild/specs/TSET/SPEC.md` |
 | TOBX | Observability extras: route limiter, readiness | merged only (T00, TOBS) | 5 | 6 | `autobuild/specs/TOBX/SPEC.md` |
-| TWEM | Chat widget client (logic only) | TINB2 | 6 | 4 | `autobuild/specs/TWEM/SPEC.md` |
+| TWEM | Chat widget client (logic only) | TINB2 | 6 | 4 | `autobuild/archive/TWEM/SPEC.md` |
 
 Total: 116 steps. Start today (merged needs only): TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX.
 Priority: TKNW is 3 (the owner named the crawl; it feeds the inbox's answers); TOBX is 6 (with
