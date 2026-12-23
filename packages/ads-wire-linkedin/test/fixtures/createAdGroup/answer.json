@@ -1,0 +1,32 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads/account-structure/create-and-manage-campaigns?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page names 201 and \"the ID in the x-restli-id response header\"; it shows no value, so a bare number is our reading.",
+  "ctx": {},
+  "input": {
+    "campaignId": "610000001",
+    "name": "Roofers [cd34]",
+    "marker": "cd34",
+    "status": "paused",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": 1800,
+    "startDay": "2027-01-01",
+    "endDay": "2027-01-31",
+    "bid": { "strategy": "max_clicks", "targetMinor": null, "maxClickMinor": 450 },
+    "targeting": {
+      "places": [{ "kind": "platform", "id": "urn:li:geo:103644278", "label": "United States" }],
+      "excludedPlaces": [],
+      "languages": ["en"],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "fedcba9876543210fedcba9876543210"
+  },
+  "response": { "status": 201, "headers": { "x-restli-id": "140000001" } },
+  "expected": { "ok": true, "value": { "id": "140000001" } }
+}
