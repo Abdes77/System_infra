@@ -426,12 +426,12 @@ Every PARTLY and MISSING row above, with the track of the first cut that builds 
 | Guarantee products | 11.06 | MISSING | TFIN3 | 53 |
 | Manufacturer price lists | 11.07 | MISSING | TFIN4 | 53 |
 | Product configurator | 11.08 | MISSING | TFIN4 | 53 |
-| Factory orders and tracking | 11.09, 21.09 | PARTLY | TFIN4 | 53 |
-| Tax on second-hand goods | 12.02 | PARTLY | TFIN5 | 53 |
-| Many invoices at once | 12.05 | MISSING | TFIN6 | 53 |
-| Paying online | 12.06, 21.05 | PARTLY | TFIN6 | 53 |
+| Factory orders and tracking | 11.09, 21.09 | PARTLY | TFIN4, TFIN8 | 53 |
+| Tax on second-hand goods | 12.02 | PARTLY | TFIN5, TFIN12 | 53 |
+| Many invoices at once | 12.05 | MISSING | TFIN9 | 53 |
+| Paying online | 12.06, 21.05 | PARTLY | TFIN10, TFIN14 | 53 |
 | Outside accounting systems | 12.08 | PARTLY | TFIN7 | 53 |
-| Bank and payment matching | 12.09 | PARTLY | TFIN7 | 53 |
+| Bank and payment matching | 12.09 | PARTLY | TFIN7, TFIN11 | 53 |
 | Deposits and advances | 14.08 | MISSING | TFIN6 | 53 |
 | Workshop on its own | 13.01 | MISSING | TWRK1 | 54 |
 | Work orders | 13.02 | MISSING | TWRK1 | 54 |
@@ -453,8 +453,8 @@ Every PARTLY and MISSING row above, with the track of the first cut that builds 
 | Tyre and wheel data | 15.02 | MISSING | TRNT4 | 55 |
 | Goods that fit a unit | 15.03 | MISSING | TRNT5 | 55 |
 | Storage places | 15.04 | MISSING | TRNT4 | 55 |
-| Labels, scan and photos | 15.05 | PARTLY | TRNT4 | 55 |
-| Stocktaking | 15.06 | PARTLY | TRNT4 | 55 |
+| Labels, scan and photos | 15.05 | PARTLY | TRNT4, TRNT7 | 55 |
+| Stocktaking | 15.06 | PARTLY | TRNT4, TRNT7 | 55 |
 | Seasonal exchange | 15.07 | MISSING | TRNT5 | 55 |
 | Storage agreement and season billing | 15.08 | MISSING | TRNT5 | 55 |
 | Availability of a unit | 16.01 | PARTLY | TSAL1 | 52 |
@@ -463,20 +463,20 @@ Every PARTLY and MISSING row above, with the track of the first cut that builds 
 | Billing periods | 16.04 | MISSING | TRNT2 | 55 |
 | Recurring invoices | 16.05 | MISSING | TRNT2 | 55 |
 | State at handover and return | 16.06 | MISSING | TRNT3 | 55 |
-| Costs passed on | 16.07 | MISSING | TRNT2 | 55 |
+| Costs passed on | 16.07 | MISSING | TRNT6 | 55 |
 | Return and final bill | 16.08 | MISSING | TRNT3 | 55 |
 | Reading labels and papers by camera | 17.06 | PARTLY | TIP6 | 48 |
 | Listing texts and captions | 17.07 | MISSING | TLST5 | 51 |
 | Exceptions and advice | 17.08 | MISSING | TFIG4 | 57 |
 | Reports by e-mail on a schedule | 18.04 | PARTLY | TFIG1 | 57 |
-| Targets, budgets and scenarios | 18.05 | MISSING | TFIG1 | 57 |
+| Targets, budgets and scenarios | 18.05 | MISSING | TFIG6 | 57 |
 | Sales and seller results | 18.06 | PARTLY | TFIG2 | 57 |
 | Plan against outcome per deal | 18.07 | MISSING | TFIG2 | 57 |
-| Stock age and tied-up money | 18.08 | MISSING | TFIG2 | 57 |
-| Market share | 18.09 | MISSING | TFIG4 | 57 |
+| Stock age and tied-up money | 18.08 | MISSING | TFIG7 | 57 |
+| Market share | 18.09 | MISSING | TFIG9 | 57 |
 | Job and parts figures | 18.10 | MISSING | TFIG3 | 57 |
-| Return calculator | 18.11 | MISSING | TFIG2 | 57 |
-| Group totals | - | PARTLY | TFIG3 | 57 |
+| Return calculator | 18.11 | MISSING | TFIG7, TFIG8 | 57 |
+| Group totals | - | PARTLY | TFIG8 | 57 |
 | Ready designs | 19.02 | PARTLY | TSHO2 | 56 |
 | Showroom for an existing website | 19.07 | MISSING | TSHO2 | 56 |
 | Stock on the website | 20.01 | PARTLY | TSHO1 | 56 |
