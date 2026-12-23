@@ -177,8 +177,9 @@ export function knownDatabaseRegion(
 const UNDEFINED_FUNCTION = '42883';
 
 /**
- * The region of `databaseId` from the list; undefined when a list read just now does not name it.
- * A list kept from before that does not name it is read once more.
+ * The region of `databaseId` from the list; undefined when a list read for this call does not name
+ * it. A list from before the call that does not name it, kept or still being read, may be older
+ * than the row: it is read once more.
  */
 async function listedRegion(
   databaseId: string,
@@ -187,10 +188,10 @@ async function listedRegion(
 ): Promise<string | undefined> {
   const key = listKey(platformOf(role, env), role);
   const kept = lists.get(key);
-  const wasKept = kept?.settled !== undefined && kept.expiresAt > clock();
+  const fromBefore = kept !== undefined && kept.expiresAt > clock();
   await listDatabases({ role, env });
   const region = knownDatabaseRegion(databaseId, role, env);
-  if (region !== undefined || !wasKept) return region;
+  if (region !== undefined || !fromBefore) return region;
   if (lists.get(key) === kept) lists.delete(key);
   await listDatabases({ role, env });
   return knownDatabaseRegion(databaseId, role, env);

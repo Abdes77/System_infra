@@ -12,6 +12,10 @@ const driver = vi.hoisted(() => ({
   lists: [] as string[],
   /** What the next reads of the list fail with. */
   listFails: null as (() => Error) | null,
+  /** The next read of the list: told it has its rows, and answered with them once `held` resolves. */
+  listHeld: null as { found: () => void; held: Promise<void> } | null,
+  /** The first statement of a sealed pool (`select 1`): told it is asked, and held until then. */
+  proof: null as { asked: () => void; held: Promise<void> } | null,
 }));
 
 vi.mock('postgres', async (importOriginal) => {
@@ -31,6 +35,19 @@ vi.mock('postgres', async (importOriginal) => {
       if (String(unsafeArgs[0]).includes('platform_api.databases_list')) {
         driver.lists.push(login);
         if (driver.listFails) return Promise.reject(driver.listFails());
+        const { listHeld } = driver;
+        driver.listHeld = null;
+        if (listHeld) {
+          return Promise.resolve(unsafe(...unsafeArgs)).then((rows) => {
+            listHeld.found();
+            return listHeld.held.then(() => rows);
+          });
+        }
+      }
+      if (driver.proof && unsafeArgs[0] === 'select 1') {
+        const { asked, held } = driver.proof;
+        asked();
+        return held.then(() => unsafe(...unsafeArgs));
       }
       return unsafe(...unsafeArgs);
     };
@@ -76,6 +93,8 @@ beforeEach(async () => {
 
 afterEach(() => {
   driver.listFails = null;
+  driver.listHeld = null;
+  driver.proof = null;
   setRegistryClock();
   setDbRole('client');
   vi.unstubAllEnvs();
@@ -265,6 +284,28 @@ describe('withCrossRegion', () => {
     expect(driver.made).toEqual([]);
   });
 
+  it('refuses again what still waits for its first connection when it ends', async () => {
+    deploy('eu');
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let asked = (): void => {};
+    const connecting = new Promise<void>((resolve) => {
+      asked = resolve;
+    });
+    driver.proof = { asked, held };
+    const ran = vi.fn(nothing);
+    let left: Promise<Error> | undefined;
+    await provisioning(async () => {
+      left = failure(getTenantDb(tenants.na.tenantId).read(ran));
+      await connecting;
+    });
+    release();
+    expect(await left).toBeInstanceOf(WrongRegionError);
+    expect(ran).not.toHaveBeenCalled();
+  });
+
   it('is entered by the control plane or the role admin only', async () => {
     const fn = vi.fn(nothing);
     deploy('na');
@@ -336,6 +377,30 @@ describe('where the region is read', () => {
     await wrongRegion(expireFeed('late'), 'late', 'na');
     await wrongRegion(expireFeed('late'), 'late', 'na');
     expect(driver.lists).toHaveLength(1);
+  });
+
+  it('so is one that was still being read when the id was asked for', async () => {
+    deploy('eu', { CLIENT_TENANT_DATABASE_URL_DURING: euUrl() });
+    let answer = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    let first: Promise<unknown> | undefined;
+    await new Promise<void>((found) => {
+      driver.listHeld = { found, held };
+      first = read('eu');
+    });
+    await regions.sql(
+      'platform',
+      `insert into platform.databases (id, region, kind, host, state)
+       values ('during', 'na', 'shared', 'local', 'active')`,
+    );
+    // Without the row it would count as one that only the environment names, and open.
+    const asked = wrongRegion(expireFeed('during'), 'during', 'na');
+    answer();
+    await asked;
+    expect(await first).toBe(regions.euDatabase);
+    expect(driver.lists).toHaveLength(2);
   });
 
   it('ids are compared in lower case', async () => {

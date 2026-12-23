@@ -312,7 +312,10 @@ async function sealedPool(
     started.then(done, done);
   }
   try {
-    return await opening;
+    const sql = await opening;
+    // And after the first connection: what provisioning left behind runs nothing on it.
+    await guardRegion(databaseId, role, env);
+    return sql;
   } catch (error) {
     // A rotated password: the cached credential is dropped and read once more (design 2.3).
     if (!refetch || !isAuthFailure(error)) throw error;
