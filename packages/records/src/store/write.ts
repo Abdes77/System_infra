@@ -16,8 +16,6 @@ import { newId } from '@erp/db/id';
 import {
   ConflictError,
   type CreateInput,
-  FIELD_TYPES,
-  type FieldDef,
   NotFoundError,
   type RecordRow,
   type RecordTypeDef,
@@ -28,7 +26,6 @@ import {
   type ValuesPatch,
 } from '../contract.ts';
 import { validateValues } from '../model/values.ts';
-import { isLongText } from '../sql/field-sql.ts';
 import {
   dropLocked,
   holdsOn,
@@ -64,74 +61,15 @@ import { blockedBy } from './links.ts';
 import { mergePlan, needsHistory, sameValue } from './merge.ts';
 import { assignNumbers, dropNumbered, withoutNumberedRequired } from './numbering.ts';
 import { checkOrgUnitValues, fillDefaultOrgUnit } from './org-units.ts';
+import { columnSets, rowValues } from './row-values.ts';
 
 const VERSION_MAX = 2_147_483_647;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
-const CASTS = {
-  text: 'text',
-  numeric: 'numeric',
-  date: 'date',
-  timestamptz: 'timestamptz',
-  boolean: 'boolean',
-  jsonb: 'jsonb',
-  uuid: 'uuid',
-} as const;
-
 type Changes = WriteChanges;
 interface Written {
   row: RecordRow;
   changes: Changes;
 }
 type RawRow = Parameters<typeof toRow>[1];
-
-/** The stored column text and cast of a field kind. */
-function columnOf(field: FieldDef): string | null {
-  if (field.column === undefined) return null;
-  if (!IDENT.test(field.column)) throw new Error(`field ${field.key} names no valid column`);
-  return field.column;
-}
-
-/**
- * A values patch as writes on the row: `cols` (column, SQL cast, parameter) for typed columns,
- * `json` for what lives in `data` or `extra` (a `null` clears a key). In the split layout
- * (`split`) the long-text values of a `json` type go to `long` instead, and a `null` of one is
- * listed in `cleared` (design part-02 2.20).
- */
-function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
-  const cols: { column: string; cast: string; value: unknown }[] = [];
-  const json: Record<string, unknown> = {};
-  const long: Record<string, unknown> = {};
-  const cleared: string[] = [];
-  const fields = new Map(type.fields.map((f) => [f.id, f]));
-  for (const [id, value] of Object.entries(values)) {
-    const field = fields.get(id);
-    if (!field) throw new Error(`type ${type.key} has no field ${id}`);
-    const column = type.storage === 'table' ? columnOf(field) : null;
-    if (split && isLongText(type, field)) {
-      if (value === null) cleared.push(id);
-      else long[id] = value;
-    } else if (column === null) {
-      json[id] = value;
-    } else if (field.type === 'money') {
-      const money = value as { amount: number; currency: string } | null;
-      cols.push({ column, cast: 'bigint', value: money ? money.amount : null });
-      cols.push({
-        column: `${column}_currency`,
-        cast: 'text',
-        value: money ? money.currency : null,
-      });
-    } else {
-      const kind = FIELD_TYPES[field.type].kind;
-      const cast = CASTS[kind as keyof typeof CASTS];
-      cols.push({
-        column,
-        cast,
-        value: kind === 'jsonb' && value !== null ? JSON.stringify(value) : value,
-      });
-    }
-  }
-  return { cols, json, long, cleared, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
-}
 
 const asJson = (changes: Changes): Json => changes as unknown as Json;
 
@@ -306,7 +244,7 @@ export async function create(
         // A rule that does not hold refuses the create; nothing is written (design 2.24, 4.7).
         if (ruled) await checkRules(ctx, tx, type, newRow(values));
       }
-      const { cols, json, long, jsonColumn } = splitValues(
+      const { columns, json, long, jsonColumn } = rowValues(
         type,
         values,
         tx.storage.records === 'split',
@@ -336,7 +274,7 @@ export async function create(
         '$5::jsonb',
       ];
       const params: unknown[] = [tx.tenantId, id, type.id, ctx.actor.userId, JSON.stringify(json)];
-      for (const c of cols) {
+      for (const c of columns) {
         params.push(c.value);
         names.push(c.column);
         marks.push(`$${params.length}::${c.cast}`);
@@ -525,17 +463,14 @@ export async function update(
         // did not send included; one that does not refuses the update, the row unchanged.
         if (ruled) await checkRules(ctx, tx, type, merged(patch));
       }
-      const { cols, json, long, cleared, jsonColumn } = splitValues(
+      const { columns, json, long, cleared, jsonColumn } = rowValues(
         type,
         patch,
         tx.storage.records === 'split',
       );
       const params: unknown[] = [ctx.actor.userId];
       const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
-      for (const c of cols) {
-        params.push(c.value);
-        sets.push(`${c.column} = $${params.length}::${c.cast}`);
-      }
+      sets.push(...columnSets(columns, params));
       // A long-text value that is set or cleared leaves `data` too, where a value saved before the
       // split may still sit: the read takes `data_long` first, then `data` (2.20).
       const moved = [...Object.keys(long), ...cleared];

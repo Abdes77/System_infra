@@ -28,6 +28,7 @@ import {
 } from './computed.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { SystemWriteContext } from './links.ts';
+import { columnSets, rowValues } from './row-values.ts';
 import { NUMBER_FILL_JOB } from './unique.ts';
 
 export { NUMBER_FILL_JOB };
@@ -35,7 +36,6 @@ export { NUMBER_FILL_JOB };
 export const NUMBER_PAGE_MAX = 500;
 /** The digits of a number when the field names none. */
 export const NUMBER_DIGITS_DEFAULT = 5;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 const NUMBER_REQUEST = NUMBER_FILL_JOB;
 type RawRow = Parameters<typeof toRow>[1];
 
@@ -259,20 +259,13 @@ function numberChange(
         : {};
       const params: unknown[] = [at];
       const sets = ['updated_at = $1::timestamptz', 'updated_by = null', 'version = r.version + 1'];
-      const json: Record<string, unknown> = {};
-      const column = type.storage === 'table' ? field.column : undefined;
-      if (column !== undefined) {
-        if (!IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
-        params.push(value);
-        sets.push(`${column} = $${params.length}::text`);
-      } else {
-        json[field.id] = value;
-      }
+      // A numbered field is `text`, never long text, so the layout does not matter.
+      const { columns, json, jsonColumn } = rowValues(type, { [field.id]: value }, false);
+      sets.push(...columnSets(columns, params));
       sets.push(...computedSets(type, computed, params, json));
       if (Object.keys(json).length > 0) {
-        const data = type.storage === 'json' ? 'data' : 'extra';
         params.push(JSON.stringify(json));
-        sets.push(`${data} = jsonb_strip_nulls(r.${data} || $${params.length}::jsonb)`);
+        sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
       }
       const base = params.length;
       const [raw] = await tx.query<{ version: number; vals: Values | null }>(

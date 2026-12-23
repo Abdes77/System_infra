@@ -26,6 +26,7 @@ import { afterRemove, afterSave } from './after-write.ts';
 import { changedComputed, computedSets, computeStored, hasStored, systemRow } from './computed.ts';
 import { rowColumns, tableOf, type toRow, UUID } from './get.ts';
 import type { VersionRow } from './history.ts';
+import { columnSets, rowValues } from './row-values.ts';
 
 /** The field types whose values point at records. */
 const LINK_TYPES: ReadonlySet<string> = new Set(['reference', 'multiReference']);
@@ -164,7 +165,6 @@ export const DELETE_RULES_LIMIT_MAX = 1000;
 const DELETE_RULES_REQUEST = 'records.links.apply';
 /** How often a pointing record that changed between the plan and its write is planned again. */
 const REPLANS = 3;
-const IDENT = /^[a-z][a-z0-9_]{0,62}$/;
 
 type RawRow = Parameters<typeof toRow>[1];
 
@@ -304,27 +304,14 @@ function linkSets(
   params: unknown[],
   computed: Record<string, FieldValue | null> = {},
 ): string[] {
-  const sets: string[] = [];
-  const json: Record<string, FieldValue | null> = {};
-  for (const [fieldId, value] of Object.entries(patch)) {
-    const field = type.fields.find((f) => f.id === fieldId);
-    if (!field) throw new Error(`type ${type.key} has no field ${fieldId}`);
-    const column = type.storage === 'table' ? field.column : undefined;
-    if (column === undefined) {
-      json[fieldId] = value;
-      continue;
-    }
-    if (!IDENT.test(column)) throw new Error(`field ${field.key} names no valid column`);
-    const cast = field.type === 'reference' ? 'uuid' : 'jsonb';
-    params.push(value === null || cast === 'uuid' ? value : JSON.stringify(value));
-    sets.push(`${column} = $${params.length}::${cast}`);
-  }
+  // Link fields are never long text, so the layout does not matter.
+  const { columns, json, jsonColumn } = rowValues(type, patch, false);
+  const sets = columnSets(columns, params);
   sets.push(...computedSets(type, computed, params, json));
   if (Object.keys(json).length > 0) {
     // As `update` writes a patch: a key whose value is null is removed.
-    const column = type.storage === 'json' ? 'data' : 'extra';
     params.push(JSON.stringify(json));
-    sets.push(`${column} = jsonb_strip_nulls(r.${column} || $${params.length}::jsonb)`);
+    sets.push(`${jsonColumn} = jsonb_strip_nulls(r.${jsonColumn} || $${params.length}::jsonb)`);
   }
   return sets;
 }
