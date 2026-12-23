@@ -705,6 +705,10 @@ Each needs an account from item 2. The commands run from a computer with the rep
    first page of its message templates through the outgoing-call gate. Skipped in the build because
    no Meta app exists.
    - Confirm: the command passes.
+   - Also missing before real traffic (added by TINB2S14): set on the server `META_APP_ID` (the app's id),
+     `META_APP_SECRET` (App settings, Basic) and `META_WEBHOOK_VERIFY_TOKEN` (a long random text you
+     choose), and in the app's webhook settings enter `https://<app host>/api/inbox/hooks/meta` with
+     that token (`docs/HOWTO.md`, "Connect a Meta channel"). Without them every Meta delivery is refused.
 
 9.23 (from T10AS15) **Look at the template samples.** Run `pnpm print:samples` and open
    `.tmp/print-samples/template-*.pdf` (English and Arabic): the invoice-like and the other template

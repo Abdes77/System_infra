@@ -907,6 +907,17 @@ Keep a totals statement parallel safe and its per-row work small: `totals` runs 
 5. Route: a webhook channel needs a route kind and a claim: `platform_api.inbox_route_claim(tenant, kind, externalId, channelId)` when the channel is created (it is done by `inbox.channels.create` for the kinds it lists), `inbox_route_find(kind, externalId)` in the route, and a Hono route in `packages/server/src/routes/inbox-hooks.ts` that reads the account id from the unproven body for the lookup only, verifies the signature with the channel's secret, then stages. Unknown account, feature off and bad signature all answer 401 and write nothing. Mount the route in the server's route list with the feature keys it needs.
 6. Isolation: add the new procedure inputs to `packages/server/test/isolation-inputs/inbox.ts`, a job to `packages/server/test/isolation-jobs/inbox.ts`, attack cases to `packages/server/test/isolation/inbox.test.ts` (a webhook naming A's account lands only in A; B's secret fails), the new table (if any) to `packages/db/test/client-role.extras.json`, and the permission cases to `part-36.test.ts`. Run `pnpm kpi:k1 --gate`.
 7. Text and docs: error texts go in the catalog (`inbox/locales/en.json`); a ported file gets its `THIRD_PARTY.md` row; a live check with an account that does not exist yet goes in `docs/HUMAN_TODO.md` with its `pnpm test:live` command.
+8. Ownership: a channel's account must be proven before its route is claimed (mailbox verification, provider account check with the connection's own token; `inbox/channels/store.ts`). Never claim on what the form says.
+
+## Connect a Meta channel
+
+WhatsApp, Messenger and Instagram use the platform's one Meta app (track TINB2; `docs/HUMAN_TODO.md` 9.TINB2-2). The tenant needs `connectors.core`, `inbox.core`, `inbox.whatsapp` or `inbox.meta`, and a bound inbox (`inbox.settings.bind`; bind again after a CRM template upgrade to get templates and attachments).
+
+1. Platform, once: set `META_APP_ID`, `META_APP_SECRET` and `META_WEBHOOK_VERIFY_TOKEN` on the server.
+2. In the Meta app's webhook settings, enter the callback URL `https://<app host>/api/inbox/hooks/meta` and the same verify token.
+3. Subscribe the customer's WhatsApp Business account or Page to the app (in Meta's dashboard or Graph API; the inbox does not do it). Subscribe the events the inbox reads. WhatsApp: `messages`, `message_template_status_update`, `account_update`, `phone_number_quality_update`, and `smb_message_echoes` for a number also used in the WhatsApp Business app. Messenger and Instagram: messages, postbacks, reactions, deliveries, reads, message echoes, policy enforcement and standby.
+4. `connections.create` with the token. WhatsApp: connector `whatsapp_cloud`, settings `phoneNumberId` and `businessAccountId`, secret `accessToken`. Messenger and Instagram: connector `meta_messaging`, settings `pageId` (and `instagramAccountId`), secret `pageAccessToken`.
+5. `inbox.channels.create` with `kind` (`whatsapp`, `messenger` or `instagram`), `name`, `externalId` (the phone number id, the Page id or the Instagram account id) and `connectionId`. It proves the account with the token before it claims the route: `inbox_connection_invalid` (wrong connector, inactive, or another account), `inbox_account_unproven` (the token does not reach that account), `inbox_route_taken` (another workspace holds it). A WhatsApp channel then syncs its templates.
 
 ## Put the route limiter in front of a new open route
 

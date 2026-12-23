@@ -1420,6 +1420,38 @@ The live mailbox check is `pnpm test:live inbox-email` (`docs/HUMAN_TODO.md`, 9.
 
 `tenant.inbox_identities` and `tenant.inbox_identity_keys` hold personal data (names, email addresses, phone numbers). The erasure of one person (T12I) must erase their rows in both tables, as well as their records. Deleting a tenant (`packages/server-admin/src/procedures/delete.ts`) removes its `platform.inbox_routes` rows since TINBS01.
 
+## Inbox: a Meta token was revoked (track TINB2)
+
+A channel goes to `error` with `lastErrorCode` `connection_revoked`, and the workspace's administrators get `inbox.channel.error` once. It is found by a webhook (WhatsApp: the app was removed from the business account) or by a send that Meta refuses for the token or its permissions; the failed message keeps its Graph code.
+
+The administrator: makes a new token in Meta, saves it on the connection (`connections.update`, the secret `accessToken` or `pageAccessToken`), runs `inbox.channels.test` (it proves the account again), then `inbox.channels.update` with `status: 'active'`, and retries failed messages (`inbox.messages.retry`; a WhatsApp reply older than 24 hours needs a template). `lastErrorCode` may still show the old code after the reactivation. Webhooks of a channel in `error` are still stored.
+
+If the account now belongs to another workspace of the platform, remove the old channel (`inbox.channels.remove`): until then its route stays, its messages keep arriving there and the new owner is refused `inbox_route_taken` (finding F-TINB2-4).
+
+## Inbox: Meta retries and the 503 answer (track TINB2)
+
+`POST /api/inbox/hooks/meta` answers `503` with `retry-after` when one part of a body failed (log line `inbox: hook_failed kind=meta`) or a delivery status arrived before the send had stored its message id. Meta delivers the whole body again; parts already stored are not stored twice. Repeated `503`: read the `hook_failed` lines and fix the cause (database, tenant). A `401` for every delivery means `META_APP_SECRET` does not match the app; a `403` on the handshake means `META_WEBHOOK_VERIFY_TOKEN` does not. The route is also behind the open-route limiter of `/api/inbox/hooks/*` (600 calls a minute per address).
+
+## Inbox: rotate a website chat key (track TINB2)
+
+`inbox.widget.rotateKey` with `{ id, expectedVersion }` gives the channel a new signing secret and ends every visitor session at once; visitors start again. The public key and the website snippet do not change. To stop the chat altogether, set the channel `disabled` or remove it.
+
+## Inbox: an email channel stuck unverified (track TINB2)
+
+`inbox.channels.list` shows `unverified`. Call `inbox.channels.verify`: it reads the mailbox, or sends a new message. Read `lastErrorCode` and the answer's `state`:
+
+- `suppressed`: the address is on the workspace's suppression list. Check `emailSuppressions.check`, lift it with `emailSuppressions.remove`, then verify again.
+- `send_failed`: the platform could not send; check `EMAIL_FROM` and the email provider, then verify again.
+- `inbox_route_taken`: another workspace holds the address; it must remove its channel first.
+- `rate_limited`: at most 5 messages a day per channel, 5 per address and 20 per workspace.
+- `pending`: the message has not been found yet. It must reach the folder the channel reads (check spam rules and the IMAP settings). A token is good for 24 hours.
+
+Replies queued meanwhile are held and fail after 24 hours with `channel_unverified`.
+
+## Inbox: personal data of website chat sessions (track TINB2)
+
+`tenant.inbox_widget_sessions` holds personal data: `profile` (name, email, phone as typed), `ip_hash` (a keyed hash of the address), `origin` and `visitor_id`. `visitor_id` is the visitor's `external_id` in `tenant.inbox_identities`, which links the two. The erasure of one person (T12I) must erase these rows too, besides the identity tables above. No job deletes expired sessions. Deleting a tenant removes its tenant tables and routes.
+
 ## Workflows: a stuck run
 
 Use this when a workflow's run does not finish, or a person says "nothing happened".
