@@ -1,8 +1,9 @@
 // Pacing and stops of the advertising transport (autobuild/SPEC.md Q41.422, step TADHS13), over
 // all processes through the functions of migration 4100:
+//   paceKeyOf   whose stops count for a call: the account's, or those of its results at Google;
 //   takeSlot    before a call: go, or `paced` with the time to wait. In this order: the stop of the
-//               account or of the platform, our app's window with the tenant's share, and for a
-//               change of one object at Meta the object's own window;
+//               account or of the platform, our app's window with the tenant's share and the reserve
+//               for pauses, and for a change of one object at Meta the object's own window;
 //   noteAnswer  after an answer, from its status and headers: stop the account, or forget the
 //               stops in a row;
 //   noteRate    after a wire read `rate` in the body of an answer: stop the account.
@@ -27,6 +28,11 @@ export const ADS_APP_RATE: Readonly<Record<BuiltAdsPlatform, number>> = Object.f
   linkedin: 5,
   meta: 20,
 });
+/**
+ * A fifth of a rate, rounded down, at least 1: what one tenant may take of it, and what is kept back
+ * from all normal calls together, so that a pause finds room in a second that others have filled.
+ */
+const fifthOf = (rate: number): number => Math.max(1, Math.floor(rate / 5));
 /** How long `takeSlot` waits in all before it answers `paced`. */
 export const SLOT_WAIT_MS = 2_000;
 /** A change of one object at Meta: one in this time. */
@@ -39,6 +45,8 @@ export const USAGE_HOLD_MS = 60_000;
 export const MAX_WAIT_MS = 24 * 60 * 60_000;
 /** The account of the row that stops a whole platform. */
 const PLATFORM_WIDE = '*';
+/** Google's service for results: another one than that of the ads, with a quota of its own. */
+const RESULTS_HOST = 'datamanager.googleapis.com';
 
 export type PaceDatabase = Pick<
   PlatformApi,
@@ -68,9 +76,12 @@ export interface SlotInput {
    */
   accountId: string;
   tenantId: string;
-  /** Requests this call costs: 1 (the default) to the platform's rate. */
+  /** Requests this call costs: 1 (the default) to the platform's rate, less the reserve if normal. */
   cost?: number;
-  /** `safety` skips the tenant's share and waits out at most 60 seconds of our own doubling. */
+  /**
+   * `safety` skips the tenant's share, may use the reserve, and waits out at most 60 seconds of our
+   * own doubling.
+   */
   priority?: 'normal' | 'safety';
   /** `changedObject(platform, request)`. */
   object?: string | null;
@@ -103,6 +114,23 @@ export function setPaceScopeForTests(value: string | null): void {
 
 const accountKey = (accountId: string): string => `${scope}${accountId}`;
 
+/** The host of an address as a server name is compared: lower case, without the dot at its end. */
+function hostOf(url: string): string | null {
+  return URL.canParse(url) ? new URL(url).hostname.replace(/\.+$/, '') : null;
+}
+
+/**
+ * The key under which a call of an account is paced and stopped: the account, but for Google's
+ * results a key of their own, so that a stop of the results holds back no pause, and a stop of the
+ * account no results. An address that cannot be read counts for the account. No account id has an
+ * `@` (`index.ts`), so no row can be called like the second key.
+ */
+export function paceKeyOf(platform: AdsPlatform, accountId: string, url: string): string {
+  return platform === 'google' && hostOf(url) === RESULTS_HOST
+    ? `${accountId}@datamanager`
+    : accountId;
+}
+
 /**
  * The id of the one object a request changes at Meta, or null: a method other than GET on exactly
  * `/v27.0/<digits>`. A further segment (results, forms) is not a change of the object.
@@ -117,21 +145,23 @@ export function changedObject(
 
 /**
  * Takes the slot of one call, waiting at most `SLOT_WAIT_MS` in all; a wait that does not fit in
- * what is left answers at once. Throws TypeError for a cost that is no whole number from 1 to the
- * platform's rate, or a platform that is not built.
+ * what is left answers at once. A normal call gets at most the platform's rate less the reserve,
+ * whoever used the window; a `safety` call the full rate. Throws TypeError for a cost that is no
+ * whole number from 1 to what such a call can ever get, or a platform that is not built.
  */
 export async function takeSlot(input: SlotInput, options: PaceOptions = {}): Promise<Slot> {
   const { platform, tenantId, cost = 1, object = null } = input;
   if (!Object.hasOwn(ADS_APP_RATE, platform)) throw new TypeError('pacing: unknown platform');
-  const max = ADS_APP_RATE[platform as BuiltAdsPlatform];
+  const rate = ADS_APP_RATE[platform as BuiltAdsPlatform];
+  const safety = input.priority === 'safety';
+  const share = fifthOf(rate);
+  const max = safety ? rate : rate - fifthOf(rate);
   if (!Number.isInteger(cost) || cost < 1 || cost > max) {
-    throw new TypeError('pacing: the cost is no whole number from 1 to the rate of the platform');
+    throw new TypeError('pacing: the cost is no whole number from 1 to what the call can get');
   }
   const now = options.now ?? (() => new Date());
   const sleep = options.sleep ?? delay;
   const database = options.database ?? platformApi();
-  const safety = input.priority === 'safety';
-  const share = Math.max(1, Math.floor(max / 5));
 
   const started = now().getTime();
   let slept = 0;
@@ -260,17 +290,26 @@ export function noteAnswer(input: AnswerInput, options: PaceOptions = {}): Promi
 
 /**
  * A wire's `parse` found class 'rate' in the body of an answer: stop that account. `accountId` is
- * the platform's id, as in the request; null stops the whole platform.
+ * the platform's id, as in the request; null stops the whole platform, whatever the host. `host` is
+ * that of the request: with it a stop of Google's results is one of the results alone.
  */
 export function noteRate(
-  input: { platform: AdsPlatform; accountId: string | null; retryAfterMs: number | null },
+  input: {
+    platform: AdsPlatform;
+    accountId: string | null;
+    retryAfterMs: number | null;
+    host?: string;
+  },
   options: PaceOptions = {},
 ): Promise<void> {
-  return note(input.platform, async () => {
+  const { platform, accountId, retryAfterMs, host = '' } = input;
+  return note(platform, async () => {
+    const key =
+      accountId === null ? PLATFORM_WIDE : paceKeyOf(platform, accountId, `https://${host}`);
     await (options.database ?? platformApi()).ads_hold_put(
-      input.platform,
-      accountKey(input.accountId ?? PLATFORM_WIDE),
-      countedWait(input.retryAfterMs),
+      platform,
+      accountKey(key),
+      countedWait(retryAfterMs),
     );
   });
 }

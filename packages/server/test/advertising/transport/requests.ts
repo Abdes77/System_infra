@@ -1967,6 +1967,7 @@ const T = {
   identity: '7444444444444444441',
   video: 'v10033invented0001',
   image: 'inventedimage0001',
+  button: '7333333333333333339',
 };
 
 const tikTokDoc = (id: string) => `https://business-api.tiktok.com/portal/docs?id=${id}`;
@@ -2250,6 +2251,37 @@ const TIKTOK: Sample[] = [
       ad_configuration: { identity_type: 'CUSTOMIZED_USER', identity_id: T.identity },
     },
     { objects: [T.adGroup, T.video, T.image], identities: [T.identity], page: TT_AD },
+  ),
+  // An ad for leads with its button from a portfolio (TADT2 Q41.1572, Q41.1579 point 2).
+  ttPost(
+    'createAd',
+    '/smart_plus/ad/create/',
+    {
+      ...adv,
+      adgroup_id: T.adGroup,
+      ad_name: NAME,
+      operation_status: 'DISABLE',
+      creative_list: [
+        {
+          creative_info: {
+            ad_format: 'SINGLE_VIDEO',
+            video_info: { video_id: T.video },
+            image_info: [{ web_uri: T.image }],
+          },
+        },
+      ],
+      page_list: [{ page_id: T.form }],
+      ad_configuration: {
+        identity_type: 'CUSTOMIZED_USER',
+        identity_id: T.identity,
+        call_to_action_id: T.button,
+      },
+    },
+    {
+      objects: [T.adGroup, T.video, T.image, T.form, T.button],
+      identities: [T.identity],
+      page: TT_AD,
+    },
   ),
   ttPost(
     'setStatus',
@@ -2688,6 +2720,22 @@ const LINKEDIN: Sample[] = [
     `${inAccount}/creatives/${eUrn('sponsoredCreative', L.creative)}`,
     patch({ intendedStatus: 'PENDING_DELETION' }),
     { objects: [L.creative], restli: PARTIAL, page: LI_CREATIVES },
+  ),
+  // `removed` of a draft: `deleteDraft` (TADL2 Q41.1586, Q41.1596); the header only for a creative.
+  linkedin('setStatus', 'DELETE', `${inAccount}/adCampaignGroups/${L.group}`, undefined, {
+    objects: [L.group],
+    page: LI_GROUPS,
+  }),
+  linkedin('setStatus', 'DELETE', `${inAccount}/adCampaigns/${L.adGroup}`, undefined, {
+    objects: [L.adGroup],
+    page: LI_CAMPAIGNS,
+  }),
+  linkedin(
+    'setStatus',
+    'DELETE',
+    `${inAccount}/creatives/${eUrn('sponsoredCreative', L.creative)}`,
+    undefined,
+    { objects: [L.creative], restli: 'DELETE', page: LI_CREATIVES },
   ),
   linkedin(
     'setBudget',

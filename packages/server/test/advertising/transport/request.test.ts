@@ -269,6 +269,41 @@ describe('headers, methods and sizes', () => {
     expect(refusal(google, { headers: plus })).toBe('method override');
   });
 
+  it('takes exactly five pairs of that header and a method', () => {
+    const name = 'X-RestLi-Method';
+    const kinds = `GET BATCH_GET GET_ALL FINDER BATCH_FINDER CREATE BATCH_CREATE UPDATE BATCH_UPDATE
+      PARTIAL_UPDATE BATCH_PARTIAL_UPDATE DELETE BATCH_DELETE ACTION OPTIONS`.split(/\s+/);
+    const small = kinds.map((kind) => kind.toLowerCase());
+    const values = [
+      ...kinds,
+      ...small,
+      'Delete',
+      ' DELETE',
+      'DELETE ',
+      'DELETE,GET',
+      '',
+      '__proto__',
+    ];
+    const taken: string[] = [];
+    for (const value of values)
+      for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const) {
+        const answer = refusal(s, { method, headers: { ...headers, [name]: value } });
+        if (answer === '') taken.push(`${value} ${method}`);
+        else expect(answer, `${value} ${method}`).toBe('method override');
+        // At another platform none, whatever the method.
+        const google = find('google', 'getAccount');
+        const plus = { ...google.request.headers, [name]: value };
+        expect(refusal(google, { method, headers: plus }), value).toBe('method override');
+      }
+    expect(taken.sort()).toEqual([
+      'BATCH_CREATE POST',
+      'BATCH_PARTIAL_UPDATE POST',
+      'DELETE DELETE',
+      'FINDER GET',
+      'PARTIAL_UPDATE POST',
+    ]);
+  });
+
   it('takes the five methods', () => {
     for (const method of ['HEAD', 'OPTIONS', 'TRACE', 'get', ''])
       expect(refusal(s, { method }), method).toBe('method');

@@ -16,6 +16,7 @@ import {
   noteRate,
   type PaceDatabase,
   type PaceOptions,
+  paceKeyOf,
   type Slot,
   type SlotInput,
   setPaceScopeForTests,
@@ -24,6 +25,8 @@ import {
 import type { BuiltAdsPlatform } from '../../../src/advertising/transport/platforms.ts';
 
 const PLATFORMS = Object.keys(ADS_APP_RATE) as BuiltAdsPlatform[];
+/** What all normal calls together get in a second: the rate less a fifth, written out. */
+const NORMAL = { tiktok: 7, google: 7, microsoft: 4, linkedin: 4, meta: 16 };
 const START = Date.parse('2026-12-22T12:00:00.000Z');
 const DAY = 24 * 60 * 60_000;
 
@@ -143,7 +146,7 @@ describe('the table of rates', () => {
           platform,
           bucket: 'app',
           windowSeconds: 1,
-          max: ADS_APP_RATE[platform],
+          max: NORMAL[platform],
           tenant: { id: 'tenant-a', max: shares[platform] },
           cost: 1,
         },
@@ -151,7 +154,7 @@ describe('the table of rates', () => {
     }
   });
 
-  it('stops one tenant at its share and everybody at the rate of the app, for the second', async () => {
+  it('stops one tenant at its share and everybody at the rate less the reserve, for the second', async () => {
     for (const platform of PLATFORMS) {
       const w = world();
       const share = Math.max(1, Math.floor(ADS_APP_RATE[platform] / 5));
@@ -163,7 +166,7 @@ describe('the table of rates', () => {
 
       w.pass(1000);
       w.sleeps.length = 0;
-      for (let i = 0; i < ADS_APP_RATE[platform]; i++) {
+      for (let i = 0; i < NORMAL[platform]; i++) {
         await w.slot({ platform, tenantId: `t${i}`, accountId: `${i}` });
       }
       expect(w.sleeps).toEqual([]);
@@ -172,10 +175,10 @@ describe('the table of rates', () => {
     }
   });
 
-  it('lets a tenant with nothing used take a cost above its share, so TikTok makes four ads a second', async () => {
+  it('lets a tenant with nothing used take a cost above its share, so TikTok makes three ads a second', async () => {
     const w = world();
     const create = (tenantId: string) => w.slot({ platform: 'tiktok', tenantId, cost: 2 });
-    for (const tenant of ['a', 'b', 'c', 'd']) expect(await create(tenant)).toEqual(free);
+    for (const tenant of ['a', 'b', 'c']) expect(await create(tenant)).toEqual(free);
     expect(w.sleeps).toEqual([]);
     expect(await create('e')).toEqual(free);
     expect(w.sleeps).toEqual([1000]);
@@ -213,8 +216,149 @@ describe('the table of rates', () => {
     await expect(w.slot({ platform: 'amazon' })).rejects.toThrow(TypeError);
     expect(w.takes).toEqual([]);
     for (const platform of PLATFORMS) {
-      expect(await w.slot({ platform, cost: ADS_APP_RATE[platform] })).toEqual(free);
+      expect(await w.slot({ platform, cost: NORMAL[platform] })).toEqual(free);
     }
+  });
+});
+
+describe('the reserve for pauses', () => {
+  it('lets a safety call go in the second that normal calls of many tenants have filled', async () => {
+    for (const platform of PLATFORMS) {
+      const w = world();
+      const normal = (i: number) =>
+        w.slot({ platform, tenantId: `t${i}`, accountId: `${i}`, priority: 'normal' });
+      for (let i = 0; i < NORMAL[platform]; i++) expect(await normal(i)).toEqual(free);
+      const reserve = ADS_APP_RATE[platform] - NORMAL[platform];
+      expect(reserve).toBeGreaterThanOrEqual(1);
+      for (let i = 0; i < reserve; i++)
+        expect(await w.slot({ platform, accountId: `s${i}`, priority: 'safety' })).toEqual(free);
+      expect(w.sleeps, platform).toEqual([]);
+      // Now the second is full for pauses too.
+      await w.slot({ platform, accountId: 'late', priority: 'safety' });
+      expect(w.sleeps, platform).toEqual([1000]);
+    }
+  });
+
+  it('gives normal calls together never more than the rate less the reserve, whatever they cost', async () => {
+    for (const platform of PLATFORMS)
+      for (const cost of [1, 2, 3]) {
+        const w = world();
+        let taken = 0;
+        for (let i = 0; i < 30; i++) {
+          await w.slot({ platform, tenantId: `t${i}`, accountId: `${i}`, cost });
+          if (w.sleeps.length > 0) break;
+          taken += cost;
+        }
+        expect(w.sleeps).toEqual([1000]);
+        expect(taken, `${platform} ${cost}`).toBeLessThanOrEqual(NORMAL[platform]);
+        expect(taken + cost, `${platform} ${cost}`).toBeGreaterThan(NORMAL[platform]);
+      }
+  });
+
+  it('gives a normal call nothing of what pauses have used', async () => {
+    for (const platform of PLATFORMS) {
+      const w = world();
+      for (let i = 0; i < NORMAL[platform]; i++) await w.slot({ platform, priority: 'safety' });
+      expect(w.sleeps).toEqual([]);
+      await w.slot({ platform });
+      expect(w.sleeps, platform).toEqual([1000]);
+    }
+  });
+
+  it('gives safety calls alone the full rate, and never more', async () => {
+    for (const platform of PLATFORMS) {
+      const w = world();
+      const pause = (cost = 1) => w.slot({ platform, priority: 'safety', cost });
+      for (let i = 0; i < ADS_APP_RATE[platform]; i++) await pause();
+      expect(w.sleeps, platform).toEqual([]);
+      await pause();
+      expect(w.sleeps, platform).toEqual([1000]);
+      w.pass(1000);
+      expect(await pause(ADS_APP_RATE[platform])).toEqual(free);
+      expect(w.sleeps, platform).toEqual([1000]);
+    }
+  });
+
+  it('refuses a cost that such a call can never get, instead of paced for ever', async () => {
+    const w = world();
+    for (const platform of PLATFORMS) {
+      const above = NORMAL[platform] + 1;
+      await expect(w.slot({ platform, cost: above }), platform).rejects.toThrow(TypeError);
+      const safety = { platform, priority: 'safety' } as const;
+      await expect(
+        w.slot({ ...safety, cost: ADS_APP_RATE[platform] + 1 }),
+        platform,
+      ).rejects.toThrow(TypeError);
+      expect(w.takes).toEqual([]);
+      expect(await w.slot({ ...safety, cost: above })).toEqual(free);
+      w.takes.length = 0;
+    }
+  });
+});
+
+describe('the key of Google’s results', () => {
+  const RESULTS = 'https://datamanager.googleapis.com/v1/events:ingest';
+  const ADS = 'https://googleads.googleapis.com/v26/customers/111/googleAds:mutate';
+
+  it('is one key, however the host is written, and the account for every other host', () => {
+    for (const url of [
+      RESULTS,
+      'https://DataManager.GoogleAPIs.com/v1/events:ingest',
+      'https://datamanager.googleapis.com./v1/events:ingest',
+      'https://DATAMANAGER.googleapis.com.',
+      'https://datamanager.googleapis.com:443/v1',
+    ])
+      expect(paceKeyOf('google', '111', url), url).toBe('111@datamanager');
+    for (const url of [
+      ADS,
+      'https://xdatamanager.googleapis.com/v1',
+      'https://datamanager.googleapis.com.example.test/v1',
+      'https://googleads.googleapis.com/datamanager.googleapis.com',
+      'https://',
+      'datamanager.googleapis.com',
+      '',
+    ])
+      expect(paceKeyOf('google', '111', url), url).toBe('111');
+    for (const platform of PLATFORMS.filter((p) => p !== 'google'))
+      expect(paceKeyOf(platform, '111', RESULTS)).toBe('111');
+  });
+
+  it('noteRate with the host stops the results alone, without it or with another the account alone', async () => {
+    const stop = { platform: 'google', accountId: '111', retryAfterMs: 5000 } as const;
+    for (const host of [
+      'datamanager.googleapis.com',
+      'DataManager.googleapis.com',
+      'datamanager.googleapis.com.',
+    ]) {
+      const w = world();
+      await noteRate({ ...stop, host }, w.options);
+      expect(w.writes, host).toEqual(['put google 111@datamanager 5000']);
+      expect(await w.slot({ priority: 'safety' })).toEqual(free);
+      expect(await w.slot({ accountId: paceKeyOf('google', '111', RESULTS) })).toEqual(paced(5000));
+    }
+    for (const over of [{}, { host: 'googleads.googleapis.com' }, { host: '' }, { host: 'a b' }]) {
+      const w = world();
+      await noteRate({ ...stop, ...over }, w.options);
+      expect(w.writes, JSON.stringify(over)).toEqual(['put google 111 5000']);
+      expect(await w.slot({ accountId: paceKeyOf('google', '111', RESULTS) })).toEqual(free);
+    }
+  });
+
+  it('a stop of the whole platform holds both, whatever host it came from', async () => {
+    const w = world();
+    const host = 'datamanager.googleapis.com';
+    await noteRate({ platform: 'google', accountId: null, retryAfterMs: 5000, host }, w.options);
+    expect(w.writes).toEqual(['put google * 5000']);
+    for (const url of [ADS, RESULTS])
+      expect(await w.slot({ accountId: paceKeyOf('google', '111', url) })).toEqual(paced(5000));
+  });
+
+  it('shares the window of our app, and the share of the tenant, with the other calls', async () => {
+    const w = world();
+    for (const accountId of ['111', paceKeyOf('google', '111', RESULTS)])
+      await w.slot({ accountId });
+    expect(new Set(w.takes.map((take) => take.bucket))).toEqual(new Set(['app']));
+    expect(w.sleeps).toEqual([1000]);
   });
 });
 
@@ -582,6 +726,7 @@ describe('setPaceScopeForTests', () => {
 describe('on the real database', () => {
   const scope = `t13-${newId().slice(-12)}:`;
   const tenantId = newId();
+  const otherTenant = newId();
   const call = (over: Partial<SlotInput> = {}) =>
     takeSlot({ platform: 'meta', accountId: '111', tenantId, ...over });
   const answered = (status: number, before: Slot, headers: Record<string, string> = {}) => {
@@ -609,9 +754,34 @@ describe('on the real database', () => {
     await withConn('migrator', 'platform', async (c) => {
       await c.query(`delete from platform.ads_holds where starts_with(account, $1)`, [scope]);
       await c.query(`delete from platform.ads_pace where starts_with(bucket, $1)`, [scope]);
-      await c.query(`delete from platform.ads_pace_tenants where tenant_id = $1::uuid`, [tenantId]);
+      for (const id of [tenantId, otherTenant])
+        await c.query(`delete from platform.ads_pace_tenants where tenant_id = $1::uuid`, [id]);
     });
   });
+
+  it('keeps the reserve in the window of 4100: a normal call and a pause ask it with two limits', async () => {
+    // Waits are not waited out: a call that finds no room in this second answers paced.
+    const take = async (priority: 'normal' | 'safety', cost: number, tenant = tenantId) => {
+      const input = { platform: 'linkedin', accountId: '111', tenantId: tenant } as const;
+      const slot = await takeSlot({ ...input, priority, cost }, { sleep: async () => {} });
+      return slot.ok;
+    };
+    // All four in one second of the clock, or again in the next one.
+    for (let tries = 0; ; tries++) {
+      await delay(1000 - (Date.now() % 1000) + 5);
+      setPaceScopeForTests(`${scope}${tries}:`);
+      const second = Math.floor(Date.now() / 1000);
+      const went = [
+        await take('normal', 4),
+        await take('normal', 1, otherTenant),
+        await take('safety', 1),
+        await take('safety', 1),
+      ];
+      if (Math.floor(Date.now() / 1000) !== second && tries < 10) continue;
+      expect(went).toEqual([true, false, true, false]);
+      return;
+    }
+  }, 30_000);
 
   it('takes slots, holds an object, stops and clears through the functions of 4100', async () => {
     // Not across a border of the object's window of 30 seconds.

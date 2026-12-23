@@ -138,7 +138,7 @@ export interface Call {
   /** Whose share of the pacing it takes. */
   tenantId: string;
   platform: BuiltAdsPlatform;
-  /** The key of the account in pacing: its platform id, or one of its own without an account. */
+  /** Its key in pacing: `paceKeyOf` its account, or one of its own without an account. */
   paceKey: string;
   /** Checked by `checkRequest` and by the account check. */
   hosts: readonly string[];

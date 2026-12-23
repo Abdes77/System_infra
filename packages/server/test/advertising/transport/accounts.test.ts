@@ -394,6 +394,55 @@ describe('a tenant’s door and calls of our manager', () => {
     }
   });
 
+  it('refuses to delete a LinkedIn account at every door, however its address is written', () => {
+    const own = '511111111';
+    const urn = `urn%3Ali%3AsponsoredAccount%3A${own}`;
+    const { headers, secrets } = find('linkedin', 'getAccount').request;
+    for (const path of [
+      `/rest/adAccounts/${own}`,
+      `/rest/adAccounts/${own}/`,
+      `/rest/adAccounts/${own}?account=${urn}`,
+      `/rest//adAccounts//${own}`,
+      `/rest/adaccounts/${own}`,
+      `/rest/%61dAccounts/${own}`,
+      `/rest/adAccounts/%35${own.slice(1)}`,
+      `/rest/adAccounts/${urn}`,
+      `/rest/adAccounts(${own})?account=${urn}`,
+      `/rest/adAccounts?ids=List(${own})&account=${urn}`,
+      `/rest/adAccounts?ids=List(${urn})`,
+      `/v2/adAccounts/${own}`,
+      `/v2/adAccountsV2/${own}?account=${urn}`,
+      `/v2/adAccountsV2/${own}/?account=${urn}`,
+    ])
+      for (const kind of [undefined, 'DELETE']) {
+        const request: WireRequest = {
+          method: 'DELETE',
+          url: `https://api.linkedin.com${path}`,
+          headers: { ...headers, ...(kind === undefined ? {} : { 'X-RestLi-Method': kind }) },
+          secrets,
+        };
+        const platform = 'linkedin';
+        // An empty id is no id: refused before any door looks at the address.
+        const torn = path.includes('//');
+        checkRequest(platform, ADS_PLATFORMS[platform].hosts, request);
+        const row = { externalId: own, parentExternalId: null };
+        for (const accountOf of [own, null])
+          for (const objects of [undefined, { ids: [own], owned: true }]) {
+            const given = objects === undefined ? {} : { objects };
+            const answer = checkAccount({ platform, request, row, accountOf, ...given });
+            expect(reason(answer), path).toBe(torn ? 'unreadable' : 'manager_call');
+          }
+        expect(reason(checkAccount({ door: 'discovery', platform, request })), path).toBe(
+          torn ? 'unreadable' : 'not_listed',
+        );
+        for (const manager of [own, find('linkedin', 'closeAccount').account])
+          for (const accountOf of [own, manager, null]) {
+            const answer = checkAccount({ door: 'manager', platform, request, manager, accountOf });
+            expect(reason(answer), path).toBe(torn ? 'unreadable' : 'not_listed');
+          }
+      }
+  });
+
   it('refuses a listing, also with the tenant’s own account written into it', () => {
     const member = { google: '', meta: 'account_id', microsoft: '', tiktok: 'advertiser_id' };
     for (const s of ALL.filter((x) => doorOf(x) === 'discovery')) {
@@ -754,6 +803,53 @@ describe('what a request can hide', () => {
     expect(strange('microsoft', { CpcBid: '1', UserIds: [{ x: 1 }] })).toBe(false);
     expect(strange('meta', { custom_audiences: [{ id: '1' }] })).toBe(true);
     expect(strange('meta', { flexible_spec: [{ interests: [{ id: '1' }] }] })).toBe(false);
+  });
+
+  it('takes TikTok’s button portfolio for an object, wherever it stands', () => {
+    const ad = find('tiktok', 'setEndDay');
+    const mine = '7333333333333333339';
+    const other = foreignId(mine);
+    const at = (inside: object, ids: string[] | null) => {
+      const root = { ...(JSON.parse(String(ad.request.body)) as object), ...inside };
+      return reason(
+        checkAccount({
+          platform: 'tiktok',
+          request: { ...ad.request, body: JSON.stringify(root) },
+          row: rowOf(ad),
+          accountOf: ad.account,
+          ...(ids === null ? {} : { objects: { ids: [...ad.objects, ...ids], owned: true } }),
+        }),
+      );
+    };
+    for (const place of [
+      (id: string) => ({ call_to_action_id: id }),
+      (id: string) => ({ Call_To_Action_ID: id }),
+      (id: string) => ({ ad_configuration: { call_to_action_id: id } }),
+      (id: string) => ({ ad_configuration: JSON.stringify({ call_to_action_id: id }) }),
+      (id: string) => ({ creative_list: [{ creative_info: { call_to_action_id: [id] } }] }),
+    ]) {
+      expect(at(place(mine), [mine])).toBe('ok');
+      expect(at(place(other), [mine])).toBe('other_object');
+      expect(at(place(mine), [])).toBe('other_object');
+    }
+    expect(at({ call_to_action_id: 7333339 }, ['7333339'])).toBe('ok');
+    expect(at({ call_to_action_id: 7333339 }, [mine])).toBe('other_object');
+  });
+
+  it('keeps the center of a TikTok identity an identity, not a manager', () => {
+    const s = find('tiktok', 'listIdentities', 'identity_authorized_bc_id');
+    const bc = s.manager ?? '';
+    expect(named('tiktok', s.request).ids).toContainEqual({
+      role: 'identity',
+      id: bc,
+      place: 'query',
+    });
+    // The row's own parent does not vouch for it, as it would for a manager field.
+    const input = { platform: s.platform, request: s.request, row: rowOf(s), accountOf: s.account };
+    expect(reason(checkAccount(input))).toBe('objects_missing');
+    expect(reason(checkAccount({ ...input, objects: { ids: [], owned: true } }))).toBe(
+      'other_object',
+    );
   });
 
   it('does not take the words of an advertisement for ids', () => {

@@ -6,8 +6,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { checkAccount, named } from '../../../src/advertising/transport/accounts.ts';
-import type { BuiltAdsPlatform } from '../../../src/advertising/transport/platforms.ts';
+import {
+  ADS_PLATFORMS,
+  type BuiltAdsPlatform,
+} from '../../../src/advertising/transport/platforms.ts';
 import { staysInAccount } from '../../../src/advertising/transport/reach.ts';
+import { checkRequest } from '../../../src/advertising/transport/request.ts';
 import type { WireRequest } from '../../../src/advertising/transport/wire-types.ts';
 import { SAMPLES } from './requests.ts';
 import { PLATFORMS, READS } from './support.ts';
@@ -444,6 +448,23 @@ describe('TikTok', () => {
     const url = `${api}/v1.3/identity/get/?${own}&identity_type=CUSTOMIZED_USER`;
     expect(staysInAccount('tiktok', changed('tiktok', { url }), true)).toBe(true);
   });
+
+  it('an ad with a button portfolio, only when it is vouched for', () => {
+    const { headers } = READS.tiktok.request;
+    for (const inside of [
+      { call_to_action_id: '55555' },
+      { ad_configuration: { call_to_action_id: '55555' } },
+    ]) {
+      const request = changed('tiktok', {
+        method: 'POST',
+        url: `${api}/v1.3/smart_plus/ad/create/`,
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ advertiser_id: '4567890123', ...inside }),
+      });
+      expect(staysInAccount('tiktok', request, true)).toBe(true);
+      expect(staysInAccount('tiktok', request, false)).toBe(false);
+    }
+  });
 });
 
 describe('LinkedIn', () => {
@@ -466,4 +487,110 @@ describe('LinkedIn', () => {
       `/rest/adTargetingEntities?q=typeahead&facet=urn%3Ali%3AadTargetingFacet%3Alocations&facet=urn%3Ali%3AadTargetingFacet%3AdynamicSegments&account=${own}`,
     ],
   ])('%s', (_, tail) => refusedHere('linkedin', changed('linkedin', { url: `${api}${tail}` })));
+
+  describe('DELETE', () => {
+    const account = '567890123';
+    const base = `/rest/adAccounts/${account}`;
+    const creative = (id: string) => `urn%3Ali%3AsponsoredCreative%3A${id}`;
+    const remove = (tail: string, change: Partial<WireRequest> = {}): WireRequest =>
+      changed('linkedin', { method: 'DELETE', url: `${api}${tail}`, ...change });
+    /** The three looks at a managed row's request, in their order. */
+    const refusedBy = (request: WireRequest, ids: string[] | null = ['55555']): string => {
+      const platform = 'linkedin';
+      try {
+        checkRequest(platform, ADS_PLATFORMS[platform].hosts, request);
+      } catch {
+        return 'shape';
+      }
+      const row = { externalId: account, parentExternalId: null };
+      const objects = ids === null ? {} : { objects: { ids, owned: true } };
+      if (!checkAccount({ platform, request, row, accountOf: account, ...objects }).ok)
+        return 'account';
+      return staysInAccount(platform, request, ids !== null) ? '' : 'reach';
+    };
+    const DRAFTS = [
+      `${base}/adCampaignGroups/55555`,
+      `${base}/adCampaigns/55555`,
+      `${base}/creatives/${creative('55555')}`,
+    ];
+
+    it('takes a draft of each kind below the own account, when it is vouched for', () => {
+      for (const path of DRAFTS) {
+        expect(refusedBy(remove(path)), path).toBe('');
+        const headers = { ...READS.linkedin.request.headers, 'x-restli-method': 'DELETE' };
+        expect(refusedBy(remove(path, { headers })), path).toBe('');
+        expect(refusedBy(remove(path), null), path).toBe('reach');
+        expect(refusedBy(remove(path), ['66666']), path).toBe('account');
+        expect(refusedBy(remove(path.replace(account, '967890123'))), path).toBe('account');
+      }
+    });
+
+    it.each([
+      ['a second id', `${base}/adCampaigns/55555,55555`],
+      ['a second id in a list', `${base}/adCampaigns/List(55555,55555)`],
+      ['a second id behind it', `${base}/adCampaigns/55555/55555`],
+      ['a second creative', `${base}/creatives/${creative('55555')},${creative('55555')}`],
+      ['a creative below a LinkedIn campaign', `${base}/adCampaigns/55555/creatives/55555`],
+      ['a batch', `${base}/adCampaigns?ids=List(55555)`],
+      ['a batch of creatives', `${base}/creatives?ids=List(${creative('55555')})`],
+      ['a batch beside one', `${base}/adCampaigns/55555?ids=List(55555)`],
+      ['any query', `${base}/adCampaigns/55555?x=1`],
+      ['an empty query', `${base}/adCampaigns/55555?`],
+      ['a whole collection', `${base}/adCampaigns`],
+      ['an empty id', `${base}/adCampaigns/`],
+      ['a slash at the end', `${base}/adCampaigns/55555/`],
+      ['an id too short to be compared', `${base}/adCampaigns/5555`],
+      ['a group by its URN', `${base}/adCampaignGroups/urn%3Ali%3AsponsoredCampaignGroup%3A55555`],
+      ['an encoded digit', `${base}/adCampaigns/%355555`],
+      ['an encoded collection', `${base}/%61dCampaigns/55555`],
+      ['a collection in capitals', `${base}/ADCAMPAIGNS/55555`],
+      ['another collection', `${base}/adAccountUsers/55555`],
+      ['another version', `/v2/adAccounts/${account}/adCampaigns/55555`],
+      ['a picture', '/rest/images/urn%3Ali%3Aimage%3A55555?account=OWN'],
+      ['a form', '/rest/leadForms/55555?account=OWN'],
+      ['a rule for results', '/rest/conversions/55555?account=OWN'],
+      ['the forms', '/rest/leadForms?ids=List(55555)&account=OWN'],
+      ['the figures', '/rest/adAnalytics?account=OWN'],
+    ])('%s is refused here, whatever the look before says', (_, tail) => {
+      const request = remove(tail.replace('OWN', own));
+      expect(refusedBy(request)).not.toBe('');
+      expect(staysInAccount('linkedin', request, true)).toBe(false);
+    });
+
+    it('a body is refused here, the account itself before', () => {
+      const headers = { ...READS.linkedin.request.headers, 'content-type': 'application/json' };
+      const request = remove(`${base}/adCampaigns/55555`, { headers, body: '{}' });
+      expect(refusedBy(request)).toBe('reach');
+      expect(refusedBy(remove(base))).toBe('account');
+      expect(staysInAccount('linkedin', remove(base), true)).toBe(false);
+    });
+
+    it('a creative in any other spelling, and another tenant’s in every one', () => {
+      const every = (text: string) =>
+        [...text].map((c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).join('');
+      const spellings: [string, (id: string) => string][] = [
+        ['as the wire writes it', creative],
+        ['plain', (id) => `urn:li:sponsoredCreative:${id}`],
+        ['small hex', (id) => creative(id).replaceAll('%3A', '%3a')],
+        ['half encoded', (id) => creative(id).replace('%3A', ':')],
+        ['encoded in full', (id) => every(`urn:li:sponsoredCreative:${id}`)],
+        ['encoded digits', (id) => `urn%3Ali%3AsponsoredCreative%3A${every(id)}`],
+        ['encoded twice', (id) => creative(id).replaceAll('%', '%25')],
+        ['URN in capitals', (id) => creative(id).replace('urn', 'URN')],
+        ['kind in small letters', (id) => creative(id).toLowerCase().replaceAll('%3a', '%3A')],
+        ['another kind', (id) => `urn%3Ali%3AsponsoredCampaign%3A${id}`],
+        ['another namespace', (id) => `urn%3Alla%3AsponsoredCreative%3A${id}`],
+        ['in brackets', (id) => `(${creative(id)})`],
+        ['a trailing dot', (id) => `${creative(id)}.`],
+        ['a trailing space', (id) => `${creative(id)}%20`],
+        ['the bare id', (id) => id],
+      ];
+      for (const [what, spelled] of spellings) {
+        const mine = refusedBy(remove(`${base}/creatives/${spelled('55555')}`));
+        if (what === 'as the wire writes it') expect(mine, what).toBe('');
+        else expect(mine, what).not.toBe('');
+        expect(refusedBy(remove(`${base}/creatives/${spelled('95555')}`)), what).toBe('account');
+      }
+    });
+  });
 });

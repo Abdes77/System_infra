@@ -23,12 +23,16 @@ const OVERRIDES: ReadonlySet<string> = new Set([
   'x-http-method',
   'x-method-override',
 ]);
-/** LinkedIn's own header for the kind of a call: only what TADL sends, with its method. */
+/**
+ * LinkedIn's own header for the kind of a call: only what TADL sends, with its method. `DELETE` (a
+ * creative that is a draft) goes with that method alone, so it shows no less than the first line.
+ */
 const RESTLI_METHODS: Readonly<Record<string, string>> = {
   FINDER: 'GET',
   PARTIAL_UPDATE: 'POST',
   BATCH_PARTIAL_UPDATE: 'POST',
   BATCH_CREATE: 'POST',
+  DELETE: 'DELETE',
 };
 const PLACEHOLDER_START = '{{secret:';
 const PLACEHOLDER = /\{\{secret:([A-Za-z]+)\}\}/g;

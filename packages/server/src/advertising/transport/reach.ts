@@ -219,6 +219,15 @@ function tiktok({ request, path, query }: Asked): boolean {
 const LINKEDIN_PATH =
   /^\/rest\/(?:adAccounts\/\d+(?:\/(?:adCampaignGroups|adCampaigns|creatives)(?:\/[^/]+)?)?|adAnalytics|adTargetingEntities|conversionEvents|conversions|images|leadFormResponses|leadForms)$/;
 
+/**
+ * What our credential may delete: one campaign group, LinkedIn campaign or creative below the
+ * account, named as the wire names it (TADL2 Q41.1586, `deleteDraft`). No other spelling: an id
+ * that `accounts.ts` does not read (fewer than five digits) or that a server may read in another way
+ * was compared with nothing.
+ */
+const LINKEDIN_DRAFT =
+  /^\/rest\/adAccounts\/\d+\/(?:(?:adCampaignGroups|adCampaigns)\/\d{5,}|creatives\/urn%3Ali%3AsponsoredCreative%3A\d{5,})$/;
+
 /** The words of LinkedIn's targeting that are the same for everybody. */
 const LINKEDIN_FACET =
   /^urn:li:adTargetingFacet:(?:locations|interests|industries|jobFunctions|seniorities|staffCountRanges)$/;
@@ -236,10 +245,13 @@ function isLinkedinWords(query: Asked['query']): boolean {
 
 /**
  * LinkedIn: the paths of its wire, so none that lists by our signed-in member (`adAccountUsers`,
- * `organizationAcls`), and no projection, which goes on from a URN to what it names.
+ * `organizationAcls`), and no projection, which goes on from a URN to what it names. A `DELETE` has
+ * neither query nor body: `?ids=` would make a batch of it.
  */
-const linkedin = ({ path, query }: Asked): boolean =>
-  LINKEDIN_PATH.test(path) &&
+const linkedin = ({ request, path, query }: Asked): boolean =>
+  (request.method === 'DELETE'
+    ? LINKEDIN_DRAFT.test(path) && !request.url.includes('?') && request.body === undefined
+    : LINKEDIN_PATH.test(path)) &&
   (path !== '/rest/adTargetingEntities' || isLinkedinWords(query)) &&
   query.every(
     ([name, value]) =>

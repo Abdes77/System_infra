@@ -22,6 +22,7 @@ import {
   sendThrough,
 } from './connected.ts';
 import { managedSource } from './managed.ts';
+import { paceKeyOf } from './pacing.ts';
 import { isPageId, sendAsPage } from './page.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
 import { staysInAccount } from './reach.ts';
@@ -59,7 +60,7 @@ export interface SendInput {
   };
   /** Requests this call costs in the platform's pacing; default 1. */
   cost?: number;
-  /** 'safety' skips the tenant's share, never the platform's limit. */
+  /** 'safety' skips the tenant's share and may use the reserve, never more than the platform's limit. */
   priority?: 'normal' | 'safety';
 }
 export type SendAnswer =
@@ -150,7 +151,8 @@ async function sendForRow(
       : connectionSource({ db, actor, platform, connectionId });
   if ('kind' in source) return source;
   const { tenantId } = db;
-  const call = { tenantId, platform, paceKey: row.externalId, hosts, request, cost, priority };
+  const paceKey = paceKeyOf(platform, row.externalId, request.url);
+  const call = { tenantId, platform, paceKey, hosts, request, cost, priority };
   return as === undefined ? sendThrough(call, source) : sendAsPage(call, source, as.pageId);
 }
 

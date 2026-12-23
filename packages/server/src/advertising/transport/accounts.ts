@@ -95,7 +95,8 @@ const MEMBERS: Readonly<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>
     identity: 'identity_id identity_ids identity_authorized_bc_id',
     object: `campaign_id campaign_ids adgroup_id adgroup_ids ad_id ad_ids smart_plus_ad_id
       smart_plus_ad_ids video_id video_ids image_id image_ids web_uri page_id page_ids audience_ids
-      excluded_audience_ids event_source_id event_source_ids pixel_id lead_id task_id`,
+      excluded_audience_ids event_source_id event_source_ids pixel_id lead_id task_id
+      call_to_action_id`,
   }),
   linkedin: members({
     account: 'account accounts sponsoredaccount owner dscadaccount associatedaccount',
@@ -670,6 +671,12 @@ const isManagerOnly = (platform: BuiltAdsPlatform, method: string, address: stri
       isPathOf(call, address, '[^/]+'),
   );
 
+/**
+ * LinkedIn's address of an ad account itself, or of all of them, in every version of its API: what a
+ * `DELETE` must not end at. Below the account it removes a draft (TADL2 Q41.1596).
+ */
+const LINKEDIN_ACCOUNT = /\/adaccounts[^/]*(?:\/[^/]*)?$/;
+
 /** TikTok's paths of a Business Center: under ours, its answers name every tenant's account. */
 const OF_BUSINESS_CENTER =
   /^business-api\.tiktok\.com\/open_api\/[^/]+\/(?:bc\/|advertiser\/balance\/)/;
@@ -759,6 +766,12 @@ function checkTenant(
   // Its path has been read, so it can be decoded, unless it is opaque and no API's.
   if (!isOpaque(platform, at)) {
     if (isManagerOnly(platform, request.method, address)) return no('manager_call');
+    if (
+      platform === 'linkedin' &&
+      request.method === 'DELETE' &&
+      LINKEDIN_ACCOUNT.test(widened(address))
+    )
+      return no('manager_call');
     // Naming the own account beside it does not turn a listing into a request for that account.
     if (LISTINGS.has(`${request.method} ${widened(address)}`)) return no('not_listed');
   }

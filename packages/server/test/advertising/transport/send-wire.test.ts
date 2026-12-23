@@ -675,6 +675,53 @@ describe('line 6: holds and pacing', () => {
     nothingSent();
   });
 
+  it('a stop of Google’s results holds back no pause, and one of the account no results', async () => {
+    const sampleOf = (operation: string) => {
+      const s = SAMPLES.google.find((one) => one.operation === operation);
+      if (s === undefined) throw new Error(`no sample ${operation}`);
+      return s;
+    };
+    const call = (operation: string, change: Partial<SendInput> = {}) => {
+      const { account: externalId, manager, objects, request } = sampleOf(operation);
+      const row = own('google', { externalId, parentExternalId: manager });
+      return sendWire(
+        inputFor(tenant, row, {
+          request,
+          accountOf: () => externalId,
+          objects: { ids: objects, owned: async () => true },
+          ...change,
+        }),
+      );
+    };
+    const results = () => call('sendResults');
+    const pause = () => call('setStatus', { priority: 'safety' });
+    const stopping = (host: string) => {
+      setPaceScopeForTests(`${newId()}:`);
+      world.api.length = 0;
+      world.onApi = (req) =>
+        req.headers.host === host ? reply(429, {}, { 'retry-after': '3600' }) : reply(200);
+    };
+    const waitsTheHour = (answer: SendAnswer) => {
+      expect(answer).toMatchObject({ kind: 'not_sent', reason: 'paced' });
+      if (answer.kind === 'not_sent') expect(answer.retryAfterMs).toBeGreaterThan(3_500_000);
+    };
+
+    stopping('datamanager.googleapis.com');
+    expect(await results()).toMatchObject({ kind: 'answered', response: { status: 429 } });
+    expect(await pause()).toMatchObject({ kind: 'answered', response: { status: 200 } });
+    waitsTheHour(await results());
+    expect(world.api.map((req) => req.headers.host)).toEqual([
+      'datamanager.googleapis.com',
+      'googleads.googleapis.com',
+    ]);
+
+    stopping('googleads.googleapis.com');
+    expect(await pause()).toMatchObject({ kind: 'answered', response: { status: 429 } });
+    expect(await results()).toMatchObject({ kind: 'answered', response: { status: 200 } });
+    waitsTheHour(await pause());
+    expect(world.api).toHaveLength(2);
+  });
+
   it('a second change of one Meta object waits for the object, a read of it does not', async () => {
     expect((await send('meta', changeOfObject)).kind).toBe('answered');
     // The window is a fixed one of 30 seconds: near its end the second change may go out.
