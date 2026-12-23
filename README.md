@@ -57,6 +57,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 16. Pull request 144, TWEM, chain a. Deploy: nothing (no variable, no start-up check, no migration of its own); must land after 137, whose commits it holds
 17. Pull request 145, T13D, chain a. Deploy: tenant migration 1320_ai_conversations.sql, additive, run by CI's migrate job; no new variable, no start-up check, no online step
 18. Pull request 146, TAB7, chain a. Deploy: nothing
+19. Pull request 147, TS9A, chain a. Deploy: nothing (no migration, no online step, no start-up check; the REPORTING_* variables are optional)
 
 ## Who builds what
 
@@ -162,7 +163,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T07:46Z, orders read 31 of 32; 27 places
+- a: last heard from 2026-12-23T07:56Z, orders read 31 of 32; 27 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 32; 10 places
 - c: last heard from 2026-12-23T02:52Z, orders read 29 of 32; 13 places
 - d: last heard from 2026-12-23T07:23Z, orders read 32 of 32; 14 places
