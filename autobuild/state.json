@@ -4,16 +4,7 @@
   "started_at": "2026-12-22T00:43:15Z",
   "runner": "01Mqro967D3xQYnPr4p7B3BF",
   "lean": true,
-  "current": {
-    "id": "TADKS15C",
-    "phase": "review",
-    "attempt": 1,
-    "base": "6f06c656f8b378b41d5cbd4aa92ffe10a8b18c48",
-    "issued": false,
-    "issued_at": "2026-12-23T21:06:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADKS01": {
       "status": "done",
@@ -210,8 +201,12 @@
       "review": "applied"
     },
     "TADKS15C": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T22:01:59Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     }
   },
   "known": [
