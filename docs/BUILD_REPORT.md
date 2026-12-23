@@ -4520,7 +4520,7 @@ TS6D (part 30, moving a tenant):
 - `replayGeneratedMigrations` in its preflight; a tenant move refused while a placement is
   `switching` or `reverting`.
 
-Reviews: all owed reviews (`autobuild/TS10A_FABLE_OWED.md`) are done.
+Reviews: all owed reviews (`autobuild/archive/TS10A/FABLE_OWED.md`) are done.
 
 A suite that `docs/acceptance/suites.json` records on `main` and that had no row in this report; it is
 another track's reading of 22 December 2026, not run again here:

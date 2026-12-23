@@ -51,7 +51,8 @@ and `tools/db/lib.mjs`.
   `added` or `live` (review of TS10AS03).
 - For TS10B: the phase's update of the platform row does not check whether the row changed since
   it was read, so `ddl_pending` can be wrong until the next report or run (review of TS10AS06).
-- For the owner: since TS10AS15, a role that may not read a field a block needs loses the whole
+- (Closed on 23 December 2026 by TS10AS20: the viewer keeps the deals board, without its sum.)
+  For the owner: since TS10AS15, a role that may not read a field a block needs loses the whole
   block. In the CRM the viewer loses the deals board and its menu item, because the board's sum
   names the hidden amount. Keeping the board without the sum needs the block settings schemas on
   the server.
