@@ -7678,3 +7678,139 @@ ad set ends.
 also prints KAD14 (31 of 31 operations); test files named after the modules, `test/harden.test.ts` for broken and hostile
 input, `test/imports.test.ts` for what `src` may import. The reading of Meta's pages is
 `docs/research/advertising-wire-meta.md`.
+
+## Outgoing webhooks (track T09E)
+
+A workspace registers `https` addresses. The platform calls them when records change. Each
+address (an *endpoint*) is bound to one role and receives only what that role may see. One event
+sent to one endpoint, with its retries, is a *delivery*. There is no screen yet
+(`autobuild/UI_DEFERRED.md`, row T09E). The code is in `packages/server/src/webhooks/`,
+`src/jobs/webhooks-{fanout,deliver,cleanup}.ts` and `src/procedures/webhooks.ts`. How receivers
+use it: `docs/API.md`, "Webhooks". Operation: `docs/RUNBOOK.md`. Risks: `docs/THREAT_MODEL.md`.
+
+**Tables** (migrations `tenant/0930_webhooks.sql` and `tenant/0931_webhook_deliveries_due.sql`,
+the second built concurrently). `tenant.webhook_endpoints` holds name, address and host, events,
+record types (`type_ids`, null means all), role, the sealed secrets, status (`active`, `paused`,
+`disabled`), reason of a pause, count of failures, `version` and `url_since` (when the address last
+changed). `tenant.webhook_deliveries` holds one row per endpoint and event (unique), with status,
+attempts, the next time, the job that may change it (`outbox_id`), the last answer's status, code,
+duration and size, and `delivered_at`. Both start their key with `tenant_id`, are protected with
+`tenant_fn.protect` and have restore kind `keep`: a tenant restore never rewinds them. No payload is
+stored.
+
+**Event registry** (`webhooks/events.ts`). `defineWebhookEvent` names a topic, its feature, a label,
+the record it is about (`subject`) and the function that makes the payload. The platform defines
+`record.created`, `record.updated`, `record.deleted` (feature `core`) and `webhook.test` (feature
+`webhooks.core`, not subscribable). An event defined after the jobs are registered subscribes itself.
+How to add one: `docs/HOWTO.md`.
+
+**Fan-out** (`webhooks.fanout`, queue `automation`). A save does no work for webhooks: the job
+reacts to the outbox event. It does nothing when the workspace is not `active`, lacks
+`webhooks.core` or the event's feature, or is in billing stage `restricted` or `shut`. It reads
+whether any endpoint wants the event, then in one commit locks those endpoints `for share` and
+inserts one row each: `queued` with a `webhooks.deliver` job for an active endpoint, `held` without
+a job for a paused one. The unique key makes a second run harmless.
+
+**Payload** (`webhooks/payload.ts`). The body is `{ id, type, createdAt, data }`. It is made when the
+call is made, with the record store and policy of the endpoint's role in the *published*
+configuration, and is never stored, logged or put into an event or audit row. `record` is what
+`store.get` returns for that role now. A role that cannot read the record ends the delivery
+`skipped`. A deletion carries type and id only; a role whose read rule has a condition is told only
+when `delivered_at` shows this endpoint received the record at its present address. When the
+outbox row of the event has been swept, a `record.*` event is rebuilt from the ids in the delivery;
+any other event ends `expired`, `event_gone`.
+
+**Signature** (`webhooks/sign.ts`). The Standard Webhooks scheme: headers `webhook-id`,
+`webhook-timestamp`, `webhook-signature` with one `v1,<base64 HMAC-SHA256 of id.timestamp.body>` per
+secret. The key is the decoded base64 after `whsec_`. The same module verifies the email provider's
+incoming events, which are this scheme under `svix-*` header names (`adapters/email-provider.ts`).
+
+**The call** (`webhooks/deliver.ts`, job `webhooks.deliver`). Steps: the delivery must still be
+`queued` with this job; endpoint, workspace and attempts are checked; the payload is made; the
+month's quota is asked; the attempt is **claimed** in its own commit, which counts it, sets
+`next_at` and returns the address and secrets the rest of the run uses; the call goes through the
+gate `egress()` with no transaction open (10 s, redirects not followed, only the status is kept);
+one `webhook_deliveries` usage item is written; the result is saved in one guarded commit. An own
+host is refused (`isOwnHost`, outcome `self_host`). The claim is why a crash costs at most one extra
+call, and why there are never more than seven calls of one delivery or two closer than the retry
+times. While the workspace is busy (`TenantBusyError`) only the save of the result is repeated,
+never the call.
+
+**Retries, pause, resume.** A failed attempt is retried after 1 min, 5 min, 30 min, 2 h, 6 h and
+15 h: seven attempts over about 24 hours. A `2xx` sets the endpoint's failure count to 0. Ten
+deliveries in a row that failed for good pause the endpoint (`failing`); a role that no longer
+exists pauses it at once (`role_gone`). Not counted: `secrets_unavailable`, `body_too_large`,
+`interrupted`, and ends without a call. New events of a paused endpoint are `held`. `webhooks.resume`
+checks the caller again, activates the endpoint, queues what was held in the last 24 hours (older
+rows end `expired`, `held_too_long`) and starts one `{ resume }` job that gives the rows their jobs,
+200 a run.
+
+**The three jobs and the alert.** `webhooks.fanout` (queue `automation`), `webhooks.deliver` (queue
+`webhooks`) and `webhooks.cleanup` (queue `bulk`, daily, feature `core`). Cleanup deletes deliveries
+older than 90 days or without an endpoint, 1,000 a commit, and ends as `expired`, `stuck`, those
+`queued` rows more than 24 hours past their time that no job will take up. A pause writes the event
+`webhook.pause`; the outbox handler `on.webhook.pause` (`webhooks/pause-alert.ts`) sends one mail to
+each administrator, naming the endpoint, its host and the reason.
+
+**The queue `webhooks`** (`packages/db/src/queue.ts`) is the sixth work queue beside `dead` (section
+20 was written before it): 8 places a worker, **one per tenant**, polled every 0.5 s. A call may
+hang for 10 s; on `automation` one dead receiver would stop that workspace's workflows. It is **not**
+in `LAG_QUEUES` (`health/facts.ts`): a customer's slow receiver must not make the platform answer
+"not ready". **Without a worker** the every-minute cron call runs it in a drain pass of its own,
+after the sweep, with what is left of its 20 s: at least 12 s must be left for the pass, and a job
+starts only with 11 s left (`DrainOptions.minStartMs`).
+
+**Every state change** locks the endpoint first, then the delivery (`for update` when the endpoint
+may change, else `for share`), reads again under the locks, takes times from the database's clock,
+and changes a delivery only while it is `queued` with the job's own id. So of two jobs, or a job and
+a person, one wins and the other writes nothing.
+
+Endpoint states (contract `autobuild/steps/T09E-contract.md`, section 7):
+
+| Event | `active` | `paused` | `disabled` |
+| --- | --- | --- | --- |
+| `update` of name, events, types, address | changed (`url_since` on a new address) | changed | changed |
+| `update { status: 'active' }` | stays | refused, `paused` | `active`, count 0, limit counted |
+| `update { status: 'disabled' }` | `disabled` | `disabled` | stays |
+| `resume` | refused, `not_paused` | `active`, count 0 | refused, `not_paused` |
+| `rotateSecret` | new secret, old one signs 24 h | the same | the same |
+| `remove` | deleted | deleted | deleted |
+| tenth delivery in a row failed; role gone | `paused` | stays | stays |
+
+Delivery states:
+
+| Status | Means | Leaves by |
+| --- | --- | --- |
+| `queued` | waiting for its job or retry | call result, end without a call, pause (`held`), cleanup (`stuck`) |
+| `held` | the endpoint is paused | `resume` (`queued` or `expired`), disabling (`expired`) |
+| `delivered` | a `2xx` | `redeliver` |
+| `failed` | seven attempts, `body_too_large`, `quota` or `interrupted` | `redeliver` |
+| `skipped` | the role may not see it (`not_visible`) | never |
+| `expired` | `endpoint_off`, `workspace_off`, `event_gone`, `held_too_long`, `stuck` | `redeliver` |
+
+**Procedures** (group `webhooks`, feature `webhooks.core`, off; grant `manageMembers`): `events`,
+`list`, `create`, `update`, `rotateSecret`, `remove`, `test`, `deliveries`, `redeliver`, `resume`.
+The secret is answered only by `create` and `rotateSecret`. `test` sends one `webhook.test` at once,
+without retry, quota or failure count.
+
+**Delegation rule.** A call carries what the role may see. So `create`, `resume`, and `update` of the
+address, events, types or to `active` need a caller who holds all of the endpoint's role
+(`serviceRoleIssues` empty, conditions included), from the published configuration, never a draft or
+preview. Else an administrator could send a wider role's data to an address of their own. A role of
+an endpoint cannot be changed. `create`, `update`, `rotateSecret` and `resume` refuse a support
+session before any other check. `create`, `rotateSecret`, `resume` and `update` of the address or
+status need a sign-in of the last 15 minutes. `deliveries` shows a record id only to a caller who
+may read that record now.
+
+**Limits.** `webhooks.endpoints` (default 10, endpoints that are not disabled), quota
+`webhooks.deliveries_month` (default 50,000 calls per UTC month, metric `webhook_deliveries`;
+refused only where limits are enforced, else counted and reported), 10 test events an hour per
+endpoint, a body of at most 256 KiB, an answer of at most 1 MiB, 10 s a call.
+
+**Isolation cases** (`packages/server/test/isolation/webhooks.test.ts`, numbered `T09E n`; job entries
+in `test/isolation-jobs/webhooks.ts`, procedure inputs in `test/isolation-inputs/webhooks.ts`): 1
+another tenant's ids answer `NOT_FOUND` in every procedure; 2 a record event of one tenant makes no
+delivery for another's endpoint; 3 each of the three jobs works only in its tenant; 4 private and
+link-local addresses open no connection; 5 a secret is readable and usable only in its tenant; 6 a call
+holds what the role of its own workspace sees. A support session is refused (`isolation/webhooks.test.ts`
+and `procedures/webhooks.test.ts`).

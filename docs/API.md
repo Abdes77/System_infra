@@ -69,6 +69,130 @@ workspace's own limits (`rate.tenant`, the front door, the database cap, the quo
 `/api/rpc`. The `/api/v1` handler of T09A charges `rate.key` as T06C's design charges a key caller
 (`chargeRate` with the subject `key`), and defines `api.calls_month`.
 
+## Webhooks
+
+The platform can call your `https` address when records of your workspace change. An administrator
+with `manageMembers` registers the address with the `webhooks.*` procedures (feature
+`webhooks.core`, off by default; these are app procedures, not part of `/api/v1`). Each address is
+bound to a role: it receives only what that role may see, at the moment of the call. There is no
+settings screen yet. The secret (`whsec_...`) is shown only by `create` and `rotateSecret`.
+
+### The request
+
+`POST` to your address, on port 443, with `content-type: application/json` and three headers:
+
+| Header | Value |
+| --- | --- |
+| `webhook-id` | the id of the event; the same on every attempt and on a redelivery |
+| `webhook-timestamp` | the time of this attempt, in seconds since 1970 (UTC) |
+| `webhook-signature` | `v1,<base64>`; two of them, separated by a space, for 24 hours after a secret was rotated |
+
+The body is `{ "id": <event id>, "type": <event>, "createdAt": <time of the change>, "data": ... }`.
+
+`record.created` and `record.updated`. `record` is the record as your role reads it **now**, not as it
+was at the change. `values` is keyed by field id; fields your role may not see are absent.
+
+```json
+{
+  "id": "0192f0c4-8a11-7c3e-9d52-1f0f5a9b2c10",
+  "type": "record.updated",
+  "createdAt": "2026-12-23T10:15:30.000Z",
+  "data": {
+    "typeId": "0192f0a0-1111-7000-8000-000000000001",
+    "typeKey": "deal",
+    "id": "0192f0b2-2222-7000-8000-000000000002",
+    "version": 4,
+    "record": {
+      "id": "0192f0b2-2222-7000-8000-000000000002",
+      "typeId": "0192f0a0-1111-7000-8000-000000000001",
+      "ownerId": "0192f0a0-3333-7000-8000-000000000003",
+      "createdAt": "2026-12-20T09:00:00.000Z",
+      "createdBy": "0192f0a0-3333-7000-8000-000000000003",
+      "updatedAt": "2026-12-23T10:15:30.000Z",
+      "updatedBy": "0192f0a0-3333-7000-8000-000000000003",
+      "version": 4,
+      "values": {
+        "0192f0a0-4444-7000-8000-000000000004": "Big order",
+        "0192f0a0-5555-7000-8000-000000000005": { "amount": 1050, "currency": "EUR" }
+      }
+    }
+  }
+}
+```
+
+A `record.created` body has the same shape, with `"type": "record.created"`.
+
+`record.deleted` tells the type and the id only:
+
+```json
+{
+  "id": "0192f0c4-9b22-7c3e-9d52-1f0f5a9b2c11",
+  "type": "record.deleted",
+  "createdAt": "2026-12-23T11:00:00.000Z",
+  "data": { "typeId": "0192f0a0-1111-7000-8000-000000000001", "typeKey": "deal", "id": "0192f0b2-2222-7000-8000-000000000002" }
+}
+```
+
+When your role reads the type only under a condition, a deletion is announced only if this address
+received the record within the last 90 days (and since its address last changed).
+
+`webhook.test` is sent only by `webhooks.test`, once, without retries:
+
+```json
+{
+  "id": "0192f0c4-aa33-7c3e-9d52-1f0f5a9b2c12",
+  "type": "webhook.test",
+  "createdAt": "2026-12-23T11:05:00.000Z",
+  "data": { "endpointId": "0192f0c4-bb44-7c3e-9d52-1f0f5a9b2c13", "name": "My receiver" }
+}
+```
+
+A record your role cannot read sends nothing.
+
+### Verify the signature
+
+The signature is the Standard Webhooks one: HMAC-SHA256 over `<webhook-id>.<webhook-timestamp>.<body>`,
+with the key that is the **decoded base64** after `whsec_`. Check the raw bytes of the body, before you
+parse them. Refuse a timestamp more than 300 seconds from your clock. Accept when any signature of
+the header matches. Libraries for Standard Webhooks (https://www.standardwebhooks.com) do the same.
+
+```js
+// verify-webhook.mjs (Node 18 or later, no dependencies)
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+export function verifyWebhook(secret, headers, rawBody, now = Math.floor(Date.now() / 1000)) {
+  const id = headers['webhook-id'];
+  const timestamp = headers['webhook-timestamp'];
+  const signatures = headers['webhook-signature'];
+  if (!id || !timestamp || !signatures || !/^\d+$/.test(timestamp)) return false;
+  if (Math.abs(now - Number(timestamp)) > 300) return false;
+  const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
+  const mac = createHmac('sha256', key).update(`${id}.${timestamp}.${rawBody}`).digest('base64');
+  const expected = Buffer.from(`v1,${mac}`);
+  return signatures.split(' ').some((candidate) => {
+    const given = Buffer.from(candidate);
+    return given.length === expected.length && timingSafeEqual(given, expected);
+  });
+}
+```
+
+In a plain Node server, `request.headers` already has lower-case names, and `rawBody` is the whole
+body as a UTF-8 string.
+
+### Answer, retries and order
+
+- Answer `2xx` within 10 seconds, with a short body. Do the work afterwards.
+- Everything else is a failure: another status (a redirect is not followed), no answer in time, a
+  connection or certificate error, or an answer above 1 MiB (even with a `2xx`).
+- A failed call is retried after 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours and 15 hours: seven
+  attempts over about 24 hours.
+- Delivery is at least once. Every attempt has the same `webhook-id`, and so has a redelivery: keep the
+  ids you have handled and drop repeats (a redelivery you asked for is then dropped too).
+- No order is guaranteed. Use `data.version` and ignore a record older than the one you have.
+- After ten deliveries in a row that failed for good the address is paused; an administrator fixes the
+  receiver and resumes it. Events that happen meanwhile are kept for 24 hours.
+- A body above 256 KiB is not sent.
+
 ## Versioning
 
 - Inside `v1` changes are additive: a new operation, a new optional input or output field.

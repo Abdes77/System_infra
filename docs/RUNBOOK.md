@@ -2247,3 +2247,52 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Webhooks: a paused endpoint (track T09E)
+
+The administrators of a workspace get a mail when an endpoint is paused. It names the endpoint, its
+host and the reason:
+
+- `failing`: ten deliveries in a row failed for good (seven attempts each, about 24 hours).
+- `role_gone`: the role the endpoint acts as is no longer in the published configuration.
+
+**Look.** `webhooks.list` shows each endpoint with `status`, `pausedReason`, `consecutiveFailures` and the
+delivered and failed counts of seven days. `webhooks.deliveries { endpointId }` lists the deliveries;
+read `lastStatus` and `lastCode` of each. `http_<status>` is the receiver's answer. Codes of the
+call: `timeout`, `connect_failed`, `tls`, `dns_failed`, `address_not_public`, `host_not_allowed`,
+`response_too_large`, `self_host` (the address is a workspace or the platform). Other codes:
+`not_visible`, `quota`, `workspace_off`, `endpoint_off`, `held_too_long`, `event_gone`, `stuck`,
+`interrupted`, `body_too_large`, `secrets_unavailable` (the sealing key of this environment cannot
+open the secret; check `TENANT_SECRETS_KEYS`). These procedures are called through the API:
+there is no screen yet (`autobuild/UI_DEFERRED.md`, row T09E).
+
+**Test and resume.** Fix the receiver. `webhooks.test { id }` sends one `webhook.test` at once, also to a
+paused endpoint, and answers status or code (10 an hour). For `role_gone`, publish the role again (same
+id) or make a new endpoint: a role cannot be changed on an endpoint. Then `webhooks.resume { id }`: it
+needs `manageMembers`, all rights of the endpoint's role and a sign-in of the last 15 minutes, and is
+refused to a support session.
+
+**What is lost.** Events held for more than 24 hours expire (`held_too_long`) at `resume`; the answer
+says how many were queued and how many expired. An `expired` or `failed` delivery can be sent again with
+`webhooks.redeliver { deliveryId }` while its row exists (90 days); a `record.*` event is then built from
+the record as it is now.
+
+**Raise a limit** with `overrides.setLimit { tenantId, key, value }` (permission `plans.write`), key
+`webhooks.endpoints` (default 10) or `webhooks.deliveries_month` (default 50,000, a positive whole number;
+a delivery over it fails with `quota` only where limits are enforced). `value: null` removes the
+override. A plan can set the same keys.
+
+**A secret leaked.** Call `webhooks.rotateSecret { id }` and give the receiver the new secret. For 24 hours
+every call carries both signatures, so the receiver switches without a gap. Have the receiver drop the
+old secret **at once**: whoever holds it can forge calls for as long as the receiver accepts it. When a
+token in the address leaked, change the address with `webhooks.update`. To stop everything,
+`webhooks.update { status: 'disabled' }` or `webhooks.remove`.
+
+**Webhooks without a worker host.** Today the calls are made by the every-minute cron call, in a pass of
+their own with what is left of its time after the other jobs and the sweep. A busy minute (more than
+about 8 seconds of other work) sends none. One receiver that hangs leaves one call a minute for all
+workspaces together until its endpoint pauses. Nothing is lost: deliveries wait. Hosting `apps/worker`
+ends both limits.
+
+**After a tenant restore**, deliveries that were waiting then have no job left: they end `expired`,
+`stuck`, at the next daily cleanup, and are sent again with `webhooks.redeliver`.
