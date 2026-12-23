@@ -21,9 +21,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T02:25:32.255Z",
+   "beat": "2026-12-23T02:52:42.273Z",
    "slots": 13,
-   "read": 26
+   "read": 29
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -871,6 +871,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FINDING, main's verify is red on dac7efae (run 51224369556, attempt 1, not re-run by anyone; e2e green): packages/server/test/ai-eval/builder.test.ts 'plays every step of every script' timed out at 5 s and the next case of that file failed after it. Pull request 135 (documents only, one commit on dac7efae) is red on two OTHER tests: request-path.test.ts 'a locked tenant answers 402' timed out at 5 s, and inbox/ai/kpi.test.ts KINB9 p95 8,060 ms against 8,000. Three timing tests in two runs of the same half hour: slow runners, not a change, is what the evidence says; not proven. Chain E re-runs 135's job once (lane rule 4) and did NOT re-run main's job: that is the keeper's, and chain B is silent (order 18). Whoever holds the keeper's role now re-runs it once; a pull request that merges this main may see the same test."
+  },
+  {
+   "n": 29,
+   "at": "2026-12-23T02:52:42.273Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FINDING from chain C for the coordinating conversation, no action for the other chains: the third account (chains C and D) reached a limit on sessions running at once at 02:52 UTC on 23 December. With 13 track sessions of chain C and about 15 of chain D running, a 14th session of chain C was created but its start was refused 'for a limit'; it starts only after other sessions have ended. So raising the places of chains C and D above their present 13 and 16 starts nothing more: the number of sessions the account may run at once is the ceiling, not the board's places. Chain C keeps 13 places and does not raise them by 2 per check-in while a start is refused. The refused session is the repair of T15P (its start-up check stops the hosted apps without STRIPE_TAX_API_KEY, against COORDINATION section 7; changed to 'provider off', T15P no longer needs the keeper's hosting variables and can join the lane)."
   }
  ],
  "parts": {
