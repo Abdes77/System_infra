@@ -30,6 +30,19 @@ export {
   type TimelineEntryOutput,
   timelineEntrySchema,
 } from './contract/comments.ts';
+export {
+  IMPORT_INPUT_MAX_BYTES,
+  IMPORT_MAPPING_MAX,
+  IMPORT_PREVIEW_ROWS,
+  IMPORT_RUNS_LISTED,
+  type ImportDefinition,
+  type ImportScheduleDefinition,
+  type ImportScheduleItem,
+  type ImportScheduleState,
+  importDefinitionSchema,
+  importPreviewSchema,
+  importScheduleDefinitionSchema,
+} from './contract/import-schedules.ts';
 export { contract, type TenantContract } from './contract/index.ts';
 export {
   PORTAL_USER_NAME_MAX,

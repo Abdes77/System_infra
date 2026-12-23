@@ -1,8 +1,10 @@
 // The handlers of the tenant API. A later step adds its procedures here, next to these.
+import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { apiKeys } from './api-keys.ts';
 import { approvals } from './approvals.ts';
+import { audit } from './audit.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
@@ -11,12 +13,14 @@ import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
 import { csvProcedures } from './csv.ts';
+import { dataSources } from './data-sources.ts';
 import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
 import { formulas } from './formulas.ts';
+import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
 import { limits } from './limits.ts';
@@ -49,10 +53,12 @@ import { workflows } from './workflows.ts';
 
 export { impl } from './base.ts';
 export const procedures = {
+  access,
   ai,
   aiBuilder,
   apiKeys,
   approvals,
+  audit,
   me,
   billing,
   branding,
@@ -61,6 +67,8 @@ export const procedures = {
   comments,
   config,
   connections,
+  dataSources,
+  importSchedules,
   domains,
   emailDomains,
   emailSenders,

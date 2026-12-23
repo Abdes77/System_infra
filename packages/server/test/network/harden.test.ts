@@ -292,6 +292,8 @@ describe('a later way in cannot be forgotten', () => {
     [`${SERVER}/routes/health.ts health-ready`]: ['none', 'the state of the deployment'],
     [`${SERVER}/routes/hooks.ts hooks`]: ['none', 'signed calls of workflows'],
     [`${SERVER}/routes/inbox-hooks.ts inbox-hooks`]: ['none', 'signed by the channel'],
+    // A visitor of the workspace's own website holds a token of the chat and is no member either.
+    [`${SERVER}/routes/inbox-widget.ts inbox-widget`]: ['none', 'the token of a website visitor'],
     [`${SERVER}/routes/manifest.ts manifest`]: ['none', 'the name and icons of the app'],
     [`${SERVER}/routes/oauth-callback.ts oauth-callback`]: [
       'a session',
@@ -338,12 +340,13 @@ describe('a later way in cannot be forgotten', () => {
     expect(entry.match(/createApp\([^;]*;/g)).toEqual([
       'createApp({ routes: [...routes, brandingColors, designDefault] });',
     ]);
-    // And beside the modules an app answers under these two paths only (the rest is its stages).
+    // And beside the modules an app answers under these paths only (the rest is its stages). The
+    // audit export passes `authorizeProcedure`, as every call of `/api/rpc` does.
     const direct = new Set(createApp({ routes: [] }).routes.map((r) => r.path));
     for (const stage of ['/*', '*', '/api/*', ...OPEN_ROUTE_LIMITS.map((l) => l.route)]) {
       direct.delete(stage);
     }
-    expect([...direct].sort()).toEqual(['/api/auth/*', '/api/rpc/*']);
+    expect([...direct].sort()).toEqual(['/api/audit/export', '/api/auth/*', '/api/rpc/*']);
 
     // A module said to take none has nothing of a member's session in its file.
     const member = /getSession\b|authenticate\(|createHandoffSession|createSupportSession/;
@@ -355,6 +358,7 @@ describe('a later way in cannot be forgotten', () => {
 
   it('T12F harden 3: the modules that take a session, from outside', async () => {
     const w = await workspace();
+    await grantTenantFeature(w.tenantId, 'audit.log');
     const app = testApp();
     const net = randomNetwork();
     await setNetworkPolicy(w.tenantId, [net.range]);
@@ -379,6 +383,16 @@ describe('a later way in cannot be forgotten', () => {
     expect(passed.headers.get('location')).toBe(
       '/settings/connections?oauth=failed&code=secrets_unavailable',
     );
+
+    // The audit export, a route beside the modules: refused like a call of `audit.list`.
+    const day = new Date().toISOString().slice(0, 10);
+    const download = `/api/audit/export?from=${day}&to=${day}`;
+    const kept = await get(download, session);
+    expect(kept.status).toBe(403);
+    expect(await kept.json()).toMatchObject({ json: { code: CODE } });
+    const file = await get(download, session, net.inside);
+    expect(file.status).toBe(200);
+    expect(await file.text()).toMatch(/^id,at,/);
 
     // The sign-in page's data: the same as for a stranger, but for that one word.
     const options = async (who: TestSession | null) =>

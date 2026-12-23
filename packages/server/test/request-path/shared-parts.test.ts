@@ -7,7 +7,7 @@ import { TenantBusyError } from '@erp/db';
 import { ORPCError } from '@orpc/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { baseContext, noGrants } from '../../src/middleware/context.ts';
-import { errorResponse, retryAfterOfBusy } from '../../src/middleware/errors.ts';
+import { errorResponse, retryAfterOf } from '../../src/middleware/errors.ts';
 import { procedureErrors } from '../../src/middleware/procedure-errors.ts';
 import { RUNTIME_TTL_MS, runtimeReaderWith } from '../../src/middleware/runtime.ts';
 
@@ -78,7 +78,7 @@ describe('runtimeReaderWith: fresh beside get', () => {
   });
 });
 
-describe('retryAfterOfBusy', () => {
+describe('retryAfterOf', () => {
   const plain = (code: string, status: number): Response =>
     new Response(JSON.stringify({ defined: true, code, status, data: { retryAfterSeconds: 7 } }), {
       status,
@@ -87,7 +87,7 @@ describe('retryAfterOfBusy', () => {
 
   it('sets Retry-After for a busy answer in the oRPC envelope', async () => {
     const response = errorResponse('TENANT_BUSY', { retryAfterSeconds: 3 });
-    await retryAfterOfBusy(response);
+    await retryAfterOf(response);
     expect(response.headers.get('Retry-After')).toBe('3');
     // Only a copy of the body was read.
     expect(await response.json()).toMatchObject({ json: { code: 'TENANT_BUSY' } });
@@ -95,9 +95,19 @@ describe('retryAfterOfBusy', () => {
 
   it('sets Retry-After for a busy answer as a plain error body', async () => {
     const response = plain('TENANT_BUSY', ERRORS.TENANT_BUSY.status);
-    await retryAfterOfBusy(response);
+    await retryAfterOf(response);
     expect(response.headers.get('Retry-After')).toBe('7');
     expect(await response.json()).toMatchObject({ code: 'TENANT_BUSY' });
+  });
+
+  it('does the same for a lost database, in either body', async () => {
+    for (const response of [
+      errorResponse('SERVICE_UNAVAILABLE', { retryAfterSeconds: 7 }),
+      plain('SERVICE_UNAVAILABLE', ERRORS.SERVICE_UNAVAILABLE.status),
+    ]) {
+      await retryAfterOf(response);
+      expect(response.headers.get('Retry-After')).toBe('7');
+    }
   });
 
   it('sets nothing for another refusal of status 429 or a body that is not JSON', async () => {
@@ -107,7 +117,7 @@ describe('retryAfterOfBusy', () => {
       new Response('slow down', { status: 429 }),
       new Response('null', { status: 429 }),
     ]) {
-      await retryAfterOfBusy(response);
+      await retryAfterOf(response);
       expect(response.headers.get('Retry-After')).toBeNull();
     }
   });

@@ -99,10 +99,12 @@ describe('limits.status', () => {
       ['records.count', 'now'],
       ['storage.bytes', 'now'],
       ['ai.tokens_month', 'month'],
+      ['datasources.calls_month', 'month'],
     ]);
     expect(itemOf(status, 'rate.tenant')?.limit).toBe(6000);
     expect(itemOf(status, 'rate.user')?.limit).toBe(50);
     expect(itemOf(status, 'db.concurrent')?.limit).toBe(4);
+    expect(itemOf(status, 'datasources.calls_month')?.limit).toBe(20_000);
   });
 
   it('lists the calls by API key of the month while the tenant has the feature api.keys', async () => {

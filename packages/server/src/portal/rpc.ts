@@ -12,7 +12,8 @@ import { getTenantDb } from '@erp/db';
 import { implement, type Router } from '@orpc/server';
 import { RPCHandler } from '@orpc/server/fetch';
 import type { MiddlewareHandler } from 'hono';
-import { errorResponse, retryAfterOfBusy } from '../middleware/errors.ts';
+import { errorResponse, retryAfterOf } from '../middleware/errors.ts';
+import { withRetryAfter } from '../middleware/hosting.ts';
 import { procedureErrors } from '../middleware/procedure-errors.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { RuntimeReader } from '../middleware/runtime.ts';
@@ -103,7 +104,7 @@ export function portalRpcStage(deps: PortalRpcDeps): MiddlewareHandler<PortalEnv
     });
     if (!matched) return errorResponse('NOT_FOUND', undefined, requestId);
     response.headers.set('x-request-id', requestId);
-    await retryAfterOfBusy(response);
-    return response;
+    await retryAfterOf(response);
+    return withRetryAfter(context, response);
   };
 }

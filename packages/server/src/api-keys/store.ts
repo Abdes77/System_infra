@@ -160,8 +160,9 @@ interface Judged {
 async function judgedFor(tenantId: string, roleId: string): Promise<Judged> {
   const stack = await loadConfigInput(tenantId);
   const effective = effectiveConfig(stack);
-  const [role] = rolesOf(effective, [roleId]);
-  return { stack, schema: toSchemaView(effective), role };
+  const schema = toSchemaView(effective);
+  const [role] = rolesOf(effective, [roleId], () => schema);
+  return { stack, schema, role };
 }
 
 /**

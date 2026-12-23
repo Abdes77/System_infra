@@ -116,6 +116,9 @@ const get = (host: string, path: string, cookie?: string) =>
 
 describe('cross-cutting attacks', () => {
   it('cross-cutting: the preview parameter in production mode does not move a request to B', async () => {
+    // An app of its own: the shared one may still hold a host of the world from before its logo was
+    // written (`HOST_CACHE_MS`, 2 s), and two answers here straddled the end of that time now and then.
+    const app = testApp();
     process.env.APP_ENV = 'production';
     // A production API serves only with a valid workspace domain (otherwise every answer is 503).
     twoDomains();

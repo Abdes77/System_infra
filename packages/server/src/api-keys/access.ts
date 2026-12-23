@@ -33,6 +33,7 @@ export async function withKeyAccess(
     grants: noGrants(),
     attributesHash: '',
     buildAccess: undefined,
+    storeDeps: undefined,
     apiKey: principal,
     actor: access.actor,
     schema: access.schema,

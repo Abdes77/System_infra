@@ -2,6 +2,7 @@
 // The two `createMemoryRateLimiter` cases are ported from the owner's repository
 // (`packages/observability/src/observability.test.ts`, see THIRD_PARTY.md).
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { refusalHooks } from '../../src/inbox/refusal.ts';
 import {
   addressKey,
   createMemoryRateLimiter,
@@ -282,6 +283,10 @@ describe('the default app mounts OPEN_ROUTE_LIMITS', () => {
     // only `Date` is faked, the timers run.
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-12-19T12:00:00Z'));
+    // Each refusal of the hook waits for its floor (60 ms, `inbox/refusal.ts`; its own test is
+    // `inbox/hooks-timing.test.ts`): 600 one after another are 36 s of waiting that say nothing
+    // about the limiter.
+    refusalHooks.floorMs = 0;
     try {
       const app = testApp();
       const statuses = new Map<number, number>();
@@ -297,6 +302,7 @@ describe('the default app mounts OPEN_ROUTE_LIMITS', () => {
       expect(over.status).toBe(429);
       expect(Number(over.headers.get('retry-after'))).toBeGreaterThan(0);
     } finally {
+      refusalHooks.floorMs = null;
       vi.useRealTimers();
     }
   });

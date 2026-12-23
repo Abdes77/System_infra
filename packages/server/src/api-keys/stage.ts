@@ -38,7 +38,8 @@ import {
   type TenantInfo,
   type TenantState,
 } from '../middleware/context.ts';
-import { fail, retryAfterOfBusy, tenantBusyResponse } from '../middleware/errors.ts';
+import { fail, retryAfterOf, tenantBusyResponse } from '../middleware/errors.ts';
+import { withRetryAfter } from '../middleware/hosting.ts';
 import { procedureErrors } from '../middleware/procedure-errors.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import type { FreshRuntimeReader } from '../middleware/runtime.ts';
@@ -270,8 +271,8 @@ export function publicApiStage(deps: PublicApiDeps): MiddlewareHandler<AppEnv> {
 
     const { matched, response } = await handler.handle(request, { prefix: PREFIX, context });
     if (!matched) return fail(c, 'NOT_FOUND');
-    await retryAfterOfBusy(response);
-    return response;
+    await retryAfterOf(response);
+    return withRetryAfter(context, response);
   };
 
   return async (c) => {

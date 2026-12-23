@@ -17,7 +17,14 @@
 // own (a button on the shared type, run as the person who clicks, one `notify` step) and, written
 // with the row factories of packages/db/test/tenant-rows.ts, its definition row, a run with one
 // queued step run, an open approval of that run with the owner as its assignee, an incoming-call
-// hook and a schedule row of the workflow (T08ES03). Each tenant's schedule is bound to the CRM
+// hook and a schedule row of the workflow (T08ES03). Each tenant also has, made the way
+// `inbox.channels.create` makes them (TINB2S10), a WhatsApp channel through a `whatsapp_cloud`
+// connection of its own (its number and business account proven against the world's fake Graph
+// API, both routes claimed), a second `whatsapp_cloud` connection of a number no channel uses yet
+// (the valid `inbox.channels.create`), and a widget channel (its key and signing secret made by
+// the server, its route claimed). The fake Graph API answers only `graph.facebook.com`: the gate
+// of every other host stays the process's own.
+// Each tenant's schedule is bound to the CRM
 // booking type (the shared role reads and writes bookings), has meeting rules with a slot every 30
 // minutes, one meeting its owner booked through `schedule.book`, and a `calendly` connection with
 // its token sealed, not linked (TSCHS09). Each tenant has a customer portal: an enabled
@@ -34,6 +41,7 @@ import { applyDraftOps, commitVersion, getDraft, listVersions, publish } from '@
 import { commitChange, getTenantDb, platformApi, type SqlRunner, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
+import { createTestEgress, startTestServer } from '@erp/egress/testing';
 import {
   listGroups,
   listOrgUnits,
@@ -50,13 +58,15 @@ import { readTemplate, seedTemplate, templatesDir } from '../../../../tools/seed
 import { insertSql } from '../../../db/test/contract/support.ts';
 import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
-import { createConnection } from '../../src/connectors/index.ts';
+import { connectionPin, createConnection, readConnection } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
 import { createChannel } from '../../src/inbox/channels/store.ts';
 import { INBOX_INGEST_JOB, ingestStaged } from '../../src/inbox/ingest.ts';
+import { GRAPH_HOST } from '../../src/inbox/meta/graph.ts';
 import { queueOutbound } from '../../src/inbox/outbound.ts';
 import { inboxRecords } from '../../src/inbox/records.ts';
 import { INBOX_MESSAGE_STAGED, stageInbound } from '../../src/inbox/stage.ts';
@@ -86,6 +96,80 @@ export const APP_HOST = `app.${APP_DOMAIN}`;
 export const PLAN = 'isolation';
 
 const actor = { userId: null, staffId: null, requestId: 'k1-isolation-seed' };
+
+// ---- the world's fake Graph API (TINB2S10) ----
+
+/** The numbers each WhatsApp business account of the world lists. */
+const graphNumbers = new Map<string, string[]>();
+let graphReady: Promise<void> | null = null;
+
+/** A Graph id (digits) of its own for each call. */
+const graphId = (): string =>
+  `7${Date.now().toString().slice(-8)}${Math.floor(Math.random() * 1e6)
+    .toString()
+    .padStart(6, '0')}`;
+
+/**
+ * Starts the world's fake Graph API once per process and sends only `graph.facebook.com` to it:
+ * a business account's numbers (`/{waba}/phone_numbers`) and an empty template list. Every other
+ * host goes through the gate the process had before.
+ */
+function useWorldGraph(): Promise<void> {
+  graphReady ??= (async () => {
+    const server = await startTestServer((req) => {
+      const path = req.path.replace(/^\/v\d+\.\d+/, '');
+      const listed = /^\/(\d+)\/phone_numbers$/.exec(path);
+      const body = listed
+        ? { data: (graphNumbers.get(listed[1] as string) ?? []).map((id) => ({ id })) }
+        : /^\/\d+\/message_templates$/.test(path)
+          ? { data: [] }
+          : null;
+      return {
+        status: body === null ? 400 : 200,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? { error: { message: 'Unknown path', code: 100 } }),
+      };
+    });
+    const fake = createTestEgress({
+      resolve: { [GRAPH_HOST]: ['127.0.0.1'] },
+      allowAddresses: ['127.0.0.1'],
+      connect: { [GRAPH_HOST]: { address: '127.0.0.1', port: server.port } },
+    });
+    const previous = egress();
+    setEgressForTests({
+      check: (url, policy) => previous.check(url, policy),
+      request: (req, policy) =>
+        new URL(req.url).hostname === GRAPH_HOST
+          ? fake.request(req, policy)
+          : previous.request(req, policy),
+    });
+  })();
+  return graphReady;
+}
+
+/** A `whatsapp_cloud` connection of the tenant for a number of `waba` the fake lists. */
+async function whatsappConnection(
+  db: TenantDb,
+  sentinel: string,
+  waba: string,
+): Promise<{ id: string; phone: string }> {
+  const phone = graphId();
+  graphNumbers.set(waba, [...(graphNumbers.get(waba) ?? []), phone]);
+  const created = await createConnection(
+    db,
+    actor,
+    {
+      id: newId(),
+      key: `x_${sentinel}_wa_${hex(6)}`,
+      name: `${sentinel} whatsapp connection`,
+      connector: 'whatsapp_cloud',
+      settings: { phoneNumberId: phone, businessAccountId: waba },
+      secrets: { accessToken: `${sentinel}-whatsapp-token` },
+    },
+    { features: FEATURE_KEYS },
+  );
+  return { id: created.id, phone };
+}
 const hex = (n: number): string => newId().replaceAll('-', '').slice(-n);
 const en = (text: string) => ({ en: text });
 /** The inbox's record types of the CRM template (docs/design/part-36.md 4.2 and 13 L1). */
@@ -347,6 +431,24 @@ function provisionDoc(shared: World['shared'], own: Record<string, string>, sent
         key: 'x_own_workflow',
         rev: 1,
         body: workflowBody(shared, own, sentinel),
+      },
+      {
+        id: own.dataSourceId,
+        kind: 'data_source',
+        key: 'x_own_source',
+        rev: 1,
+        body: {
+          name: en(`${sentinel} source`),
+          kind: 'connector',
+          connectionKey: `x_${sentinel}`,
+          operation: 'request',
+          input: { method: 'GET', path: `/${sentinel}/orders` },
+          params: [],
+          rows: { format: 'json', pointer: '/items' },
+          columns: [
+            { key: 'number', name: en(`${sentinel} number`), type: 'text', from: '/number' },
+          ],
+        },
       },
       {
         id: own.printPageId,
@@ -652,6 +754,7 @@ async function buildTenant(
     printPageId: newId(),
     printEmailPageId: newId(),
     reportPageId: newId(),
+    dataSourceId: newId(),
   };
   await commitVersion(db, actor, {
     source: 'provision',
@@ -789,6 +892,31 @@ async function buildTenant(
   const inbox = await seedInbox(db, seeded.tenantId, sentinel, inboxChannel.id);
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
+  // A WhatsApp channel and a widget channel made by `inbox.channels.create`'s store (TINB2S10),
+  // and a spare connection of another number of the same business account.
+  await useWorldGraph();
+  const waba = graphId();
+  const waConnection = await whatsappConnection(db, sentinel, waba);
+  const waSpare = await whatsappConnection(db, sentinel, waba);
+  const waChannel = await createChannel(
+    db,
+    actor,
+    {
+      kind: 'whatsapp',
+      name: `${sentinel} whatsapp channel`,
+      externalId: waConnection.phone,
+      connectionId: waConnection.id,
+    },
+    { features: FEATURE_KEYS },
+  );
+  const widgetChannel = await createChannel(db, actor, {
+    kind: 'widget',
+    name: `${sentinel} widget channel`,
+    settings: {
+      allowedOrigins: [`https://${sentinel}.example.test`],
+      greeting: `Hello from ${sentinel}`,
+    },
+  });
   const subscriptionId = newId();
   const memberRowId = await withConn('migrator', 'platform', async (c) => {
     await c.query(
@@ -818,6 +946,13 @@ async function buildTenant(
       `insert into platform.inbox_routes (kind, external_id, tenant_id, channel_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-route-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // A type move of the tenant's own type (TS10AS02), with a staff request; never ddl_pending.
+    await c.query(
+      `insert into platform.record_type_moves
+         (tenant_id, type_id, state, live_count, requested_at, requested_by)
+       values ($1::uuid, $2::uuid, 'flagged', 30000, now(), $3::uuid)`,
+      [seeded.tenantId, own.typeId, recordId],
     );
     // The script of the tenant (T19AS10): key `k1_script`, its name the sentinel, an `active`
     // version whose code holds the sentinel too, and a live deployment of that version.
@@ -1175,6 +1310,26 @@ async function buildTenant(
       },
     },
   ]);
+  // A paused scheduled import of the owner (T09FS07b) over the connection above.
+  const importScheduleId = newId();
+  const outside = await readConnection(db, connection.id);
+  if (!outside) throw new Error('world: the connection is gone');
+  await seedWorkflowRows(seeded.tenantId, [
+    {
+      table: 'import_schedules',
+      values: {
+        id: importScheduleId,
+        name: `${sentinel} schedule`,
+        connection_id: connection.id,
+        connection_pin: connectionPin(outside),
+        rows: { format: 'json', pointer: '/items' },
+        mapping: [{ from: '/name', fieldId: shared.nameFieldId }],
+        type_id: shared.sharedTypeId,
+        owner_user_id: user(ownerEmail),
+        status: 'paused',
+      },
+    },
+  ]);
   // Offline use allowed for every member (part 21) and one active device of the owner, its label
   // the sentinel's, written as `offline.settingsSet` and `offline.enroll` write them.
   const offlineDeviceId = newId();
@@ -1206,6 +1361,30 @@ async function buildTenant(
       },
     ],
   });
+  // A stored chat conversation of the owner (T13DS03a), asked through the real `ai.converse`
+  // (the scripted stand-in model answers); its title is the question, which names the sentinel.
+  const aiMessageId = newId();
+  const asked = await as.call('ai.converse', {
+    conversationId: null,
+    messageId: aiMessageId,
+    text: `${sentinel} question: how many records are there?`,
+  });
+  if (asked.status !== 200) {
+    throw new Error(`world: ai.converse answered ${asked.status} ${JSON.stringify(asked.data)}`);
+  }
+  const aiConversationId = (asked.data as { conversationId: string }).conversationId;
+  // A second one for `ai.conversationRemove` (T13DS03b): removing it leaves the first in place.
+  const askedSpare = await as.call('ai.converse', {
+    conversationId: null,
+    messageId: newId(),
+    text: `${sentinel} spare question: how many records are there?`,
+  });
+  if (askedSpare.status !== 200) {
+    throw new Error(
+      `world: ai.converse answered ${askedSpare.status} ${JSON.stringify(askedSpare.data)}`,
+    );
+  }
+  const aiSpareConversationId = (askedSpare.data as { conversationId: string }).conversationId;
   const ids: TenantIds = {
     tenantId: seeded.tenantId,
     host: seeded.host,
@@ -1240,8 +1419,16 @@ async function buildTenant(
     staffAccessId,
     connectionId: connection.id,
     oauthConnectionId: oauthConnection.id,
+    dataSourceId: own.dataSourceId,
+    importScheduleId,
+    importScheduleVersion: 1,
     inboxChannelId: inboxChannel.id,
     inboxChannelVersion: inboxChannel.version,
+    inboxWaChannelId: waChannel.id,
+    inboxWaSpareConnectionId: waSpare.id,
+    inboxWaSpareNumber: waSpare.phone,
+    inboxWidgetChannelId: widgetChannel.id,
+    inboxWidgetChannelVersion: widgetChannel.version,
     inboxLeadId: inbox.leadId,
     inboxConversationId: inbox.conversationId,
     inboxConversationVersion: 0,
@@ -1283,6 +1470,9 @@ async function buildTenant(
     scheduleSlotId: schedule.slotId,
     scheduleSettingsVersion: 0,
     scheduleCalendlyConnectionId: schedule.calendlyConnectionId,
+    aiConversationId,
+    aiMessageId,
+    aiSpareConversationId,
     portalSettingsVersion: 1,
     portalUserId,
     portalUserVersion: 1,
@@ -1324,7 +1514,14 @@ async function buildTenant(
       ids.staffAccessId,
       ids.connectionId,
       ids.oauthConnectionId,
+      ids.dataSourceId,
+      ids.importScheduleId,
       ids.inboxChannelId,
+      ids.inboxWaChannelId,
+      waConnection.id,
+      ids.inboxWaSpareConnectionId,
+      ids.inboxWidgetChannelId,
+      widgetChannel.externalId,
       ids.inboxLeadId,
       ids.inboxConversationId,
       ids.inboxMessageId,
@@ -1354,6 +1551,9 @@ async function buildTenant(
       ids.offlineDeviceId,
       ids.scheduleBookingId,
       ids.scheduleCalendlyConnectionId,
+      ids.aiConversationId,
+      ids.aiMessageId,
+      ids.aiSpareConversationId,
       ids.portalUserId,
       ids.portalActiveUserId,
       ids.apiKeyId,
@@ -1544,8 +1744,8 @@ async function seedInbox(
 
 /**
  * Reads the live values of a tenant again: draft rev, newest version, the versions of the
- * record, the inbox channel, the inbox conversation, the schedule settings, the org unit, the
- * group and the legal entity.
+ * record, the inbox channel, the inbox conversation, the schedule settings, the scheduled import,
+ * the org unit, the group and the legal entity.
  */
 export async function refresh(t: Tenant): Promise<void> {
   const draft = await getDraft(t.db);
@@ -1565,6 +1765,9 @@ export async function refresh(t: Tenant): Promise<void> {
       'select version from tenant.inbox_channels where id = $1::uuid',
       [t.ids.inboxChannelId],
     );
+    const widgets = await c.query('select version from tenant.inbox_channels where id = $1::uuid', [
+      t.ids.inboxWidgetChannelId,
+    ]);
     const conversations = await c.query(`select version from ${records} where id = $1::uuid`, [
       t.ids.inboxConversationId,
     ]);
@@ -1580,16 +1783,22 @@ export async function refresh(t: Tenant): Promise<void> {
       'select version from tenant.knowledge_items where id = $1::uuid',
       [t.ids.knowledgeItemId],
     );
+    const importSchedules = await c.query(
+      'select version from tenant.import_schedules where id = $1::uuid',
+      [t.ids.importScheduleId],
+    );
     await c.query('commit');
     if (!rows[0]) return [];
     return [
       {
         ...rows[0],
         channelVersion: channels[0]?.version,
+        widgetVersion: widgets[0]?.version,
         conversationVersion: conversations[0]?.version,
         scheduleVersion: schedule[0]?.version,
         knowledgeSourceVersion: knowledgeSources[0]?.version,
         knowledgeItemVersion: knowledgeItems[0]?.version,
+        importScheduleVersion: importSchedules[0]?.version,
       },
     ];
   });
@@ -1600,10 +1809,12 @@ export async function refresh(t: Tenant): Promise<void> {
   }
   t.ids.recordVersion = Number(row.version);
   t.ids.inboxChannelVersion = Number(row.channelVersion ?? 1);
+  t.ids.inboxWidgetChannelVersion = Number(row.widgetVersion ?? 1);
   t.ids.inboxConversationVersion = Number(row.conversationVersion ?? 1);
   t.ids.scheduleSettingsVersion = Number(row.scheduleVersion ?? 0);
   t.ids.knowledgeSourceVersion = Number(row.knowledgeSourceVersion ?? 1);
   t.ids.knowledgeItemVersion = Number(row.knowledgeItemVersion ?? 1);
+  t.ids.importScheduleVersion = Number(row.importScheduleVersion ?? 1);
   const unit = (await listOrgUnits(t.db)).find((u) => u.id === t.ids.orgUnitId);
   const group = (await listGroups(t.db)).find((g) => g.id === t.ids.groupId);
   t.ids.orgUnitVersion = unit?.version ?? 1;
@@ -1775,6 +1986,10 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.email_tenant_state x where x.tenant_id = $1::uuid',
     ],
     'platform.inbox_routes': ['x::text', 'platform.inbox_routes x where x.tenant_id = $1::uuid'],
+    'platform.record_type_moves': [
+      'x::text',
+      'platform.record_type_moves x where x.tenant_id = $1::uuid',
+    ],
     'platform.scripts': ['x::text', 'platform.scripts x where x.tenant_id = $1::uuid'],
     'platform.script_versions': [
       'x::text',

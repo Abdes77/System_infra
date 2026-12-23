@@ -65,12 +65,14 @@ export async function roleAccess(
   const published = await publishedConfig(db.tenantId);
   if (!published) return null;
   const { version, effective } = published;
-  const roles = rolesOf(effective, [roleId]);
+  // One schema of the published stack: the role's tag rules are expanded with it and the store
+  // reads with it (design part 12, 2.12).
+  const schema = toSchemaView(effective);
+  const roles = rolesOf(effective, [roleId], () => schema);
   const [role] = roles;
   if (!role) return null;
   const policy = buildServicePolicy(roles);
   const actor: Actor = { userId: null, staffId: null, requestId };
-  const schema = toSchemaView(effective);
   const store = createRecordStore({ db, schema, policy, actor });
   return { version, effective, role, schema, policy, store, actor };
 }
