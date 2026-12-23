@@ -3,7 +3,7 @@ import { cutText } from './cells.ts';
 import type { ReadNotice, ReadNoticeCode } from './result.ts';
 
 const MOST_OF_A_CODE = 100;
-const MOST_DETAIL_CHARS = 200;
+export const MOST_DETAIL_CHARS = 200;
 
 interface About {
   /** The table itself, since its name is final only when the bundle holds every table. */

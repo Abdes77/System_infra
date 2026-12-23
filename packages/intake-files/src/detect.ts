@@ -17,8 +17,10 @@ export type Detected =
   | { kind: 'xlsx'; archive: Archive }
   | { kind: 'zip'; archive: Archive };
 
+/** The part every workbook has; what it says is the kind of the archive. */
+export const CONTENT_TYPES = '[Content_Types].xml';
 /** More of a part of an archive is not needed to know what it says. */
-const LOOK = 1_000_000;
+export const LOOK = 1_000_000;
 /** The longest signature `file-type` needs is far shorter. */
 const HEAD = 4_100;
 
@@ -36,23 +38,28 @@ export const isArchive = (bytes: Uint8Array): boolean =>
   bytes[1] === 0x4b &&
   ((bytes[2] === 3 && bytes[3] === 4) || (bytes[2] === 5 && bytes[3] === 6));
 
+const textIn = (part: Uint8Array): string => decodeText(part)?.text ?? '';
+
+/** Whether the part `CONTENT_TYPES` of an archive is that of a workbook. */
+export const isWorkbook = (types: Uint8Array): boolean => WORKBOOK.test(textIn(types));
+
 function unreadable(error: unknown): undefined {
   if (!(error instanceof EntryFault)) throw error;
 }
 
 /** The kind is said by the content of the parts, since a folder may have any name. */
-export async function kindOfArchive(archive: Archive): Promise<'xlsx' | 'zip' | ReadErrorCode> {
+async function kindOfArchive(archive: Archive): Promise<'xlsx' | 'zip' | ReadErrorCode> {
   if (!archive.entries.length) return 'empty';
-  const textOf = async (part: string): Promise<string | undefined> => {
+  const lookIn = async (part: string): Promise<Uint8Array | undefined> => {
     const entry = archive.entries.find(({ name }) => name === part);
-    return entry && (decodeText(await archive.unpack(entry, LOOK))?.text ?? '');
+    return entry && archive.unpack(entry, LOOK);
   };
-  const types = await textOf('[Content_Types].xml');
-  if (types !== undefined) return WORKBOOK.test(types) ? 'xlsx' : 'unknown_format';
+  const types = await lookIn(CONTENT_TYPES);
+  if (types) return isWorkbook(types) ? 'xlsx' : 'unknown_format';
   const isOther =
     archive.entries.some(({ name }) => PROGRAMS.includes(name)) ||
     // A file of this name that cannot be read says nothing; it is one entry of a zip.
-    DOCUMENT.test((await textOf('mimetype').catch(unreadable)) ?? '');
+    DOCUMENT.test(textIn((await lookIn('mimetype').catch(unreadable)) ?? new Uint8Array()));
   return isOther ? 'unknown_format' : 'zip';
 }
 

@@ -111,7 +111,6 @@ async function readOutline(
   main: string,
   mostSheets: number,
   maxCellChars: number,
-  prefix: string,
 ): Promise<Outline> {
   const sheets: Outline['sheets'] = [];
   let is1904: boolean | undefined;
@@ -121,7 +120,7 @@ async function readOutline(
       if (name !== 'sheet' || parent !== 'sheets') return;
       // Each has a part of its own.
       if (sheets.length >= mostSheets) throw corrupt();
-      const given = prefix + unescaped(attribute('name') ?? '');
+      const given = unescaped(attribute('name') ?? '');
       sheets.push({
         name: ownText(cutText(given, maxCellChars)),
         isCut: given.length > maxCellChars,
@@ -198,6 +197,7 @@ async function readTable(
   parts: Parts,
   part: string | undefined,
   sheet: Outline['sheets'][number],
+  prefix: string,
   book: WorkbookContext,
   notices: Notices,
 ): Promise<SourceTable | null> {
@@ -213,7 +213,10 @@ async function readTable(
     });
   if (scan.size) await read();
 
-  const table: SourceTable = { name: sheet.name, columns: [], rows: cells };
+  // Put before the name only here: the path of an entry may be long, and a workbook have 2,000 sheets.
+  const name = prefix + sheet.name;
+  const { maxCellChars } = book.budget.limits;
+  const table: SourceTable = { name: cutText(name, maxCellChars), columns: [], rows: cells };
   if (scan.formulasWithoutValue)
     notices.add('formula_without_value', { table, count: scan.formulasWithoutValue });
   const header = cells.shift();
@@ -224,7 +227,7 @@ async function readTable(
   for (const row of [header, ...cells]) while (row.length < scan.width) row.push(null);
   const { names, changed } = columnNames(header.map((cell) => cell ?? ''));
   table.columns = names;
-  const cuts = scan.cuts + (sheet.isCut ? 1 : 0);
+  const cuts = scan.cuts + (sheet.isCut || name.length > maxCellChars ? 1 : 0);
   if (changed) notices.add('header_renamed', { table, count: changed });
   if (cuts) notices.add('cell_cut', { table, count: cuts });
   return table;
@@ -232,8 +235,8 @@ async function readTable(
 
 /**
  * The tables of a workbook, one for each sheet with a value, in its order, each named by `prefix`
- * and the name of its sheet. Throws an `EntryFault`
- * for a workbook that cannot be read and a `ReadStop` for a broken limit.
+ * and the name of its sheet. Throws an `EntryFault` for a workbook that cannot be read and a
+ * `ReadStop` for a broken limit.
  */
 export async function readWorkbook(
   archive: Archive,
@@ -249,7 +252,6 @@ export async function readWorkbook(
     main,
     archive.entries.length,
     budget.limits.maxCellChars,
-    prefix,
   );
   const relations = await relationsOf(parts, main, new Set(sheets.map(({ id }) => id)));
   /** A part some writers leave without a relationship. */
@@ -272,7 +274,7 @@ export async function readWorkbook(
     const relation = relations.byId.get(sheet.id);
     if (!relation) throw corrupt();
     const part = relation.isWorksheet ? relation.part : undefined;
-    const table = await readTable(parts, part, sheet, book, notices);
+    const table = await readTable(parts, part, sheet, prefix, book, notices);
     if (table) tables.push(table);
   }
   await parts.checkOthers();

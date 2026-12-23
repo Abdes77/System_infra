@@ -1,12 +1,14 @@
 // @vitest-environment node
-// What a hostile vCard or JSON file costs in memory, each read in a process of its own.
+// What a hostile vCard, JSON or zip file costs in memory, each read in a process of its own.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { zipped } from './make/archive.ts';
 import { lines } from './make/bytes.ts';
+import { parts } from './make/workbook.ts';
 
 describe('memory of reading text', () => {
   let dir = '';
@@ -15,7 +17,7 @@ describe('memory of reading text', () => {
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-  function peakOf(text: string) {
+  function peakOf(text: string | Uint8Array) {
     const path = join(dir, 'input');
     writeFileSync(path, text);
     const script = fileURLToPath(new URL('./read-peak.ts', import.meta.url));
@@ -30,6 +32,15 @@ describe('memory of reading text', () => {
     const { end, raisedMb } = peakOf(lines('BEGIN:VCARD', 'FN:A', note, 'END:VCARD'));
     expect(end).toBe('1 x 23');
     expect(raisedMb).toBeLessThan(200);
+  }, 30_000);
+
+  // 155 MB when the path was put before the names of all sheets at once, 13 MB now.
+  it('holds a long path in a zip once, however many sheets the workbook has', () => {
+    const sheets = Array.from({ length: 1_900 }, (_, i) => ({ name: `s${i}`, rows: '' }));
+    const book = zipped(parts({ sheets }));
+    const { end, raisedMb } = peakOf(zipped([[`${'p'.repeat(65_000)}.xlsx`, book]]));
+    expect(end).toBe('empty');
+    expect(raisedMb).toBeLessThan(80);
   }, 30_000);
 
   // 284 MB when the entries were listed first, 147 MB now, nearly all of it for `JSON.parse`.

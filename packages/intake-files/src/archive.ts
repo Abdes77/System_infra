@@ -99,6 +99,32 @@ function nameOf(entry: Entry): string {
   return name.split('\\').join('/');
 }
 
+/** An entry as it can be unpacked, with the bytes of the file it uses. */
+async function listed(
+  file: Buffer,
+  zip: yauzl.ZipFile,
+  entry: Entry,
+): Promise<{ entry: Listed; span: [start: number, end: number] }> {
+  const start = entry.relativeOffsetOfLocalHeader;
+  const data = await zip.readLocalFileHeaderPromise(entry, { minimal: true }).then(
+    (header) => header.fileDataStart,
+    () => null,
+  );
+  const end = Math.min((data ?? start + LOCAL_HEADER_SIZE) + entry.compressedSize, file.length);
+  return {
+    entry: {
+      name: nameOf(entry),
+      encrypted: entry.isEncrypted(),
+      declared: entry.uncompressedSize,
+      method: entry.compressionMethod,
+      crc: entry.crc32,
+      packed: data === null ? null : file.subarray(data, end),
+      taken: 0,
+    },
+    span: [start, end],
+  };
+}
+
 /** Two entries that use the same bytes are how a small archive unpacks to a large one. */
 function refuseOverlap(spans: [start: number, end: number][]): void {
   let end = 0;
@@ -153,6 +179,39 @@ async function unpacked(entry: Listed, budget: Budget, upTo: number): Promise<Ui
 const joined = (pieces: Uint8Array[]): Uint8Array =>
   pieces.length === 1 && pieces[0] ? pieces[0] : Buffer.concat(pieces);
 
+// The names stay bytes, or `yauzl` refuses the archive for one like `../x.csv`.
+const opened = (file: Buffer): Promise<yauzl.ZipFile> =>
+  orCorrupt(yauzl.fromBufferPromise(file, { decodeStrings: false, validateEntrySizes: false }));
+
+/**
+ * The first `upTo` bytes of the first entry the directory gives this name, or `undefined` without
+ * one. Nothing else of the archive is listed or judged, so that one which is not to be opened can
+ * break no limit. Throws `EntryFault` as `unpack` does, and for a directory that cannot be found.
+ */
+export async function lookAt(
+  bytes: Uint8Array,
+  name: string,
+  upTo: number,
+  budget: Budget,
+): Promise<Uint8Array | undefined> {
+  const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const zip = await opened(file);
+  const wanted = Buffer.from(name);
+  let at = Number(zip.readEntryCursor);
+  while (at + DIRECTORY_HEADER_SIZE <= file.length && file.readUInt32LE(at) === DIRECTORY_HEADER) {
+    const nameAt = at + DIRECTORY_HEADER_SIZE;
+    const nameEnd = nameAt + file.readUInt16LE(at + 28);
+    if (file.subarray(nameAt, nameEnd).equals(wanted)) {
+      Object.assign(zip, { readEntryCursor: at, entryCount: 1 });
+      const { value } = await orCorrupt(zip.eachEntry().next());
+      const { entry } = await listed(file, zip, value);
+      return unpacked(entry, budget, upTo);
+    }
+    at = nameEnd + file.readUInt16LE(at + 30) + file.readUInt16LE(at + 32);
+  }
+  return undefined;
+}
+
 /**
  * Lists an archive. Nothing is unpacked yet, but the whole is refused with a `ReadStop` for too
  * many entries, for two entries that share bytes and for declared sizes over what is left of the
@@ -160,30 +219,14 @@ const joined = (pieces: Uint8Array[]): Uint8Array =>
  */
 export async function openArchive(bytes: Uint8Array, budget: Budget): Promise<Archive> {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const zip = await orCorrupt(
-    // The names stay bytes, or `yauzl` refuses the archive for one like `../x.csv`.
-    yauzl.fromBufferPromise(file, { decodeStrings: false, validateEntrySizes: false }),
-  );
+  const zip = await opened(file);
   const entries: Listed[] = [];
   const spans: [number, number][] = [];
   // An entry of `yauzl` is let go at once: one of 64 kB may hold 16,000 extra fields.
-  for await (const entry of directory(file, budget, zip)) {
-    const start = entry.relativeOffsetOfLocalHeader;
-    const data = await zip.readLocalFileHeaderPromise(entry, { minimal: true }).then(
-      (header) => header.fileDataStart,
-      () => null,
-    );
-    const end = Math.min((data ?? start + LOCAL_HEADER_SIZE) + entry.compressedSize, file.length);
-    if (start < end) spans.push([start, end]);
-    entries.push({
-      name: nameOf(entry),
-      encrypted: entry.isEncrypted(),
-      declared: entry.uncompressedSize,
-      method: entry.compressionMethod,
-      crc: entry.crc32,
-      packed: data === null ? null : file.subarray(data, end),
-      taken: 0,
-    });
+  for await (const found of directory(file, budget, zip)) {
+    const { entry, span } = await listed(file, zip, found);
+    if (span[0] < span[1]) spans.push(span);
+    entries.push(entry);
   }
   refuseOverlap(spans);
   budget.checkBytes(entries.reduce((sum, entry) => sum + entry.declared, 0));

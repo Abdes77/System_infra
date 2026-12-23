@@ -109,6 +109,57 @@ describe('a zip', () => {
     });
   });
 
+  it('counts no entry of an archive inside that is no workbook, and looks for no overlap', async () => {
+    const types: Entry = { name: '[Content_Types].xml', data: utf8('<Types/>') };
+    // Its documents are stored, so its bytes name the part, though it has no such entry.
+    const documents = archive(
+      Array.from({ length: 5 }, (_, i) => ({ name: `${i}.docx`, data: archive([types]) })),
+    );
+    const many = archive([...Array.from({ length: 5 }, (_, i) => ({ name: `${i}` })), types]);
+    const shared = archive([types, GOOD, { ...GOOD, name: 'b', at: ([, good = 0]) => good }]);
+    const bytes = archive([
+      { name: 'attachments.zip', data: documents },
+      { name: 'many.docx', data: many },
+      { name: 'shared.docx', data: shared },
+      GOOD,
+    ]);
+    const result = await read(bytes, { maxEntries: 4 });
+    expect(result.ok && result.notices).toEqual([
+      ...['attachments.zip', 'many.docx', 'shared.docx'].map((detail) => ({
+        code: 'nested_archive_skipped',
+        detail,
+      })),
+      { table: 'good', code: 'encoding_guessed', detail: 'utf-8' },
+    ]);
+  });
+
+  it('takes what it looked at in an archive inside from the budget', async () => {
+    const document = zipped([['[Content_Types].xml', `<Types>${' '.repeat(40_000)}</Types>`]]);
+    const documents = (n: number) =>
+      zipped([
+        ['good.csv', CSV],
+        ...Array.from({ length: n }, (_, i): [string, Uint8Array] => [`${i}.docx`, document]),
+      ]);
+    expect(await namesOf(documents(2), { maxUnpackedBytes: 100_000 })).toEqual(['good']);
+    expect(await namesOf(documents(3), { maxUnpackedBytes: 100_000 })).toBe('unpacked_too_large');
+  });
+
+  it('takes the bytes of a workbook inside once packed and once unpacked', async () => {
+    const files = parts({ sheets: [sheet('One')] });
+    const packed = zipped(files);
+    const size = files.reduce((sum, [, data]) => sum + data.length, packed.length);
+    const bytes = zipped([['book.xlsx', packed]]);
+    expect(await namesOf(bytes, { maxUnpackedBytes: size })).toEqual(['book/One']);
+    expect(await namesOf(bytes, { maxUnpackedBytes: size - 1 })).toBe('unpacked_too_large');
+  });
+
+  it('keeps the reason behind a path longer than a notice', async () => {
+    const bytes = archive([GOOD, { name: `${'d'.repeat(300)}.csv` }]);
+    expect(await noticesOf(bytes)).toEqual([
+      { code: 'entry_skipped', detail: `${'d'.repeat(193)}: empty` },
+    ]);
+  });
+
   it('reads a text longer than the look at its beginning, and skips a long picture', async () => {
     const long = lines('n', ...Array.from({ length: 30_000 }, (_, i) => String(i)));
     const large = joined(picture(), new Uint8Array(200_000));

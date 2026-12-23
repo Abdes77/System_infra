@@ -2,10 +2,11 @@
 // its content and released before the next, all on one budget. A name is only a label: it names the
 // tables and notices of its entry and nothing is done with it.
 import { fileTypeFromBuffer } from 'file-type';
-import { type Archive, type ArchiveEntry, EntryFault, openArchive } from './archive.ts';
-import { detect, isArchive, kindOfArchive } from './detect.ts';
+import { type Archive, type ArchiveEntry, EntryFault, lookAt, openArchive } from './archive.ts';
+import { cutText } from './cells.ts';
+import { CONTENT_TYPES, detect, isArchive, isWorkbook, LOOK } from './detect.ts';
 import { Budget, ReadStop } from './limits.ts';
-import { Notices } from './notices.ts';
+import { MOST_DETAIL_CHARS, Notices } from './notices.ts';
 import { type Place, readFound } from './readers.ts';
 import type { ReadErrorCode } from './result.ts';
 import type { SourceTable } from './table.ts';
@@ -13,8 +14,6 @@ import { decodeText } from './text.ts';
 
 /** So much of an entry says whether it is a picture or the like. */
 const HEAD = 65_536;
-/** The part every workbook has; its name stands as it is in the directory of the archive. */
-const CONTENT_TYPES = '[Content_Types].xml';
 
 /** Why an entry gives no table: it is an archive, no kind of ours, or cannot be read. */
 type Skipped = 'nested' | ReadErrorCode;
@@ -35,15 +34,22 @@ async function isBinary(head: Uint8Array): Promise<boolean> {
 }
 
 /**
- * The workbook an entry holds, or `'nested'` for any other archive. Only a workbook is opened with
- * the budget of the read: an archive that is not opened can break no limit.
+ * The workbook an entry holds, or `'nested'` for any other archive. Only a workbook is opened: of
+ * another archive no entry is counted and only what was looked at is taken from the budget.
  */
 async function workbookIn(bytes: Uint8Array, budget: Budget): Promise<Archive | 'nested'> {
   const file = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (!file.includes(CONTENT_TYPES)) return 'nested';
+  // Apart, since a workbook takes the same bytes again when it is opened.
   const look = new Budget({ ...budget.limits, maxUnpackedBytes: Number.MAX_SAFE_INTEGER });
-  const kind = await kindOfArchive(await openArchive(bytes, look));
-  return kind === 'xlsx' ? openArchive(bytes, budget) : 'nested';
+  let isBook = false;
+  try {
+    const types = await lookAt(bytes, CONTENT_TYPES, LOOK, look);
+    isBook = types !== undefined && isWorkbook(types);
+  } finally {
+    if (!isBook) budget.takeBytes(Number.MAX_SAFE_INTEGER - look.left.bytes);
+  }
+  return isBook ? openArchive(bytes, budget) : 'nested';
 }
 
 async function readEntry(
@@ -114,7 +120,10 @@ export async function readZip(
     else if (read === 'unknown_format') notices.add('entry_skipped', { detail: entry.name });
     else {
       faults.add(read);
-      notices.add('entry_skipped', { detail: `${entry.name}: ${read}` });
+      // A long path is cut, never the reason behind it.
+      const reason = `: ${read}`;
+      const name = cutText(entry.name, MOST_DETAIL_CHARS - reason.length);
+      notices.add('entry_skipped', { detail: name + reason });
     }
   }
   if (tables.length) return tables;
