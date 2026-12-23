@@ -35,6 +35,7 @@ import { records } from './records.ts';
 import { uniqueProcedures } from './records-unique.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
+import { screens } from './screens.ts';
 import { searchProcedures } from './search.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
@@ -48,6 +49,7 @@ export { impl } from './base.ts';
 export const procedures = {
   ai,
   aiBuilder,
+  screens,
   approvals,
   me,
   billing,

@@ -34,6 +34,7 @@ import { push } from './push.ts';
 import { records } from './records.ts';
 import { reports } from './reports.ts';
 import { schedule } from './schedule.ts';
+import { screens } from './screens.ts';
 import { settings } from './settings.ts';
 import { signin } from './signin.ts';
 import { signup } from './signup.ts';
@@ -56,6 +57,7 @@ export const contract = {
   builder,
   ai,
   aiBuilder,
+  screens,
   domains,
   people,
   notifications,
