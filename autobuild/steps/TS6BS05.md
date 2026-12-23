@@ -19,6 +19,7 @@ and deletes it, through the shared client of TS6BS03 and proven against the stan
 
 - packages/db/src/hosts/neon.ts, packages/db/src/hosts/regions.ts, packages/db/test/hosts/neon.test.ts, packages/db/test/hosts/neon.slow.test.ts, packages/db/test/hosts/regions.test.ts, packages/db/test/live/neon.live.test.ts (new)
 - packages/db/src/hosts/index.ts: the `neon` case of `hostFor` now answers the adapter; test options passed through (`fetch`, `sleep`, `readyTimeoutMs`, `historySeconds`); packages/db/test/hosts/index.test.ts: its case for `neon`, which now answers the adapter; `HOST_NOT_BUILT` goes; docs/DECISIONS.md (new lines at the end)
+- packages/db/src/hosts/neon-api.ts, packages/db/test/hosts/neon-api.test.ts: only what the caller of `neonPages` needs to know that a list was cut short
 
 ## Interfaces
 
@@ -37,6 +38,7 @@ and deletes it, through the shared client of TS6BS03 and proven against the stan
   4. `saveRef({ projectId, branchId, endpointId, database, role })` at once (for an adopted project from `GET …/endpoints`, the `read_write` one);
   5. wait, bounded (120 s, poll 1 s), as the restore source does: `GET …/branches/<branchId>` answers `ready` and `GET …/endpoints/<endpointId>` `active` or `idle`;
   6. the owner URL from the creation's answer, else from `GET …/connection_uri?database_name=&role_name=&pooled=false`.
+- `neonPages` stops without an error after 100 pages, on an empty page with a cursor and on a repeated cursor (review of TS6BS03). For this search a list that ended with more to read is `failed` too: never `POST` after it. Change `neonPages` as little as needed for the caller to know it (the restore source keeps its answers), and add one test with a client that always answers another cursor.
 - An adopted or stored project in another region, or not PostgreSQL 16, is `mismatch`. Only `POST` is never repeated by the adapter; 423 and 5xx on reads and deletes are tried again, bounded, with `neonPages` and `neonUntil` of `neon-api.ts` (no second loop of either kind).
 - `ownerUrl` is composed from the answer: of the query parameters only `sslmode` and `channel_binding` stay (the driver knows both; it sends any other to the
   server as a setting), and `sslmode` is `verify-full` (Neon's certificates are publicly signed; with `require` the driver accepts any), unless the host is loopback. Hosts pass `neonEndpointHost(…, client.local)`.
