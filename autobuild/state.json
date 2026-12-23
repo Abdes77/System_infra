@@ -4,20 +4,15 @@
   "started_at": "2026-12-22T23:48:04Z",
   "runner": "016VpDmmBeCBQD5TaSc61Yuo",
   "lean": true,
-  "current": {
-    "id": "TS7BS01",
-    "phase": "review",
-    "attempt": 2,
-    "base": "82bd4157b569aca420d75ea03d57d7b992df8b0b",
-    "issued": false,
-    "issued_at": "2026-12-23T00:36:39Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS7BS01": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T01:06:15Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS7BS02": {
       "status": "todo",
@@ -119,13 +114,5 @@
     "TS7BS19"
   ],
   "watchdog": "trig_01T88bUZ62KCQbLyocXMRxro",
-  "runner_started_at": "2026-12-22T23:48:11Z",
-  "last_failure": {
-    "id": "TS7BS01",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"grep -q \"^Verify: exit 0\" autobuild/reports/TS7BS01.md\" exited with code 1 (twice in a row). Last output:\n",
-    "log": "autobuild/logs/TS7BS01.build.1.log",
-    "at": "2026-12-23T00:36:39Z"
-  }
+  "runner_started_at": "2026-12-22T23:48:11Z"
 }
