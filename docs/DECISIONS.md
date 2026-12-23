@@ -5998,3 +5998,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADPS02a (review): in `judgeLaunch` a campaign that comes back with a budget above its present one is a raise as well as a start: at most 1.2 times its present budget, and the gap. The claim holds that `set_budget` to the step whether the campaign runs or not, so a launch that ignored it would be begun and not finished. Case PL-20.
 - TADPS02a (review): `until` of `pace_too_large` is the first instant at which the largest budgets are higher than now, also when not all that is wanted fits then ("when more passes"). Case PL-23.
 - TADPS02a (review): an id of `after` that is not among the items is a campaign the launch has still to create: a start with no step, never an error. Case PL-21.
+- TADPS04a: `mayRun` for an id that is not among `items` is a start of a campaign still to be created (as PL-21 does for a launch), not an error; `mostDaily` for such an id throws. Two items of one id throw too, because both would be left out of "the others" and open room twice.
+- TADPS04a: "with the budget it has" in `mayRun` means that budget or a lower one; lowering is never held back.
+- TADPS04a: `splitLimits` reads a share from its decimal text (0.1 is one tenth), so equal remainders are a tie; when every open share is 0 each account gets 0 or its floor and the rest stays unused.
