@@ -1732,3 +1732,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADTS15 | KAD14 | 100 % (28 of 28) | target met |
 | 2026-12-22 | S081 | K6 | navigation p95 63 ms; shell 319.71 kB gzip | target met; visited p95 63 ms, hovered p95 28.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | S066 | K5 | signup 7.16 s; provisioning 1.38 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 69 ms; shell 313.82 kB gzip | target met; visited p95 69 ms, hovered p95 52.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TAS10S09b | KTAS10A | 5000 generated screens, 6 roles: leaks 0, differences 0, hidden sorts 0, free texts 0 | target met; `SCREENS_KPI=1 pnpm test packages/server/test/assistant/screens.test.ts`, 316 of 316 tests |
+| 2026-12-23 | TAS10S09b | KTAS10B | check p95 1.7 ms; probe p95 33.5 ms; 12 blocks | target met (at most 20 ms and 300 ms); same run, seeded tenant |
+| 2026-12-23 | S066 | K5 | signup 7.41 s; provisioning 3.8 s | target met; mock payment; browser test e2e/signup.spec.ts |
+| 2026-12-23 | S081 | K6 | navigation p95 90.3 ms; shell 313.82 kB gzip | target met; visited p95 90.3 ms, hovered p95 59 ms; browser test e2e/perf/navigation.spec.ts |

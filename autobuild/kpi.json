@@ -24,19 +24,19 @@
     "detail": "0 failed of 5111 requests (60/s over 85 s; A 1073, B 4038; latency p50 1964 ms, p95 5800 ms); old browser session kept working after the switch (edited a record, opened the deals board); migration under load, A drained 128 open request(s) in 1164 ms; jobs: 1534 events counted, 0 lost, 0 run twice; online steps under load: 0300_record_versions 270 rows, 0301_record_links 398 rows; migrations held to step 4 and applied under load: platform/1115_rollouts.sql (release before: main at 94e5a6a55d8c)"
   },
   "K5": {
-    "value": 6.11,
+    "value": 7.41,
     "target": "signup <= 60 s, provisioning <= 5 s",
     "pass": true,
-    "detail": "signup 6.11 s end to end, provisioning 1.3 s (mock payment, e2e/signup.spec.ts)"
+    "detail": "signup 7.41 s end to end, provisioning 3.8 s (mock payment, e2e/signup.spec.ts)"
   },
   "K6": {
     "value": {
-      "navP95Ms": 80.3,
-      "shellKb": 319.71
+      "navP95Ms": 90.3,
+      "shellKb": 313.82
     },
     "target": "navigation p95 <= 150 ms, shell <= 350 kB gzip",
     "pass": true,
-    "detail": "navigation p95 80.3 ms (visited 80.3 ms over 60, hovered 46.9 ms over 20, 7 pages); shell 319.71 kB gzip (production build)"
+    "detail": "navigation p95 90.3 ms (visited 90.3 ms over 60, hovered 59 ms over 20, 7 pages); shell 313.82 kB gzip (production build)"
   },
   "K7": {
     "value": 100,
