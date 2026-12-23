@@ -58,6 +58,7 @@ let key: CryptoKey;
 let binding: OfflineBinding;
 const onAuth = vi.fn();
 const onRefresh = vi.fn();
+const onRefused = vi.fn();
 
 function api(): OfflineApi {
   const record = (kind: string) => async (input: { id: string }) => {
@@ -116,6 +117,7 @@ async function open(): Promise<void> {
     offlineKey: key,
     onAuth,
     onRefresh,
+    onRefused,
   });
   await until(() => asked > 0, 'the session was confirmed');
   await quiet();
@@ -150,6 +152,7 @@ beforeEach(async () => {
   states = new Set();
   onAuth.mockReset();
   onRefresh.mockReset();
+  onRefused.mockReset();
 });
 
 afterEach(async () => {
@@ -247,4 +250,102 @@ describe('the question before a send', () => {
     await until(() => binding.queue.items().length === 0, 'asked again and sent');
     expect(calls).toEqual([{ kind: 'create', id: 'r1', under: A.userId }]);
   });
+});
+
+// What main's tracks T12F, TS6A and TS7A answer for the whole workspace (T21CMERGE1).
+describe('an answer that is about the workspace, not about the change', () => {
+  const answered = (code: string, status?: number) =>
+    Object.assign(new Error(code), {
+      code,
+      ...(status ? { status, defined: true } : {}),
+      data: { retryAfterSeconds: 30 },
+    });
+  const refuses = (error: unknown) => () => {
+    throw error;
+  };
+  const change = (kind: 'create' | 'update' | 'remove') =>
+    binding.writes?.submit(
+      kind === 'create'
+        ? { kind, typeId: TYPE, recordId: 'r1', values: { a: '1' } }
+        : kind === 'update'
+          ? { kind, typeId: TYPE, recordId: 'r1', base: 1, values: { a: '1' } }
+          : { kind, typeId: TYPE, recordId: 'r1', base: 1 },
+    );
+  const KINDS = ['create', 'update', 'remove'] as const;
+
+  it.each(KINDS)(
+    'a %s refused for the network waits, untried, until me.get answers again',
+    async (kind) => {
+      await open();
+      onRecord = refuses(answered('NETWORK_NOT_ALLOWED', 403));
+      expect(await change(kind)).toMatchObject({ kind: 'queued' });
+      expect(binding.queue.items()).toMatchObject([
+        { recordId: 'r1', state: 'pending', attempts: 0, problem: null },
+      ]);
+      expect(calls).toHaveLength(1);
+      // No sign-in page and no reload: the session lasts.
+      expect(onAuth).not.toHaveBeenCalled();
+      expect(onRefresh).not.toHaveBeenCalled();
+      // The next question who the user is gets the same answer, and the app hears it.
+      onMe = refuses(answered('NETWORK_NOT_ALLOWED', 403));
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      await quiet();
+      expect(onRefused).toHaveBeenCalled();
+      expect(calls).toHaveLength(1);
+      expect(await stored()).toEqual([['r1', 'pending']]);
+      onMe = (answer) => answer();
+      onRecord = () => undefined;
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      await until(() => binding.queue.items().length === 0, 'sent from an allowed network');
+      expect(calls.map((call) => call.kind)).toEqual([kind, kind]);
+    },
+  );
+
+  it.each(
+    KINDS.flatMap((kind) => [
+      [kind, 'TENANT_MOVING', 503] as const,
+      [kind, 'SERVICE_UNAVAILABLE', 503] as const,
+      // By the code alone, whatever became of the status.
+      [kind, 'TENANT_MOVING', undefined] as const,
+    ]),
+  )('a %s answered %s (%s) is tried again until it is taken', async (kind, code, status) => {
+    await open();
+    onRecord = refuses(answered(code, status));
+    expect(await change(kind)).toMatchObject({ kind: 'queued' });
+    for (let i = 0; i < 6; i += 1) {
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      await quiet();
+    }
+    expect(calls.length).toBeGreaterThan(3);
+    expect(binding.queue.items()).toMatchObject([
+      { recordId: 'r1', state: 'pending', problem: null },
+    ]);
+    expect(onAuth).not.toHaveBeenCalled();
+    expect(onRefused).not.toHaveBeenCalled();
+    onRecord = () => undefined;
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    await until(() => binding.queue.items().length === 0, 'taken once the workspace is back');
+  });
+
+  it.each([
+    ['NETWORK_NOT_ALLOWED', 403],
+    ['TENANT_MOVING', 503],
+    ['SERVICE_UNAVAILABLE', 503],
+  ])(
+    'the question before a send answered %s keeps the change, which goes later',
+    async (code, status) => {
+      await open();
+      onMe = refuses(answered(code, status));
+      expect(await create('r1')).toMatchObject({ kind: 'queued' });
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
+      await quiet();
+      expect(calls).toEqual([]);
+      expect(binding.queue.items()).toMatchObject([{ state: 'pending', problem: null }]);
+      expect(onRefused.mock.calls.length > 0).toBe(code === 'NETWORK_NOT_ALLOWED');
+      onMe = (answer) => answer();
+      await vi.advanceTimersByTimeAsync(3 * 60_000);
+      await until(() => binding.queue.items().length === 0, 'sent later');
+      expect(calls).toEqual([{ kind: 'create', id: 'r1', under: A.userId }]);
+    },
+  );
 });

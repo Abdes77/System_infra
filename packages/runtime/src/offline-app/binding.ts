@@ -17,9 +17,14 @@
 // while the connection stays up; so `me.get` is asked again directly before a send, unless it was
 // asked within the last second (`SESSION_FRESH_MS`). Before the first send of each connection
 // `offline.check` is asked as well, and again before a change that waited in the queue once that
-// answer is a minute old: a device an admin revoked sends nothing it kept (permissions §5.5).
+// answer is a minute old: a device an admin revoked sends nothing it kept (permissions §5.6).
 // Every command goes through `records.create`, `records.update` or `records.remove` under the
 // session's own rights.
+//
+// An answer about the whole workspace is none about the change. From a network the workspace does not
+// allow (`NETWORK_NOT_ALLOWED`) the sending stops until `me.get` answers again; while its database is
+// moved or out of reach (`TENANT_MOVING`, `SERVICE_UNAVAILABLE`) the change waits its back-off. Neither
+// fails or drops a queued change, or shows it as a conflict.
 //
 // Fresh (2.8). Each tab keeps the profile's working sets fresh (`createWorksetFreshness`): on the
 // timers of `workset-schedule.ts`, and with each answer of the tenant's change feed (`onFeed`; no
@@ -46,6 +51,7 @@ import { errorCodeOf, OfflineError, RuntimeDataError } from '../data/errors.ts';
 import { type FeedChannel, type FeedLocks, onFeed, pageChannel, pageLocks } from '../data/feed.ts';
 import { ME_KEY, typeKey } from '../data/keys.ts';
 import { dropRow, replaceRow } from '../data/optimistic.ts';
+import { refusesUser } from '../device/boot.ts';
 import { retryDelay } from '../offline/backoff.ts';
 import { classify } from '../offline/classify.ts';
 import type { Connection, ConnectionState } from '../offline/connection.ts';
@@ -134,6 +140,11 @@ export interface StartOfflineOptions {
   onAuth: () => void;
   /** The server needs a newer build of the app: the queue is kept. */
   onRefresh: () => void;
+  /**
+   * `me.get` refused the user (`refusesUser`): the queue is kept and the question is asked again.
+   * What else is on the device is the app's to wipe, by its own `me.get` (2.16).
+   */
+  onRefused?: () => void;
 }
 
 export type OfflineBinding = OfflineRuntime & {
@@ -516,6 +527,7 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       safely(options.onRefresh);
       return;
     }
+    if (refusesUser(error)) safely(() => options.onRefused?.());
     connection.reportFailure(error);
     // Without a connection its return asks again.
     confirmLater();
@@ -622,7 +634,12 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
       await api.records.remove({ typeId, id, expectedVersion, commandId }, call);
       return null;
     } catch (thrown) {
-      const error = withReadableCurrent(thrown);
+      if (errorCodeOf(thrown) === 'NETWORK_NOT_ALLOWED') {
+        // The session was refused, not the change: `me.get` tells when it is answered again.
+        confirmLater();
+        turnAway();
+      }
+      const error = answersLater(withReadableCurrent(thrown));
       sendErrors.set(commandId, error);
       throw error;
     } finally {
@@ -1237,6 +1254,21 @@ export async function startOffline(options: StartOfflineOptions): Promise<Offlin
     sawRights: (permissionsVersion) => void fresh.sawRights(permissionsVersion, false),
     stop,
   };
+}
+
+/** The workspace's database is being moved, or is out of reach for a moment. */
+const LATER_CODES: ReadonlySet<unknown> = new Set(['TENANT_MOVING', 'SERVICE_UNAVAILABLE']);
+
+/**
+ * The error of a send as the engine reads it: an answer that asks for the same request again later is
+ * a 503 to it, which it repeats with its back-off, whatever else the error carries.
+ */
+function answersLater(error: unknown): unknown {
+  if (!LATER_CODES.has(errorCodeOf(error))) return error;
+  return Object.assign(new Error('SERVICE_UNAVAILABLE'), {
+    code: 'SERVICE_UNAVAILABLE',
+    status: 503,
+  });
 }
 
 /**

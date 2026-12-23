@@ -3,7 +3,7 @@
 // polling of a client with offline use. The connection, the queue and the device's stores are
 // fakes; the overlay, the local answers and TanStack Query are the real ones.
 import type { RecordsQuery } from '@erp/blocks';
-import { useLabels, useRecord, useRecords, useTotals } from '@erp/blocks';
+import { useDataSourceRows, useLabels, useRecord, useRecords, useTotals } from '@erp/blocks';
 import type { RecordRow, RecordTypeDef } from '@erp/records/model';
 import { hashKey, onlineManager, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { act, type ReactNode } from 'react';
@@ -33,6 +33,7 @@ import {
   pendingView,
   persistQueries,
   type QueueItem,
+  type RuntimeApi,
   RuntimeDataProvider,
   wipeAllDeviceCopies,
 } from '../../src/index.ts';
@@ -416,23 +417,26 @@ describe.each(READS)('with a connection, $name', (read) => {
     }
   });
 
-  it('shows an error the server answered; what is kept does not stand in for a refusal', async () => {
-    const offline = fakeOffline();
-    offline.store(read.key, read.stored);
-    offline.rows = WORKING_SET;
-    const api = serving();
-    const { client } = await mount(api, offline.runtime, read.node);
-    api[read.fn].mockRejectedValue(new FakeApiError('FORBIDDEN'));
-    await did(() => client.refetchQueries({ queryKey: read.key }));
-    expect(read.state().status).toBe('error');
-    expect(client.getQueryState(read.key)?.error).toMatchObject({ code: 'FORBIDDEN' });
-    expect(offline.connection.failures).toEqual([]);
-    await did(() => offline.connection.set('offline'));
-    await did(() => client.refetchQueries({ queryKey: read.key }));
-    expect(read.state().status).toBe('error');
-    expect(read.shows()).toBeUndefined();
-    expect(offline.stored).not.toHaveBeenCalled();
-  });
+  it.each(['FORBIDDEN', 'NETWORK_NOT_ALLOWED'])(
+    'shows the %s the server answered; what is kept does not stand in for a refusal',
+    async (code) => {
+      const offline = fakeOffline();
+      offline.store(read.key, read.stored);
+      offline.rows = WORKING_SET;
+      const api = serving();
+      const { client } = await mount(api, offline.runtime, read.node);
+      api[read.fn].mockRejectedValue(new FakeApiError(code));
+      await did(() => client.refetchQueries({ queryKey: read.key }));
+      expect(read.state().status).toBe('error');
+      expect(client.getQueryState(read.key)?.error).toMatchObject({ code });
+      expect(offline.connection.failures).toEqual([]);
+      await did(() => offline.connection.set('offline'));
+      await did(() => client.refetchQueries({ queryKey: read.key }));
+      expect(read.state().status).toBe('error');
+      expect(read.shows()).toBeUndefined();
+      expect(offline.stored).not.toHaveBeenCalled();
+    },
+  );
 
   it('replaces what the device answered when the connection returns', async () => {
     const offline = fakeOffline();
@@ -987,5 +991,58 @@ describe('the device copy', () => {
     await later.drop([KEYS.record]);
     expect(await later.read(KEYS.record)).toBeNull();
     await wipeAllDeviceCopies();
+  });
+});
+
+// Main's data sources (T09F) in a start without a connection: no copy of their rows is kept.
+describe('the rows of a data source without a connection', () => {
+  it('fail at once and ask this device nothing; asked again, the server answers', async () => {
+    const offline = fakeOffline();
+    offline.connection.current = 'offline';
+    undo.push(followConnection(offline.connection));
+    const answer = {
+      columns: [],
+      rows: [['Antwerp']],
+      truncated: false,
+      fetchedAt: '2026-12-22T10:00:00.000Z',
+      cached: false,
+    };
+    const rows = vi.fn<() => Promise<typeof answer>>(async () => {
+      throw networkFailure();
+    });
+    const api = { ...deadApi().api, dataSources: { rows } } as unknown as RuntimeApi;
+    const client = createRuntimeQueryClient();
+    client.setQueryData(['me'], { ...meOf(), features: ['core', 'datasources.core'] });
+    let shown = {} as ReturnType<typeof useDataSourceRows>;
+    const Probe = () => {
+      shown = useDataSourceRows('ds1', {});
+      return null;
+    };
+    const root = createRoot(document.createElement('div'));
+    undo.push(() => act(async () => root.unmount()));
+    const sources = [{ id: 'ds1', key: 'sales', name: { en: 'Sales' }, params: [], columns: [] }];
+    await did(() =>
+      root.render(
+        <RuntimeDataProvider
+          api={api}
+          queryClient={client}
+          dataSources={sources}
+          offline={offline.runtime}
+        >
+          <Probe />
+        </RuntimeDataProvider>,
+      ),
+    );
+    expect(rows).toHaveBeenCalledTimes(1);
+    expect(shown).toMatchObject({ status: 'error', rows: [] });
+    expect(offline.stored).not.toHaveBeenCalled();
+    expect(offline.workingSet).not.toHaveBeenCalled();
+    // Nothing repeats it: each new read may cost an outside call.
+    await tick(3 * POLL_MS);
+    expect(rows).toHaveBeenCalledTimes(1);
+    rows.mockResolvedValue(answer);
+    await did(() => offline.connection.set('online'));
+    await did(() => shown.refetch());
+    expect(shown).toMatchObject({ status: 'success', rows: [['Antwerp']] });
   });
 });

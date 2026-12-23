@@ -26,7 +26,7 @@ function ours(code: keyof typeof ERRORS): Response {
 }
 
 describe('refusesUser', () => {
-  it.each(['FORBIDDEN', 'NOT_FOUND', 'SIGNIN_REQUIRED'] as const)(
+  it.each(['FORBIDDEN', 'NOT_FOUND', 'SIGNIN_REQUIRED', 'NETWORK_NOT_ALLOWED'] as const)(
     'our server’s %s refuses the user',
     async (code) => {
       const error = await errorOf(ours(code));
@@ -48,6 +48,17 @@ describe('refusesUser', () => {
     expect(error).toMatchObject({ code, defined: true });
     expect(refusesUser(error)).toBe(false);
   });
+
+  // The workspace's database is moved or out of reach: the server comes back, nothing is wiped.
+  it.each(['TENANT_MOVING', 'SERVICE_UNAVAILABLE'] as const)(
+    'our server’s %s neither refuses the user nor wipes the copy',
+    async (code) => {
+      const error = await errorOf(ours(code));
+      expect(error).toMatchObject({ code, defined: true });
+      expect(refusesUser(error)).toBe(false);
+      expect(keepsProfile(error)).toBe(true);
+    },
+  );
 
   it.each([403, 404, 408, 429, 502])(
     'a %i page of something in between does not',

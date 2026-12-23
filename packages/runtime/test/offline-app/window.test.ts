@@ -1,5 +1,5 @@
 // The end of the offline window (T21CS12a, docs/design/part-21.md 2.5, 5.2 case T21C 8; permissions
-// §5.5; Q21.51): past `until`, and with a clock set back more than 10 minutes behind the latest time
+// §5.6; Q21.51): past `until`, and with a clock set back more than 10 minutes behind the latest time
 // this device has seen, a start shows nothing (`bootOffline` answers null) and no read is answered
 // from the device: neither its copy nor its working sets, and neither for a page that starts then nor
 // for one that was open before.

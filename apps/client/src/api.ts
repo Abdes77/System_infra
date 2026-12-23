@@ -19,6 +19,7 @@ export type AppEventName =
   | 'user-refused'
   | 'signed-out'
   | 'read-only-refused'
+  | 'service-unavailable'
   | 'limits-refused';
 
 /** What a `limits-refused` event carries: the refusal's code and, for a quota, its key. */
@@ -125,6 +126,8 @@ const interceptors = [
       if (code === 'UNAUTHENTICATED') emitAppEvent('unauthenticated');
       // A change refused because the workspace is read-only (non-payment): one toast, see Root.
       if (code === 'TENANT_READ_ONLY') emitAppEvent('read-only-refused');
+      // The database refused the connection for a moment (design part 31, 2.10): one toast.
+      if (code === 'SERVICE_UNAVAILABLE') emitAppEvent('service-unavailable');
       // Only a change carries a quota, so a QUOTA_EXCEEDED is always a refused write: raised here,
       // where every write passes, also those of the page runtime (its own QueryClient).
       if (code === 'QUOTA_EXCEEDED') emitAppEvent('limits-refused', limitsRefusalOf(error));

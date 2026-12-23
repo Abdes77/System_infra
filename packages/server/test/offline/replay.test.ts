@@ -1,5 +1,5 @@
 // The queue of a device against the real server (T21CS12a, docs/design/part-21.md 2.12, 2.17, 5.2
-// cases T21C 5, 6, 12, 13 and the work flow; permissions §4, §5.5; Q21.51, Q21.54): the runtime's own
+// cases T21C 5, 6, 12, 13 and the work flow; permissions §4, §5.6; Q21.51, Q21.54): the runtime's own
 // binding, engine and working sets, imported by relative path, on fake-indexeddb, send to this
 // server through `runtime-api.ts`. What reached the server is read from its audit, the versions of
 // its records and its command log, never from the device alone.

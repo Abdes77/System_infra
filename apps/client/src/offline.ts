@@ -374,6 +374,9 @@ async function bind(me: Owner, grant: OfflineGrant, use: OfflineUse): Promise<He
     now,
     onAuth: () => emitAppEvent('unauthenticated'),
     onRefresh: () => emitAppEvent('refresh-required'),
+    // The app's own `me.get`, asked now and not at its next poll, wipes (`followRefusals`, device.ts).
+    onRefused: () =>
+      void queryClient.fetchQuery({ ...meQuery(), staleTime: 0, retry: false }).catch(noop),
   });
   // The clock guard of the window (design 2.5): only a clock inside the window may raise it.
   const seen = setInterval(() => {

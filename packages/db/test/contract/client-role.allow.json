@@ -14,6 +14,7 @@
   "EXECUTE on platform_api.billing_set_past_due",
   "EXECUTE on platform_api.handoff_create",
   "EXECUTE on platform_api.handoff_redeem",
+  "EXECUTE on platform_api.handoff_staff_allowed",
   "EXECUTE on platform_api.usage_add",
   "EXECUTE on platform_api.funnel_track",
   "EXECUTE on platform_api.sweep_tenants",
@@ -96,7 +97,7 @@
   "SELECT, INSERT on tenant.config_versions",
   "SELECT, INSERT, UPDATE, DELETE on tenant.config_state",
   "SELECT, INSERT, UPDATE, DELETE on tenant.user_roles",
-  "INSERT on tenant.audit_log",
+  "SELECT, INSERT on tenant.audit_log",
   "SELECT, INSERT, UPDATE, DELETE on tenant.outbox",
   "SELECT, INSERT, UPDATE, DELETE on tenant.files"
 ]

@@ -1,5 +1,5 @@
 // The re-check of T13A's entries on a device with offline use (docs/design/part-21.md 2.2, 2.5;
-// permissions §5.5; T21CS13a). `device.open` checks them at a start only, but an `active` answer of
+// permissions §5.6; T21CS13a). `device.open` checks them at a start only, but an `active` answer of
 // `offline.check` renews the window of everything the device keeps. So `recheckAll` (`workset.ts`)
 // sends their rows too, and what the server answers is applied here by the rules of a start
 // (src/device/live.ts): a row answered as the same stays, a changed one is replaced (a label goes),

@@ -865,12 +865,15 @@ describe('a new DEVICE_FORMAT', () => {
 
 describe('device.open refused by the server', () => {
   // The user is no member any more (`FORBIDDEN` on every procedure), the tenant is closed
-  // (`NOT_FOUND`) or asks for a second factor first (`SIGNIN_REQUIRED`): T13A wipes its copy, `offline.check` and `me.get` are refused as well, so no
-  // answer about the grant ever comes. What the copy opened with goes with it (T21CSECURITY review).
+  // (`NOT_FOUND`), asks for a second factor first (`SIGNIN_REQUIRED`) or does not allow the network
+  // the device is in (`NETWORK_NOT_ALLOWED`): T13A wipes its copy, `offline.check` and `me.get` are
+  // refused as well, so no answer about the grant ever comes. What the copy opened with goes with it
+  // (T21CSECURITY review).
   it.each<[string, number]>([
     ['FORBIDDEN', 403],
     ['NOT_FOUND', 404],
     ['SIGNIN_REQUIRED', 403],
+    ['NETWORK_NOT_ALLOWED', 403],
   ])(
     '%s: the working sets and the wrap go with the copy; the queue and the grant stay',
     async (code, status) => {
@@ -917,6 +920,8 @@ describe('device.open refused by the server', () => {
     ['TENANT_BUSY', apiError('TENANT_BUSY', 429)],
     ['a 429 page of something in between', apiError('TOO_MANY_REQUESTS', 429, false)],
     ['TENANT_LOCKED', apiError('TENANT_LOCKED', 402)],
+    ['TENANT_MOVING', apiError('TENANT_MOVING', 503)],
+    ['TENANT_MOVING without its status', Object.assign(new Error('x'), { code: 'TENANT_MOVING' })],
   ])('%s is no refusal: everything stays', async (_name, error) => {
     await seed(A);
     const open = async () => {

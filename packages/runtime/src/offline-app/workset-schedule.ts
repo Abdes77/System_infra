@@ -8,7 +8,7 @@
 // saver or a 2G connection the start and the daily download wait for `syncNow`.
 //
 // When the connection returns, what the device kept is re-checked in any case, so that it is not
-// shown again after another loss of the connection without the server's word (permissions §5.5); on
+// shown again after another loss of the connection without the server's word (permissions §5.6); on
 // a data saver only the grant is asked, which costs nothing and tells of a revocation.
 import type { Connection } from '../offline/connection.ts';
 import { WORKSET_DOWNLOAD_MS, WORKSET_RECHECK_MS, type WorksetFreshness } from './workset.ts';

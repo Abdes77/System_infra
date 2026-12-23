@@ -1,5 +1,5 @@
 // The re-check of the device copy's entries on a device with offline use (T21CS13a,
-// docs/design/part-21.md 2.2, 2.5; permissions §5.5): an `active` answer renews the window of
+// docs/design/part-21.md 2.2, 2.5; permissions §5.6): an `active` answer renews the window of
 // everything the device keeps, so the rows of T13A's entries are asked about with the working sets',
 // and none the server did not confirm is shown without a connection afterwards.
 import type { RecordRow } from '@erp/records/model';

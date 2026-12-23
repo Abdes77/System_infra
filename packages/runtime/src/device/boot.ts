@@ -172,13 +172,16 @@ const SERVER_CODES = new Set([
   'BAD_GATEWAY',
   'SERVICE_UNAVAILABLE',
   'GATEWAY_TIMEOUT',
+  // The workspace's database is being moved or restored (docs/design/part-30.md 2.4).
+  'TENANT_MOVING',
 ]);
 
 /**
  * True when a failed `device.open` leaves the profile for the next start: a network error (no
- * API code), a 5xx answer, a rate limit (429), or `TENANT_LOCKED`. Any other refusal (`UNAUTHENTICATED`, `FORBIDDEN`,
- * `NOT_FOUND`, `VALIDATION` such as `index_too_large`, …) wipes it. The app's re-check of the
- * tenant's mode while it is open follows the same rule.
+ * API code), a 5xx answer (`TENANT_MOVING` and `SERVICE_UNAVAILABLE` are two), a rate limit (429), or
+ * `TENANT_LOCKED`. Any other refusal (`UNAUTHENTICATED`, `FORBIDDEN`, `NOT_FOUND`,
+ * `NETWORK_NOT_ALLOWED`, `VALIDATION` such as `index_too_large`, …) wipes it. The app's re-check of
+ * the tenant's mode while it is open follows the same rule.
  */
 export function keepsProfile(error: unknown): boolean {
   if (error === TIMED_OUT) return true;
@@ -190,9 +193,16 @@ export function keepsProfile(error: unknown): boolean {
 
 /**
  * The codes by which the server refuses the user or the tenant: no member any more, a closed tenant
- * or no device copy in it, a sign-in that is not complete. One more such code is one entry here.
+ * or no device copy in it, a sign-in that is not complete, a network the workspace does not allow
+ * (its list is there so that its data is not read from elsewhere). One more such code is one entry
+ * here.
  */
-const USER_REFUSALS: ReadonlySet<unknown> = new Set(['FORBIDDEN', 'NOT_FOUND', 'SIGNIN_REQUIRED']);
+const USER_REFUSALS: ReadonlySet<unknown> = new Set([
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'SIGNIN_REQUIRED',
+  'NETWORK_NOT_ALLOWED',
+]);
 
 /**
  * True when a failed `device.open` is the server's own refusal of the user: only then the working

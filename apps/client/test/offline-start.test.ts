@@ -248,6 +248,24 @@ async function start(app: Awaited<ReturnType<typeof loadApp>>, ms = 0): Promise<
   await quiet();
 }
 
+/**
+ * What `offline.check` answers an active device. The user reads the type here as in the answer of
+ * `device.open`: the re-check takes away the rows of a type it does not name.
+ */
+const active = async (input: unknown) => ({
+  grant: {
+    state: 'active',
+    reason: null,
+    until: new Date(Date.now() + 3 * DAY).toISOString(),
+    maxDays: 3,
+  },
+  ...V,
+  types: [{ typeId: TASK, digest: DIGEST, offDevice: [] }],
+  same: [{ typeId: TASK, ids: (input as { items: { id: string }[] }).items.map((i) => i.id) }],
+  changed: [],
+  checkedAt: new Date().toISOString(),
+});
+
 let health: ReturnType<typeof vi.fn<() => Promise<Response>>>;
 /** The calls of `GET /api/health`. */
 const probes = () => health.mock.calls.length;
@@ -292,21 +310,7 @@ beforeEach(async () => {
   call('config.resolved').mockResolvedValue(resolved(2));
   call('branding.get').mockResolvedValue({ name: 'Fresh Acme', logoUrl: null });
   call('offline.policy').mockResolvedValue({ eligible: true, workingSets: [] });
-  // The user reads the type here as in the answer of `device.open`: the re-check takes away the rows
-  // of a type it does not name.
-  call('offline.check').mockImplementation(async (input) => ({
-    grant: {
-      state: 'active',
-      reason: null,
-      until: new Date(Date.now() + 3 * DAY).toISOString(),
-      maxDays: 3,
-    },
-    ...V,
-    types: [{ typeId: TASK, digest: DIGEST, offDevice: [] }],
-    same: [{ typeId: TASK, ids: (input as { items: { id: string }[] }).items.map((i) => i.id) }],
-    changed: [],
-    checkedAt: new Date().toISOString(),
-  }));
+  call('offline.check').mockImplementation(active);
   health = vi.fn(async () => Response.json({ ok: true }));
   vi.stubGlobal('__BUILD_ID__', 'test');
   vi.stubGlobal('__APP_ENV__', 'test');
@@ -564,6 +568,18 @@ async function storeSets(): Promise<void> {
   await stored.syncAll({ eligible: true, workingSets: [SET] }, types, guard);
   expect(await sets()).toBe(2);
 }
+/** The records of the changes that wait in the stored queue; null without a grant. */
+const unsent = async () => {
+  const grant = await loadGrant(PROFILE);
+  if (!grant) return null;
+  const items = await idbQueueStorage({ profile: PROFILE, key: grant.key }).load();
+  return items.map((item) => item.recordId);
+};
+/** The page asks who the user is, as its loaders and the shell's poll do. */
+const askMe = async (app: Awaited<ReturnType<typeof loadApp>>) => {
+  await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 }).catch(() => undefined);
+  await quiet();
+};
 /** Draws the app as main.tsx does. */
 async function render(app: Awaited<ReturnType<typeof loadApp>>): Promise<HTMLElement> {
   const { router } = await import('../src/router.tsx');
@@ -684,6 +700,84 @@ describe('a user the server refuses while the app is open', () => {
     expect(await loadGrant(PROFILE)).not.toBeNull();
   });
 
+  /** A change the server did not take, waiting in the queue of the open page. */
+  async function waits(): Promise<void> {
+    call('records.create').mockRejectedValue(apiError('SERVICE_UNAVAILABLE', 503));
+    const change = { kind: 'create', typeId: TASK, recordId: 'new-1', values: { title: 'x' } };
+    const submitted = lastBinding().writes?.submit(change as never);
+    await quiet();
+    expect(await submitted).toMatchObject({ kind: 'queued' });
+    expect(await unsent()).toEqual(['new-1']);
+  }
+
+  it('in a network that is not allowed too; back in an allowed one the page sends what waited', async () => {
+    const { raw, app } = await holdsSets();
+    await waits();
+    for (const path of ['device.open', 'me.get', 'offline.check', 'offline.policy']) {
+      call(path).mockRejectedValue(apiError('NETWORK_NOT_ALLOWED', 403));
+    }
+    call('records.create').mockReset();
+    call('records.create').mockResolvedValue(row('new-1', 'x'));
+    await app.recheckDeviceMode();
+    await quiet();
+    expect(app.currentDeviceBoot()).toBeNull();
+    expect((await rawRows()).profiles).toEqual([]);
+    expect(await sets()).toBe(0);
+    expect(await wrapped()).toBe(false);
+    expect((await loadGrant(PROFILE))?.deviceId).toBe('d1');
+    await pass(10 * MINUTE);
+    expect(call('records.create')).not.toHaveBeenCalled();
+    expect(await unsent()).toEqual(['new-1']);
+    // The network is an allowed one again before the page asked `me.get` in the other.
+    call('me.get').mockResolvedValue(ME);
+    call('device.open').mockResolvedValue(answer(raw, { fresh: true }));
+    call('offline.check').mockImplementation(active);
+    call('offline.policy').mockResolvedValue({ eligible: true, workingSets: [] });
+    await askMe(app);
+    await until(() => fake.bindings.length === 2, 'the queue has its binding again');
+    for (let i = 0; i < 20 && (await unsent())?.length !== 0; i += 1) await pass(1_000);
+    expect(call('records.create')).toHaveBeenCalledTimes(1);
+    expect(await unsent()).toEqual([]);
+  });
+
+  it('hears it from the replay before the page asks by itself', async () => {
+    const { app } = await holdsSets();
+    call('me.get').mockRejectedValue(apiError('NETWORK_NOT_ALLOWED', 403));
+    vi.setSystemTime(Date.now() + MINUTE);
+    call('records.create').mockReset();
+    const change = { kind: 'create', typeId: TASK, recordId: 'new-1', values: { title: 'x' } };
+    const submitted = lastBinding().writes?.submit(change as never);
+    await quiet();
+    expect(await submitted).toMatchObject({ kind: 'queued' });
+    await pass(6_000);
+    expect(lastBinding().stop).toHaveBeenCalled();
+    expect(app.currentDeviceBoot()).toBeNull();
+    expect((await rawRows()).profiles).toEqual([]);
+    expect(await sets()).toBe(0);
+    expect(await wrapped()).toBe(false);
+    expect(await unsent()).toEqual(['new-1']);
+    expect(call('records.create')).not.toHaveBeenCalled();
+  });
+
+  // The database of the workspace is moved, or out of reach for a moment: nobody is refused.
+  it.each(['TENANT_MOVING', 'SERVICE_UNAVAILABLE'])('keeps everything on %s', async (code) => {
+    const { app } = await holdsSets();
+    await waits();
+    for (const path of ['device.open', 'me.get', 'offline.check', 'offline.policy']) {
+      call(path).mockRejectedValue(apiError(code, 503));
+    }
+    await app.recheckDeviceMode();
+    await askMe(app);
+    await pass(10 * MINUTE);
+    expect(app.currentDeviceBoot()).not.toBeNull();
+    expect((await rawRows()).profiles).toHaveLength(1);
+    expect(await sets()).toBe(2);
+    expect(await wrapped()).toBe(true);
+    expect(await unsent()).toEqual(['new-1']);
+    expect(lastBinding().stop).not.toHaveBeenCalled();
+    expect(lastBinding().queue.items()).toMatchObject([{ state: 'pending', problem: null }]);
+  });
+
   it('a download that was still sealing its rows writes none after the wipe', async () => {
     const { app } = await startsWithSet();
     // Every answer came while the user was a member; the rows are sealed only after the wipe.
@@ -780,17 +874,6 @@ describe('a user the server refuses at me.get', () => {
     await wipeAllDeviceCopies();
     expect(await wrapped()).toBe(true);
   }
-  const unsent = async () => {
-    const grant = await loadGrant(PROFILE);
-    if (!grant) return null;
-    const items = await idbQueueStorage({ profile: PROFILE, key: grant.key }).load();
-    return items.map((item) => item.recordId);
-  };
-  /** The page asks who the user is, as its loaders and the shell's poll do. */
-  const askMe = async (app: Awaited<ReturnType<typeof loadApp>>) => {
-    await app.queryClient.fetchQuery({ ...app.meQuery(), staleTime: 0 }).catch(() => undefined);
-    await quiet();
-  };
   /** Counts the writing transactions from here on. */
   function writes(): () => number {
     const spy = vi.spyOn(IDBDatabase.prototype, 'transaction');
@@ -801,6 +884,7 @@ describe('a user the server refuses at me.get', () => {
     ['FORBIDDEN', 403],
     ['NOT_FOUND', 404],
     ['SIGNIN_REQUIRED', 403],
+    ['NETWORK_NOT_ALLOWED', 403],
   ])(
     '%s on the first load: the sets and the wrap go, the queue and the grant stay',
     async (code, status) => {
@@ -824,6 +908,7 @@ describe('a user the server refuses at me.get', () => {
     ['REFRESH_REQUIRED', apiError('REFRESH_REQUIRED', 409)],
     ['a 403 page of something in between', apiError('FORBIDDEN', 403, false)],
     ['a 503 answer', apiError('SERVICE_UNAVAILABLE', 503)],
+    ['TENANT_MOVING', apiError('TENANT_MOVING', 503)],
     ['TENANT_LOCKED', apiError('TENANT_LOCKED', 402)],
   ])('%s is no refusal: everything stays', async (_name, error) => {
     await withoutRow();
@@ -1102,34 +1187,62 @@ describe('a start without a connection', () => {
   });
 
   // T21CREPAIR1 review: the refusal after a start without a connection.
-  it('on a refusal ends the binding first, then lets the working sets and the wrap go', async () => {
-    const { app } = await startsOffline();
-    await storeSets();
-    let ended = () => {};
-    vi.mocked(lastBinding().stop).mockImplementationOnce(
-      () =>
-        new Promise((resolve) => {
-          ended = resolve;
-        }),
-    );
-    call('device.open').mockRejectedValue(apiError('FORBIDDEN', 403));
-    call('offline.check').mockRejectedValue(apiError('FORBIDDEN', 403));
-    await returns();
-    call('me.get').mockRejectedValue(apiError('FORBIDDEN', 403));
-    await until(() => vi.mocked(lastBinding().stop).mock.calls.length > 0, 'the binding ended');
-    await quiet();
-    expect(await sets()).toBe(2);
-    expect(await wrapped()).toBe(true);
-    ended();
-    await until(() => app.currentDeviceBoot() === null, 'the copy was let go');
-    await quiet();
-    expect(await sets()).toBe(0);
-    expect(await wrapped()).toBe(false);
-    expect((await rawRows()).profiles).toEqual([]);
-    expect(app.offlineView().held).toBeNull();
-    // For the day the session is the profile's again.
-    expect((await loadGrant(PROFILE))?.deviceId).toBe('d1');
-  });
+  it.each(['FORBIDDEN', 'NETWORK_NOT_ALLOWED'])(
+    'on %s ends the binding first, then lets the working sets and the wrap go',
+    async (code) => {
+      const { app } = await startsOffline();
+      await storeSets();
+      let ended = () => {};
+      vi.mocked(lastBinding().stop).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            ended = resolve;
+          }),
+      );
+      call('device.open').mockRejectedValue(apiError(code, 403));
+      call('offline.check').mockRejectedValue(apiError(code, 403));
+      await returns();
+      call('me.get').mockRejectedValue(apiError(code, 403));
+      await until(() => vi.mocked(lastBinding().stop).mock.calls.length > 0, 'the binding ended');
+      await quiet();
+      expect(await sets()).toBe(2);
+      expect(await wrapped()).toBe(true);
+      ended();
+      await until(() => app.currentDeviceBoot() === null, 'the copy was let go');
+      await quiet();
+      expect(await sets()).toBe(0);
+      expect(await wrapped()).toBe(false);
+      expect((await rawRows()).profiles).toEqual([]);
+      expect(app.offlineView().held).toBeNull();
+      // For the day the session is the profile's again.
+      expect((await loadGrant(PROFILE))?.deviceId).toBe('d1');
+    },
+  );
+
+  it.each(['TENANT_MOVING', 'SERVICE_UNAVAILABLE'])(
+    'goes on with the copy on %s, and asks again until the server is back',
+    async (code) => {
+      const { raw, app } = await startsOffline();
+      await storeSets();
+      for (const path of ['device.open', 'offline.check']) {
+        call(path).mockRejectedValue(apiError(code, 503));
+      }
+      await returns();
+      call('me.get').mockRejectedValue(apiError(code, 503));
+      await opened(1);
+      await pass(CONNECTION_PROBE_MS);
+      await opened(2);
+      expect(app.currentDeviceBoot()?.offline).toBe(true);
+      expect((await rawRows()).profiles).toHaveLength(1);
+      expect(await sets()).toBe(2);
+      expect(await wrapped()).toBe(true);
+      expect(lastBinding().stop).not.toHaveBeenCalled();
+      call('me.get').mockResolvedValue(ME);
+      call('device.open').mockResolvedValue(answer(raw));
+      await pass(CONNECTION_PROBE_MS);
+      await until(() => app.currentDeviceBoot()?.offline === undefined, 'the answer took over');
+    },
+  );
 
   it('leaves a refusal of me.get to device.open, which also takes away what was shown', async () => {
     const { app } = await startsOffline();

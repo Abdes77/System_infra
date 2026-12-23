@@ -214,7 +214,10 @@ export async function recheckDeviceMode(): Promise<void> {
       if (key && me && storeId === boot.answer.storeId) void followOffline(boot, { me, key });
       return;
     }
-    await stopCopy('error' in outcome && refusesUser(outcome.error));
+    // After a refusal too the next `me` that allows a copy opens one: back in a network the workspace
+    // allows, this page sends what waits without being loaded again.
+    const refused = 'error' in outcome && refusesUser(outcome.error);
+    await stopCopy(refused, refused);
   } finally {
     rechecking = false;
   }

@@ -40,7 +40,7 @@ import {
   type ViewRecordsQuery,
   type ViewTotalsQuery,
 } from '@erp/blocks';
-import type { ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/records/expr';
 import type { RecordRow, RecordTypeDef, Values, ValuesPatch } from '@erp/records/model';
@@ -86,6 +86,7 @@ import {
   serveOffline,
   setFeedPolling,
 } from './cache.ts';
+import { createDataSourcesAccess } from './data-sources.ts';
 import {
   endedWithoutAnswer,
   errorCodeOf,
@@ -151,8 +152,16 @@ type JobImport = 'importStart' | 'importStatus' | 'importCancel';
 /** The part of the tenant API the data layer calls. */
 export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
-  /** The chat's questions (feature `ai.chat`); a client without it offers no chat. */
-  ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
+  /**
+   * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
+   * user's stored conversations (feature `ai.history`; offered only when the client has all four).
+   */
+  ai?: Partial<
+    Pick<
+      ContractRouterClient<TenantContract>['ai'],
+      'ask' | 'converse' | 'conversationList' | 'conversationGet' | 'conversationRemove'
+    >
+  >;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
   /** Starts a button workflow (`workflows.start`); a client without it cannot run one. */
@@ -187,6 +196,11 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
   money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
     rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
   };
+  /**
+   * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
+   * runtime offers `dataSources`, a client without it offers none.
+   */
+  dataSources?: Pick<ContractRouterClient<TenantContract>['dataSources'], 'rows'>;
 };
 
 /** The feature key of the change feed. */
@@ -242,6 +256,11 @@ export interface RuntimeDataProviderProps {
    */
   views?: readonly ResolvedView[];
   /**
+   * The data sources of the configuration (`ResolvedConfig.dataSources`): rows are asked only for
+   * one listed here; without them every data source is `data_source_unavailable`.
+   */
+  dataSources?: readonly ResolvedDataSource[];
+  /**
    * Offline use of this device (docs/design/part-21.md 2.13, 2.14), for a device whose user turned
    * it on. Without it nothing is read from the device and no change waits in a queue.
    */
@@ -256,6 +275,9 @@ interface OfflineView {
   /** No connection. */
   away: boolean;
 }
+
+/** One object, so that a provider without data sources keeps the same runtime member. */
+const NO_DATA_SOURCES: readonly ResolvedDataSource[] = [];
 
 interface DataContext {
   api: RuntimeApi;
@@ -273,14 +295,73 @@ function useData(): DataContext {
   return ctx;
 }
 
-/** A failed question: the daily limit of the tenant is a code of its own, the rest as ever. */
+/** The `VALIDATION` issues of the chat that are codes of their own for a block. */
+const ASK_ISSUE_CODES = new Map([
+  ['daily_limit', 'DAILY_LIMIT'],
+  ['conversation_closed', 'CONVERSATION_CLOSED'],
+  ['conversation_full', 'CONVERSATION_FULL'],
+  // This session or preview stores nothing: the block asks with `ask` instead (design 2.22).
+  ['support_session', 'HISTORY_UNAVAILABLE'],
+  ['preview', 'HISTORY_UNAVAILABLE'],
+]);
+
+/** A failed question or conversation call: some issues are codes of their own, the rest as ever. */
 function toAskError(error: unknown): RuntimeDataError {
   const failure = toDataError(error);
-  const issues = (error as { data?: { issues?: { code?: string }[] } } | null)?.data?.issues;
-  if (failure.code === 'VALIDATION' && issues?.some((i) => i.code === 'daily_limit')) {
-    return new RuntimeDataError('DAILY_LIMIT', failure.message);
+  if (failure.code !== 'VALIDATION') return failure;
+  for (const issue of failure.issues ?? []) {
+    const code = ASK_ISSUE_CODES.get(issue.code);
+    if (code) return new RuntimeDataError(code, failure.message);
   }
   return failure;
+}
+
+/** Runs one call of the chat; it rejects with the block's error. */
+async function askCall<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    throw toAskError(error);
+  }
+}
+
+type HistoryApi = Required<NonNullable<RuntimeApi['ai']>>;
+
+/** Whether the client can store conversations: all four procedures are in it. */
+function hasHistoryApi(ai: RuntimeApi['ai']): ai is HistoryApi {
+  return (
+    ai?.converse !== undefined &&
+    ai.conversationList !== undefined &&
+    ai.conversationGet !== undefined &&
+    ai.conversationRemove !== undefined
+  );
+}
+
+/** The members of the chat's runner on the user's stored conversations. */
+function historyMembers(
+  ai: HistoryApi,
+): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
+  return {
+    converse: (input) =>
+      askCall(async () => {
+        const { conversationId, title, message } = await ai.converse(input);
+        return {
+          conversationId,
+          title,
+          seq: message.seq,
+          createdAt: message.createdAt,
+          stopped: message.stopped,
+          parts: message.parts,
+          answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
+        };
+      }),
+    list: (cursor) => askCall(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
+    get: (id) => askCall(() => ai.conversationGet({ id })),
+    remove: (id) =>
+      askCall(async () => {
+        await ai.conversationRemove({ id });
+      }),
+  };
 }
 
 const mapStatus = (s: 'pending' | 'success' | 'error') => s;
@@ -1024,6 +1105,7 @@ export function RuntimeDataProvider({
   device,
   dependentsOf,
   views,
+  dataSources,
   offline,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
@@ -1056,6 +1138,7 @@ export function RuntimeDataProvider({
         device={device}
         dependentsOf={dependentsOf}
         views={views}
+        dataSources={dataSources}
         offline={offline}
       >
         {children}
@@ -1072,6 +1155,7 @@ function MeGate({
   device,
   dependentsOf,
   views,
+  dataSources,
   offline,
 }: {
   api: RuntimeApi;
@@ -1081,6 +1165,7 @@ function MeGate({
   device: DeviceBoot | undefined;
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
+  dataSources: readonly ResolvedDataSource[] | undefined;
   offline: OfflineRuntime | undefined;
 }) {
   const client = useQueryClient();
@@ -1204,25 +1289,29 @@ function MeGate({
         : undefined,
     [hasCsv, api, client, tenantId],
   );
-  // The chat exists only for a tenant with the feature `ai.chat`.
-  const ask = api.ai?.ask;
-  const hasChat = (features?.includes('ai.chat') ?? false) && ask !== undefined;
-  const asker = useMemo<AskRunner | undefined>(
-    () =>
-      hasChat && ask
-        ? {
-            ask: async (messages) => {
-              try {
-                const result = await ask({ messages: [...messages] });
-                return { answer: result.answer, stopped: result.stopped };
-              } catch (error) {
-                throw toAskError(error);
-              }
-            },
-          }
-        : undefined,
-    [hasChat, ask],
-  );
+  // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
+  // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
+  // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`.
+  // The memo hangs on `api` for the reason given at printing below.
+  const hasChat = (features?.includes('ai.chat') ?? false) && api.ai?.ask !== undefined;
+  const hasHistory =
+    hasChat &&
+    (features?.includes('ai.history') ?? false) &&
+    me.data?.support === null &&
+    hasHistoryApi(api.ai);
+  const asker = useMemo<AskRunner | undefined>(() => {
+    const ai = api.ai;
+    const ask = ai?.ask;
+    if (!hasChat || !ask) return undefined;
+    const runner: AskRunner = {
+      ask: (messages) =>
+        askCall(async () => {
+          const result = await ask({ messages: [...messages] });
+          return { answer: result.answer, stopped: result.stopped };
+        }),
+    };
+    return hasHistory && hasHistoryApi(ai) ? { ...runner, ...historyMembers(ai) } : runner;
+  }, [hasChat, hasHistory, api]);
   // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
   // preview also needs `print.emails`.
   // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
@@ -1299,6 +1388,17 @@ function MeGate({
     if (!hasMoney || !tenantId) return;
     return watchMoneyChanges(client, tenantId);
   }, [hasMoney, client, tenantId]);
+  // Data sources exist for a tenant with `datasources.core` whose client has `dataSources.rows`
+  // (the memo hangs on `api` for the reason above).
+  const hasDataSources =
+    (features?.includes('datasources.core') ?? false) && api.dataSources?.rows !== undefined;
+  const dataSourcesAccess = useMemo<BlockRuntime['dataSources'] | undefined>(
+    () =>
+      hasDataSources && api.dataSources && tenantId
+        ? createDataSourcesAccess(api.dataSources, tenantId, dataSources ?? NO_DATA_SOURCES)
+        : undefined,
+    [hasDataSources, api, tenantId, dataSources],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -1312,6 +1412,7 @@ function MeGate({
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
             ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
+            ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -1360,6 +1461,7 @@ function MeGate({
       formulasAccess,
       reporter,
       hasMoney,
+      dataSourcesAccess,
     ],
   );
 
