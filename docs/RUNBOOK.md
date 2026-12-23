@@ -109,11 +109,9 @@ not exists` (such as `0952_imports_schedule_idx.sql`) by itself: it drops an inv
 and builds it again, and it fails, instead of recording the file, when it cannot
 (`packages/db/src/migrate.ts`).
 
-Migration `0931_webhook_deliveries_due.sql` of track T09E is of the same kind: it builds the index
-`webhook_deliveries_due_idx` on `tenant.webhook_deliveries`. After a failure run
-`drop index concurrently if exists tenant.webhook_deliveries_due_idx;` on that tenant database as the
-migrator role, then `pnpm db:migrate` again. Until it exists webhooks are sent as usual; only the daily
-job `webhooks.cleanup` is slower.
+Migration `0931_webhook_deliveries_due.sql` of track T09E (the index `webhook_deliveries_due_idx` on
+`tenant.webhook_deliveries`) is written that way too: after a failure run `pnpm db:migrate` again. Until
+the index exists webhooks are sent as usual; only the daily job `webhooks.cleanup` is slower.
 
 ### The configuration storage steps (0400 and 0401)
 

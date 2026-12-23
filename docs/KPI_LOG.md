@@ -2020,3 +2020,6 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | S083 | K4 | 0 failed of 5118; old session worked; jobs 1537 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 3814 ms, p95 6413 ms; queue empty after 47 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S083 | K4 | 0 failed of 5106; old session worked; jobs 1531 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 22 ms, p95 424 ms; queue empty after 34 s | target met; pnpm rehearse:upgrade |
 | 2026-12-23 | S083 | K4 | 0 failed of 5112; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 19 ms, p95 148 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | T09Eclosing | KC2 | found=0 | target met (0); `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` on the branch with main 7e4746361 merged |
+| 2026-12-23 | T09Eclosing | KC3 | cases=154 hidden=0 | target met (0 hidden fields in a payload); track T09E's KC3, not T14U's; same run |
+| 2026-12-23 | T09Eclosing | KC4 | rows=1 extraCalls=20 crashes=20 | target met (exactly 1 row, at most one extra call per crash); same run |

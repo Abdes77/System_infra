@@ -2,11 +2,12 @@
 // topic, what can be subscribed to, the fan-out's subscriptions, also for an event defined later
 // and after the job registry was emptied) and the payload of each event, made by the record store
 // of a role that sees the record, one that does not, one with a hidden field, and the rules for a
-// deleted record.
+// deleted record. The topics are an allow-list: one that was not defined here is not offered, not
+// taken by `create` or `update`, and never delivered.
 import type { ConfigObject } from '@erp/config';
-import type { Json } from '@erp/db';
+import { type Json, writeEvent } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { subscribersOf } from '@erp/jobs';
+import { jobByName, subscribersOf } from '@erp/jobs';
 import { resetJobs } from '@erp/jobs/testing';
 import type { RecordRow, RecordStore } from '@erp/records';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -21,7 +22,7 @@ import {
 } from '../../src/webhooks/events.ts';
 import { webhookText } from '../../src/webhooks/text.ts';
 import { principalOf, type RunPrincipal } from '../../src/workflows/principal.ts';
-import { grantFeatures } from '../inbox/support.ts';
+import { grantFeatures, inChange } from '../inbox/support.ts';
 import {
   AMOUNT,
   COMPANY,
@@ -32,6 +33,13 @@ import {
   STAGE,
   type Workspace,
 } from '../procedures/support.ts';
+import {
+  newEndpoint,
+  refusals,
+  type WebhookBench,
+  webhookBench,
+} from '../procedures/webhooks-support.ts';
+import { deliveriesOf, jobContext } from './support.ts';
 
 const role = (n: number, key: string, rules: unknown): ConfigObject =>
   ({
@@ -298,4 +306,81 @@ it('the payload of webhook.test names the endpoint', async () => {
     await payloadOf('webhook.test', 'blind', { endpointId, name: 'Books', url: 'https://x.test' }),
   ).toEqual({ endpointId, name: 'Books' });
   expect(await payloadOf('webhook.test', 'blind', { endpointId })).toBeNull();
+});
+
+describe('the topics are an allow-list', () => {
+  const OFFERED = ['record.created', 'record.updated', 'record.deleted'];
+  // Events of the outbox that nobody defined with `defineWebhookEvent`. The first two come with
+  // part 47 (personal data): they must never leave the workspace.
+  const UNDEFINED = [
+    'personal.changed',
+    'personal.swept',
+    'config.published',
+    'webhook.pause',
+    'webhooktest.undefined',
+  ];
+  let b: WebhookBench;
+
+  beforeAll(async () => {
+    removeWebhookEventForTests(LATE);
+    b = await webhookBench();
+  }, 60_000);
+
+  afterAll(async () => {
+    await b?.close();
+  }, 30_000);
+
+  it('webhooks.events offers the defined topics and no other', async () => {
+    const { events } = await b.ok<{ events: { topic: string }[] }>('events');
+    expect(events.map((e) => e.topic)).toEqual(OFFERED);
+    for (const topic of UNDEFINED) {
+      expect(webhookEvent(topic), topic).toBeUndefined();
+      expect(fanoutTakes(topic), topic).toBe(false);
+    }
+  });
+
+  it.each(UNDEFINED)('create and update refuse %s, also beside a defined one', async (topic) => {
+    const { id } = await b.create();
+    for (const events of [[topic], ['record.updated', topic]]) {
+      const made = await b.call('create', newEndpoint({ events }));
+      expect([made.status, ...refusals(made)]).toEqual([422, 'events unknown_event']);
+      const changed = await b.call('update', { id, expectedVersion: 1, events });
+      expect([changed.status, ...refusals(changed)]).toEqual([422, 'events unknown_event']);
+    }
+    const { items } = await b.ok<{ items: { id: string; events: string[] }[] }>('list');
+    expect(items.map((i) => [i.id, i.events])).toEqual([[id, ['record.updated']]]);
+    await b.clear();
+  });
+
+  it('gives no delivery and no call for one, even when the row of an endpoint names it', async () => {
+    const recordId = await b.deal('lead');
+    await b.clear();
+    // No procedure writes such a row: it stands for one that came another way.
+    const endpointId = await b.endpoint({ events: [...UNDEFINED, 'record.updated'] });
+    const payload = { typeId: DEAL, id: recordId, endpointId };
+    const ids = await inChange(b.db, async (tx) => {
+      const written: string[] = [];
+      for (const topic of UNDEFINED) written.push(await writeEvent(tx, { topic, payload }));
+      return written;
+    });
+    await b.run();
+    // The job itself refuses them too, should something subscribe it to more than it takes.
+    const job = jobByName(WEBHOOKS_FANOUT_JOB);
+    if (!job) throw new Error('webhooks.fanout is not registered');
+    for (const [i, topic] of UNDEFINED.entries()) {
+      const event = { id: ids[i] as string, topic, payload, createdAt: new Date() };
+      await job.handler(jobContext(b.db, job.name, event));
+    }
+    await b.run();
+    expect(await deliveriesOf(b.db)).toEqual([]);
+    expect(b.receiver.received).toEqual([]);
+
+    // Control: a defined event reaches the same endpoint.
+    await b.updateDeal(recordId);
+    await b.run();
+    expect(await deliveriesOf(b.db)).toMatchObject([
+      { endpointId, topic: 'record.updated', recordId, status: 'delivered' },
+    ]);
+    expect(b.receiver.received).toHaveLength(1);
+  });
 });

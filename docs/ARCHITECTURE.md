@@ -4051,7 +4051,7 @@ sub-sections add what comes after it.
 | `@erp/jobs` (`packages/jobs`, imports `@erp/db` only) | the registry (`registry.ts`), queueing (`enqueue.ts`), the dispatcher (`dispatch.ts`), the runner (`run.ts`), the consumer of `dead` (`dead.ts`), the worker loop (`worker.ts`); `@erp/jobs/testing` |
 | `packages/server/src/jobs/index.ts` | `registerServerJobs()`: the product's jobs, every entry of `outboxHandlers` (`packages/server/src/cron.ts`) as the job `on.<key>`, and the scrubber `withholdJobMessage` for failure messages, which keeps no text of an error (`error message withheld`; the code stays) |
 | `packages/server-admin/src/jobs/index.ts` | `registerStaffJobs()`: the staff jobs and the same scrubber |
-| `apps/worker/src/main.ts` (`pnpm worker`) | the client worker: queues `interactive`, `automation`, `bulk`, `pdf` as `erp_client`, dispatching |
+| `apps/worker/src/main.ts` (`pnpm worker`) | the client worker: queues `interactive`, `automation`, `bulk`, `pdf`, `webhooks` as `erp_client`, dispatching |
 | `apps/admin/server/worker.ts` (`pnpm worker:staff`) | the staff worker: queue `staff` as `erp_admin`, not dispatching |
 | `tools/dev/stack.mjs` | starts both workers after the APIs (`node --import tsx <file>`), and stops them with `SIGTERM`, then `SIGKILL` after 30 seconds |
 
@@ -4126,7 +4126,7 @@ the pointers of a database become jobs of that database's queue only.
 
 ### 20.4 Queues, retries, expiry and final failures
 
-Six queues (`QUEUE_SETTINGS`, `ensureQueues` creates them and brings their options up to date),
+Seven queues (`QUEUE_SETTINGS`, `ensureQueues` creates them and brings their options up to date),
 all with policy `exclusive` (`QUEUE_POLICY`):
 
 | Queue | Running at once per worker | Per tenant at once | Attempts | First retry, doubling, at most | Polling |
@@ -4135,6 +4135,7 @@ all with policy `exclusive` (`QUEUE_POLICY`):
 | `automation` | 4 | 1 | 5 | 30 s, 3600 s | 0.5 s |
 | `bulk` | 2 | 1 | 5 | 60 s, 3600 s | 2 s |
 | `pdf` | 2 | 1 | 3 | 30 s, 600 s | 2 s |
+| `webhooks` | 8 | 1 | 5 | 30 s, 3600 s | 0.5 s |
 | `staff` | 2 | 1 | 5 | 60 s, 3600 s | 2 s |
 | `dead` | 1 | - | 1 | - | 2 s |
 
@@ -4179,7 +4180,7 @@ superviseIntervalSeconds?, schema?, onError? })`: pg-boss on one tenant database
 | Method | What it does |
 | --- | --- |
 | `supervise()` | one supervise pass: fails expired active jobs |
-| `ensureQueues(overrides?)` | the six queues with their options; safe to repeat |
+| `ensureQueues(overrides?)` | the seven queues with their options; safe to repeat |
 | `claimDue(limit?, { tenantIds? })` | claims due pointers |
 | `deleteDue(seqs)` | deletes claimed pointers |
 | `send(queue, data, { startAfter? })` | one job; the job id, or null when its key waits or runs |
@@ -4256,7 +4257,7 @@ seconds. Heartbeats every `BEAT_MS` (10 seconds). It logs `worker.started` and r
 The entries refuse to start, with one line on stderr and exit code 1, under an unsafe database
 role (`assertSafeDbRole`) or without `DISPATCH_TENANT_DATABASE_URL`. `pnpm worker`:
 `registerServerJobs()`, then `startWorker({ role: 'client', kind: 'worker', queues:
-['interactive', 'automation', 'bulk', 'pdf'], dispatch: true, build: BUILD_ID })`.
+['interactive', 'automation', 'bulk', 'pdf', 'webhooks'], dispatch: true, build: BUILD_ID })`.
 `pnpm worker:staff`: `setDbRole('admin')`, `registerStaffJobs()`, then `startWorker({ role:
 'admin', kind: 'staff', queues: ['staff'], dispatch: false })`. Both are started as
 `node --import tsx <file>`, so a signal reaches the worker and not a wrapper. The heartbeat
@@ -4308,7 +4309,7 @@ kind `staff` for the admin. With a live worker the drain does nothing and logs n
 
 | | Client route | Admin route |
 | --- | --- | --- |
-| Role, queues | `erp_client`; `interactive`, `automation`, `bulk`, `pdf` | `erp_admin`; `staff` |
+| Role, queues | `erp_client`; `interactive`, `automation`, `bulk`, `pdf`; `webhooks` in a pass of its own after the sweep ("Outgoing webhooks (track T09E)") | `erp_admin`; `staff` |
 | Dispatch pass and schedules | yes (syncs and claims its schedules first) | no |
 | Budget | `min(12000, the call's budget)` (`DRAIN_BUDGET_MS`), then the sweep gets the rest | 12000 |
 | Opened by | `CRON_SECRET` | `CRON_SECRET` only, no session |
@@ -4371,7 +4372,7 @@ sign-in code email stays in the request. Tests: `packages/server/test/background
 
 | Procedure | Permission | What it does |
 | --- | --- | --- |
-| `jobs.overview` | `jobs.read` (owner, support) | workers with their last heartbeat (seen in 24 hours), the six queues (waiting, running, age of the oldest ready job), waiting pointers of `jobs.due`, open failures; added up over every tenant database |
+| `jobs.overview` | `jobs.read` (owner, support) | workers with their last heartbeat (seen in 24 hours), the seven queues (waiting, running, age of the oldest ready job), waiting pointers of `jobs.due`, open failures; added up over every tenant database |
 | `jobs.failures` | `jobs.read` | rows of `jobs.failures`, newest first, filter `state` (`open`, `retried`, `discarded`) and `tenantId`, `limit` 1 to 100, a cursor that holds one position per database |
 | `jobs.retry` | `jobs.manage` (owner) | an `open` failure with an event: the outbox row's `attempts` back to 0, a pointer for that job, the failure `retried`, one staff audit row (target `job_failure:<id>`) and one tenant audit row `job.retry`; 409 `not_open` for a second try, `CONFLICT` `event_gone` when the event row is gone |
 | `jobs.discard` | `jobs.manage` | gives the failed job up: its event counts as done for this job (`markEventDone`), the failure `discarded`, one staff audit row |
@@ -4385,7 +4386,7 @@ procedure); the twelve rows (owner, support, no session for each procedure) are 
 
 The page `/operations` (`apps/admin/src/routes/operations/`, one route in
 `apps/admin/src/router.tsx`, a sidebar entry; text `admin.operations.*` in the catalog) shows the
-workers (a warning when none was seen), the six queues, the waiting pointers and the failures with
+workers (a warning when none was seen), the seven queues, the waiting pointers and the failures with
 a state filter. Retry and Discard are shown only to a member who holds `jobs.manage`; each answers
 with a short status message (a small local component, not `sonner`). Tests:
 `e2e/admin/operations.spec.ts`, the `operations` screen of `e2e/a11y/admin.spec.ts`,
@@ -8915,7 +8916,7 @@ older than 90 days or without an endpoint, 1,000 a commit, and ends as `expired`
 each administrator, naming the endpoint, its host and the reason.
 
 **The queue `webhooks`** (`packages/db/src/queue.ts`) is the sixth work queue beside `dead` (section
-20 was written before it): 8 places a worker, **one per tenant**, polled every 0.5 s. A call may
+20.4): 8 places a worker, **one per tenant**, polled every 0.5 s. A call may
 hang for 10 s; on `automation` one dead receiver would stop that workspace's workflows. It is **not**
 in `LAG_QUEUES` (`health/facts.ts`): a customer's slow receiver must not make the platform answer
 "not ready". **Without a worker** the every-minute cron call runs it in a drain pass of its own,
@@ -8928,7 +8929,7 @@ database's clock. A delivery job changes a delivery only while it is `queued` wi
 of two jobs, or a job and a person, one wins and the other writes nothing. The cleanup locks no endpoint:
 it takes delivery rows `for update skip locked`.
 
-Endpoint states (contract `autobuild/steps/T09E-contract.md`, section 7):
+Endpoint states (contract `autobuild/archive/T09E/steps/T09E-contract.md`, section 7):
 
 | Event | `active` | `paused` | `disabled` |
 | --- | --- | --- | --- |

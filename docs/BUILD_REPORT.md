@@ -162,8 +162,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
 | portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
 | kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 (track T13E; reading of `docs/acceptance/suites.json` of 22 December 2026, row added by track T09E because the report check reads every entry) |
-| webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | not run | | T09E (KC2, KC3, KC4, a save gains no statement); not yet registered in `tools/accept/suites.json` and no reading in `docs/acceptance/suites.json`, see "Final build, track T09E" |
-| kpi:k1 | `pnpm kpi:k1 --gate` | fail | 240.1 | track T09E, 2026-12-23: TIMED OUT twice at its 240 s limit; without the limit exit 0 in 290 s. Not a pass |
+| webhooks | `pnpm test packages/server/test/webhooks packages/server/test/procedures/webhooks.test.ts` | not registered | | T09E (KC2, KC3, KC4, a save gains no statement); passes as a plain `pnpm test` (314 of 314 in 67.7 s, closing merge), but has no entry in `tools/accept/suites.json`: no room under the caps, see "Final build, track T09E" |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
 | kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
@@ -5191,13 +5190,14 @@ queue `webhooks`. `docs/ARCHITECTURE.md`, "Outgoing webhooks (track T09E)" descr
 to WH-10 the risks.
 
 **The acceptance step of this track did not finish.** The step that registers the suite and records the
-readings (T09ES08b) was not built, because the step before it (T09ES08c) is blocked. So the readings below
-come from two places, and neither is a complete accepted run of this branch:
+readings (T09ES08b) was not built, because the step before it (T09ES08c) was blocked. The closing merge did
+the work of T09ES08c and wrote the KC rows; the suite is still not registered (below). The readings in this
+table are from before that merge, come from two places, and neither is a complete accepted run of the branch:
 
-- *recorded*: `autobuild/kpi.json` as committed. K3 and K5 to K7 hold values taken before this track's
+- *recorded*: `autobuild/kpi.json` as it was committed on the branch before the merge (it now holds `main`'s readings). K3 and K5 to K7 hold values taken before this track's
   code (the same as at the point where the branch last took `main`).
 - *acceptance run*: the gate run of 23 December 2026 on this branch. Its files were not accepted and are
-  not committed (`autobuild/failed/T09ES08b.patch`).
+  not committed.
 
 | KPI | Target | Recorded | Acceptance run | Verdict |
 | --- | --- | --- | --- | --- |
@@ -5208,27 +5208,32 @@ come from two places, and neither is a complete accepted run of this branch:
 | K5 | not worse | signup 6.11 s, provisioning 1.3 s (older reading) | signup 6.67 s, provisioning 3.6 s | inside 60 s and 5 s; higher than the older reading |
 | K6 | not worse | navigation p95 98.9 ms, shell 319.71 kB (older reading) | 86.1 ms, 319.75 kB | pass |
 | K7 | not worse | 100 % (69 of 69) | 100 % (69 of 69) | pass |
-| KC2 planted secret outside its answers | 0 | found=0 | the same | pass (T09ES07) |
-| KC3 hidden field in a payload | 0 | 154 cases, hidden=0 | the same | pass (T09ES07) |
-| KC4 rows per endpoint and event with crashes | 1; at most one extra call per crash | rows=1, 20 extra calls for 20 crashes | the same | pass (T09ES07) |
+| KC2 planted secret outside its answers | 0 | found=0 | the same, also after the closing merge | pass |
+| KC3 hidden field in a payload | 0 | 154 cases, hidden=0 | the same, also after the closing merge | pass |
+| KC4 rows per endpoint and event with crashes | 1; at most one extra call per crash | rows=1, 20 extra calls for 20 crashes | the same, also after the closing merge | pass |
 | KA browser suite | 100 % | not run | 189 passed, **1 failed** | **fail** |
 | KB accessibility | 0 serious or critical | not run | 29 passed, 0 failed, 390.2 s | pass |
 
-`pnpm verify`: exit 0 in 1744 s, the last full run before these documents (`autobuild/reports/T09ES08a.md`;
+`pnpm verify`: exit 0 in 1744 s, the last full run before these documents (`autobuild/archive/T09E/reports/T09ES08a.md`;
 1,518 test files passed, 27 skipped). It takes longer than the 1,000 s limit of its suite entry, by time only.
 
-Suites of this track: `kpi:k2` pass 71.4 s. `kpi:k1` is a time-out (row in "Suites"). `webhooks`,
-`test:e2e`, `test:a11y`, `kpi:k3` to `kpi:k7`, `check:selftest`, `frozen:reviewed` and `e2e-gate:reviewed`
-have no reading of this track in `docs/acceptance/suites.json`: not run, as far as that file goes.
+`docs/acceptance/suites.json` holds `main`'s entries since the closing merge and no reading of this track.
 
 **Open before this track can be called accepted**
 
-- `e2e/admin/operations.spec.ts` line 25 expects six queue rows; there are seven since `webhooks`. The
-  page is right and the test is old. The repair (T09ES08c) is saved, not applied
-  (`autobuild/failed/T09ES08c.patch`): the file failed when run alone for a second reason, a wait that is
-  shorter than the workers' first heartbeat (`autobuild/reports/T09ES08c.md`, `docs/HUMAN_TODO.md`).
-- The suite `webhooks` is not in `tools/accept/suites.json`, and `docs/KPI_LOG.md` has no KC2, KC3, KC4 rows.
-- `kpi:k1` does not fit its 240 s limit.
+- The suite `webhooks` is not in `tools/accept/suites.json`. It needs at least 1.5 times its slowest run
+  (77.3 s), so 116 s; `main` has 15 s left under the core cap (12,585 of 12,600 s) and 5 s under the cap of
+  all suites (16,195 of 16,200 s), and the three limits the track may lower are at or below their new value
+  on `main` already. Another core suite has to give the room, by measurement
+  (`autobuild/CHAIN.md`, "Room in the acceptance time budget").
+- `kpi:k1` did not fit its 240 s limit on this branch before the merge. The full `pnpm verify`, the full
+  browser suite and the KPIs of the merged branch are run after the independent review of the merge.
+
+**Closed by the closing merge.** The one failed browser test (row KA) was `e2e/admin/operations.spec.ts`,
+which expected six queue rows; it expects the seven of `QUEUE_NAMES` now and passes together with
+`e2e/admin/email.spec.ts`. Run alone it can fail at its first line about the workers, because it does not
+wait for their first heartbeat (`autobuild/archive/T09E/reports/T09ES08c.md`). KC2, KC3 and KC4 have their rows in
+`docs/KPI_LOG.md`.
 
 **What people notice.** Nothing until staff switch on `webhooks.core` for a workspace. There is no screen:
 endpoints are managed through the procedures. The staff operations page shows one more queue row,
@@ -5243,4 +5248,4 @@ call was made to a real receiver (`docs/HUMAN_TODO.md` 9.24 and 11.T09E-1).
 
 **Reviews owed to Fable.** T09ES03 (delivery: payload as the role, isolation, crash behaviour), T09ES04
 (procedures: delegation, fresh sign-in, the secret) and T09ES07 (the whole path). Each was reviewed on
-Opus at high (`autobuild/FABLE_OWED.md`).
+Opus at high (`autobuild/archive/T09E/FABLE_OWED.md`).
