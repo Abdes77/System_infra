@@ -39,13 +39,14 @@ that decide are in `@erp/experiment-rules`; this track feeds them and writes non
 ## The verdict
 
 - **F9** `verdictOf` is always told whether the test is watched: `watching` is a required member. While the test is not
-  `watching`, it is false and the input is all of the test: the goal with the role `winner`; the goals `guard` as `guards`, in their order; `shown`
+  watched (F10), it is false and the input is all of the test: the goal with the role `winner`; the goals `guard` as `guards`, in their order; `shown`
   goals never decide. `stages` are the test's stages with their shares and the summed totals; `uncut` the same from the
   second total, only for an `amount`. `challengers` are the versions other than `a` without `droppedAt`: a dropped
   version is left out, its figures stay in `stages` (from the stages the rules still count how many challengers the test
   began with, so the bound does not get narrower by a drop). `days` are the
   days since the start, fractions included. `drawnCounts` are the kept counts (F11).
-- **F10** While the test is `watching`, `watching` is true, `challengers` is only the winner, `stages`, `uncut`,
+- **F10** While the test is `watching`, and also for an ended test that was watched until its end (`watch_from` is set;
+  read at `ended_at`, `isWatched` in reading.ts), `watching` is true, `challengers` is only the winner, `stages`, `uncut`,
   `guards[].stages` and `drawnCounts` hold only stages begun since the winner came into use (`from` at or after
   `watch_from`), and `days` count from `watch_from`. Older figures would hide that the winner became worse.
 - **F11** When the units drawn in a stage first reach 200, 400, 800, … the number per version among the **first** 200,
