@@ -40,6 +40,7 @@
     "@erp/print": "workspace:*",
     "@erp/records": "workspace:*",
     "@erp/scheduling": "workspace:*",
+    "@erp/stock": "workspace:*",
     "@erp/workflow": "workspace:*",
     "file-type": "catalog:",
     "@orpc/server": "catalog:",

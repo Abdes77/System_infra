@@ -127,6 +127,7 @@ const allowed = {
     T('tax'),
     T('country-packs'),
     T('ledger'),
+    T('stock'),
   ],
   'packages/runtime': [
     T('formula', browserFormula),
@@ -181,6 +182,7 @@ const allowed = {
     T('scheduling'),
     T('knowledge'),
     T('ledger'),
+    T('stock'),
   ],
   'packages/api-contract-admin': [T('api-contract'), T('config')],
   'packages/server-admin': [
