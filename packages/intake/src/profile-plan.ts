@@ -11,6 +11,7 @@ import { jsonBytes, LIMITS, planIssues, THOUSANDS } from './plan.ts';
 import type { Profile, ProfileTable } from './profile.ts';
 import { groupHeaders, type ProfileMatch } from './profile-match.ts';
 import { proposePlan } from './propose.ts';
+import { readDecimal, splitMark } from './shapes.ts';
 import type { SourceTable } from './table.ts';
 import { findOption } from './transforms.ts';
 import type {
@@ -69,6 +70,8 @@ interface Context {
   hints: Hints;
   /** The recognised objects by the id of their profile table. */
   byTable: Map<string, Recognised[]>;
+  /** How many tables of the export each profile table recognised, those without an object too. */
+  parts: Map<string, number>;
   /** By source, the sources its references lead to. */
   edges: Map<string, Set<string>>;
   /** By type and key, what the first use of a new field said of it. */
@@ -135,18 +138,33 @@ const cellText = (row: SourceTable['rows'][number], at: number) => (row[at] ?? '
 
 // ---- rule 4: what only the file or the workspace knows
 
-/** The signs the file writes, where it leaves no doubt; else the profile's. */
-function signs<T extends { decimal: '.' | ','; thousands?: string | undefined }>(
-  transform: T,
-  profile: ColumnProfile | undefined,
-): T {
+interface Signs {
+  decimal: '.' | ',';
+  thousands?: string | undefined;
+}
+
+/** How many cells of a column hold a number written with these signs. */
+function readsWith({ table }: Entry, at: number, { decimal, thousands }: Signs): number {
+  const format = { decimal, ...(thousands !== undefined && { thousands }) };
+  return table.rows.filter((row) => readDecimal(splitMark(cellText(row, at)).amount, format))
+    .length;
+}
+
+/**
+ * The signs the file writes, where it leaves no doubt; else the profile's. Whole numbers read with
+ * either decimal sign and `detectColumns` calls them `.`: the other sign must read more cells of
+ * the whole column than the profile's, or a later `1.200` would be 1.2 instead of 1200.
+ */
+function signs<T extends Signs>(entry: Entry, transform: T, profile: ColumnProfile | undefined): T {
   if (profile?.kind !== 'number' && profile?.kind !== 'money') return transform;
   const { decimal, thousands } = profile.format ?? {};
   if (decimal === undefined) return transform;
   const usable = thousands !== undefined && thousands !== decimal && THOUSANDS.has(thousands);
   if (decimal === transform.decimal) return usable ? { ...transform, thousands } : transform;
   const { thousands: _, ...rest } = transform;
-  return { ...rest, decimal, ...(usable && { thousands }) } as T;
+  const found = { ...rest, decimal, ...(usable && { thousands }) } as T;
+  const at = profile.index;
+  return readsWith(entry, at, found) > readsWith(entry, at, transform) ? found : transform;
 }
 
 /**
@@ -169,14 +187,15 @@ function fill(entry: Recognised, field: PlanField, hints: Hints): Transform | nu
       if (transform.defaultCountry !== undefined || hints.country === undefined) return transform;
       return { ...transform, defaultCountry: hints.country };
     case 'number':
-      return signs(transform, profile);
+      return signs(entry, transform, profile);
     case 'money': {
       const { currency } = transform;
       const header = 'column' in currency ? entry.headers.get(currency.column) : undefined;
       if (header !== undefined)
-        return signs({ ...transform, currency: { column: header } }, profile);
+        return signs(entry, { ...transform, currency: { column: header } }, profile);
       const fixed = ('fixed' in currency && currency.fixed) || hints.currency;
-      return fixed === undefined ? null : signs({ ...transform, currency: { fixed } }, profile);
+      if (fixed === undefined) return null;
+      return signs(entry, { ...transform, currency: { fixed } }, profile);
     }
     case 'date':
       return { ...transform, format: dateFormat(transform.format, profile) };
@@ -225,7 +244,8 @@ function existingOptions(
   const map = Object.entries(transform.map).flatMap(([word, ref]): [string, OptionRef][] => {
     if (!('optionId' in ref) || options.has(ref.optionId)) return [[word, ref]];
     const newOption = asWritten(entry, columns, word, separator);
-    return newOption.length > LIMITS.label ? [] : [[word, { newOption }]];
+    const isOption = newOption !== '' && newOption.length <= LIMITS.label;
+    return isOption ? [[word, { newOption }]] : [];
   });
   return { ...transform, map: Object.fromEntries(map) };
 }
@@ -378,7 +398,7 @@ function referenced(
 ): { there: Recognised; transform: Transform } | null {
   const found = context.byTable.get(transform.object) ?? [];
   const [there] = found;
-  if (there === undefined || found.length > 1) return null;
+  if (there === undefined || context.parts.get(transform.object) !== 1) return null;
   const object = there.table.name;
   if (object !== from.table.name && leadsTo(context.edges, object, from.table.name)) return null;
   if (transform.by === 'sourceId') {
@@ -476,6 +496,15 @@ function usable(
   return field;
 }
 
+/** Whether the workspace has the place a field of the profile fills, or may get it. */
+function hasPlace({ hints }: Context, { type }: Draft, { to }: PlanField): boolean {
+  if ('system' in to) return true;
+  const existing = byKey(type.fields).get(valueKey(to));
+  if (existing && ('fieldKey' in to || existing.type === to.newField.type))
+    return existing.writable;
+  return 'newField' in to && hints.allowNewFields;
+}
+
 /** The fields of a profile's object: of each `to` the first alternative that is usable. */
 function placeProfileFields(context: Context, draft: Recognised): void {
   const { object, override = [] } = draft.profileTable;
@@ -494,7 +523,7 @@ function placeProfileFields(context: Context, draft: Recognised): void {
         draft.object.fields.push(field);
         break;
       }
-      if (wanted.transform.kind === 'reference') {
+      if (wanted.transform.kind === 'reference' && hasPlace(context, draft, wanted)) {
         for (const group of sourceColumns(wanted.from)) {
           const header = draft.headers.get(group);
           if (header !== undefined) draft.unresolved.add(header);
@@ -525,8 +554,7 @@ function adopt(context: Context, draft: Draft, field: PlanField, taken: Set<stri
 
 /**
  * The columns no alias group names, through the rules: this table and only its type. The fields
- * the profile fills are held by columns of their own, so that the rules can take none of them,
- * and enough such columns stand beside the unknown ones that the type is never in doubt.
+ * the profile fills are held by columns of their own, so that the rules can take none of them.
  */
 function proposeUnknown(
   context: Context,
@@ -541,16 +569,18 @@ function proposeUnknown(
   );
   if (unknown.length === 0) return;
 
-  const currencies = new Set(draft.object.fields.flatMap(currencyColumn));
+  // Also when no amount of the profile is there: an unknown one would get the workspace's currency.
+  const currencies = new Set(
+    draft.profileTable.object.fields
+      .flatMap(currencyColumn)
+      .flatMap((group) => headers.get(group) ?? []),
+  );
   const handed = profiles.filter(
     ({ name }) => currencies.has(name) || unknown.some((column) => column.name === name),
   );
   const taken = new Set(draft.object.fields.map(({ to }) => valueKey(to)));
   const fields = byKey(type.fields);
-  const count = Math.max(3 * handed.length + 2, taken.size);
-  const keys = [...taken];
-  for (let n = 1; keys.length < count; n++) keys.push(`profile_anchor_${n}`);
-  const anchors = keys.map((key, n) => ({ key, header: `~profile anchor ${n + 1}` }));
+  const anchors = [...taken].map((key, n) => ({ key, header: `~profile anchor ${n + 1}` }));
   for (const { key, header } of anchors) {
     const field = fields.get(key);
     fields.set(key, {
@@ -590,6 +620,7 @@ function proposeUnknown(
     targets: [{ ...type, fields: [...fields.values()] }],
     dictionary,
     hints: { ...hints, ...(zone !== undefined && { zone }) },
+    types: Object.fromEntries([[table.name, type.key]]),
   });
 
   const names = new Set(unknown.map(({ name }) => name));
@@ -783,11 +814,13 @@ export function planFromProfile(
     targets: [...types.values()],
     hints: readHints(raw),
     byTable: new Map(),
+    parts: new Map(),
     edges: new Map(),
     newFields: new Map(),
   };
   const profileTables = new Map(profile.tables.map((table) => [table.id, table]));
   const recognised = new Map(match.tables.map((found) => [found.table, found.profileTable]));
+  for (const id of recognised.values()) context.parts.set(id, (context.parts.get(id) ?? 0) + 1);
 
   const names = new Set(['']); // a plan names no table without a name, and each name once
   const known: Recognised[] = [];

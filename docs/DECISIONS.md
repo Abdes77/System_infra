@@ -6111,6 +6111,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS02b, chosen, only the existing kinds of `OpenItem` are used: every column or table the plan does not use is `column_unmatched`, `reference_unresolved` or `type_unknown`.
 - TIMPPS02b, chosen, after the merge of TIMPK and TIMPR: the plan is returned as a copy of its own (through JSON), sharing no object with the profile, an earlier answer or another field, since `applyPlan` reads a plan as fixed.
 - TIMPPS02b, decided by the chain session on 23 December 2026: `packages/intake/test/surface.test.ts` expects the kind `'object'` for `profileSchema` as for `planSchema`, because it is a zod object like it; beside our added names nothing else in that file changes.
+- TIMPPS02b, review, rule 6: the rules are given the type of the table (`types` of `proposePlan`, there since the merge) instead of ranking it beside filler columns, whose names met those of the profile's fields and lost the type; they also see the currency column of the profile's amounts when no such amount is used.
+- TIMPPS02b, review, rule 4: the signs `detectColumns` found replace the profile's decimal sign only when they read more cells of the whole column, because it calls whole numbers `.` and a later `1.200` would become 1.2.
+- TIMPPS02b, review, rules 2 and 5: a parent counts as in two parts also when one of them is cut off or has no type; the columns of a reference whose field is missing, read-only or not allowed are `column_unmatched`; a blank word of a map makes no new option.
 ## Final build, track TADL
 
 - TADLS01: `docs/research/advertising-wire-linkedin.md` holds the exact shapes of LinkedIn's API version 202611 as read on 22 December 2026; later steps write fixtures from it. The points below are its "Settled questions" that decide code.

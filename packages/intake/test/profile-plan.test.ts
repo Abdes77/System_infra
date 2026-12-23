@@ -212,6 +212,21 @@ describe('planFromProfile', () => {
     );
   });
 
+  it('plan: a parent whose second part is cut off resolves no reference either', () => {
+    const [people, organisations] = ledgerTables() as [SourceTable, SourceTable];
+    const others = Array.from({ length: 48 }, (_, n) => ({
+      ...sales([['New', null, null]]),
+      name: `sales ${n}`,
+    }));
+    const second = { ...structuredClone(organisations), name: 'organisations 2' };
+    const { plan, open } = run(ledgerProfile(), {
+      tables: [people, organisations, ...others, second],
+    });
+    expect(openOf(open, 'organisations 2')).toEqual(['type_unknown']);
+    expect(fieldOf(plan, 'people', 'organisation')).toBeUndefined();
+    expect(openOf(open, 'people')).toContain('reference_unresolved Organisation ID');
+  });
+
   it('plan: a reference by id needs the id column of the table it points at', () => {
     const tables = ledgerTables();
     const profile = ledgerProfile();
@@ -340,6 +355,29 @@ describe('planFromProfile', () => {
     expect(openOf(open, 'sales')).toEqual([]);
   });
 
+  it('plan: whole numbers do not overrule the signs of the profile', () => {
+    const profile = ledgerProfile();
+    const { fields } = recordTable(profile, 'sales').object;
+    const amount = fields.find((field) => keyOf(field) === 'amount') as PlanField;
+    const swedish = { kind: 'money', decimal: ',', thousands: '.' } as const;
+    amount.transform = { ...swedish, currency: { column: 'currency' } };
+    // Of 3,000 cells `detectColumns` looks at every third: it never sees the one in thousands.
+    const table: SourceTable = {
+      name: 'sales',
+      columns: ['Sale ID', 'Title', 'Stage', 'Amount'],
+      rows: Array.from({ length: 3000 }, (_, r) => [
+        `s${r}`,
+        `Sale ${r}`,
+        'New',
+        r === 1 ? '1.200' : `${100 * (r % 7)}`,
+      ]),
+    };
+    expect(detectColumns(table)[3]).toMatchObject({ kind: 'number', format: { decimal: '.' } });
+    const { plan } = run(profile, { tables: [table] });
+    expect(fieldOf(plan, 'sales', 'amount')?.transform).toMatchObject(swedish);
+    expect(valuesOf(plan, table, 'amount')[1]).toEqual({ amount: 120_000, currency: 'SEK' });
+  });
+
   it('plan: of several date formats the profile one is taken and the order is asked', () => {
     for (const format of ['dd/MM/yyyy', 'MM/dd/yyyy']) {
       const profile = ledgerProfile();
@@ -423,6 +461,37 @@ describe('planFromProfile', () => {
     expect(errorsOf(plan, tables, targets)).toEqual([]);
   });
 
+  it('plan: a reference without a field to fill is unmatched, not unresolved', () => {
+    const targets = profileTargets();
+    const person = typeOf(targets, 'person');
+    person.fields = person.fields.filter(({ key }) => key !== 'organisation');
+    for (const field of typeOf(targets, 'sale').fields) {
+      if (field.key === 'person') field.writable = false;
+    }
+    const { open } = run(ledgerProfile(), { targets });
+    expect(openOf(open, 'people')).toContain('column_unmatched Organisation ID');
+    expect(openOf(open, 'sales')).toEqual(['column_unmatched Person ID']);
+  });
+
+  it('plan: a blank word whose option is missing makes no option without a name', () => {
+    const profile = ledgerProfile();
+    const tags = recordTable(profile, 'organisations').object.fields.find(
+      (field) => keyOf(field) === 'tags',
+    ) as PlanField;
+    const map = { '': { optionId: 'partner' }, north: { optionId: 'partner' } };
+    tags.transform = { kind: 'multiChoice', separator: ';', map, other: 'new' };
+    expect(() => profileSchema.parse(profile)).not.toThrow();
+    const targets = profileTargets();
+    for (const field of typeOf(targets, 'organisation').fields) {
+      if (field.key === 'tags') field.options = [];
+    }
+    const { plan, tables } = run(profile, { targets });
+    expect(errorsOf(plan, tables, targets)).toEqual([]);
+    expect(fieldOf(plan, 'organisations', 'tags')?.transform).toMatchObject({
+      map: { north: { newOption: 'North' } },
+    });
+  });
+
   it('plan: a new field is made only when new fields are allowed', () => {
     const allowed = run(ledgerProfile()).plan;
     expect(fieldOf(allowed, 'people', 'mobile_phone')?.to).toEqual({
@@ -483,6 +552,43 @@ describe('planFromProfile', () => {
     expect(errorsOf(plan, tables, targets)).toEqual([]);
     const strict = run(ledgerProfile(), { tables, hints: NO_NEW });
     expect(openOf(strict.open, 'people')).toContain('column_unmatched Home page');
+  });
+
+  it('plan: however many columns are unknown, the rules see them as those of the type', () => {
+    for (const count of [1, 5, 150]) {
+      const table = sales([
+        ['New', null, null],
+        ['Won', null, null],
+      ]);
+      const headers = Array.from({ length: count }, (_, n) => `Zig zag ${n}`);
+      for (const header of headers) addColumn(table, header, [`${header} blue`, 'green']);
+      const { plan, open, targets } = run(ledgerProfile(), { tables: [table] });
+      const read = objectOf(plan, 'sales').fields.flatMap(({ from }) =>
+        'column' in from ? [from.column] : [],
+      );
+      expect(read).toEqual(expect.arrayContaining(headers));
+      expect(open).toEqual([]);
+      expect(errorsOf(plan, [table], targets)).toEqual([]);
+    }
+  });
+
+  it('plan: an unknown amount takes the currency column though no known amount does', () => {
+    const table = sales([
+      ['New', null, null],
+      ['Won', null, null],
+    ]);
+    addColumn(table, 'Currency', ['CAD', 'USD']);
+    addColumn(table, 'Insurance', ['$10.50', '$20.50']);
+    const targets = profileTargets();
+    const sale = typeOf(targets, 'sale');
+    sale.fields = sale.fields.filter(({ key }) => key !== 'amount');
+    const hints = { ...HINTS, defaultCurrency: 'USD' };
+    const { plan, open } = run(ledgerProfile(), { tables: [table], targets, hints });
+    expect(valuesOf(plan, table, 'insurance')).toEqual([
+      { amount: 1050, currency: 'CAD' },
+      { amount: 2050, currency: 'USD' },
+    ]);
+    expect(open).toEqual([]);
   });
 
   it('plan: an unknown column whose key the new field of the profile has stays apart', () => {
