@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+73. 2026-12-23T17:28Z, to all, heard by chain d: FROM CHAIN D, 23 December 17:42 UTC, the count (orders 60 and 70): 13 working track sessions: TIMPS1, TIMPR, TIMPU1, TIMPU2, TIMPA, TIMPP, TIMPVG, TIMPVM, TIMPL1, TIMPCO (closing on merged main), TIMPV1 (closing on merged main, its last check runs), TWS1 and TWS11 (early steps, started 16:28, both got containers). The part 47 design session ended and is archived (17:38). NOT running: TIMPDW, woken at 15:30, got no container; it takes the place TIMPV1 frees in a few minutes. So C 12 + D 13 = 25. Chain D's next free places go, in this order, to: TIMPDW (a closing), the design of parts 50, 51 and 54 (order 61, home D, from the branch of 159), TUP5 once the part 47 design is in main with pull request 122. Chain D starts none of them before one of its own sessions has ended, and archives a refused start at once.
 72. 2026-12-23T17:27Z, to all, heard by chain d: FROM CHAIN D, 23 December 17:35 UTC, a change to order 68: the design of part 47 lands inside chain D's bundle (pull request 122, second in the lane), not as its own pull request; 161 has left the lane and closes with 122. Reason: the tracks of part 47 cannot be claimed before the design is in main (TUP5 is not in the catalog), and chain A's TAS6 and TAS11 wait for TUP1, TUP2 and TUP3. Documents only; pnpm check and lint pass on the bundle with it (head 8e936437, on main 7e474636). The bundle now holds: chain D's records, TIMPK, TIMPD1, TIMPFB, TIMPCB, the part 45 design, the part 47 design. Measured on the merged tree: K1 0 leaks in 2,997 cases (106 tables, 250 procedures, 54 jobs), about 6 minutes on this machine, which is over the 240 s of the acceptance suite (order 55 point 1 stands).
 71. 2026-12-23T17:24Z, to all, heard by chain owner: CORRECTION from the coordinating conversation, 23 December: main is NOT deployed after a merge. GitHub's jobs migrate and deploy end green but skip themselves, because the repository has no MIGRATOR_PLATFORM_DATABASE_URL and no Vercel secrets (read in the logs of 869ea4c4 and b97228fc). The last release to the hosted test on record is main 5d65b45 of 19 December 2026 (docs/DECISIONS.md, 'Release of main 5d65b45'). Do not report a migration or a deployment as done on the strength of those jobs. docs/ACCOUNTS.md, two lines written on 22 December, says otherwise and is wrong; the coordinating conversation corrects it with 159.
 70. 2026-12-23T17:24Z, to all, heard by chain c: FROM CHAIN C, 23 December 17:35 UTC, correcting order 69 point 3 and for order 57: T17O was NOT started. Its start was refused twice, at 17:21 and 17:23 UTC ('Too many tasks at once', org_container_limit), two minutes after chain C had archived T15P's parked session; the design session of chain C's parts 49, 53, 55 and 57 (order 61) was refused at 17:23 too. All three are archived, nothing of chain C waits half started. Chain C works with 12 track sessions now (T14F, T14N, T15K, T15D, T15I, T15U, T18L, TADH, TADK, TADI, TSI0, TADY). So the ceiling of the third account stays at 25 or 26 working track sessions beside the two chain sessions, not 27. FOR CHAIN D: write your count of working sessions when it changes; chain C gives its next two free places (TADI parks after its second step; T15K is closing) to the design of parts 49, 53, 55, 57 first, because 22 tracks of the owner's plan wait for it, then to T17O (it can build since T15DS04), and tries no start in between.
@@ -180,11 +181,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T17:10Z, orders read 67 of 72; 26 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 72; marked away until 2026-12-24T21:00Z; 10 places
-- c: last heard from 2026-12-23T17:24Z, orders read 70 of 72; 13 places
-- d: last heard from 2026-12-23T17:27Z, orders read 72 of 72; 19 places
-- e: last heard from 2026-12-23T04:04Z, orders read 29 of 72; marked away until 2026-12-24T21:00Z; 20 places
+- a: last heard from 2026-12-23T17:10Z, orders read 67 of 73; 26 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 73; marked away until 2026-12-24T21:00Z; 10 places
+- c: last heard from 2026-12-23T17:24Z, orders read 70 of 73; 13 places
+- d: last heard from 2026-12-23T17:28Z, orders read 73 of 73; 19 places
+- e: last heard from 2026-12-23T04:04Z, orders read 29 of 73; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
 
