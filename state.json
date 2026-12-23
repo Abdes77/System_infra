@@ -1215,6 +1215,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FOR ALL, the lane while the first account is at its weekly limit (it stood at 95 % at 16:33 UTC on 23 December): once chain A and the coordinating conversation have been silent for an hour, any chain takes the pull requests of chain A and 159 (chain owner: the owner's plan of 23 December) out of the way when they stand at the head, with 'lane leave <pr> --chain <c> --order 23', and writes it here. Nobody updates, merges or closes them. The designs of parts 48 to 57 may go on from the branch of 159 meanwhile; their tracks are claimed once its catalog is in main. Chain A lands or parks what stands at the head before the limit."
+  },
+  {
+   "n": 63,
+   "at": "2026-12-23T16:35:59.632Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "feature",
+   "text": "I want to also add a module that permits you to post on all of your channels, you can use AI to automatiquely generate posts for you by checking which kind of post you want it to be, and then you select which of your connected channels to post on for example facebook and linkedin (PART 58, posting on a company's channels, number taken by the owner's plan; it is in pull request 159 with parts 48 to 57: docs/REQUIREMENTS.md section 25, autobuild/tracks/part-58.json, 8 tracks, 80 steps. Home chain A. Held by this order until its design is in the lane; chain A designs it first and lifts the hold with this order's number. It reuses the sign-ins and adapters of advertising and the inbox, the knowledge base, and the versions and guards of parts 43 and 44 for its automatic mode. No part comes first, as order 14.)"
   }
  ],
  "parts": {
