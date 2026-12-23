@@ -5,7 +5,9 @@
 // e2e and migrate, shares a concurrency group with `migrate` and reads the output of `migrate`;
 // job `migrate` runs `pnpm standby:migrate`, never `pnpm db:migrate`, with the secrets
 // STANDBY_URLS, STANDBY_REPLICATOR_URLS and STANDBY_SOURCE_URLS in its env (docs/design/part-31.md
-// 2.4).
+// 2.4). A step of job `deploy` that takes the North American project (design 2.20) is optional;
+// when there is one it rewrites the region first, comes after the EU's steps and runs only when the
+// project's secret is set.
 // The workflow starts on pull requests into any branch and on pushes to main only: `push` has
 // exactly `branches: [main]` under it and `pull_request` has no branch filter. Fixtures pass a folder
 // holding the workflow as the first argument.
@@ -43,6 +45,72 @@ function runs(lines, command) {
   const escaped = command.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`(^|[\\s:|-])${escaped}\\s*$`);
   return lines.some((l) => re.test(l));
+}
+
+// Job `deploy`, the North American client project (docs/design/part-31.md 2.20): its secret is unset
+// until the project exists, so the step may be missing, and must be skipped without the secret.
+function checkNorthAmerica(deploy) {
+  const project = 'VERCEL_CLIENT_NA_PROJECT_ID';
+  const secret = (name) => new RegExp(`\\$\\{\\{\\s*(secrets|env)\\.${name}\\s*\\}\\}`);
+  // The steps of the job, each with the lines of its `env:` and of its `run:`.
+  const steps = [];
+  for (const l of deploy) {
+    if (/^ {6}- /.test(l)) steps.push([]);
+    steps.at(-1)?.push(l.replace(/^ {6}- /, '        '));
+  }
+  const blockOf = (step, key) => {
+    const at = step.findIndex((l) => l.startsWith(`        ${key}:`));
+    if (at < 0) return [];
+    const end = step.findIndex((l, i) => i > at && /^ {0,8}\S/.test(l));
+    return [
+      step[at].slice(`        ${key}:`.length),
+      ...step.slice(at + 1, end < 0 ? undefined : end),
+    ].map((l) => l.trim());
+  };
+  const takes = (step, name) => blockOf(step, 'env').some((l) => secret(name).test(l));
+  const lastEu = ['VERCEL_CLIENT_PROJECT_ID', 'VERCEL_ADMIN_PROJECT_ID'].map((name) =>
+    steps.findLastIndex((s) => takes(s, name)),
+  );
+  const na = steps.flatMap((s, i) => (takes(s, project) ? [i] : []));
+  if (na.length === 0) return;
+
+  // The region, read from packages/db/src/regions.ts so it is written once (a fixture has no copy).
+  const regions = readFileSync(join(repoRoot, 'packages/db/src/regions.ts'), 'utf8');
+  const region = /^ {2}na: \{.*\bhostingRegion: '([a-z]{3}[0-9])'/m.exec(regions)?.[1];
+  if (!region) {
+    errors.push('packages/db/src/regions.ts: REGIONS.na.hostingRegion could not be read');
+    return;
+  }
+  const rewrite = `node tools/deploy/regions.mjs --region ${region}`;
+  const condition = `steps.gate.outputs.run == 'true' && env.${project} != ''`;
+  const where = `${found}: the step of job deploy that takes ${project}`;
+  // Without the job's own env the condition of the step is false for ever.
+  const jobEnv = deploy.slice(
+    0,
+    deploy.findIndex((l) => /^ {4}steps:/.test(l)),
+  );
+  if (!jobEnv.some((l) => l.trim() === `${project}: \${{ secrets.${project} }}`)) {
+    errors.push(
+      `${found}: job deploy must have "${project}: \${{ secrets.${project} }}" in its env, which the "if:" of the North American step reads`,
+    );
+  }
+  for (const i of na) {
+    const run = blockOf(steps[i], 'run');
+    const build = run.findIndex((l) => /\bvercel(@\S+)?\s+build\b/.test(l));
+    const before = build < 0 ? run : run.slice(0, build);
+    const rewrites = before.filter((l) => l.includes('tools/deploy/regions.mjs'));
+    if (rewrites.length === 0 || rewrites.some((l) => l !== rewrite)) {
+      errors.push(`${where} must run "${rewrite}" before "vercel build"`);
+    }
+    if (lastEu.some((eu) => eu < 0 || eu > i)) {
+      errors.push(
+        `${where} must come after the steps that deploy the EU client and admin apps (it rewrites the region of the checkout)`,
+      );
+    }
+    if (blockOf(steps[i], 'if').join(' ').trim() !== condition) {
+      errors.push(`${where} must have "if: ${condition}"`);
+    }
+  }
 }
 
 if (!found) {
@@ -269,6 +337,7 @@ if (!found) {
         `${found}: job deploy has no step that fails when the migration did not run (it must read needs.migrate.outputs)`,
       );
     }
+    checkNorthAmerica(deploy);
   }
 }
 

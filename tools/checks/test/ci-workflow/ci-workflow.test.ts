@@ -253,3 +253,87 @@ describe('ci-workflow: the migrate job', () => {
     expect(r.out).toContain(S3('STANDBY_URLS'));
   });
 });
+
+// TS7BS14 (docs/design/part-31.md 2.20): the North American client project is deployed by the last step
+// of job deploy, and only when its secret is set; a workflow without that step stays valid.
+describe('ci-workflow: the North American step of job deploy', () => {
+  const NAME = '      - name: Deploy the North American client app';
+  const PROJECT = 'VERCEL_CLIENT_NA_PROJECT_ID';
+  const REWRITE = '          node tools/deploy/regions.mjs --region iad1';
+  const RUN_FIRST = 'must run "node tools/deploy/regions.mjs --region iad1" before "vercel build"';
+  const own = () => readFileSync(join(repo, workflowRel), 'utf8').split('\n');
+
+  function checkLines(lines: string[]) {
+    const root = mkdtempSync(join(tmpdir(), 'ci-workflow-'));
+    roots.push(root);
+    mkdirSync(dirname(join(root, workflowRel)), { recursive: true });
+    writeFileSync(join(root, workflowRel), lines.join('\n'));
+    return run(root);
+  }
+  // The step of the repository's workflow with `from` (once in it) replaced by `to`.
+  function withStep(from: string, to: string[]) {
+    const lines = own();
+    const at = lines.indexOf(from, lines.indexOf(NAME));
+    expect(at).toBeGreaterThan(0);
+    return checkLines([...lines.slice(0, at), ...to, ...lines.slice(at + 1)]);
+  }
+
+  it('is the last step of the workflow, and its secret is not one the gate asks for', () => {
+    const lines = own();
+    const at = lines.indexOf(NAME);
+    expect(at).toBeGreaterThan(0);
+    expect(lines.slice(at + 1).filter((l) => l.startsWith('      - '))).toEqual([]);
+    const gate = lines.find((l) => l.includes('-z "$VERCEL_ADMIN_PROJECT_ID"'));
+    expect(gate).toBeDefined();
+    expect(gate).not.toContain(PROJECT);
+  });
+
+  it('may be missing, with or without its variable in the env of the job', () => {
+    const without = own().slice(0, own().indexOf(NAME));
+    expect(checkLines(without).status).toBe(0);
+    expect(checkLines(without.filter((l) => !l.includes(PROJECT))).status).toBe(0);
+  });
+
+  it.each([
+    'deploy-na-without-rewrite',
+    'deploy-na-rewrite-after-build',
+    'deploy-na-before-eu',
+    'deploy-na-without-if',
+    'deploy-na-other-region',
+  ])('fails on the fixture %s with exactly its one expected error', (name) => {
+    const r = run(join(fixtures, name));
+    expect(r.status).toBe(1);
+    const errorLines = r.stderr.split('\n').filter((l) => l.startsWith('  '));
+    expect(errorLines).toHaveLength(1);
+    const expected = readFileSync(join(fixtures, name, 'expect.txt'), 'utf8').trim();
+    expect(errorLines[0]).toContain(expected);
+  });
+
+  it.each([
+    ['a failure that is ignored', [`${REWRITE} || true`]],
+    ['a second rewrite to another region', [REWRITE, REWRITE.replace('iad1', 'fra1')]],
+    ['only an echo of the command', [REWRITE.replace('node', 'echo node')]],
+  ])('refuses %s', (_name, lines) => {
+    const r = withStep(REWRITE, lines);
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(RUN_FIRST);
+  });
+
+  it('refuses the step when the job does not give its condition the variable', () => {
+    const entry = `      ${PROJECT}: \${{ secrets.${PROJECT} }}`;
+    expect(own()).toContain(entry);
+    const r = checkLines(own().filter((l) => l !== entry));
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(`job deploy must have "${PROJECT}:`);
+  });
+
+  it('finds the step when it takes the project from the env of the job', () => {
+    const secret = `          VERCEL_PROJECT_ID: \${{ secrets.${PROJECT} }}`;
+    const lines = own().map((l) => (l === secret ? l.replace('secrets.', 'env.') : l));
+    expect(lines).not.toEqual(own());
+    expect(checkLines(lines).status).toBe(0);
+    const r = checkLines(lines.filter((l) => l !== REWRITE));
+    expect(r.status).toBe(1);
+    expect(r.out).toContain(RUN_FIRST);
+  });
+});
