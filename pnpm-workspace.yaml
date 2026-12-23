@@ -44,7 +44,6 @@ catalog:
   "dependency-cruiser": 18.9.0
   "fflate": 0.8.4
   "file-type": 22.3.0
-  "fast-check": 5.0.1
   "pdfjs-dist": 6.5.438
   "drizzle-kit": 0.31.11
   "fake-indexeddb": 6.2.9
@@ -104,6 +103,7 @@ catalog:
   esbuild: 0.28.2
   # Vercel's own route merging, used by tools/build/test to emulate `vercel build` (TDEPS01; Apache-2.0).
   "@vercel/routing-utils": 6.6.1
+  "fast-check": 5.0.1
 
 onlyBuiltDependencies:
   - esbuild

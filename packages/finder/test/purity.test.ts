@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, posix, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { type Token, tokens } from '../../ads-signals/test/source-tokens.ts';
+import { endsValue, type Token, tokens } from '../../ads-signals/test/source-tokens.ts';
 
 const pkgRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -28,17 +28,19 @@ function violations(file: string, source: string): string[] {
   const all: Token[] = tokens(source);
   const found: string[] = [];
   const is = (at: number, value: string) => all[at]?.kind !== 'text' && all[at]?.value === value;
-  // `x.name`, `x?.name` and `x['name']`
+  // `x.name`, `x?.name`, `x['name']` and `x?.['name']`
   const member = (at: number) => {
-    if (is(at + 1, '.') || is(at + 1, '?.')) return all[at + 2]?.value;
-    return is(at + 1, '[') ? all[at + 2]?.value : undefined;
+    const name = is(at + 1, '?.') && is(at + 2, '[') ? at + 3 : at + 2;
+    return ['.', '?.', '['].some((sign) => is(at + 1, sign)) ? all[name]?.value : undefined;
   };
+  // `const { random } = Math`: the members of `x` are taken out by name.
+  const takenApart = (at: number) => is(at - 1, '=') && is(at - 2, '}') && !member(at);
   if (/^\s*\/\/\/\s*<reference/m.test(source)) found.push(`${file} has a reference directive`);
   for (const [at, { kind, value, line }] of all.entries()) {
     const refuse = (what: string) => found.push(`${file}:${line} ${what}`);
     if (kind === 'text') {
-      // A member named by a text: `text['localeCompare']`.
-      const named = is(at - 1, '[') && all[at - 2]?.kind === 'word';
+      // A member named by a text: `text['localeCompare']`, but no list: `return ['process']`.
+      const named = is(at - 1, '[') && (endsValue(all, at - 2) || is(at - 2, '?.'));
       if (named && (REFUSED.has(value) || value.startsWith('toLocale'))) refuse(value);
       continue;
     }
@@ -55,10 +57,10 @@ function violations(file: string, source: string): string[] {
     }
     if (REFUSED.has(value) || value.startsWith('toLocale')) refuse(value);
     if (value === 'Intl' && file !== 'src/days.ts') refuse('Intl');
-    if (value === 'Math' && member(at) === 'random') refuse('Math.random');
+    if (value === 'Math' && (member(at) === 'random' || takenApart(at))) refuse('Math.random');
     if (value === 'Date') {
       const noArgument = is(at + 1, '(') && is(at + 2, ')');
-      if (member(at) === 'now') refuse('Date.now');
+      if (member(at) === 'now' || takenApart(at)) refuse('Date.now');
       else if (noArgument || (is(at - 1, 'new') && !is(at + 1, '('))) {
         refuse('the clock of new Date()');
       }
@@ -82,9 +84,11 @@ describe('packages/finder/src is pure', () => {
     expect(files.flatMap((f) => violations(f, readFileSync(join(pkgRoot, f), 'utf8')))).toEqual([]);
   });
 
-  it('has the two runtime packages and no other in its manifest', () => {
+  it('has the two runtime packages, old versions of them and no other in its manifest', () => {
     const manifest = JSON.parse(readFileSync(join(pkgRoot, 'package.json'), 'utf8'));
-    expect(Object.keys(manifest.dependencies).sort()).toEqual(['libphonenumber-js', 'tldts']);
+    const names = Object.keys(manifest.dependencies);
+    expect(names).toEqual(expect.arrayContaining(['libphonenumber-js', 'tldts']));
+    expect(names.filter((name) => name.includes('/') || !PACKAGE.test(name))).toEqual([]);
   });
 
   it('accepts what is allowed', () => {
@@ -97,6 +101,7 @@ describe('packages/finder/src is pure', () => {
       "export * from 'libphonenumber-js-v2/max';",
       '// Date.now, process and fetch in a comment, from "zod"',
       "const text = 'new Date() and Math.random';",
+      "function words() { return ['process', 'fetch']; }",
       'const d = new Date(value); const e = Date.UTC(2026, 0, 1); const f = Math.round(1);',
     ].join('\n');
     expect(violations('src/a.ts', source)).toEqual([]);
@@ -119,10 +124,13 @@ describe('packages/finder/src is pure', () => {
     '/// <reference types="node" />',
     'const t = Date.now();',
     "const t = Date['now']();",
+    "const t = Date?.['now']();",
+    'const { now } = Date;',
     'const t = new Date();',
     'const t = new Date;',
     'const t = Date();',
     'const r = Math.random();',
+    'const { random } = Math;',
     'const e = process.argv;',
     'const g = globalThis;',
     'const p = performance.now();',
@@ -132,6 +140,8 @@ describe('packages/finder/src is pure', () => {
     `const f = new Function${"('return 1')"};`,
     'const s = n.toLocaleString();',
     "const s = n['toLocaleDateString']();",
+    "const s = text.trim()['toLocaleUpperCase']();",
+    "const s = text?.['toLocaleUpperCase']();",
     'const c = a.localeCompare(b);',
     'setTimeout(done, 1);',
     "new Intl.Collator('sv');",
