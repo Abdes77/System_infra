@@ -298,7 +298,7 @@
     "field": "descriptions",
     "line": "Licensed roofer, license 1047739. Ask to see the papers.",
     "facts": {
-      "proven": ["license 1047739"],
+      "proven": ["Licensed roofer, license 1047739"],
       "brands": [],
       "otherBrands": []
     },
@@ -410,7 +410,7 @@
     "field": "descriptions",
     "line": "Agencia con licencia 0755501. Hablamos español.",
     "facts": {
-      "proven": ["licencia 0755501"],
+      "proven": ["Agencia con licencia 0755501"],
       "brands": [],
       "otherBrands": []
     },

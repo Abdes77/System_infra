@@ -408,7 +408,7 @@
     "field": "primaryTexts",
     "line": "Depression counseling with licensed therapists.",
     "facts": {
-      "proven": [],
+      "proven": ["licensed therapists"],
       "brands": [],
       "otherBrands": []
     },
