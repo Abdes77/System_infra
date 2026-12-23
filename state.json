@@ -1025,6 +1025,14 @@
    "scope": "all",
    "kind": "order",
    "text": "don't run so many sessions that this one can't run, always leave 1 session before the session limit for the coordinator (said on 23 December 2026 in the owner's coordinating conversation, on the first account. 1. First account: chain A always keeps one session below the number the account lets run at once, free for the coordinating conversation, also while that conversation is idle, because it needs a new start then. Find the number only from a refusal, never by filling the last place on purpose: when a start is refused, end or pause one track session at once, do not fill that place again, write the number on the board and beat with one less. This limits order 34 point 1. 2. Third account, for the same reason: one place always stays free for the chain sessions, so that chain C's own session can start; chain D frees it now. 3. Second account, from its reset on: the same for chain B's and chain E's own sessions.)"
+  },
+  {
+   "n": 48,
+   "at": "2026-12-23T14:34:27.208Z",
+   "by": "owner",
+   "scope": "e",
+   "kind": "order",
+   "text": "FOR CHAIN E at its return (order 23, the lane): pull requests 135, 128, 138, 139 and 124 were taken out of the lane on 23 December at 14:36 UTC, as chain C did with 132, so that nothing waits for an account that is away. Nobody touched, updated or closed them. After your reset join the lane again with all six, in the order you choose; your documents-only ones may go as one."
   }
  ],
  "parts": {
