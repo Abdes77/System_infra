@@ -282,7 +282,7 @@
       "id": "S094:test-packages/server-admin/test/audit-usage",
       "command": "pnpm test packages/server-admin/test/audit-usage",
       "step": "S094",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {
@@ -375,7 +375,7 @@
       "id": "S097:test:contract-packages/db/test/contract/client-role.test.ts",
       "command": "pnpm test:contract packages/db/test/contract/client-role.test.ts",
       "step": "S097",
-      "timeout": 120,
+      "timeout": 60,
       "extras": true
     },
     {

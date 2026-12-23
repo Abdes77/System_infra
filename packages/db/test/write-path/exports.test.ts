@@ -131,9 +131,6 @@ const ENTRY_FUNCTIONS = [
   'registerPreCommitCheck',
   // TRST1S03: adds a host suffix the snapshot host rule accepts; it reaches no database.
   'registerSnapshotHostSuffix',
-  // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
-  // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
-  'reportingState',
   // TS10AS05 (part 33, 2.5, 2.6): pure renderers of generated migrations from a validated plan;
   // they return text and reach no database (the migrator applies it, TS10AS06).
   'renderColumns',
@@ -144,6 +141,9 @@ const ENTRY_FUNCTIONS = [
   // another database, as the migrator (URLs or variables given by the caller); DDL and ledger
   // rows only, no tenant data and no handle leaves it.
   'replayGeneratedMigrations',
+  // TS9AS01 (part 32, 2.13): the state of a tenant database's reporting copy; fixed statements
+  // outside any transaction, no tenant set, through the pools of tenant-db.ts; it writes nothing.
+  'reportingState',
   // T11AS03: forgets the flags this process read; reaches no database.
   'resetLogFlagCache',
   // T06CS11a: the pure part of `resolveTenant` (the hostname it would look up, or null); it
