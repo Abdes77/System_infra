@@ -321,4 +321,26 @@ describe('a run that starts over after a later row of the same match value was w
     });
     expect(await thing('gone')).toBeNull();
   });
+
+  it('knows it also for a file without a company column', async () => {
+    const id = await queue(locked, {
+      ...(await prepare(locked, [])),
+      header: ['x_code'],
+      body: [['bare'], ['bare']],
+    });
+    const { store } = await rightsOf(locked);
+    const { id: written, version } = await store.create(THING, {
+      values: { [CODE]: 'bare' },
+      commandId: await commandOf(id, 1),
+    });
+    await store.remove(THING, written, { expectedVersion: version });
+    expect(await finish(id)).toEqual({
+      status: 'done',
+      created: 1,
+      updated: 0,
+      failed: 0,
+      errors: [],
+    });
+    expect(await thing('bare')).toBeNull();
+  });
 });
