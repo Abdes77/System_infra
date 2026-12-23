@@ -78,8 +78,15 @@ function createPage(server: FakeWidgetServer, storage: 'works' | 'absent' | 'thr
       },
       removeItem: (k: string) => void entries.delete(k),
     };
-  } else if (storage === 'throws') {
-    Object.defineProperty(sandbox, 'localStorage', {
+  }
+  const context = createContext(sandbox);
+  const pageGlobal: object = runInContext('globalThis', context);
+  global = pageGlobal;
+  if (storage === 'throws') {
+    // On the context's own global object: `node:vm` swallows what a getter of the sandbox throws,
+    // and the script would read `undefined`.
+    Object.defineProperty(pageGlobal, 'localStorage', {
+      configurable: true,
       enumerable: true,
       get: () => {
         calls.push('localStorage refused');
@@ -87,13 +94,13 @@ function createPage(server: FakeWidgetServer, storage: 'works' | 'absent' | 'thr
       },
     });
   }
-  const context = createContext(sandbox);
-  global = runInContext('globalThis', context);
   const names = (): string[] => runInContext('Object.getOwnPropertyNames(globalThis)', context);
   return {
     calls,
     entries,
     names,
+    /** Runs a line of the page's own code. */
+    run: (source: string): unknown => runInContext(source, context),
     load(): Script {
       runInContext(code, context);
       return runInContext('VanyreWidget', context);
@@ -185,6 +192,9 @@ describe('the script of pnpm build:widget', () => {
     async (storage) => {
       const server = createFakeWidgetServer();
       const page = createPage(server, storage);
+      if (storage === 'throws') expect(() => page.run('localStorage')).toThrow('SecurityError');
+      else expect(page.run('typeof localStorage')).toBe('undefined');
+      page.calls.length = 0;
       const { client, answer } = await open(server, page.load());
       expect(answer.resumed).toBe(false);
       const { messageId } = await client.send('hello');

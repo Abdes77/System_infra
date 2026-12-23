@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T22:09:02Z",
   "runner": "016VpDmmEcngNP9zSqWnu6HK",
   "lean": true,
-  "current": {
-    "id": "TWEMS04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "44aa803cb22b08563c17c55ce323125d54503540",
-    "issued": false,
-    "issued_at": "2026-12-23T00:10:30Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TWEMS01": {
       "status": "done",
@@ -40,8 +31,12 @@
       "review": "applied"
     },
     "TWEMS04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T00:45:21Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     },
     "TWEMS05": {
       "status": "todo",
@@ -71,5 +66,6 @@
     "TWEMS08"
   ],
   "watchdog": "trig_01ANiSCXuPdRbsRZ18PSRMoc",
-  "runner_started_at": "2026-12-22T22:09:04Z"
+  "runner_started_at": "2026-12-22T22:09:04Z",
+  "reason": "waits for TINB2 in main"
 }
