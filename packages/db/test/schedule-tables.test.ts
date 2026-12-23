@@ -372,7 +372,7 @@ describe('the unique keys of the schedule tables', () => {
       schedule_holds: TENANT_TABLES.schedule_holds,
       schedule_calendly: TENANT_TABLES.schedule_calendly,
     }).toEqual({
-      schedule_settings: { restore: 'restore' },
+      schedule_settings: { restore: 'restore', lockBeforeSwap: true },
       schedule_holds: { restore: 'restore' },
       schedule_calendly: { restore: 'keep' },
     });
