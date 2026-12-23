@@ -4,20 +4,15 @@
   "started_at": "2026-12-23T02:45:09Z",
   "runner": "01Mqro96R6a23LRMS9X7hfej",
   "lean": true,
-  "current": {
-    "id": "T15US01",
-    "phase": "review",
-    "attempt": 1,
-    "base": "d239183eccd52369237556ee8c4ce61150078241",
-    "issued": false,
-    "issued_at": "2026-12-23T02:45:15Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T15US01": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T08:06:56Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T15US02": {
       "status": "todo",
