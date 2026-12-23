@@ -5,8 +5,10 @@
 // 2. A known identity is found by connection and subject, never by address; a changed address
 //    changes `sso_identities.email` only.
 // 3. A new subject whose address belongs to an existing person is linked only after the six-digit
-//    code mailed to that address (`resolveIdentity` answers `confirm`, then `confirmLink`).
-// 4. A new address makes a person (`findOrCreatePerson`).
+//    code mailed to that address (`resolveIdentity` answers `confirm`, then `confirmLink`). Whom the
+//    tenant's directory names by the address goes first, and the code is mailed to the address of
+//    their account (`directoryPerson`).
+// 4. An address neither of them has makes a person (`findOrCreatePerson`).
 // 5. Nothing here changes an existing person: not their name, their address or their credentials.
 //
 // Every write of an identity or a link code locks the connection's row and is refused when the
@@ -24,7 +26,7 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { sendEmail } from '../adapters/email.ts';
-import { type ClientAuth, createAuth } from '../auth/index.ts';
+import { type ClientAuth, createAuth, isMember } from '../auth/index.ts';
 import { instanceOf } from '../auth/instance.ts';
 import { countCodeRequest } from '../auth/rate-limit.ts';
 import { cleanName } from '../email/sender.ts';
@@ -122,8 +124,9 @@ export async function findOrCreatePerson(
 }
 
 /**
- * The account of the person the tenant's directory names by this address, or undefined: also of one
- * it deactivated or deleted, who must not come back as somebody new. At most one row has an address.
+ * The account of the person the tenant's directory names by this address, or undefined. Also of one it
+ * deactivated or deleted, who must not come back as somebody new; but such a row does not stand in the
+ * way of a member whose own account has the address. At most one row has an address.
  */
 async function directoryPerson(
   db: TenantDb,
@@ -131,13 +134,23 @@ async function directoryPerson(
   auth: ClientAuth | undefined,
 ): Promise<{ userId: string; email: string } | undefined> {
   const [row] = await db.read((tx) =>
-    tx.query<{ user_id: string }>(
-      `select user_id::text as user_id from tenant.directory_users
+    tx.query<{ user_id: string; removed: boolean }>(
+      `select user_id::text as user_id, (not active or deleted_at is not null) as removed
+         from tenant.directory_users
         where tenant_id = $1::uuid and user_name = $2`,
       [tx.tenantId, email],
     ),
   );
   if (!row) return undefined;
+  if (row.removed) {
+    const holder = await findPerson(email, auth);
+    if (
+      holder !== undefined &&
+      holder !== row.user_id &&
+      (await isMember(db.tenantId, holder, auth))
+    )
+      return undefined;
+  }
   const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
   const person = await internalAdapter.findUserById(row.user_id);
   return person ? { userId: person.id, email: person.email } : undefined;
@@ -357,7 +370,7 @@ export async function confirmLink(
   const { internalAdapter } = await instanceOf(auth ?? createAuth()).$context;
   const person = await internalAdapter.findUserById(link.userId);
   if (!person) throw new SsoRefused('sso_code_invalid');
-  // The address the code went to: the person was found by it.
+  // The address the code went to: the one of their account.
   const email = person.email;
   if (!(await isVerifiedAddress(db, email))) throw new SsoRefused('sso_domain_not_verified');
 

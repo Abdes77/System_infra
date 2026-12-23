@@ -13,6 +13,8 @@ import { setEgressForTests } from '../../src/adapters/egress.ts';
 import { readFakeInbox } from '../../src/adapters/email.ts';
 import { isMember } from '../../src/auth/index.ts';
 import type { SsoConnection } from '../../src/sso/connections.ts';
+import { findOrCreatePerson } from '../../src/sso/identity.ts';
+import { addMembership } from '../../src/sso/membership.ts';
 import { signInAs, type TestSession, testApp } from '../../src/testing.ts';
 import { answer, crmWorkspace, ROLE_IDS, type Workspace } from '../procedures/support.ts';
 import { unique } from '../request-path/support.ts';
@@ -495,6 +497,15 @@ describe('the seams between sign-on and the directory', () => {
     expect([late.status, await late.json()]).toEqual([403, { code: 'sso_not_member' }]);
     expect(await userOf(after.email)).toBeUndefined();
     expect(await accessOf(userId)).toEqual(NOTHING);
+    expect(await sessionsOf(userId)).toEqual([]);
+
+    // Someone else has the address by now and is a member under an account of their own (invited, say):
+    // the row of the person who left is not in their way, and the code goes to their own mailbox.
+    const { userId: heirId } = await findOrCreatePerson({ email: after.email });
+    expect(heirId).not.toBe(userId);
+    await addMembership(w.tenantId, heirId);
+    await firstSignOn({ ...after, sub: unique('sub') });
+    expect((await sessionsOf(heirId)).map((s) => s.methods)).toEqual([['sso']]);
     expect(await sessionsOf(userId)).toEqual([]);
   });
 });

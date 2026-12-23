@@ -5,8 +5,8 @@
 //   connection of this tenant (else 404), with the state cookie (../sso/state.ts).
 // - `GET /api/sso/oidc/callback` and `POST /api/sso/saml/acs` (a form the provider's page posts, at
 //   most 256 KB: ../app.ts): the provider's answer. The person is signed in and goes to `next`,
-//   or, when their address belongs to an existing person, to `/sso-confirm?id=<link id>` (with
-//   `&next=` unless it is `/`) after a code was mailed.
+//   or, when their address belongs to an existing person or the directory names one by it, to
+//   `/sso-confirm?id=<link id>` (with `&next=` unless it is `/`) after a code was mailed.
 // - `POST /api/sso/confirm { id, code, next? }` (JSON, called by that page): links the identity and
 //   signs the person in: 200 `{ next }`; a refusal is `{ code }`, 400 for a wrong code, else 403.
 // - `GET /api/sso/saml/metadata/<id>`: our metadata for a draft or active SAML connection of this
