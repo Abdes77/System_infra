@@ -193,5 +193,18 @@
     "target": "100% of >= 12 builder cases",
     "pass": true,
     "detail": "12 of 12 builder cases pass; at least 12 required"
+  },
+  "KTP1": {
+    "value": {
+      "cases": 17,
+      "fake": 17,
+      "stripe_tax": 17,
+      "driverTests": 113,
+      "failed": 0,
+      "leakTest": "passed"
+    },
+    "target": "100 % of shared cases on both drivers; 0 secrets or addresses in logs",
+    "pass": true,
+    "detail": "fake 17 cases, stripe_tax 17 cases, 113 driver tests, all passed (packages/server/test/adapters/tax-provider.test.ts, packages/server/test/adapters/tax-provider-stripe.test.ts); the leak test \"leak: the key nowhere, the address only in the request body, the account only in its header\" passed"
   }
 }
