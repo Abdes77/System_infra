@@ -110,6 +110,8 @@ export interface CalendarFake {
     nextLink: string | null;
     /** A repeated create is answered with the earlier event marked cancelled. */
     repeatCancelled: boolean;
+    /** A create makes the event and answers 201 with a body that is not JSON. */
+    unreadableCreate: boolean;
   };
   /** A status answered instead of the normal answer, per operation. */
   fail: Partial<Record<CalendarFakeOp, number>>;
@@ -311,6 +313,7 @@ function graphAnswer(
       id: `AAMk${newId()}=`,
     };
     events.push(made);
+    if (microsoft.unreadableCreate) return { status: 201, body: '<html></html>' };
     return json(made, 201);
   }
   if (at.op !== 'free_busy') return missing();
@@ -366,6 +369,7 @@ export async function startCalendarFake(): Promise<CalendarFake> {
       paging: '$skiptoken',
       nextLink: null,
       repeatCancelled: false,
+      unreadableCreate: false,
     },
     fail: {},
     reset() {
@@ -379,6 +383,7 @@ export async function startCalendarFake(): Promise<CalendarFake> {
       fake.microsoft.paging = '$skiptoken';
       fake.microsoft.nextLink = null;
       fake.microsoft.repeatCancelled = false;
+      fake.microsoft.unreadableCreate = false;
       fake.fail = {};
     },
     async close() {

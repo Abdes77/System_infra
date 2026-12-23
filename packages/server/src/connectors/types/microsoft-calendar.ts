@@ -20,6 +20,7 @@ import { ConnectorInputError, defineConnector } from '../registry.ts';
 import {
   AUTH,
   answerOf,
+  bodyOf,
   bookingIdOf,
   calendarFields,
   descriptionOf,
@@ -286,10 +287,11 @@ export const microsoftCalendar = defineConnector({
           }),
         };
       },
-      // Lenient: an answer without an id is the provider's to judge.
+      // Lenient: the event is made whatever the answer holds. One that cannot be read has no id,
+      // and the provider asks again.
       read(res) {
-        const event = answerOf(EventRef, res);
-        return { id: event.id ?? null, cancelled: event.isCancelled === true };
+        const parsed = EventRef.safeParse(bodyOf(res));
+        return { id: parsed.data?.id ?? null, cancelled: parsed.data?.isCancelled === true };
       },
     },
     {

@@ -357,6 +357,19 @@ describe('microsoft_calendar: events of bookings', () => {
     expect(await call('get_event', event)).toEqual({ id, status: 'cancelled' });
   });
 
+  it('a create whose answer cannot be read may be repeated, and finds the event it made', async () => {
+    const events = addCalendar();
+    const input = { calendarId: CALENDAR, bookingId: newId(), event: draft };
+    fake.microsoft.unreadableCreate = true;
+    await expect(microsoft.createEvent(call, input)).rejects.toMatchObject({
+      code: 'invalid_answer',
+      transient: true,
+    });
+    expect(events).toHaveLength(1);
+    expect(await microsoft.createEvent(call, input)).toEqual({ id: events[0]?.id });
+    expect(events).toHaveLength(1);
+  });
+
   it("after the event was deleted the new one is the booking's event", async () => {
     const events = addCalendar();
     const input = { calendarId: CALENDAR, bookingId: newId(), event: draft };
