@@ -114,6 +114,28 @@ function setTestLogsFlag(target) {
   for (const db of testTenantDatabases(target)) setLogsFlagOf(db, value);
 }
 
+/** The tenant databases of target `multi` (`localDbEnv('multi')`): `main`, then `b`. */
+const MULTI_TENANT_DATABASES = ['erp_multi_a', 'erp_multi_b'];
+
+/**
+ * Brings the migrated target `multi` to the state its tests start from, as the local superuser,
+ * whichever of them runs first: database `b` is registered in `erp_multi_platform` (a move of a
+ * tenant to `b` is refused as `DATABASE_NOT_ACTIVE` otherwise; `main` is registered by the
+ * migrations), and both tenant databases hold the run's flag `logs` (a freshly migrated one says
+ * `v2`), as the other databases of the run do. A row of `b` that is there already is kept.
+ */
+export function prepareMultiTarget() {
+  psql(
+    `insert into platform.databases (id, region, note)
+     select 'b', region, 'the second tenant database of target multi' from platform.databases
+      where id = 'main'
+     on conflict (id) do nothing`,
+    { db: 'erp_multi_platform' },
+  );
+  const value = logsTestFlag();
+  for (const db of MULTI_TENANT_DATABASES) setLogsFlagOf(db, value);
+}
+
 /**
  * Deletes pointers older than `olderThanMinutes` from `jobs.due` of the test tenant databases,
  * as the local superuser: tests write a pointer with every change and nothing consumes them.
@@ -295,6 +317,7 @@ async function prepare() {
   run('pnpm', ['db:migrate', '--target', 'multi']);
   setTestRecordDefaults(target);
   setTestLogsFlag(target);
+  prepareMultiTarget();
   pruneTestPointers(target);
   pruneScratchQueues(target);
   try {

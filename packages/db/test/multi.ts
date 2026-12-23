@@ -1,7 +1,9 @@
 // Target `multi` for the tests of part 30 (docs/design/part-30.md 2.8): a platform database
 // (`erp_multi_platform`) and two tenant databases, `erp_multi_a` as `main` and `erp_multi_b` as
 // `b`, apart from `test` and `split`, so every test run has two tenant databases. The global setup
-// migrates it once per run (tools/db/global-setup.mjs); no test file migrates it. A test passes
+// migrates it once per run, registers `b` and sets the flag `logs` of both tenant databases
+// (tools/db/global-setup.mjs), so no file depends on another one having run before it; no test file
+// migrates it. A test passes
 // `await multiEnv()` to `tenantDbFor` and the tools, and makes its tenants with
 // `createMultiTenant`, whose cleanup removes the tenant's rows in every database of the target.
 import postgres from 'postgres';
