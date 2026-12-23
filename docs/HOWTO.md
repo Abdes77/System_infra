@@ -1611,3 +1611,59 @@ The package is `packages/ads-wire-meta` (what it does: `docs/ARCHITECTURE.md`, "
    `docs/DECISIONS.md`.
 7. **Live check.** `node tools/ads/live-meta.mjs` (TADF2 builds it) against a real account before the new version
    serves customers; see `docs/HUMAN_TODO.md`, TADF-1.
+
+## Give a record another owner
+
+`setRecordOwner` of `@erp/records` (contract: `docs/contracts/records.md` §6.17; built:
+`docs/ARCHITECTURE.md` section 6). Use it when the person who made a record, and still owns it, hands it
+to a colleague. It is not for taking a record, for passing on someone else's, or for the records of a
+person who left: each of those needs its own clause and review. `update` cannot change the owner.
+
+The function does not know who is a member. The caller checks that the new owner is one, and compares
+the owner first: handing a record to the owner it already has is written like any other hand-over (a new
+version, a history row, an audit row and an event).
+
+```ts
+import {
+  createRecordStore,
+  type RecordRow,
+  type RecordStoreDeps,
+  setRecordOwner,
+  ValidationError,
+} from '@erp/records';
+
+export async function giveRecord(
+  deps: RecordStoreDeps,
+  typeId: string,
+  id: string,
+  input: { expectedVersion: number; ownerId: string; commandId: string },
+  isMember: (userId: string) => Promise<boolean>,
+): Promise<RecordRow> {
+  const record = await createRecordStore(deps).get(typeId, id);
+  // Nothing to do. This also answers a repeat of a hand-over that went through.
+  if (record !== null && record.ownerId === input.ownerId) return record;
+  if (!(await isMember(input.ownerId))) {
+    throw new ValidationError([{ path: 'ownerId', code: 'not_a_member' }]);
+  }
+  return setRecordOwner(deps, typeId, id, input);
+}
+```
+
+`deps` are those of `createRecordStore` for the signed-in person. `expectedVersion` is the version the
+person saw; there is no merge.
+
+Errors, in this order:
+
+- `NotFoundError`: no such type or record, or one the person may not read.
+- `ForbiddenError`: the person did not make the record or no longer owns it, or the `update` rule does not
+  hold on the stored row or on the row with the new owner (a person whose rule admits only their own
+  records cannot give one away).
+- `ValidationError`: `expectedVersion` `out_of_range`, `ownerId` `invalid_id` (a lower-case UUID).
+- `ConflictError`: the stored version is another; it carries the current row as the person may see it.
+- `ValidationError` of a `save` field or a rule of the type on the new row (`currency_mix`,
+  `rule_failed`, `rule_error`). A `commandId` used for something else is `key_reused`.
+
+A new caller needs three things before it merges: its line in `CALLERS` of
+`packages/records/test/owner/callers.test.ts`, a change of records.md §6.17 (with its record line, "How to
+change a frozen contract"), and an independent review. A workflow on `updated` with neither `fields` nor
+`when` starts on a hand-over (design case 52): settle that first.

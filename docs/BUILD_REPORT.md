@@ -4490,3 +4490,52 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track TIMPCO
+
+One function of the record store, `setRecordOwner`: the person who made a record and still owns it can
+hand it to another owner (design part 40, P13). Nothing calls it, so people using the app see no change.
+No migration, no feature key, no variable, no package, no copied file. Built: `docs/ARCHITECTURE.md`
+section 6; use: `docs/HOWTO.md`, "Give a record another owner"; contract: records.md §6.17, with §6.8,
+§6.12 and permissions.md §4.3.
+
+### Steps
+
+- TIMPCOS01: what exists, every reader of the owner and of the audit actions.
+- TIMPCOS02: attack cases 40 to 43 and 71 to 74, the K2 matrix for the owner and 1,200 generated roles and
+  records on each storage setting, written before the function.
+- TIMPCOS03: the function (`store/owner.ts`); `write.ts` got only the word `export` in six places.
+- TIMPCOS04: the contract clauses and the test that pins the callers.
+- TIMPCOS05: independent review and hardening: the code unchanged; two clauses made exact and two tests added.
+  Its second review repaired one of those tests.
+- TIMPCOS06: acceptance and these documents.
+
+### Readings (22 December 2026)
+
+| KPI | At the start | After |
+| --- | --- | --- |
+| K1 | 0 leaks, 2,510 cases | 0 leaks, 2,530 cases (TIMPCOS05) |
+| K2 | 100 %, 13,003 of 13,003 | 100 %, 14,300 of 14,300 (TIMPCOS05) |
+| K3, list p95 / grouped total | 47.7 ms / 553.3 ms | 58.4 ms / 648.1 ms, again 72.1 ms / 614.3 ms |
+| K6, navigation p95 / shell | 80.3 ms / 319.71 kB | 78 ms / 319.71 kB |
+
+Both K3 runs met the target (list 300 ms, total 1,000 ms) and both are more than a tenth above the start
+reading for the list. The start reading comes from another container, and the track changes no code that a
+list or a total runs (`write.ts` got `export` words, `index.ts` one export line, `owner.ts` is new and has no
+caller), so it is taken as the machine; this was not shown by measuring both sides on one machine.
+
+### Not verified
+
+- A hand-over through the API or a screen: there is no caller.
+- What a workflow, a comment notification and a device without connection do at a hand-over was read in the
+  code, not run: a workflow on `updated` with neither `fields` nor `when` would start (design case 52 does not
+  hold), a comment not yet notified notifies the new owner, and a device without connection shows the old owner
+  until it fetches again. TIMPCP settles the first before it calls the function.
+- The browser suites were not run by this track (no screen and no client code changed).
+- Nothing was run against a hosted deployment.
+
+### Reviews owed to Fable
+
+The independent review of this permissions change (TIMPCOS05, its two reviews) ran on Opus at high. The
+owner's rule of 22 December 2026 asks for one on Fable before the merge; the chain session arranges it. Line:
+`autobuild/FABLE_OWED.md`.

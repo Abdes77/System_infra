@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T02:39:42Z",
   "runner": "01Mqro96pEcNuxqzDFYQ7V5z",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPCOS06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "5a4f1fe649afb2ae9590e533be5d8d2db8e9f0d9",
+    "issued": false,
+    "issued_at": "2026-12-22T21:47:29Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPCOS01": {
       "status": "done",
@@ -49,7 +58,7 @@
     },
     "TIMPCOS06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     }
   },
   "known": [
@@ -62,5 +71,5 @@
   ],
   "watchdog": "trig_01PqVXhEzLNsCVE2zpu3Y2Sy",
   "runner_started_at": "2026-12-22T02:39:45Z",
-  "reason": "merging main at the step boundary"
+  "reason": "merging main after the review of the last step"
 }

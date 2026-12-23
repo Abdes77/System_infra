@@ -1730,3 +1730,9 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADFS15 | K6 | navigation p95 98.9 ms; shell 319.71 kB gzip | target met; visited p95 98.9 ms, hovered p95 43.1 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-22 | TADL | K6 | navigation p95 80.3 ms; shell 319.71 kB gzip | target met; visited p95 80.3 ms, hovered p95 46.9 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-22 | TIMPCOS06 | KS2 | split of 2000000 records in 4.8 min; longest lock 9 ms | target met; 1001 tenants moved |
+| 2026-12-22 | TIMPCOS06 | K3 | list p95 58.4 ms; total 648.1 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPCOS06 | K3 | list p95 72.1 ms; total 614.3 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-22 | TIMPCOS06 | K6 | navigation p95 78 ms; shell 319.71 kB gzip | target met; visited p95 78 ms, hovered p95 48.1 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | TIMPCOS06 | K3 | list p95 38.1 ms; total 610.6 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
+| 2026-12-23 | TIMPCOS06 | K6 | navigation p95 62.9 ms; shell 319.71 kB gzip | target met; visited p95 62.9 ms, hovered p95 32.5 ms; browser test e2e/perf/navigation.spec.ts |
