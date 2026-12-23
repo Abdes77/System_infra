@@ -25,7 +25,7 @@
       "name": "Robots and people at the door",
       "target": "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200; (c) and people behind a robot's address reported",
       "how": "node tools/kpi/sites.mjs --only KWS9 --gate",
-      "step": "TWS18S07"
+      "step": "TWS18S07b"
     },
     {
       "id": "TWS18-pictures",
@@ -39,14 +39,14 @@
       "name": "Isolation",
       "target": "0 leaks, with this track's cases (sites-door.test.ts)",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TWS18S07"
+      "step": "TWS18S07b"
     },
     {
       "id": "K2",
       "name": "Permissions",
       "target": "100 %; this track adds no role, grant or procedure, so no case",
       "how": "pnpm kpi:k2 --gate",
-      "step": "TWS18S07"
+      "step": "TWS18S07b"
     }
   ],
   "milestones": [
@@ -603,8 +603,8 @@
       ]
     },
     {
-      "id": "TWS18S07",
-      "title": "Acceptance",
+      "id": "TWS18S07b",
+      "title": "Acceptance, second run",
       "milestone": "M4",
       "kind": "accept",
       "model": "sonnet",
@@ -658,7 +658,7 @@
           "timeout_s": 600
         },
         {
-          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KL_STEP=TWS18S07 node tools/kpi/sites.mjs --only KWS9 --gate",
+          "cmd": "pg_ctlcluster 16 main start 2>/dev/null; KL_STEP=TWS18S07b node tools/kpi/sites.mjs --only KWS9 --gate",
           "timeout_s": 600
         },
         {
