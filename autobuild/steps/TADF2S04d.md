@@ -29,28 +29,28 @@ type Cap = WireAccount['cap'];
 export function askedMinor(ctx: WireContext, amounts: { spentMinor: number; moreMinor: number }): number;
 /** The input of `setAccountCap`. `atMost`: the amount asked for before, for the second request; else null. */
 export function capRequest(ctx: WireContext, at: {
-  before: Cap; ownSpentMinor: number | null; moreMinor: number; shareLeftMinor: number | null; atMost: number | null; belowUnitConfirmed: boolean;
-}): { spentMinor: number; moreMinor: number } | { refuse: 'spent_unknown' | 'share_unknown' | 'cap_too_small' };
+  before: Cap; ownSpentMinor: number | null; moreMinor: number; shareLeftMinor: number | null; atMost: number | null;
+}): { spentMinor: number; moreMinor: number } | { refuse: 'share_unknown' | 'share_used_up' | 'spent_unknown' };
 /** What a look at the account says, `sinceSetMs` after the limit was set. */
 export function judgeCap(at: {
   asked: number; usedSpentMinor: number; wholeUnitMinor: number; after: Cap; second: boolean; first: boolean; ownSpentMinor: number | null; sinceSetMs: number;
 }): 'done' | { lookAgainMs: number } | { again: { spentMinor: number } } | { refuse: 'not_confirmed' | 'cap_unclear' };
-/** Q41.1548, 9: a cap, a share, and less than 5 % above it. */
-export function mayStartUnder(cap: Cap, shareLeftMinor: number | null): boolean;
+/** A cap, a share of one whole unit or more, and the cap leaves less than 5 % above it. */
+export function mayStartUnder(cap: Cap, shareLeftMinor: number | null, wholeUnitMinor: number): boolean;
 ```
 
 **Settled** (the rules stand in `cap.json` and in S01c's brief; where they are stricter than the spec, they win)
 
-- `capRequest`: what was spent plus the smaller of `moreMinor` and `shareLeftMinor`, both unknown values refused; below one whole unit exactly one, or `cap_too_small` when the limit there is that low already; never above `atMost`. **`moreMinor` alone is never enough**: it was fixed when the change was written.
+- `capRequest`: what was spent plus the smaller of `moreMinor` and `shareLeftMinor`, both unknown values refused; less than one whole unit of the currency left, 0 included: `share_used_up`, whatever limit stands there (the core pauses the campaigns, S07); never above `atMost`. **Never more than spent plus what is left, not by a cent.** **`moreMinor` alone is never enough**: it was fixed when the change was written.
 - `judgeCap`: not visible is asked again every 60 seconds for 15 minutes; a first limit with spending before it is looked at once more at 15 minutes; a lower count gives `again` once.
 - `askedMinor` holds **no table of currencies**: it calls the wire's own `setAccountCap.build`, reads `spend_cap` from the finished body and turns that decimal text into minor units with whole numbers (`BigInt`). So the binding expects exactly what leaves. What `build` throws goes through: a currency Meta does not list can have no cap.
 - `getAccount` gives `cap: null` for "no cap" **and** for a currency Meta does not list. No start is allowed either way.
-- A number that is no safe whole number of 0 or more throws. 5 % is reckoned in whole numbers (`left * 100 < share * 105`), and `left <= share` is always allowed.
+- A number that is no safe whole number of 0 or more throws. 5 % is reckoned in whole numbers (`left * 100 < share * 105`), and `left <= share` is allowed, both only with one whole unit of the share or more.
 - **Later wiring.** S10 calls these from `nextStep`, from the `waitWhen` of the looks and the `expect` of `readBack`, and from `checksBeforeStart`. The file does not change then.
 
 ## Done when
 
-- `cap.test.ts`: every case of `cap.json`; 2,000 generated accounts (seeded; USD, JPY, TWD, BHD, PKR): what is asked is never above spent plus the smaller of the two, but for the one whole unit; never above `atMost`; and what the wire's `getAccount` reads from Meta's answer to it is judged right
+- `cap.test.ts`: every case of `cap.json`; 2,000 generated accounts (seeded; USD, JPY, TWD, BHD, PKR): what is asked is never above spent plus the smaller of the two, without an exception; with less than one whole unit nothing is asked; never above `atMost`; and what the wire's `getAccount` reads from Meta's answer to it is judged right
 - a generated account whose count starts anew at the first limit, at once or up to 14 minutes later, or once more at the second, is never left with more than was meant when the judgment says `done`; one that starts anew only after a `done` cannot be seen here, and `mayStartUnder` then refuses the next start: a case shows it
 - `cap: null` never becomes 0 anywhere: a test for each function
 - `node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cap.test.ts` and `T` pass

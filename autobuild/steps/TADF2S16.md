@@ -19,8 +19,7 @@ Staff can later run `node tools/ads/live-meta.mjs` once per version of Meta's in
 
 ## Settled
 
-- `--cap <amount>` at most 100.00 in the account's currency, only above what is spent; without it `setAccountCap` never leaves. `--seen-spent`, `--seen-budget` for the units. `cap_restart` only at an account that has spent and never had a limit, else it stays open and says so.
-- `cap_below_unit`, only with `--cap` and at an account where nothing was spent yet: a limit below one whole unit is set and read back, then one of a whole unit; `confirmed` when Meta shows the small one, `differs` when it shows none. Without such an account it stays open and the tool says so.
+- `--cap <amount>` at most 100.00 in the account's currency, only one whole unit or more above what is spent; without it `setAccountCap` never leaves. `--seen-spent`, `--seen-budget` for the units. `cap_restart` only at an account that has spent and never had a limit, else it stays open and says so.
 - `--record bid_unit=confirmed` (or `=differs`) writes one point and its day and sends nothing; it never writes `everPassed`. `bid_unit` is printed as "costs money, not part of this check".
 - `dsa_defaults` puts the former names back; when both were empty our own company's name stays and is printed. `--only form_status` by name only. `page_again` only with `--page`.
 - Every test runs against the speaker; the token of the tests is a made-up text and a test proves that it is in no output line. A test that would open a connection fails.
@@ -29,7 +28,7 @@ Staff can later run `node tools/ads/live-meta.mjs` once per version of Meta's in
 
 - without `--send` it prints the requests with the credentials replaced and sends nothing; each point confirmed; one that differs; a kill half-way, then the tidy-up of the next run
 - each forbidden operation is tried and refused: a start of a campaign, a budget or an end day above its own, a cap without the flag, above 100.00 and below what is spent, an account with somebody else's campaign
-- the points of Q41.1557, the six of Q41.1549 and `cap_below_unit` each have their question, or the printed reason why not
+- the points of Q41.1557 and the six of Q41.1549 each have their question, or the printed reason why not
 - `node autobuild/steps/tadf2-checks.mjs tests tools/test/ads-live-meta.test.ts` passes
 - `node autobuild/steps/tadf2-checks.mjs needs`, `untouched`, `scope TADF2S16` pass
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0; the full `pnpm verify` ended with exit 0

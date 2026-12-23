@@ -12,7 +12,7 @@ Round 1, 23 December 2026: three independent critics (money and completeness, st
 | M4 | Applied in S07 with both cases, and a bound: at most two new limits a day from failed checks, else the 10 changes a day at Meta would be used up. Departure 5 |
 | M5 | Applied: ask 3; else S10 owns `PT/run/cap-world.ts`; S05a, point 6 decides. Confirmed in TADSS08a |
 | M6 | Applied: `faultyBinding` and the core's seam in S12, S13's three through it, the registering file in the Owns of both; ask 11 |
-| M7 | Applied, with one change: see "Not applied as asked" |
+| M7 | Applied, then replaced by a decision of the chain session: see "After round 1" |
 | M8 | Applied: 190 for `listLeads` too (S04a, S01b). Departure 7 |
 | M9 | Applied: S09b, S05a point 5 |
 | M10 | Applied: S07 with a case; ask 5. With M2 the looks last up to 15 minutes, so it matters more than before |
@@ -56,8 +56,6 @@ Round 1, 23 December 2026: three independent critics (money and completeness, st
 
 ## Not applied as asked
 
-- **M7**: "refuse a cap below one whole unit; the old cap stays". Refusing leaves the worse state: an account without a limit has none at all, and one with an old limit of 500.00 and no money left keeps it. The binding asks for exactly one whole unit instead, and refuses with `cap_too_small` only when the limit there is that low already. The start is
-  held in every case (`check_cap`: more is left than the share). Nothing below one whole unit ever leaves before the live point `cap_below_unit` is confirmed, which is what the finding wanted.
 - **C5**, **C7**: above.
 
 ## Found while working the findings in
@@ -65,6 +63,14 @@ Round 1, 23 December 2026: three independent critics (money and completeness, st
 - With M2, a cap stays in flight for up to 15 minutes, for a second request up to 30. Pauses and lowering changes do not wait for it (S07).
 - The rule of 60 seconds, new for the cap and in the spec for the names, makes `nextStep` depend on the time. After a lost answer the core may be given another step than the one in doubt: point 15, S05a point 3, ask 4.
 - TADS replanned meanwhile: Q41.1519, the end day from the ad sets and the rounded budget in `outside.ts` are in its briefs now. The old points 11 and 15 were corrected.
+
+## After round 1
+
+- **Decision of the chain session, 23 December 2026, on M7 and departure 4.** Round 1 ended with "ask for exactly one whole unit". That could be up to 0.99 more than is left. Now: never more than spent plus the share left; with less than one whole unit left no limit is changed, our campaigns of the account get a safety pause, starts are held, and the next limit comes with one whole unit. No live point,
+  no `belowUnitConfirmed`. Changed: S01c (which also corrects the cases of `order.json` S01a wrote for the older rule), S04d, S05a, S07, S08, S10, S16, S17, S19, S20, PLAN_NOTES.
+- **Found while working it in.** With 0 left and a limit that leaves 0, `check_cap` would have allowed a start, because 0 is not above 0: a start now needs one whole unit of the share. The second request of a change (`cap_again`) can meet a used-up share too: it is refused, the first and too high limit stands, and the pause covers it.
+- **From S01a's review**: Q41.1546, 5 with ad sets that have no end day: `end_day_unknown` (point 20).
+- The brief of S01a still holds the older rule for small amounts. It is done and not edited; S01c's brief wins.
 
 ## Warnings of `validate`
 

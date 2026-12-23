@@ -12,7 +12,7 @@ A written answer to one question: can a request that raises spending leave outsi
 - `autobuild/steps/TADF2-common.md`
 - `node autobuild/steps/tadf2-checks.mjs req Q41.1502 Q41.1508.2 Q41.1508.4 Q41.1546 Q41.1548 Q41.1549`
 - `packages/server/src/advertising/platforms/meta/{raising,steps,end-days,cap,cap-steps,before-start,bids,errors,person}.ts`, `live.json`
-- `packages/server/src/advertising/{plans/launch,plans/end-days,changes/order,changes/claim}.ts`, and where the guard's end day comes from (`limits/guard-input.ts`, Q41.1546, 3)
+- `packages/server/src/advertising/{plans/launch,plans/end-days,changes/order,changes/claim,watch/resume}.ts`, and where the guard's end day comes from (`limits/guard-input.ts`, Q41.1546, 3)
 - `packages/ads-wire-meta/src/{change,money,accounts}.ts`; the list of refusals in `tools/ads/live-meta.mjs` and `tools/ads/live/run.mjs`: what could the tool spend
 - `autobuild/PLAN_NOTES.md`, "Departs from the spec"
 - **Not** the reports of the builders
@@ -25,7 +25,8 @@ A written answer to one question: can a request that raises spending leave outsi
 
 - the report has `Reviewed on:`, `Read:` (file and commit), `Findings:` (each: how much could be spent, file and line, the order of events, the test that would show it; or "none"), `Looked at and found sound:` (at least eight)
 - the questions are answered one by one: the first cap with our own figures that are too low or too high; a count that starts anew after `applied`; currencies with other digits; a cap in doubt and a newer one; a start in the 15 minutes; an ad set without an end; a money point that turns
-  `differs` in an account that runs; money spent between writing and sending a cap; one whole unit in place of less
+  `differs` in an account that runs; money spent between writing and sending a cap; **less than one whole unit of the share left: no request sets a limit, the campaigns of the account are paused by the core, no start gets through, and only a judged start under a new limit ends it** (an old limit of 500.00 stands there all the while: what if the pause fails, or a
+  person starts the campaign?)
 - `node autobuild/steps/tadf2-checks.mjs scope TADF2S19`, `untouched` and `T` pass
 
 ## Out of scope

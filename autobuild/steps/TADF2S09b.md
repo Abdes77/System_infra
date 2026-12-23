@@ -25,6 +25,7 @@ An ad set shown in Europe is made only after both names stand in the account and
 ## Settled
 
 - `dsa_read:1`, `dsa_set` (`raises: false`), `dsa_check`; `dsa_read:<n>` again when the last read is no longer fresh (`isFresh`, 60 seconds). A `dsa_set` whose answer was lost is read back as what it was, not read anew: by the rule S05a found (its point 3). The journal keeps only `{ state }`; the names live in the closures of `keep` and `expect`, built from `facts`.
+- The end day of a new ad set comes from `P/end-days.ts` (S09a). With `end_day_unknown` nothing is sent, the reads of the names included; `order.json` has `create_ad_group.end_day_none_there` and `.end_day_one_missing` for it.
 - A bid with an amount in `create_campaign`, `create_ad_group` or `set_bid` is refused before anything of the change is sent, so no campaign is left behind without its ad sets. `nextStep` takes the points of `live.json` as an argument with the file as default.
 - `bid_no_way_back` needs to know whether the campaign has a cap now. No read of the wire shows it: the last **applied** bid of our journal says it (the campaign's create or a later `set_bid`), read where S05a says. Unknown, or a sign that a person changed the campaign: refused.
 - Categories go to the campaign and to **every** ad set, from `facts.campaign`.

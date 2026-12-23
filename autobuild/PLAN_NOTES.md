@@ -47,8 +47,9 @@ record of the builder's run (`fullrun`) from a copy, because every `verify.mjs -
 2. **How old `cap_before` may be** (Q41.1548, 2: "the one read in this same change"). At most 60 seconds, as for the names; else it is read again. An old number is too low, Meta refuses a limit below what is spent, and the old, higher limit would stay.
 3. **When a limit counts as not set** (Q41.1548, 3: the one read right after it). The wire's note says that a cap works after about 15 minutes. It is looked at every 60 seconds for 15 minutes before `not_confirmed`; and after an account's first limit with spending before it once more at 15 minutes, because the count may start anew late. The change stays in flight
    all the while, so no start slips in.
-4. **Very small limits** (Q41.1548, 3: 0 is written as 0.01). Whether Meta takes `"0.40"` or `"0.01"` for 0, "no limit", stands on no page. Below one whole unit of the currency the binding asks for one whole unit; when the limit there is that low already, it sends nothing (`cap_too_small`). One whole unit is up to 0.99 more than is left, but far less than what would stand otherwise: no limit at all, or an old one of hundreds. The start is held by `check_cap` in both cases. A new
-   point `cap_below_unit` of `live.json` lifts it; it is no money point, because until then nothing small is sent.
+4. **A share that is used up** (Q41.1548, 3: 0 is written as 0.01; a decision of the chain session, 23 December 2026, in place of an earlier "one whole unit"). A limit never asks for more than spent plus the share left, not by a cent. With less than one whole unit of the currency left, 0 included, no limit is changed (`share_used_up`): whether Meta takes `"0.40"` or
+   `"0.01"` for 0, "no limit", stands on no page. Instead the core pauses our campaigns of the account (`system_share_used`), starts are held, and the next limit is asked for when one whole unit is left again. The old limit stands meanwhile, so the pause protects the money. No live point lifts this. A binding cannot pause: S07 does it in the job that would propose the
+   limit (`plans/end-days.ts`, which sees `shareLeft`) and where a refused limit is recorded.
 5. **A failed limit and a launch** (Q41.1548, 8: the start waits while one is open). It waits until one is applied. By the spec's words the start would go on after a failed one, run into `check_cap` and end `failed` for good. And a limit that is too high at the start gives a new limit and a waiting start, at most twice a day.
 6. **What is cancelled** (Q41.1548, 7: older ones that were not sent). Not one whose journal holds the step `cap`, because its looks back must end. The cancelling after 24 hours raises `cap_failed`: 17/1885172 is class `quota`, the core repeats it hourly and never asks the binding, so Q41.1548, 5 ("every one that ends `failed`") would stay silent.
 7. **`listLeads` without the Page's token** is answered 190 by the speaker, though Meta's guide does not demand the token there: Q41.1551, 1 wants it, so its absence must show.
@@ -60,7 +61,7 @@ Where the spec does not fit the code in `main` (or the contracts of the other tr
 
 1. **"Asked" of a cap, Q41.1548, 3.** The spec makes one exception, the amount 0. `wire/src/change.ts` (`capText`) writes the smallest unit for **every** amount that rounds down to 0 in Meta's unit. That happens above 0 where Meta's unit
    is coarser than ours: TWD, CRC (whole at Meta, two digits with us), BHD, JOD (hundredths, three digits): 50 minor units of TWD go out as `"1"`, read back 100. By the spec's words that is "higher than asked", so a right cap would end as `not_confirmed`.
-   Since departure 4 amounts that small leave only once `cap_below_unit` is confirmed; the rule stays right for them and for `"1"`. Done: S01c freezes "asked is what the wire writes, read back"; S04d gets it from the wire's own request, without a second table of currencies.
+   Since departure 4 less than one whole unit is never asked for, so the case cannot arise any more. What stays: "asked" is what the wire writes, rounded down in TWD, CRC, BHD and JOD; S01c freezes that, and S04d reads it from the wire's own request, without a second table of currencies.
 2. **`cap: null` has two meanings.** `wire/src/accounts.ts` (`readCap`) gives null for "no cap" and for a currency Meta does not list. Q41.1548, 1 reads it as "first cap". Harmless: `setAccountCap` throws for such a currency and no start is allowed. S04d says it.
 3. **A count that starts anew late**, after the change is `applied` (more than 15 minutes after the first limit): caught by `check_cap` before each start and by the daily comparison (points 9 and 10); a campaign that runs already is held by the guard alone. Departure 3 closes the first 15 minutes. A case in S04d, a question in S19.
 4. **Our own figures for the first limit.** Q41.1519 wants `spentMinor` from "our own figures"; TADS's brief TADSS16 (c96fa22df) still takes "campaign sums of the account plus `spent_archived_minor`". The wire's note `readFigures` says that sums of campaigns lose deleted objects, and Q41.1555, 1 counts money at the account. With a campaign
@@ -87,6 +88,7 @@ Where the spec does not fit the code in `main` (or the contracts of the other tr
 17. **Step kinds.** The spec calls S05 `docs`; S05a is `integrate`, so that its report has "Plan changes needed:".
 18. **A simulated limit.** TADS's simulated Meta (TADSS08a) knows `cap: null` until a limit is set, and no more: spending does not stop at it, an amount below what is spent is taken, the count never starts anew. Q41.1548 cannot be proven with it. An ask of TADS; else S10 builds `PT/run/cap-world.ts`.
 19. **Where B4's faults live.** Twelve faults are named, and no file for them: seven and S13's three are mistakes of the binding (`faultyBinding`, S12), two of the core (`stop_time_believed`, `object_rate_holds_account`), which need a seam in tests. TADR's `--plant` has only the shared ones. An ask of TADR.
+20. **A new ad set beside ad sets without an end day, Q41.1546, 5.** When none of them has one and the change names a day, the spec can be read as `end_day_unknown` or as the day of the change (review of S01a). Settled: `end_day_unknown`, nothing sent. When some have one, the earliest known counts. Cases in S01c, code in S09a (`P/end-days.ts`), used by S09b.
 
 ## Asks of other tracks
 
@@ -100,11 +102,13 @@ For the chain session to pass on; nothing here was sent by this agent. TADS as r
 4. TADSS17: a step in doubt is found again as it was sent, by the `now` of its sending or by its key (point 15).
 5. A `set_account_cap` whose journal holds the step `cap` is never cancelled, neither by a newer one nor after 24 hours (departure 6).
 6. TADSS14b: at Meta the address `https://fb.me/` of an ad with a lead form is no change by a person (point 11).
+7. For the used-up share (departure 4) S07 needs three things as TADS plans them now; none is new work, they should only not change: `shareLeft(tx, { accountId })` callable from the end-days job and from the record (TADSS13b), `pauseCampaign` with a cause `system_<code>` that cancels no open change (TADSS15b), and the table of causes in `watch/resume.ts`, to which a
+   later track adds one line with a condition of its own (TADSS23b).
 
 **TADR**, before its S02 and S06 freeze the frame (S04b's report brings the final list)
 
-7. The speaker's check takes a list of members that are sent in another form, and names for a single fixture (point 6).
-8. `runWith` gives the speaker a look into the world: currency, digits and zone of an account or object, the Page of a form (point 7).
-9. A speaker may refuse a request before the simulated platform acts: `refusalOf` (point 8).
-10. `findByMarker` and `findAccounts` may arrive without their marker; the simulated platform then answers with all objects (point 9).
-11. Planted faults can be registered per platform, faults of the binding and of the core included (point 19); and the names under which `ads-bindings.mjs` writes a platform's readings to `autobuild/kpi.json` (`kpis` accepts `KAD26` and `KAD26:meta`).
+8. The speaker's check takes a list of members that are sent in another form, and names for a single fixture (point 6).
+9. `runWith` gives the speaker a look into the world: currency, digits and zone of an account or object, the Page of a form (point 7).
+10. A speaker may refuse a request before the simulated platform acts: `refusalOf` (point 8).
+11. `findByMarker` and `findAccounts` may arrive without their marker; the simulated platform then answers with all objects (point 9).
+12. Planted faults can be registered per platform, faults of the binding and of the core included (point 19); and the names under which `ads-bindings.mjs` writes a platform's readings to `autobuild/kpi.json` (`kpis` accepts `KAD26` and `KAD26:meta`).

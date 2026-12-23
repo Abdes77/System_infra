@@ -273,7 +273,10 @@
       },
       "protect": [
         "autobuild/steps/tadf2-checks.mjs",
-        "autobuild/specs"
+        "autobuild/specs",
+        "packages/server/test/advertising/platforms/meta/cases/order.json",
+        "packages/server/test/advertising/platforms/meta/cases/order.ts",
+        "packages/server/test/advertising/platforms/meta/cases/order.test.ts"
       ],
       "skip_verify": true
     },
@@ -284,21 +287,22 @@
       "kind": "test",
       "model": "opus",
       "effort": "high",
-      "why": "Money cases worked out by hand and 250 countries measured on a map: a wrong expected value would make wrong code pass, so opus at high with an independent review.",
+      "why": "Money cases worked out by hand, a rule of TADF2S01a's cases corrected and 250 countries measured on a map: a wrong expected value would make wrong code pass, so opus at high with an independent review.",
       "depends_on": [],
       "covers": [
         "Q41.1508",
         "Q41.1547",
-        "Q41.1548"
+        "Q41.1548",
+        "Q41.1546"
       ],
       "checks": [
         "node autobuild/steps/tadf2-checks.mjs free",
         "node autobuild/steps/tadf2-checks.mjs untouched",
         "node autobuild/steps/tadf2-checks.mjs scope TADF2S01c",
-        "node autobuild/steps/tadf2-checks.mjs report TADF2S01c 'Rule 14:' 'Map:' 'Not clear in the spec:'",
+        "node autobuild/steps/tadf2-checks.mjs report TADF2S01c 'Rule 14:' 'Map:' 'Cases corrected:' 'Not clear in the spec:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S01c",
         "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cases/judgments.test.ts",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/platforms/meta/cases/judgments.test.ts packages/server/test/advertising/platforms/meta/cases/order.test.ts",
         {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
@@ -907,7 +911,7 @@
         "node autobuild/steps/tadf2-checks.mjs report TADF2S07 'Rule 14:' 'Provides:' 'Lines in files of other tracks:'",
         "node autobuild/steps/tadf2-checks.mjs verified TADF2S07",
         "node autobuild/steps/tadf2-checks.mjs types",
-        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/changes/order-cap.test.ts packages/server/test/advertising/changes/claim-cap.test.ts packages/server/test/advertising/plans/cap.test.ts",
+        "node autobuild/steps/tadf2-checks.mjs tests packages/server/test/advertising/changes/order-cap.test.ts packages/server/test/advertising/changes/claim-cap.test.ts packages/server/test/advertising/plans/cap.test.ts packages/server/test/advertising/plans/share-used.test.ts",
         "pnpm test packages/server/test/advertising",
         {
           "cmd": "node tools/kpi/ads-server.mjs --only KAD2 --gate",

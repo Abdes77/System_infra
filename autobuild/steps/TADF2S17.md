@@ -20,7 +20,7 @@ Somebody who did not build it has tried to make Meta spend too much, reach a str
 
 ## Settled
 
-- Tried at least: a second cap while the first is in doubt; money spent, or taken back, while a cap waits; a count that starts anew after 14 and after 16 minutes; a launch whose first cap fails; a circle over a border from every country near Europe; a Page sold to another tenant between plan and start; two apps and one app; a lost answer at every step of every change; an ad set a person adds just before a start;
+- Tried at least: a second cap while the first is in doubt; money spent, or taken back, while a cap waits; a count that starts anew after 14 and after 16 minutes; a launch whose first cap fails; a share that is used up while campaigns run under an old, high limit; a circle over a border from every country near Europe; a Page sold to another tenant between plan and start; two apps and one app; a lost answer at every step of every change; an ad set a person adds just before a start;
   names a person changes in the same minute; a month that turns during a cap; a currency with other digits; a key switched off in the middle of a change.
 - A finding in the core or in another track's file is written down with its case and sent to the chain session by the report; it is not repaired here.
 

@@ -29,7 +29,7 @@ Everything the later steps rely on was looked up in the merged code, each differ
 6. **The simulated Meta** (`sim/meta.ts`): does its limit stop spending, refuse an amount below what is spent, start its count anew (at the first limit, late, on the 1st), show an old reading after a change, count 10 changes a day, refuse prepaid accounts? What is missing is `PT/run/cap-world.ts` of S10.
 7. **The frame of TADR**: `HEARD_AS`, names for one fixture, `look`, `refusalOf` before the simulated platform acts, lists without a marker; planted faults per platform; the names of the readings in `autobuild/kpi.json`.
 8. **`order.json` against the core**: each member of `facts`, each step with `from: 'core'` and each `after`. A case that is wrong is not changed here: it is listed, with the clause.
-9. **Where S07 works**: the place that ends a start after a failed check, the place that cancels old changes, and which of the spec's lines `main` holds already. Where a note of a change for staff is written (Q41.1550, 5; Q41.1546, 6).
+9. **Where S07 works**: the place that ends a start after a failed check, the place that cancels old changes, `shareLeft`, `pauseCampaign` and the causes it takes, the table in `watch/resume.ts` that says what ends a pause, and which of the spec's lines `main` holds already. Where a note of a change for staff is written (Q41.1550, 5; Q41.1546, 6).
 
 ## Done when
 
