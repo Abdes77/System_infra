@@ -44,7 +44,12 @@ const PROCEDURES: Readonly<Record<MoveEvent['event'], string>> = {
   stopped: 'experiments.stop',
 };
 
-async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow | null> {
+/** One test, or null; `lock` is `for update` or `for share`, held until the transaction ends. */
+export async function findPlatformTest(
+  conn: SqlRunner,
+  testId: string,
+  lock = '',
+): Promise<TestRow | null> {
   if (!isTestId(testId)) return null;
   const [row] = await conn.query(
     `select ${TEST_COLUMNS} from platform.experiments where id = $1::uuid ${lock}`,
@@ -55,7 +60,7 @@ async function find(conn: SqlRunner, testId: string, lock = ''): Promise<TestRow
 
 /** The test with its row locked until the caller's transaction ends. */
 async function locked(tx: SqlRunner, testId: string): Promise<TestRow> {
-  const row = await find(tx, testId, 'for update');
+  const row = await findPlatformTest(tx, testId, 'for update');
   if (!row) throw new ExperimentError('not_found');
   return row;
 }
@@ -240,5 +245,5 @@ export async function stopPlatformTest(
 
 /** One test, or null. */
 export async function readPlatformTest(conn: SqlRunner, testId: string): Promise<TestRow | null> {
-  return find(conn, testId);
+  return findPlatformTest(conn, testId);
 }

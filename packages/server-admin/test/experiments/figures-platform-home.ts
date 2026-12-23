@@ -1,5 +1,5 @@
 // The platform home of the figures as the stories see it: tests and units planted as the owner of the tables,
-// measured by src/experiments/measure.ts.
+// measured by src/experiments/measure.ts; totals are handed in through totals.ts.
 import { type AuthDb, authDb, type Row, type SqlRunner } from '@erp/db';
 import { withConn } from '@erp/db/testing';
 import { TEST_COLUMNS, type TestRow, testRowOf } from '@erp/server/experiments';
@@ -11,7 +11,7 @@ import {
 } from '../../../server/test/experiments/measured-kinds.ts';
 import { plannedRows } from '../../../server/test/experiments/planted-tests.ts';
 import { storedPlatformTest } from '../../../server/test/experiments/platform-tests.ts';
-import { measurePlatformSlice } from '../../src/experiments/index.ts';
+import { measurePlatformSlice, putPlatformTotals } from '../../src/experiments/index.ts';
 import type { FiguresHome, PlannedUnit, TotalRow } from './figure-stories/home.ts';
 import { deleteTests } from './platform-home.ts';
 
@@ -162,6 +162,9 @@ export function figuresPlatformHome(): FiguresPlatformHome {
     },
 
     totals: totalsOf,
+
+    put: (testId, input) =>
+      authDb('admin').transaction((tx) => putPlatformTotals(tx, { testId, ...input })),
 
     async unit(testId, unit) {
       const [row] = await authDb('admin').query<{ done: number; due: Date | null }>(

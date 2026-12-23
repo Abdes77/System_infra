@@ -39,10 +39,12 @@ import { dying } from './faulty-db.ts';
 import {
   asTenantOwner,
   indexOf,
+  NO_TRACE,
   plantPlanned,
   plantTest,
   tenantTotals,
   tenantUnit,
+  traces,
 } from './planted-tests.ts';
 import { standIns } from './stand-in-kinds.ts';
 
@@ -147,28 +149,6 @@ const commitWith =
   (wrap: (tx: SqlRunner) => SqlRunner): typeof commitChange =>
   (db, change) =>
     commitChange(db, { ...change, apply: (tx) => change.apply({ ...tx, query: wrap(tx).query }) });
-
-/** The audit rows, outbox entries and events a test left; of a planted one no event but `created`. */
-async function traces(t: Tenant, id: string) {
-  const ask = (text: string) =>
-    asTenantOwner<Record<string, unknown>>(t, text, [t.tenantId, id.toLowerCase()]);
-  return {
-    audits: await ask(
-      `select a.action, a.object_kind, a.actor_user_id, a.actor_staff_id, a.detail
-         from ${AUDIT_LOG_SOURCE} a
-        where a.tenant_id = $1::uuid and a.object_id = $2 order by a.id`,
-    ),
-    outbox: await ask(
-      `select o.topic, o.payload from ${OUTBOX_SOURCE} o
-        where o.tenant_id = $1::uuid and o.payload->>'testId' = $2 order by o.id`,
-    ),
-    events: await ask(
-      `select e.event, e.detail from tenant.experiment_events e
-        where e.tenant_id = $1::uuid and e.test_id = $2::uuid and e.event <> 'created'`,
-    ),
-  };
-}
-const NO_TRACE = { audits: [], outbox: [], events: [] };
 
 /** Goal, version, n, sum. */
 const inShort = async (t: Tenant, id: string) =>

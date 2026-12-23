@@ -93,7 +93,8 @@ export interface TestReport {
 type Kept = Pick<Verdict, 'state' | 'winner' | 'drop' | 'leadsDiffer'>;
 type Closed = Kept & { days: number; complete: boolean; settledUntil: string | null };
 
-const uncutKey = (key: string): string => `${key}:uncut`;
+/** F2: the goal under which the second total of an amount stands. */
+export const uncutKey = (key: string): string => `${key}:uncut`;
 /** F2: the goal under which the units are counted whose value never came. */
 export const missingKey = (key: string): string => `${key}:missing`;
 

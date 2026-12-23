@@ -242,7 +242,8 @@ it('a connection cut between the totals and the units leaves neither', async () 
     }),
   );
   await expect(measurePlatformSlice(id, LATER, { db: cutting })).rejects.toThrow();
-  expect(cut).toBe(1);
+  // The slice may hear of the cut before the call that made it has its answer.
+  await expect.poll(() => cut).toBe(1);
   expect(await inShort(id)).toEqual([]);
   expect(await measurePlatformSlice(id, LATER)).toMatchObject({ settled: 10 });
   expect(await inShort(id)).toEqual([

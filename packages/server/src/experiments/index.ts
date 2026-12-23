@@ -116,4 +116,5 @@ export {
   type TenantTickStep,
 } from './tenant-tick.ts';
 export { noteTenantUnits } from './tenant-units.ts';
+export { checkTotals, type PutTotals, putTenantTotals, storedTotals } from './totals.ts';
 export { oldUnitsBefore, removeUnits, TESTS_SLICE, type TenantWork, tenantWork } from './work.ts';

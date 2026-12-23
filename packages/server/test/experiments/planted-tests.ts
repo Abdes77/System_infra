@@ -1,6 +1,6 @@
 // Tests of a tenant written straight to the tables, for the software tests of the two ticks: a test
 // that ended a month ago, thousands of units, an index row that is behind.
-import { getTenantDb, type TestTenant } from '@erp/db';
+import { AUDIT_LOG_SOURCE, getTenantDb, OUTBOX_SOURCE, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { columnsOf, readTenantTest, type TestRow } from '@erp/server/experiments';
@@ -143,6 +143,28 @@ export async function tenantUnit(
   );
   return row ? { goalsDone: row.done, dueAt: row.due?.toISOString() ?? null } : null;
 }
+
+/** The audit rows, outbox entries and events a test left; of a planted one no event but `created`. */
+export async function traces(t: Where, id: string) {
+  const ask = (text: string) =>
+    asTenantOwner<Record<string, unknown>>(t, text, [t.tenantId, id.toLowerCase()]);
+  return {
+    audits: await ask(
+      `select a.action, a.object_kind, a.actor_user_id, a.actor_staff_id, a.detail
+         from ${AUDIT_LOG_SOURCE} a
+        where a.tenant_id = $1::uuid and a.object_id = $2 order by a.id`,
+    ),
+    outbox: await ask(
+      `select o.topic, o.payload from ${OUTBOX_SOURCE} o
+        where o.tenant_id = $1::uuid and o.payload->>'testId' = $2 order by o.id`,
+    ),
+    events: await ask(
+      `select e.event, e.detail from tenant.experiment_events e
+        where e.tenant_id = $1::uuid and e.test_id = $2::uuid and e.event <> 'created'`,
+    ),
+  };
+}
+export const NO_TRACE = { audits: [], outbox: [], events: [] };
 
 /** How many units each test of the tenant has, for those that have one. */
 export async function unitCounts(t: Where): Promise<Record<string, number>> {

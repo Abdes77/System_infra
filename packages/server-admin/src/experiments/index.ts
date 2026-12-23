@@ -11,3 +11,4 @@ export {
   stopPlatformTest,
 } from './store.ts';
 export { experimentsPart, PLATFORM_TICK_STEPS, type PlatformTickStep } from './tick.ts';
+export { putPlatformTotals } from './totals.ts';

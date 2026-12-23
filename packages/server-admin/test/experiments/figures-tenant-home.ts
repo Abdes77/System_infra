@@ -4,7 +4,7 @@
 import { type Actor, commitChange, getTenantDb, type TestTenant } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant } from '@erp/db/testing';
-import { measureTenantSlice } from '@erp/server/experiments';
+import { measureTenantSlice, putTenantTotals } from '@erp/server/experiments';
 import { dying } from '../../../server/test/experiments/faulty-db.ts';
 import {
   answerMeasured,
@@ -74,6 +74,7 @@ export function figuresTenantHome(tenant: TestTenant): FiguresTenantHome {
     },
 
     totals: (testId) => tenantTotals(tenant, testId),
+    put: (testId, input) => putTenantTotals(db, actor, { testId, ...input }),
     unit: (testId, unit) => tenantUnit(tenant, testId, unit),
 
     async close() {

@@ -47,7 +47,8 @@ export function mustBeAllowed(actor: Actor): void {
 
 const isTaken = (error: unknown): boolean => (error as { code?: unknown } | null)?.code === '23505';
 
-async function find(
+/** One test, or null; `lock` is `for update` or `for share`, held until the transaction ends. */
+export async function findTenantTest(
   conn: SqlRunner,
   tenantId: string,
   testId: string,
@@ -169,7 +170,7 @@ const moveStored = (
   decide: (row: TestRow, tx: SqlRunner) => Move | Promise<Move>,
 ): Promise<TestRow> =>
   commitMove(db, actor, action, testId, async (tx) => {
-    const before = await find(tx, db.tenantId, testId, 'for update');
+    const before = await findTenantTest(tx, db.tenantId, testId, 'for update');
     if (!before) throw new ExperimentError('not_found');
     return { before, move: await decide(before, tx) };
   });
@@ -320,5 +321,5 @@ export async function stopTenantTest(
 
 /** One test, or null. */
 export function readTenantTest(db: TenantDb, testId: string): Promise<TestRow | null> {
-  return db.read((tx) => find(tx, db.tenantId, testId));
+  return db.read((tx) => findTenantTest(tx, db.tenantId, testId));
 }
