@@ -7,6 +7,7 @@
 // instance's seam (`createAuth({ builtMethods })`) and is switched on with `SIGNIN_METHODS`.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startIdpMock } from '../../../../tools/idp-mock/server.mjs';
+import { afterAnswerDone } from '../../src/auth/after-answer.ts';
 import { authRouter, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
 import { instanceOf } from '../../src/auth/instance.ts';
 import { STEP_COOKIE } from '../../src/auth/signin-step.ts';
@@ -82,6 +83,7 @@ describe('password', () => {
     const email = `${unique(prefix)}@example.test`;
     await findOrCreateUser(email, auth);
     expect((await send('/email-otp/request-password-reset', { email })).status).toBe(200);
+    await afterAnswerDone();
     const otp = lastCode(email, 'password');
     const set = await send('/email-otp/reset-password', { email, otp, password: PASSWORD });
     expect(set.status).toBe(200);
@@ -165,6 +167,7 @@ describe('password', () => {
     const unknown = `${unique('tk-reset-unknown')}@example.test`;
     const forKnown = await send('/email-otp/request-password-reset', { email: known });
     const forUnknown = await send('/email-otp/request-password-reset', { email: unknown });
+    await afterAnswerDone();
     expect(forUnknown.status).toBe(forKnown.status);
     expect(forUnknown.status).toBe(200);
     expect(await forUnknown.clone().text()).toBe(await forKnown.clone().text());
@@ -187,6 +190,7 @@ describe('password', () => {
     const email = `${unique('tk-twice')}@example.test`;
     await findOrCreateUser(email, auth);
     expect((await send('/email-otp/request-password-reset', { email })).status).toBe(200);
+    await afterAnswerDone();
     const otp = lastCode(email, 'password');
     const first = await send('/email-otp/reset-password', { email, otp, password: PASSWORD });
     expect(first.status).toBe(200);
@@ -207,6 +211,7 @@ describe('password', () => {
     const email = `${unique('tk-equal')}@example.test`;
     const userId = await findOrCreateUser(email, auth);
     expect((await send('/email-otp/request-password-reset', { email })).status).toBe(200);
+    await afterAnswerDone();
     const otp = lastCode(email, 'password');
     const local = email.split('@')[0] as string;
     const answers: Response[] = [];
