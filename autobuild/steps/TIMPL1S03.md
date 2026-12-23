@@ -18,6 +18,8 @@ is "the design"; decisions L3 to L9 are its section 6.
 - Never read these whole; search the anchor, read around it: `packages/db/src/platform-api.ts` (`const CODES`, `oauth_state_put`); `packages/db/src/contract.ts` (`export interface PlatformApi `, `export type PlatformErrorCode`); `packages/db/src/schema/platform.ts` (its last block); `packages/server/test/isolation/world.ts` (`schedule_hook_routes`, `ids.scheduleBookingId`, `export async function fingerprint`); `packages/server/test/isolation/client-functions.test.ts` (`portal_domain_due: at`, `builds no SQL`); `packages/server/test/isolation-inputs/types.ts` (its last member); `docs/THREAT_MODEL.md` (`| CF-8`); `docs/HOWTO.md` (`^## `); `docs/design/part-40-changes.md` (`^\*\*L`, `^## 7`).
 - `packages/server/test/isolation/intake-profiles.test.ts` (S02: the cases this step turns green).
 
+Two facts found by S02: `array_position` on an array of two dimensions raises PostgreSQL's own error, so check `array_ndims` in an earlier statement than the search for a null element. The race helper `meetAt` (`packages/server-admin/test/intake-profiles/support.ts`): read the note on it in `autobuild/reports/TIMPL1S02.review.md`.
+
 ## Build
 
 1. **`packages/db/migrations/platform/4030_intake_profiles.sql`.** `platform.intake_profiles`: `id uuid primary key`, `name text not null` (1 to 80), `version int not null

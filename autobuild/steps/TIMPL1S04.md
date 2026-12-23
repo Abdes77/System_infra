@@ -18,6 +18,8 @@ is "the design"; decisions L3 to L9 are its section 6.
 - Never read these whole; search the anchor, read around it: `packages/api-contract-admin/src/contract.ts` (`const settingPresets`, `const staff = `); `packages/config/src/contract.ts` (`export interface FieldBody`); `docs/HOWTO.md` (`^## Add a staff permission`); `docs/design/part-40-changes.md` (`^\*\*L`, `Staff side`); the catalogs in `packages/i18n/locales` (`design.manage`).
 - `packages/server/src/intake/learned/format.ts` (S01), `packages/server-admin/test/intake-profiles/attack.test.ts` (S02), migration `4030` (S03).
 
+The race helper `meetAt` (`packages/server-admin/test/intake-profiles/support.ts`): read the note on it in `autobuild/reports/TIMPL1S02.review.md`.
+
 ## Build
 
 1. **Permission.** `'intake.profiles'` in `STAFF_PERMISSIONS` (`roles.ts`); `STAFF_ROLES.support` unchanged, no migration (`owner` holds every name). Label and description in `packages/i18n/locales/en.json`, namespace `admin`, `permissions`, beside `design.manage`; then
