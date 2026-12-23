@@ -70,3 +70,7 @@ One full `pnpm verify`, nothing else running: exit 1 in 2789 s; 75,881 tests pas
 - `packages/db/test/contract/sql-isolation.test.ts`: 4 cases, all time limits (5 s). Alone afterwards: red in 3 of 3 runs (4, 4 and 1 cases, all time limits); before the merge it had passed 3 of 3. Each case opens a new connection for each table and role (`seeded` times `client` and `migrator`), so its time grows with the number of tenant tables: 106 tables now, about 5 s.
 - `packages/server/test/inbox/send/window.test.ts`, KINB5 "through the job": time limit.
 - `apps/client/test/page-data-settings.test.tsx`: 12 cases. The first ended on its 5 s limit; the others failed on assertions, some with "Failed to fetch dynamically imported module". Alone afterwards: 12 of 12 passed, 3 of 3 runs. S01 changes nothing in `apps/client`.
+
+`inbox/send/window.test.ts` alone: red 3 of 3 on its 5 s limit before the merge of 8fd381775, which holds its repair (main 84d043c3).
+
+Cause of the `page-data-settings` reds (independent agent, diagnosis only): a knock-on, no product defect. Case 1 passes its 5 s limit when the transform cache is cold (inferred for that verify from the cache's file times); its body runs on into case 2, the two `act` scopes of React overlap, and nothing is drawn any more in the file. Shown by experiment: case 1 delayed gives 12 red with the same messages; its body parked, 1 red and 11 green; a longer limit on case 1, 12 green. The "Failed to fetch dynamically imported module" lines belong to other files, which test that case. The file is not changed here.

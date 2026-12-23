@@ -6,16 +6,18 @@
   "lean": true,
   "current": {
     "id": "TWS1S01",
-    "phase": "build",
+    "phase": "rescue",
     "attempt": 1,
     "base": "5ea34bf39e70a78962efa02be39a705dbc13cc59",
-    "issued": true,
-    "issued_at": "2026-12-23T16:48:33Z"
+    "issued": false,
+    "issued_at": "2026-12-23T16:48:33Z",
+    "rescue_reason": "blocked_report"
   },
   "steps": {
     "TWS1S01": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "rescued": true
     },
     "TWS1S02": {
       "status": "todo",
@@ -107,5 +109,13 @@
     "TWS1S13b"
   ],
   "watchdog": "trig_01J1i1Dav3FfqHP6aX54D4ZC",
-  "runner_started_at": "2026-12-23T16:48:29Z"
+  "runner_started_at": "2026-12-23T16:48:29Z",
+  "last_failure": {
+    "id": "TWS1S01",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TWS1S01.md) says:\nThe code of the step is complete and every named test command passes. One \"Done when\" item does not hold: no full `pnpm verify` ended with exit 0 on this machine. Three full runs were made on the final code and all three exited 1, each time only on 5 s, 10 s or speed limits of tests this step does not contain. No test, check or limit was changed. What is missing is one green full run, on a faster machine or by retry.\n\n## Full verify\n\nVerify: NOT green. Same code in all three runs; typecheck, lint and check passed in each.\n\n| Run | Result | Red |\n| --- | --- | --- |\n| 1 | exit 1 in 2559 s; 75714 tests passed, 6 failed | `request-path` \"a locked tenant answers 402\"; `ai-eval/builder` (4); `packages/db/test/contract/sql-isolation.test.ts` \"with tenant A set\" (5005 ms) |\n| 2 | exit 1 in 2701 s; 75716 passed, 4 failed | `request-path`, same case; `ai-eval/builder` (2); `sql-isolation`, same case (5006 ms) |\n| 3 | exit 1 in 2579 s; 75713 passed, 3 failed and one hook | `request-path`, same case; `tools/kpi/test/kpi.test.ts` `runSuite` (hook, 10 s); `packages/server/test/isolation/offline.test.ts` \"T21B grants\" (5007 ms); `packages/server/test/inbox/ai/kpi.test.ts` KINB9 (p95 8,064 ms aga",
+    "log": null,
+    "at": "2026-12-23T20:37:31Z"
+  }
 }
