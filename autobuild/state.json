@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-23T03:59:53Z",
   "runner": "016VpDmna8pLcaZQ8EC4eVau",
   "lean": true,
@@ -111,6 +111,5 @@
   ],
   "watchdog": "trig_01HVQ8c6qdQpPzoaizZ35QaK",
   "runner_started_at": "2026-12-23T03:59:56Z",
-  "taken_over_at": "2026-12-23T07:11:37Z",
-  "reason": "order 41: merging the repaired design of part 45 between two steps"
+  "taken_over_at": "2026-12-23T07:11:37Z"
 }
