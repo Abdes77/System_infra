@@ -7936,3 +7936,7 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - TIMPVMS04: the place has one member more than the brief names, `w` (only while `sub` walks `up`): the number of folders walked before, without which the folders that `up` brings could not be found again.
 - TIMPVMS04: `markOf` gives the mark as a value (the caller writes it with `JSON.stringify`), and `none` also for a mark over 60,000 characters or with neither `home` nor `me`; `writeGroupPlace` is the writer of the group place.
 - TIMPVMS04: a birthday of year 0 means none, as year 1 does; `queue` passes over what is no id; the id and token patterns of connectors/types/microsoft.ts are written again in the parts file, which exports none.
+- TIMPVMS05: no `waitMs` from `microsoft_contacts`: no header of Microsoft is known that says how much of a limit is left, so a 429 is left to the runner.
+- TIMPVMS05: a known limit: the lists other than rows (`objects`) have no way to hand on a wait, since `Paged` has no `waitMs`.
+- TIMPVMS05: every notice of the source names its object (`contacts` or `contact_groups`), also `groups_not_given`; the brief names codes and counts only.
+- TIMPVMS05: `isId` of microsoft-contacts-parts.ts is exported, so that the source judges the ids of groups and of the early row by the same pattern as the places.

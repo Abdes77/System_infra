@@ -246,7 +246,8 @@ const ID_PATTERN = /^[A-Za-z0-9_=-]{1,500}$/;
 /** As the connector takes it: `!` to `~` without `"`, `<`, `>`, `\`, `^`, backquote and braces. */
 const TOKEN_PATTERN = /^[!#-;=?-[\]_a-z|~]{1,8192}$/;
 
-const isId = (value: unknown): value is string =>
+/** Whether the connector takes the value as an id, and a place can hold it. */
+export const isId = (value: unknown): value is string =>
   typeof value === 'string' && ID_PATTERN.test(value);
 
 const ID = z.string().regex(ID_PATTERN);
