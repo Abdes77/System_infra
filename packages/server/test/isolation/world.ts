@@ -61,6 +61,8 @@ import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { egress, setEgressForTests } from '../../src/adapters/egress.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
+import { addOrganizationMember, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
+import { instanceOf } from '../../src/auth/instance.ts';
 import { connectionPin, createConnection, readConnection } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
@@ -86,7 +88,7 @@ import {
 } from '../../src/testing.ts';
 import { definitionHash } from '../../src/workflows/runs.ts';
 import { defineFakeOAuthConnector } from '../connectors/oauth-fake.ts';
-import { SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
+import { pickSlots, SCHEDULE_WORLD_RULES, slotsAhead } from '../isolation-inputs/schedule.ts';
 import type { TenantIds } from '../isolation-inputs/types.ts';
 import { addCalendlyConnection } from '../schedule/calendly-support.ts';
 
@@ -712,11 +714,21 @@ async function crmPin(): Promise<Pin> {
   return { templateId: crm.id, version: seeded.version };
 }
 
+/** The member of both tenants: created once, the address proven as `seedTenant` proves one. */
+async function dualUser(email: string): Promise<string> {
+  const userId = await findOrCreateUser(email);
+  const context = await instanceOf(createAuth()).$context;
+  await context.internalAdapter.updateUser(userId, { emailVerified: true });
+  return userId;
+}
+
 interface TenantPlan {
   sentinel: string;
   /** Published versions besides the first. */
   extraVersions: number;
-  dualEmail: string;
+  /** What both tenants use, made once before either is built. */
+  crm: Pin;
+  dualId: string;
   /** The tenant's manual USD to SEK `spot` rate: its day (different per tenant) and value. */
   manualRate: { day: string; rate: string };
 }
@@ -725,16 +737,16 @@ async function buildTenant(
   app: TestApp,
   shared: World['shared'],
   plan: TenantPlan,
-  crm: Pin,
-): Promise<{ tenant: Tenant; draftTypeId: string; dualId: string }> {
+): Promise<Tenant> {
   const { sentinel } = plan;
   const email = (who: string) => `${who}.${sentinel}@example.test`;
   const ownerEmail = email('owner');
   const seeded = await seedTenant({
     subdomain: sentinel,
     plan: PLAN,
-    users: [ownerEmail, email('member'), email('spare'), plan.dualEmail],
+    users: [ownerEmail, email('member'), email('spare')],
   });
+  await addOrganizationMember(seeded.tenantId, plan.dualId);
   const db = getTenantDb(seeded.tenantId);
   const user = (address: string) => seeded.users[address] as string;
   // The owner pays: `billing.portal` is theirs. Written before any request reads the tenant.
@@ -760,7 +772,7 @@ async function buildTenant(
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [crm],
+    pins: [plan.crm],
     doc: provisionDoc(shared, own, sentinel),
     storage: 2,
   });
@@ -779,8 +791,9 @@ async function buildTenant(
   const draft = await getDraft(db);
   await applyDraftOps(db, actor, { expectedRev: draft?.rev ?? 0, ops: [draftType.op] });
 
-  for (const address of [ownerEmail, email('member'), email('spare'), plan.dualEmail]) {
-    await setUserRoles(db, actor, user(address), [shared.roleId]);
+  const members = [ownerEmail, email('member'), email('spare')].map(user);
+  for (const userId of [...members, plan.dualId]) {
+    await setUserRoles(db, actor, userId, [shared.roleId]);
   }
   // The logo before the first request too: the app keeps the tenant a request resolved, its branding
   // included, for a few seconds (`workspaceResolver`), so a logo set later would be missing from
@@ -1572,12 +1585,12 @@ async function buildTenant(
     portal: { cookie: portalSession.cookie, portalUserId: portalActiveUserId, email: portalEmail },
   };
   await refresh(tenant);
-  return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
+  return tenant;
 }
 
 /**
  * The schedule of a tenant (TSCHS09): bound to the CRM booking type, `SCHEDULE_WORLD_RULES` saved,
- * one meeting booked by the owner a day ahead, `schedule.slots` and `schedule.book` (its title and
+ * one meeting booked by the owner on a day of `slotsAhead`, through `schedule.slots` and `schedule.book` (its title and
  * customer carry the sentinel), and a `calendly` connection with the test token sealed in its box,
  * not linked (the valid calls of `schedule.calendly.*` link it against the fake of Calendly).
  * Answers the booking, a second free slot and the connection.
@@ -1592,7 +1605,7 @@ async function seedSchedule(
   await setScheduleSettings(db, actor, SCHEDULE_WORLD_RULES, version);
   const offered = await as.call('schedule.slots', slotsAhead());
   const slots = (offered.data as { slots?: { id: string }[] }).slots ?? [];
-  const [first, second] = slots;
+  const [first, second] = pickSlots(slots);
   if (offered.status !== 200 || !first || !second) {
     throw new Error(`world: schedule.slots answered ${offered.status} with ${slots.length} slots`);
   }
@@ -1910,34 +1923,33 @@ export async function createWorld(app: TestApp): Promise<World> {
     attachmentFieldId: newId(),
     roleId: newId(),
   };
-  const dualEmail = `dual.k1${run}@example.test`;
-  const planA: TenantPlan = {
-    sentinel: `k1a${run}`,
-    extraVersions: 0,
-    dualEmail,
-    manualRate: { day: '2026-01-05', rate: '10.5' },
-  };
-  const planB: TenantPlan = {
-    sentinel: `k1b${run}`,
-    extraVersions: 2,
-    dualEmail,
-    manualRate: { day: '2026-01-06', rate: '99' },
-  };
-  // One tenant after the other, never at the same time: with a leak between them (the self-test's
-  // `policy`) two builds at once disturb each other, the world fails, and every case of the file is
-  // skipped instead of naming what leaked.
+  // What A and B share, once and before either: the plan above, the CRM template and the user who
+  // is a member of both. Everything in `buildTenant` after that is the tenant's own (its rows, its
+  // addresses, its platform rows by its id), so the two are built at once.
   const crm = await crmPin();
-  const a = await buildTenant(app, shared, planA, crm);
-  const b = await buildTenant(app, shared, planB, crm);
-  const onA = await signInAs(dualEmail, a.tenant.ids.host);
-  const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
-  return {
-    a: a.tenant,
-    b: b.tenant,
-    dual: { userId: a.dualId, email: dualEmail, onA },
-    outsider,
-    shared,
-  };
+  const dualEmail = `dual.k1${run}@example.test`;
+  const dualId = await dualUser(dualEmail);
+  const [a, b] = await Promise.all([
+    buildTenant(app, shared, {
+      sentinel: `k1a${run}`,
+      extraVersions: 0,
+      crm,
+      dualId,
+      manualRate: { day: '2026-01-05', rate: '10.5' },
+    }),
+    buildTenant(app, shared, {
+      sentinel: `k1b${run}`,
+      extraVersions: 2,
+      crm,
+      dualId,
+      manualRate: { day: '2026-01-06', rate: '99' },
+    }),
+  ]);
+  const [onA, outsider] = await Promise.all([
+    signInAs(dualEmail, a.ids.host),
+    signInAs(`outsider.k1${run}@example.test`, b.ids.host),
+  ]);
+  return { a, b, dual: { userId: dualId, email: dualEmail, onA }, outsider, shared };
 }
 
 /**
