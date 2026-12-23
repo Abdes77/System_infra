@@ -46,12 +46,12 @@ export const LINE_RULES = Object.freeze({
 const BULLET = '[•‣◦●○▪■\\uf0b7\\uf0a7]';
 const OTHER_MARK = '(?:[*–-]|\\p{Nd}{1,3}[.)]|\\p{L}\\))';
 export const LIST_MARK = new RegExp(`^(?:${BULLET}|${OTHER_MARK}(?=\\s))`, 'u');
-const ONLY_MARK = new RegExp(`^(?:${BULLET}|${OTHER_MARK})$`, 'u');
+export const ONLY_MARK = new RegExp(`^(?:${BULLET}|${OTHER_MARK})$`, 'u');
 /** The number of a list as it stands on the page before a text from right to left: `.1`, `(1`. */
 export const TURNED_MARK = /^([.(])(\p{Nd}{1,3})$/u;
 
 /** A word with letters. */
-const WORD = new RegExp(
+export const WORD = new RegExp(
   `[\\p{sc=Han}\\p{sc=Hiragana}\\p{sc=Katakana}]{1,${LINE_RULES.shortWord}}|` +
     `[\\p{sc=Thai}\\p{sc=Lao}\\p{sc=Khmer}\\p{sc=Myanmar}]{1,${LINE_RULES.longWord}}|` +
     '\\p{L}[\\p{L}\\p{M}]*',
@@ -73,7 +73,7 @@ export function weightedMiddle(values: readonly (readonly [value: number, weight
 export const usualHeight = (runs: readonly TextRun[]): number =>
   weightedMiddle(runs.map(({ height, text }) => [height, text.length]));
 
-interface Row {
+export interface Row {
   /** Of its first run. */
   baseline: number;
   /** The least height of its letters. */
@@ -120,7 +120,7 @@ function hostOf(run: TextRun, rows: readonly Row[], at: number, tallest: number)
 }
 
 /** The runs of each baseline, from top to bottom. */
-function rowsOf(runs: readonly TextRun[]): Row[] {
+export function rowsOf(runs: readonly TextRun[]): Row[] {
   const rows: Row[] = [];
   for (const run of runs.toSorted((one, two) => one.baseline - two.baseline)) {
     let row: Row | undefined;

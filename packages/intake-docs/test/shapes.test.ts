@@ -57,7 +57,15 @@ describe('DOC_LIMITS', () => {
 describe('the entries of the package', () => {
   it('are the two of package.json, and load by their names', async () => {
     const root = await import('@erp/intake-docs');
-    expect(Object.keys(root)).toEqual(['DOC_LIMITS', 'readDocument']);
+    expect(Object.keys(root)).toEqual([
+      'DOC_LIMITS',
+      'cropPlace',
+      'cutBands',
+      'wholeImage',
+      'drawPage',
+      'DocReadError',
+      'readDocument',
+    ]);
     expect(root.DOC_LIMITS).toStrictEqual(api.DOC_LIMITS);
     expect(Object.keys(await import('@erp/intake-docs/testing')).sort()).toEqual([
       'borderDocuments',

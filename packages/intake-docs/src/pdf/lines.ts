@@ -57,7 +57,8 @@ function withItsMark(runs: TextRun[]): TextRun[] {
   return [{ ...first, text: `${digits}${sign === '.' ? '.' : ')'}` }, ...rest];
 }
 
-function boxOf(runs: readonly TextRun[], page: Pick<PageRead, 'width' | 'height'>): Box {
+/** Around the runs, in fractions of the upright page. */
+export function boxOf(runs: readonly TextRun[], page: Pick<PageRead, 'width' | 'height'>): Box {
   const around = { ...(runs[0] as TextRun).box };
   for (const { box } of runs) {
     around.x0 = Math.min(around.x0, box.x0);
@@ -74,24 +75,78 @@ function boxOf(runs: readonly TextRun[], page: Pick<PageRead, 'width' | 'height'
   };
 }
 
-/** The lines of a page's runs, or of those that are left of them. */
-export function pageLines(page: Pick<PageRead, 'width' | 'height' | 'runs'>): PageLine[] {
-  const { runs } = page;
-  const rtl = runsRightToLeft(runs);
-  const usual = usualHeight(runs);
-  const lineOf = (row: readonly TextRun[]): PageLine => {
-    // On a page from right to left so are its lines without such letters: rows of numbers, names.
-    const right = rtl || runsRightToLeft(row);
-    const ordered = inOrder(row, right);
-    const own = right ? withItsMark(ordered) : ordered;
-    const text = own.map((run) => run.text).join(' ');
-    // Sizes are sums of what the page says, so an exact one can come a little short.
-    const isHeading = usualHeight(row) >= LINE_RULES.heading * usual - 0.01;
-    const role = isHeading ? 'heading' : LIST_MARK.test(text) ? 'item' : 'text';
-    return { runs: own, text, box: boxOf(row, page), role };
-  };
-  const isLevel = ({ box, height }: TextRun) => box.y1 - box.y0 <= LINE_RULES.level * height;
+/** What the role and the order of a line hang on, from all runs of its page. */
+export interface PageText {
+  width: number;
+  height: number;
+  /** The height most of its text has. */
+  usual: number;
+  rtl: boolean;
+}
+
+export const textOfPage = ({
+  width,
+  height,
+  runs,
+}: Pick<PageRead, 'width' | 'height' | 'runs'>) => ({
+  width,
+  height,
+  usual: usualHeight(runs),
+  rtl: runsRightToLeft(runs),
+});
+
+/** Text that is turned on the page is not level. */
+export const isLevel = ({ box, height }: TextRun): boolean =>
+  box.y1 - box.y0 <= LINE_RULES.level * height;
+
+/** A line of runs that stand from left to right. */
+export function lineOf(row: readonly TextRun[], page: PageText): PageLine {
+  // On a page from right to left so are its lines without such letters: rows of numbers, names.
+  const right = page.rtl || runsRightToLeft(row);
+  const ordered = inOrder(row, right);
+  const own = right ? withItsMark(ordered) : ordered;
+  const text = own.map((run) => run.text).join(' ');
+  // Sizes are sums of what the page says, so an exact one can come a little short.
+  const isHeading = usualHeight(row) >= LINE_RULES.heading * page.usual - 0.01;
+  const role = isHeading ? 'heading' : LIST_MARK.test(text) ? 'item' : 'text';
+  return { runs: own, text, box: boxOf(row, page), role };
+}
+
+/** A part of the page that was looked at as a table. */
+export interface Block {
+  /** Its first and last baseline. */
+  from: number;
+  to: number;
+  /** Its rows, when they are to be lines as they stand; none for a table. */
+  rows: readonly (readonly TextRun[])[];
+}
+
+/** The lines of a page. `blocks`, from top to bottom, are taken out of it: their runs are none of
+ * the lines, or lines of their own. */
+export function pageLines(
+  page: Pick<PageRead, 'width' | 'height' | 'runs'>,
+  blocks: readonly Block[] = [],
+  taken: ReadonlySet<TextRun> = new Set(),
+): PageLine[] {
+  const text = textOfPage(page);
+  const runs = page.runs.filter((run) => !taken.has(run));
   // Text that is turned on the page stands beside the rest: each run is a line, after the others.
   const turned = runs.filter((run) => !isLevel(run)).map((run) => [run]);
-  return [...readingOrder(runs.filter(isLevel), rtl), ...turned].map(lineOf);
+  let level = runs.filter(isLevel);
+  const rows: (readonly TextRun[])[] = [];
+  /** Rows with other text beside them stand after that text. */
+  let waiting: (readonly TextRun[])[] = [];
+  for (const block of blocks) {
+    const isBeside = level.some(({ baseline }) => baseline >= block.from && baseline <= block.to);
+    if (!isBeside) {
+      const isAbove = ({ baseline }: TextRun) => baseline < block.from;
+      rows.push(...readingOrder(level.filter(isAbove), text.rtl), ...waiting);
+      level = level.filter((run) => !isAbove(run));
+      waiting = [];
+      rows.push(...block.rows);
+    } else waiting.push(...block.rows);
+  }
+  return [...rows, ...readingOrder(level, text.rtl), ...waiting, ...turned].map((row) =>
+    lineOf(row, text),
+  );
 }

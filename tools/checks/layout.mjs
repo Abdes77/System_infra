@@ -45,7 +45,6 @@ const expected = {
     'intake',
     'ads-wire-linkedin',
     'ads-wire-meta',
-    'intake',
     'ads-wire-tiktok',
   ],
 };
