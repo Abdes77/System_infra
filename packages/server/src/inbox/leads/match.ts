@@ -37,6 +37,8 @@ export { VERIFIED_KEY_KINDS } from '../leads-resolve.ts';
 
 /** The job that merges the two leads of a suggestion: `job.inbox.leads.merge { suggestionId }`. */
 export const INBOX_LEADS_MERGE_JOB = 'inbox.leads.merge';
+/** The job that assesses a lead: `job.inbox.leads.assess { leadId }`. */
+export const INBOX_LEADS_ASSESS_JOB = 'inbox.leads.assess';
 
 /**
  * An SQL condition: the row `suggestion` of `tenant.inbox_merge_suggestions` may be merged without a

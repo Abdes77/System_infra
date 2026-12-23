@@ -786,7 +786,7 @@ async function assessedFields(
 }
 
 /** Two stored values, objects compared whatever the order of their keys (`jsonb` keeps its own). */
-function same(a: unknown, b: unknown): boolean {
+export function same(a: unknown, b: unknown): boolean {
   const text = (value: unknown) =>
     JSON.stringify(value, (_key, v) =>
       typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -884,7 +884,7 @@ async function writeLeads(run: MergeRun, records: MergeRecords): Promise<MergeRe
   });
 }
 
-const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
+export const isEmpty = (value: unknown) => value === undefined || value === null || value === '';
 
 /** What the merged lead gives the kept one, without the values of the fields the store `refused`. */
 async function fillPatch(

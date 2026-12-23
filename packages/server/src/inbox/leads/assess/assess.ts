@@ -82,6 +82,9 @@ export function assessLead(input: {
       (c: CriterionResult) => keysOf(requirement).includes(c.key) && c.state === 'declined',
     );
 
+  // A judgement no fit rule decides: a person looks at it, and until then the lead is not qualified.
+  const undecided = notAFit !== null && !NEVER_LEADS.has(notAFit) && rule === null;
+
   const reasons: string[] = [];
   let disqualifyCode: string | null = null;
   const turnedAway = findings.find((entry) => entry.action === 'disqualify');
@@ -97,14 +100,13 @@ export function assessLead(input: {
     for (const requirement of pending.filter(declined)) {
       reasons.push(inboxText('lead.assess.declined', { detail: label(requirement) }));
     }
-    // A judgement no fit rule decides: a person looks at it.
-    if (notAFit !== null && rule === null) reasons.push(inboxText('lead.assess.review'));
+    if (undecided) reasons.push(inboxText('lead.assess.review'));
   }
 
-  const qualified =
-    disqualifyCode === null && pending.length === 0 && score >= settings.qualifyingScore;
+  const reached = score >= settings.qualifyingScore;
+  const qualified = disqualifyCode === null && !undecided && pending.length === 0 && reached;
   if (qualified) reasons.push(inboxText('lead.assess.qualified'));
-  else if (disqualifyCode === null && pending.length === 0) {
+  else if (disqualifyCode === null && pending.length === 0 && !reached) {
     reasons.push(inboxText('lead.assess.scoreTooLow'));
   }
 

@@ -36,6 +36,11 @@
 //     after twice the time each round, at most a day, so such rows neither fill the slice nor write
 //     an event every 5 minutes for ever.
 //
+// TINB4S07a, the lead writes of an assessment (`leads/write.ts`), on
+// `tenant.inbox_lead_assessments`: a write that is stored and not confirmed (`writing_seq`), not
+// updated for 5 minutes (the run that made it died): a new `job.inbox.leads.assess` event, whose run
+// finishes it under its stored command id.
+//
 // Every row the run acts on gets `updated_at` now (or is gone), so it is acted on again at the
 // earliest one sweep later. The record check runs before any write, with no transaction open;
 // the writes are the run's one `ctx.commit`, each slice re-checked there by state and age, so a
@@ -46,7 +51,7 @@ import type { TenantDb } from '@erp/db';
 import { type JobContext, type JobResult, jobEvent } from '@erp/jobs';
 import type { SchemaView } from '@erp/records';
 import { repairEvents, repairLostTurns } from './ai/reply/commit.ts';
-import { autoMergeableSql, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
+import { autoMergeableSql, INBOX_LEADS_ASSESS_JOB, INBOX_LEADS_MERGE_JOB } from './leads/match.ts';
 import { INBOX_MESSAGE_RELEASED, INBOX_SEND_JOB } from './outbound.ts';
 import { InboxBindingError, inboxRecords } from './records.ts';
 import { INBOX_MESSAGE_STAGED } from './stage.ts';
@@ -64,9 +69,11 @@ export const SENDING_AFTER_SECONDS = 900;
 export const MERGE_AFTER_SECONDS = 300;
 /** The longest an open merge without a member waits until it is asked again. */
 export const MERGE_AGAIN_MAX_SECONDS = 86_400;
+/** An assessment's record write nobody confirmed for so long is queued again. */
+export const LEAD_WRITE_AFTER_SECONDS = 300;
 /** The most rows of one slice in one run. */
 export const SWEEP_BATCH = 200;
-/** The event of a run that acted on rows: `{ staged, queued, deleted, resent, merges }` (counts). */
+/** The event of a run that acted on rows: `{ staged, queued, deleted, resent, merges, leadWrites }` (counts). */
 export const INBOX_SWEPT = 'inbox.swept';
 /** When a run that left rows waiting runs again. */
 const AGAIN_AFTER_SECONDS = 1;
@@ -86,6 +93,8 @@ export interface SweepOutcome {
   repaired: { conversationId: string; turnId: string }[];
   /** The merge suggestions whose job was queued again. */
   merges: string[];
+  /** The leads whose assessment job was queued again. */
+  leadWrites: string[];
 }
 
 type Slice = 'staged' | 'queued' | 'sending';
@@ -110,8 +119,8 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
   const drafts = await lostDrafts(ctx, options);
   const merging = await staleMerges(ctx.db, 'merging');
   const open = await staleMerges(ctx.db, 'open');
-  const more =
-    staged.more || queued.more || sending.more || drafts.more || merging.more || open.more;
+  const writes = await staleLeadWrites(ctx.db);
+  const more = [staged, queued, sending, drafts, merging, open, writes].some((s) => s.more);
 
   const { withRecord, without } = queued;
   const planned =
@@ -121,7 +130,8 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
     sending.rows.length +
     drafts.without.length +
     merging.ids.length +
-    open.ids.length;
+    open.ids.length +
+    writes.ids.length;
   if (planned === 0) return more ? { again: { afterSeconds: AGAIN_AFTER_SECONDS } } : undefined;
 
   await ctx.commit({
@@ -184,6 +194,12 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
         );
         merges.push(...again.map((r) => r.id));
       }
+      const written = await tx.query<{ lead_id: string }>(
+        `update tenant.inbox_lead_assessments set updated_at = now()
+          where tenant_id = $1::uuid and lead_id = any($2::uuid[]) and ${STALE_LEAD_WRITE}
+          returning lead_id`,
+        [tx.tenantId, writes.ids],
+      );
       return {
         staged: ids(touched),
         queued: ids(requeued),
@@ -191,6 +207,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
         resent: ids(resent),
         repaired: await repairLostTurns(tx, gone),
         merges,
+        leadWrites: written.map((r) => r.lead_id),
       };
     },
     audit: (done) => ({
@@ -200,6 +217,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
       resent: done.resent,
       repaired: done.repaired.map((r) => r.turnId),
       merges: done.merges,
+      leadWrites: done.leadWrites,
     }),
     events: (done) => [
       ...done.staged.map((messageId) => ({ topic: INBOX_MESSAGE_STAGED, payload: { messageId } })),
@@ -212,6 +230,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
       })),
       ...repairEvents(done.repaired),
       ...done.merges.map((suggestionId) => jobEvent(INBOX_LEADS_MERGE_JOB, { suggestionId })),
+      ...done.leadWrites.map((leadId) => jobEvent(INBOX_LEADS_ASSESS_JOB, { leadId })),
       {
         topic: INBOX_SWEPT,
         payload: {
@@ -220,6 +239,7 @@ export async function sweepInbox(ctx: JobContext, options: SweepOptions = {}): P
           deleted: done.deleted.length,
           resent: done.resent.length,
           merges: done.merges.length,
+          leadWrites: done.leadWrites.length,
         },
       },
     ],
@@ -280,6 +300,27 @@ async function staleMerges(
     ),
   );
   return { ids: found.slice(0, SWEEP_BATCH).map((r) => r.id), more: found.length > SWEEP_BATCH };
+}
+
+/** Which record writes of assessments wait too long. */
+const STALE_LEAD_WRITE = `writing_seq is not null
+  and updated_at <= now() - make_interval(secs => ${LEAD_WRITE_AFTER_SECONDS})`;
+
+/** The leads with such a write, the longest waiting first, at most `SWEEP_BATCH`. */
+async function staleLeadWrites(db: TenantDb): Promise<{ ids: string[]; more: boolean }> {
+  const found = await db.read((tx) =>
+    tx.query<{ lead_id: string }>(
+      `select lead_id from tenant.inbox_lead_assessments
+        where tenant_id = $1::uuid and ${STALE_LEAD_WRITE}
+        order by updated_at, lead_id
+        limit $2`,
+      [tx.tenantId, SWEEP_BATCH + 1],
+    ),
+  );
+  return {
+    ids: found.slice(0, SWEEP_BATCH).map((r) => r.lead_id),
+    more: found.length > SWEEP_BATCH,
+  };
 }
 
 /**

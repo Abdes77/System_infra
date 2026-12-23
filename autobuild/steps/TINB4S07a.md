@@ -112,6 +112,20 @@ member set or cleared is never overwritten (`autobuild/SPEC.md` QINB.68, KINB11;
 
 ## For the reviewer (independent: you did not see the work)
 
+**After the build (orchestrator, 23 December); check each, and repair the first:**
+
+- **The gap with an empty status.** On a lead from before the upgrade the status is empty though the type requires it; when the assessment
+  leaves the status alone, that write has no guard against the lead being won, lost or merged at the same moment. An empty
+  status is read as `new` (TINB4S01), so write `new` there, as the inbox's own value: then every write carries a status and
+  the guard holds. A required field cannot have been cleared by a member. Test: such a lead won, lost or merged between the
+  reading and the write is not changed.
+- **A cleared field stays the member's for good** (not only since `written_version`): right, decided. Check that a member can hand it
+  back: when a member sets a value and later the lead is merged or bound again, nothing of theirs is lost or taken for the inbox's.
+- **An equal assessment is written again** only for `assessed_at`: check that this does not fill the record's history with entries
+  that say nothing, one for every message. If it does, skip the record write when nothing but `assessed_at` would change and the last
+  one is less than an hour old; `assessed_at` on the assessment row is kept exact either way. Test it.
+
+
 First check `write.test.ts` against the fixed fixture text of "Done when". Then: writes only into
 the bound lead type of the run's tenant; the member rule against history (a member or staff write
 counts, the system's does not; clearing counts); won, lost, merged untouched; ids, command id and
