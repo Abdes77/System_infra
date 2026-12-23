@@ -45,6 +45,8 @@ into a new branch, look at it, and only then switch to it.
 If any plan or tenant has had `ai.overage`: switch the client project's cron off before step 5 and
 follow "After a restore of the platform database" under "Billed AI use beyond the allowance" before
 switching it on again, or AI use is lost or billed twice.
+"Cron off" means every caller of the client project's `/api/internal/cron`: the Vercel cron, or with
+`CRON_MODE=external` the external monitor.
 
 ## Export one tenant
 
@@ -2252,6 +2254,8 @@ A tenant with `ai.overage` = 1 and an `ai.tokens_month` allowance is not stopped
 the use above it is reported to Stripe once an hour and billed (`docs/ARCHITECTURE.md`, "Billed AI
 use (track T06D)"). Nothing is on until staff set the limit. There is no screen; call the staff API
 procedures named here with a staff session.
+Setting a limit needs `plans.write` (the owner role). The existing plan tab of a tenant in the staff
+application also sets an override limit, with the key typed by hand.
 
 **Before switching on** (in Stripe; `docs/HUMAN_TODO.md` item 5.3, the "from T06D" bullet):
 
@@ -2296,6 +2300,9 @@ curl -G https://api.stripe.com/v1/billing/meters/<meter id>/event_summaries -u "
   -d customer=<cus_...> -d start_time=$(date -u -d 2027-01-01 +%s) -d end_time=$(date -u -d 2027-02-01 +%s)
 ```
 
+The sum is `aggregated_value` of the entry in `data` (no entry: 0). When the first query answers more
+than one customer, read each and add the sums: `reported` is per tenant, not per customer.
+
 The meter id is in `GET /v1/billing/meters?status=active`. Stripe counts a little after it takes an
 event, and while a total is pending Stripe may already hold it; wait an hour before calling a
 difference real. `select platform_api.job_cursor_get('billing.meter');` shows when the last pass
@@ -2318,6 +2325,17 @@ A database function that fails is reported by the cron route like any failed job
 (`select * from platform.meter_reports where tenant_id = '<tenant id>' and month = '<YYYY-MM-01>';`)
 and the Stripe sum S of that customer for that month.
 
+The points on S hold only for a tenant with one customer. With more than one (query above) the job
+compares the sum of `pending_customer` alone with a `reported` that counts all of them, and an event
+of `reported - S` would bill use twice. Then take T, the sum of all its customers for that month:
+
+- T equals `pending`: the event arrived. Call `meter_reported` (form below) with `pending`.
+- T equals `reported`: it did not arrive. Send one event of `pending - reported` for
+  `pending_customer` by hand (form below); when T equals `pending`, call `meter_reported` with it.
+- Anything else: find out why first.
+
+With one customer:
+
 - S equals `pending` or `reported`: do nothing; the next pass settles it.
 - S is above `reported` but not `pending`: find out why first (an event sent by hand, two items, a
   second process of another environment on the same account). Then
@@ -2328,6 +2346,10 @@ and the Stripe sum S of that customer for that month.
   customer by hand (`POST /v1/billing/meter_events`, `event_name=ai_tokens`, an identifier of your
   own, a `timestamp` inside that month); once S equals `reported` the job sends the pending total. To
   waive it, leave the row: that month's pending use is then not billed.
+  Send a hand-made event once, and read S again before you ever repeat it. Its `timestamp` may be at
+  most 35 days old and not in the future; for a period whose invoice is final it is on no invoice,
+  see (a). Leaving the row waives more than the pending use: no later use of that month is billed
+  either, and `meter.unresolved` is logged every hour until the month is no longer the previous one.
 
 **What cannot be guaranteed.**
 
@@ -2358,6 +2380,10 @@ and the Stripe sum S of that customer for that month.
 
 1. Cron stays off: disable the Cron Jobs of the client project in Vercel before the apps are pointed
    at the restored database, and do not call `/api/internal/cron` by hand.
+   With `CRON_MODE=external` Vercel has no cron to disable: pause the external monitor that calls the
+   route. Check after the redeploy that nothing calls it. Do step 4 only when cron has been off for
+   an hour: Stripe counts an event a little after it takes it, and a sum read too early bills the
+   missing part twice.
 2. Set again any `ai.tokens_month` or `ai.overage` limit changed after the restore point. Then, on
    the restored database with the staff role: `select platform_api.meter_open();`
 3. List the rows:
@@ -2366,6 +2392,8 @@ and the Stripe sum S of that customer for that month.
    Stripe (above) and call
    `select platform_api.meter_reported(tenant_id, 'ai_tokens', month, sum);` with the row's values
    and that sum.
+   For a tenant with more than one customer it is the sum of all of them. A sum at or below
+   `reported` changes nothing, and that is right.
 5. Switch cron on again.
 
 Use recorded after the restore point is gone from `platform.usage_daily`, so such a tenant is billed
