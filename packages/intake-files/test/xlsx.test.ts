@@ -588,9 +588,12 @@ describe('the memory of a small workbook, in a process of its own', () => {
   }
   const START = '<worksheet><sheetData>';
   const END = '</sheetData></worksheet>';
-  /** The names all differ: a name that comes twice is refused for itself, whatever the tag costs. */
+  /**
+   * The names all differ: a name that comes twice is refused for itself, whatever the tag costs. A block
+   * is shorter than `LONGEST_TAG`: with a `<` in each, only what the parser holds shows how long the tag is.
+   */
   const attributesOf = (block: number) =>
-    Array.from({ length: 100_000 }, (_, i) => ` a${block}_${i}=""`).join('');
+    Array.from({ length: 50_000 }, (_, i) => ` a${block}_${i}=""`).join('');
   /**
    * `head`, then `piece(i)` and `filler` `count` times, then `tail`. The pieces differ from each other,
    * unlike those of `repeatedly`; the filler is packed once, since packing each took as long as the read.
@@ -670,14 +673,14 @@ describe('the memory of a small workbook, in a process of its own', () => {
       'a tag of millions of attributes',
       'corrupt',
       SHEET,
-      () => inPieces(`${START}<row`, 25, attributesOf, ' ', `/>${END}`),
+      () => inPieces(`${START}<row`, 40, attributesOf, ' ', `/>${END}`),
     ],
     [
       200,
       'such a tag with `<` in a value now and then',
       'corrupt',
       SHEET,
-      () => inPieces(`${START}<row`, 25, (i) => `${attributesOf(i)} b${i}="<"`, ' ', `/>${END}`),
+      () => inPieces(`${START}<row`, 40, (i) => `${attributesOf(i)} b${i}="<"`, ' ', `/>${END}`),
     ],
     [
       100,

@@ -4,16 +4,7 @@
   "started_at": "2026-12-21T22:51:17Z",
   "runner": "01Mqro96LU1pncyS8EdtS1j8",
   "lean": true,
-  "current": {
-    "id": "TIMPRS10",
-    "phase": "review",
-    "attempt": 1,
-    "base": "41eb0876357fedf60d083170f8ee86539c54d6ed",
-    "issued": false,
-    "issued_at": "2026-12-23T17:43:24Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TIMPRS01": {
       "status": "done",
@@ -110,8 +101,12 @@
       "review": "applied"
     },
     "TIMPRS10": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T17:57:34Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "applied"
     }
   },
   "known": [
