@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
-  "current": {
-    "id": "TS10BS07a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "e171e5635fcf70454a392de123fa053b5ae636c3",
-    "issued": false,
-    "issued_at": "2026-12-23T11:08:18Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TS10BS01": {
       "status": "done",
@@ -191,9 +182,13 @@
       "review": "applied"
     },
     "TS10BS07a": {
-      "status": "todo",
+      "status": "done",
       "attempts": 2,
-      "rescue_child": true
+      "rescue_child": true,
+      "done_at": "2026-12-23T12:20:37Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TS10BS09a": {
       "status": "todo",
@@ -260,12 +255,5 @@
   ],
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
   "runner_started_at": "2026-12-23T00:09:32Z",
-  "last_failure": {
-    "id": "TS10BS07a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; echo 'b9dad6111485c91d6d37ed816ba768d01e265d05a3a880937f632722c64a23d1  autobuild/steps/ts10b-tests.mjs' | sha256sum -c --quiet - && ERP_CONTRACT=1 node autobuild/steps/ts10b-tests.mjs TS10BS07a --min=200 packages/db/test/restore packages/server-admin/test/restore packages/server/test/isolation/tenant-restore.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/definer-temp-types.test.ts packages/server/test/isolation/record-storage.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/contract -- 'the restore functions cannot change the record layout of a tenant' 'a table erp_admin may not write is refused unless a restore needs it' 'every table of the manifest has the treatment its kind asks for' 'a table that is left alone keeps its rows' 'equal rows of the layout let the swap go on' 'no app role may run the rule' 'the rule is asked behind the tenant of the call' 'KR2: replaces A' 'U: another settled layout after the check refuses the swap'\" exited with code 1 (twice in a row). Last output:\nfailed: packages/server/test/isolation/definer-temp-types.test.ts: F-17: definer functions and the caller temporary types definer functions ignore the caller's temporary types",
-    "log": "autobuild/logs/TS10BS07a.build.1.log",
-    "at": "2026-12-23T11:08:18Z"
-  }
+  "reason": "merge the head of claude/final-build-ts10a; then autobuild/PLAN_REVIEW.md, The hold after TS10BS07a"
 }
