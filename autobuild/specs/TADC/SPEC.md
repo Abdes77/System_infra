@@ -220,8 +220,10 @@ The design's row `4160` has one table; the others are needed by the rules below.
 taken from the newest migration in `main` and extended** (TADM's `4122`, TADP's `4132`, TADA's
 `4142` and TADI's `4152` rewrite some of them too, and a fresh database runs the files by number);
 the constants `ADS_DUE_KINDS` and `ADS_ALARM_CODES` get the same entries and their test names every
-value of every track. No new platform table, so `RESTORE_OUTSIDE` and `tenants.delete` do not
-change.
+value of every track. One new platform table, `platform.ads_results_settings` (one row, `id = 1`:
+`bid_min_sent int` default 30, 1 to 1,000; `bid_min_share int` default 80, 0 to 100, in percent;
+`version`, `set_by`), read by the client role through `platform_api.ads_results_settings()`. It
+names no tenant, so `RESTORE_OUTSIDE` and `tenants.delete` do not change.
 
 ### Which record is qualified or won, and by whom
 
@@ -327,8 +329,9 @@ alarm or job payload holds a hash.
 **Q41.1708 One advertisement gets it.** `originsForResults` gives the origins of the leads found.
 The result belongs to the **newest origin with a platform whose `at` is before `won_at`**, and to no
 other: a person who came by Google in March and by Meta in May is one customer, of Meta. None before
-`won_at`: no row (Q41.1706). When that origin may not be used, no older one takes its place: else a
-refusal would only move the person's data to another platform.
+`won_at`: no row (Q41.1706). A `won` row with a `qualified` one before it is the exception:
+Q41.1709. When that origin may not be used, no older one takes its place: else a refusal would only
+move the person's data to another platform.
 
 **Q41.1709 One row for each kind, one key.** The row is inserted with `on conflict do nothing` on
 sale and kind, in the transaction of the page. `event_key` = the row's own `newId()`: it holds
@@ -338,10 +341,15 @@ second one. **`qualified` goes before `won`.** A sale won without ever having be
 `history`, gets both rows at once, the `qualified` one a second earlier than `won_at` (never before
 the origin). A `won` row waits (`waiting`, `order`) until the `qualified` row of its sale is at an
 end, whichever end; the claim asks it too. **No `qualified` row is no reason to wait**: the binding
-has no rule for it, or the sale was qualified before `started_at`, and then only `won` goes. Each
-row takes its own origin by Q41.1708: qualified in April by Google's advertisement, back by Meta's
-in May and won in June gives `qualified` to Google and `won` to Meta. The row is written for every
-match, also when it may not be sent: the report counts it (Q41.1721).
+has no rule for it, or the sale was qualified before `started_at`, and then only `won` goes. **`won`
+follows its `qualified`:** when the sale has a `qualified` row, in whatever state, the `won` row
+copies its origin and goes to the same platform and account, whatever advertisement came later.
+Qualified in April by Google's advertisement, back by Meta's in May and won in June: both go to
+Google. The platform that bids by `qualified` sees the value that follows, and a customer stands
+beside one advertisement. Is that account or its target gone when the sale is won, the `won` row
+ends `skipped`, `account_gone` or `target_gone`, and is sent nowhere else. Only a sale without a
+`qualified` row takes the last advertisement before its own time (Q41.1708). The row is written for
+every match, also when it may not be sent: the report counts it (Q41.1721).
 
 ### Whether it may leave
 
@@ -449,7 +457,7 @@ that still finds the reason sets the next one:
 | `reason` | Next look | Ends |
 | --- | --- | --- |
 | `billing` | every 24 hours | when paid, or `too_old` |
-| `account` (not usable, sign-in, no route now) | after 1, 6, then every 24 hours | when it works, or `too_old` |
+| `account` (not usable, sign-in, no route now; not for a closed account of a `won` that follows: Q41.1709) | after 1, 6, then every 24 hours | when it works, or `too_old` |
 | `target` (being made, too new, staff must choose) | every hour; `chooseTarget` at once | when it is there, or `too_old` |
 | `order` (`won` before its `qualified`) | every hour; at once when that row ends | when that row is at an end, or `too_old` |
 
@@ -525,14 +533,16 @@ exists**, once a day, from its own rows with state `sent`:
 
 | | The row exists when | Why |
 | --- | --- | --- |
-| Google | in the last 30 days at least 30 `qualified` results of the account are `sent`, **and** they are at least 80 % of all `qualified` rows of the account in that time | `qualified` is the one Google bids on. It names no minimum and advises to judge over 30 conversions (support.google.com/google-ads/answer/6268632, read 23 December 2026). The share matters for TADP: where many results may not leave, no lead does not mean no lead |
+| Google | in the last 30 days at least `bid_min_sent` (30) `qualified` results of the account are `sent`, **and** they are at least `bid_min_share` (80 %) of all `qualified` rows of the account in that time | `qualified` is the one Google bids on. It names no minimum and advises to judge over 30 conversions (support.google.com/google-ads/answer/6268632, read 23 December 2026). The share matters for TADP: where many results may not leave, no lead does not mean no lead |
 | Microsoft | never, for now | below 30 conversions in 30 days a **campaign** stops bidding for them (learn.microsoft.com/en-us/advertising/guides/budget-bid-strategies, read the same day), and TADA gives this bid to new campaigns only, which have none |
 | Meta, TikTok, LinkedIn | never | our campaigns there aim at lead forms or visits and do not name a dataset, so a row would promise what the platform does not do |
 
-`won` alone never makes the row. When either number is not met on 14 days in a row, the row becomes
-`removed`. The row's `data` says `{ source: 'results', kind }`. TADA and TADP change nothing; a test
-runs both conditions with a target and no result, 29, 30, and 30 of 60. **Asked of TADS:** one
-function that writes this row, because the mirror is its table.
+The two numbers are staff settings with these defaults (Q41.1702), changed by `results.setBidding`
+without a deployment and read at each daily run. `won` alone never makes the row. When either number
+is not met on 14 days in a row, the row becomes `removed`. The row's `data` says `{ source:
+'results', kind }`. TADA and TADP change nothing; a test runs both conditions with a target and no
+result, 29, 30, and 30 of 60. **Asked of TADS:** one function that writes this row, because the
+mirror is its table.
 
 **Q41.1716 Sending and what came back.** `send.ts`, job `advertising.send-results`, queue
 `automation`, feature `advertising.results`; a schedule every 300 seconds with `due` for the kind
@@ -695,6 +705,7 @@ procedure for the tenant: the report shows its customers.
 | `results.list` | `advertising.read` | `{ tenantId, state?, accountId?, cursor }` → id, platform, account, campaign, `won_at`, state, reason, attempts, which kinds of ids left. **No amount, name, address, record id or hash** |
 | `results.setup` | `advertising.read` | binding by field names, role, targets with `choices`, last scan, counts by state for 30 days, `unmatched` by reason |
 | `results.setBinding` | `advertising.manage` | `{ tenantId, expectedVersion, binding?: { typeId, fieldId, optionId, qualified: { optionIds } \| null, valueFieldId?, way, referenceFieldId?, emailFieldId?, phoneFieldId? }, roleId? }`; without a binding the rule of Q41.1703 runs again; each id is checked in that tenant's published configuration |
+| `results.setBidding` | `advertising.manage` | `{ minSent, minShare, expectedVersion }`: the two numbers of Q41.1715, for all tenants; staff audit row; `results.setup` shows them |
 | `results.chooseTarget` | `advertising.manage` | `{ tenantId, accountId, kind, platformId }`, one of `choices` |
 
 There is no "send again": what is right to repeat repeats itself.
@@ -731,9 +742,10 @@ as TADS's are. At least:
 6. **A "no" of the same person:** on a website form without a platform; on a lead that shares only
    the phone with another lead and nothing with the person record; on a lead that is deleted
    afterwards; on a lead whose address was added later; on a lead made between the match and the
-   claim; on a sixth lead of a shared address. **Kinds:** won without qualified; qualified, lost,
-   won; both rows while the first is in doubt; a binding without the rule. **Targets:** a dataset of
-   an agency in the accounts of two tenants, chosen by staff for both.
+   claim; on a sixth lead of a shared address. **Kinds:** won without qualified; qualified by one
+   platform's advertisement and won after another's; the first account or target gone by then;
+   qualified, lost, won; both rows while the first is in doubt; a binding without the rule.
+   **Targets:** a dataset of an agency in the accounts of two tenants, chosen by staff for both.
 7. **Erasure:** in each state; the person record; a second matched lead; at the moment of the claim;
    the lead but not the sale; with results switched off.
 8. **A platform that lies:** fewer answers than entries, foreign keys, another order, `200` with an
@@ -765,13 +777,15 @@ results over every combination of consent, country, phone country, places, ids, 
 account. (a) A separate oracle (a table written from Q41.1710 and Q41.1714 before the code, by the
 test step) against what the simulated platform received: a result without consent 0; hashes with
 `unknown` 0; a result in an account that is not the click's, or of another tenant, 0; a result to a
-target that is not the tenant's 0; a request that holds a person erased before the claim 0; allowed
-and not sent, but for the cases KAD5 names, 0. (b) The same inputs go through `sendResults.build` of
-**every real wire package in `main`**, and the bytes of address, headers and body are searched for
-the plain e-mail, the phone number in five spellings, the name and the record ids: 0 hits. Planted:
+target that is not the tenant's 0; a `won` sent to another platform or account than its sale's
+`qualified` 0; a request that holds a person erased before the claim 0; allowed and not sent, but
+for the cases KAD5 names, 0. (b) The same inputs go through `sendResults.build` of **every real wire
+package in `main`**, and the bytes of address, headers and body are searched for the plain e-mail,
+the phone number in five spellings, the name and the record ids: 0 hits. Planted:
 `ask_consent_at_scan`, `hashes_when_unknown`, `country_unknown_is_free`,
 `other_account_same_platform`, `hold_not_checked`, `phone_as_click_id`, `no_of_other_lead`,
-`no_without_platform`, `firm_country_frees`, `shared_target`, `erase_by_sale_only`.
+`no_without_platform`, `firm_country_frees`, `shared_target`, `erase_by_sale_only`,
+`won_by_last_ad`.
 
 **Q41.1731 KAD37: 5,000 tenants.** `--only KAD37`: 5,000 tenants with the feature on, 20 sales a
 month each, 500 with none, 10 with 60,000 records of the type and 100,000 changes a day; answers in
@@ -895,7 +909,10 @@ system importer. No change to the machinery of K1 and K2.
     that refers to the other is the person. It is a rule of shape, and the CRM template is its test.
 14. **Both kinds, `qualified` and `won`** (the chain session, 23 December 2026): the owner wants the
     platform to learn "from real sales and not from clicks", and Google bids by `qualified` alone.
-15. **A shared phone or address can stop a result wrongly.** The other way round a person who said
+15. **`won` follows its `qualified` in every state of that row**, also a skipped one (the chain
+    session, 23 December 2026, for a sent or waiting one): else a refusal would move the person to
+    another platform.
+16. **A shared phone or address can stop a result wrongly.** The other way round a person who said
     no would be passed on.
 
 ## Screens for later
@@ -938,9 +955,9 @@ can be built before anything is merged.
 | TADCS09 | From a sale to a row | build | `scan.ts`, `people.ts`, `match.ts`; kills between page and cursor. Proven by `T` | TADI | `opus` high | Opus | Q41.1705 to 1709 |
 | TADCS10 | Targets | build | `targets.ts`: list, make, lost answer, both kinds, staff's choice, the route, several rules at LinkedIn. Proven by `T`, `pnpm kpi:k1 --gate` | TADI | `opus` high | Opus | Q41.1715 (targets) |
 | TADCS11 | Two kinds in order, and what TADA reads | build | the order of `qualified` and `won` in `scan.ts`, `bidding.ts`; TADA's and TADP's conditions with no result, 29, 30, and 30 of 60. Proven by `T`, `pnpm test packages/server/test/advertising/planner` | TADI | `opus` high | Opus | Q41.1709 (order), 1715 (bidding) |
-| TADCS12 | Claim, account, sending, doubt | build | `claim.ts`, `account.ts`, `send.ts`; the kill points as fixed cases. Proven by `T`, `pnpm kpi:k1 --gate` | TADI | `opus` high | **Fable**: can a result reach an account that is not the click's, or another tenant's, by a moved, reconnected or lost account, a job payload, two workers, or a late answer; can it reach a target another tenant uses? Files: `claim.ts`, `account.ts`, `send.ts`, `payload.ts`, `match.ts`, `targets.ts`, `4160`, `4161` | Q41.1713, 1714, 1716, 1717 |
+| TADCS12 | Claim, account, sending, doubt | build | `claim.ts`, `account.ts`, `send.ts`; the kill points as fixed cases. Proven by `T`, `pnpm kpi:k1 --gate` | TADI | `opus` high | **Fable**: can a result reach an account that is not the click's, or another tenant's, by a moved, reconnected or lost account, a job payload, two workers, or a late answer; can it reach a target another tenant uses? **First the requirements nobody re-read after their last change:** Q41.1705, 1706, 1709 (`won` follows its `qualified`), 1710, 1713, 1715 (with the two settings for bidding), 1716, 1729. Files: `claim.ts`, `account.ts`, `send.ts`, `payload.ts`, `match.ts`, `scan.ts`, `targets.ts`, `bidding.ts`, `4160`, `4161` | Q41.1713, 1714, 1716, 1717 |
 | TADCS13 | Corrections and erasure | build | `correct.ts`, `erase.ts`, `keep.ts`; erasure in each state and at each point of the claim. Proven by `T` | TADI | `opus` high | Opus | Q41.1718 to 1720 |
-| TADCS14 | Figures and staff | build | `figures.ts` (several providers), the four staff procedures, exports, alarms. Proven by `T`, `pnpm test packages/server-admin`, `pnpm kpi:k2 --gate` | TADI | `opus` high | **Fable**: can staff with `read` only, or with the id of another tenant's type, role, account or target, change where a tenant's results go? Files: the contract and handlers of `results.*`, `setResultBinding`, `chooseResultTarget` | Q41.1721, 1722, 1725, 1726 |
+| TADCS14 | Figures and staff | build | `figures.ts` (several providers), the five staff procedures, exports, alarms. Proven by `T`, `pnpm test packages/server-admin`, `pnpm kpi:k2 --gate` | TADI | `opus` high | **Fable**: can staff with `read` only, or with the id of another tenant's type, role, account or target, change where a tenant's results go or what is bid on? Files: the contract and handlers of `results.*`, `setResultBinding`, `chooseResultTarget` | Q41.1721, 1722, 1725, 1726 |
 | TADCS15 | Isolation and hardening | harden | Isolation files, more attack cases, by an agent that did not see the work; defects repaired at the cause. Proven by `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate`, `T` | TADI | `opus` high | Opus | Q41.1733, 1728 |
 | TADCS16 | KAD5 and KAD36 | test | `tools/kpi/ads-results.mjs`, `ads-results-run.ts`, planted faults. Proven by both commands with `--gate` and with `--plant all --gate` | TADI | `opus` high | Opus (plants a fault of its own) | Q41.1729, 1730 |
 | TADCS17 | 5,000 tenants, off, acceptance | accept | KAD37, KAD38, the number for the cron; `THIRD_PARTY.md` if anything was copied, `pnpm check:licences`, `pnpm accept:run --only verify,check:selftest --strict`, K1, K2, K4, K6 against the start. Proven by the commands | TADI | `opus` high | Opus | Q41.1731, 1732 |
