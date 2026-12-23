@@ -5,6 +5,7 @@
 // call and no line. Every case takes a fresh memory, a clock, a cursor store and the database ids
 // of its own (no process memory is touched); the last case runs the real `feed.expire()` on this
 // run's databases, which any file may do at any moment (docs: T06A tests, rule 2).
+import { tenantDatabases } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import type { Budget } from '../../src/cron.ts';
 import { jobs } from '../../src/cron.ts';
@@ -246,6 +247,25 @@ describe('feedExpireJob', () => {
     });
     await p.at(T0);
     expect(JSON.stringify([store.calls, seen, p.lines])).not.toContain(TENANT);
+  });
+
+  it("expires the environment's databases when the registry cannot be read, with one line", async () => {
+    const store = cursorStore();
+    const expired: string[] = [];
+    const w = worker(store, expired, {
+      databaseIds: async () => {
+        throw new Error('no answer from postgres://erp_client:marker-word@db.example.test/p');
+      },
+    });
+    await w.at(T0);
+    expect(expired.sort()).toEqual(
+      tenantDatabases()
+        .map((d) => d.id)
+        .sort(),
+    );
+    expect(w.lines).toHaveLength(1);
+    expect(w.lines[0]).toMatch(/^feed\.expire_failed registry: /);
+    expect(w.lines[0]).not.toContain('marker-word');
   });
 
   it("expires this run's databases with the real feed.expire()", async () => {

@@ -4,9 +4,8 @@
 // Neither the sound nor the text is written anywhere (Q46.76): no table, no log line, no error. The
 // one exception is the sound of a workspace that keeps recordings (`recordings.ts`, Q46.77). An
 // error thrown here holds a path and a code only.
-import { ValidationError } from '@erp/db';
+import { decodeBase64Strict, ValidationError } from '@erp/db';
 import { speechAdapter } from '../adapters/speech.ts';
-import { decodeBase64 } from '../connectors/secret-box.ts';
 import type { TenantContext } from '../middleware/context.ts';
 import { readUserSettings } from '../notifications/prefs.ts';
 import { pickText } from '../notifications/render.ts';
@@ -39,7 +38,7 @@ export async function transcribe(
   input: { audio: string; lang?: string | undefined },
   signal?: AbortSignal,
 ): Promise<Heard> {
-  const audio = decodeBase64(input.audio);
+  const audio = decodeBase64Strict(input.audio);
   if (!audio) throw refusal('audio', 'sound_kind');
   const sound = await readSound(audio).catch((error: unknown) => {
     throw error instanceof SoundError ? refusal('audio', error.code) : error;

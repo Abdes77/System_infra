@@ -3,8 +3,10 @@
 // - preview: the document of a template for one record, built in the request with the request's
 //   own access (so the builder's preview header is honoured exactly as `withAccess` decided) and
 //   the logo of `brandingOf`; `strictProblems` are the hidden used fields of a `legal` template.
-// - render: asks for the PDF. Refused under an honoured preview header (a kept file is a copy, so
-//   it comes only from the published configuration) and without a renderer or file storage. One
+// - render: asks for the PDF. `FORBIDDEN` for a record the caller reads but may not export (design
+//   part 12, 2.14); the job builds the document under the caller's export rules. Refused under an
+//   honoured preview header (a kept file is a copy, so it comes only from the published
+//   configuration) and without a renderer or file storage. One
 //   `commitChange` locks the caller's requests (`pg_advisory_xact_lock` on tenant and user),
 //   claims the `commandId` (a repeat answers the first output), counts the caller's `queued` and
 //   `running` outputs (10 at most), creates the row with the caller's `permissionsVersion`, and
@@ -12,10 +14,12 @@
 // - outputGet, outputList: the caller's own rows only (`user_id` in every statement).
 // - outputDownload: `outputForDownload` (the copy rule of permissions.md §5.2, judged on the
 //   caller's own published access: refused with `print_preview` under an honoured preview header),
+//   `FORBIDDEN` when the caller may no longer export the output's record (design part 12, 2.14),
 //   then a link signed for 60 seconds, as a download, named from the page title and the record's
 //   label read now.
 // - outputAttach (T10AS07, design 2.21): one of the caller's own outputs that the copy rule still
-//   gives them (so never under an honoured preview header), not attached yet, becomes an
+//   gives them (so never under an honoured preview header), not attached yet, whose record they
+//   may still export (`FORBIDDEN` otherwise, as a download), becomes an
 //   attachment of an `attachment` field the caller sees and may write, saved through the caller's
 //   own store (`attachStart`, `store.update`, `attachFinish` of `print/outputs.ts`); on any
 //   failure after the first step the file is put back to an output unless a record claimed it.
@@ -31,13 +35,13 @@ import {
   claimCommand,
   commitChange,
   completeCommand,
+  ForbiddenError,
   type Json,
   type TenantWriteTx,
   ValidationError,
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
-import { pickText } from '@erp/print/blocks';
 import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { pdfRendererMode } from '../adapters/pdf.ts';
@@ -46,6 +50,7 @@ import { permissionsVersion } from '../context.ts';
 import { cleanFileName } from '../files/detect.ts';
 import { PRINT_RENDER_JOB } from '../jobs/print-render.ts';
 import { type TenantContext, tenantContext } from '../middleware/context.ts';
+import { exportAccess } from '../print/access.ts';
 import { buildPrint } from '../print/build.ts';
 import { emailOf } from '../print/email.ts';
 import { PrintRenderError } from '../print/load.ts';
@@ -65,7 +70,7 @@ import {
   readOutput,
   XLSX_CONTENT_TYPE,
 } from '../print/outputs.ts';
-import { findTemplate, listTemplates } from '../print/template.ts';
+import { findTemplate, listTemplates, titleOfPage } from '../print/template.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
 
@@ -127,10 +132,8 @@ function templateOf(ctx: TenantContext, pageId: string) {
 }
 
 /** The page title of an output in the language it was asked in, from the configuration now. */
-function titleOf(config: ResolvedConfig, row: OutputRow): string {
-  const page = config.pages.find((p) => p.id === row.pageId);
-  return page ? pickText(page.title, row.lang) : '';
-}
+const titleOf = (config: ResolvedConfig, row: OutputRow): string =>
+  titleOfPage(config, row.pageId, row.lang);
 
 /** The notices of a row: catalog keys and counts only. */
 function noticesOf(value: Json): { key: string; count: number }[] {
@@ -264,6 +267,16 @@ export function replayedOutput(result: Json | null): string {
   return id;
 }
 
+/**
+ * The file of one record is an export of it (design part 12, 2.14): the caller, who still reads
+ * the record (the copy rule), must still be allowed to export it, or it is `FORBIDDEN`. A file
+ * about no record (a report) was built under the caller's export rules and passes.
+ */
+async function needExport(ctx: TenantContext, row: OutputRow): Promise<void> {
+  if (row.typeId === null || row.recordId === null) return;
+  if (!(await ctx.store.allows(row.typeId, 'export', row.recordId))) throw new ForbiddenError();
+}
+
 export const print = {
   templates: impl.print.templates.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
@@ -365,6 +378,13 @@ export const print = {
       const typeId = found.settings.typeId;
       const record = await readable(ctx.store, typeId, input.recordId);
       if (!record) throw new NotFoundError('unknown record');
+      // A server PDF is an export (design part 12, 2.14): a record the caller reads but may not
+      // export is `FORBIDDEN`. Asked of the store the job builds the document with, whose rule
+      // also refuses links beside another condition (`actionPolicy`, permissions.md §2.13): the
+      // job would find no record there.
+      if ((await exportAccess(db, ctx, actor).store.get(typeId, record.id)) === null) {
+        throw new ForbiddenError();
+      }
       if (pdfRendererMode() === null || objectStore() === null) {
         throw refuse('pageId', 'print_unavailable');
       }
@@ -452,6 +472,7 @@ export const print = {
     mapped(errors, async () => {
       const ctx = tenantContext(context);
       const row = await outputForDownload(ctx, input.outputId);
+      await needExport(ctx, row);
       const store = objectStore();
       if (!store) throw refuse('outputId', 'print_unavailable');
       let label = '';
@@ -491,6 +512,9 @@ export const print = {
       // A report is about no record (design 2.21 speaks of documents): its file stays in "My
       // files". Refused after the copy rule (a stale file keeps its answer), before any change.
       if (output.source === 'report') throw refuse('outputId', 'report_not_attachable');
+      // Attached, the file is given to every reader of that record: it needs `export` still, as a
+      // download does.
+      await needExport(ctx, output);
       attachableField(ctx, typeId, fieldId);
       const ref = { outputId: output.id, userId: user.id, fileId: output.fileId as string };
       const target = { typeId: record.typeId, recordId: record.id, fieldId };

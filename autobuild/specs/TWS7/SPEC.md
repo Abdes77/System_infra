@@ -46,7 +46,7 @@ export interface PartDef<C> {
 Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
 `registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
-A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
+A part works without script, passes axe, uses logical directions and the site's colour variables only, and writes **no `style` attribute**: `style-src 'self'` drops it silently, so a look goes into a class of `siteCss`. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
 
 ## Rules that hold for every step
@@ -59,6 +59,8 @@ the example sites, which KWS1 and KWS2 measure.
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -101,7 +103,7 @@ the example sites, which KWS1 and KWS2 measure.
 | --- | --- | --- |
 | KWS1 speed and weight | Lighthouse performance (simulated phone) at least 95; largest content at most 1.8 s; HTML, CSS and script at most 60 kB gzip | `node tools/kpi/sites.mjs --only KWS1 --gate`: the example sites from a local file server, Chromium at `/opt/pw-browsers/chromium` |
 | KWS2 accessibility | 0 axe violations over parts, variants, three designs, both directions | `… --only KWS2 --gate` |
-| KWS3 hostile data | 10,000 generated documents: 0 exceptions, 0 elements, attributes, scripts or addresses that came from the data | `… --only KWS3 --gate`, reading the result with `htmlparser2` |
+| KWS3 hostile data | 10,000 generated documents: 0 exceptions, 0 elements, attributes, scripts or addresses that came from the data; 0 `style` attributes in any page, ours included | `… --only KWS3 --gate`, reading the result with `htmlparser2` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app

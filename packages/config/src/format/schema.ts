@@ -3,20 +3,36 @@
 // `settings`: it is opaque (§2.6). Conditions (`when`, `visibleWhen`) are only required to be
 // objects here; `parseExpr` judges them in `document.ts`.
 
-import { GRANT_KEYS, VIA_BRANCHES_MAX } from '@erp/permissions';
-import { FIELD_TYPE_KEYS, SYSTEM_FIELDS } from '@erp/records/model';
+import {
+  GRANT_KEYS,
+  NAMED_ACTION_PATTERN,
+  NAMED_ACTIONS_MAX,
+  RULE_ACTIONS,
+  VIA_BRANCHES_MAX,
+} from '@erp/permissions';
+import { FIELD_TAGS_MAX, FIELD_TYPE_KEYS, SYSTEM_FIELDS, TAG_PATTERN } from '@erp/records/model';
 import { workflowBodySchema } from '@erp/workflow';
 import { z } from 'zod';
 import {
+  DATA_SOURCE_CACHE_MAX,
+  DATA_SOURCE_COLUMN_TYPES,
+  DATA_SOURCE_COLUMNS_MAX,
+  DATA_SOURCE_INPUT_MAX_BYTES,
+  DATA_SOURCE_PARAM_TYPES,
+  DATA_SOURCE_PARAMS_MAX,
+  DATA_SOURCE_PATH_MAX,
+  type DataSourceBody,
   EVENT_PATTERN,
   FEATURE_PATTERN,
   ICON_PATTERN,
   ID_PATTERN,
+  KEY_PATTERN,
   LANGUAGE_PATTERN,
   NAME_PATTERN,
   OBJECT_KINDS,
   PAGE_PARAMS_MAX,
   PAGE_VARS_MAX,
+  TAG_RULES_MAX,
   TEXT_MAX,
   VIEW_COLUMNS_MAX,
   VIEW_MEASURES_MAX,
@@ -25,9 +41,7 @@ import {
   type ViewBody,
   type WorkflowBody,
 } from '../contract.ts';
-
-const isPlain = (x: unknown): x is Record<string, unknown> =>
-  typeof x === 'object' && x !== null && !Array.isArray(x);
+import { isJson, isPlain } from './issues.ts';
 
 /** A lower-case UUID (§1.3). */
 export const idSchema = z.string().regex(ID_PATTERN);
@@ -160,6 +174,13 @@ export const fieldBodySchema = z.strictObject({
   defaultValue: z.strictObject({ formula: formulaSchema }).optional(),
   showWhen: z.strictObject({ formula: formulaSchema }).optional(),
   orgUnitDefault: z.literal('creator').optional(),
+  // docs/design/part-12.md 2.12: 1 to FIELD_TAGS_MAX classification tags, each once.
+  tags: z
+    .array(z.string().regex(TAG_PATTERN))
+    .min(1)
+    .max(FIELD_TAGS_MAX)
+    .refine((tags) => new Set(tags).size === tags.length)
+    .optional(),
 });
 
 export const navItemBodySchema = z.strictObject({
@@ -245,12 +266,32 @@ const accessRule = z.strictObject({
     .max(VIA_BRANCHES_MAX)
     .optional(),
 });
+/**
+ * Tag rules (design part 12, 2.12): at most `TAG_RULES_MAX` entries, each a tag of `TAG_PATTERN`
+ * to `hidden` or `readonly`. Used for a role's `tagRules` and a type rule's `tags`.
+ */
+const tagRuleMap = z
+  .record(z.string().regex(TAG_PATTERN), z.enum(['hidden', 'readonly']))
+  .refine((m) => Object.keys(m).length <= TAG_RULES_MAX);
+/**
+ * Named actions (design part 12, 2.14): at most `NAMED_ACTIONS_MAX` keys matching
+ * `NAMED_ACTION_PATTERN`, none of the four `RULE_ACTIONS`, each an access rule as the four.
+ */
+const namedActions = z
+  .record(z.string().regex(NAMED_ACTION_PATTERN), accessRule)
+  .refine(
+    (m) =>
+      Object.keys(m).length <= NAMED_ACTIONS_MAX &&
+      Object.keys(m).every((k) => !(RULE_ACTIONS as readonly string[]).includes(k)),
+  );
 const typeRule = z.strictObject({
   read: accessRule.optional(),
   create: accessRule.optional(),
   update: accessRule.optional(),
   delete: accessRule.optional(),
   fields: z.record(idSchema, z.enum(['hidden', 'readonly'])).optional(),
+  tags: tagRuleMap.optional(),
+  actions: namedActions.optional(),
 });
 export const roleBodySchema = z.strictObject({
   name: localizedTextSchema,
@@ -258,6 +299,7 @@ export const roleBodySchema = z.strictObject({
   rules: z.record(idSchema, typeRule),
   homePageId: idSchema.optional(),
   order: z.number().refine(Number.isFinite).optional(),
+  tagRules: tagRuleMap.optional(),
 });
 
 /** A text of `min` to `max` characters (code points, as §2.1 counts). */
@@ -342,6 +384,69 @@ export const viewBodySchema = z
  */
 export const viewObjectBodySchema = viewBodySchema as unknown as z.ZodType<ViewBody, ViewBody>;
 
+/** Whether a value is JSON of at most `max` bytes; false when it is nested too deep to be written. */
+function jsonWithin(value: unknown, max: number): boolean {
+  if (!isJson(value)) return false;
+  try {
+    return new TextEncoder().encode(JSON.stringify(value)).length <= max;
+  } catch {
+    return false;
+  }
+}
+const dataSourceNameSchema = z.string().regex(KEY_PATTERN);
+/**
+ * §2.12 (part 9): the body of a data source. What its members say to each other (a placeholder
+ * without a param, a pointer that is none, two columns with one key) is judged on the live object
+ * in `stack.ts` (`invalid_data_source`).
+ */
+export const dataSourceBodySchema = z.strictObject({
+  name: localizedTextSchema,
+  kind: z.literal('connector'),
+  connectionKey: dataSourceNameSchema,
+  operation: dataSourceNameSchema,
+  // Judged as it stands: `z.record` leaves out a member `__proto__` before a refinement sees it.
+  // Not `z.custom`, which has no JSON Schema.
+  input: z
+    .unknown()
+    .refine((input) => isPlain(input) && jsonWithin(input, DATA_SOURCE_INPUT_MAX_BYTES)),
+  params: z
+    .array(
+      z.strictObject({
+        name: dataSourceNameSchema,
+        type: z.enum(DATA_SOURCE_PARAM_TYPES),
+        required: z.boolean().optional(),
+      }),
+    )
+    .max(DATA_SOURCE_PARAMS_MAX)
+    .refine((l) => new Set(l.map((p) => p.name)).size === l.length),
+  rows: z.discriminatedUnion('format', [
+    z.strictObject({ format: z.literal('json'), pointer: z.string().max(DATA_SOURCE_PATH_MAX) }),
+    z.strictObject({ format: z.literal('csv') }),
+  ]),
+  columns: z
+    .array(
+      z.strictObject({
+        key: dataSourceNameSchema,
+        name: localizedTextSchema,
+        type: z.enum(DATA_SOURCE_COLUMN_TYPES),
+        from: z.string().max(DATA_SOURCE_PATH_MAX),
+      }),
+    )
+    .min(1)
+    .max(DATA_SOURCE_COLUMNS_MAX),
+  cacheSeconds: z.number().int().min(0).max(DATA_SOURCE_CACHE_MAX).optional(),
+  roles: roleList.optional(),
+});
+/**
+ * §2.12: `dataSourceBodySchema` typed as `DataSourceBody`, exported from the package index as
+ * `viewObjectBodySchema` is. It has no transform, and `input` is JSON, so what it accepts is a
+ * `DataSourceBody`.
+ */
+export const dataSourceObjectBodySchema = dataSourceBodySchema as unknown as z.ZodType<
+  DataSourceBody,
+  DataSourceBody
+>;
+
 /** The bodies of the kinds that are checked by one schema alone; a page also walks its tree. */
 export const bodySchemas = {
   record_type: recordTypeBodySchema,
@@ -351,6 +456,7 @@ export const bodySchemas = {
   theme: themeBodySchema,
   workflow: workflowObjectBodySchema,
   view: viewBodySchema,
+  data_source: dataSourceBodySchema,
 } as const;
 
 // ---------- the entry and the document (§1.1, §1.2) ----------

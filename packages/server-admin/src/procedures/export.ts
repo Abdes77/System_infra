@@ -24,10 +24,11 @@ import { once } from 'node:events';
 import { PassThrough, Readable, type Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
-import { authDb, getTenantDb, type Row, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
+import { authDb, type Row, type TenantDb, type TenantReadTx, TRANSIENT_TABLES } from '@erp/db';
 import { VOICE_RECORDING_KIND } from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { exportAuthRows } from '../auth/tenant-data.ts';
+import { staffTenantDb } from '../tenant-access.ts';
 import type { AdminContext } from './base.ts';
 import { impl } from './base.ts';
 
@@ -189,10 +190,19 @@ async function catalogTables(
 
 /**
  * Writes the archive of one tenant to `stream` (a gzip-compressed tar) and ends it. The tenant's
- * rows are read on the admin role one tenant at a time, like every other read of tenant data.
+ * rows are read through `db`, the tenant's database on the admin role (in the staff API the one
+ * `staffTenantDb` handed out, after the tenant's log row), one tenant at a time like every other
+ * read of tenant data.
  */
-export async function exportTenant(tenantId: string, stream: Writable): Promise<void> {
+export async function exportTenant(
+  tenantId: string,
+  stream: Writable,
+  db: TenantDb,
+): Promise<void> {
   if (!UUID.test(tenantId)) throw new TypeError('exportTenant: the tenant id must be a UUID');
+  if (db?.tenantId?.toLowerCase() !== tenantId.toLowerCase()) {
+    throw new TypeError("exportTenant: the database is not the tenant's");
+  }
   const gzip = createGzip();
   const finished = pipeline(gzip, stream);
   finished.catch(() => {});
@@ -203,7 +213,7 @@ export async function exportTenant(tenantId: string, stream: Writable): Promise<
   // transaction, so a slow store holds no database connection.
   const storedIds: string[] = [];
   try {
-    await getTenantDb(tenantId, 'admin').read(async (tx) => {
+    await db.read(async (tx) => {
       for (const table of await catalogTables(tx)) {
         const keptOut = ROWS_KEPT_OUT.get(table.name);
         const rows = await tx.query(
@@ -298,9 +308,12 @@ export async function exportResponse(
   if (typeof tenantId !== 'string' || !UUID.test(tenantId)) return fail('VALIDATION');
   const subdomain = await subdomainOf(tenantId);
   if (subdomain === null) return fail('NOT_FOUND');
+  // The tenant's own log row first: when it cannot be written nothing is read and no archive is
+  // answered.
+  const db = await staffTenantDb(context, tenantId, 'export', 'admin');
   await context.audit.record(undefined, { target: `tenant:${tenantId}` });
   const body = new PassThrough();
-  exportTenant(tenantId, body).catch((error) => body.destroy(error as Error));
+  exportTenant(tenantId, body, db).catch((error) => body.destroy(error as Error));
   return new Response(Readable.toWeb(body) as ReadableStream<Uint8Array>, {
     status: 200,
     headers: {

@@ -38,6 +38,7 @@ describe('catalogs', () => {
       'knowledge',
       'limits',
       'offlineQueue',
+      'money',
       'assistant',
     ]);
   });
