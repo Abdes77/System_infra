@@ -78,10 +78,14 @@
       "review": "applied"
     },
     "T12GS06a": {
-      "status": "todo",
-      "attempts": 0,
+      "status": "done",
+      "attempts": 1,
       "rescue_child": true,
-      "corrected": 1
+      "corrected": 1,
+      "done_at": "2026-12-23T04:58:34Z",
+      "model": "haiku",
+      "effort": "medium",
+      "review": "none"
     },
     "T12GS06b": {
       "status": "done",
@@ -108,13 +112,5 @@
   ],
   "watchdog": "trig_017tRutiGVnj9ZygckpGMBE3",
   "runner_started_at": "2026-12-19T02:16:22Z",
-  "last_failure": {
-    "id": "T12GS06a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"pnpm accept:run --only test:e2e,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-access-log --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only test:e2e,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4,staff-access-log --strict\n\npass       2092.7 s  test:e2e\npass         25.8 s  staff-access-log\nfail        240.1 s  kpi:k1\npass           77 s  kpi:k2\npass        195.2 s  kpi:k4\npass          0.9 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\npass         17.2 s  logs:slow\npass           26 s  test:logs-v2\naccept: not passed: kpi:k1\n ELIFECYCLE  Command failed with exit code 1.",
-    "log": "autobuild/logs/T12GS06a.build.1.log",
-    "at": "2026-12-23T02:44:18Z"
-  },
   "taken_over_at": "2026-12-23T01:13:35Z"
 }
