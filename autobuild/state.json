@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T21:41:51Z",
   "runner": "016VpDmm7AaKKh4xNvH4m5vT",
   "lean": true,
@@ -75,6 +75,5 @@
     "TS9CS12"
   ],
   "watchdog": "trig_01NnR5sMWMT3sFvqNJuQWqG4",
-  "runner_started_at": "2026-12-22T21:41:53Z",
-  "reason": "waiting for TS9A and TS9B in main; resumes when the chain session says both are merged"
+  "runner_started_at": "2026-12-22T21:41:53Z"
 }
