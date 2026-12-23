@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-17T22:37:46Z",
   "runner": "016VpDmmSUvdwFYu7qaRSAy4",
   "lean": true,
@@ -148,8 +148,12 @@
       "review": "none"
     },
     "TS10AS18": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T01:18:57Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "none"
     }
   },
   "known": [
@@ -174,5 +178,6 @@
     "TS10AS11"
   ],
   "watchdog": "trig_01QEbNoF7AvBhJZKWtV5zFhA",
-  "runner_started_at": "2026-12-17T22:37:53Z"
+  "runner_started_at": "2026-12-17T22:37:53Z",
+  "reason": "the two small findings of the second look come first"
 }

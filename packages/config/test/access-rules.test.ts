@@ -463,6 +463,12 @@ function roleSets(stack: ConfigStack): string[][] {
  * not read a field a page names: those pages lost the parts naming it, and every other part of
  * every result (record types, access, roles, grants, navigation, pages naming no hidden field) is
  * as T12CS06 left it, compared case by case with the code before TS10AS15 (step report).
+ * What the hashes pin (TS10AS18): the results of today, so that a later change of `resolveConfig`
+ * that alters any of them shows. 20 of the 22 were computed again by the code of TS10AS15 itself,
+ * so for the pages they prove nothing about the rule of §5.9: that a hidden field is named nowhere
+ * is proven by `packages/permissions/test/matrix/part-ts10a-pages.test.ts`, by
+ * `resolve-preview.test.ts` and, through the API, by
+ * `packages/server/test/isolation/config-resolved-pages.test.ts`.
  */
 const BEFORE: Record<string, string> = {
   'v1/crm-template-v1.json': 'a6e0665ea6a737f14fe3e6c8a0a24825cb07ee4849a4753940afd84913aaeb1a',

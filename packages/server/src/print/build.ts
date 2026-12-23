@@ -60,7 +60,7 @@ import type { RecordStore } from '@erp/records';
 import type { ScopeValue } from '@erp/records/expr';
 import type { MemberAccess } from '../context.ts';
 import { type LoadedPrint, loadPrintCtx, PrintRenderError } from './load.ts';
-import { findTemplate, hasReportBlocks } from './template.ts';
+import { findTemplate, hasReportBlocks, titleOfPage } from './template.ts';
 
 export type BuildRoot = 'print.document' | 'email.document' | 'report';
 
@@ -134,7 +134,7 @@ export interface BuiltPrint {
   /** A report exported as a spreadsheet only: its sheets, "Parameters" first. */
   sheets?: XlsxSheet[];
   parts: BuildParts;
-  /** The page title in `lang`. */
+  /** The page title in `lang` (`titleOfPage`: empty when `config.resolved` does not give it). */
   title: string;
   notices: BuildNotice[];
   usedFieldIds: string[];
@@ -308,7 +308,7 @@ export async function buildPrint(input: BuildPrintInput): Promise<BuiltPrint> {
     strict: input.strict,
   });
   const { ctx } = loaded;
-  const title = pickText(page.title, lang);
+  const title = titleOfPage(access.config, page.id, lang);
   const result = {
     title,
     usedFieldIds: loaded.usedFieldIds,
@@ -516,7 +516,7 @@ async function buildReport(input: BuildPrintInput): Promise<BuiltPrint> {
     personVars: personVarsOf(page.root),
   });
   const { ctx } = loaded;
-  const title = pickText(page.title, lang);
+  const title = titleOfPage(access.config, page.id, lang);
   const settings = reportPaper(page.root);
   const result = {
     title,

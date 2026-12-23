@@ -4,7 +4,7 @@
 // page. The grid is every place a page can name a field (15) × how the field is hidden from the
 // clerk (3: a field rule, the record type's access, a computed field over a hidden input that only
 // `effectivePolicy` hides) × the reader (2: the clerk, who may not read it, and the admin, who
-// may). The clerk's page holds neither the hidden id nor the field's key, and is exactly the
+// may). Beside each place stands a formula that names the field by its key. The clerk's page holds neither the hidden id nor the field's key, and is exactly the
 // stored page with the smallest part around the field removed (an array element, else the node,
 // else the page); the admin's page is the stored page as before. Pure: no database, no stubs.
 import { describe, expect, it } from 'vitest';
@@ -318,7 +318,16 @@ const PLACES: Record<string, Place> = {
   },
 };
 
-const objectsOf = (place: Place, h: string): ConfigObject[] => [
+/** A formula naming a field by its key, as print templates do: removed for the clerk. */
+const byKey = (key: string): BlockNode => ({
+  id: id('8f'),
+  type: 'print.value',
+  v: 1,
+  settings: { formula: `${key} * 2` },
+});
+
+/** The stack whose page holds `place`; with `key`, also a formula naming the field by it. */
+const objectsOf = (place: Place, h: string, key?: string): ConfigObject[] => [
   recordType(DEAL, 'deal'),
   recordType(CUSTOMER, 'customer'),
   field(F.name, DEAL, 'deal_name', { type: 'text' }),
@@ -344,7 +353,12 @@ const objectsOf = (place: Place, h: string): ConfigObject[] => [
       title: text('The page'),
       params: [],
       vars: place.vars?.(h) ?? [],
-      root: node('root', 'stack', {}, { children: [place.stored(h)] }),
+      root: node(
+        'root',
+        'stack',
+        {},
+        { children: [place.stored(h), ...(key === undefined ? [] : [byKey(key)])] },
+      ),
     },
   } as ConfigObject,
 ];
@@ -370,7 +384,7 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
     'TS10A pages: %s, hidden by %s, read by the %s',
     (_where, _how, reader, by: HiddenBy, place: Place) => {
       const [, h, key] = by;
-      const input = inputOf(objectsOf(place, h));
+      const input = inputOf(objectsOf(place, h, key));
       const r = resolveConfig(input, [ROLE[reader]], { id: USER });
       const page = pageOf(r);
       const answer = JSON.stringify(r.pages);
@@ -389,7 +403,10 @@ describe('config.resolved pages name no hidden field (configuration.md §5.9)', 
         // Control: the admin may read it, and the page is as stored.
         expect(shown).toBe(true);
         expect(answer).toContain(h);
-        expect(page.root).toEqual(node('root', 'stack', {}, { children: [place.stored(h)] }));
+        expect(answer).toContain(key);
+        expect(page.root).toEqual(
+          node('root', 'stack', {}, { children: [place.stored(h), byKey(key)] }),
+        );
         expect(page.vars).toEqual(place.vars?.(h) ?? []);
       }
       // Equal arguments give deep-equal results; no argument is changed.

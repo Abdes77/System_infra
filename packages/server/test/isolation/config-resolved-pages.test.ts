@@ -4,7 +4,7 @@
 // access). A page of the tenant names the amount and company fields in every place a page can
 // name a field: list columns (a related-record path too), sort and filter, form sections
 // (nested), starting values, a board, a display condition, an action's values, a block two
-// levels down in a slot. Through the API, the limited member's answer holds none of those ids,
+// levels down in a slot, and by its key in a formula and in a segment of a text. Through the API, the limited member's answer holds none of those ids,
 // nor their keys, anywhere in its pages (the template's own pages included), from the first
 // answer and from the cached one; what the member may read is kept. The admin, who may read
 // them, gets the page as stored (the control).
@@ -42,8 +42,18 @@ const CLOSE = objectOf('field', 'expected_close', DEAL).id;
 const DEAL_COMPANY = objectOf('field', 'company', DEAL).id;
 /** Hidden from the limited role: by its field rule, and by the record type's access. */
 const HIDDEN = [
-  { how: "a field rule (the deal's amount)", id: AMOUNT, key: 'amount' },
-  { how: "the record type's access (a company's industry)", id: INDUSTRY, key: 'industry' },
+  {
+    how: "a field rule (the deal's amount)",
+    id: AMOUNT,
+    key: 'amount',
+    formula: 'amount * 2',
+  },
+  {
+    how: "the record type's access (a company's industry)",
+    id: INDUSTRY,
+    key: 'industry',
+    formula: '{= industry }',
+  },
 ] as const;
 
 const PAGE = newId();
@@ -55,6 +65,8 @@ const N = {
   form: newId(),
   board: newId(),
   shown: newId(),
+  value: newId(),
+  segment: newId(),
   button: newId(),
   tabs: newId(),
   inner: newId(),
@@ -95,7 +107,10 @@ const node = (id: string, type: string, settings: Record<string, unknown>, more 
   ...more,
 });
 
-/** The page as stored, naming the hidden fields `a` (the amount) and `i` (the industry). */
+/**
+ * The page as stored, naming the hidden fields `a` (the amount) and `i` (the industry), and both
+ * by their keys, as formulas do.
+ */
 const storedRoot = (a: string, i: string): Node =>
   node(
     N.root,
@@ -137,6 +152,8 @@ const storedRoot = (a: string, i: string): Node =>
           cardFieldIds: [a, CLOSE],
         }),
         node(N.shown, 'text', { text: text('Big industry') }, { visibleWhen: gt(i) }),
+        node(N.value, 'print.value', { formula: 'amount * 2' }),
+        node(N.segment, 'print.text', { text: text('In {= industry }') }),
         node(
           N.button,
           'button',
@@ -281,19 +298,20 @@ const crmFieldIds = (r: Resolved): string[] => [
 describe('config.resolved pages name no hidden field', () => {
   it.each(HIDDEN)(
     'TS10A pages: a field hidden by $how is named nowhere in the pages of the limited member',
-    async ({ id, key }) => {
+    async ({ id, key, formula }) => {
       const limited = await resolvedAs(ws.members.limited);
       // The rest of `config.resolved` hides it with the same policy.
       expect(fieldIds(limited).has(id)).toBe(false);
       const ours = JSON.stringify(pageOf(limited));
       expect(ours).not.toContain(id);
-      expect(ours).not.toMatch(new RegExp(`"${key}"`));
+      expect(ours).not.toMatch(new RegExp(`\\b${key}\\b`));
       // Not in any page, the template's own pages included.
       expect(JSON.stringify(limited.pages)).not.toContain(id);
       // Control: the admin may read it, and it is in the page as stored.
       const admin = await resolvedAs(ws.members.admin);
       expect(fieldIds(admin).has(id)).toBe(true);
       expect(JSON.stringify(pageOf(admin))).toContain(id);
+      expect(JSON.stringify(pageOf(admin))).toContain(formula);
     },
   );
 

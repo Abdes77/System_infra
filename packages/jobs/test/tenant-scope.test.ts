@@ -5,11 +5,20 @@
 // tenant scope: `drainOnce` and `startWorker` with `tenantIds` (dispatch, supervise, fetch, run and
 // the dead consumer), `rebuildPointers` for one tenant, and the test harness `runJobsUntilIdle`.
 // B's rows (pg-boss's job rows, its pointers, its failures) and a job whose data names no tenant
-// are compared before and after; A's jobs show that the pass did its work.
+// are compared before and after; A's jobs show that the pass did its work. A queue opened for A
+// claims no pointer of B either, whatever the call names (TS10AS18). `scopeClaimStatement` is held
+// against the statements pg-boss itself builds.
+import { createRequire } from 'node:module';
 import type { Actor, Change, Json } from '@erp/db';
 import { commitChange, getTenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { type Queue, type QueueJobData, QueueScopeError, scopeClaimStatement } from '@erp/db/queue';
+import {
+  openQueue,
+  type Queue,
+  type QueueJobData,
+  QueueScopeError,
+  scopeClaimStatement,
+} from '@erp/db/queue';
 import {
   createTestTenant,
   purgeTenant,
@@ -334,23 +343,93 @@ describe('a pass scoped to tenant A never touches a job of tenant B (TS10AS16)',
     expect(last.map((r) => [r.tenantId, r.outcome])).toEqual([[b.tenantId, 'done']]);
     expect(runsOf(b.tenantId)).toBe(runsOfB + 1);
   }, 30_000);
+
+  // Last: the events of the pointers it claims stay in the outbox, so a rebuild would find them.
+  it('claimDue of a queue opened for A claims pointers of A only: the tenants of a call only narrow it', async () => {
+    for (const t of [a, b]) {
+      await commitChange(getTenantDb(t.tenantId), queueing(job, `pointer:${newId()}`));
+    }
+    const before = { a: await snapshot(a.tenantId), b: await snapshot(b.tenantId) };
+    const scoped = await openQueue({ schema: scratch.schema, tenantIds: [a.tenantId] });
+    try {
+      expect(await scoped.claimDue(500, { tenantIds: [b.tenantId] })).toEqual([]);
+      expect(await scoped.claimDue(500, { tenantIds: [] })).toEqual([]);
+      expect(await snapshot(b.tenantId)).toEqual(before.b);
+      expect(await snapshot(a.tenantId)).toEqual(before.a);
+
+      const both = await scoped.claimDue(500, { tenantIds: [b.tenantId, a.tenantId] });
+      expect(both.map((p) => [p.tenantId, p.tries])).toEqual([[a.tenantId, 1]]);
+      await commitChange(getTenantDb(a.tenantId), queueing(job, `pointer:${newId()}`));
+      const all = await scoped.claimDue();
+      expect(all.map((p) => [p.tenantId, p.tries])).toEqual([[a.tenantId, 1]]);
+      expect(await snapshot(b.tenantId)).toEqual(before.b);
+    } finally {
+      await scoped.close();
+    }
+    // A queue without a scope claims what the call names, as before.
+    const [ofB] = await queue.claimDue(500, { tenantIds: [b.tenantId] });
+    expect(ofB?.tenantId).toBe(b.tenantId);
+    await clear();
+  }, 30_000);
 });
+
+/** The statement builders of the installed pg-boss (`@erp/db` depends on it, this package does not). */
+interface Plans {
+  QUEUE_POLICIES: Record<string, string>;
+  fetchNextJob(options: Record<string, unknown>): { text: string; values: unknown[] };
+  completeJobs(schema: string, table: string, includeQueued: boolean, fenced: boolean): string;
+  cancelJobs(schema: string, table: string, fenced: boolean): string;
+  resumeJobs(schema: string, table: string): string;
+  restoreJobs(schema: string, table: string): string;
+  retryJobs(schema: string, table: string): string;
+  touchJobs(schema: string, table: string, fenced: boolean): string;
+  failJobsById(schema: string, table: string, fenced: boolean): string;
+}
+const plans = createRequire(new URL('../../db/package.json', import.meta.url))(
+  'pg-boss/dist/plans.js',
+) as Plans;
 
 describe('scopeClaimStatement (TS10AS16)', () => {
   const tenant = newId();
-  const claim = `WITH next AS (SELECT j.id FROM s.job j WHERE j.name = 'interactive'
-    AND j.state < 'active' AND NOT j.blocked ORDER BY j.priority desc LIMIT 1
-    FOR UPDATE OF j SKIP LOCKED)
-    UPDATE s.job j SET
-      state = 'active', started_on = now() FROM next WHERE name = 'interactive' AND j.id = next.id`;
+  /** The claim pg-boss itself builds for a queue of `policy`. */
+  const claimOf = (policy: string, more: Record<string, unknown> = {}) =>
+    plans.fetchNextJob({
+      schema: 's',
+      table: 'job',
+      name: 'interactive',
+      policy,
+      limit: 1,
+      includeMetadata: true,
+      ...more,
+    });
+  const POLICIES = Object.values(plans.QUEUE_POLICIES);
+  const claim = claimOf('exclusive').text;
+  const CONDITION = /NOT j\.blocked AND j\.data->>'tenantId' = ANY\(\$(\d+)::text\[\]\)/g;
 
-  it('adds the tenant condition inside the claim, as the next parameter', () => {
-    const scoped = scopeClaimStatement(claim, [2], [tenant]);
-    expect(scoped.text).toContain(
-      "NOT j.blocked AND j.data->>'tenantId' = ANY($2::text[]) ORDER BY",
-    );
-    expect(scoped.values).toEqual([2, [tenant]]);
+  it('knows the policies of pg-boss', () => {
+    expect(POLICIES).toEqual(expect.arrayContaining(['standard', 'exclusive', 'key_strict_fifo']));
   });
+
+  it.each(POLICIES)(
+    'adds the tenant condition inside the claim pg-boss builds for the policy %s, as the next parameter',
+    (policy) => {
+      for (const groupConcurrency of [undefined, 1, 2]) {
+        for (const limit of [1, 5]) {
+          const { text, values } = claimOf(policy, { groupConcurrency, limit });
+          const scoped = scopeClaimStatement(text, values, [tenant]);
+          const found = [...scoped.text.matchAll(CONDITION)];
+          expect(found).toHaveLength(1);
+          // The condition is the only change, and it is in the part that picks and locks.
+          expect(scoped.text.replace(CONDITION, 'NOT j.blocked')).toBe(text);
+          const at = found[0]?.index ?? -1;
+          expect(at).toBeGreaterThan(text.indexOf('next AS ('));
+          expect(at).toBeLessThan(text.indexOf('FOR UPDATE OF j SKIP LOCKED'));
+          expect(Number(found[0]?.[1])).toBe(values.length + 1);
+          expect(scoped.values).toEqual([...values, [tenant]]);
+        }
+      }
+    },
+  );
 
   it('leaves every other statement as it is', () => {
     const other = 'UPDATE s.job SET state = $1 WHERE id = ANY($2::uuid[])';
@@ -360,12 +439,52 @@ describe('scopeClaimStatement (TS10AS16)', () => {
     });
   });
 
+  it.each([
+    ['complete', plans.completeJobs('s', 'job', false, true)],
+    ['cancel', plans.cancelJobs('s', 'job', true)],
+    ['resume', plans.resumeJobs('s', 'job')],
+    ['restore', plans.restoreJobs('s', 'job')],
+    ['retry', plans.retryJobs('s', 'job')],
+    ['touch', plans.touchJobs('s', 'job', true)],
+    ['fail', plans.failJobsById('s', 'job', true)],
+  ])("leaves pg-boss's own statement to %s a job as it is", (_what, text) => {
+    expect(scopeClaimStatement(text, ['interactive', []], [tenant])).toEqual({
+      text,
+      values: ['interactive', []],
+    });
+  });
+
   it('refuses a claim it cannot scope, before it runs', () => {
     expect(() => scopeClaimStatement(claim.replace('NOT j.blocked', 'true'), [], [tenant])).toThrow(
       QueueScopeError,
     );
     expect(() =>
-      scopeClaimStatement(claim.replace('ORDER BY', 'AND NOT j.blocked ORDER BY'), [], [tenant]),
+      scopeClaimStatement(
+        claim.replace('ORDER BY j.priority', 'AND NOT j.blocked ORDER BY j.priority'),
+        [],
+        [tenant],
+      ),
     ).toThrow(QueueScopeError);
+  });
+
+  // TS10AS18: each shape makes a job active, so it is a claim, but not the one the scope knows.
+  const SET = /UPDATE s\.job j SET\s+state = 'active',/;
+  it.each([
+    ['another alias', "UPDATE s.job AS j SET state = 'active',"],
+    ['no alias', "UPDATE s.job SET state = 'active',"],
+    ['another column first', "UPDATE s.job j SET heartbeat_on = now(), state = 'active',"],
+    [
+      'another column first, read from a query',
+      "UPDATE s.job j SET n = (SELECT 1 FROM s.queue WHERE name = 'x'), state = 'active',",
+    ],
+    ['a cast', "UPDATE s.job j SET state = CAST('active' AS s.job_state),"],
+    ['a list of columns', "UPDATE s.job j SET (state, heartbeat_on) = ('active', now()),"],
+    ['a quoted column', `UPDATE "s"."job" j SET "state" = 'active',`],
+    ['lower case', "update s.job as j set state='active',"],
+    ['the state as a parameter', 'UPDATE s.job j SET state = $1::s.job_state,'],
+  ])('refuses a claim of another shape (%s) with QueueScopeError', (_what, head) => {
+    expect(claim).toMatch(SET);
+    const text = claim.replace(SET, () => head);
+    expect(() => scopeClaimStatement(text, ['active'], [tenant])).toThrow(QueueScopeError);
   });
 });

@@ -30,7 +30,9 @@
 //                                   no other maintenance (TS10AS16).
 //   ensureQueues(overrides?)        creates the six queues of QUEUE_SETTINGS and brings their
 //                                   options up to date; safe to repeat. Resolves to what it passed.
-//   claimDue(limit = 500, opts?)    claims due pointers of `jobs.due` (run_at + 60 s, tries + 1).
+//   claimDue(limit = 500, opts?)    claims due pointers of `jobs.due` (run_at + 60 s, tries + 1). With
+//                                   `tenantIds` only those tenants' pointers; on a scoped queue
+//                                   they only narrow the queue's own tenants.
 //   deleteDue(seqs)                 deletes pointers by `seq`; resolves to the number deleted.
 //   send(queue, data, opts?)        one job; key `<job>:<ref or tenantId>#<n>`, group = tenant.
 //                                   Resolves to the job id, or null when a job of that key waits
@@ -44,7 +46,8 @@
 //
 // A queue opened with `tenantIds` (a test seam: tests share one database) is scoped as a whole:
 // every claim it makes (`fetch`, the loops of `work`, the dead consumer's fetch) carries the tenant
-// condition, and its supervise pass, by hand or by its timer, expires only those tenants' jobs.
+// condition, its supervise pass, by hand or by its timer, expires only those tenants' jobs, and
+// `claimDue` claims only their pointers. The tenants a call names narrow this, never widen it.
 //   complete(queue, id)             true when an active job was completed.
 //   fail(queue, id, failure)        stores only `{ code, message }`; true when an active job was
 //                                   failed (it is retried or, after the last attempt, goes to
@@ -117,7 +120,8 @@
 //   scopeClaimStatement(text, values, tenantIds)
 //                                   pg-boss's claim statement with the tenant condition added (any
 //                                   other statement unchanged); QueueScopeError, before it runs,
-//                                   for a claim statement it cannot scope.
+//                                   for a claim statement it cannot scope: any other statement
+//                                   that makes a job active, too.
 //
 // Testing (`@erp/db/testing`): scratchQueue({ databaseId?, ...overrides }) opens a private schema
 // `pgboss_t_<unix seconds>_<random>` in one tenant database (default `main`); see `ScratchQueue`.
@@ -378,7 +382,7 @@ export interface ClaimedPointer {
 
 /** Options of `claimDue`. */
 export interface ClaimDueOptions {
-  /** Claim only pointers of these tenants (tests share one database). */
+  /** Claim only pointers of these tenants, of those the queue is scoped to ([] claims none). */
   tenantIds?: readonly string[];
 }
 
@@ -410,8 +414,9 @@ export interface OpenQueueOptions {
   /** Receives background errors; by default they are logged as one JSON line. */
   onError?: (error: QueueError) => void;
   /**
-   * Test seam: scope the whole queue to these tenants. Every claim (`fetch`, `work`) takes only
-   * their jobs and `supervise` (the timer too) expires only theirs ([] takes none).
+   * Test seam: scope the whole queue to these tenants. Every claim (`fetch`, `work`, `claimDue`)
+   * takes only their jobs and pointers and `supervise` (the timer too) expires only their jobs ([]
+   * takes none).
    */
   tenantIds?: readonly string[];
 }
@@ -793,23 +798,48 @@ export class QueueScopeError extends Error {
 // locks the jobs, so a job of another tenant is neither claimed nor locked.
 const CLAIM_STATEMENT = /\bUPDATE\s+\S+\s+j\s+SET\s+state\s*=\s*'active'/i;
 const CLAIM_ANCHOR = 'NOT j.blocked';
+/** What a statement assigns: from `SET` to the condition, the output or the end. */
+const SET_LIST = /\bSET\b([\s\S]*?)(?=\bWHERE\b|\bRETURNING\b|$)/gi;
+/** The state assigned after another column, also behind a subquery that has its own `WHERE`. */
+const LATER_ACTIVE = /,\s*"?state"?\s*=\s*'active'/i;
 /** The output pg-boss stores when it expires a job itself (`failJobsByTimeout`). */
 const EXPIRED_OUTPUT = { value: { message: 'job timed out' } };
 const EXPIRY_BATCH = 1000;
 
 /**
- * Adds the tenant condition to pg-boss's claim statement; any other statement is returned as it
- * is. A claim statement without exactly one anchor throws `QueueScopeError` before it runs: a
- * changed pg-boss never claims unscoped.
+ * Whether a statement makes a job active, in whatever shape: an update that assigns `state` the
+ * value `active`, written out or as a parameter. A condition on active jobs (what completes, fails
+ * or touches a job) assigns nothing and does not count.
+ */
+function makesActive(text: string, values: readonly unknown[] | undefined): boolean {
+  if (!/\bUPDATE\b/i.test(text)) return false;
+  if (LATER_ACTIVE.test(text)) return true;
+  for (const [, list = ''] of text.matchAll(SET_LIST)) {
+    if (!/\bstate\b/i.test(list)) continue;
+    if (/'active'/i.test(list)) return true;
+    for (const [, n] of list.matchAll(/\$(\d+)/g)) {
+      if (values?.[Number(n) - 1] === 'active') return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Adds the tenant condition to pg-boss's claim statement; any statement that claims nothing is
+ * returned as it is. A claim of another shape (`makesActive`), or one without exactly one anchor,
+ * throws `QueueScopeError` before it runs: a changed pg-boss never claims unscoped.
  */
 export function scopeClaimStatement(
   text: string,
   values: readonly unknown[] | undefined,
   tenantIds: readonly string[],
 ): { text: string; values: unknown[] | undefined } {
-  if (!CLAIM_STATEMENT.test(text)) return { text, values: values ? [...values] : undefined };
+  const known = CLAIM_STATEMENT.test(text);
+  if (!known && !makesActive(text, values)) {
+    return { text, values: values ? [...values] : undefined };
+  }
   const at = text.indexOf(CLAIM_ANCHOR);
-  if (at < 0 || text.indexOf(CLAIM_ANCHOR, at + CLAIM_ANCHOR.length) >= 0) {
+  if (!known || at < 0 || text.indexOf(CLAIM_ANCHOR, at + CLAIM_ANCHOR.length) >= 0) {
     throw new QueueScopeError(
       'the claim statement of pg-boss has changed: a tenant-scoped claim cannot be built',
     );
@@ -1127,11 +1157,8 @@ export async function openQueue(options: OpenQueueOptions = {}): Promise<Queue> 
       if (!Number.isInteger(limit) || limit < 1 || limit > MAX_CLAIM) {
         throw new TypeError(`claimDue takes 1 to ${MAX_CLAIM} pointers`);
       }
-      const tenantIds = claimOptions.tenantIds;
-      if (tenantIds !== undefined && !tenantIds.every(isUuid)) {
-        throw new TypeError('claimDue: tenantIds are UUIDs');
-      }
-      const { rows } = await db.executeSql(CLAIM_DUE, [limit, tenantIds ? [...tenantIds] : null]);
+      const tenantIds = narrowScope(scope, tenantScope(claimOptions.tenantIds, 'claimDue'));
+      const { rows } = await db.executeSql(CLAIM_DUE, [limit, tenantIds]);
       return (rows as DueRow[])
         .map((r) => ({
           seq: r.seq,

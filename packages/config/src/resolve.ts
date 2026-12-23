@@ -853,8 +853,9 @@ function resolve(
  * The pages of a result of `resolveConfig` as §5.4 and §5.6 keep them, before §5.9 removed the
  * parts that name a field hidden from the user. Server only, never sent to a browser: the print
  * path reads its templates here (design part 10, 2.14, 2.15), so a hidden field a template names
- * is still blanked, or refused in strict mode, rather than silently gone. For an object that
- * `resolveConfig` did not return (a copy, a test's own), its `pages`.
+ * is still blanked, or refused in strict mode, rather than silently gone. The title a print
+ * answer gives is not read here but from the result's `pages` (`titleOfPage` of `@erp/server`).
+ * For an object that `resolveConfig` did not return (a copy, a test's own), its `pages`.
  */
 export function pagesAsStored(config: ResolvedConfig): readonly ResolvedPage[] {
   return storedPages.get(config)?.() ?? config.pages;
