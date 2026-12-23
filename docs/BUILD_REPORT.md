@@ -4497,7 +4497,9 @@ Track T14F built the field type `legalEntity`: a record can name one of the work
 (`unknown_entity`, `archived_entity`), fills the default entity into an empty required field on create, prints the company's
 name on paper and in workflow texts, and moves it through CSV as the entity's code (section "The field type `legalEntity`
 (track T14F)" of `docs/ARCHITECTURE.md`; threat model row TE-6). It adds no table, migration, procedure, job or feature key.
-Nothing changes for people using the app until a published configuration holds a field of this type; no template does.
+Nothing changes for people using the app until a published configuration holds a field of this type (no template does), with
+one exception in every workspace: the dry run of a CSV import now answers `forbidden`, as the real import does, for a new row
+when a required, not numbered field of any type is locked for the importer (T14FS05).
 
 | Step | What | State |
 | --- | --- | --- |
