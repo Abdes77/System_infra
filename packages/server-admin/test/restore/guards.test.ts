@@ -559,8 +559,11 @@ describe('a real run', () => {
 });
 
 describe('the guards of the check phase', () => {
-  it('lists the replay the erasures need', () => {
-    expect(REPLAY_REQUIRED).toEqual({ erasures: 'privacy.erasures' });
+  it('lists the replays the erasures and the imports need', () => {
+    expect(REPLAY_REQUIRED).toEqual({
+      erasures: 'privacy.erasures',
+      intake_runs: 'intake.stop',
+    });
   });
 
   it(

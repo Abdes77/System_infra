@@ -4,7 +4,7 @@
 //   adds "an open deletion or export");
 // - `registerRestoreReplay({ name, run })`: a hook the swap runs inside its transaction after the
 //   rows are loaded and the built-in steps `config.republish` and `records.imports.stop` have run
-//   (T12I registers `privacy.erasures`);
+//   (intake.ts registers `intake.stop`, T12I `privacy.erasures`);
 // - `registerRestoreExcludedUsers(provider)`: users the auth phase never adds back;
 // - `REPLAY_REQUIRED`: a live table that needs a hook of that name, else the run is refused.
 // Each register function answers a function that removes what it registered.
@@ -88,6 +88,8 @@ export const BUILT_IN_REPLAYS: ReadonlySet<string> = new Set([CONFIG_REPUBLISH, 
 /** A live table of schema `tenant` that needs the replay hook of that name (design 2.10). */
 export const REPLAY_REQUIRED: Readonly<Record<string, string>> = Object.freeze({
   erasures: 'privacy.erasures',
+  // restore/intake.ts: no import goes on by itself after a restore, nothing staged is previewed.
+  intake_runs: 'intake.stop',
 });
 
 const NAME = /^[a-z][a-z0-9_]*(?:[.:-][a-z0-9_]+)*$/;

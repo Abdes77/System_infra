@@ -1,0 +1,454 @@
+// The replay hook `intake.stop` (docs/design/part-40-core.md section 3; autobuild/SPEC.md Q40.111;
+// TIMPS1S10b): after a restore no import of a customer's data goes on by itself and nothing staged
+// is previewed. A restore point inside a running collect and a load that had written one of its
+// three rows; afterwards both went on. A goes back through `requestRun` and the staff job, C
+// through `pnpm tenant:restore`, B is never restored. One capture (tag `admin-restore-intake`).
+import { getTenantDb, type JsonObject, setDbRole } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { grantTenantFeature } from '@erp/db/testing';
+import { jobEvent } from '@erp/jobs';
+import { closeJobsHarness, resetJobs, runJobsUntilIdle } from '@erp/jobs/testing';
+import { createRecordStore, type RecordStore } from '@erp/records';
+import { systemPolicy } from '@erp/records/system';
+import { sampleSchema } from '@erp/records/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { main } from '../../../../tools/tenant-restore/cli.ts';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { tenantRows } from '../../../db/test/tenant-rows.ts';
+import { ledgerOf, settleRun } from '../../../server/src/intake/settle.ts';
+import { runAtWork } from '../../../server/src/intake/store.ts';
+import {
+  registerTenantRestoreJob,
+  setRestoreRuntime,
+  TENANT_RESTORE_JOB,
+} from '../../src/jobs/tenant-restore.ts';
+import {
+  type DryRunRequest,
+  loadRestoreRun,
+  type RealRunRequest,
+  type RestoreRun,
+  requestRun,
+} from '../../src/restore/engine.ts';
+import { INTAKE_STOP, intakeStop, removeIntakeStop } from '../../src/restore/intake.ts';
+import { registerRestoreReplay } from '../../src/restore/replay.ts';
+import {
+  type RestoreStaff,
+  type RestoreTestTenant,
+  restoreKit,
+  restoreStaffOwner,
+  seedRestoreTenant,
+} from './support.ts';
+import { appliedEntries, onTenant } from './swap-support.ts';
+
+const kit = restoreKit('admin-restore-intake');
+const HOOK_MS = 120_000;
+const CASE_MS = 120_000;
+const REASON = 'intake test restore';
+const [TYPE] = sampleSchema().types;
+const TYPE_ID = String(TYPE?.id);
+const TEXT = String(TYPE?.fields[0]?.id);
+
+let staff: RestoreStaff;
+let a: RestoreTestTenant;
+let b: RestoreTestTenant;
+let c: RestoreTestTenant;
+let at: Date;
+
+// ---- the rows of the intake ----
+
+const TABLES = [
+  'intake_projects',
+  'intake_runs',
+  'intake_sources',
+  'intake_objects',
+  'intake_rows',
+  'intake_links',
+  'intake_writes',
+] as const;
+type Table = (typeof TABLES)[number];
+type Fields = JsonObject;
+
+/** Writes one row of a table: the factory's, with `fields` instead. */
+async function add(tenant: RestoreTestTenant, table: Table | 'imports', fields: Fields) {
+  const factory = tenantRows[table];
+  if (!factory) throw new Error(`no row factory for ${table}`);
+  const { text, params } = insertSql(table, { ...factory(tenant.tenantId).row, ...fields });
+  await onTenant(tenant.tenantId, (q) => q(text, params));
+}
+
+/** What names a row of a table in the maps below. */
+const KEY: Record<Table, string> = {
+  intake_projects: 't.id::text',
+  intake_runs: 't.id::text',
+  intake_sources: 't.id::text',
+  intake_objects: `t.project_id::text || ' ' || t.object_no`,
+  intake_rows: `t.project_id::text || ' ' || t.object_no || ' ' || t.row_no`,
+  intake_links: 't.source_key',
+  intake_writes: 't.command_id::text',
+};
+type Rows = Record<Table, Record<string, Fields>>;
+
+/** Every row of the intake the tenant has, whole. */
+const rowsOf = (tenant: RestoreTestTenant): Promise<Rows> =>
+  onTenant(tenant.tenantId, async (q) => {
+    const out = {} as Rows;
+    for (const table of TABLES) {
+      const rows = await q(
+        `select ${KEY[table]} as key, to_jsonb(t) as row from tenant.${table} t
+          where t.tenant_id = $1::uuid`,
+        [tenant.tenantId],
+      );
+      out[table] = Object.fromEntries(rows.map((r) => [String(r.key), r.row as Fields]));
+    }
+    return out;
+  });
+
+const storeOf = (tenant: RestoreTestTenant): RecordStore =>
+  createRecordStore({
+    db: getTenantDb(tenant.tenantId, 'client'),
+    schema: sampleSchema(),
+    policy: systemPolicy(),
+    actor: { userId: tenant.ownerId, staffId: null, requestId: 'restore-intake-load' },
+  });
+/** A row of the load's hand-over, written as the import writes it. */
+const write = (tenant: RestoreTestTenant, row: { commandId: string; recordId: string }) =>
+  storeOf(tenant).create(TYPE_ID, {
+    id: row.recordId,
+    commandId: row.commandId,
+    values: { [TEXT]: 'imported' },
+  });
+
+const ids = () => ({
+  /** Its collect is at work; it had a preview and a table to ask the model about. */
+  collecting: newId(),
+  collect: newId(),
+  staged: newId(),
+  waiting: newId(),
+  failedFile: newId(),
+  /** The finished preview of `collecting`. */
+  preview: newId(),
+  /** Its load is at work; `rows` are handed over. */
+  loading: newId(),
+  load: newId(),
+  importId: newId(),
+  rows: [1, 2, 3].map(() => ({ commandId: newId(), recordId: newId() })),
+  /** Projects with a run that waits for its job, and one that waits for the person. */
+  queued: newId(),
+  queuedRun: newId(),
+  paused: newId(),
+  pausedRun: newId(),
+  /** A project nothing runs in, and one made after the restore point. */
+  idle: newId(),
+  late: newId(),
+  lateRun: newId(),
+});
+type Ids = ReturnType<typeof ids>;
+
+/** The imports of a tenant at the restore point. */
+async function before(tenant: RestoreTestTenant, i: Ids): Promise<void> {
+  const own = (project_id: string, id: string, fields: Fields) => ({ project_id, id, ...fields });
+  const started = '2026-12-01T10:00:00Z';
+  await add(tenant, 'intake_projects', {
+    id: i.collecting,
+    preview_run_id: i.preview,
+    plan_to_ask: ['contacts'],
+  });
+  await add(tenant, 'intake_projects', { id: i.loading, preview_run_id: newId() });
+  await add(tenant, 'intake_projects', { id: i.queued, plan_to_ask: ['deals'] });
+  await add(tenant, 'intake_projects', { id: i.paused });
+  await add(tenant, 'intake_projects', { id: i.idle });
+  await add(
+    tenant,
+    'intake_runs',
+    own(i.collecting, i.preview, { kind: 'preview', state: 'done', finished_at: started }),
+  );
+  await add(
+    tenant,
+    'intake_runs',
+    own(i.collecting, i.collect, {
+      state: 'running',
+      started_at: started,
+      asked_at: started,
+      progress: { next: 1 },
+    }),
+  );
+  await add(tenant, 'intake_runs', own(i.queued, i.queuedRun, { state: 'queued' }));
+  await add(
+    tenant,
+    'intake_runs',
+    own(i.paused, i.pausedRun, { state: 'paused', error_code: 'signed_out', started_at: started }),
+  );
+  const file = (id: string, state: string, fields: Fields = {}) =>
+    add(tenant, 'intake_sources', own(i.collecting, id, { state, ...fields }));
+  await file(i.staged, 'staged');
+  await file(i.waiting, 'uploaded');
+  await file(i.failedFile, 'failed', { error_code: 'infected' });
+  const table = (project_id: string, object_no: number, state: string) =>
+    add(tenant, 'intake_objects', { project_id, object_no, object_key: `t${object_no}`, state });
+  await table(i.collecting, 1, 'ready');
+  await add(tenant, 'intake_rows', { project_id: i.collecting });
+  await table(i.idle, 1, 'stale');
+
+  // The load: three rows handed over with one import, the first of them written.
+  await add(tenant, 'imports', { id: i.importId, type_id: TYPE_ID, status: 'running' });
+  await add(
+    tenant,
+    'intake_runs',
+    own(i.loading, i.load, {
+      kind: 'load',
+      state: 'running',
+      started_at: started,
+      batch_import_id: i.importId,
+    }),
+  );
+  for (const [n, row] of i.rows.entries()) {
+    await add(tenant, 'intake_writes', {
+      command_id: row.commandId,
+      record_id: row.recordId,
+      run_id: i.load,
+      import_id: i.importId,
+      line: n + 1,
+      seq: n + 1,
+      type_id: TYPE_ID,
+      source_object: 'contacts',
+      source_key: `i:${n + 1}`,
+      state: 'handed',
+      action: null,
+      version: null,
+    });
+  }
+  await write(tenant, i.rows[0] as Ids['rows'][number]);
+}
+
+/** How both went on after the restore point. */
+async function after(tenant: RestoreTestTenant, i: Ids): Promise<void> {
+  await write(tenant, i.rows[1] as Ids['rows'][number]);
+  await onTenant(tenant.tenantId, async (q) => {
+    await q(
+      `update tenant.intake_sources set state = 'staged' where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenant.tenantId, i.waiting],
+    );
+    await q(
+      `update tenant.intake_runs set progress = '{"next": 2}'
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tenant.tenantId, i.collect],
+    );
+  });
+  await add(tenant, 'intake_objects', {
+    project_id: i.collecting,
+    object_no: 2,
+    object_key: 't2',
+    state: 'staging',
+  });
+  await add(tenant, 'intake_projects', { id: i.late });
+  await add(tenant, 'intake_runs', { project_id: i.late, id: i.lateRun, state: 'running' });
+  await add(tenant, 'intake_objects', { project_id: i.late, object_key: 'late' });
+}
+
+const own = { a: ids(), b: ids(), c: ids() };
+/** What A and C had at the restore point, and B when the restores begin. */
+const then = {} as Record<'a' | 'b' | 'c', Rows>;
+
+// ---- the two ways into a restore ----
+
+/** `requestRun` with the job's event, then the staff job until the run stops. */
+async function throughJob(request: DryRunRequest | RealRunRequest): Promise<RestoreRun> {
+  const { runId } = await requestRun(request, staff.actor(), {
+    source: kit.source,
+    events: (id) => [jobEvent(TENANT_RESTORE_JOB, { runId: id })],
+  });
+  for (let waited = 0; waited < 45_000; waited += 200) {
+    await runJobsUntilIdle({ tenantIds: [a.tenantId] });
+    const run = (await loadRestoreRun(runId)) as RestoreRun;
+    if (['done', 'failed', 'needs_command'].includes(run.state)) return run;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error('the run did not stop');
+}
+const dryRunOfA = () => throughJob({ tenantId: a.tenantId, at: at.toISOString(), reason: REASON });
+
+/** `pnpm tenant:restore` in this process; the run it made. */
+async function throughCommand(...argv: string[]): Promise<RestoreRun> {
+  const out: string[] = [];
+  const err: string[] = [];
+  const code = await main([...argv, '--staff', staff.email], {
+    source: kit.source,
+    io: { out: (line) => out.push(line), err: (line) => err.push(line) },
+  });
+  expect([code, err], out.join('\n')).toEqual([0, []]);
+  const runId = /^tenant:restore ([0-9a-f-]{36}): done/.exec(out.at(-1) ?? '')?.[1];
+  return (await loadRestoreRun(String(runId))) as RestoreRun;
+}
+
+beforeAll(async () => {
+  await kit.cleanUp();
+  [staff, a, b, c] = await Promise.all([
+    restoreStaffOwner(),
+    seedRestoreTenant('na'),
+    seedRestoreTenant('nb'),
+    seedRestoreTenant('nc'),
+  ]);
+  const all = [
+    ['a', a],
+    ['b', b],
+    ['c', c],
+  ] as const;
+  await Promise.all(
+    all.map(async ([name, tenant]) => {
+      await grantTenantFeature(tenant.tenantId, 'tenant_restore');
+      await before(tenant, own[name]);
+      then[name] = await rowsOf(tenant);
+    }),
+  );
+  const takenAt = new Date(Date.now() - 180_000);
+  at = new Date(takenAt.getTime() + 30_000);
+  await kit.capture(takenAt);
+  await Promise.all(all.map(([name, tenant]) => after(tenant, own[name])));
+  then.b = await rowsOf(b);
+  setRestoreRuntime({ source: kit.source });
+  // The admin process's role: the staff job's event is queued from staff code only.
+  setDbRole('admin');
+  resetJobs();
+  registerTenantRestoreJob();
+}, HOOK_MS);
+
+afterAll(async () => {
+  setRestoreRuntime({});
+  setDbRole('client');
+  resetJobs();
+  await closeJobsHarness();
+  await kit.cleanUp();
+  expect(await kit.leftovers()).toEqual([]);
+}, HOOK_MS);
+
+/** The rows of the restore point `was`, stopped: what each row must be after the restore. */
+function stopped(was: Rows, now: Rows, i: Ids): Rows {
+  const out = structuredClone(was);
+  for (const project of [i.collecting, i.loading, i.queued]) {
+    Object.assign(out.intake_projects[project] as Fields, {
+      preview_run_id: null,
+      plan_to_ask: [],
+    });
+  }
+  for (const run of [i.collect, i.load, i.queuedRun, i.pausedRun]) {
+    const { finished_at } = now.intake_runs[run] as Fields;
+    expect(Date.now() - Date.parse(String(finished_at))).toBeLessThan(CASE_MS);
+    Object.assign(out.intake_runs[run] as Fields, {
+      state: 'failed',
+      error_code: 'restored',
+      asked_at: null,
+      finished_at,
+    });
+  }
+  (out.intake_sources[i.staged] as Fields).state = 'uploaded';
+  // Staging is not restored: what was staged after the point is still there, and stale as all.
+  out.intake_rows = now.intake_rows;
+  const keys = [`${i.collecting} 1`, `${i.collecting} 2`, `${i.idle} 1`, `${i.late} 1`];
+  expect(Object.keys(now.intake_objects).sort()).toEqual(keys.sort());
+  out.intake_objects = now.intake_objects;
+  expect(Object.values(now.intake_objects).map((o) => o.state)).toEqual(keys.map(() => 'stale'));
+  return out;
+}
+
+/** What a restore made of a tenant's imports. */
+async function expectStopped(
+  tenant: RestoreTestTenant,
+  name: 'a' | 'c',
+  run: RestoreRun,
+): Promise<void> {
+  expect([run.state, run.errorCode, run.dryRun]).toEqual(['done', null, false]);
+  const [detail] = (await appliedEntries(tenant.tenantId, run.id)) as { replays: string[] }[];
+  expect(detail?.replays.at(-1)).toBe(INTAKE_STOP);
+  const i = own[name];
+  // Whole rows: the finished run, the other files, the idle project, the ledger and
+  // `batch_import_id` are as they were at the point.
+  const now = await rowsOf(tenant);
+  expect(now).toEqual(stopped(then[name], now, i));
+
+  // Nothing goes on by itself: a job of that time finds no run to work on.
+  const db = getTenantDb(tenant.tenantId, 'client');
+  expect(await runAtWork(db, i.collect, 'collect')).toBeNull();
+  expect(await runAtWork(db, i.queuedRun, 'collect')).toBeNull();
+
+  // The ledger is settled from the restored history: the second row was written after the point,
+  // and its record is gone, although the command log still knows its id.
+  const actor = { userId: null, staffId: null, requestId: 'restore-intake-settle' };
+  expect(await settleRun(db, actor, i.load)).toEqual({ done: true, written: 1, refused: 2 });
+  const ends = (await ledgerOf(db, i.load)).map((r) => [r.sourceKey, r.state, r.version]);
+  expect(ends).toEqual([
+    ['i:1', 'written', 1],
+    ['i:2', 'refused', null],
+    ['i:3', 'refused', null],
+  ]);
+  const { intake_links: links } = await rowsOf(tenant);
+  expect(Object.entries(links).map(([key, l]) => [key, l.record_id])).toEqual([
+    ['i:1', i.rows[0]?.recordId],
+  ]);
+  const known = await onTenant(tenant.tenantId, (q) =>
+    q(
+      `select command_id::text as id from tenant.command_log
+        where tenant_id = $1::uuid and command_id = $2::uuid`,
+      [tenant.tenantId, i.rows[1]?.commandId],
+    ),
+  );
+  expect(known).toHaveLength(1);
+  const store = storeOf(tenant);
+  expect(await store.get(TYPE_ID, String(i.rows[0]?.recordId))).not.toBeNull();
+  expect(await store.get(TYPE_ID, String(i.rows[1]?.recordId))).toBeNull();
+}
+
+describe('a restore to a moment inside an import', () => {
+  it(
+    'without the hook a run is refused at its check phase, and nothing is changed',
+    async () => {
+      const live = await rowsOf(a);
+      removeIntakeStop();
+      try {
+        const run = await dryRunOfA();
+        expect([run.state, run.errorCode]).toEqual(['failed', `replay_missing:${INTAKE_STOP}`]);
+      } finally {
+        registerRestoreReplay(intakeStop);
+      }
+      expect(await rowsOf(a)).toEqual(live);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'through the staff job: the runs end `restored`, nothing staged counts, the ledger settles',
+    async () => {
+      const live = await rowsOf(a);
+      const dry = await dryRunOfA();
+      expect([dry.state, dry.errorCode, dry.dryRun]).toEqual(['done', null, true]);
+      expect(await rowsOf(a)).toEqual(live);
+      const run = await throughJob({
+        previewRunId: dry.id,
+        confirmSubdomain: a.subdomain,
+        confirmAccessChanges: true,
+      });
+      await expectStopped(a, 'a', run);
+    },
+    CASE_MS,
+  );
+
+  it(
+    'through `pnpm tenant:restore`: the same',
+    async () => {
+      const dry = await throughCommand(
+        ...['preview', '--tenant', c.tenantId, '--at', at.toISOString(), '--reason', REASON],
+      );
+      const run = await throughCommand(
+        ...['start', '--preview', dry.id, '--confirm', c.subdomain, '--confirm-access-changes'],
+      );
+      expect(run.via).toBe('command');
+      await expectStopped(c, 'c', run);
+    },
+    CASE_MS,
+  );
+
+  it('another tenant’s imports, at work and staged, are as they were', async () => {
+    expect(await rowsOf(b)).toEqual(then.b);
+    expect(then.b.intake_runs[own.b.collect]?.state).toBe('running');
+    expect(then.b.intake_objects[`${own.b.collecting} 1`]?.state).toBe('ready');
+  });
+});

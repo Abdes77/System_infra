@@ -2853,8 +2853,11 @@ the queue's schema): `keep`, `auth_restore`, `sessions_end` or `pointers`, each 
 read the catalog and fail for a table without an entry and an entry without a table; `docs/HOWTO.md`
 says how to add one. Replay hooks (`registerRestoreReplay`), excluded-users providers
 (`registerRestoreExcludedUsers`), guards (`registerRestoreGuard`) and `REPLAY_REQUIRED` (a table to
-the hook it needs: `erasures` to `privacy.erasures`, refused `replay_missing:<hook>` when the table
-exists and the hook does not) are the extension points of other parts. The built-in guards are
+the hook it needs: `erasures` to `privacy.erasures`, `intake_runs` to `intake.stop`, refused
+`replay_missing:<hook>` when the table exists and the hook does not; `engine.ts` itself imports
+`restore/intake.ts`, so every way into a restore has `intake.stop`: active import runs end `failed`
+`restored`, previews and open questions are cleared, staged tables are `stale`, staged files
+`uploaded` again) are the extension points of other parts. The built-in guards are
 `tenant_absent_at`, `online_step_since:<id>`, `changed_since:<table>`, `records_copying` (the
 tenant's records are being moved to the split table, live or in the snapshot; also
 `changed_since:storage_state` when its record layout differs), `replay_missing:<hook>` and
