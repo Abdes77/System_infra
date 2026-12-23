@@ -183,6 +183,16 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - TLFR: order 48
 - part:42: order 14
 - part:47: order 14
+- part:48: order 61
+- part:49: order 61
+- part:50: order 61
+- part:51: order 61
+- part:52: order 61
+- part:53: order 61
+- part:54: order 61
+- part:55: order 61
+- part:56: order 61
+- part:57: order 61
 
 ## Part numbers given out
 
