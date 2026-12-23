@@ -124,7 +124,8 @@
     },
     "T11FS16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "T11FS17": {
       "status": "todo",
@@ -184,6 +185,11 @@
       "model": "opus",
       "effort": "medium",
       "review": "none"
+    },
+    "T11FS16a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -205,18 +211,18 @@
     "T11FS15ab",
     "T11FS15ac",
     "T11FS15ba",
-    "T11FS16",
+    "T11FS16a",
     "T11FS17"
   ],
   "watchdog": "trig_01Li7vruAUJ4SRwEFW11WFr8",
   "runner_started_at": "2026-12-19T02:23:00Z",
   "last_failure": {
-    "id": "T11FS15b",
+    "id": "T11FS16",
     "phase": "build",
-    "attempt": 1,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS15b.md) says:\n**KL5 is missed in the run and in the confirming run (longest save 743 and 768 ms, target 500), so `kpi:lifecycle`\nfails and the strict acceptance run exits 1.** Everything else of the step is done: both suites are in the list, both\nend within their timeouts, and the totals fit without the KL4 fallback.\n\n## Readings (`pnpm accept:run --only kpi:lifecycle,lifecycle:slow --strict`, 23 December 2026)\n\n| | Run 1 | Run 2 (confirming) | Target |\n|---|---|---|---|\n| KL5 longest save in the drop | **743 ms, missed** | **768 ms, missed** | 500 ms |\n| KL5 failed requests | 0 of 5,117 | 0 of 5,114 | 0 of at least 5,000 |\n| KL3 list p95 / longest transaction | 82.2 / 53.7 ms, met | 76.7 / 104.1 ms, met | 300 / 2,000 ms |\n| KL4 longest slice / memory | 13.3 s / 46.7 MB, met | 13.2 s / 100.7 MB, met | 15 s / 256 MB |\n| `kpi:lifecycle` wall time | 412.4 s, `fail` | 451.2 s, `fail` | 720 s |\n| `lifecycle:slow` wall time | 27.4 s, pass | 24.7 s, pass | 75 s |\n\nI ran it no third time, as the brief says. An earlier attempt measured nothing (exit 1 after 1.2 s): this machine had no\nK3 data set. I built it with `pnpm kpi:k3`. The miss agrees with the review of T11FS15ac (9 of 16 readings met).\nWhat is ",
+    "attempt": 2,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T11FS16.md) says:\nEvery \"Done when\" item holds. The gate's acceptance command does not pass reliably, and nothing this step may change\ncan fix it: two limits in `tools/accept/suites.json` are too tight for this machine (the base commit misses both), and\none test in `tools/staff/test` has a race. KL5 stays missed.\n\n## What is wrong in the frozen files\n\n**1. `staff-roles`, timeout 30 s.** Both gate runs stopped it at 30 s. All 444 tests pass when it runs to the end.\n\n| Wall time of the suite's own command, this machine | Seconds |\n|---|---|\n| This branch, idle machine, 4 leftover test tenants to delete | 29.2 |\n| This branch, idle machine, 443 leftover test tenants to delete | 35.1 |\n| This branch, `erp_test` rebuilt first (no leftovers) | 31.6, 29.5, 31.2, 31.2 |\n| Base `6befe96fa` in a worktree, `erp_test` rebuilt first, 417 tests | 34.0, 33.5 |\n\n**2. `kpi:k1`, timeout 240 s.** The gate stopped it at 240 s once and passed it once (227.5 s). My run under\n`accept:run` passed in 232.7 s. Its isolation suite alone took 234.3 and 217.2 s on this branch (2,542 cases) and\n274.8 s on the base (2,510 cases).\n\nSo the track made neither slower.\n\n**3. A race in `tools/staff/test/owner.test.ts`, line 86.** `staf",
     "log": null,
-    "at": "2026-12-23T15:36:10Z"
+    "at": "2026-12-23T19:55:20Z"
   },
   "taken_over_at": "2026-12-23T09:39:51Z"
 }
