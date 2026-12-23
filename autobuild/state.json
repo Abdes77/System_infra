@@ -1,10 +1,17 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T12:23:30Z",
   "runner": "01Mqro99SZDWfXDwid4Cu8oW",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPPS02b",
+    "phase": "build",
+    "attempt": 1,
+    "base": "400f1fe9b73ea5d375f5c5ef462ad2b89441f3ba",
+    "issued": false,
+    "issued_at": "2026-12-22T22:24:36Z"
+  },
   "steps": {
     "TIMPPS01": {
       "status": "done",
@@ -68,7 +75,7 @@
     },
     "TIMPPS02b": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPPS07b": {
       "status": "todo",
@@ -83,6 +90,10 @@
       "attempts": 0
     },
     "TIMPPS10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TIMPPS08a": {
       "status": "todo",
       "attempts": 0
     }
@@ -106,7 +117,7 @@
     "TIMPPS09b",
     "TIMPPS10"
   ],
-  "watchdog": "trig_01Vmxn8FATkPMLvUM4za5U18",
+  "watchdog": null,
   "runner_started_at": "2026-12-22T12:23:33Z",
-  "reason": "merge of main and the package branches"
+  "taken_over_at": "2026-12-23T12:50:42Z"
 }

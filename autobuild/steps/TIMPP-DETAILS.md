@@ -186,3 +186,12 @@ export function score(exports: VendorExport[], runs: ExportRun[]): SystemScore[]
   - for each export whose profile file exists: `1a recognised: <export>`, `1a rows: <export>`, `1a columns: <export>` (each at the target of F, for this export alone), `1a plan: <export>` (`planSchema`, no error in `planIssues`, every column with data used or in `open`), `left out: <export>` (no object of the plan
     has a table with `type: null` as its source, but for a customer's own sheet; every left-out table is in `open`).
   - An export with an unread file gets no `1a read:` title, but the others; an export without a profile file gets only `1a read:`; the checks of the later steps name every title they need, so nothing is missing unseen.
+
+## The merge of 23 December 2026 (orchestrator)
+
+Merged between the steps, commit c1c5c97ca: `main` 869ea4c4c, TIMPK finished (head 71700b6a1, its closing) and TIMPR to its step S06. So:
+
+- `@erp/intake` is final. A named header the dictionary does not know stays open: the rules no longer guess a lone e-mail or phone column. Option values compare with their signs (`C#` is not `C`). A birthday with a two-digit year, and a number column whose thousands or decimal sign is not proven, stay open unless the profile states the format. `applyPlan` reads a plan as fixed after its first call: `planFromProfile` returns a new plan each time, sharing no object with the profile or an earlier answer. A header over 10,000 characters equals no name.
+- `packages/intake/test/surface.test.ts` is there: TIMPPS02b adds our names to its two lists (values: `matchProfile`, `planFromProfile`, `profileSchema`; types: `Profile`, `ProfileMatch`, `ProfileTable`), nothing else.
+- `readSource` reads CSV, xlsx, vCard, JSON and zip. Nothing in this track waits for TIMPRS05 or TIMPRS06 any more; a file it refuses is a finding, not a wait. Still being hardened: TIMPRS07 to TIMPRS09.
+- Some tests have a 5 s limit and fail beside other heavy work. Never run a test suite beside `pnpm verify`, `--only check` or another suite; a timeout seen that way is read again alone before it counts.

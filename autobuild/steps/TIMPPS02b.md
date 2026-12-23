@@ -2,6 +2,10 @@
 
 This step waits for nothing: `proposePlan`, `applyPlan` and the transforms are in the tree.
 
+**Started before.** `packages/intake/src/profile-plan.ts` and `packages/intake/test/profile-plan.test.ts` may already hold unfinished work of this step, written before the merge named at the end of TIMPP-DETAILS.md (read that section). Read it, keep what is right, check it against the finished `@erp/intake`, and finish it.
+
+**For the reviewer.** The merge lies inside the range of your diff. This step's own change is `git diff c1c5c97ca <the second commit named to you> -- packages/intake docs/DECISIONS.md`.
+
 ## Outcome
 
 `planFromProfile` turns a profile and a recognised export into a plan that can be applied as it is, and a list of what a person still has to settle. No column and no table disappears unseen. (Q40.41, second half)
