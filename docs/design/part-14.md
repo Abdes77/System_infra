@@ -6,10 +6,10 @@ into five tracks; each has its own spec under `autobuild/specs/<track id>/SPEC.m
 
 | Track | What it builds | Needs | Steps | Numbers | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T14P | The package `@erp/money`: currency digits, exact conversion, rate arithmetic and the rule that picks a rate, conversion of money totals, fiscal years and local days | none | 6 | none | `autobuild/specs/T14P/SPEC.md` |
-| T14R | Reference rates of the European Central Bank: the platform table, two platform functions, the rate adapter with its stand-in, the hourly fetch, the history loader | none | 7 | platform `1400` | `autobuild/specs/T14R/SPEC.md` |
-| T14E | Legal entities, currencies and manual rates in a workspace: three tenant tables, the default entity, the rate source, twelve procedures, the pages Company and Currencies, conversion in totals and beside money values | T14P, T14R | 16 | tenant `1410` to `1412`, online `1415` | `autobuild/specs/T14E/SPEC.md` |
-| T14F | The field type `legalEntity`: records point at an entity, checked in the save, with its widgets, filter, CSV and builder option | T03, T14E | 8 | none | `autobuild/specs/T14F/SPEC.md` |
+| T14P | The package `@erp/money`: currency digits, exact conversion, rate arithmetic and the rule that picks a rate, conversion of money totals, fiscal years and local days | none | 6 | none | `autobuild/archive/T14P/SPEC.md` |
+| T14R | Reference rates of the European Central Bank: the platform table, two platform functions, the rate adapter with its stand-in, the hourly fetch, the history loader | none | 7 | platform `1400` | `autobuild/archive/T14R/SPEC.md` |
+| T14E | Legal entities, currencies and manual rates in a workspace: three tenant tables, the default entity, the rate source, twelve procedures, the pages Company and Currencies, conversion in totals and beside money values | T14P, T14R | 16 | tenant `1410` to `1412`, online `1415` | `autobuild/archive/T14E/SPEC.md` |
+| T14F | The field type `legalEntity`: records point at an entity, checked in the save, with its widgets, filter, CSV and builder option | T03, T14E | 8 | none | `autobuild/archive/T14F/SPEC.md` |
 | T14N | Numbering per entity and fiscal year on top of the number patterns of T07D, and a page to see and raise counters | T07D, T14F | 7 | none | `autobuild/specs/T14N/SPEC.md` |
 
 Words used below. A **legal entity** is one company of a tenant, with its own name, country,
@@ -1017,9 +1017,9 @@ invoicing until a pack exists, and the workspace says so. The full list of chang
 
 | Track | What it builds | Needs | Steps | Numbers | Spec |
 | --- | --- | --- | ---: | --- | --- |
-| T14C | `@erp/country-packs`: the pack format, vocabulary, validator, JSON Schema, registry with layers, lookups, tax-report arithmetic, fixture packs | none (T14P, T15T merged) | 10 | none | `autobuild/specs/T14C/SPEC.md` |
-| T14S | The Sweden pack and the EU layer (data) | T14C | 9 | none | `autobuild/specs/T14S/SPEC.md` |
-| T14U | The United States pack (data) | T14C | 9 | none | `autobuild/specs/T14U/SPEC.md` |
+| T14C | `@erp/country-packs`: the pack format, vocabulary, validator, JSON Schema, registry with layers, lookups, tax-report arithmetic, fixture packs | none (T14P, T15T merged) | 10 | none | `autobuild/archive/T14C/SPEC.md` |
+| T14S | The Sweden pack and the EU layer (data) | T14C | 9 | none | `autobuild/archive/T14S/SPEC.md` |
+| T14U | The United States pack (data) | T14C | 9 | none | `autobuild/archive/T14U/SPEC.md` |
 | T14K | Packs in a workspace: the applied-pack table, `requirePack`, appliers, four procedures | T14E, T14C | 11 | tenant `1420` | `autobuild/specs/T14K/SPEC.md` |
 
 T14P, T14R (merged), T14E (running), T14F and T14N do not change. T14E continues as it is: the default

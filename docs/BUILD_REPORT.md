@@ -1485,7 +1485,7 @@ built design is `docs/ARCHITECTURE.md`, section "Part 4 (track T04): one app per
 
 ### KPIs of the track
 
-Targets from the track's spec (`autobuild/specs/T04/SPEC.md`, "KPIs of this track"); "not worse
+Targets from the track's spec (`autobuild/archive/T04/SPEC.md`, "KPIs of this track"); "not worse
 than on `main`" is read against the bounds of the plan (`docs/DECISIONS.md`, "T04 plan: K3, K5
 and K6"). K3, K5 and K6 are the readings in `autobuild/kpi.json` (the last T04S24 rows of the
 log); the others are the T04S25 rows and its report.
@@ -1832,7 +1832,7 @@ the two settings pages and the push button are not built; they are listed in
 `autobuild/UI_DEFERRED.md`. The architecture is in `docs/ARCHITECTURE.md` section 23. Steps
 T07AS10 and T07AS11 were removed by the replan of rule 16.
 
-Requirements of `autobuild/specs/T07A/SPEC.md`:
+Requirements of `autobuild/archive/T07A/SPEC.md`:
 
 | Requirement | Step | Result |
 | --- | --- | --- |
@@ -2334,7 +2334,7 @@ Commands after that merge:
 
 Track T07C added comments on records and the timeline behind the feature key `records.comments`, which is off and in no plan: two tenant tables (migrations `0720` and `0721`), the comment store with mentions and one level of replies, timeline entries (`defineActivityKind`, `logActivity`), the procedures `comments.list`, `create`, `edit` and `remove`, the job `comments.notify` with three notification kinds (`comment.mention`, `comment.reply`, `comment.on_owned`), `useTimeline` and the merge function `mergeTimeline`, and the permission and isolation proofs. Under owner rule 16 (no new UI until the owner's mockups) the block `timeline`, its composer and their browser suites are not built; they are listed in `autobuild/UI_DEFERRED.md`, and comments are reachable over the API only. The architecture is in `docs/ARCHITECTURE.md` section 25.
 
-Requirements of `autobuild/specs/T07C/SPEC.md`:
+Requirements of `autobuild/archive/T07C/SPEC.md`:
 
 | Requirement | Step | Result |
 | --- | --- | --- |
@@ -4490,3 +4490,118 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track TADT
+
+`@erp/ads-wire-tiktok` was built: the requests and answer readers of TikTok's advertising API v1.3 for 23
+operations, 4 manager operations and the lead notification (`docs/ARCHITECTURE.md`, "The TikTok wire"), from
+TikTok's documentation (`docs/research/advertising-wire-tiktok.md`). Nothing changes for people using the app: no
+app or package imports it, and there is no table, procedure, job, feature key or screen. TADT2 is the first to use
+it. No file was copied; the four runtime packages (`@noble/hashes`, `csv-parse`, `fflate`, `libphonenumber-js`)
+are MIT.
+
+Deploy: nothing new runs until a feature key is on and the platform's variables are set (no variable, no
+start-up check, no migration).
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TADTS01 | Read TikTok's pages | done | not run, documents only |
+| TADTS02 | Package, contract copy, constants | done | exit 0, 1534 s |
+| TADTS03 | Requests, answers, errors, refusals, cursors, amounts | done | exit 0, 1303 s |
+| TADTS03b | The account of a request, conformance test | done | exit 0, 1326 s |
+| TADTS04 | Accounts and identities | done | exit 0, 1237 s |
+| TADTS05 | Reading campaigns, ad groups and ads; the marker | done | exit 0, 1041 s |
+| TADTS06 | Create a campaign; names, repeats, days and zones | done | exit 0, 1107 s |
+| TADTS07 | Create an ad group; targets | done | exit 0, 1079 s |
+| TADTS08 | Media and ads | done | exit 0, 1203 s |
+| TADTS09 | Status, budget, end day and bid | done | exit 0, 1160 s |
+| TADTS10 | Daily figures | done | exit 0, 1119 s |
+| TADTS11 | Lead forms and leads | done | exit 0, 1289 s |
+| TADTS11b | The lead notification and its signature | done | exit 0, 1155 s |
+| TADTS12 | Results back to TikTok, hashed | done | exit 0, 1186 s |
+| TADTS13 | Business Center: accounts and moving money | done | exit 0, 1185 s |
+| TADTS14 | Harden the whole package | done | exit 0, 1184 s |
+| TADTS15 | Licences, acceptance and documents | this section | in `autobuild/reports/TADTS15.md` |
+
+| Command (TADTS15) | Result |
+| --- | --- |
+| `pnpm check:licences` | exit 0, 810 packages |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 203 selftest fixtures of 37 checks, 53 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `pnpm test packages/ads-wire-tiktok` | exit 0: 3036 tests in 51 files; `KAD14 28/28 100.0 %` |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD14: operations with a build, an answer and an error fixture, each naming page and day | 100 % | 28 of 28 | target met |
+| Requests that hold a credential value, a plain e-mail or a plain phone number | 0 | 0 | target met |
+| Creations without an explicit status; part answers read as success | 0 | 0 | target met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB gzip; end: navigation p95 63 ms, shell 319.71 kB gzip | missed as worded: the shell is 2.46 kB larger, not through this package; the limits (150 ms, 350 kB) are met |
+| K1, K2 | not moved (no table, procedure or job) | not run, main's reading stands | - |
+
+No app or package imports `@erp/ads-wire-tiktok`, so a difference in K6 from the start is the machine's or
+main's, not this package's: main, merged before this step, had its own last reading at 319.67 kB (row `TADN` of
+docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it `S081`, its default.
+
+Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
+live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Final build, track T14F
+
+Track T14F built the field type `legalEntity`: a record can name one of the workspace's companies. The store checks it
+(`unknown_entity`, `archived_entity`), fills the default entity into an empty required field on create, prints the company's
+name on paper and in workflow texts, and moves it through CSV as the entity's code (section "The field type `legalEntity`
+(track T14F)" of `docs/ARCHITECTURE.md`; threat model row TE-6). It adds no table, migration, procedure, job or feature key.
+Nothing changes for people using the app until a published configuration holds a field of this type (no template does), with
+one exception in every workspace: the dry run of a CSV import now answers `forbidden`, as the real import does, for a new row
+when a required, not numbered field of any type is locked for the importer (T14FS05).
+
+| Step | What | State |
+| --- | --- | --- |
+| T14FS01 | The type, its contract rows | done |
+| T14FS02 | The save checks entities and fills the default, K1 case 10 | done |
+| T14FS03 | The company's name on paper, in workflow texts and emails | done |
+| T14FS04 | CSV export and import, K1 case 11 | done |
+| T14FS05 | Harden: K2 cases 3 to 5, two repairs of the CSV dry run, threat model | done |
+| T14FS06 | Acceptance run | done |
+| T14FS07 | Documents | done |
+
+**Acceptance.** Full `pnpm verify` by the T14FS06 builder, outside `accept:run`: exit 0 in 1756 s (59,401 tests passed, 48
+skipped, on the tree merged with main 7cdb25467). `node tools/accept/run.mjs --check` exits 1 on four suites of other tracks,
+as it did at the start; this track adds no name. The end readings are the last T14FS06 rows of `docs/KPI_LOG.md`,
+`autobuild/kpi.json` and `docs/acceptance/suites.json`.
+
+| KPI | Start (plan commit 309b865ba) | End (T14FS06) | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, 2,504 cases | 0 leaks, 2514 cases, 0 failed | not worse |
+| K2 permissions | 13,003 of 13,003 | 13014 of 13014 | not worse |
+| K3 speed | list p95 63.5 ms, grouped 843.2 ms | list p95 53.5 ms, grouped 774.8 ms | not worse (`compare T14FS06 K3`); see below |
+| K5 signup | 6.11 s, provisioning 1.3 s | 7.86 s, provisioning 1.38 s | target met; higher than at the start and no room is set for K5, so "not worse" is not claimed |
+| K6 feel | navigation p95 96.5 ms, shell 319.02 kB | navigation p95 81.5 ms, shell 319.91 kB | not worse (`compare T14FS06 K6`) |
+| K7 saved configuration | 69 of 69 | 69 of 69 | not worse |
+| KA browser suites | no reading at the start | `test:e2e` 190 passed, 0 failed (2089.5 s); `test:a11y` 29 passed, 0 failed (376.8 s) | all passed; no start reading to compare with |
+
+K3's grouped total against its 1,000 ms target is unsteady on this container: of ten absolute readings at T14FS06 (774.8 to
+1,056.6 ms) four missed, and one more run gave no reading. The T14FS06 report, written before the last of these readings, says:
+
+> K3 over the start: the grouped total was up to 213 ms over the start in readings of today, and this track is not the cause. No statement of the read path changed: under `packages/records/src/store` the track changes only the write path (`write.ts`, `entity-values.ts`, `entities.ts`) and one entry in the type maps of `index-entries.ts`; `packages/db/src` and `packages/permissions/src` do not differ from main, and main's merge changed nothing in these packages or `tools/perf`. `k3-compare.mjs`, which times both trees in turn on the same database, gave: against main 7cdb25467, 3 rounds, 1,039.3 to 1,016.5 ms (ratio 1.022, not worse); against the start 88abd6c86, 3 rounds, 992.5 to 938.6 ms (ratio 1.057, "worse" by the 5 % rule); because that verdict contradicted the unchanged code, once more with 6 rounds, 998.8 to 1,006.6 ms (ratio 0.992, not worse). The start's own code, 843.2 ms on 22 December, exceeded 1,000 ms today in 5 of its 9 runs, main's in all 3, this tree in 6 of 12. So something outside the code is slower than on 22 December. The likely reason is the machine: the container restarted at 07:04 today. That is an inference; the hardware was not compared. The parts of the data set were freshly vacuumed and fully visible, with no dead rows, and the record index was ready.
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/records.md` §2.1, §2.2 and the Deviations line
+on §2.4 (review `autobuild/reports/T14FS01.review.md`), §6.8 and §6.9 (review `autobuild/reports/T14FS02.review.md`);
+`docs/contracts/configuration.md` §2.3 and one row of `packages/records/test/contract/field-types.test.ts` (review
+`autobuild/reports/T14FS01.review.md`). `tools/contract-frozen.json` is rebuilt with them.
+
+**Reviews on Opus instead of Fable** (`autobuild/FABLE_OWED.md`): the critic of the plan and the independent reviews of T14FS02,
+T14FS03, T14FS04 and T14FS05, each on Opus at high.
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, three T14F rows, named there by the plan's old step numbers): the input and
+value widgets, filter editor, group labels and money currency of the chosen entity (T14FS03 part); the schema editor's option,
+only with `money.entities` (T14FS04 part); the browser test `e2e/money-entity-field.spec.ts` (old T14FS05).
+
+Deploy: nothing
+
+Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
+recorded run here, and none on `main` either.
+
+**Closing** (23 December 2026, merged with main 869ea4c4d, all seven steps done). Full `pnpm verify` exit 0 in 1661 s (62,443 tests
+passed, 48 skipped); `pnpm test:e2e` exit 0 in 2063 s (190 passed). K1 0 leaks over 2,516 cases in 205 s; K2 13,014 of 13,014;
+K3 list p95 57.2 ms, grouped total 906.5 ms; K6 navigation p95 70.3 ms, shell 319.91 kB. K5, K7 and `test:a11y` were not
+repeated after this merge.

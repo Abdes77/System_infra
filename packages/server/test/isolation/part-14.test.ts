@@ -137,7 +137,13 @@ describe('part 14: reference rates as the client role', () => {
   );
 
   it('part 14 case 1: the valid item of those batches alone is stored (the control)', async () => {
-    expect(await asClient.fx_rates_put('ecb', [fxValidItem(days)])).toBe(1);
+    const item = fxValidItem(days);
+    try {
+      expect(await asClient.fx_rates_put('ecb', [item])).toBe(1);
+    } finally {
+      // Gone again: with it stored, another case could not see that a refused batch stored it.
+      await migrator(`delete from platform.fx_rates x where x.currency = $1`, [item.currency]);
+    }
   });
 
   it.each(fxTableStatements)(
@@ -705,6 +711,10 @@ describe('part 14: the legalEntity field', () => {
     ofA = await makeEntity(w.a, CASE_ENTITIES.a);
     ofB = await makeEntity(w.b, CASE_ENTITIES.b);
     await grantTenantFeature(w.a.ids.tenantId, 'records.csv');
+    // Opening the harness and running what the set-up queued takes seconds: here, not in the first
+    // job test of case 11. The cases before that test keep empty registries.
+    await importJob();
+    resetJobs();
   }, 180_000);
   afterAll(async () => {
     await closeJobsHarness();
@@ -766,7 +776,7 @@ describe('part 14: the legalEntity field', () => {
   });
 
   /** B's code (one A does not have) and B's id, each beside a random value of its shape. */
-  const foreignCells = async (): Promise<[string, string][]> => {
+  const foreignCells = async (): Promise<[[string, string], [string, string]]> => {
     const codes = async (t: World['a']) => (await listEntities(t.db)).map((e) => e.code);
     expect(await codes(w.b)).toContain(CASE_ENTITIES.b.code);
     expect(await codes(w.a)).not.toContain(CASE_ENTITIES.b.code);
@@ -829,7 +839,12 @@ describe('part 14: the legalEntity field', () => {
     expect(made.map(([, value]) => value)).toEqual([ofA]);
   });
 
-  it("part 14 case 11: the job records.import in A with B's entity code or id fails the row as for a random value and writes no record", async () => {
+  /**
+   * The job `records.import` of A on registries of its own: `run` imports one company cell and gives
+   * the finished import's status. What earlier writes of A left queued is done first, so it is not
+   * counted by the caller.
+   */
+  const importJob = async () => {
     resetJobs();
     registerServerJobs();
     const work = () => runJobsUntilIdle({ tenantIds: [w.a.ids.tenantId] });
@@ -848,24 +863,37 @@ describe('part 14: the legalEntity field', () => {
       expect(finishedAt).not.toBeNull();
       return status;
     };
-    // What earlier writes of A left queued is done first, so it is not counted below.
     await work();
-    const cells = await foreignCells();
-    const records = await importedInA();
-    const before = { a: await fingerprint(w.a), b: await fingerprint(w.b) };
-    for (const [foreign, random] of cells) {
+    return run;
+  };
+
+  // One test per cell of `foreignCells` and one for the control: five imports in one test come close
+  // to the test limit.
+  it.each([
+    ['code', 0],
+    ['id', 1],
+  ] as const)(
+    "part 14 case 11: the job records.import in A with B's entity %s fails the row as for a random value and writes no record",
+    async (_name, cell) => {
+      const run = await importJob();
+      const [foreign, random] = (await foreignCells())[cell];
+      const records = await importedInA();
+      const before = { a: await fingerprint(w.a), b: await fingerprint(w.b) };
       const answer = await run(foreign);
       expect(answer).toEqual({ status: 'done', done: 1, ...refusedRow });
       expect(answer).toEqual(await run(random));
       expect(leaksOf(answer, w.b), 'B in the answer').toEqual([]);
-    }
-    // The imports' own bookkeeping only: no record, history or counter of A.
-    expect(changed(before.a, await fingerprint(w.a)), 'what of tenant A changed').toEqual(
-      IMPORT_BOOKKEEPING,
-    );
-    expect(changed(before.b, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
-    expect(await importedInA()).toEqual(records);
-    // The control: A's own code writes the row.
+      // The imports' own bookkeeping only: no record, history or counter of A.
+      expect(changed(before.a, await fingerprint(w.a)), 'what of tenant A changed').toEqual(
+        IMPORT_BOOKKEEPING,
+      );
+      expect(changed(before.b, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+      expect(await importedInA()).toEqual(records);
+    },
+  );
+
+  it("part 14 case 11: the job records.import in A with A's own entity code writes the row (the control)", async () => {
+    const run = await importJob();
     const had = await importedInA();
     expect(await run(CASE_ENTITIES.a.code)).toMatchObject({ created: 1, failed: 0 });
     const made = [...(await importedInA())].filter(([id]) => !had.has(id));

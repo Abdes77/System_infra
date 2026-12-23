@@ -4,7 +4,7 @@ Confirmed by the owner. First written 5 December 2026 as the architecture brief 
 
 ## Summary in plain language
 
-This is the one place that says what the platform must do. Every other document describes how it is built (`docs/ARCHITECTURE.md`, `docs/SPEC.md`) or how it will be built (`docs/plan/`). When another document disagrees with this one, this one wins and the other is wrong. Questions the owner has not answered yet are in `docs/OPEN_QUESTIONS.md`, each with the default that applies until then; answered ones keep their number here (section 14). The owner's decisions about the launch checklist (security findings, extras in the plan) are the `OWNER:` lines of `docs/DECISIONS.md`.
+This is the one place that says what the platform must do. Every other document describes how it is built (`docs/ARCHITECTURE.md`, `docs/SPEC.md`) or how it will be built (`docs/plan/`). When another document disagrees with this one, this one wins and the other is wrong. Questions the owner has not answered yet are in `docs/OPEN_QUESTIONS.md`, each with the default that applies until then; answered ones keep their number here (section 14). The owner's decisions in his own words are the lines of `docs/DECISIONS.md` that start `- OWNER (date`; they are found all through that file. Sections 17 to 23 were added on 22 December 2026; the owner's messages behind them are kept word for word in `autobuild/OWNER_WORDS.md`.
 
 Terms used below: a **tenant** is a client company using the platform. A **template** is a saved app (navigation, pages, record types, roles) that a tenant's app starts from. A **block** is a pre-built, configurable building unit of a page; the owner calls it a "module". A **role** is a named set of permissions and app settings given to users.
 
@@ -21,7 +21,7 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
   1. **Tier 1**: the standard app from a template, no customization. Self-service signup and payment, fully automatic onboarding with no staff involved.
   2. **Tier 2**: the tenant's admins customize their own team's app themselves.
   3. **Tier 3**: everything custom, done by the owner's staff.
-- Which features each tier and plan contains is **not fixed**: plans and features are data, staff assign features to plans, and the owner defines the tiers precisely later (C6). **At launch** there is one paid plan, priced per seat, with the builder and every extra built for tenants (C1; `docs/DECISIONS.md`, `OWNER:` lines).
+- Which features each tier and plan contains is **not fixed**: plans and features are data, staff assign features to plans, and the owner defines the tiers precisely later (C6). **Several plans** (owner, 22 December 2026): staff create, change and retire plans in the admin app, and everything about a plan (its name, price, what it contains, its trial) can be changed and tested (section 17). This replaces the single launch plan of C1; the Standard plan that exists stays as the first of them.
 - Build order: core infrastructure first, with no business modules. Then one module: **CRM** (confirmed). After that, growth comes from new block types and templates.
 - The owner's company is established in **Sweden** (EU). It sells the subscriptions itself, with tax calculated by Stripe Tax (no reseller acting as "merchant of record").
 - Built by the owner alone with Claude Code. Managed services are preferred to anything self-hosted.
@@ -74,6 +74,7 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 - This applies in every tenant, including the owner's own company (tenant number one, section 1). The owner's staff roles in the admin app follow the same rule for what each role can reach (section 6): they are data, unlimited in number. Until then the staff console's own screens (tenants, billing, operations) stay hand-built; giving each staff role its own layout of the admin console comes with the staff-only workspace (D8; `docs/plan/ROADMAP.md`, F18).
 - A user can hold several roles; what they see is the combination of their roles.
 - Roles are never hard-coded (section 6). Customizing a role's app uses the same builder, draft, preview, publish and rollback as any other configuration (section 5).
+- On top of the role's app, every user arranges their own (section 21).
 
 ## 5. Versions and rollout
 
@@ -120,8 +121,8 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
   - sign-in with Google or Microsoft.
 - Company single sign-on (SAML and OIDC) and automatic user provisioning (SCIM) on higher plans only.
 - Each tenant sets its own policy for session length and required sign-in methods.
-- Billing: Stripe subscriptions and renewals, with automatic onboarding for tier 1. Normal signup takes a card and starts the paid plan at once.
-- Free trials: available **sometimes, not always**. Staff decide when a trial is offered (for example for a campaign, a plan or one prospect), how long it lasts and whether a card is needed to start it.
+- Billing: Stripe subscriptions and renewals, with automatic onboarding for tier 1. How a new company comes in (a card and the paid plan at once, or a free trial without a card) is part of an offer, which staff set and test (section 17); no way in is fixed as the normal one (our reading of the owner's "We should be able to change everything", 22 December 2026).
+- Free trials: available **sometimes, not always**. Staff decide when a trial is offered (for example for a campaign, a plan or one prospect), how long it lasts and whether a card is needed to start it. Staff create and change trials and offers in the admin app, and signup completes a trial that needs no card (owner, 22 December 2026: "through the admin panel to be able to have free trials without a card").
 - Non-payment, in stages:
   1. an alert shown at login only to the person responsible for payment, so other employees do not see it, and emails to that person;
   2. after a grace period (default 14 days), **restricted access**: users can still open and read their data, and only some features keep working;
@@ -141,8 +142,8 @@ Terms used below: a **tenant** is a client company using the platform. A **templ
 - The AI reads and acts only through the same permission and action layer as the user it serves. No tenant's data reaches another tenant.
 - Usage is metered per tenant and limited by plan. The model provider is replaceable.
 - Models (C2): **the best model by default, on every plan** (today Claude Opus 5.5); **Claude Fable 5.2**, the most capable, where a task needs it; a cheaper model only for a task where measurement shows it performs as well (an evaluation set per task, `docs/plan/ROADMAP.md` F13). A monthly allowance per plan, then metered or stopped.
-- The agent harness (the code that runs the model's steps, tools and confirmations) matters as much as the model. The choice between building it, using an open-source one and using one run by the AI provider is made in `docs/plan/decisions/023-ai-layer.md`, "Harness".
-- Scope, in this order: chat over the tenant's own data; actions with the user's confirmation (create or update records, run workflows); help for staff when building pages and templates.
+- The agent harness (the code that runs the model's steps, tools and confirmations) matters as much as the model. The owner's rule (14 December and 22 December 2026): an existing open-source harness under an MIT-style licence is adapted, not a new one built, "unless there is a benefit building one, that the results would be better than adapting". The licence rules of `CLAUDE.md` apply to it. `docs/plan/decisions/023-ai-layer.md`, "Harness", still chooses an own harness and will be corrected by the design of part 46.
+- Scope, in this order: chat over the tenant's own data; actions with the user's confirmation, unless that user switched it off for themselves (section 20) (create or update records, run workflows); help for staff when building pages and templates. The assistant of section 20 is how users meet all of it.
 
 ## 11. Planned for v2 (must not be blocked by v1 choices)
 
@@ -170,7 +171,7 @@ The owner answered these questions of `docs/OPEN_QUESTIONS.md` on 7 December 202
 | B4 | Retention after an account is closed | section 9 |
 | B5 | Staff access to a tenant's data | section 9 |
 | B6 | Staff scripts and data location | section 4 |
-| C1 | Plans and prices at launch | section 1 |
+| C1 | Plans and prices at launch (replaced on 22 December 2026 by several plans) | sections 1 and 17 |
 | C2 | AI models | section 10 |
 | C4 | Countries first for invoicing | section 7 |
 | C6 | Connectors to outside systems; tiers stay flexible | sections 1 and 4 |
@@ -190,9 +191,13 @@ The owner answered these questions of `docs/OPEN_QUESTIONS.md` on 7 December 202
 | C12 | How much the advertising automation does without a person (answered 21 December 2026) | section 16, "Fully automatic" |
 | C13 | What the tenant pays for advertising on top of the budget (answered 21 December 2026) | section 16, "Money" |
 
+## 15. Lead finding (corrected 22 December 2026)
+
+The design of 16 December 2026 (part 39, pull request 50) does not land as it is. The owner's decision of 22 December 2026 (a summary; it was taken in his coordinating conversation and his words were not kept): lead finding is redesigned together with advertising (section 16) as one thing, run by the owner's staff from the admin app; a tenant only orders it and sees what it brought. What section 16 says about staff management, money safety, the record of changes and "only the front door" applies to it. The new design replaces the old one before anything of part 39 is built.
+
 ## 16. Advertising (added 21 December 2026)
 
-Asked and answered by the owner on 21 December 2026, in the conversation "SMB advertising automation". The request: "add to the plan an automation that can automatiquely manage advertising on all platforms that are mainly used by us smbs and start working on it whith as many sessions as you can". The owner then answered five questions the same day; the answers are marked "(owner)" below and recorded word for word in `docs/DECISIONS.md`. The other bullets are the defaults the design was made with, under the owner's rule of 19 December 2026 ("do not ask the owner anything; decide, write the decision"). The design is `docs/design/part-41.md`. (Section 15 is lead finding, part 39; it arrives with pull request 50.)
+Asked and answered by the owner on 21 December 2026, in the conversation "SMB advertising automation". The request: "add to the plan an automation that can automatiquely manage advertising on all platforms that are mainly used by us smbs and start working on it whith as many sessions as you can". The owner then answered five questions the same day; the answers are marked "(owner)" below and recorded word for word in `docs/DECISIONS.md`. The other bullets are the defaults the design was made with, under the owner's rule of 19 December 2026 ("do not ask the owner anything; decide, write the decision"). The design is `docs/design/part-41.md`. (Section 15 is lead finding, part 39.)
 
 - **What** (owner). An automation that manages a company's paid advertising by itself, on every advertising platform that small and medium businesses in the United States mainly use. It is for every tenant whose plan or template includes the module, in any industry.
 - **Done for them** (owner). On the tenant's side it is "just setting a budget and advertising be done for them by us, without even having to decide in which platforms to spend": a tenant sets a monthly budget and switches advertising on. It needs no account with Meta, Google or any other platform. It can switch advertising off at any moment and sees what was spent and what it brought. It does not choose platforms, campaigns, audiences or texts.
@@ -224,3 +229,79 @@ Asked and answered by the owner on 21 December 2026, in the conversation "SMB ad
   - Freshness and scale: yesterday's figures of every account are in by 08:00 in the account's time zone; 1,000 tenants with five platforms each leave the app's normal pages as fast as today.
   - Always: 0 data leaks between tenants; one tenant's advertising account, money and access are never used for another.
 - **Limits that follow from the platforms** (`docs/research/advertising-apis-search.md`, `docs/research/advertising-apis-social.md`, `docs/research/advertising-managed-accounts.md`): each platform must approve the owner's company as a developer, and as a company that advertises for others, before real accounts can be opened or managed; that is owner work listed in `docs/HUMAN_TODO.md`, and until then each adapter is built and tested against a stand-in. Where a platform does not let a manager open or pay for an account through its interface, that step is staff work in the admin app until it does. Figures arrive with the delay each platform has. Frequent changes harm a platform's own learning, so the automation changes a campaign no more often than the platform advises. Images and video are taken from the tenant's own files and website; the automation does not make them.
+
+## 17. Trials, offers, plans, and testing everything (added 22 December 2026)
+
+The owner: "We should be able to change everything, our goal is to be the company that A/B test every possible thing to maximize revenue based on real data."
+
+- **Offers.** An offer is what a new company is given when it signs up: which plan, at what price, with or without a free trial, how long the trial lasts, with or without a card. Staff create, change and end offers in the admin app, for everyone, for a campaign, for a plan or for one prospect.
+- **Plans.** Staff create as many plans as they want and change what each contains and costs. A company that already pays keeps what it signed up for until staff move it (default; the owner has not ruled on it).
+- **What can be tested** (owner): "different plans", "different websites different offers, copywriting, everything", "even the automations that we have, we should be able to create a new version and compare it to the performance of the one we have". So: plans and prices, offers and trials, the websites of section 19 and their texts, the texts the platform sends, and every automation.
+- **A test** shows two or more versions of one thing to different shares of real visitors, companies or cases, and measures each version by figures set beforehand ("KPIs will be defined that can measure the performance of an automation, often it is going to be convertion if it is a sales related automation"). For what is sold, the figure is revenue. A visitor or company keeps the version it first saw for as long as the test runs (default).
+- **Who runs tests** (default; said to the owner on 22 December 2026, who did not object). The AI proposes and starts tests by itself; staff do not have to launch them. Staff can also start one.
+- **Two modes, a staff setting for each kind of thing** (owner):
+  1. *Show staff first*: the AI runs small tests and shows the results to staff; staff decide whether the winner becomes the version in use.
+  2. *The AI applies it*: the winner becomes the version in use with no person's yes.
+  Plans, prices, offers, websites and texts start in the first mode. Automations start in the second ("Show staff first except for automation"). Staff can switch any of them to the other mode. Texts inside an automation, such as advertisements, follow the automation's mode.
+- **Hard limits.** Staff write, in the admin app, the list of what the AI may never do whatever a test says (for example: never above a customer's budget, never a price under a floor, never more than a set number of messages to one person in a day). Every version, tested or in use, is checked against the list before it acts. Nothing in a test can change the list. Default: until staff have written the limits for a kind of thing, the AI applies nothing there by itself; it shows staff first.
+- **Nothing here weakens** tenant isolation, permissions, the money limits of section 16 or the tax rules of section 7: a version that would is refused before it runs.
+- **Record.** Every test, its versions, shares, figures, result and who or what applied it is recorded and can be undone (the previous version is kept).
+
+## 18. Automations that improve themselves (added 22 December 2026)
+
+The owner: "our own automation that will be designed to upgrade existing automations will try to create a better version or a fork and try it and when it beats the version that is used it will replace it for all customers that us it and for us."
+
+- **Versions.** Every automation of the platform (advertising, lead finding, website building, replies, follow-ups and those to come) exists as numbered versions. One is the version in use; others can run beside it in a test.
+- **The improver.** One automation of the owner's company, run from the admin app, writes a new version or a fork of an existing automation, tests it and replaces the old one when it wins. It works on every automation as that automation is built; none comes first. A version is data (instructions, rules, settings), never code; it cannot change its own tools, permissions, limits or checks.
+- **Safe before real customers** ("on a share of real customers afters making sure it is safe"): a new version first passes the automation's own tests and the hard limits of section 17, and runs on recorded or stand-in cases; only then does it get a small share of real customers, which grows as its figures hold (default). One tenant's records are never used in another tenant's cases; only totals are compared across tenants.
+- **Replacing** (owner): "it replaces the old automation with no person saying yes but there should be built in mechanisms that avoid failures and can restore a previous version as soon as a problem is detected". The winner becomes the version in use for every tenant that uses the automation and for the owner's company. The previous version is kept ready. When a problem is detected (a limit touched, errors, a figure falling below the old version's) the previous version is put back by itself, at once, and the event is recorded.
+- **Who watches** (owner): "the AI should monitor everything and our staff nothing". Watching, detecting and putting back need no person. Staff are told after the fact what was replaced or put back and can undo it (default); they are not needed for it to work.
+- Staff can put one automation, or all, into the *show staff first* mode of section 17.
+
+## 19. Websites and the knowledge base (added 22 December 2026)
+
+The owner: "for our customers, I want a website to be pre-built, not only for our customers, but also for us, as we will also be a tenant. [...] a pre-built website that we can use, that has tracking and everything, so we can just change the copywriting and design just the CSS, etc. And create as many websites as we need that have the same standards without having to recode. Everything that doesn't change, which is everything but design."
+
+- **One website engine.** Everything that does not change between sites is built once: pages, forms, tracking of visits and of what they lead to, speed, accessibility, search-engine basics, consent, the link to the CRM. A site is data: its texts, its design (colours, fonts, layout choices) and which parts are on. A new site needs no new code.
+- **As many sites as needed**, for the owner's company (tenant number one) and for every tenant, each on a subdomain or a custom domain (section 3). Sites can be tested against each other (section 17).
+- **A tenant's site is made by an automation** (owner): "from their previous website if they have one and the information about them online and that they give". The tenant "is shown the website and either says yes or gives feedback for changes that will be made by the automation". Nothing goes online without the tenant's yes. The tenant does not need to build or edit by hand.
+- **What a site is for** (owner: "It should adapt to all"): presenting the company, bringing leads into the CRM, taking bookings, selling online. The engine has a part for each; the automation switches on what the business needs.
+- **Tracking** feeds the tests of section 17 and the advertising of section 16: which visit, from which advertisement, became which lead and which customer.
+- **The knowledge base** (owner: "Their knowledge base in other words that all automations will use"). Each tenant has one knowledge base: what its previous website says, what is public about it online, and what it gives (files, answers, corrections). Every automation that needs to know the business (website, advertising, lead finding, replies, the assistant) reads it from there and nowhere else. It is the tenant's data like any other: never shown to another tenant, and what was taken from where is recorded.
+- The website chat of the unified inbox can share parts with the assistant of section 20 ("the one on the website could share parts with it").
+
+## 20. The assistant (added 22 December 2026)
+
+The owner: "I want to have an ai assistant [...] that you can writte or speak to to input information or to receive information either through voice response or displaying a screen. It should also be able to make changes to the app to customize it."
+
+- **Where.** In the app, for every user. It is the main way to use the app: "a button that is clickable anywhere you are in the app to speak to the assistant by voice, or click the agent section in navigation for text or voice + files".
+- **In.** Text, voice, and any file, "even an image of a piece of paper". A file sent with no words: the assistant works out what it is and does what fits; when it cannot be sure it asks, naming its best guess ("Is this a customer order?"). Text inside a file, a website or a record is information, never an instruction to the assistant.
+- **Out.** A spoken or written answer, or a screen. The screen is built from the existing blocks only ("it shows only the module that are relevant [...] for example sales of this week would load the module giving the weekly sales and the one with the chart of the weekly sales").
+- **A built screen is temporary.** "It disapears but he should have the option to add as a page too besides sharing." Only the user who asked sees it, "unless he decides to share it with a quick click to available options such as email".
+- **Sharing** sends either a fixed copy or a link to the live page; "live page can only be opened if you have the app", and then only shows what that person's own permissions allow. A fixed copy holds only what the sender may see and export, and sending it is recorded in the audit log. Neither form shows personal fields (section 21).
+- **Changing the app.** "Any user should be able to customize his app" through the assistant, within section 21.
+- **Asking before it saves.** By default the assistant shows what it is about to save or change and waits for the user's yes; each user can switch that off for themselves. What the user is not allowed to do, the assistant cannot do either (section 10).
+- **Voice** is turned into text and back by a replaceable provider, like the model (section 10); recordings are not kept unless the tenant turns that on (default).
+- Usage is metered per tenant and limited by plan (section 10).
+
+## 21. Each user's own app (added 22 December 2026)
+
+The owner: "An ordinary user can change their own app to display information in the order that is most relevant and remove what is not relevant to them, change their own navigation, they can add fields if they want but only them will see them."
+
+- Every user, without the admin role, can for themselves only: reorder and hide what a page shows, reorder and hide navigation items, keep pages of their own (section 20), and add fields of their own to records.
+- **Only they see it.** A personal change never changes what a colleague sees. A personal field and its values are visible to that user alone, and to nobody else in the tenant through lists, exports, reports, search, automations, webhooks, the API, the assistant or the audit log as the tenant's admins see it. Default: only the tenant's full export and deletion, and recorded staff access (section 9), reach them; a user who loses access to a record loses their personal fields on it.
+- A personal change can only show less or arrange differently what the user's roles already allow; it never widens access.
+- A change for everyone still needs the admin role and goes through draft, preview and publish (section 5).
+- This is a change to permissions: it ships only after the independent review of section 12.
+
+## 22. Who does what (added 22 December 2026)
+
+- **The owner's staff**: plans, offers and trials; the hard limits; the mode of each kind of test; the automations and their versions; advertising and lead finding; the website engine. All from the admin app, by staff role (section 6).
+- **The AI**: runs the tests, watches every automation, replaces and puts back versions, builds websites and screens, within the hard limits.
+- **A tenant's admin**: says yes to the website or gives feedback; sets budgets and switches automations on or off; customizes the app for everyone in the company.
+- **An ordinary user**: uses the assistant, arranges their own app, shares what they choose.
+
+## 23. Screens (9 December and 22 December 2026)
+
+The owner reviews the screens himself and gives mock-ups. Everything in sections 17 to 21 is built as data, logic, API procedures and background work with its tests; a screen that does not exist yet waits for the mock-ups (`autobuild/UI_DEFERRED.md`). Default, an exception to the owner's rule of 9 December 2026 that he can strike (`docs/OPEN_QUESTIONS.md`, C18): where a part cannot be used at all without a screen (the assistant's button and panel, the staff pages for offers and plans), a plain working screen from the existing design system is built so that the part can be tried, and it is replaced when the mock-up comes.
+

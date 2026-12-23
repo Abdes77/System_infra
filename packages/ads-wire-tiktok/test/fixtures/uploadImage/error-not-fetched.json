@@ -1,0 +1,44 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1737172488964097",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "\"Retry may resolve this issue.\""
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "name": "mk1234567890-cover-9x16.jpg",
+    "mime": "image/jpeg",
+    "bytes": null,
+    "url": "https://media.example.com/a1/cover-9x16.jpg",
+    "uploadUrl": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 40902,
+      "message": "Unable to fetch the URL.",
+      "request_id": "20261222000000000000000000000008",
+      "data": {}
+    }
+  },
+  "error": {
+    "class": "transient",
+    "code": "40902",
+    "message": "Unable to fetch the URL.",
+    "retryAfterMs": null,
+    "field": null,
+    "outcome": "unknown"
+  }
+}
