@@ -6135,3 +6135,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADOS02a: each of the twelve alarms stands alone at its limit (yesterday); just past it (the day before) all twelve stand in one state; "today"
   alone for one bad and one watch alarm, and for the others together with more.
 - TADOS02a: `types.ts` also has `HealthCase` and the `Pausing` of Q41.1922, which contract section 4 uses without writing them out.
+- TADOS04: `ADS_HEALTH_REASONS` is a list of `{ reason, weight: 'watch' | 'bad' }` in the order of the table of Q41.1911; `unreadable` weighs `watch`. `adsHealth` answers `reasons` as `AdsHealthReason[]`, narrower than the contract's `string[]`.
+- TADOS04: an alarm counts when its day is exactly today or yesterday (UTC); a day after today does not count.
+- TADOS04: the shares (90 %, 80 %, 10 %, 1 %) are compared by multiplying whole numbers, so no limit is rounded; a share of lead finding above the budget gives a limit below 0, so any spending is `near_budget`.

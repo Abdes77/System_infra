@@ -1,0 +1,15 @@
+{
+ "step": "TADOS04",
+ "at": "2026-12-23T02:45:18.302Z",
+ "exit": 0,
+ "seconds": 1646,
+ "files": 1604,
+ "tests": 62907,
+ "failedTests": 0,
+ "hash": "a3998ff3f21caf3fec049749da0b05aa69890561d49dc4a6d4c7a420df9ca032",
+ "head": "b16580e043ce6e969d21f51958585c65d8c5543c",
+ "code": {
+  "packages/server-admin/src/advertising/health.ts": "46e9f3a365309705cc782e5c1c7a5adf69d381db",
+  "packages/server-admin/test/advertising/overview/health.test.ts": "ec1368e4e7469e84d3a21b1064f014009133f2d2"
+ }
+}
