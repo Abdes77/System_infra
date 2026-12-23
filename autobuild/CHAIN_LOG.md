@@ -272,3 +272,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 07:41 UTC: TS6A's final head is 97c0c027 (one update in platform/3000, one DECISIONS line over the approved 1d8fa6c3); sent to TS6B, TS6C, TS6D, TS7B, TS7C.
 - 2026-12-23 07:47 UTC: TAB7 closed (pull request 146, head 198232f0, verify 62,622 passed, e2e 190, Review F on Fable), in the lane, number 18; its contract notes sent to TAB2 and TAB3; for TSI3 (chain E): autobuild/archive/TAB7/reports/TAB7S08.md, compare harm of @erp/automations with leadOf of @erp/experiment-rules on 1,000 totals. TAS5 started early: session_016VpDmo65Pg571vPSkojFDs.
 - 2026-12-23 07:56 UTC: TS9A closed (pull request 147, head 0873399a, verify 59,311 passed, e2e 190/190, section 12 review on Fable), in the lane, number 19.
+- 2026-12-23 07:59 UTC: merge of 140 and 143 at TS7C approved with findings by Fable; 143 takes its resolutions from the head after TS7CS02a, not from a4a1d8d71.
