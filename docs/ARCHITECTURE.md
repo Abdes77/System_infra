@@ -1099,8 +1099,9 @@ contract is `docs/contracts/records.md` §6.17 (with §6.8, §6.12 and permissio
 - **Outside the store.** It is no member of `RecordStore`, so whatever holds a store cannot call it.
   It therefore applies `effectivePolicy` and forgets the tenant's kept totals itself, as
   `createRecordStore` does for its own writes.
-- **Nothing calls it yet.** `packages/records/test/owner/callers.test.ts` pins that: its list of
-  callers is empty, and `callers-review.test.ts` beside it covers what that list's scan leaves out.
+- **Nothing calls it yet.** The frozen list
+  `packages/records/test/contract/owner-callers.allow.json` is empty;
+  `packages/records/test/owner/callers.test.ts` holds the sources to it, and `callers-review.test.ts` beside it covers what that scan leaves out.
 
 ## 6a. Formulas (track T07B)
 

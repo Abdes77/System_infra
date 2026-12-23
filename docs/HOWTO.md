@@ -1770,9 +1770,9 @@ hand-over that went through is answered before the input is looked at: with the 
 hand-over failed. A repeat sent with another `ownerId` is no error either: compare `ownerId` of the answer
 with the one you wanted.
 
-A new caller needs three things before it merges: its line in `CALLERS` of
-`packages/records/test/owner/callers.test.ts`, a change of records.md §6.17 (with its record line, "How to
-change a frozen contract"), and an independent review. A workflow on `updated` with neither `fields` nor
+A new caller needs three things before it merges: its line in the frozen list
+`packages/records/test/contract/owner-callers.allow.json`, a change of records.md §6.17 (both with their
+record lines, "How to change a frozen contract"), and an independent review. A workflow on `updated` with neither `fields` nor
 `when` starts on a hand-over (design case 52): settle that first.
 
 ## Add a component to answers

@@ -76,8 +76,8 @@ describe('the ways round the list of callers (records.md §6.17)', () => {
   });
 
   it('no shipped file that the list of callers leaves out uses the function', () => {
-    // `callers.test.ts` reads the others and holds the one list of callers: a caller that has its
-    // line there is no failure here.
+    // `callers.test.ts` reads the others against the one list of callers
+    // (`test/contract/owner-callers.allow.json`): a caller that has its line there is no failure here.
     const uses = (text: string): boolean => /\bsetRecordOwner\b|\/owner(\.ts)?['"`]/.test(text);
     expect(
       [

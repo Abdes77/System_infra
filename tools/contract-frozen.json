@@ -4,7 +4,7 @@
   "files": {
     "docs/contracts/configuration.md": "44355d4e537f933c6df0641f148c61efce096bd8fd7a0111009dd88b36321f95",
     "docs/contracts/permissions.md": "9e2d7485baf828b1a0f9d9701ef1cfcbd9ebe79edccfc79a2902050a181bcf2d",
-    "docs/contracts/records.md": "65023735d3b94501ac74b3a78f315742eddb241e4b2f3282e5d3a5c6ddcc22ca",
+    "docs/contracts/records.md": "4eb138ebecff92328d57960429b23c6339f063a14e44234c4dbea0a254542248",
     "docs/contracts/tenancy.md": "6ace32de5dc3d9df070e089f43e02eb107308bfabe2cd8a52d0f3c1f62f2819f",
     "packages/blocks/test/contract/boundary.test.tsx": "d7ff5132b04be8b22e0c0f045161ecd11383cd2c5eac9982984a569d376932fe",
     "packages/blocks/test/contract/define.test.ts": "9ba332da0a0de47cafe59c29a40ccdd7c3d02459aeea33d6cf9f3a03f01d0e2d",
@@ -41,6 +41,7 @@
     "packages/records/test/contract/expr-cases.json": "62606ce2d61e16bd32e9e87b8a26c1388d80fb5fdeeedbe3b69cba3419160515",
     "packages/records/test/contract/expr-sql.test.ts": "a223bd18161a0f9ba463bc56b00c464d888531e34a08a4c26d048a6778940462",
     "packages/records/test/contract/field-types.test.ts": "c2533eaf13dcee0a5e2feaf24e93ca1e63ad10701cba57a2159b88b50ba4171f",
+    "packages/records/test/contract/owner-callers.allow.json": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
     "packages/records/test/contract/storage-layout.test.ts": "01b4eb9f828474088dea2efeba3aaa5d8f70b22ef391a29ff4984b735fe4338f",
     "packages/records/test/contract/store-cases.json": "2e5372c86381e72dbf553f1cad2aae3a3b049e699f810a4f704f16cb3690f655",
     "packages/records/test/contract/store-read.test.ts": "dce8dd97118836f952cb7a60a092a06b54f6d0b7d2897d950648f2937595db28",
