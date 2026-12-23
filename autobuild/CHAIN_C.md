@@ -1,5 +1,11 @@
 # Chain C
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 A third Claude account runs "chain C" (started 20 December 2026). It builds accounting tracks that
 no chain owns: chain A's scope leaves accounting out (`autobuild/CHAIN.md`, "Scope from 17 December
 2026"), and chain B runs only the tracks listed in its `autobuild/CHAIN_B.md`. The owner paused
@@ -74,7 +80,10 @@ limit resets if reached." So nobody is asked anything; each decision gets one li
 
 - **Check-in.** A scheduled task fires into the chain session every hour, at minute 25
   (`trig_01DczM2QaYRAv4Mcvy4o1aCU`). On a check-in:
-  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
+  `git fetch origin`; first the four commands of section 8 of
+  `autobuild/COORDINATION.md` (when this chain is not on the board yet: `git merge origin/main`
+  and its section "Joining" before them); then
+  read each running track (its branch head, `autobuild/state.json`, its
   session with `list_sessions` and `get_session`). A track with no commit for three hours, or
   idle with a failed last turn, gets one message asking it to continue from `autobuild/CHAIN.md`
   and this file. If its session is dead, start a new session on the same branch with the same

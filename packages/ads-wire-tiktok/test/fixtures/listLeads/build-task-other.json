@@ -1,0 +1,36 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1806817505894402",
+    "read": "2026-12-22",
+    "confirmed": true,
+    "note": "The rest of the world is the third region of an account in New York and has no header."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "formId": "7400000000000000001",
+    "from": "2026-12-01T00:00:00.000Z",
+    "cursor": "make:us-eu-other"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://business-api.tiktok.com/open_api/v1.3/page/lead/task/",
+    "headers": {
+      "Content-Type": "application/json",
+      "Access-Token": "{{secret:oauthAccessToken}}"
+    },
+    "body": {
+      "advertiser_id": "7000000000000000001",
+      "page_id": "7400000000000000001"
+    },
+    "secrets": ["oauthAccessToken"]
+  },
+  "account": "7000000000000000001"
+}

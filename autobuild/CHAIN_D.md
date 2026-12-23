@@ -1,5 +1,11 @@
 # Chain D
 
+**From 22 December 2026, by the owner's order (`docs/DECISIONS.md`): `autobuild/COORDINATION.md`
+is in force.** It wins over this file wherever the two disagree about what the chains share: who
+builds a track, how a pull request reaches `main`, the owner's orders, when the owner is asked,
+the bar for what is built. The chain session does what its section "Joining" says at its next
+check-in, and what its section 8 says at every check-in after that.
+
 Chain D builds part 40, "switching in" (`docs/design/part-40.md`): imports from the platforms a
 customer uses today, from files and from documents. The owner ordered it in a conversation on
 21 December 2026 ("I want you to start working on this at full speed"; pull requests may be opened
@@ -50,7 +56,10 @@ this file wins, then `autobuild/CHAIN_C.md`, then `autobuild/CHAIN.md`.
   20 December 2026 holds: cost), tags `["autobuild", "final-build", "chain-d"]`.
 - **Check-in.** A scheduled task fires into the chain session every hour, at minute 17
   (`trig_01CAPWsVxz7S9ezmAHGCC3Nn`). On a check-in:
-  `git fetch origin`; read each running track (its branch head, `autobuild/state.json`, its
+  `git fetch origin`; first the four commands of section 8 of
+  `autobuild/COORDINATION.md` (when this chain is not on the board yet: `git merge origin/main`
+  and its section "Joining" before them); then
+  read each running track (its branch head, `autobuild/state.json`, its
   session). A track with no commit for three hours, or idle with a failed last turn, gets one
   message asking it to continue; a dead one is replaced by a new session on the same branch
   with the takeover line of `autobuild/CHAIN.md`. Then "Ready" and "Start".

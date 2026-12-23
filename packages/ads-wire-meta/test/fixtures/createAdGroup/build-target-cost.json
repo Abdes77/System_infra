@@ -1,0 +1,71 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-campaign",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Meta contradicts itself about bid_amount. The reference says in one field: the most for a result by the optimization_goal, and with IMPRESSIONS as billing event \"per 1,000 occurrences\". The guide on optimized cost per mille, with the same IMPRESSIONS and LINK_CLICKS, calls it the value of the goal itself, in cents. We follow the guide: 1800 is 18 USD for one lead; the live check decides. The strategy (COST_CAP) stands on the campaign.",
+  "input": {
+    "campaignId": "4001",
+    "name": "Spring leads [k3x9m2p7q4wd]",
+    "marker": "k3x9m2p7q4wd",
+    "status": "active",
+    "campaignKind": "feed",
+    "goal": "leads",
+    "dailyMinor": null,
+    "startDay": "2027-01-04",
+    "endDay": "2027-01-31",
+    "bid": {
+      "strategy": "target_cost",
+      "targetMinor": 1800,
+      "maxClickMinor": null
+    },
+    "targeting": {
+      "places": [
+        {
+          "kind": "platform",
+          "id": "country:US",
+          "label": "United States"
+        }
+      ],
+      "excludedPlaces": [],
+      "languages": [],
+      "ageMin": null,
+      "ageMax": null,
+      "gender": "all",
+      "targets": []
+    },
+    "categories": [],
+    "requestId": "a0000000000000000000000000000006"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://graph.facebook.com/v27.0/act_1001/adsets?appsecret_proof={{secret:appSecretProof}}",
+    "headers": {
+      "authorization": "Bearer {{secret:oauthAccessToken}}",
+      "content-type": "application/json",
+      "x-client-idempotent-key": "a0000000000000000000000000000006"
+    },
+    "body": {
+      "name": "Spring leads [k3x9m2p7q4wd]",
+      "campaign_id": "4001",
+      "status": "ACTIVE",
+      "billing_event": "IMPRESSIONS",
+      "destination_type": "ON_AD",
+      "optimization_goal": "LEAD_GENERATION",
+      "promoted_object": {
+        "page_id": "3001"
+      },
+      "start_time": "2027-01-04T00:00:00-0500",
+      "end_time": "2027-01-31T23:59:59-0500",
+      "bid_amount": 1800,
+      "targeting": {
+        "geo_locations": {
+          "countries": ["US"]
+        },
+        "targeting_automation": {
+          "advantage_audience": 0
+        }
+      }
+    },
+    "secrets": ["oauthAccessToken", "appSecretProof"]
+  }
+}

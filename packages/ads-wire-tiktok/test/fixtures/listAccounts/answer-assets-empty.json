@@ -1,0 +1,44 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739432717798401",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "A Business Center without accounts: on to the next one. That total_page is then 0 is not on the page; 1 is read alike."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T00:00:00Z"
+  },
+  "input": {
+    "cursor": "assets:7200000000000000001.7200000000000000002:1:0"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "page_info": {
+          "page": 1,
+          "page_size": 50,
+          "total_number": 0,
+          "total_page": 0
+        },
+        "list": []
+      }
+    }
+  },
+  "value": {
+    "items": [],
+    "nextCursor": "assets:7200000000000000002:1:0"
+  }
+}

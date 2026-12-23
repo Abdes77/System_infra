@@ -1,0 +1,31 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The sample of the page with the type `PURCHASE` of the schema page.",
+  "ctx": {},
+  "input": {
+    "name": "Won [kl12]",
+    "kind": "won"
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/conversions?autoAssociationType=ALL_CAMPAIGNS",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json"
+    },
+    "body": {
+      "name": "Won [kl12]",
+      "account": "urn:li:sponsoredAccount:510000001",
+      "conversionMethod": "CONVERSIONS_API",
+      "type": "PURCHASE",
+      "postClickAttributionWindowSize": 90,
+      "viewThroughAttributionWindowSize": 30,
+      "attributionType": "LAST_TOUCH_BY_CAMPAIGN"
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

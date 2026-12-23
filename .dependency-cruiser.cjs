@@ -8,6 +8,9 @@ const folders = [
   'apps/portal',
   'apps/worker',
   'packages/ads-signals',
+  'packages/ads-wire-linkedin',
+  'packages/ads-wire-meta',
+  'packages/ads-wire-tiktok',
   'packages/ai-evals',
   'packages/api-contract',
   'packages/api-contract-admin',
@@ -63,8 +66,10 @@ const any = {};
 const T = (name, opts = any) => [p(name), opts];
 const allowed = {
   'packages/ads-signals': [],
+  'packages/ads-wire-meta': [],
   // Pure evaluation package (TEVLS01): only the pure HTML escaping of the print package.
   'packages/ai-evals': [T('print', { subs: ['html'] })],
+  'packages/ads-wire-tiktok': [],
   'packages/db': [],
   'packages/egress': [],
   'packages/einvoice': [],
@@ -78,6 +83,7 @@ const allowed = {
   'packages/script-sandbox': [],
   // Pure stock valuation (T16V): imports nothing; T16C lets server and blocks import it.
   'packages/stock': [],
+  'packages/ads-wire-linkedin': [],
   // Reads customer files, Node only (part 40, TIMPR): imports no folder; TIMPS lets server
   // import it.
   'packages/intake-files': [],

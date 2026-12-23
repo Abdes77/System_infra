@@ -1,0 +1,50 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page has the status, the code and the text of this error for ad accounts in a table; the form is that of its samples.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "name": "Example Roofing [ab12]",
+    "marker": "ab12",
+    "currency": "USD",
+    "timeZone": "America/Chicago",
+    "country": "US",
+    "advertiser": {
+      "legalName": "Example Roofing LLC",
+      "websiteUrl": "https://example.com",
+      "trade": "roofing",
+      "street": "1 Example Street",
+      "city": "Springfield",
+      "region": "IL",
+      "postalCode": "62701",
+      "phone": null
+    },
+    "identityId": "2414183",
+    "billingId": null
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "The currency USD is not supported.",
+      "status": 400,
+      "code": "CURRENCY_NOT_SUPPORTED"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "CURRENCY_NOT_SUPPORTED",
+      "message": "The currency USD is not supported.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}
