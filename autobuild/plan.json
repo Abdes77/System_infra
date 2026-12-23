@@ -8,8 +8,7 @@
   "models": [
     "haiku",
     "sonnet",
-    "opus",
-    "fable"
+    "opus"
   ],
   "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmmWtaaiGDgoP9vfcCs",
   "notes": {
@@ -55,7 +54,8 @@
       "KTB 3 and KTB 4 do not stop the build when their target is missed (PLANNING.md section 11): the gate asks for a complete, fresh reading equal to the report. KTB 1, KTB 2, K1, K2 and K4 are hard gates."
     ],
     "machine": "Read on 23 December 2026: 59 GB of disk free, 15 GB of memory (13 free), 4 processors. The seed of KTB 4 is about 3 GB plus the write-ahead log and fits; the command refuses under 15 GB free and records nothing.",
-    "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB1 and KTB2 again on the merge with main."
+    "full_verify_at_closing": "The track session runs pnpm verify, pnpm test:e2e, KTB1 and KTB2 again on the merge with main.",
+    "review_f_ran_on": "fable, high"
   },
   "requirements": {
     "Q43.101": "The pure package packages/experiments with the exports of design 7.1: no dependency, no Node built-in, runs in a browser",
@@ -1297,7 +1297,7 @@
         }
       ],
       "review": {
-        "model": "fable",
+        "model": "opus",
         "effort": "high"
       },
       "protect": [
