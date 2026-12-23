@@ -137,6 +137,9 @@ export async function deleteTenant(
     ]);
     // Due runs of advertising (TADSS05a): they reference platform.tenants without a cascade.
     await tx.query('delete from platform.ads_due where tenant_id = $1::uuid', [tenantId]);
+    // Exposure and failures of advertising (TADSS05b): the same.
+    await tx.query('delete from platform.ads_exposure where tenant_id = $1::uuid', [tenantId]);
+    await tx.query('delete from platform.ads_failures where tenant_id = $1::uuid', [tenantId]);
     // Restore runs (part 38): the procedure refuses while one is open; one statement, so a real
     // run and its dry run go together.
     await tx.query('delete from platform.tenant_restore_runs where tenant_id = $1::uuid', [

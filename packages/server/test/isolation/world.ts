@@ -878,6 +878,17 @@ async function buildTenant(
        values ($1::uuid, 'watch', '2100-01-01T00:00:00Z', true)`,
       [seeded.tenantId],
     );
+    // Exposure and a failure of advertising (TADSS05b); the failure is too old to count.
+    await c.query(
+      `insert into platform.ads_exposure (tenant_id, worst_usd_cents, budget_usd_cents)
+       values ($1::uuid, 12345, 54321)`,
+      [seeded.tenantId],
+    );
+    await c.query(
+      `insert into platform.ads_failures (platform, tenant_id, at)
+       values ('google', $1::uuid, now() - interval '1 hour')`,
+      [seeded.tenantId],
+    );
     return String(row?.id);
   });
   // The keys of the sign-in functions (migration 0100): a session token of the owner on the
@@ -1778,6 +1789,8 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',
     ],
     'platform.ads_due': ['x::text', 'platform.ads_due x where x.tenant_id = $1::uuid'],
+    'platform.ads_exposure': ['x::text', 'platform.ads_exposure x where x.tenant_id = $1::uuid'],
+    'platform.ads_failures': ['x::text', 'platform.ads_failures x where x.tenant_id = $1::uuid'],
   };
   // One statement for all entries, each with its own parameters: an entry's `$1` and `$2` are
   // renumbered to its place in the list.

@@ -11,7 +11,7 @@
 // `args: []`, and its case calls it as erp_client, which must succeed (so the function really
 // takes no argument), answer nothing of B and change nothing of B.
 import './faults.ts';
-import type { SqlRunner } from '@erp/db';
+import { ADS_PLATFORM_KEYS, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { withConn } from '@erp/db/testing';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -151,6 +151,7 @@ describe('the platform functions, as erp_client', () => {
       'billing_advance',
       'billing_notices_claim',
       'ads_due_tenants',
+      'ads_platform_state',
     ]);
     const swapless = Object.entries(platformInputs)
       .filter(([n]) => !Object.hasOwn(ACROSS_TENANTS, n))
@@ -415,6 +416,42 @@ describe('the platform functions, as erp_client', () => {
       const cols = columnsWritten(rowsBefore, await rowsOf(c, 'ads_due', key));
       expect(cols).toEqual(Object.fromEntries(named.map((id) => [`watch:${id}`, ['due_at']])));
     });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  // ACROSS_TENANTS: `ads_platform_state` (migration 4117) takes no tenant id: as erp_client it
+  // answers one row of three booleans for each platform and for `all`, writes no table and locks
+  // no row; an unknown platform is refused.
+  it('platform function ads_platform_state: answers three booleans of no tenant and writes nothing', async () => {
+    expect(catalog, 'erp_client may execute it').toContain('ads_platform_state');
+    expect(platformInputs.ads_platform_state?.args.some((a) => a.swap?.length)).toBe(false);
+    await rolledBack('client', async (c) => {
+      const was = await writesOf(c);
+      for (const platform of [...ADS_PLATFORM_KEYS, 'all']) {
+        const rows = await c.query('select * from platform_api.ads_platform_state($1, null)', [
+          platform,
+        ]);
+        expect(rows, platform).toEqual([
+          {
+            stopped: expect.any(Boolean),
+            sealed: expect.any(Boolean),
+            breaker: expect.any(Boolean),
+          },
+        ]);
+      }
+      expect(written(was, await writesOf(c))).toEqual([]);
+      // A transaction gets its number with its first write or row lock.
+      const [tx] = await c.query('select txid_current_if_assigned() is null as untouched');
+      expect(tx?.untouched).toBe(true);
+    });
+    for (const none of ['', 'Google', w.b.ids.tenantId]) {
+      const answer = await callAsClient(
+        'ads_platform_state',
+        platformInputs.ads_platform_state?.args ?? [],
+        [none, null],
+      );
+      expect(answer, none).toEqual({ rows: [], code: 'P0001' });
+    }
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });
 

@@ -67,6 +67,8 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.schedule_hook_routes': { treatment: 'keep', reason: 'a route maps a Calendly webhook key to the tenant connection holding it; the webhook subscription at Calendly is an outside fact a restore cannot rewind' },
   'platform.rollout_targets': { treatment: 'keep', reason: 'what a rollout planned and applied is history a tenant restore does not rewind' },
   'platform.ads_due': { treatment: 'keep', reason: 'when a run of advertising is next due is a hint about the platforms outside; a rewound time could lose a wake-up put since' },
+  'platform.ads_exposure': { treatment: 'keep', reason: 'what the managed ad accounts may still spend at the platforms is an outside fact; an older, lower number would let all tenants together pass the ceiling' },
+  'platform.ads_failures': { treatment: 'keep', reason: 'failed changes at the ad platforms are records of the outside world that open the breaker for all tenants' },
 };
 
 /** A table of the catalog outside schema `tenant`; `namesTenant` when it has one of the columns. */

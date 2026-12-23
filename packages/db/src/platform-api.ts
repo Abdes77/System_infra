@@ -74,6 +74,9 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
   'ADS_CLOCK',
+  'UNKNOWN_PLATFORM',
+  'INVALID_AMOUNT',
+  'INVALID_REASON',
 ]);
 
 type Sql = ReturnType<typeof postgres>;
@@ -931,6 +934,41 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         kind,
         nextDueAt,
       ]);
+    },
+    async ads_platform_state(platform, now) {
+      const r = (await first(
+        'select * from platform_api.ads_platform_state($1::text, $2::timestamptz)',
+        [platform, now],
+      )) as Row;
+      return {
+        stopped: r.stopped as boolean,
+        sealed: r.sealed as boolean,
+        breaker: r.breaker as boolean,
+      };
+    },
+    async ads_exposure_put(tenantId, usdCents, exact = false) {
+      const r = await first(
+        'select platform_api.ads_exposure_put($1::uuid, $2::bigint, $3::boolean) as stands',
+        [tenantId, usdCents, exact],
+      );
+      return (r as Row).stands as boolean;
+    },
+    async ads_budget_note(tenantId, usdCents) {
+      await rows('select platform_api.ads_budget_note($1::uuid, $2::bigint)', [tenantId, usdCents]);
+    },
+    async ads_failure_note(platform, tenantId, now) {
+      const r = await first(
+        'select platform_api.ads_failure_note($1::text, $2::uuid, $3::timestamptz) as opened',
+        [platform, tenantId, now],
+      );
+      return (r as Row).opened as boolean;
+    },
+    async ads_breaker_open(platform, tenantId, reason, now) {
+      const r = await first(
+        'select platform_api.ads_breaker_open($1::text, $2::uuid, $3::text, $4::timestamptz) as opened',
+        [platform, tenantId, reason, now],
+      );
+      return (r as Row).opened as boolean;
     },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);

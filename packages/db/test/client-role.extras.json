@@ -156,5 +156,10 @@
   "EXECUTE on platform_api.ads_due_put",
   "EXECUTE on platform_api.ads_due_tenants",
   "EXECUTE on platform_api.ads_due_begin",
-  "EXECUTE on platform_api.ads_due_done"
+  "EXECUTE on platform_api.ads_due_done",
+  "EXECUTE on platform_api.ads_platform_state",
+  "EXECUTE on platform_api.ads_exposure_put",
+  "EXECUTE on platform_api.ads_budget_note",
+  "EXECUTE on platform_api.ads_failure_note",
+  "EXECUTE on platform_api.ads_breaker_open"
 ]

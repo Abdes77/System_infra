@@ -899,4 +899,38 @@ describe('tenant export and deletion', () => {
     expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
     expect(await due(b.tenantId)).toEqual(before);
   });
+
+  it('deletes the exposure and the failures of advertising of the tenant (TADSS05b) and keeps those of B', async () => {
+    const { tenantId } = await seedTenant({
+      subdomain: unique('xx'),
+      plan: 'standard',
+      users: [`${unique('a')}@example.test`],
+    });
+    await withConn('migrator', 'platform', async (c) => {
+      for (const owner of [tenantId, b.tenantId]) {
+        await c.query(`insert into platform.ads_exposure values ($1::uuid, 100, 200)`, [owner]);
+        // An hour old, so that no breaker of the shared database counts them.
+        await c.query(
+          `insert into platform.ads_failures (platform, tenant_id, at)
+           select 'google', $1::uuid, now() - interval '1 hour' from generate_series(1, 2)`,
+          [owner],
+        );
+      }
+    });
+    const held = (owner: string) =>
+      withConn('migrator', 'platform', (c) =>
+        c.query(
+          `select x::text as r from platform.ads_exposure x where x.tenant_id = $1::uuid
+           union all select x::text from platform.ads_failures x where x.tenant_id = $1::uuid
+           order by 1`,
+          [owner],
+        ),
+      );
+    const before = await held(b.tenantId);
+    expect([(await held(tenantId)).length, before.length]).toEqual([3, 3]);
+    await deleteTenant(tenantId);
+    expect(await held(tenantId)).toEqual([]);
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await held(b.tenantId)).toEqual(before);
+  });
 });

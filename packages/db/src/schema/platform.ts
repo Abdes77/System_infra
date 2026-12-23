@@ -550,3 +550,88 @@ export const adsTestClock = platformSchema.table(
   { onlyRow: boolean('only_row').primaryKey() },
   (t) => [check('ads_test_clock_only_row_check', sql`${t.onlyRow}`)],
 );
+
+/**
+ * Whether a platform is stopped, sealed or in a breaker (track TADS, migration 4117): one row for
+ * each of `ADS_PLATFORM_KEYS` and the row `all`, which alone may hold the ceiling on the exposure
+ * (null: no managed spending). A trigger moves `updated_at` strictly forward at every write.
+ */
+export const adsPlatforms = platformSchema.table(
+  'ads_platforms',
+  {
+    platform: text('platform').primaryKey(),
+    stoppedAt: at('stopped_at'),
+    stoppedBy: uuid('stopped_by'),
+    reason: text('reason'),
+    sealedAt: at('sealed_at'),
+    breakerUntil: at('breaker_until'),
+    breakerReason: text('breaker_reason'),
+    exposureMaxUsdCents: bigint('exposure_max_usd_cents', { mode: 'number' }),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      'ads_platforms_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon', 'all')`,
+    ),
+    check(
+      'ads_platforms_breaker_reason_check',
+      sql`${t.breakerReason} in ('failures', 'over_limit')`,
+    ),
+    check(
+      'ads_platforms_breaker_check',
+      sql`(${t.breakerUntil} is null) = (${t.breakerReason} is null)`,
+    ),
+    check(
+      'ads_platforms_exposure_max_check',
+      sql`${t.exposureMaxUsdCents} is null or (${t.platform} = 'all' and ${t.exposureMaxUsdCents} between 0 and 9007199254740991)`,
+    ),
+    check('ads_platforms_updated_at_check', sql`isfinite(${t.updatedAt})`),
+  ],
+);
+
+/**
+ * What a tenant's managed accounts may still spend at worst, in US cents (migration 4117).
+ * `budgetUsdCents` is a hint for the order of a stop and never counts as exposure.
+ */
+export const adsExposure = platformSchema.table(
+  'ads_exposure',
+  {
+    tenantId: uuid('tenant_id')
+      .primaryKey()
+      .references(() => tenants.id),
+    worstUsdCents: bigint('worst_usd_cents', { mode: 'number' }).notNull(),
+    budgetUsdCents: bigint('budget_usd_cents', { mode: 'number' }).notNull().default(0),
+  },
+  (t) => [
+    check(
+      'ads_exposure_worst_usd_cents_check',
+      sql`${t.worstUsdCents} between 0 and 9007199254740991`,
+    ),
+    check(
+      'ads_exposure_budget_usd_cents_check',
+      sql`${t.budgetUsdCents} between 0 and 9007199254740991`,
+    ),
+  ],
+);
+
+/** The failed changes of the last day, which open the breaker of a platform (migration 4117). */
+export const adsFailures = platformSchema.table(
+  'ads_failures',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    platform: text('platform').notNull(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    at: at('at').notNull(),
+  },
+  (t) => [
+    check(
+      'ads_failures_platform_check',
+      sql`${t.platform} in ('google', 'meta', 'microsoft', 'tiktok', 'linkedin', 'amazon')`,
+    ),
+    index('ads_failures_at_idx').on(t.at, t.platform),
+    index('ads_failures_tenant_id_idx').on(t.tenantId),
+  ],
+);

@@ -1,7 +1,7 @@
 // Types and error classes of docs/contracts/tenancy.md. The document is the specification; this
 // file is its TypeScript form. Implementing steps may add members, never rename or remove one.
 
-import type { AdsDueKind } from './ads-lists.ts';
+import type { AdsDueKind, AdsPlatformKey } from './ads-lists.ts';
 
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
@@ -642,6 +642,66 @@ export interface PlatformApi {
    * `TENANT_NOT_FOUND` for an unknown tenant.
    */
   ads_due_done(tenantId: string, kind: AdsDueKind, nextDueAt: string): Promise<void>;
+  // The limits over all tenants (`platform.ads_platforms`, `ads_exposure`, `ads_failures`,
+  // migration 4117). A closed or unknown tenant writes nothing and answers false. `now` as in
+  // `ads_due_tenants`. Call each on its own, never inside a transaction of the platform database:
+  // the row it locks is one that every tenant's call waits for.
+  /**
+   * What holds for a platform now, the row for all platforms counted in: `stopped` and `breaker`
+   * refuse everything but lowering, `sealed` refuses every request. Writes nothing.
+   * `UNKNOWN_PLATFORM` when the platform or the row `all` is missing: take that as stopped.
+   */
+  ads_platform_state(
+    platform: AdsPlatformKey | 'all',
+    now: string | null,
+  ): Promise<AdsPlatformState>;
+  /**
+   * Asks for room under the ceiling on what all tenants together may still spend; `usdCents` is
+   * what this tenant's managed accounts may still spend, in whole US cents, rounded up. Called
+   * before the raise is committed. True: the higher of the old and the new value is stored and
+   * fits. False: no ceiling is set, or the sum with that value would pass it; nothing is written.
+   *
+   * `exact` stores the value as it is, so also a lower one, which is stored whatever the ceiling;
+   * a higher one that does not fit is refused like any other, and the lower old value stays: the
+   * number is then too low, so the caller raises an alarm. True says that the value stands, also
+   * without a ceiling or above a lowered one: never take it as leave to spend.
+   * THE CALLER OF `exact` HOLDS THE ROW LOCK ON THE TENANT'S `ads_settings` from before it reads
+   * the amounts until this has answered, as the claim of a raise does. Without it a raise of the
+   * same moment is overwritten, and the number ends lower than what may be spent.
+   */
+  ads_exposure_put(tenantId: string, usdCents: number, exact?: boolean): Promise<boolean>;
+  /**
+   * Notes the tenant's budget in US cents: a hint for the order in which a stop wakes the
+   * tenants, never part of the exposure, its sum or any answer of `ads_exposure_put`.
+   */
+  ads_budget_note(tenantId: string, usdCents: number): Promise<void>;
+  /**
+   * Notes one failed change and answers whether that opened the breaker of the platform just now:
+   * more than 20 failures in 10 minutes, at most 7 of each tenant, open it for 60 minutes.
+   */
+  ads_failure_note(
+    platform: AdsPlatformKey,
+    tenantId: string,
+    now: string | null,
+  ): Promise<boolean>;
+  /**
+   * Opens the breaker of the platform until staff close it (an account went over its limit).
+   * True when it was not open for ever before; false when it was, which is noted all the same
+   * (`updated_at` moves).
+   */
+  ads_breaker_open(
+    platform: AdsPlatformKey,
+    tenantId: string,
+    reason: 'over_limit',
+    now: string | null,
+  ): Promise<boolean>;
+}
+
+/** What `ads_platform_state` answers. */
+export interface AdsPlatformState {
+  stopped: boolean;
+  sealed: boolean;
+  breaker: boolean;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -833,7 +893,10 @@ export type PlatformErrorCode =
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
   | 'OAUTH_STATE_LIMIT'
-  | 'ADS_CLOCK';
+  | 'ADS_CLOCK'
+  | 'UNKNOWN_PLATFORM'
+  | 'INVALID_AMOUNT'
+  | 'INVALID_REASON';
 
 // ---------- write path (tenancy.md §5) ----------
 

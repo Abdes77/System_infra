@@ -27,6 +27,8 @@ export const ACROSS_TENANTS: Record<string, string> = {
     'the due billing notices of every tenant claimed once (migration 0644): takes no id, answers tenant id, notice key and kind',
   ads_due_tenants:
     'the tenants of one tenant database due for a run of advertising, each moved 10 minutes ahead (migration 4115): takes a kind, a limit, a database id and the time, answers tenant ids',
+  ads_platform_state:
+    'whether an advertising platform is stopped, sealed or in a breaker (migration 4117): takes a platform and the time, answers three booleans of no tenant',
 };
 
 export const functions: PlatformInputs = {
@@ -1186,6 +1188,44 @@ export const functions: PlatformInputs = {
       { type: 'text', value: () => 'watch' },
       { type: 'int', value: () => 1 },
       { type: 'text', value: () => 'k1-none' },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  // The limits over all tenants (TADSS05b, migration 4117). The four that take a tenant id trust
+  // the one the server passes; B's ids of another kind name no tenant, so they write nothing. What
+  // B's own id reaches is written down in client-functions.test.ts (CF-8, TADSS05b), rolled back.
+  // `ads_platform_state` takes none (ACROSS_TENANTS): its own case in platform-api.test.ts.
+  ads_platform_state: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  ads_exposure_put: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'bigint', value: () => 0 },
+      { type: 'boolean', value: () => true },
+    ],
+  },
+  ads_budget_note: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'bigint', value: () => 0 },
+    ],
+  },
+  ads_failure_note: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'timestamptz', value: () => null },
+    ],
+  },
+  ads_breaker_open: {
+    args: [
+      { type: 'text', value: () => 'google' },
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      { type: 'text', value: () => 'over_limit' },
       { type: 'timestamptz', value: () => null },
     ],
   },

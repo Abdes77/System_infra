@@ -215,6 +215,14 @@ const SURFACE: Record<string, Surface> = {
   ads_due_tenants: at('CF-8'),
   ads_due_begin: at('CF-8'),
   ads_due_done: at('CF-8'),
+  // CF-8 too: the limits over all tenants of track TADS (migration 4117; pg_temp last): exposure,
+  // budget hint, failure and breaker by the tenant id the server passes; the state of a platform
+  // is of no tenant.
+  ads_platform_state: at('CF-8'),
+  ads_exposure_put: at('CF-8'),
+  ads_budget_note: at('CF-8'),
+  ads_failure_note: at('CF-8'),
+  ads_breaker_open: at('CF-8'),
   // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
   // id the server passes like the custom domains; a hostname is a workspace or a portal name.
   portal_domain_request: at('CF-8'),
@@ -478,6 +486,7 @@ describe('the client role’s function surface (CF-1)', () => {
       'text[]': 'text[]',
       text: 'text',
       int: 'int4',
+      bigint: 'int8',
       jsonb: 'jsonb',
       timestamptz: 'timestamptz',
       boolean: 'bool',
@@ -1160,6 +1169,58 @@ describe('the chain, as erp_client, from no id at all', () => {
       ]) {
         expect((await q(text)).code, text).toBe('42501');
       }
+    });
+    expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
+  });
+
+  it('CF-8 admitted (TADSS05b): with B’s id its exposure is lowered, its budget hint and a failure noted and a breaker opened, and each answers a boolean at most; the tables stay closed (rolled back)', async () => {
+    const b = w.b.ids.tenantId;
+    const nobody = newId();
+    const put = ['uuid', 'int8', 'bool'];
+    const note = ['text', 'uuid', 'timestamptz'];
+    const open = ['text', 'uuid', 'text', 'timestamptz'];
+    await rolledBack(async (q) => {
+      // The world planted 12,345 for B: a lower exact value is written, whatever the ceiling.
+      expect(await rowsOf(q, 'ads_exposure_put', put, [b, 1, true])).toEqual([
+        { ads_exposure_put: true },
+      ]);
+      expect(await rowsOf(q, 'ads_exposure_put', put, [nobody, 0, true])).toEqual([
+        { ads_exposure_put: false },
+      ]);
+      for (const id of [b, nobody]) {
+        expect(await rowsOf(q, 'ads_budget_note', ['uuid', 'int8'], [id, 5])).toEqual([
+          { ads_budget_note: '' },
+        ]);
+      }
+      // One tenant alone opens nothing, however often it fails; an account over its limit does.
+      for (let n = 0; n < 25; n += 1) {
+        expect(await rowsOf(q, 'ads_failure_note', note, ['amazon', b, null])).toEqual([
+          { ads_failure_note: false },
+        ]);
+      }
+      expect(
+        await rowsOf(q, 'ads_breaker_open', open, ['amazon', nobody, 'over_limit', null]),
+      ).toEqual([{ ads_breaker_open: false }]);
+      const state = () =>
+        rowsOf(q, 'ads_platform_state', ['text', 'timestamptz'], ['amazon', null]);
+      expect((await state())[0]?.breaker).toBe(false);
+      expect(await rowsOf(q, 'ads_breaker_open', open, ['amazon', b, 'over_limit', null])).toEqual([
+        { ads_breaker_open: true },
+      ]);
+      expect((await state())[0]?.breaker).toBe(true);
+      const far = later(40 * 24 * HOUR);
+      expect(await refusalOf(q, 'ads_failure_note', note, ['amazon', b, far])).toBe('ADS_CLOCK');
+      for (const table of ['ads_platforms', 'ads_exposure', 'ads_failures']) {
+        for (const text of [
+          `select * from platform.${table}`,
+          `insert into platform.${table} default values`,
+          `delete from platform.${table}`,
+        ]) {
+          expect((await q(text)).code, text).toBe('42501');
+        }
+      }
+      const lift = `update platform.ads_platforms set exposure_max_usd_cents = 1, breaker_until = null`;
+      expect((await q(lift)).code, lift).toBe('42501');
     });
     expect(changed(before, await fingerprint(w.b)), 'what of tenant B changed').toEqual([]);
   });

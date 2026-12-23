@@ -1,5 +1,6 @@
 // The closed lists of advertising that the platform database checks too (track TADS, platform
-// migration 4115). `packages/db/test/ads-due.test.ts` compares each with its check.
+// migrations 4115 and 4117). `packages/db/test/ads-due.test.ts` and `ads-platform-state.test.ts`
+// compare each with its check.
 
 /**
  * The kinds of runs a tenant can be due for (`platform.ads_due`). `accounts`, `deposits`, `decide`,
@@ -17,3 +18,24 @@ export const ADS_DUE_KINDS = [
   'leads',
 ] as const;
 export type AdsDueKind = (typeof ADS_DUE_KINDS)[number];
+
+/**
+ * The advertising platforms, the same names as `AdsPlatform` of `@erp/server`. The table
+ * `platform.ads_platforms` has one row more, `all`, that counts for every platform.
+ */
+export const ADS_PLATFORM_KEYS = [
+  'google',
+  'meta',
+  'microsoft',
+  'tiktok',
+  'linkedin',
+  'amazon',
+] as const;
+export type AdsPlatformKey = (typeof ADS_PLATFORM_KEYS)[number];
+
+/**
+ * Why the breaker of a platform is open: `failures` for 60 minutes, `over_limit` (an account spent
+ * more than its limit) until staff close it.
+ */
+export const ADS_BREAKER_REASONS = ['failures', 'over_limit'] as const;
+export type AdsBreakerReason = (typeof ADS_BREAKER_REASONS)[number];
