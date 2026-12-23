@@ -6,6 +6,7 @@ import { withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import { countRequest } from '../../../src/auth/rate-limit.ts';
 import {
+  askAgain,
   DOOR_FIELDS,
   type DoorDeps,
   type DoorResult,
@@ -195,6 +196,20 @@ describe('confirm', () => {
     const strict = newRule({ proofAfter: 0 });
     const result = await openDoor(sending(site, { ticket: again }), site, strict, later);
     expect(result).toMatchObject({ ok: true, suspect: true });
+  });
+
+  it('for other words with a used ticket is a new plain ticket for the same place', async () => {
+    const used = passed(await open({ ticket: ticketOf(site, s.deps, 5_000, place) }, s.deps));
+    const again = askAgain(site, used, s.deps);
+    expect(again.body).toEqual(used.body);
+    // Without trust it passes as suspect: who has no script is not asked for a proof.
+    const later = { ...s.deps, now: () => s.clock.at + 3_000 };
+    const strict = newRule({ proofAfter: 0 });
+    const result = passed(
+      await openDoor(sending(site, { ticket: again.ticket }), site, strict, later),
+    );
+    expect(result).toMatchObject({ suspect: true, ticket: place });
+    expect(result.ticket.id).not.toBe(used.ticket.id);
   });
 });
 
