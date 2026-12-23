@@ -46,7 +46,11 @@ import {
   type VersionKey,
 } from '../../packages/experiments/src/index.ts';
 import type { By } from '../../packages/server/src/experiments/index.ts';
-import { openTenantTests, openTests } from '../../packages/server/src/experiments/open.ts';
+import {
+  openSeamForTests,
+  openTenantTests,
+  openTests,
+} from '../../packages/server/src/experiments/open.ts';
 import { noteTenantUnits } from '../../packages/server/src/experiments/tenant-units.ts';
 import { drawUnit } from '../../packages/server/src/experiments/units.ts';
 import { testInput, version } from '../../packages/server-admin/test/experiments/stories/input.ts';
@@ -507,6 +511,10 @@ const insertIndexRows = (c: SqlRunner, rows: { tenantId: string; testId: string 
     [rows.map((row) => row.tenantId), rows.map((row) => row.testId)],
   );
 
+function mustBeClient(): void {
+  if (currentDbRole() !== 'client') throw new Error(`the role is ${currentDbRole()}, not client`);
+}
+
 /** Milliseconds from the start of `work` to its answer. */
 async function timed<T>(work: () => Promise<T>): Promise<{ ms: number; value: T }> {
   const from = performance.now();
@@ -550,6 +558,18 @@ const nothingSeen = (): Seen => ({
 });
 
 /**
+ * How many open tests a request could see now, by the engine's own reads. The process forgets the
+ * two lists again: it keeps a list for 10 seconds, and a page that asks the engine must send its
+ * statement, not be answered from the list of this look.
+ */
+export async function openNow(tenantId: string) {
+  const ofPlatform = await openTests({ fresh: true });
+  const ofTenant = await openTenantTests(getTenantDb(tenantId), { fresh: true });
+  openSeamForTests()();
+  return { platformTests: ofPlatform.length, tenantTests: ofTenant.length };
+}
+
+/**
  * KTB 3. The same two loads in blocks without any open test (A) and in blocks with `platformTests`
  * open tests of the platform, `tenantTests` of this tenant and the feature on (B): A B B A, and
  * again. One call after the other, list and home page in turn. Each block has an app of its own,
@@ -571,6 +591,7 @@ async function pages(o: {
   settle: number;
   warmUp: number;
 }) {
+  mustBeClient();
   await stores(); // the kinds and their gates, as in the other measurements
   const p = await loadPages();
   const random = seeded(o.seed);
@@ -751,18 +772,15 @@ async function pages(o: {
   };
 
   // ---- the blocks
-  /** What a request could see now. By the engine's own reads, which also prove that they are heard. */
+  /** What a request could see now; its reads also prove that the engine is heard. */
   const look = async (seen: Seen, client: ReturnType<typeof clientOf>, open: boolean) => {
     heard.length = 0;
-    const [ofPlatform, ofTenant] = [
-      await openTests({ fresh: true }),
-      await openTenantTests(getTenantDb(tenantId), { fresh: true }),
-    ];
+    const now = await openNow(tenantId);
     for (const name of ['platform_api.experiments_open', 'tenant.experiments']) {
       if (!heard.some((text) => text.includes(name))) throw new Error(`nobody heard ${name}`);
     }
-    seen.platformTests.push(ofPlatform.length);
-    seen.tenantTests.push(ofTenant.length);
+    seen.platformTests.push(now.platformTests);
+    seen.tenantTests.push(now.tenantTests);
     if ((await home(client)).includes('experiments.core') !== open) {
       throw new Error(`the feature is not ${open ? 'on' : 'off'} for a request`);
     }
@@ -830,7 +848,6 @@ async function pages(o: {
   return {
     size: { deals, ...size, blocks: o.blocks },
     homeCalls: 3 + needs.length,
-    role: currentDbRole(),
     none: plain(none),
     open: plain(open),
   };
@@ -953,7 +970,7 @@ async function ask(o: {
   tenantCalls: number;
   atOnce: number;
 }) {
-  if (currentDbRole() !== 'client') throw new Error(`the role is ${currentDbRole()}, not client`);
+  mustBeClient();
   const random = seeded(o.seed);
   // The first ones open the connections and are not timed.
   const [warmUp = [], cachedAsks = [], freshAsks = []] = questionLists(random, o, [

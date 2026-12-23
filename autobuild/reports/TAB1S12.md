@@ -2,16 +2,20 @@ STATUS: DONE
 
 # TAB1S12: KTB 3 and KTB 4
 
-KTB3: 1.0075 times (list 1.0074, home page 1.0061), target met; 208 statements for a list and a home page in both states, 0 added; the planted import is found, 0 imports outside the list; seed 2141311921
-KTB4: 24.42 ms at p95 with a fresh list (2.77 ms with the kept list), target missed; the limit is 10 ms; full size, seed 860860812
+KTB3: 1.0149 times (list 1.0148, home page 1.0138), target met; 208 statements for a list and a home page in both states, 0 added; the planted import is found, 0 imports outside the list; seed 729314472
+KTB4: 25.87 ms at p95 with a fresh list (3.41 ms with the kept list), target missed; the limit is 10 ms; full size, seed 2135066834
 Exit codes: KTB3 0, KTB4 1
-Seed: 10,000,000 units, 3.05 GB on disk with indexes, written in 122 s; with 5,000 tenants, 10,000 tenant tests with their index rows and 200 open platform tests, counted in the database after the seed
+Seed: 10,000,000 units, 3.05 GB on disk with indexes, written in 128 s; with 5,000 tenants, 10,000 tenant tests with their index rows and 200 open platform tests, counted in the database after the seed
 Disk: 14,668 MB used before the first run, 14,908 MB after the last one (240 MB more); 51.1 GB free at the largest moment
 Verify: exit 0 in 1753 s
 
-**KTB 4 misses its target.** Both commands ran once at full size, on the final code; neither was repeated.
+**Two full-size readings of each KPI exist.** The lines above are the second ones, made in the review, because the review changed the harness (`TAB1S12.review.md`), not because of a figure. The first ones, by the builder: KTB3 1.0075 (list 1.0074, home page 1.0061), met, exit 0, seed 2141311921; KTB4 24.42 ms fresh and 2.77 ms kept, missed, exit 1, seed 860860812. `docs/KPI_LOG.md` has all four rows. The `Disk:` and `Verify:` lines are of the builder's code; the review measured 15,100 MB used at the end of its runs.
+
+**KTB 4 misses its target**, in both readings and for the same reason.
 
 ## Why KTB 4 misses
+
+The figures of this section and of "Done when" are of the builder's (first) runs. Second run: kept list p50 1.41, p95 3.41 ms; fresh list p50 14.55, p95 25.86, longest 200.49 ms; the list alone p95 12.87 ms; a tenant's tests p95 14.56 ms.
 
 | 8 calls at a time, one process | p50 | p95 | longest |
 | --- | --- | --- | --- |

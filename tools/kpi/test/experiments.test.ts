@@ -8,6 +8,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { seeded } from '../../../packages/ads-signals/test/random.ts';
+import { getTenantDb } from '../../../packages/db/src/index.ts';
+import { createTestTenant } from '../../../packages/db/src/testing.ts';
+import { openTenantTests, openTests } from '../../../packages/server/src/experiments/open.ts';
 import {
   DATABASE,
   deadlineOf,
@@ -38,6 +41,7 @@ import {
   even,
   growingShares,
   historyPlan,
+  openNow,
   questionLists,
   splitFails,
 } from '../experiments-child.ts';
@@ -268,6 +272,19 @@ describe('KTB3', () => {
     [{ none: state({ platformTests: [0, 1] }) }, /without tests/],
   ])('is no reading from too little, or from two states that do not differ: %#', (less, why) => {
     expect(() => ktb3Reading({ ...measured, ...less })).toThrow(why);
+  });
+});
+
+describe('the look at the open tests', () => {
+  it('leaves no list behind that would answer a page without a statement', async () => {
+    const { tenantId } = await createTestTenant();
+    expect(await openNow(tenantId)).toMatchObject({ tenantTests: 0 });
+    await new Promise((done) => setTimeout(done, 5));
+    const after = new Date().toISOString();
+    const lists = [await openTests(), await openTenantTests(getTenantDb(tenantId))];
+    for (const { readAt } of lists) expect(readAt >= after).toBe(true);
+    // Without a look in between, a list is kept.
+    expect(await openTests()).toBe(lists[0]);
   });
 });
 
