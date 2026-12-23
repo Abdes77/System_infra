@@ -1,0 +1,5 @@
+{
+  "typeKey": "lead",
+  "fieldKeys": ["name", "email", "phone"],
+  "roleKey": "sales"
+}
