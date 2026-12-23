@@ -770,5 +770,21 @@ check-in it created itself).
   T15DS04) with T15IS01a/b and T15IS14; "T15N, go on" at T15IS09 and T15US09; "T18A, go on"
   and "T18R, go on" when T18L is finished (T18A also needs T15I). A parked session is
   unarchived first. The five-hour stops and their times are on the board (order 54).
+- 23 December 2026, 16:21 UTC: **T14K is in main**: pull request 136 merged as **7e474636**
+  (head 286dce31 held main b97228fc; GitHub's verify green at 16:13, e2e green at about 16:20,
+  main unmoved; the independent review of the merge said APPROVE, its one low point, the
+  applier guard not catching `hosting.enter`, went to T15K). Deploy: tenant migration 1420,
+  feature key `money.packs` off. On the board as order 59; told T15K, T15U, T14N. The owner's
+  plans for `money.packs` stay open (HUMAN_TODO 1.14). T17O parked (3 of 23, head 5a17f87c,
+  waits for T15D's registry T15DS04 and T14F): "T17O, go on" then. **Taken from chain E on
+  copies as well:** TADH (19 of 24, `claude/final-build-tadh-c`,
+  `session_01Mqro94uEwWaSpyCR2Y7Y1i`, five steps in a row, nothing waits) and TADK (18 of 26,
+  `claude/final-build-tadk-c`, `session_01Mqro967D3xQYnPr4p7B3BF`): TADS (6 of 68, not taken
+  yet) needs both, and TADI and TADC need TADS. Take-overs so far: TSI0 builds step 7 of 9;
+  TADI builds 2 steps and then waits for TADS; TADC builds 1 step and parks (decision: its
+  protected gate `tadc-checks.mjs needs tadg tadb` is not loosened; the step is recorded as
+  waiting for pull requests 124 and 132 in main). Findings of T15U and T15N on the board as
+  order 55: K1 runs 251 s and more against its 240 s limit with 0 leaks; `schedule.test.ts`
+  TSCH attack 10 fails across :00 and :30.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
