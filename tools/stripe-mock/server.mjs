@@ -32,8 +32,9 @@
 //   subscription with `trial_start`/`trial_end` (the period ends at the trial end) and a zero
 //   first invoice; the session's total is then 0 and its `payment_status` `no_payment_required`.
 // Invoices and credit balance (the service credits of T11C):
-//   GET  /v1/invoices?customer=&status=&created[gte]=&created[lt]=&limit=&starting_after=
-//        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer` answers 404
+//   GET  /v1/invoices?customer=&subscription=&status=&created[gte]=&created[lt]=&limit=&starting_after=
+//        newest first, `limit` 10 (at most 100), `has_more`; an unknown `customer`, and an unknown
+//        `subscription` that no invoice names, answers 404
 //        `resource_missing`. Every invoice is kept, those of "Pay" and renewals too.
 // Reading revenue (TAB2). Lists take `limit` (10, at most 100), `starting_after` and answer
 // `has_more`; an unknown id answers 404 `resource_missing` (in a filter too, when nothing matches):
@@ -896,10 +897,13 @@ export async function startStripeMock(options = {}) {
     const items = [...state.invoices.values()].filter(
       (inv) =>
         (params.customer === undefined || inv.customer === params.customer) &&
+        (params.subscription === undefined ||
+          inv.parent?.subscription_details?.subscription === params.subscription) &&
         (params.status === undefined || inv.status === params.status) &&
         within(inv),
     );
-    const page = listPage(items, params, '/v1/invoices', 'invoice');
+    const named = [['subscription', state.subscriptions]];
+    const page = listBy(items, params, '/v1/invoices', 'invoice', named);
     return { ...page, data: page.data.map(invoiceView) };
   }
 

@@ -6310,6 +6310,15 @@ lease) moves after each, so a pass goes on across ticks, days and killed process
 30 days. Without a Stripe key, and without `STRIPE_MOCK_URL` in a local environment, the part
 answers `skipped: 'no_stripe'` and claims nothing.
 
+**Revenue of the past, and of a company that is deleted** (track TAB2, the same folder).
+`backfillRevenue` (`backfill.ts`, `pnpm billing:revenue`) goes over Stripe's lists of paid invoices,
+refunds and disputes in slices, because events older than 30 days are gone.
+`storeRevenueBeforeDelete` (`before-delete.ts`) is called by `deleteTenant` between the cancelling of
+the subscriptions and the first removal: it stores the paid invoices of all the tenant's
+subscriptions that have no rows yet, within 10 seconds, without a retry, and never throws; an
+unfinished reading is reported and the deletion goes on. Both skip stored invoices with
+`storedInvoices` (`stored.ts`), as the daily reading does.
+
 **What the screens will call (deferred).** `fleet.overview`, `fleet.health`, `alerts.list`,
 `alerts.acknowledge`, `isolation.checks`, `isolation.run` and `tenants.list` with `health`; the
 screens are listed in `autobuild/UI_DEFERRED.md`.

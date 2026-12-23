@@ -1183,3 +1183,11 @@ From `docs/design/part-45.md`, section 17. Nothing is switched on before these a
    - Confirm: the text's version is noted.
 12.TWS12-1 (Claude prepares, **owner** signs, when some thousands of sites exist) **Ask for the sites' domain to be put on the Public Suffix List**, so that browsers treat each site as a company of its own. The list declines small projects.
    - Confirm: the request is accepted; the `_psl` record stays.
+
+## Part 43: tests with real visitors and companies
+
+43-2 (**owner**, after item 5.3) **Let Stripe tell us about refunds and disputes, and read the past once.** Without this item the figures of what companies paid are still complete, a day later: a daily reading fetches what the webhook did not bring. Only what was paid more than 30 days before the first daily reading needs the command of point 2.
+   1. In Stripe, Developers, Webhooks, open the endpoint of item 5.3, point 3, and add the events `charge.refunded`, `refund.updated`, `refund.failed`, `charge.dispute.funds_withdrawn` and `charge.dispute.funds_reinstated`. Do it in test mode and again in live mode.
+   2. Then Claude Code runs once, in the environment of the staff process, `pnpm billing:revenue --from <the day of the first payment>` (`docs/RUNBOOK.md`, "Revenue from Stripe").
+   3. Live check, in test mode: refund one paid test invoice in part, and compare its rows with Stripe: `select source, line, amount_minor, currency, paid_at from platform.revenue_entries where source_id in ('<in_…>', '<re_…>') order by source, line;` (the ids of the invoice and of the refund). The rows `invoice` add up to what was paid without tax, the rows `refund` to the refund without tax, below 0.
+   - Confirm: the command printed `"ok":true`, and the sums of point 3 are those of the Stripe dashboard.

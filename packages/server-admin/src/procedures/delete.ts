@@ -2,7 +2,8 @@
 // cancels at Stripe every subscription of the tenant that is not `canceled` (`cancelSubscription`
 // of `@erp/server`; "already cancelled" and "no such subscription" count as done, design part-06
 // 4.3): any other failure stops the deletion with `TenantDeleteError` before anything is removed,
-// and the procedure answers `CONFLICT` `stripe_cancel_failed` naming the subscription. Then it
+// and the procedure answers `CONFLICT` `stripe_cancel_failed` naming the subscription. Its paid
+// invoices are read a last time (`../revenue/before-delete.ts`; that never fails). Then it
 // removes the tenant's objects from the object store (`t/<tenant>/…`), runs
 // `tenant_fn.purge_tenant` in the tenant's database, and in one platform transaction removes the
 // tenant's platform rows (its restore runs and billing notices included; its `trial_uses` rows
@@ -13,10 +14,11 @@
 // `stripe_subscription_id` of every deleted subscription row. A tenant with an open restore run is
 // refused (`CONFLICT` `restore_open`). Only the local tools that delete test tenants with stand-in
 // Stripe ids skip the cancelling (`{ cancelSubscriptions: false }`); the procedure never does.
-import { authDb, purgeTenantData, type SqlRunner } from '@erp/db';
-import { cancelSubscription, createStripeClient } from '@erp/server';
+import { authDb, platformApi, purgeTenantData, type SqlRunner } from '@erp/db';
+import { cancelSubscription, createStripeClient, type StripeClient } from '@erp/server';
 import { objectStore } from '@erp/server/adapters';
 import { deleteAuthRows, openStripeSubscriptionIds } from '../auth/tenant-data.ts';
+import { storeRevenueBeforeDelete } from '../revenue/before-delete.ts';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,6 +37,11 @@ export interface DeleteTenantOptions {
    * subscriptions are not cancelled. Default true. `tenants.delete` never passes it.
    */
   cancelSubscriptions?: boolean;
+  /**
+   * The Stripe client for the last reading of paid invoices; false: none. Default: the client that
+   * cancels, none with `cancelSubscriptions: false`.
+   */
+  revenue?: StripeClient | false;
 }
 
 /** Stripe did not cancel a subscription of the tenant: nothing of the tenant was deleted. */
@@ -66,13 +73,10 @@ function stripeReason(error: unknown): string {
 /**
  * Cancels at Stripe every subscription of the tenant that is not `canceled`, one after the other;
  * the first failure throws `TenantDeleteError`. Those cancelled before it stay cancelled, and a
- * second run finds them `already_cancelled` and goes on. A fresh client each time, so it reads
- * the environment of the moment (a deletion is rare).
+ * second run finds them `already_cancelled` and goes on.
  */
-async function cancelTenantSubscriptions(tenantId: string): Promise<void> {
+async function cancelTenantSubscriptions(tenantId: string, stripe: StripeClient): Promise<void> {
   const ids = await openStripeSubscriptionIds(authDb('admin'), tenantId);
-  if (ids.length === 0) return;
-  const stripe = createStripeClient();
   for (const id of ids) {
     try {
       // 'cancelled', 'already_cancelled' and 'not_found' all leave nothing to charge.
@@ -86,7 +90,8 @@ async function cancelTenantSubscriptions(tenantId: string): Promise<void> {
 /**
  * Deletes one tenant completely: first it cancels its Stripe subscriptions (unless
  * `options.cancelSubscriptions` is false; a failure throws `TenantDeleteError` and nothing is
- * deleted), then its objects in the object store, its rows in its tenant
+ * deleted), and stores what its paid invoices say (at most 10 seconds, never a failure); then its
+ * objects in the object store, its rows in its tenant
  * database, its platform rows and its sign-in rows. The objects go first, while the rows that
  * name them still exist, so a failure there leaves every row in place. It does not look at the tenant's status: the staff procedure refuses an active
  * tenant before it calls this. `beforeCommit` runs inside the platform transaction, after the
@@ -99,8 +104,14 @@ export async function deleteTenant(
   options: DeleteTenantOptions = {},
 ): Promise<DeletedTenant> {
   if (!UUID.test(tenantId)) throw new TypeError('deleteTenant: the tenant id must be a UUID');
+  // A fresh client each time, so it reads the environment of the moment (a deletion is rare).
+  const stripe = options.cancelSubscriptions !== false && createStripeClient();
   // Before anything is removed: a subscription left running would go on charging (Q6.45).
-  if (options.cancelSubscriptions !== false) await cancelTenantSubscriptions(tenantId);
+  if (stripe) await cancelTenantSubscriptions(tenantId, stripe);
+  const revenue = options.revenue ?? stripe;
+  if (revenue) {
+    await storeRevenueBeforeDelete(tenantId, { stripe: revenue, platform: platformApi('admin') });
+  }
   // Only the prefix of this tenant; a second call finds nothing there and succeeds.
   await objectStore()?.removeTenant(tenantId.toLowerCase());
   await purgeTenantData(tenantId);

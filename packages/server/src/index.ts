@@ -26,6 +26,7 @@ export {
   createStripeClient,
   customerOfTenant,
   EVENT_STRIPE_MS,
+  idOf as stripeIdOf,
   putChargeRefunds,
   putDisputeRevenue,
   putInvoiceRevenue,
@@ -35,6 +36,7 @@ export {
   type RevenueResult,
   revenueOfEvent,
   stripeClient,
+  subscriptionOfInvoice,
   usesStripeMock,
 } from './billing/index.ts';
 export { brandingOf, type TenantBranding } from './branding.ts';

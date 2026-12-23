@@ -222,6 +222,20 @@ describe('invoices, lines and payments', () => {
     );
   });
 
+  it('filters invoices by subscription, and refuses one that does not exist', async () => {
+    const [mine, other] = [await subscribed(), await subscribed()];
+    const renewal = await mock.renew(mine.subscription, 'failed');
+    const of = async (params: Stripe.InvoiceListParams) =>
+      (await stripe.invoices.list(params)).data.map((i) => i.id).sort();
+    expect(await of({ subscription: mine.subscription })).toEqual(
+      [mine.invoice, renewal.id].sort(),
+    );
+    expect(await of({ subscription: mine.subscription, status: 'paid' })).toEqual([mine.invoice]);
+    expect(await of({ subscription: other.subscription })).toEqual([other.invoice]);
+    expect(await of({ subscription: other.subscription, status: 'void' })).toEqual([]);
+    await expect(of({ subscription: 'sub_none' })).rejects.toMatchObject(gone);
+  });
+
   it('filters payments by invoice, type, intent and status, and pages them', async () => {
     const sub = await subscribed();
     await mock.renew(sub.subscription, 'paid');

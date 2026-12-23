@@ -3,7 +3,7 @@
 // more than 400 days before its clock, and no other test file has rows that old.
 import { type PlatformApi, platformApi, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { createTestTenant, withConn } from '@erp/db/testing';
+import { withConn } from '@erp/db/testing';
 import { resetReportThrottle } from '@erp/jobs/testing';
 import {
   createStripeClient,
@@ -13,12 +13,7 @@ import {
   type StripeClient,
 } from '@erp/server';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type StripeMock, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
-import {
-  type InvoiceInput,
-  invoiceOf,
-  linesOf,
-} from '../../../server/test/billing/revenue-stories/shapes.ts';
+import type { StripeMock } from '../../../../tools/stripe-mock/server.mjs';
 import { readCursor } from '../../src/fleet/cursors.ts';
 import {
   defaultFleetParts,
@@ -28,6 +23,7 @@ import {
   runFleetTick,
 } from '../../src/fleet/tick.ts';
 import { REVENUE_MIN_LEFT_MS, revenuePart } from '../../src/revenue/index.ts';
+import { DAY, revenueRig, seconds } from './rig.ts';
 
 const reported = vi.hoisted(() => vi.fn<(error: unknown, info: { requestId: string }) => void>());
 vi.mock('@erp/server', async (importOriginal) => ({
@@ -35,17 +31,12 @@ vi.mock('@erp/server', async (importOriginal) => ({
   reportError: reported,
 }));
 
-const RUN = newId().replaceAll('-', '').slice(-10);
-let count = 0;
-const sid = (kind: string) => `${kind}_${RUN}n${++count}`;
+const rig = revenueRig();
+const { sid, plant, company, happened, paid, rowsOf, amounts } = rig;
 const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 const START = Date.parse('2020-03-10T03:00:00.000Z');
 /** The clock `days` after the first pass of a case. */
 const on = (days: number): Date => new Date(START + days * DAY);
-const seconds = (at: Date): number => Math.floor(at.getTime() / 1000);
-
-type StripeEvent = Awaited<ReturnType<StripeClient['events']['list']>>['data'][number];
 
 let mock: StripeMock;
 let stripe: StripeClient;
@@ -55,119 +46,27 @@ let prefix: string;
 let calls: string[];
 
 beforeEach(async () => {
-  mock = await startStripeMock({ port: 0 });
-  stripe = createStripeClient({ mockUrl: mock.url });
+  ({ mock, stripe, calls } = await rig.start());
   prefix = sid('tab2');
-  calls = [];
-  stripe.on('request', (r: { method: string; path: string }) =>
-    calls.push(`${r.method} ${decodeURIComponent(r.path)}`),
-  );
   resetReportThrottle();
   reported.mockClear();
 });
 afterEach(async () => {
   vi.unstubAllEnvs();
-  await mock.close();
+  await rig.stop();
 });
 afterAll(async () => {
+  await rig.cleanUp();
   await withConn('migrator', 'platform', async (c) => {
-    await c.query('delete from platform.revenue_entries where source_id like $1', [`%\\_${RUN}n%`]);
-    await c.query('delete from platform.job_cursors where name like $1', [`tab2\\_${RUN}n%`]);
+    await c.query('delete from platform.job_cursors where name like $1', [`tab2\\_${rig.run}n%`]);
   });
 });
-
-async function plant(objects: Record<string, unknown>): Promise<void> {
-  const res = await fetch(`${mock.url}/mock/objects`, {
-    method: 'POST',
-    body: JSON.stringify(objects),
-  });
-  if (!res.ok) throw new Error(await res.text());
-}
-
-/** The workspace of a Stripe subscription, with the person who signed up for it. */
-async function company(subscription = sid('sub')) {
-  const { tenantId, subdomain } = await createTestTenant();
-  const userId = newId();
-  await withConn('migrator', 'platform', async (c) => {
-    await c.query(
-      'insert into auth.organization (id, name, slug, created_at) values ($1::uuid, $2, $2, now())',
-      [tenantId, subdomain],
-    );
-    await c.query(
-      `insert into auth.subscription (id, plan, reference_id, stripe_subscription_id, status)
-       values ($1::uuid, 'testing', $2::uuid, $3, 'active')`,
-      [newId(), tenantId, subscription],
-    );
-    await c.query(
-      `insert into platform.signups
-         (id, email, user_id, company_name, subdomain, plan_key, seats, status, tenant_id, created_at)
-       values ($1::uuid, 'r@example.test', $2::uuid, 'Revenue', $3, 'testing', 1, 'provisioned',
-               $4::uuid, '2020-01-01T00:00:00Z')`,
-      [newId(), userId, `rev-${newId()}`, tenantId],
-    );
-  });
-  return { tenantId, userId, subscription };
-}
-
-/** An event at Stripe that no webhook received. */
-async function happened(type: string, object: { id: string }, at: Date): Promise<StripeEvent> {
-  const event = { id: sid('evt'), object: 'event', type, created: seconds(at), data: { object } };
-  await plant({ events: [event] });
-  return event as unknown as StripeEvent;
-}
-
-/** An invoice paid at `at`, with its payment and charge, and its event. */
-async function paid(subscription: string, at: Date, input: Partial<InvoiceInput> = {}) {
-  const id = sid('in');
-  const period = { from: at.toISOString(), to: new Date(at.getTime() + 30 * DAY).toISOString() };
-  const full: InvoiceInput = {
-    id,
-    subscription,
-    currency: 'eur',
-    lines: [{ id: sid('il'), what: 'Seats', amount: 3000, period }],
-    total: 3000,
-    net: 3000,
-    paid: 3000,
-    paidAt: at.toISOString(),
-    ...input,
-  };
-  const invoice = invoiceOf(full);
-  const charge = { id: sid('ch'), created: seconds(at), payment_intent: sid('pi') };
-  await plant({
-    invoices: [invoice],
-    lines: linesOf(full),
-    charges: [charge],
-    invoice_payments: [
-      {
-        id: sid('inpay'),
-        created: seconds(at),
-        invoice: id,
-        status: 'paid',
-        payment: { type: 'payment_intent', payment_intent: charge.payment_intent },
-      },
-    ],
-  });
-  return { id, charge, event: await happened('invoice.paid', invoice, at) };
-}
 
 /** Puts a refund of the charge at Stripe, or changes the one of that id. */
 async function refund(charge: string, status: string, id = sid('re')): Promise<string> {
   await plant({ refunds: [{ id, charge, amount: 1000, status, created: seconds(on(0)) }] });
   return id;
 }
-
-/** The stored rows of an object: source, amount, company and person. */
-async function rowsOf(...sourceIds: string[]) {
-  const rows = await withConn('migrator', 'platform', (c) =>
-    c.query(
-      `select source, amount_minor::int as amount, tenant_id::text as tenant, user_id::text as person
-         from platform.revenue_entries where source_id = any($1::text[]) order by source, line`,
-      [sourceIds],
-    ),
-  );
-  return rows as { source: string; amount: number; tenant: string; person: string | null }[];
-}
-const amounts = async (...ids: string[]) => (await rowsOf(...ids)).map((r) => r.amount);
 
 interface TickInput {
   platform?: PlatformApi;
@@ -222,7 +121,7 @@ describe('what a pass reads', () => {
     ]);
 
     // Once a day: a second tick of the day asks Stripe nothing.
-    calls = [];
+    calls.length = 0;
     expect(await pass(new Date(on(0).getTime() + 20 * HOUR))).toEqual({ ran: false, units: 0 });
     expect(calls).toEqual([]);
     // The next day finds the same events and stores nothing twice; the invoice is not asked for.
@@ -235,7 +134,7 @@ describe('what a pass reads', () => {
     const { subscription } = await company();
     const invoice = await paid(subscription, on(-1));
     await revenueOfEvent({ stripe, platform: platformApi() }, invoice.event);
-    calls = [];
+    calls.length = 0;
     expect(await pass(on(0))).toMatchObject({ units: 0, detail: { read: 1, added: 0, done: 1 } });
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain('/v1/events?');
@@ -495,7 +394,7 @@ describe('one pass over several ticks and processes', () => {
     expect((await cursor())?.holder).toEqual(expect.any(String));
 
     // The lease of the dead process still stands, then it runs out.
-    calls = [];
+    calls.length = 0;
     expect(await pass(new Date(START + 60_000))).toEqual({ ran: false, units: 0 });
     expect(calls).toEqual([]);
     const { units, detail } = await pass(new Date(START + 120_000));

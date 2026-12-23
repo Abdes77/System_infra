@@ -17,7 +17,6 @@ import { newId } from '@erp/db/id';
 import { throttledReport } from '@erp/jobs';
 import {
   EVENT_STRIPE_MS,
-  REVENUE_BATCH,
   REVENUE_EVENTS,
   reportError,
   revenueOfEvent,
@@ -34,6 +33,7 @@ import {
   fleetErrorCode,
   STOPPED_FOR_BUDGET,
 } from '../fleet/tick.ts';
+import { storedInvoices } from './stored.ts';
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
@@ -180,25 +180,6 @@ async function nextEvents(stripe: StripeClient, { from, began, last }: RevenueSt
 const invoiceOf = (event: StripeEvent): string | null =>
   event.type === 'invoice.paid' ? (event.data.object.id ?? null) : null;
 
-/**
- * Those of the page's paid invoices that are stored. A whole number of full batches may be an
- * invoice of many lines whose writing was cut off between two of them: it is read again.
- */
-async function storedInvoices(
-  db: SqlRunner,
-  events: readonly StripeEvent[],
-): Promise<Set<string | null>> {
-  const ids = events.map(invoiceOf).filter((id) => id !== null);
-  if (ids.length === 0) return new Set();
-  const rows = await db.query<{ id: string }>(
-    `select source_id as id from platform.revenue_entries
-      where source = 'invoice' and source_id = any($1::text[])
-      group by source_id having count(*) % $2::int <> 0`,
-    [ids, REVENUE_BATCH],
-  );
-  return new Set(rows.map((row) => row.id));
-}
-
 /** Takes the person off at most `PERSON_ROWS` rows paid before `before`; answers how many. */
 async function clearPersons(db: SqlRunner, before: Date): Promise<number> {
   const [row] = await db.query<{ n: number }>(
@@ -296,7 +277,7 @@ export function revenuePart(
         for (;;) {
           if (ctx.left() < REVENUE_MIN_LEFT_MS) return await pause();
           const page = await nextEvents(stripe, state);
-          const stored = await storedInvoices(db, page.data);
+          const stored = await storedInvoices(db, page.data.map(invoiceOf));
           for (const event of page.data) {
             const skip = stored.has(invoiceOf(event));
             if (!skip) {

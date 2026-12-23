@@ -58,6 +58,7 @@ export {
 } from './plugin.ts';
 export {
   EVENT_STRIPE_MS,
+  idOf,
   putChargeRefunds,
   putDisputeRevenue,
   putInvoiceRevenue,
@@ -66,6 +67,7 @@ export {
   type RevenueDeps,
   type RevenueResult,
   revenueOfEvent,
+  subscriptionOfInvoice,
 } from './revenue.ts';
 export {
   allowanceIn,
