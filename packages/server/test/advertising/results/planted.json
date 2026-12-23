@@ -1,0 +1,216 @@
+{
+  "KAD5": [
+    {
+      "name": "no_claim",
+      "breaks": "Two workers never have the same row: it is locked and becomes `sending` before the request (Q41.1713).",
+      "what": "The rows are read without a lock and stay `ready` while the request is out, so that two workers send the same row.",
+      "file": "claim.ts",
+      "foundBy": "counted_twice"
+    },
+    {
+      "name": "repeat_after_waiting",
+      "breaks": "The table of second sends binds a row in question in whatever state it stands (Q41.1717).",
+      "what": "A row in question that went to `waiting` is sent again when the wait is over, without asking whether a second send is still allowed.",
+      "file": "claim.ts",
+      "foundBy": "counted_twice"
+    },
+    {
+      "name": "halve_in_question",
+      "breaks": "A refused batch with outcome `unknown` is halved only for rows whose second send is allowed; the others are `unsure` at once (Q41.1716).",
+      "what": "Every row of such a batch is halved and sent again, at LinkedIn and at Microsoft with hashes only too.",
+      "file": "answers.ts",
+      "foundBy": "counted_twice"
+    },
+    {
+      "name": "won_before_qualified",
+      "breaks": "`won` waits until its `qualified` is at an end (Q41.1709).",
+      "what": "`won` goes as soon as it is due, so that its `qualified` ends `after_won` and never leaves although it may.",
+      "file": "order.ts",
+      "foundBy": "allowed_not_sent"
+    },
+    {
+      "name": "refuse_all",
+      "breaks": "What may leave is sent (Q41.1710, Q41.1729).",
+      "what": "Every result is refused for missing consent, whatever the facts are.",
+      "file": "consent.ts",
+      "foundBy": "allowed_not_sent"
+    },
+    {
+      "name": "key_per_try",
+      "breaks": "A second send has the same key: that of the row (Q41.1709, Q41.1717).",
+      "what": "Each send gets a new event key, so that the platform counts a repeated result as another one.",
+      "file": "payload.ts",
+      "foundBy": "counted_twice"
+    },
+    {
+      "name": "doubt_as_failed",
+      "breaks": "A lost answer is `doubt`, not a refusal (Q41.1716).",
+      "what": "A send without an answer ends its rows `refused` and is never repeated, though the platform allows a second send.",
+      "file": "answers.ts",
+      "foundBy": "allowed_not_sent"
+    },
+    {
+      "name": "doubt_as_sent",
+      "breaks": "Only an answer of the platform makes a row `sent` (Q41.1716).",
+      "what": "A send without an answer makes its rows `sent`, also when the request never arrived.",
+      "file": "answers.ts",
+      "foundBy": "lost"
+    },
+    {
+      "name": "repeat_linkedin",
+      "breaks": "LinkedIn never gets a second send (Q41.1717).",
+      "what": "A row in question at LinkedIn may be sent again like one at Google.",
+      "file": "rules.ts",
+      "foundBy": "counted_twice"
+    },
+    {
+      "name": "repeat_after_window",
+      "breaks": "Meta and TikTok get a second send only within 40 hours (Q41.1717).",
+      "what": "The bound of 40 hours is left out, so that a row is sent again when the platform has forgotten its key.",
+      "file": "rules.ts",
+      "foundBy": "counted_twice"
+    },
+    {
+      "name": "batch_error_for_all",
+      "breaks": "An entry refused by name says nothing about the others of its batch (Q41.1716).",
+      "what": "One refused entry ends all rows of its batch `refused`, also those the platform did not process.",
+      "file": "answers.ts",
+      "foundBy": "allowed_not_sent"
+    },
+    {
+      "name": "cursor_before_rows",
+      "breaks": "The feed cursor moves in the transaction of the rows of its page (Q41.1705).",
+      "what": "The cursor is stored before the rows are written, so that a kill in between loses the sales of that page.",
+      "file": "scan.ts",
+      "foundBy": "lost"
+    },
+    {
+      "name": "overflow_to_horizon",
+      "breaks": "After an overflow the cursor moves only to the last row read (Q41.1705).",
+      "what": "After a read that overflows, the cursor jumps to the horizon and the sales in between are never seen.",
+      "file": "cursor.ts",
+      "foundBy": "lost"
+    },
+    {
+      "name": "epoch_ignored",
+      "breaks": "Another epoch of the feed is a gap: alarm and full pass (Q41.1705).",
+      "what": "The old cursor is used on in a feed that was reset, so that the changes below it are never seen.",
+      "file": "cursor.ts",
+      "foundBy": "lost"
+    },
+    {
+      "name": "other_target",
+      "breaks": "A row in question goes only to the target and account it was sent to (Q41.1713).",
+      "what": "A row in question whose target is gone is sent to the next target, where the platform does not know its key.",
+      "file": "claim.ts",
+      "foundBy": "counted_twice"
+    },
+    {
+      "name": "people_not_done",
+      "breaks": "No sale is judged while the people table is not full (Q41.1706, default 5).",
+      "what": "Sales are judged with the leads copied so far, so that a person whose newest origin is not copied yet gets the place of an older one and the result never arrives where it belongs.",
+      "file": "scan.ts",
+      "foundBy": "lost"
+    },
+    {
+      "name": "send_untied",
+      "breaks": "At LinkedIn a result goes only when its rule and its ad group are tied (default 25, 26).",
+      "what": "A pair that is still `tying`, `refused` or has no row counts as tied, so that LinkedIn takes results it does not count.",
+      "file": "ties.ts",
+      "foundBy": "untied"
+    }
+  ],
+  "KAD36": [
+    {
+      "name": "ask_consent_at_scan",
+      "breaks": "Consent is asked in the claim, from origins read in that transaction (Q41.1710).",
+      "what": "Consent is asked only when the row is made, so that a result still leaves after consent was taken back.",
+      "file": "claim.ts",
+      "foundBy": "without_consent"
+    },
+    {
+      "name": "hashes_when_unknown",
+      "breaks": "With `unknown` only own ids leave, no e-mail and no phone (Q41.1710).",
+      "what": "A result of a person who is not protected leaves with hashes although consent is `unknown`.",
+      "file": "consent.ts",
+      "foundBy": "hashes_with_unknown"
+    },
+    {
+      "name": "country_unknown_is_free",
+      "breaks": "Without a country a person is protected unless it is certain that the advertisement ran only elsewhere (Q41.1710).",
+      "what": "An origin without a country counts as not protected, without a look at the firm or at the places of the campaign.",
+      "file": "consent.ts",
+      "foundBy": "without_consent"
+    },
+    {
+      "name": "other_account_same_platform",
+      "breaks": "A result goes to the account of the click and to no other (Q41.1714).",
+      "what": "When the account of the click is missing or closed, another active account of the tenant on that platform is taken.",
+      "file": "account.ts",
+      "foundBy": "wrong_account"
+    },
+    {
+      "name": "hold_not_checked",
+      "breaks": "The account must have been held without a break since before the click (Q41.1714).",
+      "what": "An account that is held only since after the click is used as if it had always been the tenant's.",
+      "file": "account.ts",
+      "foundBy": "wrong_account"
+    },
+    {
+      "name": "phone_as_click_id",
+      "breaks": "A click id or lead id that holds the person's phone number or an address is left out (Q41.1711).",
+      "what": "The ids go into the request unread, so that a phone number written as a click id leaves in plain.",
+      "file": "payload.ts",
+      "foundBy": "plain_in_request"
+    },
+    {
+      "name": "no_of_other_lead",
+      "breaks": "The no of any lead with an address or number of the person counts (Q41.1706, Q41.1710).",
+      "what": "Only the lead that gives the origin is asked for a no: neither the other leads nor the kept no of their addresses and numbers count.",
+      "file": "match.ts",
+      "foundBy": "without_consent"
+    },
+    {
+      "name": "no_without_platform",
+      "breaks": "A no counts whatever its source, also on an origin without a platform (Q41.1710).",
+      "what": "Origins without a platform are left out wherever a no is looked for or kept, so that a no given on the website is not heard.",
+      "file": "match.ts",
+      "foundBy": "without_consent"
+    },
+    {
+      "name": "no_dies_with_lead",
+      "breaks": "The kept no outlives the lead that said it (Q41.1707).",
+      "what": "The deletion of a lead also removes its rows in `ads_result_denied`, so that the next result of the same person leaves.",
+      "file": "erase.ts",
+      "foundBy": "without_consent"
+    },
+    {
+      "name": "firm_country_frees",
+      "breaks": "The firm's own country never frees a person (Q41.1710).",
+      "what": "A firm outside the protected countries makes an origin without a country unprotected, wherever the campaign ran.",
+      "file": "consent.ts",
+      "foundBy": "without_consent"
+    },
+    {
+      "name": "shared_target",
+      "breaks": "One target belongs to one tenant (Q41.1715).",
+      "what": "A target whose route another tenant holds counts as held, so that results of two tenants go into one target.",
+      "file": "targets.ts",
+      "foundBy": "wrong_target"
+    },
+    {
+      "name": "erase_by_sale_only",
+      "breaks": "The deletion of the person or of a matched lead stops the result too (Q41.1713, Q41.1719).",
+      "what": "Only the deletion of the sale ends a result: that of its person or lead changes no row, and the looks of the claim pass over it, so that the erased person still leaves.",
+      "file": "erase.ts",
+      "foundBy": "erased_person"
+    },
+    {
+      "name": "won_by_last_ad",
+      "breaks": "`won` goes to the platform and account of its `qualified` (Q41.1709).",
+      "what": "`won` takes the newest advertisement before its own time, also when its `qualified` went to another platform or account.",
+      "file": "order.ts",
+      "foundBy": "won_elsewhere"
+    }
+  ]
+}

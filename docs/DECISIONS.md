@@ -6123,3 +6123,8 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADCS02a: an attack case of a free step gives the input of its function as facts `function.member: JSON`, and `factsOf` in `attacks/cases.ts` puts them together; so two builders build the same input, and a test proves that no member is missing.
 - TADCS02a: 370 attack cases; kills in the scan are run at TADCS09d, around targets and ties at TADCS10b, between claim and record at TADCS12c, the first steps that have those seams.
 - TADCS02a: when the account of a click now belongs to another tenant and ours has none with that id, the row waits (`account`) until it is too old; `account_moved` is kept for a route our tenant holds since later than the click.
+- TADCS02b: `place.json` also has the wait `order` and the ends `after_won` and `erased`, and `unsure` instead of `skipped` for a row in question: default 7, 8 and 38 and Q41.1713 ask for them.
+- TADCS02b: a row in question whose target is held by another tenant or stands at `choose` ends `unsure`, `target_gone`; one that is not in question waits. Q41.1713 and Q41.1715 differ there, the stricter one is taken.
+- TADCS02b: when two waits hold, the oracle names `account`, then `order`, then `target`; when several things forbid a second send, erased, then never allowed or eighth attempt, then what changed, then the 40 hours.
+- TADCS02b: in `doubt.json` an account connected again is decided by the claim (TADCS12a) where a second send is allowed, because only the claim sees that two rows are one account.
+- TADCS02b (review): `place.json` marks P07, P31 and P32 as unreachable: they complete the table, and TADCS16b may leave them at 0 hits.

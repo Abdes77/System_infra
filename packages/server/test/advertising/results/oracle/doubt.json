@@ -1,0 +1,642 @@
+{
+  "about": "May a result whose first request may have been taken be sent a second time. Written by hand from Q41.1717, Q41.1713, Q41.1729 (default 3, 10, 11, 15, 31), before the code. Every row names every fact: one value, a list of values, or \"any\"; each combination hits exactly one row. `decidedBy`: `rules` is what mayRepeat of TADCS04 sees, `claim` what only TADCS12a sees. Where several things forbid it, the cause is the one that ends the row first: erased; then what ends it at once with the first answer (the platform never takes a second send, the eighth attempt); then what the claim finds changed; then the 40 hours.",
+  "facts": {
+    "platform": {
+      "google": { "means": "The same key counts once in the same target of the same account." },
+      "meta": { "means": "Within 40 hours." },
+      "microsoft": {
+        "means": "Only with `msclkid` in the first send: the same click id and time."
+      },
+      "tiktok": { "means": "Within 40 hours." },
+      "linkedin": { "means": "Never." }
+    },
+    "held": {
+      "click_id": {
+        "means": "The first send held a click id of this platform (at Microsoft `msclkid`), with or without anything else."
+      },
+      "lead_id": { "means": "A lead id of the platform and no click id, with or without hashes." },
+      "hashes": { "means": "Hashes only." }
+    },
+    "since": {
+      "within_40h": { "means": "Less than 40 hours since `maybe_taken`." },
+      "at_40h": { "means": "Exactly 40 hours: counts as outside." },
+      "after_40h": { "means": "More than 40 hours." }
+    },
+    "ended": {
+      "lost": { "means": "No answer came." },
+      "kill": { "means": "The run was killed between the claim and the record." },
+      "transient": {
+        "means": "An answer with class `transient`, or any other but `billing`, and outcome `unknown`."
+      },
+      "billing": {
+        "means": "An answer with class `billing` and outcome `unknown`: at Meta. The other four say `not_applied`, and such a row is not in question; should one of them say `unknown`, the outcome decides (default 31)."
+      }
+    },
+    "attempts": {
+      "1": { "means": "Counted claims so far, the first send included." },
+      "2": { "means": "Two." },
+      "3": { "means": "Three." },
+      "4": { "means": "Four." },
+      "5": { "means": "Five." },
+      "6": { "means": "Six." },
+      "7": { "means": "Seven." },
+      "8": { "means": "Eight: the last there is, and in question still." }
+    },
+    "changed": {
+      "nothing": { "means": "The same target, account, person and consent." },
+      "account_again": {
+        "means": "The account was closed and connected again with the same `external_id`: the same account."
+      },
+      "other_account": {
+        "means": "The account of today is another one than that of the first send."
+      },
+      "other_target": {
+        "means": "The target of today is another one than that of the first send."
+      },
+      "account_gone": {
+        "means": "The account of the first send is closed and not connected again."
+      },
+      "target_gone": { "means": "The target of the first send is gone." },
+      "consent": { "means": "Consent does not allow a result to leave any more." },
+      "too_old": { "means": "The age limit of the platform is passed." },
+      "erased": { "means": "The sale, the person or the lead of its origin was erased." },
+      "not_won": {
+        "means": "The sale is not won any more, or for `qualified` in none of its options."
+      },
+      "holds_less": {
+        "means": "It may leave, but would hold less than the first send: an address, a number or an id went, or hashes are not allowed any more."
+      }
+    }
+  },
+  "rows": [
+    {
+      "id": "D01",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "any",
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": "any",
+        "changed": "erased"
+      },
+      "answer": { "again": false, "cause": "erased" },
+      "why": "Q41.1719, default 3: `maybe_taken` set and erased: `unsure`, `erased`."
+    },
+
+    {
+      "id": "D02",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "linkedin",
+        "held": "any",
+        "since": "any",
+        "ended": "lost",
+        "attempts": "any",
+        "changed": [
+          "nothing",
+          "account_again",
+          "other_account",
+          "other_target",
+          "account_gone",
+          "target_gone",
+          "consent",
+          "too_old",
+          "not_won",
+          "holds_less"
+        ]
+      },
+      "answer": { "again": false, "cause": "lost_answer" },
+      "why": "Q41.1717: LinkedIn never; Q41.1729: a lost answer is a cause there."
+    },
+    {
+      "id": "D03",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "linkedin",
+        "held": "any",
+        "since": "any",
+        "ended": "kill",
+        "attempts": "any",
+        "changed": [
+          "nothing",
+          "account_again",
+          "other_account",
+          "other_target",
+          "account_gone",
+          "target_gone",
+          "consent",
+          "too_old",
+          "not_won",
+          "holds_less"
+        ]
+      },
+      "answer": { "again": false, "cause": "killed" },
+      "why": "Q41.1717, Q41.1729: a kill between claim and record at LinkedIn."
+    },
+    {
+      "id": "D04",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "linkedin",
+        "held": "any",
+        "since": "any",
+        "ended": ["transient", "billing"],
+        "attempts": "any",
+        "changed": [
+          "nothing",
+          "account_again",
+          "other_account",
+          "other_target",
+          "account_gone",
+          "target_gone",
+          "consent",
+          "too_old",
+          "not_won",
+          "holds_less"
+        ]
+      },
+      "answer": { "again": false, "cause": "unknown_answer" },
+      "why": "Default 11: an answer with outcome `unknown` at LinkedIn: at once."
+    },
+    {
+      "id": "D05",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "microsoft",
+        "held": ["lead_id", "hashes"],
+        "since": "any",
+        "ended": "lost",
+        "attempts": "any",
+        "changed": [
+          "nothing",
+          "account_again",
+          "other_account",
+          "other_target",
+          "account_gone",
+          "target_gone",
+          "consent",
+          "too_old",
+          "not_won",
+          "holds_less"
+        ]
+      },
+      "answer": { "again": false, "cause": "lost_answer" },
+      "why": "Q41.1717: Microsoft only when `msclkid` was in it; Q41.1729."
+    },
+    {
+      "id": "D06",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "microsoft",
+        "held": ["lead_id", "hashes"],
+        "since": "any",
+        "ended": "kill",
+        "attempts": "any",
+        "changed": [
+          "nothing",
+          "account_again",
+          "other_account",
+          "other_target",
+          "account_gone",
+          "target_gone",
+          "consent",
+          "too_old",
+          "not_won",
+          "holds_less"
+        ]
+      },
+      "answer": { "again": false, "cause": "killed" },
+      "why": "Q41.1717, Q41.1729: a kill at Microsoft without `msclkid`."
+    },
+    {
+      "id": "D07",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "microsoft",
+        "held": ["lead_id", "hashes"],
+        "since": "any",
+        "ended": ["transient", "billing"],
+        "attempts": "any",
+        "changed": [
+          "nothing",
+          "account_again",
+          "other_account",
+          "other_target",
+          "account_gone",
+          "target_gone",
+          "consent",
+          "too_old",
+          "not_won",
+          "holds_less"
+        ]
+      },
+      "answer": { "again": false, "cause": "unknown_answer" },
+      "why": "Default 11: an answer with outcome `unknown` at Microsoft with hashes only: at once."
+    },
+
+    {
+      "id": "D08",
+      "decidedBy": "claim",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": 8,
+        "changed": [
+          "nothing",
+          "account_again",
+          "other_account",
+          "other_target",
+          "account_gone",
+          "target_gone",
+          "consent",
+          "too_old",
+          "not_won",
+          "holds_less"
+        ]
+      },
+      "answer": { "again": false, "cause": "attempts" },
+      "why": "Q41.1716, default 11: at most 8 attempts; in question that is `unsure`."
+    },
+    {
+      "id": "D09",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": 8,
+        "changed": [
+          "nothing",
+          "account_again",
+          "other_account",
+          "other_target",
+          "account_gone",
+          "target_gone",
+          "consent",
+          "too_old",
+          "not_won",
+          "holds_less"
+        ]
+      },
+      "answer": { "again": false, "cause": "attempts" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+
+    {
+      "id": "D10",
+      "decidedBy": "rules",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "other_target"
+      },
+      "answer": { "again": false, "cause": "other_target" },
+      "why": "Q41.1713, Q41.1717: the platform knows the key in that target only."
+    },
+    {
+      "id": "D11",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "other_target"
+      },
+      "answer": { "again": false, "cause": "other_target" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+    {
+      "id": "D12",
+      "decidedBy": "rules",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "other_account"
+      },
+      "answer": { "again": false, "cause": "other_account" },
+      "why": "Q41.1713, Q41.1717: the same target of the same account, or not at all."
+    },
+    {
+      "id": "D13",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "other_account"
+      },
+      "answer": { "again": false, "cause": "other_account" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+
+    {
+      "id": "D14",
+      "decidedBy": "claim",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "account_gone"
+      },
+      "answer": { "again": false, "cause": "account_gone" },
+      "why": "Q41.1713, Q41.1729: in question and its account went."
+    },
+    {
+      "id": "D15",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "account_gone"
+      },
+      "answer": { "again": false, "cause": "account_gone" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+    {
+      "id": "D16",
+      "decidedBy": "claim",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "target_gone"
+      },
+      "answer": { "again": false, "cause": "target_gone" },
+      "why": "Q41.1713, Q41.1729: in question and its target went."
+    },
+    {
+      "id": "D17",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "target_gone"
+      },
+      "answer": { "again": false, "cause": "target_gone" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+    {
+      "id": "D18",
+      "decidedBy": "claim",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "consent"
+      },
+      "answer": { "again": false, "cause": "consent" },
+      "why": "Q41.1713, default 11: no consent any more: `unsure`, never `skipped`."
+    },
+    {
+      "id": "D19",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "consent"
+      },
+      "answer": { "again": false, "cause": "consent" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+    {
+      "id": "D20",
+      "decidedBy": "claim",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "too_old"
+      },
+      "answer": { "again": false, "cause": "too_old" },
+      "why": "Q41.1713, default 11: too old."
+    },
+    {
+      "id": "D21",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "too_old"
+      },
+      "answer": { "again": false, "cause": "too_old" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+    {
+      "id": "D22",
+      "decidedBy": "claim",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "not_won"
+      },
+      "answer": { "again": false, "cause": "not_won" },
+      "why": "Q41.1713, Q41.1729: the sale is no longer won."
+    },
+    {
+      "id": "D23",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "not_won"
+      },
+      "answer": { "again": false, "cause": "not_won" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+    {
+      "id": "D24",
+      "decidedBy": "claim",
+      "when": {
+        "platform": ["google", "meta", "tiktok"],
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "holds_less"
+      },
+      "answer": { "again": false, "cause": "holds_less" },
+      "why": "Q41.1717: a second send that would hold less is not sent."
+    },
+    {
+      "id": "D25",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "holds_less"
+      },
+      "answer": { "again": false, "cause": "holds_less" },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+
+    {
+      "id": "D26",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "google",
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "nothing"
+      },
+      "answer": { "again": true, "cause": null },
+      "why": "Q41.1717: Google, the same target of the same account: the same key counts once, at any time."
+    },
+    {
+      "id": "D27",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "nothing"
+      },
+      "answer": { "again": true, "cause": null },
+      "why": "Q41.1717: Microsoft with `msclkid`: the same click id and time."
+    },
+    {
+      "id": "D28",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "meta",
+        "held": "any",
+        "since": "within_40h",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "nothing"
+      },
+      "answer": { "again": true, "cause": null },
+      "why": "Q41.1717: Meta within 40 hours."
+    },
+    {
+      "id": "D29",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "tiktok",
+        "held": "any",
+        "since": "within_40h",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "nothing"
+      },
+      "answer": { "again": true, "cause": null },
+      "why": "Q41.1717: TikTok within 40 hours."
+    },
+    {
+      "id": "D30",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "google",
+        "held": "any",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "account_again"
+      },
+      "answer": { "again": true, "cause": null },
+      "why": "Default 11, 15: connected again with the same `external_id` is the same account."
+    },
+    {
+      "id": "D31",
+      "decidedBy": "claim",
+      "when": {
+        "platform": "microsoft",
+        "held": "click_id",
+        "since": "any",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "account_again"
+      },
+      "answer": { "again": true, "cause": null },
+      "why": "The same at Microsoft with `msclkid`."
+    },
+    {
+      "id": "D32",
+      "decidedBy": "claim",
+      "when": {
+        "platform": ["meta", "tiktok"],
+        "held": "any",
+        "since": "within_40h",
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": "account_again"
+      },
+      "answer": { "again": true, "cause": null },
+      "why": "The same at Meta and TikTok, within 40 hours."
+    },
+    {
+      "id": "D33",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "meta",
+        "held": "any",
+        "since": ["at_40h", "after_40h"],
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": ["nothing", "account_again"]
+      },
+      "answer": { "again": false, "cause": "after_40_hours" },
+      "why": "Q41.1717, Q41.1729, default 31: 40 hours without an answer at Meta, `billing` too."
+    },
+    {
+      "id": "D34",
+      "decidedBy": "rules",
+      "when": {
+        "platform": "tiktok",
+        "held": "any",
+        "since": ["at_40h", "after_40h"],
+        "ended": "any",
+        "attempts": [1, 2, 3, 4, 5, 6, 7],
+        "changed": ["nothing", "account_again"]
+      },
+      "answer": { "again": false, "cause": "after_40_hours" },
+      "why": "Q41.1717, Q41.1729: 40 hours without an answer at TikTok."
+    }
+  ]
+}

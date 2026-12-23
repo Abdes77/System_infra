@@ -1,0 +1,702 @@
+{
+  "about": "To which account and target a result goes, what it waits for, or how it ends. Written by hand from Q41.1709, Q41.1713, Q41.1714, Q41.1715 (default 7, 8, 11, 15, 32, 38), before the code. Every row names every fact: one value, a list of values, or \"any\"; each combination hits exactly one row. Consent, age and the table of doubt.json are asked beside it. `unreachable` says why facts made from records, origins, accounts and routes never hit a row: it stands there so that every combination has an answer, and a count of hits may leave it at 0.",
+  "facts": {
+    "result": {
+      "qualified": {
+        "means": "A `qualified` result, nothing of it in question; no `won` of its sale was sent."
+      },
+      "qualified_after_won": {
+        "means": "A `qualified` result whose `won` has `first_sent_at` (default 7)."
+      },
+      "won_alone": { "means": "A `won` result of a sale without a `qualified` row." },
+      "won_open": {
+        "means": "`won`; its `qualified` is not at an end, no request of it is in question, and it is ready or waits for something that is not staff (account, billing, a target being made)."
+      },
+      "won_open_in_question": {
+        "means": "`won`; its `qualified` is not at an end and is in question, whatever it waits for and however long."
+      },
+      "won_people_before_24h": {
+        "means": "`won`; its `qualified` waits only for people (staff must choose a target, or its tie is refused), nothing of it is in question, and less than 24 hours have passed since the `ready_at` of `won` (default 38)."
+      },
+      "won_people_after_24h": {
+        "means": "The same, 24 hours or more after that `ready_at` (default 38). The `qualified` row then ends `skipped`, `after_won`."
+      },
+      "won_after_unsent": {
+        "means": "`won`; its `qualified` is at an end and no request of it ever went out (`skipped`)."
+      },
+      "won_after_sent": {
+        "means": "`won`; its `qualified` is at an end and a request of it went out (`sent`, `unsure`, `refused`, or `skipped` by an answer of the platform)."
+      },
+      "won_after_erased": { "means": "`won`; its `qualified` row is erased." },
+      "in_question": {
+        "means": "A row of either kind with `maybe_taken` set: it was sent once, to one target of one account."
+      }
+    },
+    "account": {
+      "none": {
+        "means": "The origin names no account. The tenant may have one, even a single one, on that platform: it is not guessed."
+      },
+      "active": { "means": "The account row of the click, of this tenant, active and usable." },
+      "unusable": {
+        "means": "The account row of the click, of this tenant, not closed, but it cannot be used now (sign in again). Also when it is closed and the active row with the same platform and `external_id` cannot be used now."
+      },
+      "closed": {
+        "means": "The account row of the click is closed and no active row has the same platform and `external_id`. The tenant may have another account there, or have connected another one: it is not taken."
+      },
+      "again": {
+        "means": "The account row of the click is closed, and an active, usable row of this tenant has the same platform and `external_id`: connected again."
+      },
+      "other_tenant": {
+        "means": "The account id in the origin is the row of another tenant: it reads as not found."
+      }
+    },
+    "hold": {
+      "before": { "means": "`ads_route_since` for this tenant is not later than `origin_at`." },
+      "after": {
+        "means": "It is later than `origin_at`: the account was given up or lost in between."
+      },
+      "none": { "means": "It is null: this tenant holds no route now." }
+    },
+    "target": {
+      "own_kind": {
+        "means": "The tenant's target for this kind alone (Google, Microsoft, LinkedIn): made by us or chosen by staff, held by this tenant, old enough. At LinkedIn the pair of rule and ad group is tied, or there is no pair to tie: the origin names no ad group, or one that is still not ours 7 days after the click (default 33). In question: the one it was sent to."
+      },
+      "both_kinds": {
+        "means": "The tenant's target that takes both kinds (Meta, TikTok), held by this tenant. After a `qualified` that was sent, or in question: the very one the first request went to."
+      },
+      "gone_own_kind": {
+        "means": "Google, Microsoft, LinkedIn: the target of this kind is gone and no next one is there yet. In question: the one it was sent to is gone, also when a next one is there."
+      },
+      "gone_both_kinds": {
+        "means": "Meta, TikTok: the target is gone and no next one is there yet. After a `qualified` that was sent, or in question: the one the first request went to is gone or no longer the account's, also when another one is there."
+      },
+      "other_tenant": { "means": "The id of the target is held as a route by another tenant." },
+      "choose": {
+        "means": "There is none, because staff must choose: the state `choose`; always so for the kind `qualified` in a connected Google account until staff have chosen (default 32)."
+      },
+      "not_ready": {
+        "means": "It is being made, is younger than the platform wants (Google 6 hours, Microsoft 2), or at LinkedIn the pair of rule and ad group is not tied (default 25, 26), or the origin names an ad group that is not ours yet and is younger than 7 days (default 33)."
+      }
+    }
+  },
+  "rows": [
+    {
+      "id": "P01",
+      "when": { "result": "qualified_after_won", "account": "any", "hold": "any", "target": "any" },
+      "answer": { "end": "skipped", "reason": "after_won" },
+      "why": "Default 7: no `qualified` row is sent after its `won` has `first_sent_at`."
+    },
+    {
+      "id": "P02",
+      "when": { "result": "won_after_erased", "account": "any", "hold": "any", "target": "any" },
+      "answer": { "end": "skipped", "reason": "erased" },
+      "why": "Default 8: the followed row is erased, so `won` is written `skipped`, `erased`."
+    },
+
+    {
+      "id": "P03",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": "none",
+        "hold": "any",
+        "target": "any"
+      },
+      "answer": { "end": "skipped", "reason": "no_account" },
+      "why": "Q41.1714, 1: an origin without an account; the tenant's only account is not guessed."
+    },
+    {
+      "id": "P04",
+      "when": {
+        "result": [
+          "won_open",
+          "won_open_in_question",
+          "won_people_before_24h",
+          "won_people_after_24h",
+          "won_after_unsent",
+          "won_after_sent"
+        ],
+        "account": "none",
+        "hold": "any",
+        "target": "any"
+      },
+      "answer": { "end": "skipped", "reason": "no_account" },
+      "why": "Q41.1709 and Q41.1714, 1: `won` copies the origin of its `qualified`, and that names no account. It never existed, so it is not `account_gone`."
+    },
+    {
+      "id": "P05",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": "other_tenant",
+        "hold": "any",
+        "target": "any"
+      },
+      "answer": { "end": "skipped", "reason": "no_account" },
+      "why": "Q41.1714, 1: the account row of the origin, of this tenant. Another tenant's reads as not found."
+    },
+    {
+      "id": "P06",
+      "when": {
+        "result": [
+          "won_open",
+          "won_open_in_question",
+          "won_people_before_24h",
+          "won_people_after_24h",
+          "won_after_unsent",
+          "won_after_sent"
+        ],
+        "account": "other_tenant",
+        "hold": "any",
+        "target": "any"
+      },
+      "answer": { "end": "skipped", "reason": "no_account" },
+      "why": "The same for a `won` that follows."
+    },
+    {
+      "id": "P07",
+      "when": {
+        "result": "in_question",
+        "account": ["none", "other_tenant"],
+        "hold": "any",
+        "target": "any"
+      },
+      "answer": { "end": "unsure", "reason": "account_gone" },
+      "why": "Q41.1713: in question, and the account it was sent to is not there any more: `unsure`, never `skipped`, never a second place.",
+      "unreachable": "The origin keeps its account id, and without an account of this tenant there is no first send."
+    },
+
+    {
+      "id": "P08",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": "closed",
+        "hold": "any",
+        "target": "any"
+      },
+      "answer": { "waits": "account" },
+      "why": "Q41.1713, Q41.1714: never another account of the tenant; it waits for this one to come back, until it is too old."
+    },
+    {
+      "id": "P09",
+      "when": {
+        "result": [
+          "won_open",
+          "won_open_in_question",
+          "won_people_before_24h",
+          "won_people_after_24h",
+          "won_after_unsent",
+          "won_after_sent"
+        ],
+        "account": "closed",
+        "hold": "any",
+        "target": "any"
+      },
+      "answer": { "end": "skipped", "reason": "account_gone" },
+      "why": "Q41.1709: the account of its `qualified` is gone when the sale is won: it is sent nowhere else."
+    },
+    {
+      "id": "P10",
+      "when": { "result": "in_question", "account": "closed", "hold": "any", "target": "any" },
+      "answer": { "end": "unsure", "reason": "account_gone" },
+      "why": "Q41.1713: in question and that account is gone."
+    },
+
+    {
+      "id": "P11",
+      "when": {
+        "result": [
+          "qualified",
+          "won_alone",
+          "won_open",
+          "won_open_in_question",
+          "won_people_before_24h",
+          "won_people_after_24h",
+          "won_after_unsent",
+          "won_after_sent",
+          "in_question"
+        ],
+        "account": "unusable",
+        "hold": "any",
+        "target": "any"
+      },
+      "answer": { "waits": "account" },
+      "why": "Q41.1714, 2: active and usable, else it waits. In question it waits too, and doubt.json says whether it may still go then."
+    },
+
+    {
+      "id": "P12",
+      "when": {
+        "result": [
+          "qualified",
+          "won_alone",
+          "won_open",
+          "won_open_in_question",
+          "won_people_before_24h",
+          "won_people_after_24h",
+          "won_after_unsent",
+          "won_after_sent"
+        ],
+        "account": "active",
+        "hold": "after",
+        "target": "any"
+      },
+      "answer": { "end": "skipped", "reason": "account_moved" },
+      "why": "Q41.1714, 3: held only since after the click: it may have been somebody else's in between."
+    },
+    {
+      "id": "P13",
+      "when": {
+        "result": [
+          "qualified",
+          "won_alone",
+          "won_open",
+          "won_open_in_question",
+          "won_people_before_24h",
+          "won_people_after_24h",
+          "won_after_unsent",
+          "won_after_sent"
+        ],
+        "account": "again",
+        "hold": "after",
+        "target": "any"
+      },
+      "answer": { "end": "skipped", "reason": "account_moved" },
+      "why": "Q41.1714, 3: connected again, but the hold begins after the click."
+    },
+    {
+      "id": "P14",
+      "when": {
+        "result": "in_question",
+        "account": ["active", "again"],
+        "hold": "after",
+        "target": "any"
+      },
+      "answer": { "end": "unsure", "reason": "account_moved" },
+      "why": "Q41.1713 with Q41.1714, 3: in question and it may not be sent there again: `unsure`, never `skipped`."
+    },
+    {
+      "id": "P15",
+      "when": {
+        "result": [
+          "qualified",
+          "won_alone",
+          "won_open",
+          "won_open_in_question",
+          "won_people_before_24h",
+          "won_people_after_24h",
+          "won_after_unsent",
+          "won_after_sent",
+          "in_question"
+        ],
+        "account": ["active", "again"],
+        "hold": "none",
+        "target": "any"
+      },
+      "answer": { "waits": "account" },
+      "why": "Q41.1714, 3: null waits for the account."
+    },
+
+    {
+      "id": "P16",
+      "when": {
+        "result": "won_open",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "any"
+      },
+      "answer": { "waits": "order" },
+      "why": "Q41.1709: `won` waits until its `qualified` is at an end."
+    },
+    {
+      "id": "P17",
+      "when": {
+        "result": "won_people_before_24h",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "any"
+      },
+      "answer": { "waits": "order" },
+      "why": "Default 38: for the first 24 hours a `qualified` that waits for people holds its `won` as any other."
+    },
+    {
+      "id": "P18",
+      "when": {
+        "result": "won_open_in_question",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": ["own_kind", "both_kinds", "gone_own_kind", "other_tenant", "choose", "not_ready"]
+      },
+      "answer": { "waits": "order" },
+      "why": "Q41.1709, default 38: in question it holds its `won`, however long it waits for people."
+    },
+    {
+      "id": "P19",
+      "when": {
+        "result": "won_open_in_question",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "gone_both_kinds"
+      },
+      "answer": { "end": "skipped", "reason": "target_gone" },
+      "why": "Default 8: Meta and TikTok; the target the `qualified` was or may have been sent to is gone."
+    },
+
+    {
+      "id": "P20",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": ["gone_own_kind", "gone_both_kinds"]
+      },
+      "answer": { "waits": "target" },
+      "why": "Q41.1715, Gone: rows that are not in question wait for the next target."
+    },
+    {
+      "id": "P21",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "other_tenant"
+      },
+      "answer": { "waits": "target" },
+      "why": "Q41.1715: one target belongs to one tenant; nothing is sent."
+    },
+    {
+      "id": "P22",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "choose"
+      },
+      "answer": { "waits": "target" },
+      "why": "Q41.1715, default 32: staff must choose; until then nothing is sent."
+    },
+    {
+      "id": "P23",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "not_ready"
+      },
+      "answer": { "waits": "target" },
+      "why": "Q41.1713, default 25 and 26: being made, too new, or not tied."
+    },
+    {
+      "id": "P24",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": "active",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "active", "target": "own_kind", "same_as": null },
+      "why": "Q41.1714, Q41.1715: the account of the click, the target of this kind."
+    },
+    {
+      "id": "P25",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": "active",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "active", "target": "both_kinds", "same_as": null },
+      "why": "Q41.1714, Q41.1715: the account of the click, the one target for both kinds."
+    },
+    {
+      "id": "P26",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": "again",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "again", "target": "own_kind", "same_as": null },
+      "why": "Q41.1714, 1: the active row with the same platform and `external_id`; it took over the targets (default 15)."
+    },
+    {
+      "id": "P27",
+      "when": {
+        "result": ["qualified", "won_alone"],
+        "account": "again",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "again", "target": "both_kinds", "same_as": null },
+      "why": "The same at Meta and TikTok."
+    },
+
+    {
+      "id": "P28",
+      "when": {
+        "result": "won_people_after_24h",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": ["gone_own_kind", "gone_both_kinds", "other_tenant", "choose", "not_ready"]
+      },
+      "answer": { "waits": "target" },
+      "why": "Default 38: `won` goes by its own target, and that is not there: no request of the `qualified` binds it."
+    },
+    {
+      "id": "P29",
+      "when": {
+        "result": "won_people_after_24h",
+        "account": "active",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "active", "target": "own_kind", "same_as": "qualified" },
+      "why": "Default 38: it is held no longer; its own target, the platform and account of its `qualified`."
+    },
+    {
+      "id": "P30",
+      "when": {
+        "result": "won_people_after_24h",
+        "account": "again",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "again", "target": "own_kind", "same_as": "qualified" },
+      "why": "Default 38 with Q41.1714, 1."
+    },
+    {
+      "id": "P31",
+      "when": {
+        "result": "won_people_after_24h",
+        "account": "active",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "active", "target": "both_kinds", "same_as": "qualified" },
+      "why": "Default 38: its own target is there.",
+      "unreachable": "Meta and TikTok have one target for both kinds and no ties: when it is there, the `qualified` does not wait for people."
+    },
+    {
+      "id": "P32",
+      "when": {
+        "result": "won_people_after_24h",
+        "account": "again",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "again", "target": "both_kinds", "same_as": "qualified" },
+      "why": "Default 38 with Q41.1714, 1.",
+      "unreachable": "The same as P31."
+    },
+
+    {
+      "id": "P33",
+      "when": {
+        "result": "won_after_unsent",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": ["gone_own_kind", "gone_both_kinds", "other_tenant", "choose", "not_ready"]
+      },
+      "answer": { "waits": "target" },
+      "why": "Default 8: no request of the `qualified` went out, so the target is not bound: it waits for the current one."
+    },
+    {
+      "id": "P34",
+      "when": {
+        "result": "won_after_unsent",
+        "account": "active",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "active", "target": "own_kind", "same_as": "qualified" },
+      "why": "Q41.1709: whichever way the `qualified` ended, `won` goes to the same platform and account."
+    },
+    {
+      "id": "P35",
+      "when": {
+        "result": "won_after_unsent",
+        "account": "active",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "active", "target": "both_kinds", "same_as": "qualified" },
+      "why": "The same at Meta and TikTok."
+    },
+    {
+      "id": "P36",
+      "when": {
+        "result": "won_after_unsent",
+        "account": "again",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "again", "target": "own_kind", "same_as": "qualified" },
+      "why": "Default 8: the same `external_id`, Q41.1714, 1 included."
+    },
+    {
+      "id": "P37",
+      "when": {
+        "result": "won_after_unsent",
+        "account": "again",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "again", "target": "both_kinds", "same_as": "qualified" },
+      "why": "The same at Meta and TikTok."
+    },
+
+    {
+      "id": "P38",
+      "when": {
+        "result": "won_after_sent",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "gone_both_kinds"
+      },
+      "answer": { "end": "skipped", "reason": "target_gone" },
+      "why": "Q41.1709, default 8: the target the `qualified` was sent to is gone; no other takes its place."
+    },
+    {
+      "id": "P39",
+      "when": {
+        "result": "won_after_sent",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "gone_own_kind"
+      },
+      "answer": { "waits": "target" },
+      "why": "Default 8: elsewhere the current target of the kind `won` counts; the next one is waited for."
+    },
+    {
+      "id": "P40",
+      "when": {
+        "result": "won_after_sent",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": ["other_tenant", "choose", "not_ready"]
+      },
+      "answer": { "waits": "target" },
+      "why": "Q41.1713, Q41.1715: not held, not chosen, or not ready: nothing is sent."
+    },
+    {
+      "id": "P41",
+      "when": {
+        "result": "won_after_sent",
+        "account": "active",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "active", "target": "own_kind", "same_as": "qualified" },
+      "why": "Q41.1709: the platform and account of its `qualified`, the target of the kind `won` there."
+    },
+    {
+      "id": "P42",
+      "when": {
+        "result": "won_after_sent",
+        "account": "active",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "active", "target": "both_kinds", "same_as": "qualified" },
+      "why": "Default 8: at Meta and TikTok the target is the same too."
+    },
+    {
+      "id": "P43",
+      "when": {
+        "result": "won_after_sent",
+        "account": "again",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "again", "target": "own_kind", "same_as": "qualified" },
+      "why": "Default 8: the same `external_id`, Q41.1714, 1 included."
+    },
+    {
+      "id": "P44",
+      "when": {
+        "result": "won_after_sent",
+        "account": "again",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "again", "target": "both_kinds", "same_as": "qualified" },
+      "why": "The same at Meta and TikTok, with the target taken over (default 15)."
+    },
+
+    {
+      "id": "P45",
+      "when": {
+        "result": "in_question",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": ["gone_own_kind", "gone_both_kinds"]
+      },
+      "answer": { "end": "unsure", "reason": "target_gone" },
+      "why": "Q41.1713: the platform knows the key only in the target it was sent to; that one is gone."
+    },
+    {
+      "id": "P46",
+      "when": {
+        "result": "in_question",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": ["other_tenant", "choose"]
+      },
+      "answer": { "end": "unsure", "reason": "target_gone" },
+      "why": "Q41.1713: the target it was sent to is not this tenant's to use any more: `unsure`, in no second place."
+    },
+    {
+      "id": "P47",
+      "when": {
+        "result": "in_question",
+        "account": ["active", "again"],
+        "hold": "before",
+        "target": "not_ready"
+      },
+      "answer": { "waits": "target" },
+      "why": "Default 15, 26: the same target, whose tie is made anew; doubt.json says whether it may still go then."
+    },
+    {
+      "id": "P48",
+      "when": {
+        "result": "in_question",
+        "account": "active",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "active", "target": "own_kind", "same_as": "first_send" },
+      "why": "Q41.1713: only to the target and account it was sent to, when doubt.json allows it."
+    },
+    {
+      "id": "P49",
+      "when": {
+        "result": "in_question",
+        "account": "active",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "active", "target": "both_kinds", "same_as": "first_send" },
+      "why": "The same at Meta and TikTok."
+    },
+    {
+      "id": "P50",
+      "when": {
+        "result": "in_question",
+        "account": "again",
+        "hold": "before",
+        "target": "own_kind"
+      },
+      "answer": { "account": "again", "target": "own_kind", "same_as": "first_send" },
+      "why": "Default 11, 15: connected again with the same `external_id` is the same place."
+    },
+    {
+      "id": "P51",
+      "when": {
+        "result": "in_question",
+        "account": "again",
+        "hold": "before",
+        "target": "both_kinds"
+      },
+      "answer": { "account": "again", "target": "both_kinds", "same_as": "first_send" },
+      "why": "The same at Meta and TikTok."
+    }
+  ]
+}

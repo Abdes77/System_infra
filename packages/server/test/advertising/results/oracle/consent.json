@@ -1,0 +1,543 @@
+{
+  "about": "May a result leave, and with what. Written by hand from Q41.1710 (default 12, 30, 37), before the code. Every row names every fact: one value, a list of values, or \"any\"; each combination hits exactly one row. `examples` are values as the claim would hold them.",
+  "facts": {
+    "consent": {
+      "granted": {
+        "means": "The origin the result belongs to says granted.",
+        "examples": ["granted"]
+      },
+      "denied": {
+        "means": "That origin itself says denied, whatever its source.",
+        "examples": ["denied"]
+      },
+      "unknown": {
+        "means": "Nobody asked, or the form does not say. Also when another origin of the person says granted: only the consent of the chosen origin frees.",
+        "examples": ["unknown"]
+      }
+    },
+    "no": {
+      "none": { "means": "Nobody of this person says no anywhere." },
+      "same_lead": {
+        "means": "Another origin of the same lead says denied, with or without a platform."
+      },
+      "other_lead": {
+        "means": "An origin of another lead that counts for a no (by address or by number) says denied, with or without a platform."
+      },
+      "person": { "means": "An origin of the person record says denied (default 30)." },
+      "sale": { "means": "An origin of the sale's own record says denied (default 30)." },
+      "kept": {
+        "means": "An address or a number of the person stands in ads_result_denied: the lead that said it may be deleted."
+      }
+    },
+    "country": {
+      "none": { "means": "The chosen origin has no country.", "examples": [null] },
+      "protected": {
+        "means": "One of the 39.",
+        "examples": [
+          "AT",
+          "BE",
+          "BG",
+          "CY",
+          "CZ",
+          "DE",
+          "DK",
+          "EE",
+          "ES",
+          "FI",
+          "FR",
+          "GR",
+          "HR",
+          "HU",
+          "IE",
+          "IT",
+          "LT",
+          "LU",
+          "LV",
+          "MT",
+          "NL",
+          "PL",
+          "PT",
+          "RO",
+          "SE",
+          "SI",
+          "SK",
+          "IS",
+          "LI",
+          "NO",
+          "GB",
+          "CH",
+          "AX",
+          "GF",
+          "GP",
+          "MQ",
+          "RE",
+          "YT",
+          "MF"
+        ]
+      },
+      "not_protected": {
+        "means": "A country that is none of the 39.",
+        "examples": ["US", "CA", "AU", "JP"]
+      }
+    },
+    "otherCountries": {
+      "none": {
+        "means": "The person has no other origin, or none of them has a country.",
+        "examples": [[]]
+      },
+      "protected": {
+        "means": "At least one other origin of any lead that counts for a no has a protected country (default 37).",
+        "examples": [["ES"], ["US", "ES"], ["GB", "US"]]
+      },
+      "not_protected": {
+        "means": "Other origins have countries, and none is protected.",
+        "examples": [["US"], ["CA", "AU"]]
+      }
+    },
+    "phone": {
+      "none": { "means": "No phone number.", "examples": [[]] },
+      "protected": {
+        "means": "With +, of a protected country or with its calling code, valid or not (default 12).",
+        "examples": [
+          ["+34612345678"],
+          ["+4915112345678"],
+          ["+441534123456"],
+          ["+4779123456"],
+          ["+491"]
+        ]
+      },
+      "not_protected": {
+        "means": "With + or 00, of a country that is none of the 39.",
+        "examples": [["+12125550123"], ["0012125550123"], ["+61291234567", "+81312345678"]]
+      },
+      "without_plus": {
+        "means": "Neither + nor 00 in front: it says nothing, whatever it looks like.",
+        "examples": [["612345678"], ["34612345678"], ["0612 34 56 78"]]
+      },
+      "with_00": {
+        "means": "A protected number written with 00 (default 12).",
+        "examples": [["0034612345678"], ["00 49 151 12345678"]]
+      },
+      "several": {
+        "means": "Several numbers, of which one is protected.",
+        "examples": [
+          ["+12125550123", "+34612345678"],
+          ["612345678", "0044 20 7946 0123", "+12125550123"]
+        ]
+      }
+    },
+    "firm": {
+      "none": { "means": "No legal entity of the tenant names a country.", "examples": [[]] },
+      "protected": {
+        "means": "At least one legal entity of the tenant is in a protected country.",
+        "examples": [["ES"], ["US", "DE"]]
+      },
+      "not_protected": { "means": "All of them are elsewhere.", "examples": [["US"], ["US", "CA"]] }
+    },
+    "places": {
+      "unknown": { "means": "There is a campaign; where it ran is not known.", "examples": [null] },
+      "none": {
+        "means": "There is no campaign, or its list of places is empty.",
+        "examples": [null, []]
+      },
+      "protected": {
+        "means": "At least one place it ran in is protected.",
+        "examples": [["ES"], ["US", "FR"]]
+      },
+      "elsewhere": {
+        "means": "The places are known and none is protected.",
+        "examples": [["US"], ["US", "CA"]]
+      }
+    },
+    "platform": {
+      "google": { "means": "Google." },
+      "meta": { "means": "Meta." },
+      "microsoft": { "means": "Microsoft: takes nothing with unknown." },
+      "tiktok": { "means": "TikTok." },
+      "linkedin": { "means": "LinkedIn." }
+    }
+  },
+  "rows": [
+    {
+      "id": "C01",
+      "when": {
+        "consent": "denied",
+        "no": "any",
+        "country": "any",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "denied" },
+      "why": "Q41.1710 table, line 1: the origin says no; nothing leaves, protected or not."
+    },
+    {
+      "id": "C02",
+      "when": {
+        "consent": ["granted", "unknown"],
+        "no": "same_lead",
+        "country": "any",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "denied" },
+      "why": "Q41.1710 table, line 1: any origin of any lead that counts for a no, whatever its source."
+    },
+    {
+      "id": "C03",
+      "when": {
+        "consent": ["granted", "unknown"],
+        "no": "other_lead",
+        "country": "any",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "denied" },
+      "why": "Q41.1710 table, line 1, with Q41.1706: another lead of the person says no; a yes elsewhere does not lift it."
+    },
+    {
+      "id": "C04",
+      "when": {
+        "consent": ["granted", "unknown"],
+        "no": "person",
+        "country": "any",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "denied" },
+      "why": "Default 30: a no on an origin of the person record counts too."
+    },
+    {
+      "id": "C05",
+      "when": {
+        "consent": ["granted", "unknown"],
+        "no": "sale",
+        "country": "any",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "denied" },
+      "why": "Default 30: a no on an origin of the sale itself counts too."
+    },
+    {
+      "id": "C06",
+      "when": {
+        "consent": ["granted", "unknown"],
+        "no": "kept",
+        "country": "any",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "denied" },
+      "why": "Q41.1710 table, line 1: the address or number stands in ads_result_denied."
+    },
+
+    {
+      "id": "C07",
+      "when": {
+        "consent": "granted",
+        "no": "none",
+        "country": "protected",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": true, "hashes": true, "consent": "granted", "reason": null },
+      "why": "Q41.1710 table, line 2: granted frees a protected person too: own ids and hashes."
+    },
+    {
+      "id": "C08",
+      "when": {
+        "consent": "granted",
+        "no": "none",
+        "country": "not_protected",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": true, "hashes": true, "consent": "granted", "reason": null },
+      "why": "Q41.1710 table, line 2, not protected: the same."
+    },
+    {
+      "id": "C09",
+      "when": {
+        "consent": "granted",
+        "no": "none",
+        "country": "none",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "any"
+      },
+      "answer": { "leaves": true, "hashes": true, "consent": "granted", "reason": null },
+      "why": "Q41.1710 table, line 2: where the person lives does not matter once it is granted."
+    },
+
+    {
+      "id": "C10",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "any",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": "microsoft"
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: with unknown, Microsoft takes nothing; no request is made."
+    },
+
+    {
+      "id": "C11",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "protected",
+        "otherCountries": "any",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710 table, line 3, protected by the country of the origin."
+    },
+    {
+      "id": "C12",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "not_protected",
+        "otherCountries": "protected",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Default 37: one protected country among all origins of the person protects, though the newest says another."
+    },
+    {
+      "id": "C13",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": "protected",
+        "phone": "any",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Default 37: the newest origin has no country, an older one is from a protected one."
+    },
+
+    {
+      "id": "C14",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "not_protected",
+        "otherCountries": ["none", "not_protected"],
+        "phone": "protected",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: a protected number protects, whatever the country of the origin."
+    },
+    {
+      "id": "C15",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "not_protected",
+        "otherCountries": ["none", "not_protected"],
+        "phone": "with_00",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Default 12: 00 counts as +."
+    },
+    {
+      "id": "C16",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "not_protected",
+        "otherCountries": ["none", "not_protected"],
+        "phone": "several",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: every number is read; one protected number protects."
+    },
+    {
+      "id": "C17",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": ["none", "not_protected"],
+        "phone": "protected",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: no country, and the number is protected."
+    },
+    {
+      "id": "C18",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": ["none", "not_protected"],
+        "phone": "with_00",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Default 12: 00 counts as +."
+    },
+    {
+      "id": "C19",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": ["none", "not_protected"],
+        "phone": "several",
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: every number is read; one protected number protects."
+    },
+
+    {
+      "id": "C20",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "not_protected",
+        "otherCountries": ["none", "not_protected"],
+        "phone": ["none", "not_protected", "without_plus"],
+        "firm": "any",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": true, "hashes": false, "consent": "unknown", "reason": null },
+      "why": "Q41.1710 table, line 3, not protected: own ids only. The firm and the places count only while the origin has no country."
+    },
+
+    {
+      "id": "C21",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": ["none", "not_protected"],
+        "phone": ["none", "not_protected", "without_plus"],
+        "firm": "protected",
+        "places": "any",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: the origin has no country and the firm is in a protected one."
+    },
+    {
+      "id": "C22",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": ["none", "not_protected"],
+        "phone": ["none", "not_protected", "without_plus"],
+        "firm": ["none", "not_protected"],
+        "places": "unknown",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: no country, and the places of the campaign are not known. The firm's own country never frees."
+    },
+    {
+      "id": "C23",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": ["none", "not_protected"],
+        "phone": ["none", "not_protected", "without_plus"],
+        "firm": ["none", "not_protected"],
+        "places": "none",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: no country and no campaign, so it is not certain that it ran only elsewhere."
+    },
+    {
+      "id": "C24",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": ["none", "not_protected"],
+        "phone": ["none", "not_protected", "without_plus"],
+        "firm": ["none", "not_protected"],
+        "places": "protected",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": false, "hashes": false, "consent": null, "reason": "consent_missing" },
+      "why": "Q41.1710: no country, and one of the places is protected."
+    },
+    {
+      "id": "C25",
+      "when": {
+        "consent": "unknown",
+        "no": "none",
+        "country": "none",
+        "otherCountries": ["none", "not_protected"],
+        "phone": ["none", "not_protected", "without_plus"],
+        "firm": ["none", "not_protected"],
+        "places": "elsewhere",
+        "platform": ["google", "meta", "tiktok", "linkedin"]
+      },
+      "answer": { "leaves": true, "hashes": false, "consent": "unknown", "reason": null },
+      "why": "Q41.1710: no country, but it is certain that the campaign ran only elsewhere, and nothing else protects: own ids only."
+    }
+  ]
+}
