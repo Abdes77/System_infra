@@ -19,6 +19,7 @@ const READERS: Partial<Record<DocFormat, Reader>> = {
   eml: readEmail,
   docx: readWord,
   pdf: readPdf,
+  image: async (context) => (await import('./pictures/picture.ts')).readPicture(context),
 };
 
 export async function readHere(input: ReadTaskInput, emit: Emit): Promise<Outcome> {

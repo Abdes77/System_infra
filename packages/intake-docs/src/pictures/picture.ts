@@ -1,0 +1,152 @@
+// A photo or a screenshot as a document of one page, in the reading process. It is set upright by
+// the mark in it (EXIF), and only its pixels go on.
+import { Buffer } from 'node:buffer';
+import type { Image } from '@napi-rs/canvas';
+import type { Reader } from '../reader.ts';
+import type { DocErrorCode, Turn } from '../types.ts';
+import {
+  type Canvas,
+  decoded,
+  headerSize,
+  isDrawable,
+  pictureOf,
+  type Size,
+  turnedSize,
+  whiteCanvas,
+} from './canvas.ts';
+
+/** How many quarters clockwise set the picture upright, for the marks 1 to 8, and whether it is
+ * mirrored first. */
+const MARKS: readonly { turn: Turn; mirrored: boolean }[] = [
+  { turn: 0, mirrored: false },
+  { turn: 0, mirrored: true },
+  { turn: 180, mirrored: false },
+  { turn: 180, mirrored: true },
+  { turn: 270, mirrored: true },
+  { turn: 90, mirrored: false },
+  { turn: 90, mirrored: true },
+  { turn: 270, mirrored: false },
+];
+
+interface Photo {
+  image: Image;
+  /** What is still to be done to set it upright. */
+  mark: (typeof MARKS)[number];
+  /** The upright picture. */
+  size: Size;
+}
+
+const startsWith = (bytes: Uint8Array, start: number[]): boolean =>
+  start.every((byte, i) => bytes[i] === byte);
+const JPEG = [0xff, 0xd8];
+const PNG = [0x89, 0x50, 0x4e, 0x47];
+const GIF = [0x47, 0x49, 0x46];
+const EXIF = [0x45, 0x78, 0x69, 0x66, 0, 0];
+
+/** The mark in an EXIF block: number 0x0112 of its first list. */
+function markIn(exif: Uint8Array): number {
+  const data = new DataView(exif.buffer, exif.byteOffset, exif.byteLength);
+  try {
+    const little = data.getUint16(0) === 0x4949;
+    const list = data.getUint32(4, little);
+    for (let i = 0; i < data.getUint16(list, little); i++) {
+      const entry = list + 2 + 12 * i;
+      if (data.getUint16(entry, little) === 0x0112) return data.getUint16(entry + 8, little);
+    }
+  } catch {
+    // A block cut off, or one that points outside of itself.
+  }
+  return 1;
+}
+
+/** The mark of a JPEG, and its bytes without any. The canvas turns a marked picture itself, but
+ * needs three times its size for that: 655 MB for one of 50 megapixels, 275 without a mark. */
+function unmarked(bytes: Uint8Array): { plain: Uint8Array; mark: number } {
+  const plain = bytes.slice();
+  let mark: number | undefined;
+  // Blocks begin with FF, their kind and their length; behind FFDA are the pixels.
+  for (let at = 2; plain[at] === 0xff && plain[at + 1] !== 0xda; ) {
+    if (plain[at + 1] === 0xff) {
+      at++; // filled up
+      continue;
+    }
+    const end = at + 2 + (((plain[at + 2] ?? 0) << 8) | (plain[at + 3] ?? 0));
+    const block = plain.subarray(at + 4, end);
+    if (plain[at + 1] === 0xe1 && startsWith(block, EXIF)) {
+      mark ??= markIn(block.subarray(EXIF.length));
+      block.fill(0);
+    }
+    at = end;
+  }
+  return { plain, mark: mark ?? 1 };
+}
+
+/** Whether the file goes on to its end. The canvas leaves the rows that are missing empty and says
+ * nothing; it refuses a WebP cut off by itself. */
+function isWhole(bytes: Uint8Array, image: Image): boolean {
+  if (startsWith(bytes, JPEG)) return hasLastRow(image);
+  if (startsWith(bytes, PNG)) {
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).includes('IEND');
+  }
+  // A GIF ends with `;`.
+  return !startsWith(bytes, GIF) || bytes.findLast((byte) => byte !== 0) === 0x3b;
+}
+
+/** For a JPEG, which lets nothing through. */
+export function hasLastRow(image: Image): boolean {
+  const { context, canvas } = whiteCanvas({ width: image.width, height: 1 });
+  context.clearRect(0, 0, image.width, 1);
+  context.drawImage(image, 0, image.height - 1, image.width, 1, 0, 0, image.width, 1);
+  const { data } = context.getImageData(0, 0, canvas.width, 1);
+  for (let i = 3; i < data.length; i += 4) if (data[i] !== 255) return false;
+  return true;
+}
+
+/** Decodes a picture whose size, by its header, is inside the limit; else says why not. */
+export async function openPicture(
+  bytes: Uint8Array,
+  maxPixels: number,
+): Promise<Photo | DocErrorCode> {
+  const stated = headerSize(bytes);
+  if (!stated) return 'corrupt';
+  if (stated.width * stated.height > maxPixels) return 'picture_too_large';
+  const { plain, mark: number } = startsWith(bytes, JPEG)
+    ? unmarked(bytes)
+    : { plain: bytes, mark: 1 };
+  const image = pictureOf(plain);
+  if (!image) return 'corrupt';
+  if (image.width * image.height > maxPixels) return 'picture_too_large';
+  // The canvas has turned what is no JPEG already.
+  const sides = (size: Size) => [size.width, size.height].sort((one, two) => one - two).join();
+  if (sides(image) !== sides(stated)) return 'corrupt';
+  if (!(await decoded(image)) || !isWhole(bytes, image)) return 'corrupt';
+  const mark = MARKS[number - 1] ?? (MARKS[0] as Photo['mark']);
+  return { image, mark, size: turnedSize(image, mark.turn) };
+}
+
+/** Draws the upright picture, turned clockwise. A small one is made at most twice as wide. */
+export function drawPicture(
+  { image, mark, size }: Photo,
+  { width, turn, maxPixels }: { width: number; turn: Turn; maxPixels: number },
+): Canvas | DocErrorCode {
+  const shown = turnedSize(size, turn);
+  const across = Math.min(width, 2 * shown.width);
+  const scale = across / shown.width;
+  const to = { width: across, height: Math.max(1, Math.round(shown.height * scale)) };
+  if (!isDrawable(to, maxPixels)) return 'picture_too_large';
+  const { canvas, context } = whiteCanvas(to);
+  const all = (mark.turn + turn) % 360;
+  const drawn = turnedSize(to, all as Turn);
+  context.translate(to.width / 2, to.height / 2);
+  context.rotate((all * Math.PI) / 180);
+  if (mark.mirrored) context.scale(-1, 1);
+  context.drawImage(image, -drawn.width / 2, -drawn.height / 2, drawn.width, drawn.height);
+  return canvas;
+}
+
+/** A picture is a document of one picture page; nothing in it is a line. */
+export const readPicture: Reader = async ({ bytes, limits, emit }) => {
+  const photo = await openPicture(bytes, limits.maxPixels);
+  if (typeof photo === 'string') return { code: photo };
+  await emit.page({ page: 1, kind: 'picture', ...photo.size }, null);
+};

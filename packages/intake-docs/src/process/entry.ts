@@ -39,6 +39,7 @@ export interface Tasks {
 /** The tasks of the package. Each names its file in a dynamic import, so it loads when it is needed. */
 const TASKS: Tasks = {
   read: async () => (await import('../core.ts')).readHere,
+  draw: async () => (await import('../pictures/page.ts')).drawHere,
 };
 
 /** Closes the ways out and the ways to write between the answers. */

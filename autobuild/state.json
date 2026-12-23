@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T02:23:23Z",
   "runner": "01Mqro98HxWB2L7QsWZNLqQB",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPU1S09",
+    "phase": "review",
+    "attempt": 1,
+    "base": "0b4927c7f682821f54a8e7926c9dd21a1ea4f68d",
+    "issued": false,
+    "issued_at": "2026-12-23T08:16:45Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPU1S01": {
       "status": "done",
@@ -101,7 +110,7 @@
     },
     "TIMPU1S09": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPU1S10": {
       "status": "todo",
@@ -167,6 +176,5 @@
     "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPU1S02.md) says:\nEverything the step owns is built and passes. One gate command cannot pass: `timpu1-checks.mjs tests TIMPU1S02` exits 1 because of one assertion in a file outside \"Owns\", which the brief freezes (\"Do not change: everything outside the paths of Owns\").\n\n**What is wrong with the frozen file.** `packages/intake-docs/test/shapes.test.ts`, line 62, written by TIMPU1S01 when the testing entry held types only:\n\n    expect(Object.keys(await import('@erp/intake-docs/testing'))).toEqual([]); // types only\n\nThe brief of this step says \"The testing entry gains `madeUpDocuments()` and `documentBytes()`\". Any function exported there makes this line fail, so the two cannot both hold. I did not edit the file. The correction needed, for whoever may change it:\n\n    expect(Object.keys(await import('@erp/intake-docs/testing')).sort()).toEqual([\n      'borderDocuments',\n      'documentBytes',\n      'madeUpDocuments',\n    ]);\n\nIt is the last assertion of its test, and the other 76 tests of the package pass. TIMPU1S03 adds `scoreExtraction` to the same entry and will meet the same line, so its brief should own the file too (or the assertion should name only what must be there).\n\n## Done when\n\n1. `node pa",
     "log": null,
     "at": "2026-12-22T03:40:32Z"
-  },
-  "reason": "merge of main"
+  }
 }
