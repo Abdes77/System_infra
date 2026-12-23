@@ -6,7 +6,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CASES, STAND_IN_COUNT } from './damage/inputs.ts';
 import { kimp10 } from './damage/kimp10.ts';
-import { isGood, measure } from './damage/measure.ts';
+import { inLanes, isGood, measure } from './damage/measure.ts';
 
 /**
  * Not a longer time for a slow test: it starts some 40 processes and must live to report reads of 5 s
@@ -43,7 +43,12 @@ describe('the measuring', () => {
     'counts each stand-in reader as what it is, and goes on behind it',
     async () => {
       // Killed sooner than a real reader, so that the test need not wait 5 s for the endless one.
-      const readings = await measure('stand-ins', 0, STAND_IN_COUNT, 2_000);
+      const half = Math.ceil(STAND_IN_COUNT / 2);
+      const halves = await inLanes(2, [
+        () => measure('stand-ins', 0, half, 2_000),
+        () => measure('stand-ins', half, STAND_IN_COUNT, 2_000),
+      ]);
+      const readings = halves.flat();
       const judged = readings.map(({ name, isOverTime, isOverMemory, threw, wrong }) => [
         name,
         ...(isOverTime ? ['time'] : []),
@@ -67,6 +72,10 @@ describe('the measuring', () => {
         ['ends the process', 'the process ended by exit 0'],
         ['gives a row too short', 'a row of 1 cells'],
         ['right last'],
+        ['loops when it is read alone', 'time'],
+        ['right in between'],
+        ['fills the heap when it is read alone', 'memory'],
+        ['throws a while after it answered', 'Error: too late'],
       ]);
       expect(readings.filter(isGood).map(({ name }) => name)).toEqual(
         judged.flatMap(([name, ...faults]) => (faults.length ? [] : [name])),

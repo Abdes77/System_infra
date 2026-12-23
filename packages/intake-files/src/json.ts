@@ -4,20 +4,16 @@
 // A key is only text from the file, such as `__proto__` or `toJSON`: an object is read with
 // `Object.entries`, what it holds is kept in a `Map`, and no member of it is read by name.
 import { cutText, numberText } from './cells.ts';
+import type { ParsedJson } from './detect.ts';
 import { type Budget, ReadStop } from './limits.ts';
+import type { IntegerMark } from './long-integers.ts';
 import { columnNames } from './names.ts';
 import type { Notices } from './notices.ts';
 import type { Cell, SourceTable } from './table.ts';
 import type { Decoded } from './text.ts';
 
-/** In Node 22 and not yet in the types of ES2023: an integer kept as its digits (`detect.ts`). */
-const { isRawJSON } = JSON as unknown as {
-  isRawJSON(value: unknown): value is { rawJSON: string };
-};
-
-/** A JSON object; a long integer is one too to JavaScript, but a number here. */
 const isObject = (value: unknown): value is object =>
-  typeof value === 'object' && value !== null && !Array.isArray(value) && !isRawJSON(value);
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const holdsNothing = (value: unknown): boolean =>
   value === null ||
@@ -25,16 +21,16 @@ const holdsNothing = (value: unknown): boolean =>
   (typeof value === 'number' && !Number.isFinite(value)) ||
   (isObject(value) && !Object.keys(value).length);
 
-/** The text of a value, `null` exactly when it holds nothing. */
-function cellText(value: unknown): string | null {
+/** The text of a value, `null` exactly when it holds nothing. A long integer is a string with `mark`. */
+function cellText(value: unknown, mark: IntegerMark | undefined): string | null {
   if (value === null || value === '') return null;
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') return mark ? mark.offText(value) : value;
   if (typeof value === 'number') return numberText(value);
   if (typeof value === 'boolean') return String(value);
-  if (isRawJSON(value)) return value.rawJSON;
   // Told by its text, since listing millions of keys once more takes seconds.
   const text = JSON.stringify(value);
-  return text === '{}' ? null : text;
+  if (text === '{}') return null;
+  return mark ? mark.offJson(text) : text;
 }
 
 /**
@@ -126,6 +122,7 @@ function survey(name: string, elements: readonly unknown[], budget: Budget): Sou
     }
     if (!hasValue) continue;
     budget.takeRow();
+    budget.takeTextRow();
     source.rows++;
   }
   budget.takeCells(source.rows * source.columns.list.length);
@@ -200,6 +197,7 @@ function orderColumns(text: string, sources: readonly Source[], isOneTable: bool
 /** The second pass. `null` for an array whose objects have no key: it has no header. */
 function buildTable(
   source: Source,
+  mark: IntegerMark | undefined,
   prefix: string,
   budget: Budget,
   notices: Notices,
@@ -211,10 +209,14 @@ function buildTable(
     return cutText(text, maxCellChars);
   };
   const { list } = source.columns;
-  const raw = list.map(({ key, inner }) => (inner === undefined ? key : `${key}.${inner}`));
+  // Of a long key only what is kept: 500 names made of it would each be a copy of all of it.
+  const start = (key: string) => key.slice(0, maxCellChars + 1);
+  const raw = list.map(({ key, inner }) => (inner === undefined ? key : `${start(key)}.${inner}`));
   // Trailing columns with neither a name nor a value are dropped (A2).
   let width = list.length;
   while (width > 0 && !raw[width - 1] && !list[width - 1]?.filled) width--;
+  const given = raw.slice(0, width);
+  budget.takeNames(given);
   const name = short(prefix + (source.name || 'table'));
   if (!width) {
     notices.add('empty_table_dropped', { table: { name } });
@@ -228,15 +230,20 @@ function buildTable(
     let hasValue = false;
     for (const [key, inner, value] of fieldsOf(element, maxColumns)) {
       const at = source.columns.find(key, inner)?.index;
-      const text = cellText(value);
+      const text = cellText(value, mark);
       if (at === undefined || text === null) continue;
-      row[at] = short(text);
+      const cell = short(text);
+      // A number may be 60 times longer than the file has it: `1e300`.
+      budget.takeCharacters(cell.length);
+      // A `maxCellChars` of 0 or 1 may leave nothing of it.
+      if (!cell) continue;
+      row[at] = cell;
       hasValue = true;
     }
     if (hasValue) rows.push(row);
   }
 
-  const { names, changed } = columnNames(raw.slice(0, width).map(short));
+  const { names, changed } = columnNames(given.map(short));
   const table: SourceTable = { name, columns: names, rows };
   if (changed) notices.add('header_renamed', { table, count: changed });
   if (cuts) notices.add('cell_cut', { table, count: cuts });
@@ -250,7 +257,7 @@ function buildTable(
  * `ReadStop`: `unknown_format` for any other value without a table, or a broken limit.
  */
 export function readJson(
-  value: unknown,
+  { value, mark }: ParsedJson,
   name: string,
   text: Decoded,
   budget: Budget,
@@ -294,7 +301,9 @@ export function readJson(
   if (hasIndexKey) orderColumns(text.text, sources, isOneTable);
 
   const before = isOneTable ? '' : prefix;
-  const tables = sources.flatMap((source) => buildTable(source, before, budget, notices) ?? []);
+  const tables = sources.flatMap(
+    (source) => buildTable(source, mark, before, budget, notices) ?? [],
+  );
   if (text.guessed && text.encoding !== 'utf-8') {
     const table = isOneTable ? tables[0] : undefined;
     notices.add('encoding_guessed', { ...(table && { table }), detail: text.encoding });

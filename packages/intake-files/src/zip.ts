@@ -4,11 +4,12 @@
 import { fileTypeFromBuffer } from 'file-type';
 import { type Archive, type ArchiveEntry, EntryFault, lookAt, openArchive } from './archive.ts';
 import { cutText } from './cells.ts';
-import { CONTENT_TYPES, detect, isArchive, isWorkbook, LOOK } from './detect.ts';
+import { CONTENT_TYPES, detect, isArchive, isDocument, isWorkbook, LOOK } from './detect.ts';
 import { Budget, ReadStop } from './limits.ts';
 import { MOST_DETAIL_CHARS, Notices } from './notices.ts';
 import { type Place, readFound } from './readers.ts';
 import type { ReadErrorCode } from './result.ts';
+import { giveWay } from './stretch.ts';
 import type { SourceTable } from './table.ts';
 import { decodeText } from './text.ts';
 
@@ -26,8 +27,8 @@ function pathOf(name: string): string {
 }
 
 /** Surely no text, and of a kind that is known; then the rest of it need not be unpacked. */
-async function isBinary(head: Uint8Array): Promise<boolean> {
-  if (!head.includes(0) || decodeText(head)) return false;
+async function isBinary(head: Uint8Array, budget: Budget): Promise<boolean> {
+  if (!head.includes(0) || decodeText(head, budget)) return false;
   const type = await fileTypeFromBuffer(head.subarray(0, 4_100)).catch(() => undefined);
   // A compound file may be a workbook with a password, which is said further in.
   return type !== undefined && type.ext !== 'cfb';
@@ -61,7 +62,11 @@ async function readEntry(
   const head = await archive.unpack(entry, HEAD);
   const isWhole = head.length >= entry.declared;
   const zipped = isArchive(head);
-  if (!zipped && !isWhole && (await isBinary(head))) return 'unknown_format';
+  if (!zipped && !isWhole) {
+    if (isDocument(head) || (await isBinary(head, budget))) return 'unknown_format';
+    // Said before the rest of what is most likely a text is unpacked.
+    if (!head.includes(0)) budget.checkText(entry.declared);
+  }
   const bytes = isWhole ? head : await archive.unpack(entry);
 
   const path = pathOf(entry.name);
@@ -105,6 +110,8 @@ export async function readZip(
     // Kept apart, since an entry that fails halfway leaves no notice of its tables.
     const own = new Notices();
     let read: SourceTable[] | Skipped;
+    // Many short texts end no stretch of their own, and a stored one is not waited for.
+    await giveWay();
     try {
       read = await readEntry(archive, entry, budget, own);
     } catch (error) {

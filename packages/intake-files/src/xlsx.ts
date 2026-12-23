@@ -11,8 +11,8 @@ import { columnNames } from './names.ts';
 import type { Notices } from './notices.ts';
 import type { Cell, SourceTable } from './table.ts';
 import { NumberFormats } from './xlsx-formats.ts';
-import { isTextOf, SheetScan, unescaped, type WorkbookContext } from './xlsx-sheet.ts';
-import { hasDoctype, joinedText, readXml, type XmlEvents } from './xml.ts';
+import { isTextOf, SheetScan, type WorkbookContext } from './xlsx-sheet.ts';
+import { hasDoctype, joinedText, readXml, unescaped, type XmlEvents } from './xml.ts';
 
 const corrupt = () => new EntryFault('corrupt');
 
@@ -28,13 +28,17 @@ function nameOf(text: string): string {
 /** The parts of a workbook. A name is only looked up in the archive, whatever it says. */
 class Parts {
   readonly #archive: Archive;
+  readonly #budget: Budget;
   /** By their names in lower case, from the root: two parts may not differ in case alone. */
   readonly #byName = new Map<string, ArchiveEntry>();
   readonly #used = new Set<ArchiveEntry>();
 
-  constructor(archive: Archive) {
+  constructor(archive: Archive, budget: Budget) {
     this.#archive = archive;
+    this.#budget = budget;
     for (const entry of archive.entries) {
+      // `resolve` takes quadratic time on `a/../a/../`, and no part is asked for by a longer name.
+      if (entry.name.length > LONGEST_NAME) continue;
       const name = posix.resolve('/', entry.name).toLowerCase();
       if (!this.#byName.has(name)) this.#byName.set(name, entry);
     }
@@ -49,7 +53,7 @@ class Parts {
     const entry = this.#byName.get(part.toLowerCase());
     if (!entry || this.#used.has(entry)) throw corrupt();
     this.#used.add(entry);
-    return readXml(this.#archive.pieces(entry), on, rest);
+    return readXml(this.#archive.pieces(entry), on, this.#budget, rest);
   }
 
   /**
@@ -83,21 +87,30 @@ async function relationsOf(
   ids: ReadonlySet<string> = new Set(),
 ): Promise<Relations> {
   const { dir, base } = posix.parse(from);
-  const relations: Relations = { byId: new Map(), byType: new Map() };
+  // Resolved only at the end, once for each: a file may name the same id or type again and again.
+  const byId = new Map<string, { isWorksheet: boolean; target: string }>();
+  const byType = new Map<string, string>();
   await parts.read(posix.join(dir, '_rels', `${base}.rels`), {
     open(name, _parent, attribute) {
       if (name !== 'Relationship') return;
       const id = attribute('Id') ?? '';
       // The last word is the same in the older and in the strict standard.
-      const type = attribute('Type')?.split('/').at(-1) ?? '';
-      // Relative to the folder of the part, or from the root with a `/`.
-      const partOf = () => nameOf(posix.resolve(dir, attribute('Target') ?? ''));
+      const uri = attribute('Type') ?? '';
+      const type = uri.slice(uri.lastIndexOf('/') + 1);
+      const target = () => nameOf(attribute('Target') ?? '');
       if (ids.has(id))
-        relations.byId.set(nameOf(id), { isWorksheet: type === 'worksheet', part: partOf() });
-      if (TYPES.includes(type) && !relations.byType.has(type)) relations.byType.set(type, partOf());
+        byId.set(nameOf(id), { isWorksheet: type === 'worksheet', target: target() });
+      if (TYPES.includes(type) && !byType.has(type)) byType.set(type, target());
     },
   });
-  return relations;
+  // Relative to the folder of the part, or from the root with a `/`.
+  const partOf = (target: string) => posix.resolve(dir, target);
+  return {
+    byId: new Map(
+      [...byId].map(([id, { isWorksheet, target }]) => [id, { isWorksheet, part: partOf(target) }]),
+    ),
+    byType: new Map([...byType].map(([type, target]) => [type, partOf(target)])),
+  };
 }
 
 interface Outline {
@@ -110,8 +123,9 @@ async function readOutline(
   parts: Parts,
   main: string,
   mostSheets: number,
-  maxCellChars: number,
+  budget: Budget,
 ): Promise<Outline> {
+  const { maxCellChars } = budget.limits;
   const sheets: Outline['sheets'] = [];
   let is1904: boolean | undefined;
   await parts.read(main, {
@@ -120,7 +134,8 @@ async function readOutline(
       if (name !== 'sheet' || parent !== 'sheets') return;
       // Each has a part of its own.
       if (sheets.length >= mostSheets) throw corrupt();
-      const given = unescaped(attribute('name') ?? '');
+      const given = unescaped(attribute('name') ?? '', budget);
+      budget.takeNames([given]);
       sheets.push({
         name: ownText(cutText(given, maxCellChars)),
         isCut: given.length > maxCellChars,
@@ -156,7 +171,7 @@ async function readSharedTexts(
     close(name) {
       if (name !== 'si') return;
       if (texts.length >= most) throw new ReadStop('too_many_cells', 'maxCells');
-      const text = unescaped(item);
+      const text = unescaped(item, budget);
       if (text.length > maxCellChars) cutTexts.add(texts.length);
       texts.push(cutText(text, maxCellChars));
     },
@@ -186,11 +201,14 @@ export const rebuilt = (rows: string): Uint8Array =>
   );
 
 /** The cells of rows `SheetScan` wrote. */
-const cellsOf = async (rows: string, texts: readonly string[]): Promise<Cell[][]> =>
+const cellsOf = async (scan: SheetScan, shared: readonly string[]): Promise<Cell[][]> =>
   // Without a style or a boolean every value is a text, or a raw number `parseNumber` makes one.
-  (await readSheet<string>(rebuilt(rows), {
+  (await readSheet<string>(rebuilt(scan.take()), {
     trim: false,
-    parseNumber: (raw) => (raw.startsWith('s') ? (texts[Number(raw.slice(1))] ?? '') : raw),
+    parseNumber: (raw) => {
+      if (raw.startsWith('s')) return shared[Number(raw.slice(1))] ?? '';
+      return raw.startsWith('x') ? scan.takeLong(Number(raw.slice(1))) : raw;
+    },
   })) as Cell[][];
 
 async function readTable(
@@ -204,7 +222,7 @@ async function readTable(
   const scan = new SheetScan(book);
   const cells: Cell[][] = [];
   const read = async () => {
-    for (const row of await cellsOf(scan.take(), book.texts)) cells.push(row);
+    for (const row of await cellsOf(scan, book.texts)) cells.push(row);
   };
   // A sheet of another kind, such as a chart, has no cells.
   if (part)
@@ -225,7 +243,9 @@ async function readTable(
     return null;
   }
   for (const row of [header, ...cells]) while (row.length < scan.width) row.push(null);
-  const { names, changed } = columnNames(header.map((cell) => cell ?? ''));
+  const given = header.map((cell) => cell ?? '');
+  book.budget.takeNames(given);
+  const { names, changed } = columnNames(given);
   table.columns = names;
   const cuts = scan.cuts + (sheet.isCut || name.length > maxCellChars ? 1 : 0);
   if (changed) notices.add('header_renamed', { table, count: changed });
@@ -244,15 +264,10 @@ export async function readWorkbook(
   notices: Notices,
   prefix = '',
 ): Promise<SourceTable[]> {
-  const parts = new Parts(archive);
+  const parts = new Parts(archive, budget);
   const root = parts.has('/_rels/.rels') ? await relationsOf(parts, '/') : undefined;
   const main = root?.byType.get('officeDocument') ?? '/xl/workbook.xml';
-  const { sheets, is1904 } = await readOutline(
-    parts,
-    main,
-    archive.entries.length,
-    budget.limits.maxCellChars,
-  );
+  const { sheets, is1904 } = await readOutline(parts, main, archive.entries.length, budget);
   const relations = await relationsOf(parts, main, new Set(sheets.map(({ id }) => id)));
   /** A part some writers leave without a relationship. */
   const besides = (type: string, file: string): string | undefined => {

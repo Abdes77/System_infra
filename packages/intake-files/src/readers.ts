@@ -32,14 +32,14 @@ export async function readFound(
 ): Promise<SourceTable[]> {
   switch (found.kind) {
     case 'csv': {
-      const table = readCsv(found.text, place.name, budget, notices);
+      const table = await readCsv(found.text, place.name, budget, notices);
       return table ? [table] : [];
     }
     case 'vcard':
-      return [readVcard(bytes, found.text, budget, notices, place.vcard)];
+      return [await readVcard(bytes, found.text, budget, notices, place.vcard)];
     case 'json':
       if (!found.json) throw new ReadStop('corrupt');
-      return readJson(found.json.value, place.name, found.text, budget, notices, place.prefix);
+      return readJson(found.json, place.name, found.text, budget, notices, place.prefix);
     case 'xlsx':
       return readWorkbook(found.archive, budget, notices, place.prefix);
   }

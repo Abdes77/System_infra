@@ -120,14 +120,34 @@ describe('Budget', () => {
     budget.takeCharacters(2);
     budget.takeBytes(1);
     budget.takeValue();
-    budget.takeKey(1);
+    budget.takeKey(1, 10_001);
+    budget.takeElements(1);
+    budget.takeSteps(2);
+    budget.takeLine();
+    budget.takeDecoded();
+    budget.takeText(4);
+    budget.takeSurplusFields(3);
+    budget.takeTextRow();
+    budget.takeNames(['ab', 'c'.repeat(200_000)]);
     budget.takeRowElement();
     budget.takeCellElement();
     budget.takeTable();
     expect(budget.left).toEqual({
       ...{ entries: 3, tables: 2, rows: 5, columns: 6, cells: 4, characters: 7, bytes: 8 },
       ...{ values: 6, keys: 199_999, rowElements: 4_999_999, cellElements: 4_999_999 },
-      allEntries: 20_000,
+      ...{
+        allEntries: 20_000,
+        directory: 50_000_000,
+        longKeys: 49,
+        lines: 9_999_999,
+        decoded: 3_999_999,
+        text: 52_428_796,
+        surplusFields: 9_999_997,
+        textRows: 4_999_999,
+      },
+      ...{ elements: 39_999_999, steps: 79_999_997 },
+      // Of a name only what is kept.
+      names: 10_000_000 - 2 - limits.maxCellChars,
     });
   });
 

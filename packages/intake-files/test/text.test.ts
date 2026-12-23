@@ -1,8 +1,11 @@
 // @vitest-environment node
 import iconv from 'iconv-lite';
 import { describe, expect, it } from 'vitest';
-import { decodeText } from '../src/text.ts';
+import { Budget, effectiveLimits } from '../src/limits.ts';
+import { decodeText as decodeOn } from '../src/text.ts';
 import { cp1252, joined, repeated, utf8, utf8Marked, utf16 } from './make/bytes.ts';
+
+const decodeText = (bytes: Uint8Array) => decodeOn(bytes, new Budget(effectiveLimits()));
 
 const GERMAN = 'Name;Ort\r\nJürgen Müller;Köln\r\nZoë Çelik;Zürich\r\n';
 const RUSSIAN = 'Имя;Город\r\nИван Петров;Москва\r\nАнна;Казань\r\n';

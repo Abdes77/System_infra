@@ -3,18 +3,12 @@
 // itself, whose row and column numbers would decide how much memory it takes. The text of a formula
 // is never read.
 import { EntryFault } from './archive.ts';
-import { cutText } from './cells.ts';
+import { cutText, ownText } from './cells.ts';
 import type { Budget } from './limits.ts';
 import { isoText, type NumberFormats, serialText } from './xlsx-formats.ts';
-import { joinedText, type XmlEvents } from './xml.ts';
+import { joinedText, unescaped, type XmlEvents } from './xml.ts';
 
 const corrupt = () => new EntryFault('corrupt');
-
-/** `_x000D_` is how a workbook writes a character XML cannot hold. */
-export const unescaped = (text: string): string =>
-  text.includes('_x')
-    ? text.replace(/_x([0-9A-F]{4})_/gi, (_, hex) => String.fromCharCode(Number.parseInt(hex, 16)))
-    : text;
 
 /** The text as the XML `read-excel-file` reads back to the same text. */
 const escaped = (text: string): string =>
@@ -26,6 +20,12 @@ const escaped = (text: string): string =>
 /** The text of an `<si>` or `<is>` is in its `<t>` and in those of its runs, not the phonetic ones. */
 export const isTextOf = (item: 'si' | 'is', name: string, parent: string): boolean =>
   name === 't' && (parent === item || parent === 'r');
+
+/**
+ * A longer text is not written into the rows: escaped and packed once more, a row of 500 cells of
+ * 100,000 `&` took 2 GB.
+ */
+const LONG = 1_000;
 
 /** What all sheets of a workbook share. */
 export interface WorkbookContext {
@@ -67,8 +67,12 @@ function reference(text: string): { column: number; row: number } {
   return { column, row: rowNumber(text.slice(at)) };
 }
 
-/** `Number` alone reads an empty text as 0, and `0x10` too. */
-const isNumber = (text: string): boolean => /^[+-]?(?:\d+\.?\d*|\.\d+)(?:E[+-]?\d+)?$/i.test(text);
+/**
+ * `Number` alone reads an empty text as 0, and `0x10` too. The digits can be read in one way only: in
+ * two, as by `\d+\.?\d*`, 200,000 of them with an `x` behind took 17 s.
+ */
+const isNumber = (text: string): boolean =>
+  /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:E[+-]?\d+)?$/i.test(text);
 
 export class SheetScan implements XmlEvents {
   /** The last column with a value in any row. */
@@ -82,6 +86,9 @@ export class SheetScan implements XmlEvents {
   readonly #book: WorkbookContext;
   /** The accepted rows since `take`, and the one being read. */
   #rows = '';
+  /** The long texts of these rows by their number in the sheet. */
+  readonly #long = new Map<number, string>();
+  #longs = 0;
   #row = '';
   #rowNumber = 0;
   /** Whether the row says its number itself; else its first cell may. */
@@ -105,12 +112,20 @@ export class SheetScan implements XmlEvents {
   /**
    * The `<row>` elements accepted since the last call. They hold only what `read-excel-file` needs:
    * no empty row, no number of a row or a cell, no style and no formula. A number, a day, a time and
-   * a boolean are their final text as a raw number; `s12` is the shared text 12.
+   * a boolean are their final text as a raw number; `s12` is the shared text 12 and `x12` the
+   * long text 12 (`takeLong`).
    */
   take(): string {
     const rows = this.#rows;
     this.#rows = '';
     return rows;
+  }
+
+  /** The long text a row names as `x12`, once: it is let go. */
+  takeLong(number: number): string {
+    const text = this.#long.get(number) ?? '';
+    this.#long.delete(number);
+    return text;
   }
 
   open(name: string, parent: string, attribute: (name: string) => string | undefined): void {
@@ -181,8 +196,8 @@ export class SheetScan implements XmlEvents {
       this.formulasWithoutValue++;
 
     if (type === 's') this.#putShared(value?.trim() ?? '');
-    else if (type === 'str') this.#putText(unescaped(value ?? ''));
-    else if (type === 'inlineStr') this.#putText(unescaped(inline ?? ''));
+    else if (type === 'str') this.#putText(unescaped(value ?? '', this.#book.budget));
+    else if (type === 'inlineStr') this.#putText(unescaped(inline ?? '', this.#book.budget));
     else this.#putRaw(this.#rawText(type, value?.trim() ?? '', style));
   }
 
@@ -213,7 +228,10 @@ export class SheetScan implements XmlEvents {
     if (short.length < text.length) this.cuts++;
     if (!short) return;
     this.#place(short.length);
-    this.#row += `<c t="str"><v>${escaped(short)}</v></c>`;
+    if (short.length > LONG) {
+      this.#long.set(this.#longs, ownText(short));
+      this.#row += `<c><v>x${this.#longs++}</v></c>`;
+    } else this.#row += `<c t="str"><v>${escaped(short)}</v></c>`;
   }
 
   #putRaw(text: string | null): void {

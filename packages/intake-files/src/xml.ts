@@ -5,6 +5,7 @@
 import { Parser } from 'saxen';
 import { EntryFault } from './archive.ts';
 import { ownText } from './cells.ts';
+import type { Budget } from './limits.ts';
 
 /** Names come without their prefix (`x:row` is `row`); `parent` is empty for the root. */
 export interface XmlEvents {
@@ -29,20 +30,57 @@ const MOST_KEPT = 8 * LONGEST_TOKEN;
  */
 const LONG_TEXT = 1_048_576;
 const DOCTYPE = '<!DOCTYPE';
+/** What takes longer than an element, in steps of the budget. */
+const STEPS = {
+  /** A comment, a processing instruction or a CDATA section, with the text it cuts off. */
+  piece: 2,
+  /** An attribute of a tag of which one is asked for; twice as much beyond the usual number. */
+  attribute: 3,
+  /** A character that is written as `&lt;` or `_x003C_`. */
+  escape: 4,
+};
+/**
+ * So many characters of a token that comes in several pieces are a step, each time they are read: the
+ * parser begins it again with each piece, and 360 MB of `<` in attributes took 6.7 s.
+ */
+const READ_AGAIN = 4;
+const USUAL_ATTRIBUTES = 20;
 
 const corrupt = () => new EntryFault('corrupt');
 
 const ENTITIES = new Map(Object.entries({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }));
 
 /** `saxen` and `read-excel-file` cannot decode a character beyond U+FFFF (`&#128512;`). */
-function decoded(text: string): string {
+function decoded(text: string, take: (steps: number) => void): string {
   if (!text.includes('&')) return text;
   return text.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(\w+));/gi, (whole, decimal, hex, name) => {
+    take(STEPS.escape);
     if (name) return ENTITIES.get(name) ?? whole;
     const code = decimal ? Number(decimal) : Number.parseInt(hex, 16);
     return code <= 0x10ffff ? String.fromCodePoint(code) : '\uFFFD';
   });
 }
+
+/**
+ * A parser of XML gives every line end as `\n`; one written as `&#13;` stays. Each `\r` is a step. Not
+ * with a regular expression, which takes 100 ns for each: 440 kB of file with 450 million took 35 s.
+ */
+function withLineEnds(text: string, take: (steps: number) => void): string {
+  if (!text.includes('\r')) return text;
+  const pairs = text.split('\r\n');
+  const singles = pairs.join('\n').split('\r');
+  take(pairs.length + singles.length - 2);
+  return singles.join('\n');
+}
+
+/** `_x000D_` is how a workbook writes a character XML cannot hold. */
+export const unescaped = (text: string, budget: Budget): string =>
+  text.includes('_x')
+    ? text.replace(/_x([0-9A-F]{4})_/gi, (_, hex) => {
+        budget.takeSteps(STEPS.escape);
+        return String.fromCharCode(Number.parseInt(hex, 16));
+      })
+    : text;
 
 /**
  * A text that comes in pieces, with the next one; no cell gives out more than what is kept. It is a
@@ -92,7 +130,10 @@ const isOpenTag = (text: string): boolean =>
   !/^<[!?]/.test(text) && !text.replace(/"[^"]*(?:"|$)|'[^']*(?:'|$)/g, '').includes('>');
 
 /** A parser that gives `on` the events, and is told how far it has come. */
-function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pending(): number } {
+function parserOf(
+  on: XmlEvents,
+  budget: Budget,
+): { write(xml: string): void; end(): void; pending(): number } {
   const parser = new Parser();
   /** The names of the open elements. */
   const path: string[] = [];
@@ -110,6 +151,18 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
     isHeard = true;
     pending = 0;
   };
+  /** Counted here and taken after each piece: 40 million times by itself would cost 1 s. */
+  let elements = 0;
+  let steps = 0;
+  const addSteps = (n: number) => {
+    steps += n;
+  };
+  const take = () => {
+    budget.takeElements(elements);
+    budget.takeSteps(steps);
+    elements = 0;
+    steps = 0;
+  };
   const localName = (name: string) => name.slice(name.indexOf(':') + 1);
 
   parser.on('openTag', (tag, getAttributes) => {
@@ -118,14 +171,20 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
     if (kept > MOST_KEPT) throw corrupt();
     lengths.push(length);
     hear();
+    elements++;
     const name = localName(tag);
+    let all: Record<string, string> | undefined;
     on.open?.(name, path.at(-1) ?? '', (wanted) => {
-      const all = getAttributes();
+      if (!all) {
+        all = getAttributes();
+        const count = Object.keys(all).length;
+        steps += STEPS.attribute * (count + Math.max(count - USUAL_ATTRIBUTES, 0));
+      }
       const key = wanted.startsWith(':')
         ? Object.keys(all).find((k) => k.endsWith(wanted))
         : wanted;
       const value = key === undefined ? undefined : all[key];
-      return value === undefined ? undefined : decoded(value);
+      return value === undefined ? undefined : decoded(value, addSteps);
     });
     path.push(name);
   });
@@ -139,11 +198,17 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
     hear();
     on.text?.(value, path.at(-1) ?? '', path.at(-2) ?? '');
   };
-  // A parser of XML gives every line end as `\n`; one written as `&#13;` stays.
-  parser.on('text', (raw) => text(decoded(raw.includes('\r') ? raw.replace(/\r\n?/g, '\n') : raw)));
-  parser.on('cdata', text);
-  parser.on('comment', hear);
-  parser.on('question', hear);
+  parser.on('text', (raw) => text(decoded(withLineEnds(raw, addSteps), addSteps)));
+  const hearPiece = () => {
+    hear();
+    steps += STEPS.piece;
+  };
+  parser.on('cdata', (value) => {
+    steps += STEPS.piece;
+    text(value);
+  });
+  parser.on('comment', hearPiece);
+  parser.on('question', hearPiece);
   parser.on('attention', () => {
     throw corrupt();
   });
@@ -156,7 +221,9 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
     write: (xml) => {
       isHeard = false;
       length = pending + xml.length;
+      if (pending) steps += Math.ceil(length / READ_AGAIN);
       parser.write(xml);
+      take();
       pending = isHeard ? 0 : pending + xml.length;
       if (pending > LONGEST_TOKEN) throw corrupt();
     },
@@ -168,14 +235,16 @@ function parserOf(on: XmlEvents): { write(xml: string): void; end(): void; pendi
 /**
  * Reads one part. `rest` is awaited after each piece, so that what the events left can be used up
  * before more comes. Throws an `EntryFault` for a part that is no XML, holds `<!DOCTYPE` (looked for
- * before the parser sees the piece), or has a tag, text or comment longer than any workbook has.
+ * before the parser sees the piece), or has a tag, text or comment longer than any workbook has, and a
+ * `ReadStop` for more of them than the budget allows.
  */
 export async function readXml(
   pieces: AsyncIterable<Uint8Array>,
   on: XmlEvents,
+  budget: Budget,
   rest?: () => Promise<void>,
 ): Promise<void> {
-  const parser = parserOf(on);
+  const parser = parserOf(on, budget);
   const isDoctype = doctypeFinder();
   /**
    * What is not yet given to the parser. It gets text up to a `<` only: it misreads a tag cut inside

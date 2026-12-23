@@ -1673,3 +1673,31 @@ never change or remove what an existing one accepts.
 5. The fixed cases (`test/transforms-run.ts`, `test/plan.test.ts`), a plan sample (`test/plan-samples.ts`) and
    the generator (`test/generate.ts`), so that the generated rows reach it.
 6. Run `pnpm test packages/intake`, then `pnpm verify`.
+## Read a file of a new format in intake
+
+The readers are `packages/intake-files` (design `docs/design/part-40.md` 14.1 and 14.2; what is built:
+`docs/ARCHITECTURE.md` section 6j).
+
+1. **Choose a package** (builder rule 14): installed ones first, then the npm registry; MIT, Apache-2.0,
+   BSD or ISC and maintained. Try it on a real file and on a hostile one before anything else: does it have
+   limits, can it be stopped, is its time linear? Where it has no limits, scan the file yourself first, as
+   the workbook reader does. Add it to the catalog of `pnpm-workspace.yaml`, the pins of
+   `tools/checks/pins.mjs`, the package's `package.json` and `test/packages.ts`, and write a line in
+   `docs/DECISIONS.md`.
+2. **Add the kind.** A member of `SourceBundle.kind` (`src/table.ts` follows design 14.1, so the design
+   changes with it), and tell the kind from the bytes in `src/detect.ts` or `src/kind.ts`, never from the
+   file name alone. A new binary kind must also be skipped or read inside a zip (`src/zip.ts`).
+3. **Write the reader** in its own file and name it in `src/readers.ts`. It takes the `Budget` and calls
+   the `take...` method before it uses the memory: table, columns, rows, cells, characters, names. Cut long
+   cells with `cells.ts`. Anything a small file can repeat that no member of `ReadLimits` counts gets a
+   fixed number in `src/limits.ts`, with a test at the number and one above it.
+4. **Cases.** At least 12 fixed files with the bundle expected (a module in `test/make/`, listed with the
+   cases in `test/cases/`, fixtures written by `test/make-fixtures.ts`) and hostile cases with the code or
+   bundle expected: cut off, over each limit, encrypted if the format can be, text that looks like a formula.
+5. **Damage.** Give the new fixed files a group, so that the damaged copies of KIMP10 (`test/damage/`) are
+   made from them too.
+6. **Codes.** Use the existing notice and error codes. A new one changes design 14.2 first: `result.ts` is
+   word for word the design, and `timpr-checks.mjs surface` compares them.
+7. **Checks.** `pnpm test packages/intake-files` (the whole suite stays near 30 s alone), then `pnpm verify`.
+   Read a file near the limits in a process of its own and write down time and peak.
+

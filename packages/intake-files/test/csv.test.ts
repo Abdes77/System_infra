@@ -4,8 +4,10 @@ import { runInNewContext } from 'node:vm';
 import { parse } from 'csv-parse/sync';
 import { describe, expect, it } from 'vitest';
 import { cutText } from '../src/cells.ts';
-import { piecesOf, rowsOf } from '../src/csv.ts';
+import { piecesOf, readCsv, rowsOf } from '../src/csv.ts';
 import { type ReadLimits, readSource } from '../src/index.ts';
+import { Budget, effectiveLimits } from '../src/limits.ts';
+import { Notices } from '../src/notices.ts';
 import { describeCases } from './cases/describe.ts';
 import { lines, utf8 } from './make/bytes.ts';
 import { random } from './random.ts';
@@ -58,23 +60,29 @@ describe('the scan and the parser agree', () => {
       );
   });
 
-  it('on 4,000 texts of quotes, separators and row ends, in fields and in the widest row', () => {
-    const { pick, upTo } = random(11);
-    const tokens = ['"', '""', ',', '\r', '\n', '\r\n', 'a', 'é', ' ', '"a"', ',,', '"x\ny"', ''];
-    let inPieces = 0;
-    for (let i = 0; i < 4_000; i++) {
-      const long = 'x'.repeat(upTo(500));
-      const text = Array.from({ length: upTo(100) }, () => pick([...tokens, long])).join('');
-      const whole = parsedWhole(text);
-      expect(withValue(rowsOf(text, ',', ENDLESS)), `text ${i}`).toEqual(withValue(whole));
-      const widest = whole.reduce((most, row) => Math.max(most, row.length), 1);
-      expect(() => [...piecesOf(text, ',', widest)], `text ${i}`).not.toThrow();
-      if (widest > 1)
-        expect(() => [...piecesOf(text, ',', widest - 1)], `text ${i}`).toThrow('too_many_columns');
-      if ([...piecesOf(text, ',', ENDLESS)].length > 2) inPieces++;
-    }
-    expect(inPieces).toBeGreaterThan(1_000);
-  });
+  // 4,000 texts in two tests, so that neither is near the 5 s of vitest on a busy machine.
+  it.each([11, 12])(
+    'on 2,000 texts of quotes, separators and row ends, in fields and in the widest row (seed %i)',
+    (seed) => {
+      const { pick, upTo } = random(seed);
+      const tokens = ['"', '""', ',', '\r', '\n', '\r\n', 'a', 'é', ' ', '"a"', ',,', '"x\ny"', ''];
+      let inPieces = 0;
+      for (let i = 0; i < 2_000; i++) {
+        const long = 'x'.repeat(upTo(500));
+        const text = Array.from({ length: upTo(100) }, () => pick([...tokens, long])).join('');
+        const whole = parsedWhole(text);
+        expect(withValue(rowsOf(text, ',', ENDLESS)), `text ${i}`).toEqual(withValue(whole));
+        const widest = whole.reduce((most, row) => Math.max(most, row.length), 1);
+        expect(() => [...piecesOf(text, ',', widest)], `text ${i}`).not.toThrow();
+        if (widest > 1)
+          expect(() => [...piecesOf(text, ',', widest - 1)], `text ${i}`).toThrow(
+            'too_many_columns',
+          );
+        if ([...piecesOf(text, ',', ENDLESS)].length > 2) inPieces++;
+      }
+      expect(inPieces).toBeGreaterThan(500);
+    },
+  );
 
   it('and the parser never gets much more than one field at a time', () => {
     const row = `${'"a"b,'.repeat(400)}${'x'.repeat(5_000)},c\n`;
@@ -145,6 +153,21 @@ describe('the table', () => {
     expect(await read(text, { maxCells: 6 })).toMatchObject({ rows: { length: 3 } });
     expect(await read(text, { maxCells: 5 })).toBe('too_many_cells (maxCells)');
     expect(await read('a,,\n1,,\n2,,\n', { maxCells: 2 })).toMatchObject({ rows: { length: 2 } });
+  });
+
+  it('reads up to 10,000,000 fields behind the header in all files of a read together', async () => {
+    const readAfter = async (taken: number) => {
+      const budget = new Budget(effectiveLimits({ maxCells: 4 }));
+      budget.takeSurplusFields(taken);
+      // One and two; the empty field below the header is none.
+      for (const text of ['a,b\n1,2,x\n', 'a,b\n1,,"",y\n'])
+        await readCsv({ text, encoding: 'utf-8', guessed: false }, 't', budget, new Notices());
+      return budget.left.surplusFields;
+    };
+    expect(await readAfter(10_000_000 - 3)).toBe(0);
+    await expect(readAfter(10_000_000 - 2)).rejects.toThrow(
+      expect.objectContaining({ code: 'too_many_cells', detail: 'fields' }),
+    );
   });
 
   it('does not count empty rows', async () => {

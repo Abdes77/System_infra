@@ -1,13 +1,17 @@
 // @vitest-environment node
 // Files that hold nearly nothing and yet kept a read busy for seconds: the fixed numbers of
-// TIMPR-DETAILS.md G8, G9 and G11, each exactly at the number and one above it.
+// TIMPR-DETAILS.md G8, G9, G11 and G12, each exactly at the number and one above it.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { openArchive } from '../src/archive.ts';
 import { type ReadLimits, readSource } from '../src/index.ts';
+import { Budget, effectiveLimits } from '../src/limits.ts';
+import { Notices } from '../src/notices.ts';
+import { readZip } from '../src/zip.ts';
 import { archive, type Entry, repeatedly, zipped } from './make/archive.ts';
 import { utf8 } from './make/bytes.ts';
 import { parts, row, rows, text, texts } from './make/workbook.ts';
@@ -70,6 +74,36 @@ describe('elements of a workbook without a value', () => {
   );
 });
 
+describe('elements of a workbook of any name', () => {
+  // 120 million `<x/>` in 0.5 MB of file took 7.0 s. A budget that has already given most of them
+  // stands for that file here: reading 40 million twice would take 6 s.
+  it('are read up to 40,000,000 in every part of all workbooks of a zip together', async () => {
+    const files = parts({
+      sheets: [{ name: 'S', rows: rows(texts('a')), after: '<x:y/><z><x/></z>' }],
+      shared: ['<t>a</t>'],
+      formats: [14],
+    });
+    const isRead = (name: string) => /^(?:_rels|xl)\//.test(name);
+    const count = files
+      .filter(([name]) => isRead(name))
+      .flatMap(([, content]) => String(content).match(/<[a-z]/gi) ?? []).length;
+    expect(count).toBeGreaterThan(30);
+    const zip = zipped(['a.xlsx', 'b.xlsx'].map((name) => [name, zipped(files)]));
+
+    const readAfter = async (taken: number) => {
+      const budget = new Budget(effectiveLimits({ maxCells: 0 }));
+      budget.takeElements(taken);
+      await readZip(await openArchive(zip, budget), budget, new Notices());
+      return budget.left.elements;
+    };
+    expect(await readAfter(40_000_000 - 2 * count)).toBe(0);
+    await expect(readAfter(40_000_000 - 2 * count + 1)).rejects.toMatchObject({
+      code: 'too_many_cells',
+      detail: 'elements',
+    });
+  });
+});
+
 describe('different keys of JSON', () => {
   const keys = (from: number, to: number) =>
     Array.from({ length: to - from }, (_, i) => `"k${from + i}":1`).join();
@@ -116,6 +150,35 @@ describe('a zip over all it holds', () => {
     expect(await endOf(zip(1))).toBe('too_many_entries (entries)');
     // `maxEntries` is still for each archive alone.
     expect(await endOf(zip(0), { maxEntries: 1_998 })).toBe('too_many_entries (maxEntries)');
+  });
+
+  // 34 CSV files with 8.5 million rows of `,"a"b` in 0.3 MB took 9 to 11 s, now 5 to 6 s.
+  it('is read up to 5,000,000 rows of its text files, those of which nothing is kept included', async () => {
+    const zip = zipped([
+      ['a.csv', 'sep=,\na\n1\n,x\n'],
+      ['b.json', '[{"a":1},{"a":2}]'],
+      ['c.vcf', 'BEGIN:VCARD\nFN:A\nEND:VCARD\nBEGIN:VCARD\nEND:VCARD\n'],
+    ]);
+    const readAfter = async (taken: number) => {
+      const budget = new Budget(effectiveLimits());
+      budget.takeTextRow(taken);
+      await readZip(await openArchive(zip, budget), budget, new Notices());
+      return budget.left.textRows;
+    };
+    expect(await readAfter(5_000_000 - 6)).toBe(0);
+    await expect(readAfter(5_000_000 - 5)).rejects.toMatchObject({
+      code: 'too_many_rows',
+      detail: 'rows',
+    });
+  });
+
+  it('is ended by maxCells and not by that number when its rows are kept', async () => {
+    const zip = zipped([['a.csv', 'a\n1\n2\n']]);
+    const budget = new Budget(effectiveLimits({ maxCells: 1 }));
+    budget.takeTextRow(5_000_000 - 1);
+    await expect(
+      readZip(await openArchive(zip, budget), budget, new Notices()),
+    ).rejects.toMatchObject({ code: 'too_many_cells', detail: 'maxCells' });
   });
 
   // 50 entries of 4.9 million values in 0.5 MB took 10.6 s and raised the peak by 370 MB, now 0.4 s.
