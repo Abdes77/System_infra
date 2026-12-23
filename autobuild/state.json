@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-22T21:52:18Z",
   "runner": "01Mqro97cTUNLqFfVnnfpAmy",
   "lean": true,
@@ -135,5 +135,6 @@
     "summary": "\"pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k2 --strict\n\npass         54.8 s  check:selftest\nfail        100.1 s  kpi:k2\npass          1.4 s  frozen:reviewed\npass            0 s  e2e-gate:reviewed\naccept: not passed: kpi:k2\n ELIFECYCLE  Command failed with exit code 1.",
     "log": "autobuild/logs/T15KS09b.build.1.log",
     "at": "2026-12-23T22:09:22Z"
-  }
+  },
+  "reason": "parked by the chain session until pull request 178 (shutdown repair) is in main"
 }
