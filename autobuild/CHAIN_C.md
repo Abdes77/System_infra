@@ -683,5 +683,22 @@ check-in it created itself).
   chain A on `claude/final-build-t12d-a` (pull request 134, number 6 in the lane); chain B is
   marked away. Decision: while pull request 136 is further back than third, the lane is read at
   the hourly check-in and once in between; every 15 minutes from third place on.
+- 23 December 2026, 02:55 UTC: the early plans already pay: their critics found points in
+  the tracks they build on, passed on while those still plan. To T15D (from T15I and T17O):
+  `writeSystemColumns` needs a way for a posting write to fill empty user fields; the store
+  locks a line row before its parent document while posting locks the parent first (40P01);
+  `assertPeriodOpen` and `lockPeriod` need a shared lock; the document guards block the restore
+  of a tenant with posted documents. To T18L (from T18R and T18A): a copy column `entry_number`
+  on the ledger lines for the statement's order; `store.totals` cuts at 1,000 groups without
+  a sign for ledger sums; `reverseSystemEntry` with extra lines. From T15U: T15P's start-up
+  check (`assertTaxProviderConfig`) stops the hosted apps without `STRIPE_TAX_API_KEY`, which
+  `COORDINATION.md` section 7 forbids. Decision: T15P is repaired on its own branch (a missing
+  key leaves the provider off and says so; wrong values still refuse), reviewed, and then joins
+  the lane without waiting for the keeper's hosting variables. Its repair session
+  `session_01Mqro95rm8mnA28zWmjj8AD` was created, but **its start was refused for a limit**: the
+  account runs as many sessions at once as it may (13 of chain C, about 15 of chain D). It gets
+  one message to start when a track of chain C has ended; no second session is created. Chain C
+  stays at 13 places while a start is refused. The finding is on the board. Lane: pull request
+  136 is number 8; main is 869ea4c4.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
