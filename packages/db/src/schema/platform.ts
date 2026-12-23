@@ -27,11 +27,63 @@ export const platformSchema = pgSchema('platform');
 
 const at = (name: string) => timestamp(name, { withTimezone: true, mode: 'date' });
 
-export const databases = platformSchema.table('databases', {
-  id: text('id').primaryKey(),
-  region: text('region').notNull(),
-  note: text('note'),
-});
+// The registry of tenant databases (migration 3000, docs/design/part-30.md 3.1).
+export const databases = platformSchema.table(
+  'databases',
+  {
+    id: text('id').primaryKey(),
+    region: text('region').notNull(),
+    note: text('note'),
+    kind: text('kind', { enum: ['shared', 'dedicated', 'restore'] })
+      .notNull()
+      .default('shared'),
+    host: text('host', { enum: ['neon', 'postgres', 'local'] })
+      .notNull()
+      .default('postgres'),
+    state: text('state', { enum: ['preparing', 'active', 'draining', 'disabled', 'retired'] })
+      .notNull()
+      .default('active'),
+    acceptsNew: boolean('accepts_new').notNull().default(true),
+    maxTenants: integer('max_tenants').notNull().default(2000),
+    maxBytes: bigint('max_bytes', { mode: 'number' }).notNull().default(1099511627776),
+    providerRef: jsonb('provider_ref').notNull().default({}),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }),
+    sizeMeasuredAt: at('size_measured_at'),
+    touchedAt: at('touched_at'),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    check('databases_kind_check', sql`${t.kind} in ('shared', 'dedicated', 'restore')`),
+    check('databases_host_check', sql`${t.host} in ('neon', 'postgres', 'local')`),
+    check(
+      'databases_state_check',
+      sql`${t.state} in ('preparing', 'active', 'draining', 'disabled', 'retired')`,
+    ),
+    check('databases_max_tenants_check', sql`${t.maxTenants} > 0`),
+    check('databases_max_bytes_check', sql`${t.maxBytes} > 0`),
+    check('databases_provider_ref_check', sql`jsonb_typeof(${t.providerRef}) = 'object'`),
+  ],
+);
+
+// The sealed connection URL of each (database, role). Owned and read by the migrator; erp_admin
+// holds nothing on it and every role reads its own row through `platform_api.database_endpoint`.
+export const databaseCredentials = platformSchema.table(
+  'database_credentials',
+  {
+    databaseId: text('database_id')
+      .notNull()
+      .references(() => databases.id),
+    role: text('role').notNull(),
+    sealed: text('sealed').notNull(),
+    keyId: text('key_id').notNull(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.databaseId, t.role] }),
+    check('database_credentials_role_check', sql`${t.role} ~ '^[a-z]{2,16}$'`),
+  ],
+);
 
 /**
  * The regions (migration 3110): `serving_region` is the region whose deployment serves it. Only

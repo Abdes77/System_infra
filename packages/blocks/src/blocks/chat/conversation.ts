@@ -27,6 +27,8 @@ export function errorKey(code: string | undefined): string {
       return 'error.declined';
     case 'AI_UNAVAILABLE':
       return 'error.unavailable';
+    case 'TENANT_MOVING':
+      return 'error.moving';
     default:
       return 'error.failed';
   }

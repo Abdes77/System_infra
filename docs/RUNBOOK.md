@@ -1886,7 +1886,10 @@ For each: run the owner run with the direct `erp_migrator` URLs,
 (add `MIGRATOR_TENANT_DATABASE_URL_<ID>` for further tenant databases), and find out why the daily
 schedule stopped. A `drops_late` that stays after the run means a day still holds a row to
 deliver: see "Failed jobs". An error of the look itself is reported as
-`admin cron: lifecycle.parts failed` and retried the next hour.
+`admin cron: lifecycle.parts failed` and retried the next hour. A log line with `skipped` names the
+reason: `no admin connection is configured` (looked at again the next hour), or `the registry could
+not be read` (also reported; looked at again at the next call; check `DATABASE_SECRET_KEYS`, see
+"Rotate DATABASE_SECRET_KEYS").
 
 ## Dated logs: the switch after a release and the daily parts (track T11A)
 
@@ -2248,3 +2251,55 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Releasing track TS6A: migrate first
+
+Platform migrations `3000` and `3002` and tenant migration `3001` must be applied before the new
+code serves: run `pnpm db:migrate` first (the release order of "Release a new build and require
+clients to refresh"), with the URL of every tenant database set, because every tenant
+transaction of the app roles calls `hosting.enter`. No new variable is needed to start;
+`DATABASE_SECRET_KEYS` and `TENANT_POOL_MAX` are optional. The CI job `migrate` knows one tenant
+database, `main`; a further one is migrated at a release only once its URL is added to that job
+(`docs/HOWTO.md`, "Register a database and its credentials", step 3).
+
+## Rotate DATABASE_SECRET_KEYS
+
+The stored database credentials are sealed under the first key of the list. Without the key that
+sealed them they cannot be opened.
+
+1. Make a new key: `openssl rand -base64 32`.
+2. Everywhere the variable is set, put `DATABASE_SECRET_KEYS=<new id>:<new key>,<old id>:<old
+   key>`: the new key first, the old one second. That is the client and the staff project, the
+   portal project, both job workers (`pnpm worker`, `pnpm worker:staff`) and GitHub. Deploy the
+   projects and restart the workers. Do this before step 3: a process that lacks the new key
+   cannot open what the next step seals.
+3. From the operator's machine, with the same list, run `pnpm db:databases reseal`. It seals
+   every row under the first key in one transaction, or changes nothing, and prints counts per
+   old key id.
+4. Remove the old key from the list in all those places, deploy and restart the workers again.
+
+A lost key: write each credential again with `pnpm db:databases set-credential` (`docs/HOWTO.md`,
+"Register a database and its credentials"). A leaked key together with a copy of the platform
+database opens every stored URL, so change the database passwords at the host too.
+
+## What TENANT_MOVING and db.mismatch mean
+
+`TENANT_MOVING` (503, `Retry-After: 30`): the tenant's database refused the tenant, because its
+row in `hosting.tenants` is `read_only` (writes only), `incoming`, `restored` or `moved`. No
+move exists before TS6D, so it means a hosting row was set by hand, or a restore of a database to
+an earlier point brought one back. Check the row as `erp_migrator` in that tenant database:
+
+```
+select set_config('app.tenant_id', '<tenant id>', false);
+select state, moved_to, changed_at from hosting.tenants where tenant_id = '<tenant id>';
+```
+
+Only when the platform (`platform.tenants.database_id`) names this database and the row is
+wrong: `select hosting.set_state('<tenant id>', null, null);` removes it, and the next write
+creates it as `active`.
+
+`db.mismatch {"routed":"<id>","own":"<id>"}`: the URL used for database `routed` reaches a
+database whose own id is `own`, so the request was refused before any row was read. Check the two
+ids and fix the URL (the environment variable, then deploy; or `pnpm db:databases set-credential
+--id <routed> --role <role>`, which the next transaction reads). Never change the
+`hosting.settings` row to make the error go away.

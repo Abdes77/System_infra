@@ -22,7 +22,7 @@ import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
 import { openQueue, type Queue, type QueueOverrides } from './queue.ts';
 import { configuredDomains } from './resolve-tenant.ts';
-import { tenantPool } from './tenant-db.ts';
+import { openTenantPool, tenantStatement } from './tenant-db.ts';
 
 /** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
 export { setTenantWorkWaitMs } from './tenant-work.ts';
@@ -296,7 +296,14 @@ export async function poolProbe<R extends Row = Row>(
   role?: DbRole,
 ): Promise<R[]> {
   // The same default as `getTenantDb`: the process role.
-  const rows = await tenantPool(databaseId, role ?? currentDbRole()).unsafe(text);
+  const as = role ?? currentDbRole();
+  const rows = await tenantStatement(
+    await openTenantPool(databaseId, as),
+    databaseId,
+    as,
+    undefined,
+    text,
+  );
   return rows.map((row) => ({ ...row })) as unknown as R[];
 }
 

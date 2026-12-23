@@ -32,6 +32,11 @@ import {
 } from '../middleware/common.ts';
 import type { AppEnv } from '../middleware/context.ts';
 import { errorResponse, internalError, tenantBusyResponse } from '../middleware/errors.ts';
+import {
+  hostingRefusal,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
+} from '../middleware/hosting.ts';
 import { type ErrorReporter, reportError } from '../middleware/report.ts';
 import { type RuntimeReader, runtimeReaderWith } from '../middleware/runtime.ts';
 import { usageStage } from '../middleware/usage.ts';
@@ -138,6 +143,11 @@ export function createPortalApp(deps: PortalAppDeps = {}): Hono<PortalEnv> {
     if (error instanceof TenantBusyError) {
       return tenantBusyResponse(error.retryAfterSeconds, requestId);
     }
+    // The tenant's database refuses the request (a move or restore, design part 30, 2.4), also
+    // outside a handler: an answer to retry, not a failure, as in the member API. A wrong route
+    // stays the internal error and writes its one log line of database ids.
+    if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    logDatabaseMismatch(error);
     Promise.resolve(report(error, { requestId })).catch(() => {});
     return internalError(requestId);
   });

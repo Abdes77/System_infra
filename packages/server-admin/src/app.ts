@@ -30,9 +30,14 @@ import {
   DRAIN_BUDGET_MS,
   domainSettingsResponse,
   givenSecret,
+  hostingRefusal,
+  hostingRefusalError,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
   reportError,
   secretMatches,
   staffSettingsRefusal,
+  withRetryAfter,
 } from '@erp/server';
 import { scrubError, scrubSecrets } from '@erp/server/adapters';
 import { ORPCError, type Router } from '@orpc/server';
@@ -259,6 +264,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   );
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
+    if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    logDatabaseMismatch(error);
     try {
       void Promise.resolve(report(error, { requestId })).catch(() => {});
     } catch {}
@@ -411,6 +418,11 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         try {
           return await options.next();
         } catch (error) {
+          // The tenant's database refuses the request: an answer to retry, not a failure.
+          const refusal = hostingRefusal(error);
+          if (refusal)
+            throw new ORPCError(...hostingRefusalError(options.context as object, refusal));
+          logDatabaseMismatch(error);
           if (!(error instanceof ORPCError) || error.status >= 500) {
             try {
               const { requestId } = options.context as AdminContext;
@@ -455,7 +467,7 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       // A change is audited once it succeeded: the handler's row, when it recorded one in its own
       // transaction and that committed, is kept (same id); otherwise the row is written here.
       if (audit.audited && response.ok) await audit.record();
-      return response;
+      return withRetryAfter(context, response);
     },
   );
   app.all('/api/*', (c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
