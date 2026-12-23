@@ -10,6 +10,7 @@ import {
   KEY_PATTERN,
   LANGUAGE_PATTERN,
   SITE_LIMITS,
+  withFewMarks,
 } from '../limits.ts';
 import type { PartDef, PartSite } from '../part.ts';
 
@@ -28,7 +29,7 @@ export function cleanText(value: unknown): string {
   // By code point, so that a pair of surrogates stays and a half alone goes.
   let out = '';
   for (const c of value) if (isCleanText(c)) out += c;
-  return out;
+  return withFewMarks(out);
 }
 
 const matching = (values: readonly unknown[], pattern: RegExp): string[] => [

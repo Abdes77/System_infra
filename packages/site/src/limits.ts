@@ -36,11 +36,17 @@ export const COLOR_PATTERN = /^#[0-9a-f]{6}$/;
 export const TIME_PATTERN = /^(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]|24:00)$/;
 export const PHONE_PATTERN = /^\+?[0-9][0-9 ()./-]{2,29}$/;
 
+// No writing puts more than six or so on a letter. A character that is not shown between two marks
+// does not end the pile. No character fits two places of the pattern, so it runs in linear time.
+const TOO_MANY_MARKS =
+  /((?:\p{M}(?:(?!\p{M})\p{Default_Ignorable_Code_Point})*){8})(?:\p{M}(?:(?!\p{M})\p{Default_Ignorable_Code_Point})*)+/gu;
+
 /**
  * Whether a string holds only characters a document may carry. Refused: control characters
  * (U+0000 to U+001F but tab, line feed and carriage return; U+007F to U+009F), surrogates without
  * their other half, U+FFFE, U+FFFF, and the direction overrides U+202A to U+202E and U+2066 to
- * U+2069, with which a text can show something else than it says.
+ * U+2069, with which a text can show something else than it says; and more than eight combining
+ * marks on one letter, which are drawn one below the other over whatever stands there.
  */
 export function isCleanText(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
@@ -59,13 +65,16 @@ export function isCleanText(value: string): boolean {
       return false;
     }
   }
-  return true;
+  return value.search(TOO_MANY_MARKS) === -1;
 }
 
-// Anything but white space, what Unicode says is not shown, and four that show nothing all the same
-// (interlinear marks, the empty Braille pattern, the musical null note).
+/** The text with the first eight marks of each letter that has more. */
+export const withFewMarks = (value: string): string => value.replace(TOO_MANY_MARKS, '$1');
+
+// Anything but white space, what Unicode says is not shown, formats, and three that show nothing all
+// the same (the object replacement character, the empty Braille pattern, the musical null note).
 const VISIBLE =
-  /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\u{fff9}-\u{fffb}\u{2800}\u{1d159}]/u;
+  /[^\p{White_Space}\p{Default_Ignorable_Code_Point}\p{Cf}\u{fffc}\u{2800}\u{1d159}]/u;
 
 /** Whether a reader would see nothing of a text. */
 export const isBlank = (text: string): boolean => !VISIBLE.test(text);

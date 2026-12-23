@@ -15,6 +15,10 @@ const PLACE =
   /^packages\/site\/src\/(client\/|parts\/[^/]+\/client\.ts$|parts\/chat\/browser(\.ts$|\/))/;
 const SINKS = [
   ['innerHTML or outerHTML', /\b(?:inner|outer)HTML\b/],
+  ['setHTML', /\b(?:set|parse)HTML(?:Unsafe)?\b/],
+  ['srcdoc', /\bsrcdoc\b/i],
+  ['a javascript: address', /javascript:/i],
+  ['a timer with a text', /\bset(?:Timeout|Interval)\s*\(\s*["'`]/],
   ['insertAdjacentHTML', /\binsertAdjacentHTML\b/],
   ['document.write', /document\s*(?:\?\.|\.)\s*write/i],
   ['DOMParser', /\bDOMParser\b/],
