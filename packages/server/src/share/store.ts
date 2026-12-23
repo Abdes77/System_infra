@@ -1,0 +1,530 @@
+// The store of shared screens (docs/design/part-46.md, step TAS5S04): the only code that writes
+// and reads `tenant.shared_screens` and `tenant.shared_screen_opens`.
+//
+// - One share for one command, however often and however parallel it is sent, and at most
+//   `SHARE_LIMITS.perDay` a person and UTC day: `createShare` locks the person's shares, then
+//   claims the command, then counts, all in the transaction that writes the row.
+// - The title, the note, the addresses and the screen stand in the row and nowhere else. An event
+//   carries the share's id only; an audit row carries ids, counts, domains and fingerprints; an
+//   error names a code. PostgreSQL's own refusal of a row quotes the row, so it is never passed on.
+// - An id that is no UUID is an unknown share, never a database error.
+import {
+  type Actor,
+  type Change,
+  claimCommand,
+  commitChange,
+  completeCommand,
+  type Json,
+  type TenantDb,
+  type TenantWriteTx,
+  ValidationError,
+} from '@erp/db';
+import { newId } from '@erp/db/id';
+import { jobEvent } from '@erp/jobs';
+import { decodeCursor, EmailLogRefused, encodeCursor } from '../email/log.ts';
+import { isMember } from '../notifications/people.ts';
+import { addressFacts, SHARE_EMAILS_MAX, shareAddresses } from './addresses.ts';
+
+export const SHARE_LIMITS = {
+  /** Shares of one person in one UTC day. */
+  perDay: 50,
+  emails: SHARE_EMAILS_MAX,
+  /** Characters, as the column's check counts them. */
+  title: 120,
+  note: 500,
+  linkDays: 90,
+  copyDays: 30,
+  addressDays: 30,
+} as const;
+/** The page size of `listShares` when the caller gives none, and its largest value. */
+export const SHARES_DEFAULT_LIMIT = 20;
+export const SHARES_MAX_LIMIT = 50;
+
+/** The job that mails a queued share; its payload is `{ shareId }`. */
+export const SCREENS_SHARE_SEND_JOB = 'screens.share.send';
+
+export type ShareKind = 'link' | 'copy';
+export type ShareState = 'ready' | 'queued' | 'done' | 'rights_changed' | 'failed';
+export type RecipientState =
+  | 'queued'
+  | 'sending'
+  | 'sent'
+  | 'held'
+  | 'limited'
+  | 'suppressed'
+  | 'paused'
+  | 'invalid'
+  | 'failed'
+  | 'cancelled'
+  | 'unconfirmed';
+
+export interface ShareRecipient {
+  /** 1 to 5; never changes, so a mail's idempotency key can name it. */
+  n: number;
+  address: string;
+  state: RecipientState;
+  audience?: 'member' | 'external';
+  messageId?: string;
+  /** The first claim; never moved. */
+  claimedAt?: string;
+  leaseId?: string;
+  leaseUntil?: string;
+  tries?: number;
+  /** When the state last changed. */
+  at?: string;
+}
+
+/** A row of `tenant.shared_screens`; times are ISO texts in UTC. */
+export interface ShareRow {
+  id: string;
+  ownerId: string;
+  kind: ShareKind;
+  title: string | null;
+  note: string | null;
+  screen: Json;
+  permissionsVersion: number | null;
+  lang: string;
+  timeZone: string;
+  state: ShareState;
+  code: string | null;
+  recipients: ShareRecipient[];
+  createdAt: string;
+  sentAt: string | null;
+  expiresAt: string;
+  revokedAt: string | null;
+}
+
+export interface NewShare {
+  kind: ShareKind;
+  title: string | null;
+  note: string | null;
+  /**
+   * Stored as given: whoever calls `createShare` has checked it for the sender before (the
+   * procedure `screens.share`). Nothing here looks at what it holds.
+   */
+  screen: Json;
+  /** The record types the screen names, for the audit row: ids only. */
+  typeIds: string[];
+  permissionsVersion: number | null;
+  lang: string;
+  timeZone: string;
+  /** Empty for a link the sender passes on alone. */
+  addresses: string[];
+  commandId: string;
+}
+
+export interface CreatedShare {
+  id: string;
+  kind: ShareKind;
+  state: ShareState;
+}
+export interface RevokedShare {
+  id: string;
+  revokedAt: string;
+  /** Recipients whose mail has gone out or is going out at this moment. */
+  alreadySent: number;
+}
+/** `now` is the moment the call counts from; the clock when absent. */
+export interface ShareClock {
+  now?: Date;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const isId = (value: unknown): value is string => typeof value === 'string' && UUID.test(value);
+const refuse = (path: string, code: string) => new ValidationError([{ path, code }]);
+/** The UTC day of a moment, `YYYY-MM-DD`. */
+const dayOf = (at: Date): string => at.toISOString().slice(0, 10);
+/** The object of the audit rows about one share. */
+const shareObject = (id: string) => ({ kind: 'shared_screen', id });
+
+/** Ends a change with an answer and nothing written: the transaction rolls back. */
+class Answered extends Error {
+  constructor(readonly answer: unknown) {
+    super('share: answered without a change');
+    this.name = 'Answered';
+  }
+}
+
+/** Runs the change; an `Answered` thrown in it is what the call resolves to. */
+async function changeOrAnswer<T>(db: TenantDb, change: Change<T>): Promise<T> {
+  try {
+    return await commitChange(db, change);
+  } catch (error) {
+    if (error instanceof Answered) return error.answer as T;
+    throw error;
+  }
+}
+
+// ---------- create ----------
+
+const FIRST = `select id::text as id, kind, state, owner_id = $3::uuid as mine
+  from tenant.shared_screens where tenant_id = $1::uuid and command_id = $2::uuid`;
+type FirstShare = { id: string; kind: ShareKind; state: ShareState; mine: boolean };
+const COUNT_DAY = `select count(*)::int as n from tenant.shared_screens
+  where tenant_id = $1::uuid and owner_id = $2::uuid and created_at >= $3::timestamptz`;
+const INSERT = `insert into tenant.shared_screens
+  (tenant_id, id, owner_id, kind, title, note, screen, permissions_version, lang, time_zone,
+   state, recipients, command_id, created_at, expires_at)
+  values ($1::uuid, $2::uuid, $3::uuid, $4, $5, $6, $7::jsonb, $8::int, $9, $10,
+   $11, $12::jsonb, $13::uuid, $14::timestamptz, $15::timestamptz)`;
+
+/** Refuses the texts and addresses the row could not hold, naming the member and never its text. */
+function checkedShare(share: NewShare): NewShare {
+  const issues: { path: string; code: string }[] = [];
+  for (const key of ['title', 'note'] as const) {
+    const text = share[key];
+    if (text !== null && [...text].length > SHARE_LIMITS[key]) {
+      issues.push({ path: key, code: 'too_long' });
+    }
+  }
+  let addresses: string[] = [];
+  // A copy is only ever mailed: without an address nobody could get it.
+  if (share.kind === 'copy' || share.addresses.length > 0) {
+    const checked = shareAddresses(share.addresses);
+    if ('issues' in checked) issues.push(...checked.issues);
+    else addresses = checked.addresses;
+  }
+  if (issues.length > 0) throw new ValidationError(issues);
+  return { ...share, addresses };
+}
+
+/**
+ * Inserts the row. A refusal of the data by PostgreSQL (SQLSTATE class 22 or 23) carries the whole
+ * row in its `detail`, so only its code and the constraint's name go on.
+ */
+async function insertShare(tx: TenantWriteTx, params: readonly unknown[]): Promise<void> {
+  try {
+    await tx.query(INSERT, params);
+  } catch (error) {
+    const { code, constraint_name: constraint } = error as Record<string, unknown>;
+    if (typeof code !== 'string' || !/^2[23][0-9A-Z]{3}$/.test(code)) throw error;
+    if (constraint === 'shared_screens_screen_size') throw refuse('screen', 'too_large');
+    throw new Error(
+      `createShare: the row was refused (${code}${constraint ? ` ${String(constraint)}` : ''})`,
+    );
+  }
+}
+
+/**
+ * Creates one share of the person who acts and, with addresses, the job that mails it. The same
+ * command again (the person, the kind, and mailed or not) answers the first share and writes
+ * nothing; the command id used for anything else is `{ path: 'commandId', code: 'key_reused' }`.
+ * More than `SHARE_LIMITS.perDay` in a UTC day is `{ path: 'screen', code: 'share_day' }`.
+ */
+export async function createShare(
+  db: TenantDb,
+  actor: Actor,
+  share: NewShare,
+  o: ShareClock = {},
+): Promise<CreatedShare> {
+  const ownerId = actor.userId;
+  if (ownerId === null) throw new TypeError('createShare: a share needs a person as its owner');
+  const { kind, addresses, commandId, ...row } = checkedShare(share);
+  const now = o.now ?? new Date();
+  const id = newId();
+  const mailed = addresses.length > 0;
+  const state: ShareState = mailed ? 'queued' : 'ready';
+  const days = kind === 'link' ? SHARE_LIMITS.linkDays : SHARE_LIMITS.copyDays;
+  const recipients: ShareRecipient[] = addresses.map((address, i) => ({
+    n: i + 1,
+    address,
+    state: 'queued',
+  }));
+  return changeOrAnswer<CreatedShare>(db, {
+    actor,
+    action: 'screen.share',
+    object: shareObject(id),
+    authorize: async () => {},
+    validate: async (tx) => {
+      // Until the transaction ends: two shares of one person cannot both be the last of the day.
+      await tx.query('select pg_advisory_xact_lock(hashtextextended($1::text, 0))', [
+        `screens.share:${tx.tenantId}:${ownerId}`,
+      ]);
+      const claim = await claimCommand(tx, {
+        commandId,
+        actor,
+        action: 'screen.share',
+        object: { kind: 'shared_screen', id: `${kind}:${mailed ? 'email' : 'link'}` },
+      });
+      // The log forgets a command after 14 days and the row lives up to 90, so the row is asked
+      // too: what refuses a late repeat is this, never the unique index.
+      const [first] = await tx.query<FirstShare>(FIRST, [tx.tenantId, commandId, ownerId]);
+      if (first) {
+        // `ready` is a link without mail; every other state had mail.
+        const same = first.mine && first.kind === kind && (first.state !== 'ready') === mailed;
+        if (!same) throw refuse('commandId', 'key_reused');
+        throw new Answered({ id: first.id, kind: first.kind, state: first.state });
+      }
+      // The log knows the command and its share is gone: there is nothing left to answer.
+      if (claim.replay) throw refuse('commandId', 'key_reused');
+      const [day] = await tx.query<{ n: number }>(COUNT_DAY, [
+        tx.tenantId,
+        ownerId,
+        `${dayOf(now)}T00:00:00.000Z`,
+      ]);
+      if (Number(day?.n ?? 0) >= SHARE_LIMITS.perDay) throw refuse('screen', 'share_day');
+    },
+    apply: async (tx) => {
+      await insertShare(tx, [
+        tx.tenantId,
+        id,
+        ownerId,
+        kind,
+        row.title,
+        row.note,
+        JSON.stringify(row.screen),
+        row.permissionsVersion,
+        row.lang,
+        row.timeZone,
+        state,
+        JSON.stringify(recipients),
+        commandId,
+        now.toISOString(),
+        new Date(now.getTime() + days * DAY_MS).toISOString(),
+      ]);
+      // A share has no record type: its own id stands for the `typeId` the log asks for.
+      await completeCommand(tx, commandId, { typeId: id, id, version: 1 });
+      return { id, kind, state };
+    },
+    audit: () => ({
+      shareId: id,
+      kind,
+      typeIds: row.typeIds,
+      ...addressFacts(db.tenantId, addresses),
+    }),
+    events: () => [
+      { topic: 'screen.share', payload: { shareId: id } },
+      ...(mailed ? [jobEvent(SCREENS_SHARE_SEND_JOB, { shareId: id })] : []),
+    ],
+  });
+}
+
+// ---------- read ----------
+
+const COLUMNS = `id::text as id, owner_id::text as owner_id, kind, title, note, screen,
+  permissions_version, lang, time_zone, state, code, recipients, created_at, sent_at, expires_at,
+  revoked_at`;
+
+type StoredShare = {
+  id: string;
+  owner_id: string;
+  kind: ShareKind;
+  title: string | null;
+  note: string | null;
+  screen: Json;
+  permissions_version: number | null;
+  lang: string;
+  time_zone: string;
+  state: ShareState;
+  code: string | null;
+  recipients: ShareRecipient[];
+  created_at: Date;
+  sent_at: Date | null;
+  expires_at: Date;
+  revoked_at: Date | null;
+};
+
+const toRow = (r: StoredShare): ShareRow => ({
+  id: r.id,
+  ownerId: r.owner_id,
+  kind: r.kind,
+  title: r.title,
+  note: r.note,
+  screen: r.screen,
+  permissionsVersion: r.permissions_version,
+  lang: r.lang,
+  timeZone: r.time_zone,
+  state: r.state,
+  code: r.code,
+  recipients: r.recipients,
+  createdAt: r.created_at.toISOString(),
+  sentAt: r.sent_at?.toISOString() ?? null,
+  expiresAt: r.expires_at.toISOString(),
+  revokedAt: r.revoked_at?.toISOString() ?? null,
+});
+
+/** The row of a share of the tenant, whoever owns it and whatever its state; null for none. */
+export async function readShare(db: TenantDb, id: string): Promise<ShareRow | null> {
+  if (!isId(id)) return null;
+  const [row] = await db.read((tx) =>
+    tx.query<StoredShare>(
+      `select ${COLUMNS} from tenant.shared_screens where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, id],
+    ),
+  );
+  return row ? toRow(row) : null;
+}
+
+/**
+ * The share a viewer may open now. No row, a copy, an expired one, one taken back and one whose
+ * owner is no member any more are the same `null`: the answer never says which.
+ */
+export async function openableShare(
+  db: TenantDb,
+  id: string,
+  o: ShareClock = {},
+): Promise<ShareRow | null> {
+  const share = await readShare(db, id);
+  if (share === null || share.kind !== 'link' || share.revokedAt !== null) return null;
+  if (Date.parse(share.expiresAt) <= (o.now ?? new Date()).getTime()) return null;
+  return (await isMember(db.tenantId, share.ownerId)) ? share : null;
+}
+
+/** The position a cursor of `listShares` names; anything else is a refused input. */
+function positionOf(cursor: string): { at: string; id: string } {
+  try {
+    const position = decodeCursor(cursor);
+    // The form alone lets through a moment that does not exist, which PostgreSQL would refuse.
+    const at = new Date(position.at);
+    const real = !Number.isNaN(at.getTime()) && at.getUTCFullYear() > 0;
+    if (real && at.toISOString().slice(0, 19) === position.at.slice(0, 19)) return position;
+  } catch (error) {
+    if (!(error instanceof EmailLogRefused)) throw error;
+  }
+  throw refuse('cursor', 'invalid_cursor');
+}
+
+/** One page of a person's own shares, ended ones too, newest first by `(created_at desc, id)`. */
+export async function listShares(
+  db: TenantDb,
+  ownerId: string,
+  q: { cursor?: string | undefined; limit?: number | undefined },
+): Promise<{ items: ShareRow[]; nextCursor: string | null }> {
+  const position = q.cursor === undefined ? null : positionOf(q.cursor);
+  if (!isId(ownerId)) return { items: [], nextCursor: null };
+  const limit = Math.min(Math.max(q.limit ?? SHARES_DEFAULT_LIMIT, 1), SHARES_MAX_LIMIT);
+  const rows = await db.read((tx) =>
+    tx.query<StoredShare & { stamp: string }>(
+      `select ${COLUMNS},
+              to_char(created_at at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as stamp
+         from tenant.shared_screens
+        where tenant_id = $1::uuid and owner_id = $2::uuid
+          ${
+            position
+              ? `and (created_at < $4::timestamptz
+                  or (created_at = $4::timestamptz and id > $5::uuid))`
+              : ''
+          }
+        order by created_at desc, id
+        limit $3::int`,
+      [tx.tenantId, ownerId, limit + 1, ...(position ? [position.at, position.id] : [])],
+    ),
+  );
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  return {
+    items: page.map(toRow),
+    nextCursor: rows.length > limit && last ? encodeCursor({ at: last.stamp, id: last.id }) : null,
+  };
+}
+
+// ---------- take back ----------
+
+/**
+ * Takes a share of `ownerId` back at once: from now on nobody opens it, and a mail that was not
+ * begun is not sent. Null for a share that is not this person's. A second call answers the first
+ * time and writes nothing.
+ */
+export function revokeShare(
+  db: TenantDb,
+  actor: Actor,
+  ownerId: string,
+  id: string,
+  o: ShareClock = {},
+): Promise<RevokedShare | null> {
+  if (!isId(id) || !isId(ownerId)) return Promise.resolve(null);
+  const at = (o.now ?? new Date()).toISOString();
+  let recipients: ShareRecipient[] = [];
+  let alreadySent = 0;
+  return changeOrAnswer<RevokedShare | null>(db, {
+    actor,
+    action: 'screen.share_revoke',
+    object: shareObject(id),
+    authorize: async () => {},
+    validate: async (tx) => {
+      // The row lock: the sending job takes a recipient under the same one, so a recipient is
+      // either begun before this or cancelled by it.
+      const [row] = await tx.query<Pick<StoredShare, 'recipients' | 'revoked_at'>>(
+        `select recipients, revoked_at from tenant.shared_screens
+          where tenant_id = $1::uuid and id = $2::uuid and owner_id = $3::uuid for update`,
+        [tx.tenantId, id, ownerId],
+      );
+      if (!row) throw new Answered(null);
+      recipients = row.recipients;
+      alreadySent = recipients.filter((r) => r.state === 'sending' || r.state === 'sent').length;
+      if (row.revoked_at !== null) {
+        throw new Answered({ id, revokedAt: row.revoked_at.toISOString(), alreadySent });
+      }
+    },
+    apply: async (tx) => {
+      const left = recipients.map((r) =>
+        r.state === 'queued' ? { ...r, state: 'cancelled' as const, at } : r,
+      );
+      await tx.query(
+        `update tenant.shared_screens set revoked_at = $3::timestamptz, recipients = $4::jsonb
+          where tenant_id = $1::uuid and id = $2::uuid`,
+        [tx.tenantId, id, at, JSON.stringify(left)],
+      );
+      return { id, revokedAt: at, alreadySent };
+    },
+    audit: () => ({ shareId: id, alreadySent }),
+    events: () => [{ topic: 'screen.share_revoke', payload: { shareId: id } }],
+  });
+}
+
+// ---------- opened ----------
+
+// Only for a share that exists, so no row is left behind that no share would ever clear away.
+const NOTE_OPEN = `insert into tenant.shared_screen_opens
+  (tenant_id, share_id, user_id, opened_on, opened_at)
+  select s.tenant_id, s.id, $3::uuid, $4::date, $5::timestamptz
+    from tenant.shared_screens s where s.tenant_id = $1::uuid and s.id = $2::uuid
+  on conflict do nothing
+  returning 1 as noted`;
+
+/**
+ * Notes that `viewerId` opened the share, once a UTC day: true when this call wrote it (with the
+ * audit row, the viewer as its actor), false when the day has it already or there is no share.
+ */
+export async function noteOpen(
+  db: TenantDb,
+  actor: Actor,
+  shareId: string,
+  viewerId: string,
+  o: ShareClock = {},
+): Promise<boolean> {
+  if (!isId(shareId) || !isId(viewerId)) return false;
+  const now = o.now ?? new Date();
+  // Read first: every further opening of the day needs no write transaction.
+  const seen = await db.read((tx) =>
+    tx.query(
+      `select 1 from tenant.shared_screen_opens
+        where tenant_id = $1::uuid and share_id = $2::uuid and user_id = $3::uuid
+          and opened_on = $4::date`,
+      [tx.tenantId, shareId, viewerId, dayOf(now)],
+    ),
+  );
+  if (seen.length > 0) return false;
+  return changeOrAnswer<boolean>(db, {
+    actor: { ...actor, userId: viewerId },
+    action: 'screen.share_open',
+    object: shareObject(shareId),
+    authorize: async () => {},
+    validate: async () => {},
+    apply: async (tx) => {
+      const noted = await tx.query(NOTE_OPEN, [
+        tx.tenantId,
+        shareId,
+        viewerId,
+        dayOf(now),
+        now.toISOString(),
+      ]);
+      // Another request of the same person was first.
+      if (noted.length === 0) throw new Answered(false);
+      return true;
+    },
+    audit: () => ({ shareId }),
+    events: () => [{ topic: 'screen.share_open', payload: { shareId } }],
+  });
+}
