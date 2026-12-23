@@ -187,6 +187,11 @@ describe('what is refused', () => {
       ['successUrl: invalid_address'],
       { successUrl: 'https://shop.example.test/{CHECKOUT_SESSION_ID}' },
     ],
+    [
+      'a wide brace that becomes a plain one in a host name',
+      ['successUrl: invalid_address'],
+      { successUrl: 'https://\uff5bshop\uff5d.example.test/' },
+    ],
     ['a long address', ['successUrl: invalid_address'], { successUrl: at(2001) }],
     [
       'an address that is long in ASCII',

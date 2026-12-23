@@ -403,6 +403,8 @@ describe('Stripe fails', () => {
     expect({ status, location }).toEqual({ status: 503, location: null });
     expect(res.headers.get('retry-after')).toBe('5');
     expect(await res.json()).toEqual({ code: 'payment_page_unavailable' });
+    // The operators can see why; the check after each case keeps ids and addresses out.
+    expect(logged.join('\n')).toMatch(/payments pay: request \S+: .*openCheckout: http_503/);
     expect(await stored(p)).toMatchObject({ session_id: null, alarm_code: null });
     expect(await trace(p)).toEqual(NOTHING);
     expect(await opened(p)).toEqual(to(pagesOf(p)[0]?.url));

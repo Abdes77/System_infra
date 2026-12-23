@@ -6,6 +6,7 @@
 // gets the same page. The browser is sent there only after the page is stored. The provider keeps
 // a key for 24 hours; an address that has no page yet opens for 22.
 import { type Actor, commitChange, getTenantDb, type Row, type TenantWriteTx } from '@erp/db';
+import { scrubError } from '../adapters/scrub.ts';
 import type { ErrorReporter } from '../middleware/report.ts';
 import { PaymentProviderError } from './errors.ts';
 import { payTokenHash, startingAccount } from './prepare.ts';
@@ -209,6 +210,9 @@ export async function openPayment(
     });
   } catch (error) {
     if (!(error instanceof PaymentProviderError)) throw error;
+    // The provider's code only: without it nobody could tell a wrong key of the platform, which
+    // answers 503 to every payer, from an outage.
+    console.error(`payments pay: request ${options.requestId}: ${scrubError(error)}`);
     if (error.kind === 'unavailable' && !LASTING.has(error.code)) return { kind: 'unavailable' };
     return redirect(await decided(tenantId, payment.id, options, noPage));
   }

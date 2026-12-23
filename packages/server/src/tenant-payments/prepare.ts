@@ -58,9 +58,11 @@ const isWhole = (value: unknown, least: number, most: number): value is number =
  * header); null when it is none. A brace would let the provider put something in its place.
  */
 function returnAddress(value: unknown): string | null {
-  if (typeof value !== 'string' || /[{}]/.test(value)) return null;
+  if (typeof value !== 'string') return null;
   const url = URL.parse(value);
   if (url === null || url.username !== '' || url.password !== '') return null;
+  // The stored form too: a wide brace in a host name becomes a plain one there.
+  if (/[{}]/.test(value + url.href)) return null;
   const local = url.protocol === 'http:' && LOOPBACK.test(url.hostname) && localEnvironment();
   if (url.protocol !== 'https:' && !local) return null;
   return value.length <= MAX_URL_LENGTH && url.href.length <= MAX_URL_LENGTH ? url.href : null;
