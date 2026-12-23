@@ -163,6 +163,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // TAS9: what the assistant read from a user's file, kept for one day. It may hold personal data,
+  // so it is never rewound; a row whose file is gone is reached by nobody and swept.
+  assistant_files: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.

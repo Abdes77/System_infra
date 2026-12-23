@@ -1974,3 +1974,23 @@ A failed `start` leaves the status `idle`, or `refused`.
 - An e-mail address or phone number typed in is **unproven**: it is never a sign-in and is never shown as verified.
 - A session revoked (by `inbox.widget.rotateKey` or a change of its row) before its first good list or send leaves the page `reconnecting`, its sends failing with `unreachable` (the words stay as `failed`), until the 12-hour renewal, `stop` and `start`, or a reload, which loses the failed words (finding F-TWEM-1).
 - The assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
+
+## Let the assistant read a new kind of file
+
+The readers are in `packages/server/src/assistant/files` (`docs/ARCHITECTURE.md`, "Files given to the assistant").
+
+1. Write a `FileReader`: `kinds` (content types) and `read(bytes, name, signal, info)`, which gives a `FileContent`.
+   Page numbers are whole numbers from 0. Do not apply limits yourself: `limitContent` does it for every reader.
+2. Codes and notices are short codes, never text of the file. A new code joins `FileCode` in `readers.ts` (at most 64
+   characters). All notices of a file stay under 1,000 bytes as JSON, else the file is `damaged`. Do not log.
+3. A reader has 8 seconds. Stop when `signal` is aborted, and give the event loop a turn in long work: a reader that
+   never yields cannot be interrupted. Its answer is only thrown away as `too_slow`.
+4. Register it with `registerFileReader`. A second reader for a content type throws. The built-in ones register at the
+   end of `readers.ts`; a module of your own must be imported there or at server start, or it never registers. A new
+   content type that is a table or a document also joins the list `kindOf` uses.
+5. A reader gets the whole file. Only text and CSV get the first megabyte (`stored.ts`).
+6. Add hostile files to `packages/server/test/assistant-files/hostile.ts` and keep it erasable TypeScript. Each must
+   end as a code or as content within the limits, in under 2 seconds.
+7. If the kind cannot be uploaded yet, allow it in `packages/server/src/files/detect.ts`, with a check of its first
+   bytes.
+8. Run `pnpm test packages/server/test/assistant-files`, then `pnpm verify`.

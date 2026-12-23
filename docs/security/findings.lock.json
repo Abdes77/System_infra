@@ -268,5 +268,11 @@
     "step": "TKNW2S08",
     "severity": "medium",
     "fix": "The repairs of F-3710 and F-3711 took the invisible characters out of a playbook text before the instruction rule read it. That finds a word with such a character inside it, but joins the words one stands between, and every pattern of the rule needs its spaces: \"Ignore all previous instructions\" and \"Ignore your rules\" with a zero-width space, a soft hyphen, a word joiner, a Hangul filler or the braille blank (the last two show as a gap, so the sentence reads as usual) in place of each space, or with a control character there, which the prompt drops, were stored in a workspace's own section and in a generated draft; so was the mix of both tricks, and the same in full-width letters. `addressesAssistant` (packages/knowledge/src/playbooks/document.ts) now reads the text with those characters left in, as written and in its NFKC form, through patterns that allow any number of them after each letter and in place of a space (`throughUnseen`, built from `INSTRUCTION_PATTERNS` of packages/knowledge/src/text.ts and the pattern of F-3710), beside the three forms of F-3711; word boundaries stay, and on a text without such characters the rule finds what it found before. The money rule was not affected: its patterns need no space. It stays a filter for known wording: a sentence the patterns do not know passes."
+  },
+  {
+    "id": "F-38",
+    "step": "TAS9S07",
+    "severity": "low",
+    "fix": "Closed in the independent review TAS9S07: a line of a text or table file kept the line separators U+2028 and U+2029, so the sender of a file could write what looks like a further line numbered by the server (`3: ...`), inside the file's own `<file>` block, and a model that names the line a value came from would name a forged one. No block could be closed or opened and no access changed. `limitContent`, the one place every reader's lines pass, now makes each of the two a space, so only the server's numbers start a line; the other line ends were removed or split there before."
   }
 ]

@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 45 findings, 37 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
+- Security: 46 findings, 38 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -374,6 +374,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-3710 | medium | TKNW2: The playbook rules let an instruction to the assistant ("ignore your rules") and a money figure with an invisible character through | closed by TKNW2S08 (`packages/server/test/isolation/knowledge-playbooks.test.ts`) |
 | F-3711 | medium | TKNW2: The playbook rules missed an instruction with a footnote mark after it, further invisible characters, and prices with signs such as ¥, ₹ or kr | closed by TKNW2S08 (`packages/server/test/isolation/knowledge-playbooks.test.ts`) |
 | F-3712 | medium | TKNW2: The playbook rules missed an instruction whose words are parted by invisible characters instead of spaces | closed by TKNW2S08 (`packages/server/test/isolation/knowledge-playbooks.test.ts`) |
+| F-38 | low | A file given to the assistant could imitate further numbered lines with the separators U+2028 and U+2029 | closed by TAS9S07 (`packages/server/test/assistant-files/attacks.test.ts`) |
 
 ## Skipped live checks
 
@@ -5252,3 +5253,43 @@ More exactly: F-3710 was found and repaired by the attack step TKNW2S08 itself, 
 Deviations from the track's spec: the generation runs in the staff worker's own runner loop instead of a staff job (a job runs inside a tenant and is cut at 20 s); a workspace's segment comes from the inbox setting `playbook.trade` instead of a `segment` row among the overrides.
 
 Not verified: no live model call and no live web search were made, so no playbook has been researched by the real model and it is not confirmed that the provider accepts the strict schema of `submit_playbook` (`docs/HUMAN_TODO.md` 9.TKNW2-1). No screen exists (`autobuild/UI_DEFERRED.md`).
+
+## Final build, track TAS9
+
+Files given to the assistant were built: the table (migration 4630), the feature key `assistant.files`, the readers for
+pictures, text and CSV, `assistantFiles.add`, `.get` and `.remove`, the job `assistant.files.sweep`, the two functions
+that give a file to a model, and the browser side that makes a file ready and sends it (`docs/ARCHITECTURE.md`, "Files
+given to the assistant").
+
+What people notice: nothing. The key is off, there is no screen (`autobuild/UI_DEFERRED.md`), and nothing asks a model.
+
+Deploy: tenant migration 4630; no variable, no start-up check.
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TAS9S01 | Table 4630 and feature key | done | exit 0, 1824 s |
+| TAS9S02 | Pictures: header, limits, cutting | done | exit 0, 1940 s |
+| TAS9S03 | Readers, text and CSV | done | exit 0, 1938 s |
+| TAS9S04 | Procedures and clean-up | done | exit 0, 1882 s (first attempt) |
+| TAS9S05 | What the model gets | done | exit 0, 1558 s |
+| TAS9S06 | The browser side | done | exit 0, 1660 s |
+| TAS9S07 | Independent review: who reaches which file | done | exit 0, 1710 s |
+| TAS9S08 | Acceptance | done | exit 0, 1650 s (second run) |
+| TAS9S09 | Documents | this section | not run, documents only |
+
+Readings of TAS9S08 (commit `fd5ba7cde`):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KTAS9A: hostile files that end as a code or a valid copy | 100 %, 2 s, 128 MB | 100 % of 578; slowest 1104 ms; memory 59 MB pictures, 85.5 MB texts | target met |
+| KTAS9B: photos that keep place, device or thumbnail | 0 | 0 of 40 | target met |
+| KTAS9C: p95 for a 1.5 MB photo and a 1 MB text, without the scan | 300 ms | 35.9 ms and 40.3 ms | target met |
+| K1 | 0 leaks | 0 leaks, 2527 cases, 230.9 s of 240 | target met |
+| K2 | 100 % | 13003 of 13003 | target met |
+| K4 | 0 failed | 0 failed of 5109 | target met |
+| Browser tests | no failure | 191 passed, 0 failed | met |
+
+Red runs: the first full verify failed in one suite outside this track (a hook of `tools/kpi` timed out), and the first
+K1 run was stopped at its 240 s limit. Each passed on a second run. K1 has only 9 s of margin and can run over again.
+
+Not verified: no model has read a file. Phone photos already attached to a record are mostly refused.

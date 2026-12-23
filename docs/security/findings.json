@@ -493,5 +493,16 @@
     "test": "packages/server/test/isolation/knowledge-playbooks.test.ts (F-3712: TKNW2 attack 5 for a workspace's override, TKNW2 attack 11 for a generated draft; the new texts were stored before the repair)",
     "step": "TKNW2S08",
     "closedBy": "packages/server/test/isolation/knowledge-playbooks.test.ts"
+  },
+  {
+    "id": "F-38",
+    "title": "A file given to the assistant could imitate further numbered lines with the separators U+2028 and U+2029",
+    "severity": "low",
+    "boundary": "What a model gets of a file (part 46, D13)",
+    "where": "packages/server/src/assistant/files/limits.ts (limitContent)",
+    "fix": "Closed in the independent review TAS9S07: a line of a text or table file kept the line separators U+2028 and U+2029, so the sender of a file could write what looks like a further line numbered by the server (`3: ...`), inside the file's own `<file>` block, and a model that names the line a value came from would name a forged one. No block could be closed or opened and no access changed. `limitContent`, the one place every reader's lines pass, now makes each of the two a space, so only the server's numbers start a line; the other line ends were removed or split there before.",
+    "test": "packages/server/test/assistant-files/attacks.test.ts (F-38: a text, a table and a document whose lines hold both separators before a number and a colon: split at every line end there is, the block has the server's numbers only, each once and in order)",
+    "step": "TAS9S07",
+    "closedBy": "packages/server/test/assistant-files/attacks.test.ts"
   }
 ]

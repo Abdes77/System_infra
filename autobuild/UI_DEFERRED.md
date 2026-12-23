@@ -369,3 +369,11 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW2 (owner rul
 | --- | --- | --- | --- |
 | TKNW2 | TKNW2S10 | Staff, playbooks by segment: list the segments with their published version; start a generation and see it run or fail with its code; compare the versions of a segment (issues, completeness, difference to the published one, research pages); edit a document into a new draft; publish a draft. Source titles come from web pages and are shown as plain text. A list of versions without their documents may be needed first (TKNW2-06-1) | `staff.playbooks.list`, `staff.playbooks.generate`, `staff.playbooks.edit`, `staff.playbooks.publish` (`staff.playbooks.*`) |
 | TKNW2 | TKNW2S10 | Tenant, the playbook of its segment by section (published or built-in placeholder, own sections marked, a stored section that is no longer valid shown as such); replace or reset a section; the segment chosen through the AI settings' trade (`inbox.ai.settings.*` needs the feature `inbox.ai.reply`; without it a workspace stays on the general placeholder). Needs catalog texts for the refusal codes `schema`, `money_outside_price_norms`, `instruction_text`, `duplicate`, `playbook_not_storable` | `knowledge.playbook.get`, `knowledge.playbook.override`, `knowledge.playbook.reset` (`knowledge.playbook.*`), `inbox.ai.settings.get`, `inbox.ai.settings.set` |
+
+### Track TAS9 (files given to the assistant), added by TAS9S09
+
+The procedures are built and tested; `loadAssistantFiles()` of `@erp/runtime` prepares and sends a file (owner rule of 9 December 2026, builder rule 16). Track TAS7 builds the plain form.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TAS9 | TAS9S09 | Attach a file in the assistant: drop it, take a photo or choose it; show "checking" while it waits, then ready or why it cannot be read and what was left out (texts for these codes are still to be written); remove it | `files.*`, `assistantFiles.*` |

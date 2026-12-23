@@ -2459,6 +2459,7 @@ Tenant procedures (oRPC, all under `/api/rpc`):
 | `ai` (feature `ai.history`) | `converse`, `conversationList`, `conversationGet`, `conversationRemove` (T13D. `converse`: a question inside a stored conversation of the user, `conversationId` null starts one; checks `ai.chat` in the handler; effect `spend`; refused for a support session or a preview; a `messageId` already asked answers the stored answer without the model; one `commitChange` after the model answered, the conversation row locked. `conversationList` (T13DS03b): `{ cursor?, limit? 1 to 50 }` → `{ items: { id, title, updatedAt, closed }[], nextCursor }`, the caller's own conversations by `updated_at desc, id desc` on the cursor of `email/log.ts`, `closed` as stored; effect `read`. `conversationRemove` (T13DS03b): `{ id }` → `{ ok: true }`, one `commitChange` deleting the caller's conversation and its messages, audit `ai.conversation_remove`; another user's or an unknown id is `NOT_FOUND`; effect `change`. Both new ones refuse `feature_off`, `support_session` and `preview` as `converse` does. `conversationGet` (T13DS04): `{ id }` → `{ id, title, closed, closedReason: 'access_changed' | null, messages: { seq, role, parts, stopped, withheld, createdAt }[] }`; effect `read`; refuses `feature_off`, `support_session` and `preview` before anything is read or closed; another user's or an unknown id is `NOT_FOUND`; `Get` and `converse` compare `accessDigest(heldRoleIds, policy)` with the stored one and close a conversation whose digest differs for good (`commitChange`, audit `ai.conversation_close`, no text), after which `Get` returns no messages and `converse` refuses `conversation_closed`; an answer whose grounds do not all come back from the caller's store (`getMany`, slices of 200) or that overflowed is `withheld` with no parts, and `converse` gives the model neither it nor its question) |
 | `domains` (feature `domains.custom`, grant `customize`) | `list`, `request`, `verify`, `remove` |
 | `files` (feature `files.attachments`) | `uploadStart`, `uploadComplete`, `pending`, `info`, `download` (track T03, design part 3 §4.4: `uploadStart` checks name, type and size, writes a `tenant.file_objects` row `uploading` and answers a 10-minute upload link signed for exactly that file, size, type and hash; `uploadComplete`, only the uploader's unfinished upload, reads size and first 4,096 bytes from the object store outside any transaction, then sets `scanning` and queues `files.scan`, or sets `failed` and removes the object; `pending` lists the caller's unattached files of up to 20 ids; T03S17: `info` and `download` read the record through the caller's store and serve only ids found in the value of an `attachment` field the caller sees, `NOT_FOUND` otherwise; `download` signs a 60-second link only for a `clean` file, inline only for PNG, JPEG, GIF, WebP and PDF, and answers `CONFLICT` `file_not_ready` or `file_blocked` otherwise) |
+| `assistantFiles` (feature `assistant.files`) | `add`, `get`, `remove` (track TAS9: the caller's own upload that no record holds, handed to the assistant for 24 hours from its upload; everything else, a support session, a preview and a tenant without `files.attachments` answer `NOT_FOUND`; `add` and `get` read the file once it is `clean`, outside any transaction, and store its lines in `tenant.assistant_files`; at most 20 per user; `remove` deletes that row, the daily job `assistant.files.sweep` the expired ones) |
 | `emailDomains` (feature `email.domains`, grant `customize`) | `list`, `add`, `check`, `remove` |
 | `emailSenders` (feature `email.domains`, grant `customize`) | `list`, `create`, `update`, `remove` |
 | `emailSettings` (feature `email.domains`, grant `customize`) | `get`, `set`, `sendTest` |
@@ -8918,3 +8919,58 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D11. No files are sent by this client.
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+
+## Files given to the assistant (track TAS9)
+
+A user can hand a photo, a text or a table to the assistant, which may use it for one day. This track builds the
+way from the upload to what a model gets (`FileForModel`). Nothing asks a model here, and nothing outside the track
+calls the two functions yet.
+
+**The way of a file.**
+
+1. `files.uploadStart` and `files.uploadComplete` take the bytes, as for any attachment. The job `files.scan` scans
+   them.
+2. `assistantFiles.add` names the upload to the assistant and writes its row in `tenant.assistant_files`, state
+   `waiting`. At most 20 files of a user at a time.
+3. Once the scan has answered, the next `add`, `assistantFiles.get` or `fileForModel` reads the file, outside any
+   transaction, and stores the result: `ready` with numbered lines and notices, or `unreadable` with a code. An
+   infected or failed file is `unreadable` with `file_blocked`, and none of its bytes are read. The first reading
+   stored stays.
+4. `fileForModel(ctx, fileId)` gives the caller's own file to a model: a cut copy of a picture, or lines in a closed
+   `<file>` block, at most 8,000 characters a call. It answers `file_not_ready` while the scan is not done.
+
+**Who reaches a file.** Only its uploader, only while no record holds it, and only for 24 hours from the upload.
+This condition is part of every statement, also of those that write. Everything else is `NOT_FOUND` with no reason.
+The same answer goes to a support session, a preview, and a workspace that lacks `assistant.files` or
+`files.attachments`. Without an object store the procedures answer `files_not_configured`.
+
+**The table** (migration 4630) holds one row per file: kind, state, code, notices, the hash of the original, and the
+lines as `[page, text]` (never the bytes of a picture). It is protected per tenant. A row lasts a day because an
+upload that no record holds lasts only that long (`files.sweep`), and because the hash shows within that day that the
+same paper came again (track TAS2 will use this). After the day nobody reaches the row, but it is deleted only by the
+next daily run of the job, so it can lie in the table for up to about two days.
+
+**Procedures, job, key.** `assistantFiles.add`, `.get` and `.remove` all have effect `change`, since `get` may store a
+reading. A read-only workspace gets none of them. `remove` deletes the row; the upload goes with `files.sweep`. The job
+`assistant.files.sweep` runs daily per tenant. It deletes expired rows, and it empties the lines of a younger row whose
+file a record holds or whose bytes are gone. Its feature is `core`, so it also runs after the key is switched off.
+The feature key is `assistant.files`, off unless granted. It works only with `files.attachments`.
+
+**A file a record holds.** `attachmentForModel(ctx, {typeId, recordId, fieldId, fileId})` uses the same gate as
+`files.download` (`fileForDownload`), with the caller's own rights. No byte is read before that check gives the file.
+It writes no row and keeps no copy.
+
+**Reading.** One registry of readers by content type, with a limit of 8 seconds. Every reader's lines pass one place:
+control characters, direction marks and invisible tag characters are removed (zero-width characters stay, since
+scripts and emoji need them), a line over 2,000 characters is divided, and a file is cut at 200,000 characters or
+50,000 lines, each with a notice. Of a text or CSV file only the first megabyte is read. CSV rows become one line each.
+A failure is a code, never an error that carries text of the file.
+
+**Pictures** are never decoded on the server. One walk over the parts of a JPEG or PNG copies only what is needed to
+show it: place, device and thumbnail are left out. A picture over 2,576 pixels a side, one whose cut copy is over
+3,750,000 bytes, or one that must be turned, is refused. GIF and WebP are refused. The cut copy is made anew at each
+call.
+
+**The browser side** is `loadAssistantFiles()` of `@erp/runtime`, loaded only when used. `prepareFile` draws a picture
+again, upright, at most 2,048 long, as JPEG, and writes a text that is not UTF-8 again as UTF-8. `sendFile` then
+uploads it and calls `assistantFiles.add`. There is no screen yet.

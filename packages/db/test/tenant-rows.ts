@@ -797,4 +797,14 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       rows: [{ tenant_id: tenantId, id: newId(), type_id: newId() }],
     },
   }),
+  // A file given to the assistant (TAS9, migration 4630), not read yet.
+  assistant_files: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      file_id: newId(),
+      user_id: newId(),
+      kind: 'document',
+      expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
 };

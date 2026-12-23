@@ -103,19 +103,20 @@ describe('the kinds of design part 38, 2.4', () => {
   // T09FS05 adds the scheduled imports, `import_schedules`, as `restore`.
   // TINB2S01 adds two keep tables (inbox_widget_sessions, inbox_wa_templates).
   // TKNW2S02 adds TKNW2's `knowledge_playbook_overrides` (tenant configuration, `restore`).
+  // TAS9S01 adds `assistant_files` as `keep`: read results of one day that may hold personal data.
   // T06AS01: the change log is evidence of what changed, a feed epoch never goes back.
   // TS10A's move tables at its merge of main (docs/DECISIONS.md, "Final build, track TS10A"): two
   // guard, one transient.
   const FEED_KEEP = ['change_log', 'change_feed_epoch'];
-  it('keeps the change log and the feed epoch, 43 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2)', () => {
+  it('keeps the change log and the feed epoch, 44 keep in all (T06A, T11A, T19A, T20A, T05, T12F, T13D, TINB2, TAS9)', () => {
     expect(FEED_KEEP.map((t) => TENANT_TABLES[t]?.restore)).toEqual(['keep', 'keep']);
-    expect(of('keep')).toHaveLength(43);
+    expect(of('keep')).toHaveLength(44);
   });
 
-  it('has 56 restore, 41 keep, two counters, three transient and three guard', () => {
+  it('has 56 restore, 42 keep, two counters, three transient and three guard', () => {
     expect(of('restore')).toHaveLength(56);
     // T06A's two tables are counted by the case before this one.
-    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(41);
+    expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(42);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.network_policy?.restore).toBe('keep');
     expect(TENANT_TABLES.ai_conversations?.restore).toBe('keep');

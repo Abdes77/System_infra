@@ -12,6 +12,7 @@ import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
 import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
+import { registerAssistantFilesSweepJob } from './assistant-files-sweep.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
@@ -78,6 +79,7 @@ export function registerServerJobs(): void {
   registerImportSchedulesFireJob();
   registerImportSchedulesArmJob();
   registerFileJobs();
+  registerAssistantFilesSweepJob();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
   registerNotificationsCleanupJob();

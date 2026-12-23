@@ -51,7 +51,27 @@ Nothing: no screen, the key is off.
 
 ## Independent review
 
-Step S07, on Fable at high effort: `attachmentForModel` is a new way to the bytes of attachments.
+Step S07: `attachmentForModel` is a new way to the bytes of attachments, a change to permissions, so its review before the merge belongs on Fable at high
+(`autobuild/COORDINATION.md` section 13). The plan names Opus at high and `models` holds no `fable`, so a missed moment is safe and no build ever escalates to Fable. **The track
+session** switches Fable on for this one review:
+
+1. When the builder of TAS9S07 has finished: `node autobuild/ab.mjs pause "TAS9S07: Fable usage"`, then `gate --wait 540` until it answers. On `fail`: `resume`, `next`, and do the same at the next
+   build gate. On `pass` the build is committed and no review is issued.
+2. Read `usageScopes.*.utilization` of the newest `rate_limit_event` of this session (`list_events`, kind `rate_limit_event`). No figure means Opus.
+3. Under 0.70: in `autobuild/plan.json` add `"fable"` to `models` and set `review` of TAS9S07 to `{ "model": "fable", "effort": "high" }`. Else change nothing; the reviewer then writes the
+   line in `autobuild/FABLE_OWED.md`, which the gate demands. No `replan`: it refuses while a step is open.
+4. `resume`, `next`: the review is issued on the model named.
+5. **Fable refuses** (usage limit, overload, API error) and wrote nothing: `pause`; `gate --wait 540` until it answers `fail` (after `no_work` twice); set `models` and `review` back to Opus; `resume`; `next`
+   issues the review on Opus. Do not edit the plan before that `fail`: the edit would be undone. The merge does not wait for Fable.
+6. When the reviewer has finished: `pause` before its gate, then the gate. On `pass`: set `models` and `review` back to Opus, add a line to `autobuild/PLAN_REVIEW.md` which model reviewed, `resume`,
+   `next`. So TAS9S08 and TAS9S09 cannot reach Fable. On `fail`: Opus again as in 5, unless the usage is still under 0.70.
+
+"The strongest model" in `autobuild/ORCHESTRATOR.md` (rescue, replan, corrections) means Opus at high in this track.
+
+## When the acceptance is red
+
+TAS9S08 repairs nothing and answers `BLOCKED`. The track session replans, it does not block the step: TAS9S08a (repair; build and review Opus at high; owns the files of the red suite; checks: that
+suite and the static phases) and TAS9S08b (the brief and checks of TAS9S08 with the new id), and TAS9S09 depends on TAS9S08b.
 
 ## Frozen clauses changed
 
@@ -76,18 +96,18 @@ What a file means (TAS2); PDF, Word, e-mail, spreadsheets (TAS12); reading HEIC 
 ## Step outline
 
 Models by section 13: Sonnet at medium for a build step in one package with its tests named; Opus at high for steps across packages, on
-the database or on concurrency; every review by an agent that did not see the work. No step builds on Fable.
+the database or on concurrency; S05 on Opus because it opens a new way to attachments (permissions); every review by an agent that did not see the work. No step builds on Fable.
 
 | Step | Title | Kind | Produces, proven by | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TAS9S01 | Table and key | build | `4630`, factory, grants, feature. `pnpm db:migrate` twice, `pnpm kpi:k1 --gate`, `pnpm kpi:k4 --gate` | opus, high | opus, high | Q46.160 |
-| TAS9S02 | Pictures | build | Header, limits, cutting, hostile files. `pnpm test packages/server/test/assistant-files` | opus, high | opus, high | Q46.163 |
-| TAS9S03 | Readers, text, CSV | build | Registry, lines, the word `export` before `neutral` if it is missing (nothing is moved). The same suite | opus, high | opus, high | Q46.162, Q46.164 |
+| TAS9S02 | Pictures | build | Header, limits, cutting, hostile files. `pnpm test packages/server/test/assistant-files` | sonnet, medium | opus, high | Q46.163 |
+| TAS9S03 | Readers, text, CSV | build | Registry, lines, the word `export` before `neutral` if it is missing (nothing is moved). The same suite | sonnet, medium | opus, high | Q46.162, Q46.164 |
 | TAS9S04 | Procedures and sweep | build | Q46.161; the job killed and run twice; isolation inputs. The suite, `pnpm kpi:k1 --gate` | opus, high | opus, high | Q46.161 |
 | TAS9S05 | For the model | build | `fileForModel`, `attachmentForModel` with the caller's store. The suite | opus, high | opus, high | Q46.165 |
 | TAS9S06 | The browser side | build | `prepareFile`, `sendFile` with a fake canvas; one browser test that a turned photo comes out upright and without its place. `pnpm test packages/runtime`, `pnpm test:e2e` | sonnet, medium | opus, high | Q46.166 |
-| TAS9S07 | Independent review | review | `attachmentForModel` and who reaches which file; a read as the sender of a hostile file and as a colleague; findings repaired, each with a case. `node tools/checks/findings.mjs --closed TAS9S07`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | **fable, high** | Q46.167 |
-| TAS9S08 | Acceptance | accept | `pnpm accept:run --only verify,test:e2e,check:selftest,kpi:k1,kpi:k2,kpi:k4 --strict` | sonnet, medium | none | all |
-| TAS9S09 | Documents | docs | Q46.168 | sonnet, medium | sonnet, medium | Q46.168 |
+| TAS9S07 | Independent review | review | `attachmentForModel` and who reaches which file; a read as the sender of a hostile file and as a colleague; findings repaired, each with a case. `node tools/checks/findings.mjs --closed TAS9S07`, `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` | opus, high | opus, high; **fable, high** when the session switches it on ("Independent review") | Q46.167 |
+| TAS9S08 | Acceptance | accept | A full `pnpm verify`, then `pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict`; the gate reads the evidence | sonnet, medium | none | all |
+| TAS9S09 | Documents | docs | Q46.168 | sonnet, medium | opus, high | Q46.168 |
 
-Order: S01, S02, S03 beside each other; S04 after them; S05 after S04; S06 any time after S04; S07 to S09.
+Order: S01, S02, S03 one after another; S04 after them; S05 after S04; S06 any time after S04; S07 to S09.

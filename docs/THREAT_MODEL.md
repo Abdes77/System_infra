@@ -1027,3 +1027,25 @@ What remains:
 - The records behind a total are listed just before the total is computed, in a read of their own.
   A record that comes into the user's reach between the two is in the total but not in the grounds;
   it matters only when that record later leaves their reach again (T13DS09 review).
+
+## Files given to the assistant (track TAS9)
+
+A member hands a file to the assistant (`docs/ARCHITECTURE.md`, "Files given to the assistant"). Actors: a colleague
+or a member of another tenant who wants the file; whoever made the file, also an outside sender. No model is asked in
+this track.
+
+| Boundary | Threat | Control | Proof |
+| --- | --- | --- | --- |
+| another person's file | a colleague or another tenant names its id | reached only by the uploader, while no record holds it, for 24 hours; the condition is in every statement; one `NOT_FOUND` for every reason; the table is protected per tenant | `packages/server/test/assistant-files/procedures.test.ts` |
+| attachments through the assistant | a member gets a record's file that `files.download` would refuse, or a support session or preview gets one | `attachmentForModel` uses the gate of `files.download` with the caller's own rights before any byte is read, and keeps nothing; support sessions and previews get nothing | `packages/server/test/assistant-files/for-model.test.ts` |
+| orders inside a file or its name | text in a file or name closes the `<file>` block, opens another or fakes a numbered line | `<` and `>` become look-alikes; marks and line separators are removed or made spaces; only the server numbers lines | `packages/server/test/assistant-files/attacks.test.ts` |
+| hidden data (picture) | a photo carries place, device or thumbnail | only the parts needed to show a picture are copied | `packages/server/test/assistant-files/pictures.test.ts` |
+| hidden data (text, table) | a text carries characters that no person sees | control characters, direction marks and invisible tag characters are removed, and the user is told so | `packages/server/test/assistant-files/readers.test.ts` |
+| a file made to do harm (picture) | a picture made to break a decoder or use up memory or time | nothing is decoded; one bounded walk; limits on sides and bytes | `packages/server/test/assistant-files/pictures.test.ts` |
+| a file made to do harm (text, table) | a text or table made to use up memory or time | limits on bytes read, characters, lines and time; a failure is only a code | `packages/server/test/assistant-files/readers.test.ts` |
+| file text in logs | a name, a line or hidden bytes reach a log, an error report, audit or an event | nothing in the track logs; audit and events hold only file ids, state, code and the rule of the clean-up; a refused write raises an error without the database's text | `packages/server/test/assistant-files/attacks.test.ts` |
+
+Residual: the words of a file still reach a model that is given them. Whoever calls these functions must treat them as
+data and must not act on orders in them. Zero-width characters stay in a text, and a colour profile stays in a picture
+with any text it holds. The lines of a file can lie in the table for up to about two days, though nobody reaches them
+after the first.

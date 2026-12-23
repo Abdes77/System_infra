@@ -5,6 +5,7 @@ import { access } from './access.ts';
 import { ai } from './ai.ts';
 import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
+import { assistantFiles } from './assistant-files.ts';
 import { audit } from './audit.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
@@ -84,6 +85,7 @@ export const contract = {
   design,
   offline,
   files,
+  assistantFiles,
   inbox,
   limits,
   schedule,

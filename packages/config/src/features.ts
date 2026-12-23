@@ -360,6 +360,11 @@ export const FEATURES = [
     description:
       'The industry playbook of the workspace: the published one of its trade, with its own sections, in the AI replies; off unless granted',
   },
+  {
+    key: 'assistant.files',
+    description:
+      'Files given to the assistant, which reads them for one day; works only with files.attachments; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];
