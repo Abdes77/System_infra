@@ -37,6 +37,11 @@ export function PageStateView({ state, children }: { state: PageState; children?
       box.current?.focus();
   }, [over, retried]);
 
+  // The retry failed as well: it is over, and a later load is an ordinary one again.
+  useEffect(() => {
+    if (state.kind === 'error') setRetried(null);
+  }, [state.kind]);
+
   return (
     <div
       ref={box}

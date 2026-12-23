@@ -403,6 +403,20 @@ describe('PageFrame', () => {
     expect(host.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
   });
 
+  it('shows a later load as an ordinary one after a retry that failed too', async () => {
+    const failed: PageState = { kind: 'error', onRetry: () => {} };
+    await render(frame(failed));
+    await click(button('Try again'));
+    await render(frame({ kind: 'loading' }));
+    await render(frame(failed));
+    expect(document.activeElement).toBe(button('Try again'));
+
+    // The page loads something else (another filter), without a press on "Try again".
+    await render(frame({ kind: 'loading' }));
+    expect(host.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('shows the words of the page for its error and leaves the focus where the person went', async () => {
     await render(frame({ kind: 'error', onRetry: () => {}, text: 'No answer.' }));
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('No answer.');
