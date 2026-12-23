@@ -186,6 +186,41 @@ describe('answers', () => {
     expect(delta(world, HOME_ID, '$select=id').status).toBe(400);
   });
 
+  it('holds every other path to its own query, and a list token to its list', () => {
+    const world = microsoftWorld({ lists: 'token' });
+    const one = `/me/contacts/${encodeURIComponent(hand(1))}`;
+    const board = `/me/distributionLists/${encodeURIComponent(GROUP_IDS.styrelsen)}`;
+    const folders = '$select=id,parentFolderId&$top=100';
+    for (const [path, query] of [
+      ['/me', ''],
+      ['/me', '$select=id'],
+      [one, ''],
+      [one, '$select=id'],
+      [one, `${SELECT}&$expand=extensions`],
+      [folder(KUNDER_ID), '$select=id,parentFolderId'],
+      ['/me/contactFolders', '$select=id,parentFolderId'],
+      ['/me/contactFolders', '$select=id,displayName,parentFolderId&$top=100'],
+      ['/me/contactFolders', `${folders}&$skip=-1`],
+      ['/me/contactFolders', `${folders}&$expand=childFolders`],
+      [`${folder(KUNDER_ID)}/childFolders`, '$select=id,parentFolderId&$top=50'],
+      ['/me/distributionLists', folders],
+      [board, ''],
+      [board, '$expand=owners'],
+      // The address of a next link is not one the fake answers.
+      [`/me/contactFolders('${HOME_ID}')/contacts/delta`, SELECT],
+    ] as const) {
+      const size = path.endsWith('/delta') ? { size: 100 } : {};
+      const answer = ask(world, path, query, size);
+      expect([answer.status, codeOf(answer)], `${path}?${query}`).toEqual([400, 'BadRequest']);
+    }
+    world.addFolders(150);
+    const next = tokenQuery(nextOf(topFolders(world)) as string);
+    expect(topFolders(world, next).status).toBe(200);
+    expect(topFolders(world, `${next}&$skip=100`).status).toBe(400);
+    expect(childFolders(world, ROOT_ID, next).status).toBe(400);
+    expect(groupList(world, next).status).toBe(400);
+  });
+
   it('gives the home request, one person and one folder', () => {
     const world = microsoftWorld();
     const home = ask(world, '/me/contacts', '$select=id,parentFolderId&$top=1');
@@ -287,8 +322,9 @@ describe('answers', () => {
     world.expireMarks();
     const gone = delta(world, HOME_ID, tokenQuery(link));
     expect([gone.status, codeOf(gone)]).toEqual([410, 'syncStateNotFound']);
-    expect(gone.headers.location).toContain('?$deltatoken=');
-    expect(gone.headers.location?.endsWith('$deltatoken=')).toBe(true);
+    expect(gone.headers.location).toBe(
+      `https://graph.microsoft.com/v1.0/me/contactFolders('${HOME_ID}')/contacts/delta?$deltatoken=`,
+    );
   });
 
   it('gives lists of 100 and then a next link, by $skip or $skiptoken', () => {
@@ -346,6 +382,23 @@ describe('folders', () => {
     expect(mailbox(world)).toHaveLength(425);
   });
 
+  it('has mail at example.com and mobile numbers of the range kept for fiction only', () => {
+    let numbers = 0;
+    for (const row of mailbox(microsoftWorld())) {
+      for (const { address } of row.emailAddresses as { address: string }[]) {
+        expect(address).toMatch(/^$|^\/o=|@example\.com$/i);
+      }
+      const { mobilePhone, businessPhones, homePhones } = row as Record<string, Json>;
+      for (const number of [mobilePhone, businessPhones, homePhones].flat()) {
+        if (number === null || number === '') continue;
+        numbers += 1;
+        // 070-174 06 05 to 070-174 06 99.
+        expect(number).toMatch(/^\+46 70 174 06 (0[5-9]|[1-9]\d)$/);
+      }
+    }
+    expect(numbers).toBeGreaterThan(100);
+  });
+
   it('has ids like those of Microsoft, apart also when case is ignored', () => {
     const rows = mailbox(microsoftWorld());
     const all = [
@@ -370,12 +423,11 @@ describe('folders', () => {
     const bytes = rows.map((row) => Buffer.byteLength(JSON.stringify(row)));
     const first = bytes.slice(0, 100);
     expect(first.reduce((a, b) => a + b, 0) / 100).toBeLessThanOrEqual(1_200);
-    const longest = Math.max(...first);
+    // None of them is long by itself either: only so does the repeated page stay small.
+    expect(Math.max(...first)).toBeLessThanOrEqual(1_300);
     for (const n of [1, 14]) {
       expect(rows.findIndex((row) => row.id === hand(n))).toBeGreaterThanOrEqual(100);
     }
-    for (const [i, size] of bytes.entries())
-      if (size > longest) expect(i).toBeGreaterThanOrEqual(100);
     for (const i of [0, 100, 200, 300]) expect(rows[i]?.displayName).toBeTruthy();
   });
 
@@ -435,12 +487,11 @@ describe('people', () => {
     expect([get(11).displayName, get(11).companyName]).toEqual([null, 'Sundets Rör AB']);
     expect(get(12).otherAddress).toBeTruthy();
     expect([get(12).displayName, get(12).companyName]).toEqual([null, null]);
-    const empty = JSON.stringify(['', [], {}]);
     for (const [name, value] of Object.entries(get(13))) {
       if (['id', 'parentFolderId', 'createdDateTime', 'lastModifiedDateTime'].includes(name)) {
         continue;
       }
-      expect(value === null || empty.includes(JSON.stringify(value)), name).toBe(true);
+      expect(['null', '""', '[]', '{}'], name).toContain(JSON.stringify(value));
     }
     expect(LONG_NOTES).toHaveLength(30_000);
     expect(get(14).personalNotes).toBe(LONG_NOTES);
@@ -475,6 +526,17 @@ describe('people', () => {
       const time = rows.get(row.id)?.lastModifiedDateTime as string;
       expect(row.changedAt).toBe(time.replace('Z', '.000Z'));
       expect(row.cells?.folder === null).toBe(rows.get(row.id)?.parentFolderId === HOME_ID);
+    }
+    // Members that go into their cell as they are: the hand-typed cell is the text of the row.
+    const plain = CONTACT_COLUMNS.filter((column) => typeof get(1)[column] === 'string').filter(
+      (column) => !['birthday', 'createdDateTime', 'lastModifiedDateTime'].includes(column),
+    );
+    expect(plain).toHaveLength(25);
+    for (let n = 1; n <= 20; n += 1) {
+      const cells = contacts?.rows.find((row) => row.id === hand(n))?.cells;
+      expect(Object.keys(cells ?? {}).sort()).toEqual([...CONTACT_COLUMNS].sort());
+      for (const column of plain)
+        expect(cells?.[column], `${n} ${column}`).toBe(get(n)[column] || null);
     }
     expect(microsoftFake.notices).toEqual([
       { code: 'internal_address', object: 'contacts', column: 'email', count: 2 },
@@ -767,7 +829,7 @@ describe('asked', () => {
       expect(match(path), path).toBe(true);
     }
     expect(match('/me/events')).toBe(false);
-    expect(freeText).toContain('personalNotes');
+    for (const name of ['personalNotes', 'businessHomePage']) expect(freeText).toContain(name);
     expect(freeText).not.toContain('reason');
     expect(freeText).not.toContain('type');
     expect(idNames).toEqual(['id', 'parentFolderId', 'memberId']);

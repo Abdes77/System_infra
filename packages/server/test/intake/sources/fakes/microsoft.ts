@@ -111,7 +111,8 @@ function blank(): JsonObject {
   return out;
 }
 
-const phone = (n: number): string => `+46 70 174 06 ${String(n % 100).padStart(2, '0')}`;
+/** Only 070-174 06 05 to 06 99 are kept for fiction, so never one that ends in 00 to 04. */
+const phone = (n: number): string => `+46 70 174 06 ${String(5 + (n % 95)).padStart(2, '0')}`;
 const FIRST = ['Alva', 'Bosse', 'Cilla', 'Didrik', 'Elsa', 'Folke', 'Greta', 'Hugo', 'Ines'];
 const LAST = ['Aspvik', 'Brolund', 'Castberg', 'Dalstrand', 'Ekmyr', 'Forsby', 'Granlo'];
 
@@ -1371,6 +1372,7 @@ export const microsoftFake: SourceFake = {
     'jobTitle',
     'officeLocation',
     'profession',
+    'businessHomePage',
     'manager',
     'assistantName',
     'spouseName',
