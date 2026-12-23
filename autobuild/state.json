@@ -136,7 +136,8 @@
     },
     "TADKS16": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 0,
+      "rescued": true
     },
     "TADKS16B": {
       "status": "todo",
@@ -189,6 +190,11 @@
       "model": "opus",
       "effort": "high",
       "review": "applied"
+    },
+    "TADKS15B": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -212,6 +218,7 @@
     "TADKS13C",
     "TADKS14",
     "TADKS15",
+    "TADKS15B",
     "TADKS16",
     "TADKS16B",
     "TADKS17",
@@ -221,5 +228,13 @@
   ],
   "watchdog": "trig_01UixXaknxwn2khy4S7T5KU1",
   "runner_started_at": "2026-12-22T00:43:19Z",
-  "taken_over_at": "2026-12-23T16:20:37Z"
+  "taken_over_at": "2026-12-23T16:20:37Z",
+  "last_failure": {
+    "id": "TADKS16",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TADKS16.md) says:\nWritten by the orchestrator, not by a builder: no agent was started for this step and nothing was built.\n\nThe review of TADKS15 (autobuild/reports/TADKS15.review.md, points 2 and 3) found that the guard's worst case can be lower than what\na platform may spend. The histories of this step must not be built on that rule. A new step, TADKS15B, mends the kernel first; the gate\nof TADKS15 had already issued TADKS16, so the plan can only be changed from a rescue of it.",
+    "log": null,
+    "at": "2026-12-23T18:25:41Z"
+  }
 }
