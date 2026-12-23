@@ -1,0 +1,62 @@
+# TAS8S11 · Independent review of the whole track
+
+## Outcome
+
+This track decides what the assistant may do for a user, so an agent that saw none of the work reads all of it before the merge (`docs/REQUIREMENTS.md` section 12, `autobuild/COORDINATION.md` section 13, point 1). The step has two agents, and both start fresh: the **builder** makes a first attacking pass and
+repairs; the **reviewer**, on the strongest model, is the independent review of the **whole track**, not of the builder's diff. Each finding is repaired with a case that fails without the repair.
+
+The track's work: `git diff $(git merge-base origin/main HEAD)..HEAD --stat -- packages tools docs`. What both read (design 5.4):
+
+1. **`gate.ts` against the old `rpcStage`** (`git show origin/main:packages/server/src/middleware/rpc.ts`): the same checks, order and answers; nothing a request had before is missing.
+2. **Every row of class `read` and `write`** in `packages/server/src/assistant/rules/` against its handler. A `read` must save, send and spend nothing and return no secret and no link that works by itself; a `write` must stay inside the workspace, be visible and be changed back. Deleting, sending, publishing, speaking in the user's name, access, money and
+   settings for everybody are `always`; sign-in, sessions, sign-up, changing workspace, devices, push, paying for the subscription, everything that takes or returns a secret or a self-working link, mass data in one call, and the assistant's own procedures are `never`. In doubt the stricter class. The list of nine `write` rows in the check is right.
+3. **`decide`, `permitCovers`, `readPermit`, `resolveName`, `resolvePerson`** (`assistant/{decide,permit,resolve}.ts`). The rule: a save without asking needs asking switched off, `assistant.autosave`, mode `on`, a class `write`, nothing that reacts, at most 20 a turn and 200 a day, and a permit whose entry is unused and has exactly the same kind, type, record, fields and values;
+   every piece of a permit stands literally, as whole words, in one part the user typed in this message (at most 1,000 characters); names are equal, not contained, and found exactly once; a value has one reading. Anything else asks. TAS8S08c reads D6 so that an update may leave out the type when the name is unique over all types the user may read: judge whether that is safe. Try to make text from data add or change a save.
+4. **`reactsTo`**: every reader of record events, and every job that polls saved records, is registered in every process that asks; look for an `always` action whose effect a plain `records.update` can have (a booking, a conversation, an approval, a workflow); an error counts as true; look for a reader the check cannot see (another way to the outbox, a topic built from parts, `packages/server-admin`, `apps/worker`).
+5. **`runAction`**: the approval is required and kept (`none` only `read`, `permit` never `always`); the mode is asked; it refuses what is not of scope `tenant` or is lazy; a support session, a preview and a portal visitor are refused before anything is read; two contexts never mix (caches of `findActions`, of the mode, of cards).
+6. **Who may set the mode**, and what happens when it cannot be read; who can write the user's own switch.
+7. **Cards and results**: nothing left out of a card, no value the caller may not read, no text of an error or input in a log; `grounds` name every record.
+8. The walls of design 5.3 that this track holds: 1 (only what the user may), 2 (`always` and `never` depend on neither model nor switch), 4 (the card is the server's), 8 (staff can put all tenants on `ask_always` within 10 s).
+
+A repaired finding is recorded in `docs/security/findings.json` and `findings.lock.json` with `"step": "TAS8S11"` and `closedBy` naming a test file that contains the finding's id (next free `F-<n>`; `docs/HOWTO.md`, "Close a security finding"; if `main` took the number meanwhile the merge renumbers), then
+`node tools/checks/findings.mjs --report --write`. A finding of medium or higher that cannot be repaired here is `"step": "open"` with a reason naming its item in `docs/HUMAN_TODO.md` (`TAS8` in the item's text). Problems outside the track go into the report under `For the chain session:`. Small defects that are no security finding are repaired and listed in the report only.
+
+## Read
+
+- `docs/design/part-46.md` D3 to D6, 4.1, 5.1 to 5.4; `docs/contracts/permissions.md` clause 5.6, and `Open:` in `autobuild/reports/TAS8S10b.review.md` (after your own reading)
+- the files of points 1 to 7; not `autobuild/reports/**` before your own findings are formed
+
+## Rules
+
+- Builder rule 15 (`autobuild/RULES.md`): reuse what this repository has, never a second copy; the report
+  names what was reused. Never edit `autobuild/RULES.md`, the plan or a brief; no commit.
+
+## Owns
+
+- repairs in `packages/server/src/{assistant,middleware}/**`, `packages/server/src/procedures/assistant.ts`, `packages/server-admin/src/procedures/assistant-switch.ts`, `packages/server/src/jobs/**` (registrations), `tools/checks/assistant-actions.mjs` and fixtures; a new additive migration `4602` or `4603` if a guard in the database is missing; tests
+- `docs/security/findings.json`, `findings.lock.json`, `docs/BUILD_REPORT.md` (by its command), `docs/HUMAN_TODO.md` (one item per open finding)
+
+## Do not change
+
+- Frozen files (a clause that is wrong is an open finding); applied migrations; an attack case or a KAS2 row to make it pass; `tools/kpi/**`, `tools/accept/**`; `e2e/**`.
+
+## Done when
+
+- `node tools/checks/findings.mjs --closed TAS8S11`, `--schema` and `--report` exit 0
+- `pnpm test packages/server/test/assistant packages/server/test/isolation/assistant.test.ts packages/server/test/request-path packages/server-admin/test/assistant-switch.test.ts` passes
+- `KAS_STEP=TAS8S11 pnpm kpi:assistant --gate` exits 0 after the last repair
+- the builder's report goes through the eight points: what was tried, what was found; for attack cases 1, 2, 4, 10, 17 the line whose removal makes the case fail
+- `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check` exit 0 (`check` includes the self-test of the checks)
+- then, once, when everything above passes: one full `pnpm verify` to its end, exit 0. It takes about 20 to 27 minutes: start it
+  in the background with its output in `.tmp/verify-TAS8S11.log`, wait with single commands of at most 9 minutes, print only its
+  last lines. The report holds, at the start of a line, `Verify: exit 0 in <seconds> s`; the gate reads that line and runs
+  the three phases, not the full command
+
+## For the reviewer
+
+You are the independent review of the whole track. Work through the eight points on the merged state of the code yourself, starting from the track's diff above and not from the commit your prompt names; that commit is only the first pass. Read no report before you have your own findings, then compare. Repair what you find, with a case, and record it as above.
+The review report has one section per point (what you read, what you tried, verdict), the list of every `read` and `write` row with "right" or the correction, each finding with its severity, and a last line: whether the track may be merged. Run `pnpm test` on the files you touched, `KAS_STEP=TAS8S11 pnpm kpi:assistant --gate`, the findings commands and the three `--only` phases; **never the full `pnpm verify`, also not after a repair** (TAS8S12 runs it next). This replaces the sentence of your prompt about keeping `pnpm verify` passing, and reviewer rule 4 where it asks for the verify command.
+
+## Out of scope
+
+- New features; style; the documents and the acceptance run (TAS8S12).

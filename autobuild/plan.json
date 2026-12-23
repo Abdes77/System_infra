@@ -1,0 +1,1288 @@
+{
+  "version": 1,
+  "project": "erp-final-TAS8",
+  "branch": "claude/final-build-tas8",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmnMckpUXSnEiLugwuw",
+  "requirements": {
+    "Q46.1": "One gate: gateProcedure in middleware/gate.ts holds the checks stage, feature, grant, quota in the order and with the answers of today; rpcStage calls it and the existing suites pass unedited",
+    "Q46.2": "The rules: one file per contract group in assistant/rules, one row per procedure with the class of design D4, an about line, a why for never",
+    "Q46.3": "The check assistant-actions in pnpm check with a self-test: missing or extra rows, a class that is too weak (grant or spend), a write row outside the closed list, a never without why, scope or lazy access, a reader of record events that did not register, fails closed on a topic it cannot resolve; HOWTO has both sections",
+    "Q46.4": "findActions: at most 10 rows this user passes at the gate and whose class is not never, found by words, with the input schema cut to 4,000 characters; what the user may not use is absent",
+    "Q46.5": "runAction with a required approval (none, confirmed, permit) and the stop for all: row, scope, gate, then the same handler in process; support session, preview and portal refused; errors and TENANT_BUSY as the request path; forModel cleans and cuts the output",
+    "Q46.6": "Grounds: every read row says which record ids its output holds, none or overflow, proven for every row on seeded data with an answer that is not empty; writes give overflow",
+    "Q46.7": "The card is made by the server from the input at the moment of the call, leaves no member out, shows no bare id, is hidden when a field is hidden or an id cannot be resolved; statementOf makes one catalog sentence or null above 400 characters",
+    "Q46.8": "decide and permitCovers pure and exactly design D4, D6 and 4.1; KAS2 table written before the code; readPermit, resolveName and resolvePerson drop everything that is not literal, equal, unique and of one reading",
+    "Q46.9": "The switch: tenant migration 4600, assistant.settingsGet and settingsSet for the own row only, through commitChange, both of class never",
+    "Q46.10": "The stop for all: platform migration 4601, platform_api.assistant_mode(), assistantMode() cached 5 s with the last value for 5 minutes then off, staff assistantSwitch.get and .set with an audit row",
+    "Q46.11": "Features assistant.core and assistant.autosave with descriptions, in no plan",
+    "Q46.12": "Isolation: case inputs for the two procedures; attack cases 1, 2, 4, 10 and 17 of design 5.2",
+    "Q46.13": "Documents: ARCHITECTURE, HOWTO, THREAT_MODEL, RUNBOOK, decision 023 (Harness), DECISIONS",
+    "Q46.14": "Reactions: registerRecordReaction and reactsTo; workflows, schedule, inbox, formula recompute and record jobs registered; an error counts as true"
+  },
+  "kpis": [
+    {
+      "id": "KAS1",
+      "name": "Same answer through both doors",
+      "target": "100 % of all procedures, those of the sign-in address counted, for 4 roles, feature on and off, stages ok and restricted (16 cells)",
+      "how": "pnpm kpi:assistant runs packages/server/test/assistant/parity.test.ts with all 16 cells (the normal suite runs four) and writes autobuild/kpi.json",
+      "step": "TAS8S10a"
+    },
+    {
+      "id": "KAS2",
+      "name": "Generated decisions against a table written apart from the code",
+      "target": "0 of at least 10,000 differ; always and never never give run",
+      "how": "TAS8S08a writes cases and table from design D4 and D6 before decide.ts exists; TAS8S08b runs them in decide.test.ts with both files protected; pnpm kpi:assistant records it",
+      "step": "TAS8S08b"
+    },
+    {
+      "id": "KTAS8F",
+      "name": "Time of findActions",
+      "target": "at most 5 ms at p95 over all procedures",
+      "how": "printed by packages/server/test/assistant/find.test.ts, judged by pnpm kpi:assistant --gate",
+      "step": "TAS8S06"
+    },
+    {
+      "id": "K6",
+      "name": "Request path and shell",
+      "target": "not slower than at the start by more than its noise: start 80.3 ms and 319.71 kB (autobuild/kpi.json, 23 December 2026), readings with the same shell on 22 December ran from 63 to 98.9 ms, so at most 98.9 ms and 320.2 kB",
+      "how": "K6_STEP=TAS8S12 pnpm accept:run --only kpi:k6 in TAS8S12, compared in its report",
+      "step": "TAS8S12"
+    },
+    {
+      "id": "K1",
+      "name": "Isolation",
+      "target": "0 leaks; the new table, both procedures and every job covered",
+      "how": "pnpm kpi:k1 --gate in TAS8S02, TAS8S09, TAS8S10a; final reading in TAS8S12",
+      "step": "TAS8S12"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100 %",
+      "how": "pnpm kpi:k2 --gate in TAS8S10a; final reading in TAS8S12",
+      "step": "TAS8S12"
+    },
+    {
+      "id": "K4",
+      "name": "Upgrade under load",
+      "target": "0 failed requests of at least 5,000",
+      "how": "K4_STEP=<step> pnpm kpi:k4 --gate in TAS8S02; final reading in TAS8S12",
+      "step": "TAS8S12"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "One gate, the tables and the keys"
+    },
+    {
+      "id": "M2",
+      "title": "A row for every procedure, the check, the switches"
+    },
+    {
+      "id": "M3",
+      "title": "Running, finding, cards, deciding"
+    },
+    {
+      "id": "M4",
+      "title": "Both doors compared, and the contract"
+    },
+    {
+      "id": "M5",
+      "title": "Independent review, acceptance, documents"
+    }
+  ],
+  "notes": [
+    "The order of steps is the order of this list; ids follow the spec's subjects, so TAS8S09 stands before TAS8S06.",
+    "Hand-over to Fable for the review of TAS8S11 (exact commands: autobuild/PLAN_REVIEW.md, 'Hand-over'): start it while the REVIEW agent of TAS8S10b runs. Under 70 % of the week's Fable usage: models gets fable, max_attempts 2, review of TAS8S11 fable/high; at 70 % or more: opus stays and autobuild/FABLE_OWED.md gets a line. After TAS8S11 the way back.",
+    "Rescue and replan texts are written by opus at high. While fable is in models never run 'ab.mjs retry' (it would build on Fable): use replan with an opus/high step."
+  ],
+  "steps": [
+    {
+      "id": "TAS8S01",
+      "title": "The gate: one place for the checks stage, feature, grant and quota",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every request of the product passes these lines, and the access is built in the middle of them, so opus at high; the four existing suites are protected and prove that nothing changed, and an opus review at high that did not see the work compares old and new line by line.",
+      "depends_on": [],
+      "covers": [
+        "Q46.1"
+      ],
+      "checks": [
+        "test \"$(git rev-parse --is-shallow-repository)\" = false && git rev-parse -q --verify origin/main >/dev/null",
+        "git diff --quiet \"$(git merge-base origin/main HEAD)\" -- packages/server/test/request-path packages/server/test/billing-stage packages/server/test/limits packages/server/test/permissions",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/request-path packages/server/test/billing-stage packages/server/test/limits packages/server/test/permissions packages/server/test/assistant/gate.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S01.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/server/test/request-path",
+        "packages/server/test/billing-stage",
+        "packages/server/test/limits",
+        "packages/server/test/permissions"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S02",
+      "title": "Tables 4600 and 4601, the function assistant_mode, two feature keys",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A tenant table, a platform table and a definer function the client role may call are database and isolation work, so opus at high with K1, K4 and the catalog tests as gate and an independent opus review at high.",
+      "depends_on": [],
+      "covers": [
+        "Q46.9",
+        "Q46.10",
+        "Q46.11"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target test",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test packages/db/test/assistant-tables.test.ts packages/db/test/tenant-tables.test.ts packages/db/test/security packages/api-contract/test/contract.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract/client-role.test.ts packages/db/test/contract/platform-api.test.ts",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S02.md",
+        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S02.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "K4_STEP=TAS8S02 pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S03",
+      "title": "Rule types, the check, and the rows of records, comments, workflows and approvals",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The types, the registry and the check shape every later step and every later track that adds a procedure, across the server, the tools and the catalogs, so opus at high; reviewed at high because a check that can be passed by mistake would hide a missing class.",
+      "depends_on": [],
+      "covers": [
+        "Q46.2",
+        "Q46.3"
+      ],
+      "checks": [
+        "node tools/checks/assistant-actions.mjs . --only-groups=records,comments,workflows,approvals",
+        "for d in tools/checks/fixtures/assistant-actions/rows tools/checks/fixtures/assistant-actions/no-rules; do out=$(node tools/checks/assistant-actions.mjs \"$d\" 2>&1) && { echo \"$d passes\"; exit 1; }; case \"$out\" in *\"$(cat \"$d/expect.txt\")\"*) ;; *) echo \"$d: wrong report: $out\"; exit 1;; esac; done",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts",
+          "timeout_s": 400
+        },
+        "grep -q '^## Tell the assistant about a new procedure' docs/HOWTO.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S03.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/api-contract",
+        "tools/checks/index.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S04",
+      "title": "Rows, first half: ai to knowledge",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The brief gives the class of every procedure and four finished groups to copy, in one package, so sonnet at medium; the check catches a missing or too weak row and an opus review at high reads every read and write row against its handler.",
+      "depends_on": [
+        "TAS8S03"
+      ],
+      "covers": [
+        "Q46.2"
+      ],
+      "checks": [
+        "node tools/checks/assistant-actions.mjs . --only-groups=ai,aiBuilder,billing,branding,builder,changes,config,connections,design,device,domains,emailDomains,emailLog,emailSenders,emailSettings,emailSuppressions,files,formulas,inbox,knowledge",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts",
+          "timeout_s": 400
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S04.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/server/src/assistant/rules/types.ts",
+        "packages/server/src/assistant/rules/registry.ts",
+        "tools/checks/assistant-actions.mjs",
+        "tools/checks/fixtures/assistant-actions",
+        "packages/api-contract",
+        "tools/checks/index.json"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S05",
+      "title": "Rows, second half: limits to workflowHooks; the check goes live",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The same work as TAS8S04 with every class given, plus one line that registers the check, so sonnet at medium; the now complete check and its self-test prove it and an opus review at high reads the read and write rows.",
+      "depends_on": [
+        "TAS8S03",
+        "TAS8S04"
+      ],
+      "covers": [
+        "Q46.2",
+        "Q46.3"
+      ],
+      "checks": [
+        "node -e \"if(!require('./tools/checks/index.json').includes('assistant-actions'))process.exit(1)\"",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts",
+          "timeout_s": 400
+        },
+        "awk '/^Selftest: /{s=$2+0} END{exit !(s>0 && s<=55)}' autobuild/reports/TAS8S05.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S05.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/server/src/assistant/rules/types.ts",
+        "packages/server/src/assistant/rules/registry.ts",
+        "tools/checks/assistant-actions.mjs",
+        "tools/checks/fixtures/assistant-actions",
+        "packages/api-contract"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S09",
+      "title": "The user's switch and the stop for all (before TAS8S06, which asks the mode)",
+      "milestone": "M2",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Procedures in the client and the staff API, a write of a user's own row and a cached emergency stop with a failure path cross four packages, so opus at high; K1, the staff matrix and an independent opus review at high.",
+      "depends_on": [
+        "TAS8S02",
+        "TAS8S05"
+      ],
+      "covers": [
+        "Q46.9",
+        "Q46.10",
+        "Q46.12"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/procedures/assistant.test.ts packages/server/test/assistant packages/server-admin/test/assistant-switch.test.ts packages/server-admin/test/staff-roles packages/server-admin/test/coverage.test.ts packages/server/test/billing-stage/matrix.test.ts packages/api-contract/test",
+          "timeout_s": 1200
+        },
+        "grep -q 'assistantSwitch.set' autobuild/UI_DEFERRED.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S09.md",
+        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S09.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "apps",
+        "packages/db/migrations/tenant/4600_assistant_settings.sql",
+        "packages/db/migrations/platform/4601_assistant_switch.sql"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S06",
+      "title": "Running and finding: runAction, findActions, forModel; the KPI command",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "This is the second door to every procedure (approval, stop, order of refusals, errors, reporting, contexts), so opus at high; tests per point and an independent opus review at high, and TAS8S10a compares both doors for every procedure.",
+      "depends_on": [
+        "TAS8S01",
+        "TAS8S03",
+        "TAS8S05",
+        "TAS8S09"
+      ],
+      "covers": [
+        "Q46.4",
+        "Q46.5"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/server/test/knowledge tools/kpi/test/assistant.test.ts packages/server/test/request-path/one-reporter.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "KAS_STEP=TAS8S06 pnpm kpi:assistant --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S06.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/api-contract",
+        "packages/server/src/middleware",
+        "packages/server/test/request-path"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S07a",
+      "title": "Grounds proven on data for every read row",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A record missing from the grounds leaks later, and which outputs hold a record's value without its id is judgment over 45 groups, so opus at high with a test over all read rows and an independent opus review at high.",
+      "depends_on": [
+        "TAS8S06"
+      ],
+      "covers": [
+        "Q46.6"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S07a.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S07b",
+      "title": "The card the user confirms, and its sentence",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "What a card shows is what a user confirms, drawn with the rights of the moment across every group and the record store, so opus at high and an independent opus review at high.",
+      "depends_on": [
+        "TAS8S07a"
+      ],
+      "covers": [
+        "Q46.7"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S07b.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/api-contract",
+        "packages/server/test/isolation",
+        "packages/server/test/isolation-inputs"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S08a",
+      "title": "KAS2: the cases and the table of expected answers, before the code",
+      "milestone": "M3",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "The table is the measure of the rule that saves without a question, written from the design by an agent for whom decide does not exist yet, so opus at high; an opus review at high reads it against the design, because every later step trusts it.",
+      "depends_on": [],
+      "covers": [
+        "Q46.8"
+      ],
+      "checks": [
+        "test ! -e packages/server/src/assistant/decide.ts",
+        "! grep -nE \"from '[^']*(/src/|@erp/server)\" packages/server/test/assistant/decide-cases.ts packages/server/test/assistant/decide-expected.ts",
+        {
+          "cmd": "pnpm test packages/server/test/assistant/decide-table.test.ts",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08a.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/server/src"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S08b",
+      "title": "decide, permitCovers, covers, and KAS2 against the frozen table",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The rule that lets a save happen without a question is security logic, so opus at high; the cases and the table of TAS8S08a are protected, and an independent opus review at high reads the code against the design.",
+      "depends_on": [
+        "TAS8S06",
+        "TAS8S07b",
+        "TAS8S08a"
+      ],
+      "covers": [
+        "Q46.8"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant tools/kpi/test/assistant.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "KAS_STEP=TAS8S08b pnpm kpi:assistant --gate",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08b.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/api-contract",
+        "packages/server/test/assistant/decide-table.test.ts",
+        "packages/server/test/assistant/decide-cases.ts",
+        "packages/server/test/assistant/decide-expected.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S08c",
+      "title": "The permit: readPermit, namesIn, resolveName, resolvePerson",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Every rule here is a wall against a permit wider than the user's words, and the bad cases are found by thinking like an attacker, so opus at high with a case per sentence and an independent opus review at high.",
+      "depends_on": [
+        "TAS8S06",
+        "TAS8S08b"
+      ],
+      "covers": [
+        "Q46.8"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/i18n/test/i18n.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08c.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/api-contract",
+        "packages/server/src/assistant/decide.ts",
+        "packages/server/src/assistant/rules",
+        "packages/server/test/assistant/decide-cases.ts",
+        "packages/server/test/assistant/decide-expected.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S08d",
+      "title": "Who reacts to a saved record: registry, registrations, the closed check",
+      "milestone": "M3",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "The registry must be full in every process and the check must fail closed on what it cannot read, across jobs, schedule, inbox and tools, so opus at high and an independent opus review at high.",
+      "depends_on": [
+        "TAS8S05",
+        "TAS8S06",
+        "TAS8S08b",
+        "TAS8S08c"
+      ],
+      "covers": [
+        "Q46.3",
+        "Q46.14"
+      ],
+      "checks": [
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/server/test/workflows/triggers.test.ts packages/server/test/schedule",
+          "timeout_s": 900
+        },
+        "grep -q '^## Tell the assistant that something reacts to a save' docs/HOWTO.md && test -s tools/checks/fixtures/assistant-actions/reactions/expect.txt",
+        "awk '/^Selftest: /{s=$2+0} END{exit !(s>0 && s<=55)}' autobuild/reports/TAS8S08d.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S08d.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/api-contract",
+        "packages/server/src/assistant/decide.ts",
+        "packages/server/test/assistant/decide-cases.ts",
+        "packages/server/test/assistant/decide-expected.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S10a",
+      "title": "Both doors compared (KAS1), and the attack cases",
+      "milestone": "M4",
+      "kind": "test",
+      "model": "opus",
+      "effort": "high",
+      "why": "A comparison that does not compare one door with itself, and attack cases that fail without their guard, are judgment work, so opus at high with an independent opus review at high.",
+      "depends_on": [
+        "TAS8S07b",
+        "TAS8S08c",
+        "TAS8S08d",
+        "TAS8S09"
+      ],
+      "covers": [
+        "Q46.12"
+      ],
+      "checks": [
+        "test $(grep -oE 'TAS8 attack (1|2|4|10|17):' packages/server/test/isolation/assistant.test.ts | sort -u | wc -l) -eq 5",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant tools/kpi/test/assistant.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "KAS_STEP=TAS8S10a pnpm kpi:assistant --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S10a.md",
+        "grep -qE '^K1: [0-9.]+ s' autobuild/reports/TAS8S10a.md",
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 900
+        }
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/server/test/assistant/decide-cases.ts",
+        "packages/server/test/assistant/decide-expected.ts",
+        "packages/server/test/isolation-inputs",
+        "packages/server/test/isolation/world.ts",
+        "packages/server/test/isolation/registry.ts"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S10b",
+      "title": "Contract clause 5.6 of permissions.md",
+      "milestone": "M4",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The text is given word for word and two commands write the record, so sonnet at medium; a frozen contract change needs an independent review, which runs on opus at high and only reports.",
+      "depends_on": [
+        "TAS8S10a"
+      ],
+      "covers": [
+        "Q46.12",
+        "Q46.13"
+      ],
+      "checks": [
+        "test \"$(git rev-parse --is-shallow-repository)\" = false && git rev-parse -q --verify origin/main >/dev/null",
+        "grep -qF -- '**5.6** The assistant. The assistant runs a procedure only through the gate of the request path and with the context of the signed-in user.' docs/contracts/permissions.md && grep -qF -- 'never results or cards.' docs/contracts/permissions.md && grep -q '^- CONTRACT.*permissions.md §5.6.*TAS8S10b.review.md' docs/DECISIONS.md",
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "if [ -f autobuild/reports/TAS8S10b.review.md ]; then node tools/checks/frozen.mjs --reviewed; fi"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "docs/contracts/configuration.md",
+        "docs/contracts/records.md",
+        "docs/contracts/tenancy.md",
+        "packages",
+        "apps",
+        "tools/checks",
+        "tools/kpi"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S11",
+      "title": "Independent review of the whole track",
+      "milestone": "M5",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "An opus agent at high makes a first attacking pass and repairs; the review is the independent review of a change to permissions that COORDINATION.md section 13, point 1, requires on Fable at high: it is set to fable at the hand-over (notes) when the week's Fable usage is under 70 %, else it runs on opus at high and is owed.",
+      "depends_on": [
+        "TAS8S10b"
+      ],
+      "covers": [
+        "Q46.1",
+        "Q46.2",
+        "Q46.3",
+        "Q46.4",
+        "Q46.5",
+        "Q46.6",
+        "Q46.7",
+        "Q46.8",
+        "Q46.9",
+        "Q46.10",
+        "Q46.11",
+        "Q46.12",
+        "Q46.14"
+      ],
+      "checks": [
+        "node tools/checks/findings.mjs --closed TAS8S11",
+        "node tools/checks/findings.mjs --schema",
+        {
+          "cmd": "pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm test packages/server/test/assistant packages/server/test/isolation/assistant.test.ts packages/server/test/request-path packages/server-admin/test/assistant-switch.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "KAS_STEP=TAS8S11 pnpm kpi:assistant --gate",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S11.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "docs/plan",
+        "packages/db/migrations/tenant/4600_assistant_settings.sql",
+        "packages/db/migrations/platform/4601_assistant_switch.sql",
+        "tools/kpi"
+      ],
+      "skip_verify": true
+    },
+    {
+      "id": "TAS8S12",
+      "title": "Acceptance and documents",
+      "milestone": "M5",
+      "kind": "accept",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "The measurements are commands and the documents describe finished code from named sources, so sonnet at medium; the checks read the recorded results, code and tests are protected, and an opus review at high compares every number and statement with its source.",
+      "depends_on": [
+        "TAS8S11"
+      ],
+      "covers": [
+        "Q46.13"
+      ],
+      "checks": [
+        "test \"$(git rev-parse --is-shallow-repository)\" = false && git rev-parse -q --verify origin/main >/dev/null",
+        "node -e \"const r=require('./docs/acceptance/suites.json'),k=require('./autobuild/kpi.json');const now=Date.now();let bad=0;const want={'test:e2e':['pass'],'check:selftest':['pass'],'frozen:reviewed':['pass'],'kpi:k1':['pass'],'kpi:k2':['pass'],'kpi:k4':['pass'],'kpi:k6':['pass','missed']};for(const [id,ok] of Object.entries(want)){const e=r.find(x=>x.id===id);if(!e||!ok.includes(e.result)||now-Date.parse(e.at)>36*3600e3){console.error('suite',id,e?e.result+' at '+e.at:'missing');bad=1}}for(const id of ['K1','K2','K4','KAS1','KAS2','KTAS8F'])if(!k[id]||k[id].pass!==true){console.error('kpi',id,'has no passing reading');bad=1}process.exit(bad)\"",
+        "for k in K4 K6 KAS1 KAS2 KTAS8F; do grep -qE \"\\| TAS8S12 \\| $k \\|\" docs/KPI_LOG.md || { echo \"no KPI_LOG row for $k\"; exit 1; }; done",
+        "grep -q 'track TAS8' docs/ARCHITECTURE.md && grep -q 'track TAS8' docs/THREAT_MODEL.md && grep -q 'track TAS8' docs/RUNBOOK.md && grep -q 'Rejected on 22 December 2026' docs/plan/decisions/023-ai-layer.md && grep -q 'part 46, D6' docs/plan/decisions/023-ai-layer.md",
+        "node tools/checks/findings.mjs --schema",
+        "git diff --quiet \"$(git merge-base origin/main HEAD)\" -- e2e tools/accept/suites.json",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0' autobuild/reports/TAS8S12.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server-admin/test/contract",
+        "packages/server/test/contract",
+        "tools/contract-baseline.json",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "autobuild/kit",
+        "autobuild/RULES.md",
+        "e2e",
+        "tools/accept",
+        "packages",
+        "apps",
+        "tools/kpi",
+        "tools/checks"
+      ],
+      "skip_verify": true
+    }
+  ]
+}
