@@ -64,7 +64,7 @@ No full `pnpm verify` and no `Verify:` line: the commands under "Done when" only
 - docs/HOWTO.md: a new path for an account under our manager is added to `transport/reach.ts`, after a look at what its answer can
   hold; without that nothing leaves.
 - Search all `autobuild/reports/TADHS*.md` for "TADHS18" and "RUNBOOK" and serve what is not served yet.
-- autobuild/FABLE_OWED.md: also a line for TADHS16c, TADHS16d and the review of the merge of `main` (TADH-merge-main.review.md).
+- autobuild/FABLE_OWED.md: also a line for TADHS16c, TADHS16d, TADHS16e and the review of the merge of `main` (TADH-merge-main.review.md).
 
 ## Done when
 

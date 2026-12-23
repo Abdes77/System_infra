@@ -1097,6 +1097,52 @@
       "skip_verify": true
     },
     {
+      "id": "TADHS16e",
+      "title": "A pause leaves at every billing stage",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Lets a request past the feature check when it can only reduce spending; a mistake lets an unpaid workspace spend: opus at high with an independent opus review at high that was owed to Fable.",
+      "depends_on": [
+        "TADHS16d"
+      ],
+      "covers": [
+        "Q41.416"
+      ],
+      "checks": [
+        "pnpm test packages/server/test/advertising/transport packages/server/test/connectors/oauth-golden.test.ts packages/server/test/isolation/advertising-transport.test.ts",
+        "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        "grep -qE '^Verify: exit 0' autobuild/reports/TADHS16e.md && tail -n 1 .tmp/verify-TADHS16e.log | grep -qx 'exit 0' || { echo 'no full pnpm verify with exit 0: autobuild/reports/TADHS16e.md needs the line Verify: exit 0 and .tmp/verify-TADHS16e.log must end with it'; exit 1; }",
+        "f=autobuild/reports/TADHS16e.review.md; test ! -f $f || grep -qE '^Verify: (exit 0|not run)' $f || { echo \"$f lacks its Verify line\"; exit 1; }"
+      ],
+      "protect": [
+        "packages/server/test/connectors/oauth-golden.json",
+        "packages/server/test/connectors/oauth-golden.test.ts",
+        "packages/egress/test/body-limit.test.ts",
+        "packages/server/test/connectors/body-limit.test.ts",
+        "packages/server/src/connectors/registry.ts",
+        "packages/server/src/connectors/call.ts",
+        "packages/server/src/inbox",
+        "packages/server/src/billing",
+        "templates",
+        "tools/checks/no-crm-code.mjs",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/server/src/advertising/transport/wire-types.ts",
+        "packages/db/migrations",
+        "packages/server/src/connectors"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
       "id": "TADHS17",
       "title": "Licences and the acceptance run",
       "milestone": "M4",
@@ -1105,7 +1151,7 @@
       "effort": "medium",
       "why": "Runs commands and writes their results; all code is protected so it cannot repair or weaken anything, the log of the full verify is checked by the gate, which runs the KPIs and the reviewed checks itself, so sonnet at medium without a review.",
       "depends_on": [
-        "TADHS16d"
+        "TADHS16e"
       ],
       "covers": [
         "Q41.401",
@@ -1149,7 +1195,7 @@
         },
         "pnpm check:licences",
         "b=$(git log -1 --format=%H --grep='^TADHS02[a-z]*: ') && test -n \"$b\" && git diff --exit-code --stat \"$b\" -- packages/server/test/connectors/oauth-golden.json",
-        "for n in 02 03 04 05 06 07 08 09 10 11 12 13 14a 14b 15 16 16c 16d; do test -f autobuild/reports/TADHS$n.review.md || { echo \"no review of TADHS$n\"; exit 1; }; done",
+        "for n in 02 03 04 05 06 07 08 09 10 11 12 13 14a 14b 15 16 16c 16d 16e; do test -f autobuild/reports/TADHS$n.review.md || { echo \"no review of TADHS$n\"; exit 1; }; done",
         {
           "cmd": "pnpm accept:run --only check:selftest --strict",
           "timeout_s": 600
