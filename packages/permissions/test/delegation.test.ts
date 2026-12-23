@@ -513,12 +513,88 @@ describe('covers: user.portalRecord is null for whoever hands it out (§2.14)', 
     expect(covers([free], target, { linked: true })).toEqual({ ok: true });
   });
 
-  it.each(ROWS.filter((row) => !JSON.stringify(row.target).includes('"via"')))(
-    '`linked` changes nothing for a target without a link rule: $name',
+  const plain = (row: (typeof ROWS)[number]) => !/"(via|var)"/.test(JSON.stringify(row.target));
+  it.each(ROWS.filter(plain))(
+    '`linked` changes nothing for a target without a link rule and without a variable: $name',
     ({ actor, target }) => {
       expect(covers(actor, target, { linked: true })).toEqual(covers(actor, target));
     },
   );
+
+  it.each(ROWS.filter((row) => !plain(row)))('`linked` only refuses more: $name', (row) => {
+    const reasonsOf = (options?: { linked: boolean }) => {
+      const result = covers(row.actor, row.target, options);
+      return result.ok ? [] : result.reasons;
+    };
+    expect(reasonsOf({ linked: true })).toEqual(expect.arrayContaining(reasonsOf()));
+  });
+
+  // T20BS06a: a portal user has no units, groups or colleagues and another `user.id`, so any
+  // variable of the same rule stands for something else for them than for the member.
+  const UNIT_FIELD = { field: G };
+  const OTHER_MEANING: [string, ExprNode][] = [
+    [
+      'not the own unit',
+      not({ op: 'eq', left: UNIT_FIELD, right: { var: 'user.primaryOrgUnit' } }),
+    ],
+    [
+      'not in the own units',
+      not({ op: 'in', left: UNIT_FIELD, right: [{ var: 'user.orgUnits' }] }),
+    ],
+    ['another owner', { op: 'ne', left: { field: 'ownerId' }, right: { var: 'user.id' } }],
+    ['own records', OWN_RECORDS.root],
+    ['a colleague', inVar('user.colleagues')],
+    [
+      'deep inside an or',
+      { op: 'or', args: [TODO, { op: 'and', args: [DONE, not(inVar('user.groups'))] }] },
+    ],
+  ];
+
+  describe.each(OTHER_MEANING)('`linked`, a rule with a variable: %s', (_, root) => {
+    /** The answer without `linked` first: an equal rule covers, as before. */
+    const judged = (mine: TypeRule, wanted: TypeRule) => {
+      const [actor, target] = [[roleOf(1, { [T]: mine })], roleOf(2, { [T]: wanted })];
+      for (const options of [undefined, {}, { linked: false }]) {
+        expect(covers(actor, target, options)).toEqual({ ok: true });
+      }
+      return covers(actor, target, { linked: true });
+    };
+
+    it.each(FOUR)('%s: an equal rule does not cover it, an unconditional one does', (action) => {
+      const rule = { [action]: when(root) };
+      expect(judged(rule, rule)).toEqual(answer(...pathsOf(action)));
+      expect(judged({ [action]: ALLOW }, rule)).toEqual({ ok: true });
+    });
+
+    it.each(['export', 'approve'])('the named action %s: the same', (key) => {
+      const rule = { read: ALLOW, actions: { export: DENY, [key]: when(root) } };
+      expect(judged(rule, rule)).toEqual(answer(`rules.${T}.actions.${key}`));
+      expect(judged({ read: ALLOW, actions: { [key]: ALLOW } }, rule)).toEqual({ ok: true });
+    });
+
+    it('beside `via`: the same', () => {
+      const rule = { read: viaOf(when(root)) };
+      expect(judged(rule, rule)).toEqual(answer(...pathsOf('read')));
+      expect(judged({ read: ALLOW }, rule)).toEqual({ ok: true });
+    });
+
+    it('two actor rules that allow every record together do not cover it', () => {
+      const target = roleOf(2, { [T]: { read: when(root) } });
+      const actors = [
+        roleOf(1, { [T]: { read: when(root) } }),
+        roleOf(3, { [T]: { read: when(not(root)) } }),
+      ];
+      expect(covers(actors, target, { linked: true })).toEqual(answer(...pathsOf('read')));
+    });
+  });
+
+  it('`linked`, `export` as the read: an actor who exports by an equal rule does not cover it', () => {
+    const rule = when(not(inVar('user.orgUnits')));
+    const target = roleOf(2, { [T]: { read: rule } });
+    const actor = roleOf(1, { [T]: { read: ALLOW, actions: { export: rule } } });
+    expect(covers([actor], target)).toEqual({ ok: true });
+    expect(covers([actor], target, { linked: true })).toEqual(answer(`rules.${T}.actions.export`));
+  });
 });
 
 describe('covers (§2.14)', () => {

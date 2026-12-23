@@ -4,6 +4,8 @@
 // portal role in `tenant.user_roles` gives a member nothing. T20BS05b: a portal user reads the records
 // of the one they stand for and no other, whatever a request says. T20BS05c: they take no file but
 // those records show them, and a grant stored in their role past every check opens and writes nothing.
+// T20BS06a: who gives a portal role gives no more than they read themselves, and an id that is no
+// portal role of the tenant gives a portal user nothing.
 //
 // The tenants are this file's own (`seedTenant`, which makes each with `createTestTenant` and adds its
 // members) and are purged at the end; the isolation world is never made here.
@@ -19,7 +21,7 @@ import { getTenantDb, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { purgeTenant, withConn } from '@erp/db/testing';
 import { GRANT_KEYS } from '@erp/permissions';
-import { createRoleCache, setUserRoles } from '@erp/permissions/server';
+import { createRoleCache, saveOrgUnit, setMembership, setUserRoles } from '@erp/permissions/server';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { portalHostFor } from '../../src/portal/domain.ts';
 import {
@@ -781,5 +783,261 @@ describe('what a portal user must not take or write', () => {
     // The control: the role's one rule does read the ticket they stand for, and no other.
     const read = await as(eve, 'portal.records.list', { typeId: TICKET });
     expect((read.data as { rows: { id: string }[] }).rows.map((r) => r.id)).toEqual([eve.ticket]);
+  });
+});
+
+describe('who gives a portal role', () => {
+  const [UNIT, NULL_RULE, LINK_RULE, UNIT_RULE, BOSS] = [
+    newId(),
+    newId(),
+    newId(),
+    newId(),
+    newId(),
+  ];
+  const all = { read: { allow: true } };
+  const linked = {
+    read: {
+      allow: true,
+      when: {
+        v: 1,
+        root: { op: 'eq', left: { field: 'id' }, right: { var: 'user.portalRecord' } },
+      },
+    },
+  };
+  const through = { read: { allow: true, via: [{ field: ABOUT }] } };
+  const notMyUnit = {
+    read: {
+      allow: true,
+      when: {
+        v: 1,
+        root: {
+          op: 'not',
+          arg: { op: 'eq', left: { field: UNIT }, right: { var: 'user.primaryOrgUnit' } },
+        },
+      },
+    },
+  };
+  const manager = (id: string, key: string, ownRules: Body) =>
+    entry(id, 'role', key, { name: en(key), grants: { manageMembers: true }, rules: ownRules });
+  const objects = [
+    ...base,
+    field(UNIT, TICKET, 'x_unit', { type: 'orgUnit', order: 3 }),
+    manager(NULL_RULE, 'x_null_rule', { [TICKET]: linked }),
+    manager(LINK_RULE, 'x_link_rule', { [TICKET]: linked, [NOTE]: through }),
+    manager(UNIT_RULE, 'x_unit_rule', { [TICKET]: notMyUnit }),
+    manager(BOSS, 'x_boss', { [TICKET]: everything, [NOTE]: everything }),
+  ];
+  type Manager = 'boss' | 'nullRule' | 'linkRule' | 'unitRule';
+  interface Listed {
+    rows: { id: string }[];
+  }
+  let t: DataTenant;
+  let b: DataTenant;
+  /** Portal roles of A: the record itself, what links to it, not the own unit. */
+  let own: string;
+  let linkedNotes: string;
+  let otherUnits: string;
+  /** A portal role of B, wide open on the type both tenants have. */
+  let ofB: string;
+  let account: string;
+  let accountNote: string;
+  /** Of the unit of the manager who has the rule on units. */
+  let theirUnits: string;
+  const portal = portalApp();
+  const as = (who: Manager, procedure: string, input?: unknown) =>
+    callAs(app, { host: t.host, cookie: t.members[who]?.cookie ?? null }, procedure, input);
+  const done = async <T>(who: Manager, procedure: string, input?: unknown): Promise<T> => {
+    const res = await as(who, procedure, input);
+    expect(res.status, `${procedure} as ${who}: ${JSON.stringify(res.data)}`).toBe(200);
+    return res.data as T;
+  };
+  const outcome = (res: { status: number; data: unknown }) => [
+    res.status,
+    (res.data as { data?: { issues?: unknown } }).data?.issues,
+  ];
+  const exceeds = (...ids: string[]) => [
+    422,
+    [...ids].sort().map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' })),
+  ];
+  const invite = (who: Manager, roleIds: string[]) =>
+    as(who, 'portalUsers.invite', { email: `${unique('given')}@example.test`, name: 'P', roleIds });
+  /** A portal user of `where` with these ids in the row, written as the migrator, signed in. */
+  const person = async (roleIds: string[], where = t, recordId = account) => {
+    const email = `${unique('person')}@example.test`;
+    const record = { typeId: TICKET, id: recordId };
+    const { portalUserId } = await seedPortalUser({
+      tenantId: where.tenantId,
+      email,
+      record,
+      roleIds,
+    });
+    const host = portalHostFor(where.host.split('.')[0] as string);
+    const { cookie } = await portalSignIn(email, host);
+    // Signing in may have moved the version.
+    const [row] = await where.db.read((tx) =>
+      tx.query<{ version: number }>(
+        'select version from tenant.portal_users where tenant_id = $1::uuid and id = $2::uuid',
+        [tx.tenantId, portalUserId],
+      ),
+    );
+    const ask = (procedure: string, input?: unknown) =>
+      callAs(portal, { host, cookie }, procedure, input);
+    return { id: portalUserId, version: Number(row?.version), ask };
+  };
+  type Person = Awaited<ReturnType<typeof person>>;
+  const idsRead = async (who: Person, typeId: string) => {
+    const res = await who.ask('portal.records.list', { typeId });
+    return res.status === 200 ? (res.data as Listed).rows.map((row) => row.id).sort() : res.status;
+  };
+
+  beforeAll(async () => {
+    const names = ['boss', 'nullRule', 'linkRule', 'unitRule'];
+    t = await dataTenant(objects, names, ['portal', 'org.units']);
+    b = await dataTenant(objects, ['boss'], ['portal']);
+    own = await publishPortalRole(t, 'x_own', { [TICKET]: linked });
+    linkedNotes = await publishPortalRole(t, 'x_linked_notes', { [NOTE]: through });
+    otherUnits = await publishPortalRole(t, 'x_other_units', { [TICKET]: notMyUnit });
+    ofB = await publishPortalRole(b, 'x_of_b', { [TICKET]: all });
+    const hold = (where: DataTenant, who: Manager, roleId: string) =>
+      setUserRoles(where.db, seedActor, where.members[who]?.userId as string, [roleId]);
+    await hold(t, 'boss', BOSS);
+    await hold(t, 'nullRule', NULL_RULE);
+    await hold(t, 'linkRule', LINK_RULE);
+    await hold(t, 'unitRule', UNIT_RULE);
+    await hold(b, 'boss', BOSS);
+    const unit = await saveOrgUnit(t.db, seedActor, {
+      parentId: null,
+      kind: 'team',
+      code: 'north',
+      name: en('North'),
+    });
+    await setMembership(
+      t.db,
+      seedActor,
+      t.members.unitRule?.userId as string,
+      [{ orgUnitId: unit.id, isPrimary: true }],
+      { groupIds: [] },
+    );
+    const create = async (typeId: string, values: Body) =>
+      (await done<{ id: string }>('boss', 'records.create', { typeId, values })).id;
+    account = await create(TICKET, { [TITLE]: 'The account' });
+    accountNote = await create(NOTE, { [SUBJECT]: 'Of the account', [ABOUT]: account });
+    theirUnits = await create(TICKET, { [TITLE]: 'Of the north', [UNIT]: unit.id });
+  }, 60_000);
+
+  it("T20B attack: a member's own null rule: it reads them nothing and gives no portal role that has it", async () => {
+    for (const who of ['nullRule', 'linkRule'] as const) {
+      expect((await done<Listed>(who, 'records.list', { typeId: TICKET })).rows, who).toEqual([]);
+    }
+    expect((await done<Listed>('linkRule', 'records.list', { typeId: NOTE })).rows).toEqual([]);
+
+    // Alone, and with the link rule in a second portal role, both of which the manager has as text.
+    expect(outcome(await invite('nullRule', [own]))).toEqual(exceeds(own));
+    expect(outcome(await invite('linkRule', [own]))).toEqual(exceeds(own));
+    expect(outcome(await invite('linkRule', [linkedNotes]))).toEqual(exceeds(linkedNotes));
+    expect(outcome(await invite('linkRule', [own, linkedNotes]))).toEqual(
+      exceeds(own, linkedNotes),
+    );
+    const customer = await person([own]);
+    const update = (who: Manager, input: Body) =>
+      as(who, 'portalUsers.update', { id: customer.id, version: customer.version, ...input });
+    expect(outcome(await update('linkRule', { roleIds: [own, linkedNotes] }))).toEqual(
+      exceeds(linkedNotes),
+    );
+    // Nor take the customer's place, with an address of their own.
+    const mine = { email: `${unique('mine')}@example.test` };
+    expect(outcome(await update('linkRule', mine))).toEqual(exceeds(own));
+
+    // A portal role anybody may give is published with the rule by somebody else.
+    const later = await publishPortalRole(t, 'x_later', {});
+    expect((await invite('nullRule', [later])).status).toBe(200);
+    const holder = await person([later]);
+    const body = {
+      name: en('x_later'),
+      audience: 'portal',
+      grants: {},
+      rules: { [TICKET]: linked },
+    };
+    const draft = await getDraft(t.db);
+    const view = await applyDraftOps(t.db, seedActor, {
+      expectedRev: draft?.rev ?? 0,
+      ops: [{ op: 'update', id: later, body }] as unknown as DraftOp[],
+    });
+    await publish(t.db, seedActor, { baseVersion: view.baseVersion, expectedRev: view.rev });
+    expect(outcome(await invite('nullRule', [later]))).toEqual(exceeds(later));
+    const takeOver = { id: holder.id, version: holder.version, ...mine };
+    expect(outcome(await as('nullRule', 'portalUsers.update', takeOver))).toEqual(exceeds(later));
+
+    // The control: who reads both types gives both roles, and they open the account to its user.
+    expect(await idsRead(customer, NOTE)).toBe(403);
+    expect((await update('boss', { roleIds: [own, linkedNotes] })).status).toBe(200);
+    expect(await idsRead(customer, TICKET)).toEqual([account]);
+    expect(await idsRead(customer, NOTE)).toEqual([accountNote]);
+  });
+
+  it("T20B attack: a member's own unit rule: some records to them, every record to a portal user", async () => {
+    const { rows } = await done<Listed>('unitRule', 'records.list', { typeId: TICKET });
+    expect(rows.map((row) => row.id)).toEqual([account]);
+    expect(outcome(await invite('unitRule', [otherUnits]))).toEqual(exceeds(otherUnits));
+    const customer = await person([]);
+    const give = (who: Manager) =>
+      as(who, 'portalUsers.update', {
+        id: customer.id,
+        version: customer.version,
+        roleIds: [otherUnits],
+      });
+    expect(outcome(await give('unitRule'))).toEqual(exceeds(otherUnits));
+    expect(await idsRead(customer, TICKET)).toBe(403);
+    // The control: who reads every ticket gives it, and the user reads what `unitRule` does not.
+    expect((await give('boss')).status).toBe(200);
+    expect(await idsRead(customer, TICKET)).toEqual([account, theirUnits].sort());
+  });
+
+  /** An id that is no portal role of A: nothing in the row, one refusal through the procedures. */
+  const givesNothing = async (roleId: string) => {
+    const holder = await person([roleId]);
+    expect(await idsRead(holder, TICKET)).toBe(403);
+    expect((await holder.ask('portal.records.get', { typeId: TICKET, id: account })).status).toBe(
+      403,
+    );
+    const config = (await holder.ask('portal.config')).data as { recordTypes: unknown[] };
+    expect(config.recordTypes).toEqual([]);
+    const clean = await person([]);
+    const update = (who: Person, id: string) =>
+      as('boss', 'portalUsers.update', { id: who.id, version: who.version, roleIds: [id] });
+    for (const run of [
+      (id: string) => invite('boss', [id]),
+      (id: string) => update(clean, id),
+      // Held already, by the row: named again it is refused all the same.
+      (id: string) => update(holder, id),
+    ]) {
+      const res = await run(roleId);
+      expect(outcome(res)).toEqual([422, [{ path: 'roleIds', code: 'not_portal_role' }]]);
+      expect(res).toEqual(await run(newId()));
+    }
+    // The control: A's own portal role is given and opens the account.
+    expect((await update(clean, own)).status).toBe(200);
+    expect(await idsRead(clean, TICKET)).toEqual([account]);
+  };
+
+  it("T20B attack: a role id of B in A's portal user gives nothing and is never given", async () => {
+    await givesNothing(ofB);
+    // The control: in B that role opens B's tickets to B's portal user.
+    const created = await callAs(
+      app,
+      { host: b.host, cookie: b.members.boss?.cookie ?? null },
+      'records.create',
+      { typeId: TICKET, values: { [TITLE]: 'Of B' } },
+    );
+    const { id } = created.data as { id: string };
+    expect(await idsRead(await person([ofB], b, id), TICKET)).toEqual([id]);
+  });
+
+  it('T20B attack: a member role id in a portal user gives nothing and is never given', async () => {
+    // The role of the boss, who reads every ticket with it, and a plain one.
+    const { rows } = await done<Listed>('boss', 'records.list', { typeId: TICKET });
+    expect(rows).toHaveLength(2);
+    await givesNothing(BOSS);
+    await givesNothing(TWIN);
   });
 });

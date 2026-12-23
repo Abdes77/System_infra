@@ -266,5 +266,21 @@
       "qualifies": false,
       "why": "packages/permissions/test/matrix/delegation.test.ts was changed by this track"
     }
+  },
+  {
+    "run": 15,
+    "step": "T20BS06a",
+    "by": "agent",
+    "at": "2026-12-23T14:32:33.597Z",
+    "pid": 24987,
+    "seconds": 1383,
+    "exit": 0,
+    "testFiles": 1572,
+    "passed": 65158,
+    "failed": [],
+    "changedWhileRunning": false,
+    "code": "b0a6ec24ee4393adcf061f348160e3379e70ad61b901997cbdced8f4ba303d19",
+    "log": "2b221d185a2862db85c258143cafa1a14a09c6c3b07bb41b98308b2ac8269af2",
+    "json": "072f7e51db1f352a4e99fa6b395d8ea066310a56eac0aa248c81f4835cdff224"
   }
 ]

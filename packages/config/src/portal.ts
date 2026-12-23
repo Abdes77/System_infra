@@ -17,6 +17,23 @@ export const isPortalRole = (body: { audience?: unknown }): boolean => body.audi
 export const isMemberRole = (role: { audience?: unknown }): boolean =>
   role.audience === undefined || role.audience === 'members';
 
+/** The limit key of the most portal roles one portal user may hold (plan limits, staff override). */
+export const PORTAL_ROLES_PER_USER_KEY = 'portal.rolesPerUser';
+/** The default of `portal.rolesPerUser`. */
+export const PORTAL_ROLES_PER_USER_DEFAULT = 20;
+/**
+ * The tenant's `portal.rolesPerUser` when it is a positive whole number, else the default. A rule of
+ * one write (`portalUsers.invite`, `portalUsers.update`), not a measured amount of fair use.
+ */
+export function portalRolesPerUserLimit(
+  limits: Readonly<Record<string, number>> | undefined,
+): number {
+  const value = limits?.[PORTAL_ROLES_PER_USER_KEY];
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : PORTAL_ROLES_PER_USER_DEFAULT;
+}
+
 /** The features of the blocks a portal draws (design part 20, 2.15). */
 export const PORTAL_BLOCK_FEATURES: readonly FeatureKey[] = ['core'];
 

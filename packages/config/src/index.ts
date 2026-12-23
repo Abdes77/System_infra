@@ -56,6 +56,9 @@ export {
   isMemberRole,
   isPortalRole,
   PORTAL_BLOCK_FEATURES,
+  PORTAL_ROLES_PER_USER_DEFAULT,
+  PORTAL_ROLES_PER_USER_KEY,
+  portalRolesPerUserLimit,
   type RoleAudience,
 } from './portal.ts';
 export { PREVIEW_DRAFT_KINDS, previewDoc } from './preview.ts';

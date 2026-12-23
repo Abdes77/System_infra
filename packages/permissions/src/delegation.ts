@@ -33,8 +33,8 @@ const EXCEEDS = 'exceeds_own_rights' as const;
 /**
  * The raw JSON holds a `{ var }` operand (`user.id`, a role variable, or any other; with `name`,
  * that variable): what the rule allows then depends on who holds it, and only a rule of one actor
- * role equal as written (or an unconditional one) covers it. Fail closed: any object with an own
- * `var` counts.
+ * role equal as written (or an unconditional one; for a portal role the unconditional one alone,
+ * `onlyUnconditional`) covers it. Fail closed: any object with an own `var` counts.
  */
 function namesVar(x: unknown, name?: string): boolean {
   const stack: unknown[] = [x];
@@ -90,11 +90,14 @@ function heldByOne(
  * a record for the portal user who gets it, so an equal rule of the member's gives them nothing.
  * The other, when any rule of the target names it or the caller says `linked`, is a rule with
  * `via`: without a schema nobody can tell whether the link leads to a type such a rule opens.
+ * With `linked` (a portal role) a rule that names any variable is strict as well: a portal user has
+ * no units, groups or colleagues and another `user.id`, so the same text means something else for
+ * them (`not (<unit> eq user.primaryOrgUnit)` gives a member some records and them every one).
  */
 function onlyUnconditional(target: RoleDef, linked: boolean): (rule: unknown) => boolean {
   const links = linked || namesVar(target.rules, PORTAL_RECORD_VARIABLE);
-  return (rule) =>
-    namesVar(rule, PORTAL_RECORD_VARIABLE) || (links && isObject(rule) && has(rule, 'via'));
+  const variable = linked ? undefined : PORTAL_RECORD_VARIABLE;
+  return (rule) => namesVar(rule, variable) || (links && isObject(rule) && has(rule, 'via'));
 }
 
 /** A role's own rule for one action, own members only. */
@@ -168,8 +171,9 @@ function fieldProbe(target: RoleDef): RoleDef {
  * covers it. Otherwise every grant, every allowing action and named action, and every visible or
  * writable field of the target must be held by the actor; the reasons name each part that is not.
  * A rule that names `user.portalRecord` is held only by an unconditional one, and so is a rule with
- * `via` beside it; with `linked` every rule with `via` is judged so (for a portal role: another
- * portal role of the same user may open the linked type through that variable).
+ * `via` beside it; with `linked`, passed for a portal role, every rule with `via` is judged so
+ * (another portal role of the same user may open the linked type through that variable) and every
+ * rule that names a `{ var }` at all (each stands for something else for a portal user).
  */
 export function covers(
   actorRoles: readonly RoleDef[],

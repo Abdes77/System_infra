@@ -1,9 +1,10 @@
 // The delegation rule of roles held by people: `members.*` when a role is given, taken or offered in
-// an invitation, and the sign-in instance when an invitation is accepted (./auth/instance.ts).
+// an invitation, `portalUsers.invite` and `.update` when a portal role is given or taken, and the
+// sign-in instance when an invitation is accepted (./auth/instance.ts).
 // Publishing a role is judged elsewhere (`roleDelegationIssues` of `@erp/config`).
 import { effectiveConfig, isMemberRole, isPortalRole, type RoleAudience } from '@erp/config';
 import { loadConfigInput, publishedVersionIn, rolesOf, toSchemaView } from '@erp/config/server';
-import type { ValidationIssue } from '@erp/db';
+import type { TenantWriteTx, ValidationIssue } from '@erp/db';
 import { covers, grantsOf } from '@erp/permissions';
 import type { RoleChange } from '@erp/permissions/server';
 
@@ -75,6 +76,19 @@ export async function delegationOf(tenantId: string): Promise<Delegation> {
         .map((id) => ({ path: `roleIds.${id}`, code: 'exceeds_own_rights' }));
     },
   };
+}
+
+/** The role ids a member holds, read in the transaction `tx` (`RoleChange.roleIdsOf` in any write). */
+export async function memberRoleIdsIn(
+  tx: Pick<TenantWriteTx, 'query' | 'tenantId'>,
+  userId: string,
+): Promise<string[]> {
+  const rows = await tx.query<{ role_id: string }>(
+    `select role_id::text as role_id from tenant.user_roles
+      where tenant_id = $1::uuid and user_id = $2::uuid order by role_id`,
+    [tx.tenantId, userId],
+  );
+  return rows.map((r) => r.role_id);
 }
 
 /** A publish came between the reads of a role write and its lock. */

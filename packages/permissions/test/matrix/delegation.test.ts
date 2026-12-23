@@ -13,7 +13,7 @@ import { deepFreeze } from '../../../config/test/gen.ts';
 import { buildAccessPolicy, covers, OWN_RECORDS, type RoleDef } from '../../src/index.ts';
 import { roleSets } from '../contract/matrix-oracle.ts';
 import { ALLOW, DENY, eq, fieldId, OWN, sampleType, USER, when } from '../contract/support.ts';
-import { delegationOracle } from './delegation-oracle.ts';
+import { delegationOracle, type Verdict } from './delegation-oracle.ts';
 
 // ---------- the catalogue ----------
 
@@ -241,8 +241,23 @@ const answer = (paths: string[]) =>
   paths.length === 0
     ? { ok: true }
     : { ok: false, reasons: paths.map((path) => ({ path, code: 'exceeds_own_rights' })) };
-const oracle = (actor: readonly string[], target: string, linked = false) =>
-  delegationOracle(actor.map(roleNamed), roleNamed(target), linked);
+const verdicts = new Map<string, Verdict>();
+/**
+ * What the oracle says, worked out once for all the tests of this file: the oracle is pure and the
+ * catalogue is frozen. The order of the actor's roles counts only for two bodies of one id (§2.14),
+ * so any other actor has one answer in both orders.
+ */
+function oracle(actor: readonly string[], target: string, linked = false): Verdict {
+  const roles = actor.map(roleNamed);
+  const ordered = new Set(roles.map((role) => role.id)).size < roles.length;
+  const key = JSON.stringify([ordered ? actor : [...actor].sort(), target, linked]);
+  let verdict = verdicts.get(key);
+  if (verdict === undefined) {
+    verdict = deepFreeze(delegationOracle(roles, roleNamed(target), linked));
+    verdicts.set(key, verdict);
+  }
+  return verdict;
+}
 
 // ---------- the matrix ----------
 
@@ -268,7 +283,7 @@ describe('delegation matrix: one role held, the target one of several portal rol
     );
   });
 
-  it('refuses every link rule equal as written, and changes no other answer', () => {
+  it('refuses every link rule and every rule with a variable equal as written, and changes no other answer', () => {
     // The actor holds the target's rules under another id, so nothing is held "as this very role".
     const twin = (target: string): RoleDef => ({
       ...roleNamed(target),
@@ -284,13 +299,22 @@ describe('delegation matrix: one role held, the target one of several portal rol
       );
       if (JSON.stringify(plain) !== JSON.stringify(linked)) changed.push(target);
     }
-    // 'reads by a link to the own company' is refused without it too: it names the variable.
+    // The rules on the own company are refused without it too: they name the variable.
     expect(changed).toEqual([
+      'sales',
+      'sales, changed',
       'reads by a link to todo',
       'reads by the second link to todo',
       'reads by both links to todo',
       'reads by both links to todo, the second first',
       'reads by a link',
+      'reads what colleagues own',
+      'reads what groups own',
+      'reads what colleagues own, or todo',
+      'updates own records',
+      'reads and approves own',
+      'reads and approves what colleagues own',
+      'reads both types, deletes in the other',
     ]);
   });
 });
