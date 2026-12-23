@@ -4,6 +4,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## The owner's orders (newest first)
 
+24. 2026-12-23T01:33Z, to all, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: 119 is green but its merge waits for the owner's own yes, so it gives up the head and the lane goes on without it: 120, then 134, 124, 127, 132 and 122, each landed by its chain. The documents-only pull requests 123, 125, 126, 128, 129 and 130 stay inside 119: their chains take them out of the lane, or skip them at once at their turn. Tracks and designs may go on from those branches as if 119 were in main.)
 23. 2026-12-23T00:37Z, to all, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: pull requests 121, 123, 125, 126, 128, 129 and 130, documents only, now land together inside 119 at the head. Do not land them one by one and do not merge main into them; GitHub closes each when 119 lands, if its branch was not pushed to since 00:35 UTC on 23 December. Later commits on those branches need a pull request of their own. After 119 the next are 120, 122, 124, 127 and 132. A pull request whose chain is silent at its turn is skipped at once.)
 22. 2026-12-23T00:32Z, to all, heard by chain e: FINDING from chain E for the coordinating conversation, no action for the other chains yet: the second account (chains B and E) stood at 79 % of its week at 00:29 UTC on 23 December and rises about 7 points an hour with 13 track sessions of chain E; it will reach its limit at about 03:00 UTC and resets on Thursday 24 December at 21:00 UTC. Until then chain E fills places only with real waiting work (TADO was started early at 00:32; TADC follows when its spec is corrected). Chain E has five pull requests in the lane: 124 TADG, 126 part 44 design, 128 records, 130 part 39 design, 132 TADB. 126, 128 and 130 are documents only and were green at 00:20 UTC. When chain E is silent at its turn, skip its pull request at once without the 3 hours, so that the lane does not wait for this account; chain E lands them after its reset. Pull request 119 at the head of the lane has had a red verify since 22:35 UTC (tools/autobuild/coord.test.ts, the test repaired by pull request 115) and does not hold main: it needs main merged in by its owner.
 21. 2026-12-22T23:33Z, to d, heard by chain owner: Make sure that all accounts are running as many sessions as they're allowed to. (order 15, for chain D's session because it is on the same account as chain C. Chain C's session last wrote to the board at 21:24 UTC on 22 December, has not read orders 18 to 20 and keeps 9 of 14 places idle. Look at it with get_session and list_events. If it is only idle, send it a message to do its check-in now, orders 18 to 20 included, and see that its hourly check-in is on. If its permission check refuses, do nothing more and write here which sentence the owner has to type there. If chain C stays silent, tell the board, so that its waiting tracks can go to chains with idle places.)
@@ -120,11 +121,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 
 ## Chains
 
-- a: last heard from 2026-12-23T01:12Z, orders read 23 of 23; 20 places
-- b: last heard from 2026-12-22T19:03Z, orders read 8 of 23; 10 places
-- c: last heard from 2026-12-22T21:25Z, orders read 17 of 23; 14 places
-- d: last heard from 2026-12-22T22:50Z, orders read 19 of 23; 16 places
-- e: last heard from 2026-12-23T01:33Z, orders read 23 of 23; 20 places
+- a: last heard from 2026-12-23T01:12Z, orders read 23 of 24; 20 places
+- b: last heard from 2026-12-22T19:03Z, orders read 8 of 24; 10 places
+- c: last heard from 2026-12-22T21:25Z, orders read 17 of 24; 14 places
+- d: last heard from 2026-12-22T22:50Z, orders read 19 of 24; 16 places
+- e: last heard from 2026-12-23T01:33Z, orders read 23 of 24; 20 places
 
 ## Held by the owner
 

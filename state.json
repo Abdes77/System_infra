@@ -789,6 +789,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: pull requests 121, 123, 125, 126, 128, 129 and 130, documents only, now land together inside 119 at the head. Do not land them one by one and do not merge main into them; GitHub closes each when 119 lands, if its branch was not pushed to since 00:35 UTC on 23 December. Later commits on those branches need a pull request of their own. After 119 the next are 120, 122, 124, 127 and 132. A pull request whose chain is silent at its turn is skipped at once.)"
+  },
+  {
+   "n": 24,
+   "at": "2026-12-23T01:33:46.098Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: 119 is green but its merge waits for the owner's own yes, so it gives up the head and the lane goes on without it: 120, then 134, 124, 127, 132 and 122, each landed by its chain. The documents-only pull requests 123, 125, 126, 128, 129 and 130 stay inside 119: their chains take them out of the lane, or skip them at once at their turn. Tracks and designs may go on from those branches as if 119 were in main.)"
   }
  ],
  "parts": {
