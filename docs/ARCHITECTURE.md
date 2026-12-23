@@ -1860,8 +1860,8 @@ short form of this subsection.
   adds or changes a role variable, a `via` entry, an `orgUnit` field or its `orgUnitDefault`
   (`accessRuleUnits` in `packages/config/src/access-rules.ts`); what is published applies whatever the key.
 - Proof: `packages/permissions/test/vars.test.ts`, `policy-vars.test.ts`, `policy-via.test.ts`,
-  `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` (its own
-  reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
+  `harden-scopes.test.ts`, the scope matrix `packages/permissions/test/matrix/scopes.test.ts` and
+  `scopes-table.test.ts` (its own reference model in `scopes-oracle.ts`, read by K2), `packages/records/test/via/` and
   `packages/server/test/procedures/access-scopes.test.ts`. The role editor's scope picker is not built yet
   (`autobuild/UI_DEFERRED.md`); until then a scoped role arrives through a template or `builder.draftApply`.
 

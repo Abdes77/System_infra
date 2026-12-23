@@ -112,8 +112,8 @@ replaces by the member's own ids before the condition is checked (`docs/ARCHITEC
 4. Add the tests: a row for each rule in `packages/permissions/test/vars.test.ts` (a place where it may
    stand, a place where it may not, 0, 1, 200, 201 and 10,001 ids), a row in
    `packages/permissions/test/policy-vars.test.ts`, and a role set that uses it in the scope matrix
-   (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts`, read by
-   `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
+   (`packages/permissions/test/matrix/scopes-oracle.ts`, run by `scopes.test.ts` and
+   `scopes-table.test.ts`, read by `pnpm kpi:k2 --gate`), with its two-tenant case in `packages/server/test/isolation/access-scopes.test.ts`.
 5. The list of five names is pinned by `docs/contracts/permissions.md` §1.5 and §2.1 (`PolicyUser`): a new
    name changes that clause. Change it with its record line in `docs/DECISIONS.md` (the form of
    `docs/design/part-00.md`; `pnpm contract:record` writes it) and have it independently reviewed, as
