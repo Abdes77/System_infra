@@ -6173,3 +6173,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADCS09a: a sale of the way `lead` or `self` whose lead cannot be read and that has no address is `no_lead`, not `no_address`.
 - TADCS09a: a row of the people table of a type that is no longer bound is passed over; its "no" still stands in `ads_result_denied`.
 - TADCS09a (review): in the claim an answer `look` of `personAround` never means that nobody said no; nothing is claimed for that row: `no_lead` and `no_address` end `skipped` with that word, in question `unsure` (TADCS12a, counted by TADCS16a).
+- TADC (chain session, 23 December 2026): confirmed: in a connected Google account the target of `qualified` waits for a staff choice, a managed account needs none; migration 4160 has nine tables as section 4 of the track's `TADC-common.md` says. TADS takes `tieConversion` as a name of `callWire` (its step TADSS10b): TADCS10b is built against it when TADS is in `main`.
