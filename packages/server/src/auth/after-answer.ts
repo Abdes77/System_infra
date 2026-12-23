@@ -58,10 +58,10 @@ export function answering(request: Request, handle: () => Promise<Response>): Pr
   return answerSent.run(sent, handle).finally(answered);
 }
 
-/** Runs `work` once the answer has been sent; `what` names it in the log line of a failure. */
-export function afterAnswer(what: string, work: () => Promise<void>): void {
+/** Runs `work` once the answer has been sent; `failure` is what its log line says. */
+export function afterAnswer(failure: string, work: () => Promise<void>): void {
   const done = (answerSent.getStore() ?? nextTurn()).then(work).catch((error: unknown) => {
-    console.error(`[auth] ${what} not sent: ${scrubError(error)}`);
+    console.error(`[auth] ${failure}: ${scrubError(error)}`);
   });
   pending.add(done);
   void done.then(() => pending.delete(done));

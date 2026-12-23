@@ -47,7 +47,7 @@ async function serve(events: string[], work: () => Promise<void>, before = async
     const request = new Request('http://app.localhost/');
     bindAnswer(request, { outgoing });
     const response = await answering(request, async () => {
-      afterAnswer('test mail', () => {
+      afterAnswer('test mail not sent', () => {
         events.push('work');
         return work();
       });
@@ -118,7 +118,7 @@ describe('afterAnswer', () => {
   it('without a server begins the work after the handler gave its answer', async () => {
     const events: string[] = [];
     await answering(new Request('http://app.localhost/'), async () => {
-      afterAnswer('test mail', async () => {
+      afterAnswer('test mail not sent', async () => {
         events.push('work');
       });
       await turns(3);
@@ -176,7 +176,7 @@ describe('afterAnswer', () => {
 
   it('logs a failure without the address, also one thrown before the first await', async () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
-    afterAnswer('test mail', () => {
+    afterAnswer('test mail not sent', () => {
       throw new Error('refused a.person@example.test');
     });
     await afterAnswerDone();
