@@ -3,7 +3,7 @@
 **Verdict: approved, nothing blocks.** The guard now refuses the new function in every ordinary spelling, the proof is honest
 and today's applier is clean. Three low findings: findings 1 and 2 are one line each and best taken with this change.
 
-Reviewed by an agent that did not see the change being made. Uncommitted diff on 24adf691b: `packages/server/src/packs/apply.ts`
+Reviewed by an agent that did not see the change being made. Commit 16f6c407b (reviewed before it was committed; same content): `packages/server/src/packs/apply.ts`
 (comment), `packages/server/test/packs/hardening.test.ts`, the last line of `docs/DECISIONS.md`. Nothing but this file was changed.
 
 ## Findings
@@ -72,3 +72,8 @@ The sentence about the guard (line 8797) says "names such as" and stays true; th
   of T14K's merge of main") could not be confirmed: no report of that review was found in this repository.
 - **Run:** `pnpm test packages/server/test/packs/hardening.test.ts`, once: 16 of 16 passed. The split variant and
   `pnpm verify` were not run, as asked.
+
+## What became of the findings (orchestrator)
+
+1 and 2: taken, with the pattern as proposed. 3: T15KS10 corrects the sentence. The point itself came as a message of the
+chain session, from the independent review of T14K's merge; that report is on T14K's branch, not here.

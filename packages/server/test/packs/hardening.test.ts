@@ -243,7 +243,8 @@ describe('the rule that an applier writes only through its transaction', () => {
     commitChange: /\bcommitChange\b/,
     '.db': /\.db\b/,
     'publishedSchema (a second connection)': /\bpublishedSchema\b/,
-    'the tenant of the transaction': /\bset_config\b|\bapp\.tenant_id\b|\bhosting\b["\s]*\./i,
+    'the tenant of the transaction':
+      /\bset_config\b|\bapp\b["\s]*\.["\s]*tenant_id\b|\bhosting\b["\s]*\.(?!ts\b)|\bsearch_path\b|\breset\s+all\b/i,
     'the end of the transaction':
       /\bquery\s*(?:<[^(]*>)?\(\s*[`'"]\s*(?:commit|end|rollback|abort|begin|start|savepoint|release|prepare)\b/i,
   };
@@ -290,6 +291,9 @@ describe('the rule that an applier writes only through its transaction', () => {
       ['the tenant of the transaction', 'tx.query(`set local app.tenant_id = x`)'],
       ['the tenant of the transaction', 'tx.query(`select hosting.enter($1::uuid, $2, true)`)'],
       ['the tenant of the transaction', 'tx.query(`select "hosting" . "enter"($1, $2, true)`)'],
+      ['the tenant of the transaction', 'tx.query(`set local search_path to hosting`)'],
+      ['the tenant of the transaction', 'tx.query(`set local "app"."tenant_id" = x`)'],
+      ['the tenant of the transaction', 'tx.query(`reset all`)'],
       ['the end of the transaction', "await tx.query('commit')"],
       ['the end of the transaction', 'await tx.query<Row>(`\n  ROLLBACK`)'],
     ];
