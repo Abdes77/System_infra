@@ -16,7 +16,7 @@ export type Type =
   | 'day'
   | { int: readonly [number, number] }
   | { one: readonly string[] }
-  | { list: Type; max?: number }
+  | { list: Type; min?: number; max?: number }
   | { object: PathRule };
 export interface Member {
   type: Type;
@@ -125,7 +125,8 @@ function check(type: Type, value: Json, where: string): void {
   } else if ('one' in type) {
     is(type.one.includes(value as string), `one of ${type.one.join(', ')}`);
   } else if ('list' in type) {
-    if (!Array.isArray(value) || value.length === 0) fail(where, 'not a list with entries');
+    if (!Array.isArray(value)) fail(where, 'not a list');
+    if (value.length < (type.min ?? 1)) fail(where, 'not a list with entries');
     if (value.length > (type.max ?? Infinity)) fail(where, `more than ${type.max} entries`);
     for (const [i, entry] of value.entries()) check(type.list, entry as Json, `${where}[${i}]`);
   } else {
@@ -218,4 +219,9 @@ export function endOfDay(day: string, timeZone: string): string {
   const near = local - ahead(local, timeZone);
   const instant = local - ahead(near, timeZone);
   return new Date(instant).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/** The day of the zone in which an instant (ms) lies, `YYYY-MM-DD`. */
+export function dayIn(instant: number, timeZone: string): string {
+  return new Date(instant + ahead(instant, timeZone)).toISOString().slice(0, 10);
 }

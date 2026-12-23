@@ -134,8 +134,39 @@ function spoiled(request: WireRequest): [string, WireRequest][] {
     out.push(['an unknown member', { ...request, body: `{"zzz":1,${body.slice(1)}` }]);
     if (numbered(body) !== body)
       out.push(['a number for an id', { ...request, body: numbered(body) }]);
+    const anonymous = body.replace(/,"identity_(type|id|authorized_bc_id)":"[^"]*"/g, '');
+    if (anonymous !== body) out.push(['no identity', { ...request, body: anonymous }]);
   }
   return out;
+}
+
+/** Every text that stands as a value of a request, JSON texts of a query opened. */
+function valuesOf(value: unknown, into = new Set<string>()): Set<string> {
+  if (typeof value === 'string') {
+    into.add(value);
+    // A secret's placeholder starts with a brace and is no JSON.
+    if (/^(\[|\{(?!\{))/.test(value)) valuesOf(JSON.parse(value), into);
+  } else if (value !== null && typeof value === 'object') {
+    for (const entry of Object.values(value)) valuesOf(entry, into);
+  }
+  return into;
+}
+
+/** The value without the members at these dotted paths; a list is walked through. */
+function without(value: Json, paths: readonly string[]): Json {
+  if (Array.isArray(value)) return value.map((entry) => without(entry as Json, paths));
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, Json>)
+      .filter(([name]) => !paths.includes(name))
+      .map(([name, entry]) => [
+        name,
+        without(
+          entry,
+          paths.flatMap((p) => (p.startsWith(`${name}.`) ? [p.slice(name.length + 1)] : [])),
+        ),
+      ]),
+  );
 }
 
 export function checkPart(
@@ -268,14 +299,17 @@ function checkBuild(
   if (heard.operation !== asked) wrong(`heard as ${heard.operation}, not ${asked}`);
   if (heard.accountId !== fixture.account) wrong(`heard the account ${heard.accountId}`);
 
+  // Named for the operation, or for one fixture that cannot send it: a member, or a path below one.
   const unheard = Object.keys(part.unheard[operation] ?? {});
-  const given = fixture.input;
-  const got = heard.input as Record<string, Json>;
-  const sent = decodeURIComponent(request.url) + String(request.body ?? '');
+  const names = [...unheard, ...Object.keys(part.unheard[name] ?? {})];
+  const paths = names.filter((n) => n.includes('.'));
+  const given = without(fixture.input, paths) as Record<string, Json>;
+  const got = without(heard.input, paths) as Record<string, Json>;
+  const sent = valuesOf(fixture.request);
   for (const member of new Set([...Object.keys(given), ...Object.keys(got)])) {
     if (isDeepStrictEqual(given[member], got[member])) continue;
-    if (!unheard.includes(member)) wrong(`${member} is heard as ${JSON.stringify(got[member])}`);
-    else if (typeof given[member] === 'string' && sent.includes(given[member])) {
+    if (!names.includes(member)) wrong(`${member} is heard as ${JSON.stringify(got[member])}`);
+    else if (typeof given[member] === 'string' && sent.has(given[member])) {
       wrong(`${member} is named unheard and stands in the request`);
     }
   }
@@ -286,7 +320,7 @@ function checkBuild(
       .map((f) => load(`${operation}/${f}`))
       .flatMap((b) => {
         const value = b.input[member];
-        return typeof value === 'string' ? [JSON.stringify(b.request).includes(value)] : [];
+        return typeof value === 'string' ? [valuesOf(b.request).has(value)] : [];
       });
     if (values.length > 0 && values.every(Boolean)) wrong(`${member} is named unheard and is sent`);
   }

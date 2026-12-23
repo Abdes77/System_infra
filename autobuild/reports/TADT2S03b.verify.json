@@ -1,0 +1,19 @@
+{
+ "step": "TADT2S03b",
+ "at": "2026-12-23T03:44:05.069Z",
+ "exit": 0,
+ "seconds": 1843,
+ "files": 1604,
+ "tests": 62502,
+ "failedTests": 0,
+ "failedFiles": [],
+ "hash": "8db8ab79f8492039767beaddc390ba4febc748c832b6a3f6fbdda1402e973bab",
+ "code": {
+  "packages/server/test/advertising/platforms/tiktok/fixture-check.ts": "02ddc1d5d6c56ac88102fd64375227a4d606150d27a73295a2a776213464aebe",
+  "packages/server/test/advertising/platforms/tiktok/speaker-change.test.ts": "e26b25ba4b79908b10ee8f3c48197f2be9ced52b2a0a5582ac8d904981aec49a",
+  "packages/server/test/advertising/platforms/tiktok/speaker-change.ts": "3fc84a989f147f9e789e9048a1bb34e67be9522234b1f340ef5c1fe2752ac19d",
+  "packages/server/test/advertising/platforms/tiktok/speaker-media.ts": "c9e32f17c2e0be81f9892d429b8b06913305e32f307192af451006dda27f0385",
+  "packages/server/test/advertising/platforms/tiktok/speaker-request.ts": "7372af1ee23356344500e347f35d92401447af684ac8418cd5e993b01e5ff13c",
+  "packages/server/test/advertising/platforms/tiktok/speaker.ts": "e0ad33b1ffeee7ccf7d060de7a391e6069086c47fa5a19d25a8f85399413aa6e"
+ }
+}

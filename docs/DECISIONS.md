@@ -6127,3 +6127,6 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADT2S03a: `findTargets.country` is not named in `unheard` (the place search sends it; the interest search hears null).
 - TADT2S03a: six answer fixtures of the wire are left out of the local check, named with reasons in `fixture-check.ts`.
 - TADT2S03a (review): the TikTok stand-in gives one secondary status per object, from the list of TikTok page 1737174886619138: removed goes before paused, paused before an approval, so a paused object does not say that it was approved; `STATUS_NOT_DELETE` and `STATUS_DELETE` are heard and narrow what is said.
+- TADT2S03b: the stand-in's check takes a name of `unheard` as sent only when it stands as a whole value, and `unheard` may name a dotted path and one fixture, because parts of a member (labels, ratios, a past start day) are not sent while the rest is.
+- TADT2S03b: the stand-in reads `marker` from the end of the name instead of naming it unheard.
+- TADT2S03b: the stand-in is stricter than TikTok where `Heard` cannot express TikTok's default (automatic budget increase, other placements, audience suggestions, organic posts, video fixing).

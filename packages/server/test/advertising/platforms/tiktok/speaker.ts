@@ -1,6 +1,7 @@
 // The stand-in of TikTok (Q41.1504): the frame and the list of its parts. A part knows its paths,
 // what a request on them asks and how TikTok answers. A later step adds a file and a line in PARTS.
 import type { WireRequest, WireResponse } from '../../../../../ads-wire-tiktok/src/wire.ts';
+import { changeParts } from './speaker-change.ts';
 import { readPart } from './speaker-read.ts';
 import { envelopeOf, fail, fieldsOf, type PathRule } from './speaker-request.ts';
 import type { Heard, Json, Speaker } from './speaker-types.ts';
@@ -41,7 +42,7 @@ export interface SpeakerPart {
   twins?: Readonly<Record<string, string>>;
 }
 
-export const PARTS: readonly SpeakerPart[] = [readPart];
+export const PARTS: readonly SpeakerPart[] = [readPart, ...changeParts()];
 
 const ID_OF_KIND: Readonly<Record<string, string>> = {
   campaign: 'campaign_id',
@@ -114,7 +115,9 @@ export function createTiktokSpeaker(
     if (status) return respond(Number(status), 'text/html', '<html>error</html>');
     const input = heard.input as { kind?: string; status?: string };
     const name = ID_OF_KIND[input.kind ?? ''];
-    if (code !== 'error_list' || input.status === undefined || !name) {
+    // The budget of an ad group is answered with an error_list too.
+    const listed = input.status !== undefined || heard.operation === 'setBudget';
+    if (code !== 'error_list' || !listed || !name) {
       throw new Error(`TikTok has no error ${code} for ${heard.operation}`);
     }
     const errorList = heard.objectIds.map((id) => ({
