@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-21T23:14:01Z",
   "runner": "016VpDmm4U6hRjtTpyW2tg3w",
   "lean": true,
@@ -148,7 +148,8 @@
     "T09AS15a": {
       "status": "todo",
       "attempts": 0,
-      "rescue_child": true
+      "rescue_child": true,
+      "corrected": 1
     }
   },
   "known": [
@@ -172,12 +173,13 @@
   "watchdog": "trig_01QXfXfsQHmpMKX8hE3hN6EK",
   "runner_started_at": "2026-12-21T23:14:04Z",
   "last_failure": {
-    "id": "T09AS15",
+    "id": "T09AS15a",
     "phase": "build",
-    "attempt": 3,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/T09AS15.md) says:\n# T09AS15 · Acceptance: run and record\n\n## What blocks\n\nThe step itself is built (everything below); one acceptance check of T09AS15 in autobuild/plan.json cannot be met by\na builder.\n\nThe check:\n\n    for i in 01 02 03 04 05 06 07 08 09 10 11 12 13 14; do test -s autobuild/reports/T09AS$i.review.md || { echo \"missing review of T09AS$i\"; exit 1; }; done\n\nEvidence: `autobuild/reports/T09AS03.review.md` and `T09AS07.review.md` do not exist. The other twelve of that list\ndo, and so do `T09AS03a.review.md` and `T09AS07a.review.md`, the reviews of the steps that replaced T09AS03 and\nT09AS07 in a rescue (both are in plan.json under those ids). No review took place under the old ids, so writing such\nfiles would be false.\n\nCorrection needed (replan): in that loop, `03` -> `03a` and `07` -> `07a`.\n\nIn docs/DECISIONS.md, the `- T09AS15:` line is this step's own; the\n`T09A orchestrator (T09AS15)` line after it says the check now names the two new ids, but plan.json as it stands\nstill names `03` and `07` (autobuild/state.json records that a change to plan.json was restored). That line came\nafter the full verify below. This report was missing from the tree at the new attempt and was written agai",
-    "log": null,
-    "at": "2026-12-23T11:43:46Z"
+    "attempt": 1,
+    "summary": "\"ids=$(node autobuild/steps/t09a-checks.mjs donors) && test -n \"$ids\" && pnpm accept:run --only \"$ids,api-keys:safety\" --strict\" exited with code 1 (twice in a row). Last output:\n> erp@ accept:run /home/user/System_infra\n> node tools/accept/run.mjs --only S098:test-packages/blocks/test/print,api-keys:safety --strict\n\npass            2 s  S098:test-packages/blocks/test/print\nnot built       0 s  api-keys:safety\naccept: not passed: api-keys:safety\n ELIFECYCLE  Command failed with exit code 1.",
+    "log": "autobuild/logs/T09AS15a.build.1.log",
+    "at": "2026-12-23T11:47:40Z"
   },
-  "taken_over_at": "2026-12-23T09:39:49Z"
+  "taken_over_at": "2026-12-23T09:39:49Z",
+  "reason": "correcting the rescue child T09AS15a: step id of its two suites"
 }

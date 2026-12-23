@@ -1,4 +1,4 @@
-// Gate checks of track T09A's acceptance step (T09AS15). Read-only; run from the repository root.
+// Gate checks of track T09A's acceptance step (T09AS15a). Read-only; run from the repository root.
 //   node autobuild/steps/t09a-checks.mjs suites   tools/accept/suites.json against the file where the
 //     branch left main: every old suite is there with the same command and flags and the same limit,
 //     only an extras entry may have a lower one (at least 20 s); the two new suites are core entries;
@@ -42,8 +42,8 @@ function suites() {
   }
   for (const id of NEW) {
     const s = byId.get(id);
-    if (!s || s.extras === true || s.step !== 'T09AS15')
-      problems.push(`${id}: no core entry of step T09AS15`);
+    if (!s || s.extras === true || s.step !== 'T09AS15a')
+      problems.push(`${id}: no core entry of step T09AS15a`);
   }
   const extra = now.filter((s) => !was.some((o) => o.id === s.id) && !NEW.includes(s.id));
   for (const s of extra) problems.push(`${s.id}: an entry this step does not name`);
