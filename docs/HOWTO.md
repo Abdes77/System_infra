@@ -1921,3 +1921,83 @@ A failed `start` leaves the status `idle`, or `refused`.
 - An e-mail address or phone number typed in is **unproven**: it is never a sign-in and is never shown as verified.
 - A session revoked (by `inbox.widget.rotateKey` or a change of its row) before its first good list or send leaves the page `reconnecting`, its sends failing with `unreachable` (the words stay as `failed`), until the 12-hour renewal, `stop` and `start`, or a reload, which loses the failed words (finding F-TWEM-1).
 - The assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
+
+## Connect a company identity provider
+
+The workspace needs the feature key `signin.sso`. There is no screen yet: an admin (grant
+`manageMembers`, signed in within the last 15 minutes, not a support session) calls the procedures.
+
+1. **Prove the email domain.** `signin.domainAdd { domain }` answers a TXT record:
+   `_vanyre-verify.<domain>` with a token. Create it in the domain's DNS, then
+   `signin.domainCheck { domain }` until `found` is true. Only addresses of verified domains sign in
+   through the company. The record must stay: after 7 days without it the domain is unverified again.
+2. **OpenID Connect.** Register a web application at the vendor (authorization code flow) and take
+   the issuer address, client id and client secret. **The redirect address belongs to one connection
+   and exists only once it is saved**, so:
+   1. save the connection as a draft: `signin.ssoSave { protocol: 'oidc', name, status: 'draft',
+      oidc: { issuer, clientId, clientSecret } }`;
+   2. register the address it shows (`callbackUrls`,
+      `https://<host>/api/sso/oidc/callback/<connection id>`, one per host of the workspace; each host
+      people sign in on) at the vendor;
+   3. switch it on: the same call with `id`, `version` and `status: 'active'` (the issuer's discovery
+      document is read then; Microsoft's `common` issuer is refused).
+3. **SAML.** A connection needs the provider's entity id, its `https` sign-on address and its signing
+   certificate (PEM), also as a draft. At the provider, the reply (ACS) address is
+   `https://<host>/api/sso/saml/acs` and our metadata address is
+   `https://<host>/api/sso/saml/metadata/<connection id>` (`metadataUrls`), which is also our entity
+   id and the audience. It exists once the draft is saved, so save the draft, give the provider the
+   address, then switch the connection on. The provider signs the assertion with SHA-256, does not
+   encrypt it, sends the address as `email` (or as the NameID), and sign-in starts on our side
+   (`/api/sso/start?connection=<id>`).
+4. **Roles and new members.** `jit` (on unless set off) adds a verified person at their first sign-on,
+   with `defaultRoleIds`. An admin can save a connection only with default roles they cover
+   (`exceeds_own_rights` at `roleIds.<role id>`). `claimMap` names other claims for `email`, `name`
+   and `groups`.
+5. **Test with the stand-in** (`tools/idp-mock`, no account needed):
+   `pnpm test packages/server/test/sso/oidc-flow.test.ts packages/server/test/sso/saml-flow.test.ts`.
+   Against a real Entra ID or Okta: `pnpm test:live sso` and one sign-in by hand
+   (`docs/HUMAN_TODO.md` item 9.T12E-3).
+
+A person whose account exists already gets a six-digit code by mail at their first sign-on. To make
+company sign-on the only way in, `signin.policySet` with `policy.ssoRequired` and
+`policy.breakGlassUserId` (first with `dryRun`; it needs `signin.policy`).
+
+## Give a tenant a SCIM token
+
+The workspace needs the feature key `signin.scim` and a verified domain (the section above, step 1).
+`signin.scim` enters no plan before the findings T12E-F3, T12E-F4 and T12E-F9 are closed
+(`autobuild/FINDINGS.md`).
+
+1. `signin.scimTokenCreate { name }` answers the token, this once; only its hash is stored. Only a
+   member who covers every role the map gives and every role anybody of the workspace holds can make
+   one (`exceeds_own_rights`). At most two tokens are not revoked, so one can be rotated: make the new
+   one, put it in the directory, then revoke the old one.
+2. In the directory's provisioning page give the base URL `https://<host>/api/scim/v2`
+   (`scimBaseUrls` of `signin.ssoList`) and the token as bearer token. `userName` is the email address
+   and must be in a verified domain.
+3. What the directory's changes do: a deactivated or deleted user loses the membership, sessions,
+   open invitations, roles, units and groups in this workspace before the answer; the account and
+   other workspaces stay. A reactivated or re-created user gets what a new user gets (by the map),
+   nothing of what they had. A deleted user's address is taken by nobody else; only an explicit
+   create of the same person brings the row back.
+4. **Revoke the tokens of an admin who leaves or loses rights**: `signin.scimTokens` names who made
+   each, `signin.scimTokenRevoke { id }` revokes. A token outlives its maker's roles and membership
+   (finding T12E-F3).
+5. Locally, replay a directory file against a running stack:
+   `node tools/idp-mock/directory.mjs --base <base URL> --token <token> --file
+   tools/idp-mock/fixtures/directory.sample.json`.
+
+### Group mapping
+
+`signin.directoryGroups` lists the groups the directory sent; `signin.directoryMapGet` and
+`signin.directoryMapSet { entries: [{ groupId, targetKind, targetId }] }` read and replace the map
+(`targetKind`: `role`, `org_unit`, `user_group`).
+
+- A map can only give or take roles its author covers. The first role of a map can only be saved by a
+  member who covers every role that is held in the workspace, because from then on the directory
+  decides the roles of whoever it names.
+- For a kind the map names, the directory decides it for the members it manages; a change by hand is
+  refused (`directory_managed`).
+- **A kind (role, unit, user group) taken out of the map leaves people what they have.** To take a
+  role away, keep a role entry for another group, or change it by hand after the kind is out.
+- A change of roles reaches open sessions within 30 s.

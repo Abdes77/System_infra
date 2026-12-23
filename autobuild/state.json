@@ -172,8 +172,12 @@
       "review": "none"
     },
     "T12ES19": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T20:17:28Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "T12ES01a": {
       "status": "done",

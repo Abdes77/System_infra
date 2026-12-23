@@ -124,3 +124,22 @@ returns `{ xml, base64, assertionId, responseId, certificate }`; `fault` is one 
   `repos/node-saml/xml-crypto`) was refused in this session (repository access not enabled); no
   other host is reachable. The stand-in tests are the proof; `docs/HUMAN_TODO.md` 9.T12E-1 asks
   for a check against the online documentation.
+
+## E1
+
+Vendor check E1 of `docs/OPEN_QUESTIONS.md`, the company sign-on and provisioning half (F12): are SSO
+(SAML and OpenID Connect) and SCIM at the quality enterprise buyers expect possible without a hosted
+vendor? Answer as built: yes against the stand-ins, with no vendor bought; not yet proven against a
+real identity provider or directory.
+
+- **Sign-on.** Not through Better Auth's plugin and not through a hosted vendor: a flow of our own on
+  `openid-client` and `@node-saml/node-saml` behind `SsoProtocol` (design 2.16 has the reasons), ending
+  in the platform's own session. WorkOS stays the fallback behind the same interface.
+- **Provisioning.** A SCIM 2.0 server of our own (`packages/server/src/scim/`); no package fitted.
+- **What holds.** Facts S1 to S6 and S8 to S12 above.
+- **Fallbacks taken.** S7 only: node-saml accepts another `Recipient`, so we check it ourselves on the
+  verified assertion.
+- **Not run.** The live OpenID Connect check against Entra ID and Okta (`pnpm test:live sso`, six cases
+  skipped), a sign-in by hand through each and through SAML, and the directory's own requests: the SCIM
+  requests of Entra ID and Okta were written from memory, and the library options were not compared with
+  the online documentation (`docs/HUMAN_TODO.md` 9.T12E-1 to 9.T12E-3).

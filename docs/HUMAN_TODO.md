@@ -948,6 +948,25 @@ runs no online steps.
 11.5 (from TWEMS06, track TWEM; Claude, no work for you) **After you give the website chat a new key, a visitor who opened the chat in that same moment may have to reload.** Such a page shows "reconnecting" and its messages fail, and are marked as failed, until the page is loaded again, the page restarts the chat, or 12 hours have passed. The browser cannot tell "ended" from "offline" there, and asking for a new session each time would flood the server. If it should end sooner: the server gives the refusal of the website chat a sign the page can read (finding F-TWEM-1), which changes what a stranger's website can learn and needs its own review.
    - Confirm: nothing to do; you know that turning the key ends every visitor's conversation, and that a reload always helps.
 
+11.6 (from T12ES19, track T12E; Claude, no work for you) **A directory token outlives the rights of the
+admin who made it** (finding F-T12E-1, T12E-F3). Whether its maker covers every role is asked only when
+the token is made; somebody demoted or removed afterwards still knows it and can use it. Repair: revoke
+the tokens a member made and no longer covers when they lose a role or are removed. `signin.scim` enters
+no plan before it is done. Until then an admin revokes the tokens of an admin who leaves
+(`docs/RUNBOOK.md`, "Company sign-on and SCIM (track T12E)").
+   - Confirm: nothing to do; the finding is closed by a test before `signin.scim` is put in a plan.
+
+11.T12E-1 (from T12ES19, track T12E; the owner's choice, design part 12, 8) **Decide which plans hold
+`signin.sso` and `signin.scim`.** Both start off. `signin.scim` enters no plan before findings T12E-F3
+and T12E-F4 are closed (`autobuild/FINDINGS.md`; T12E-F9, the missing fair-use limits, is to be closed
+before it too).
+   - Confirm: the plans are named, or that no plan holds them yet.
+
+11.T12E-2 (from T12ES19, track T12E) **`TENANT_SECRETS_KEYS` is already required; company sign-on seals
+OIDC client secrets with it.** Move it to a key-management service when the first enterprise customer
+asks (decision 025).
+   - Confirm: you know this; nothing to set now beyond item 5.6b.
+
 ## 12. Before the first paying customer
 
 12.1 **Owner: the live secret key, only when the first real customer is to pay** (the Stripe

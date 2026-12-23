@@ -1036,6 +1036,7 @@ the database of the request's own tenant.
 | Roles handed out by a connection, the map or a token (T12E with T12D) | a lesser admin gives themselves or a friend a greater role through default roles, the map or a group they fill with a token of their own, or strips a greater admin by a map | the delegation rule of `members.setRoles` in `signin.ssoSave`, `signin.directoryMapSet` and `signin.scimTokenCreate` (`exceeds_own_rights`) | `packages/server/test/scim/delegation.test.ts` |
 | The first role of the directory's map (T12E, second review of the repairs) | a lesser admin saves the first role of the map while no managed member holds more than they cover; the directory's next run names a greater admin, who then holds what the map gives and loses the rest, which `members.setRoles` refuses the lesser admin | the first role of a map is judged as taking every role anybody of the workspace holds, managed by the directory or not (`exceeds_own_rights`) | `packages/server/test/scim/delegation.test.ts` |
 | A SCIM patch of very many operations (T12E, second review of the repairs) | a holder of a directory token sends a `PatchOp` of some 30,000 member operations (1 MB): reading it copied the list once per operation, seconds on the one thread every tenant shares, 600 times a minute | the operations are read in time that grows with the length of the body; the body limit of 1 MB and the budget of 600 requests a minute stay | `packages/server/test/scim/repairs.test.ts` |
+| A person renamed in the directory before their first sign-on, and an address the directory gives to somebody else (T12E, both repairs of T12ES17) | the sign-on makes a second account the directory does not know and the person is refused for good; the code goes to the new holder of an address and opens the old holder's account; a person who was renamed and then left shuts the member who got the address out of single sign-on | whom the directory names by the address goes before whose account has it, removed people included, and the code goes to the address of that person's own account, in a verified domain; an inactive or deleted row does not go before a member of the workspace whose own account has the address | `packages/server/test/sso/integration.test.ts` |
 
 Residual risks, admitted:
 
@@ -1071,6 +1072,9 @@ Residual risks, admitted:
   open; to be closed with plan limits before `signin.scim` enters a plan).
 - **The directory may take the last member who manages members**, or the role from them: neither it nor a
   map asks `last_admin`, which holds for `members.*` and publishing. Staff can give the role back.
+- **Staff have no procedure that gives a member a role back.** The last point's way is narrower than it
+  reads: staff can only publish `manageMembers` onto a role a member already holds (not tried), which
+  does not help when no member holds any role (`docs/RUNBOOK.md`, "Company sign-on and SCIM").
 - **A member an administrator removes by hand comes back at their next single sign-on** while the
   connection has `jit` on and no directory token is active, with the connection's default roles only
   (`packages/server/test/sso/harden.test.ts`, case 10): the company's identity provider says who works

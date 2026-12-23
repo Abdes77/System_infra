@@ -250,5 +250,11 @@
     "step": "open",
     "severity": "low",
     "fix": "Kept in TWEMS06. On another site the refusal of a dead session has no CORS headers, so the page cannot tell it from being offline, and only POST session with the dead token would tell, which makes a second new session. The client makes no second one without a good messages call between, so that a server that forgets sessions is not flooded. So a session that is revoked (inbox.widget.rotateKey, or its row) after its POST session was answered and before a list or a send worked leaves the page reconnecting until the renewal after 12 hours, stop() and start(), or a reload. TWEMS06 cut the window to one round trip, or as long as every list of the new session fails for another reason: a new session is tried by a list at once, where a page that had recovered waited 6 s, hidden 30 s, so that a key turned twice stranded every open page. A full repair needs a refusal the page can read, a change of the server's one-answer rule."
+  },
+  {
+    "id": "F-T12E-1",
+    "step": "open",
+    "severity": "medium",
+    "fix": "Whether the maker covers every role is asked only when the token is made. Somebody demoted or removed afterwards still knows the token, and it works from any network: they can remove members with it and, with a mailbox in a verified domain, create a user in a mapped group and sign in as that user. Repair: when a member loses a role or is removed, revoke the tokens they made that they no longer cover, as main does for invitations. Until then: revoke the tokens of an admin who leaves (signin.scimTokens names who made each)."
   }
 ]

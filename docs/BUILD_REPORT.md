@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 42 findings, 34 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
+- Security: 43 findings, 34 closed by a test, 6 accepted, 3 open (F-18, F-TWEM-1, F-T12E-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -368,6 +368,7 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-TINB2-3 | low | K1 attack case TINB2 7 passed with the WhatsApp account proof left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
 | F-TINB2-4 | low | A Meta channel whose access was taken away keeps its account's route and messages until it is removed | accepted: low: it needs an account that changes hands between two workspaces of the platform while Meta still delivers its webhooks to the platform's app, and the holder can end it by removing the channel. Not repaired with the merge review because the change is neither small nor safe in passing: a platform migration with two definer functions across tenants, the pair and business account routes, and a new proof on reactivation. The short form (such a channel takes no hooks, or its route is released at once) would drop the customers' messages of every workspace whose token merely ran out, and Meta does not deliver them again. |
 | F-TWEM-1 | low | A website chat session revoked before its first good messages call leaves that page reconnecting for up to 12 hours | open: low: only a member with the right `customize` causes it, in the one round trip between a new session and its first list, or while those lists fail for another reason; nothing leaks or is stored elsewhere, the words stay on the page as failed, the page makes about one call a minute, and a reload ends it, though the failed words must then be typed again (docs/HUMAN_TODO.md item 11.5) |
+| F-T12E-1 | medium | A directory token outlives its maker's roles and membership | open: medium: it needs somebody who was an admin with the right to make the token and kept it, and a tenant that holds signin.scim, which no plan does; signin.scim enters no plan before the repair (docs/HUMAN_TODO.md item 11.6) |
 
 ## Skipped live checks
 
@@ -5141,3 +5142,75 @@ Deviations: the requirement's "stops on `401`" is met as D1 says, since a browse
 Known limits: `docs/HOWTO.md`, "Use the widget client". In short: repeats behind a stuck message (D6); after a conversation was closed a reload shows only the new one; a message the server put aside stays `sent` and is never listed; no images to or from the visitor (D11; a member's image is refused by the server); a typed e-mail address or phone number is unproven, never a sign-in and never shown as verified; a session revoked before its first good call leaves the page `reconnecting` (F-TWEM-1); the assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
 
 Not verified: no real browser ran the client or the built script; no real website and no second origin. The browser suite passes but opens no website chat.
+
+## Final build, track T12E
+
+Company sign-on (the tenant's own OpenID Connect and SAML identity providers) and directory
+provisioning (SCIM). Readings come from `autobuild/reports/T12ES18.md`, `docs/acceptance/suites.json`,
+`autobuild/kpi.json` and `docs/KPI_LOG.md` (entries of 23 December 2026); nothing was measured for
+this section. The description of what was built is in `docs/ARCHITECTURE.md`, "Company sign-on and
+directory provisioning (track T12E)".
+
+### KPIs
+
+| ID | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks over at least 40 cases, suite within 240 s | 0 leaks: 2,887 cases, 0 failed; tenant tables covered 115 of 115, procedures 258 of 258, jobs 58 of 58. The suite `kpi:k1` was stopped at its 240 s limit twice (240.1 s and 240.1 s); `pnpm kpi:k1 --gate` with no time cut exit 0 in 325 s | 0 leaks and complete; **the suite failed on time** |
+| K2 | 100% of at least 500 cases | 100%: 18,996 of 18,996. The first run was stopped at the 100 s limit (38.2 s of it deleting 2,844 stale test tenants); the second passed in 80.3 s | met on the second run; little room under the limit |
+| K4 | 0 failed of at least 5,000; 0 jobs lost or run twice | 0 failed of 5,112 requests; 1,534 job events, 0 lost, 0 twice; platform `1206` and tenant `1210` applied under load | pass |
+| K6 | navigation p95 at most 150 ms, shell at most 350 kB gzip, not worse than `main` | navigation p95 67.9 ms, shell 321.34 kB gzip (`main`: 319.73 kB) | within target; **the shell is 1.61 kB worse than `main`** |
+| KA (`pnpm test:e2e`) | 100% pass | 190 passed, 0 failed, 0 flaky, 0 skipped (2,178 s of a 2,400 s limit) | pass |
+| KB (`pnpm test:a11y`) | 100% pass, no serious finding | 29 passed, 0 failed (364.6 s) | pass |
+| KS5 | takeover matrix: 100% of rows, 0 sessions in a refusal row | rows KS5 1 to KS5 19: 19 of 19 passed, 0 sessions issued in refusal rows; 3 mix-up cases passed beside them | pass |
+| Deprovisioning bound (Q12.61) | sessions gone in the same request | the signed-out person's cookie opens nothing (`scim/deprovision.test.ts`; 146 of 146 in the SCIM suite) | pass |
+| Library facts | 12 of 12 hold or a fallback is named | S1 to S6 and S8 to S12 hold; S7 fails and its fallback is built (our own `Recipient` check) | pass |
+| K3, K5, K7 | as before | not measured by this track | not measured by T12E |
+
+Other suites of the track's acceptance (`docs/acceptance/suites.json`): `frozen:reviewed` pass,
+`e2e-gate:reviewed` pass, `sso:takeover` pass (27.7 s), `sso:library-facts` pass (17 s),
+`scim:server` pass (38.4 s). Full `pnpm verify` of the acceptance step: exit 0 in 1,965 s (1,814 test
+files and 72,944 tests passed; 28 files and 56 tests skipped); it was run beside `accept:run`, so the
+`verify` entry of `suites.json` is not this track's.
+
+### Not met or not verified
+
+- `kpi:k1` does not fit its 240 s limit with this track's isolation cases (240.1 s twice). The limit
+  was not raised. It also read close to it before this track (finding T12D-F1).
+- `kpi:k2` needed a second run (above). The browser suite has about 220 s of room left.
+- Two tests run close to their 5 s limit and have failed by time alone on a slow run:
+  `packages/db/test/contract/sql-isolation.test.ts` and the "locked tenant" case of
+  `packages/server/test/request-path/request-path.test.ts`. No limit was changed.
+- No real identity provider and no real directory was tried: the live check and the sign-ins by hand
+  (`docs/HUMAN_TODO.md` 9.T12E-3), the library options and the SCIM requests against the vendors'
+  documentation (9.T12E-1, 9.T12E-2). Everything is proven against `tools/idp-mock`.
+- `signin.sso` and `signin.scim` are in no plan (item 11.T12E-1).
+
+### Screens left out
+
+No screen was built: company sign-on settings, the sign-in buttons, `sso-confirm`, the refusal texts
+and their browser specs wait for the owner's mockups (`autobuild/UI_DEFERRED.md`, the T12E rows). The
+procedures and routes they call are tested at API level.
+
+### Open findings
+
+`signin.scim` enters no plan before F3 and F4 are closed; F9 is to be closed before it too.
+
+| Finding | Severity | Open |
+| --- | --- | --- |
+| T12E-F3 (F-T12E-1) | medium | a directory token outlives its maker's roles and membership |
+| T12E-F4 | medium | org units and user groups of the group map are not judged by the delegation rule (with T12D-F4) |
+| T12E-F5 | medium | the directory and a map do not ask `last_admin`: a workspace can lose its last member who manages members (`docs/RUNBOOK.md`) |
+| T12E-F6 | low | a deactivation racing a sign-on can leave a session row that opens nothing |
+| T12E-F8 | low | the default roles of a connection are not judged again when somebody joins by them |
+| T12E-F9 | medium to low | no fair-use limit on a directory's users, groups and list answers |
+| T12E-F10 | low | a stored OIDC client secret follows an issuer to another path of the same host |
+| T12E-F11 | low | the cut at `roles.perUser` can drop a greater role |
+| T12ES16 (`autobuild/FINDINGS.md`) | low | a tenant restore brings back roles, units and groups the directory has since taken away |
+
+### Fable reviews
+
+Done: `autobuild/reports/T12Emergemain2.review.md` (the whole track on the merged tree) and
+`autobuild/reports/T12Erepairs.review.md` (its repairs and what it had not read). The two repairs of
+the second review (the first role of a map, a group patch of very many operations) were reviewed by
+nobody else. Still owed: each T12E row of `autobuild/FABLE_OWED.md` names the files neither report read
+whole, mostly test bodies, and the row "T12E plan review" stays.

@@ -2691,3 +2691,76 @@ update platform.record_type_moves set ddl_pending = true, updated_at = now()
 then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave the request `failed`.
 Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
 placement differs from what the plan renders, and a person has to compare them.
+
+## Company sign-on and SCIM (track T12E)
+
+How to set it up: `docs/HOWTO.md`, "Connect a company identity provider" and "Give a tenant a SCIM
+token".
+
+### The tenant secrets key
+
+The OpenID Connect client secrets are among the boxes sealed with `TENANT_SECRETS_KEYS`. Never
+replace the key without re-sealing: add the new key first in the list and keep the old one until every
+box is resealed ("Set and rotate the tenant secrets key" above). No command reseals these boxes; one
+is sealed with the new key when its connection is saved with the client secret entered again
+(`signin.ssoSave`). While in doubt, keep the old key listed.
+
+### A tenant locked out by its identity provider or by `sso_required`
+
+Either the break-glass member signs in their usual way (they are not bound by `sso_required`) and,
+if they hold `manageMembers`, switches the connection or the policy off, or staff switch the feature off for the tenant with the
+existing override: `overrides.setFeature` with `{ tenantId, key: "signin.sso", enabled: false }`
+(permission `plans.write`; note first what `overrides.get` shows). That stops offering and requiring
+company sign-on; after at most 30 s sessions made by it stop working, and people sign in with the
+emailed code or their other methods. Set the override back afterwards (`enabled: true`, or `null`
+if there was none).
+
+### A sign-on from outside the network allow-list
+
+It ends with `403 NETWORK_NOT_ALLOWED` and writes nothing; the same request works from inside
+("Network allow-lists (track T12F)" above). The directory feed is not bound by the list.
+
+### 503 while the database is away or the tenant moves
+
+Company sign-on and `/api/scim/v2` answer 503 (`SERVICE_UNAVAILABLE` or `TENANT_MOVING`) with
+`Retry-After`, and the directory is told to try again by itself; nothing needs to be done. A person
+whose mailed code was already used up gets a 500 instead: they sign in again through the provider and
+need no code.
+
+### A directory floods `/api/scim/v2`
+
+A tenant has 600 requests a minute per server process; above that the answer is `429` with
+`Retry-After`, and one address has 60 refused tokens a minute on a host. If the directory does not
+stop: the workspace's admin revokes the token (`signin.scimTokenRevoke`), or staff switch
+`signin.scim` off with `overrides.setFeature` (the feed then answers 404, hand changes of
+directory-managed people are accepted again and a connection with `jit` adds people again).
+
+### An admin leaves
+
+Revoke the directory tokens they made (`signin.scimTokens` shows who made each,
+`signin.scimTokenRevoke`); a token outlives its maker's roles and membership (finding T12E-F3). Make
+the new token first if the directory must keep running: while no token is active, a connection with
+`jit` adds people again at their first sign-on (except those the directory removed).
+
+### The directory took the last member who manages members
+
+Neither the directory nor a new map asks `last_admin` (finding T12E-F5). There is **no staff
+procedure that gives a member a role**. What exists, read in the code and never tried for this
+purpose:
+
+1. At the identity provider: put an administrator back into the directory group that the map gives the
+   managing role (reactivate them first if they were deactivated). This works only when the map gives
+   that role.
+2. Staff with `config.edit` publish a change of the tenant's configuration that gives `manageMembers`
+   to a role some current member already holds (`tenantConfig.draftApply`, then
+   `tenantConfig.publish`). Everybody who holds that role gets the grant, so take it away again once an
+   administrator is back. This does not help when no member holds any role.
+
+When no member holds a role and no mapped group gives the managing role, there is no way yet. A tenant
+restore is not one: it rewinds all of the tenant's data.
+
+### After a tenant restore
+
+**After a tenant restore, re-run provisioning from the identity provider**, or save the group mapping
+again (`signin.directoryMapSet` with the map as it is recomputes every managed member): the restore
+brings back roles, units and groups the directory may have taken away since.
