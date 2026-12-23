@@ -233,7 +233,7 @@ export const LINKEDIN_NOTES: Record<string, WireNote> = {
     page: IMAGES,
     read: '2026-12-23',
     confirmed: false,
-    note: 'Not confirmed: that every answer has a status; the schema calls it optional, and an answer without it is class unknown. AVAILABLE is ready and PROCESSING_FAILED is failed; PROCESSING, WAITING_UPLOAD and every other word are waiting, so a caller must give up after a time of its own. The member needs the role on the page that owns the image.',
+    note: 'Not confirmed: the URN encoded in the path, for the sample of a single image writes it plain and only the other samples of the page encode it; that every answer has a status: the schema calls it optional, and an answer without it is class unknown. AVAILABLE is ready and PROCESSING_FAILED is failed; PROCESSING, WAITING_UPLOAD and every other word are waiting, so a caller must give up after a time of its own. The member needs the role on the page that owns the image.',
   },
   tieConversion: {
     page: TRACKING,

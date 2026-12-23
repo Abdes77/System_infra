@@ -1,8 +1,8 @@
 {
   "page": "https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/images-api?view=li-lms-2026-11",
   "read": "2026-12-23",
-  "confirmed": true,
-  "note": "A single image is read by its URN, encoded.",
+  "confirmed": false,
+  "note": "Not confirmed: the URN encoded. The page's sample of a single image writes it plain; its samples of the batch get and of the update encode it, as we do.",
   "ctx": {},
   "input": {
     "imageId": "C4E10AQFn10_iWtK-xVA"
