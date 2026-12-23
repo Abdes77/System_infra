@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T15:23:38.649Z",
+   "beat": "2026-12-23T15:23:42.440Z",
    "slots": 18,
    "read": 50
   }
@@ -623,14 +623,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-23T09:24:11.414Z"
-  },
-  {
-   "pr": 127,
-   "track": "TIMPD1",
-   "branch": "claude/final-build-timpd1",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-22T22:29:14.225Z"
   },
   {
    "pr": 153,

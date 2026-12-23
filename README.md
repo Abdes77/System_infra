@@ -63,10 +63,9 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 148, TIMPFB, chain d. Deploy: nothing
 5. Pull request 149, TIMPCB, chain d. Deploy: nothing
 6. Pull request 150, part 45 design: repairs after the second review (documents only), chain d. Deploy: nothing
-7. Pull request 127, TIMPD1, chain d. Deploy: nothing
-8. Pull request 153, TIMPK, chain d. Deploy: nothing
-9. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
-10. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
+7. Pull request 153, TIMPK, chain d. Deploy: nothing
+8. Pull request 154, TIMPV1, chain d. Deploy: nothing (feature key intake.pipedrive new and off)
+9. Pull request 155, TKNW2, chain a. Deploy: tenant migration 3710_knowledge_playbook_overrides.sql and platform migration 3711_knowledge_playbooks.sql, both additive; no new variable, no start-up check, no online step
 
 ## Who builds what
 
