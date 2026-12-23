@@ -70,7 +70,8 @@ export function envelopeOf(request: WireRequest): Envelope {
   if (!url.startsWith(BASE)) fail(url, `not below ${BASE}`);
   if (url.includes('#')) fail(url, 'a fragment');
   const parsed = new URL(url);
-  const path = parsed.pathname.slice('/open_api/v1.3'.length);
+  // As it was sent: `URL` would resolve `..` and hide a path of another version.
+  const path = url.slice(BASE.length - 1).split('?')[0]!;
   if (!/^(\/[a-z0-9_]+)+\/$/.test(path)) fail(path, 'the path is wrong or does not end in /');
   if (method !== 'GET' && method !== 'POST') fail(path, `method ${method}`);
   if (headers['Access-Token'] !== TOKEN) fail(path, 'Access-Token is not the token placeholder');

@@ -6,6 +6,7 @@ import type {
   WireIdentity,
   WireObject,
   WireObjectKind,
+  WireReview,
 } from '../../../../../ads-wire-tiktok/src/wire.ts';
 import type { Asked, SpeakerPart, SpeakerWorld } from './speaker.ts';
 import { endOfDay, fail, may, need, type PathRule, pageOf, type Type } from './speaker-request.ts';
@@ -27,9 +28,13 @@ const paging = (most: number) => ({
 });
 const advertiser = { advertiser_id: need('id') };
 const ids: Type = { list: 'id', max: 100 };
-const status: Type = {
-  one: ['STATUS_ALL', 'STATUS_NOT_DELETE', 'STATUS_DELETE'],
+/** Which objects a `primary_status` shows; TikTok's other words are not asked for here. */
+const SHOWN: Readonly<Record<string, (object: WireObject) => boolean>> = {
+  STATUS_ALL: () => true,
+  STATUS_NOT_DELETE: (object) => object.status !== 'removed',
+  STATUS_DELETE: (object) => object.status === 'removed',
 };
+const status: Type = { one: Object.keys(SHOWN) };
 
 /** An object list: `primary_status` is required, as without it TikTok leaves removed objects out. */
 function objectList(most: number, filters: PathRule): PathRule {
@@ -186,7 +191,8 @@ function hears(asked: Asked): Heard | null {
       objectIds,
       input,
     };
-    const size = (fields.page_size as number | undefined) ?? 10;
+    const usual = path === '/identity/get/' ? 20 : 10;
+    const size = (fields.page_size as number | undefined) ?? usual;
     notes.set(one, { path, page, size, fields });
     return one;
   };
@@ -372,25 +378,39 @@ function sayIdentities(heard: Heard, value: Json, world: SpeakerWorld): { data: 
   };
 }
 
-const REVIEW: Readonly<Record<string, string>> = {
+const PREFIX = { campaign: 'CAMPAIGN', ad_group: 'ADGROUP', ad: 'AD', keyword: '' } as const;
+const OF_GROUP_OR_AD = {
   pending: 'AUDIT',
   limited: 'REVIEW_PARTIALLY_APPROVED',
   rejected: 'AUDIT_DENY',
+  approved: 'DELIVERY_OK',
+} as const;
+/** The words of page 1737174886619138 for each kind. `unknown`: one that tells of no review. */
+const REVIEW: Readonly<Record<WireObjectKind, Partial<Record<WireReview, string>>>> = {
+  campaign: {
+    pending: 'ADVERTISER_AUDIT',
+    rejected: 'REVIEW_DISAPPROVED',
+    approved: 'ENABLE',
+    unknown: 'BUDGET_EXCEED',
+  },
+  ad_group: { ...OF_GROUP_OR_AD, unknown: 'CREATE' },
+  ad: { ...OF_GROUP_OR_AD, unknown: 'NOT_START' },
+  keyword: {},
 };
 
-function secondaryStatus(object: WireObject): string {
-  const prefix = {
-    campaign: 'CAMPAIGN',
-    ad_group: 'ADGROUP',
-    ad: 'AD',
-    keyword: '',
-  }[object.kind];
-  const word = () => {
-    if (object.status === 'removed') return 'DELETE';
-    if (object.review === 'approved') return object.kind === 'campaign' ? 'ENABLE' : 'DELIVERY_OK';
-    return REVIEW[object.review] ?? (object.status === 'paused' ? 'DISABLE' : 'CREATE');
-  };
-  return object.reviewReasons[0] ?? `${prefix}_STATUS_${word()}`;
+/** One word for everything: what is removed or paused is not said to be in delivery. */
+function secondaryStatus({ kind, id, status, review, reviewReasons }: WireObject): string {
+  const start = `${PREFIX[kind]}_STATUS_`;
+  if (status === 'removed') return `${start}DELETE`;
+  if (status === 'paused' && (review === 'approved' || review === 'unknown')) {
+    return `${start}DISABLE`;
+  }
+  const [reason] = reviewReasons;
+  // The account's own troubles stand in the same field: ADVERTISER_ACCOUNT_PUNISH.
+  if (reason?.startsWith(start) || reason?.startsWith('ADVERTISER_')) return reason;
+  const word = REVIEW[kind][review];
+  if (!word) throw new Error(`TikTok has no status for a ${review} ${kind}: ${id}`);
+  return start + word;
 }
 
 function objectRow(
@@ -460,7 +480,9 @@ function sayObjects(heard: Heard, value: Json, world: SpeakerWorld): { data: Jso
       ? []
       : [value as unknown as WireObject]
     : items<WireObject>(value);
+  const { primary_status } = note.fields.filtering as { primary_status: string };
   const rows = all
+    .filter(SHOWN[primary_status]!)
     .filter((object) => (world.byHand?.(object.kind, object.id) ?? false) === ordinary)
     .map((object) => objectRow(object, ordinary, heard.accountId!, world));
   const more = one ? false : next(value);

@@ -57,12 +57,12 @@ describe('broken speakers are found', () => {
       return { ...real, hear: (request, at) => real.hear(change(request), at) };
     };
   const withWorld =
-    (change: Partial<SpeakerWorld>): MakeSpeaker =>
+    (change: { digits: number } | { timeZone: string }): MakeSpeaker =>
     (world, parts) =>
       createTiktokSpeaker(
         {
           ...world,
-          account: (id) => ({ ...world.account(id)!, ...change.account?.(id) }),
+          account: (id) => ({ ...world.account(id)!, ...change }),
         },
         parts,
       );
@@ -72,9 +72,11 @@ describe('broken speakers are found', () => {
     return { ...request, url: url.href };
   };
 
-  const broken: [string, MakeSpeaker, SpeakerPart?][] = [
+  /** What is broken, what the check says of it, and the speaker; each with one thing changed. */
+  const broken: [string, RegExp, MakeSpeaker, SpeakerPart?][] = [
     [
       'a number for an id accepted',
+      /accepted with a number in filtering/,
       reading((request) =>
         edit(request, (query) => {
           for (const [name, text] of query) {
@@ -85,22 +87,17 @@ describe('broken speakers are found', () => {
     ],
     [
       'an amount in minor units',
-      withWorld({
-        account: () => ({
-          currency: 'USD',
-          digits: 0,
-          timeZone: 'America/New_York',
-        }),
-      }),
+      /readFigures\/answer-account\.json: another value/,
+      withWorld({ digits: 0 }),
     ],
     [
       'the day in UTC',
-      withWorld({
-        account: () => ({ currency: 'USD', digits: 2, timeZone: 'UTC' }),
-      }),
+      /listObjects\/answer-ad-groups\.json: another end of a day/,
+      withWorld({ timeZone: 'UTC' }),
     ],
     [
       'a missing next page',
+      /listObjects\/answer-campaigns\.json: another value/,
       (world, parts) => {
         const real = createTiktokSpeaker(world, parts);
         return {
@@ -108,10 +105,10 @@ describe('broken speakers are found', () => {
           say: (heard, result) =>
             real.say(
               heard,
-              result.ok && typeof result.value === 'object' && result.value !== null
+              result.ok && (result.value as { items?: unknown } | null)?.items
                 ? {
                     ok: true,
-                    value: { ...result.value, nextCursor: null } as never,
+                    value: { ...(result.value as object), nextCursor: null } as never,
                   }
                 : result,
             ),
@@ -120,6 +117,7 @@ describe('broken speakers are found', () => {
     ],
     [
       'a swapped account id',
+      /heard the account 7000000000000000009/,
       (world, parts) => {
         const real = createTiktokSpeaker(world, parts);
         return {
@@ -133,10 +131,12 @@ describe('broken speakers are found', () => {
     ],
     [
       'an unknown member let through',
+      /accepted with an unknown member/,
       reading((request) => edit(request, (query) => query.delete('zzz'))),
     ],
     [
       'a name in unheard that is sent',
+      /parentId is named unheard and is sent/,
       createTiktokSpeaker,
       {
         ...readPart,
@@ -155,8 +155,8 @@ describe('broken speakers are found', () => {
     ],
   ];
 
-  it.each(broken)('%s', (_, make, part = readPart) => {
-    expect(checkPart(part, make).problems).not.toEqual([]);
+  it.each(broken)('%s', (_, found, make, part = readPart) => {
+    expect(checkPart(part, make).problems).toContainEqual(expect.stringMatching(found));
   });
 });
 
@@ -201,6 +201,7 @@ describe('the frame', () => {
 
   it.each<[string, Partial<WireRequest>]>([
     ['another host', { url: list.url.replace('business-api', 'ads') }],
+    ['a path of another version', { url: list.url.replace('/v1.3/', '/v1.3/../v1.2/') }],
     ['no closing /', { url: list.url.replace('/get/', '/get') }],
     ['another method', { method: 'POST' }],
     ['another token', { headers: { 'Access-Token': 'abc' } }],
@@ -236,6 +237,57 @@ describe('the frame', () => {
     const heard = byHand.hear(built('getObject/build-campaign.json'), nobody);
     const body = byHand.say(heard, { ok: true, value: object }).body;
     expect(JSON.parse(new TextDecoder().decode(body)).data.list).toEqual([]);
+  });
+
+  it.each([
+    ['listObjects/build-campaigns.json', null],
+    ['listObjects/build-campaigns-manual.json', '2'],
+    ['listAccounts/build-managed-later.json', '3'],
+    ['listIdentities/build-custom.json', '2'],
+    ['readFigures/build-ad-groups.json', '3'],
+  ])('hears the page of %s', (name, cursor) => {
+    expect(speaker.hear(built(name), nobody).input).toMatchObject({ cursor });
+  });
+
+  describe('the state of an object', () => {
+    const shown = (change: object, from = '"STATUS_ALL"', to = from) => {
+      const url = list.url.replace(encodeURIComponent(from), encodeURIComponent(to));
+      const heard = speaker.hear({ ...list, url }, nobody);
+      const object = { ...(load('getObject/answer-campaign.json').value as object), ...change };
+      const value = { items: [object], nextCursor: null } as never;
+      const { data } = JSON.parse(
+        new TextDecoder().decode(speaker.say(heard, { ok: true, value }).body),
+      );
+      return data.list.map((row: { secondary_status: string }) => row.secondary_status);
+    };
+    const rejected = { review: 'rejected', reviewReasons: ['CAMPAIGN_STATUS_AD_UNAVAILABLE'] };
+
+    it.each([
+      ['paused hides an approval', { status: 'paused', review: 'approved' }, 'DISABLE'],
+      ['removed hides a rejection', { status: 'removed', ...rejected }, 'DELETE'],
+      ['a rejection has its reason', { status: 'active', ...rejected }, 'AD_UNAVAILABLE'],
+      [
+        'a reason that is no word of TikTok is not said',
+        { status: 'active', review: 'rejected', reviewReasons: ['misleading'] },
+        'REVIEW_DISAPPROVED',
+      ],
+      ['a review runs', { status: 'active', review: 'pending' }, 'ADVERTISER_AUDIT'],
+    ])('%s', (_, change, word) => {
+      expect(shown(change)).toEqual([`CAMPAIGN_STATUS_${word}`]);
+    });
+
+    it('says no state that TikTok does not have', () => {
+      expect(() => shown({ status: 'active', review: 'limited' })).toThrow('no status');
+    });
+
+    it('leaves out what primary_status leaves out', () => {
+      const removed = { status: 'removed' };
+      const active = { status: 'active', review: 'approved' };
+      expect(shown(removed)).toHaveLength(1);
+      expect(shown(removed, '"STATUS_ALL"', '"STATUS_NOT_DELETE"')).toEqual([]);
+      expect(shown(active, '"STATUS_ALL"', '"STATUS_NOT_DELETE"')).toHaveLength(1);
+      expect(shown(active, '"STATUS_ALL"', '"STATUS_DELETE"')).toEqual([]);
+    });
   });
 
   it('says an error without a readable body and a refused status change', () => {

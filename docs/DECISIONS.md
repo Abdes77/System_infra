@@ -6126,3 +6126,4 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADT2S03a: the TikTok stand-in requires `primary_status` and the report's status filter although TikTok has a default, because without them TikTok answers another list, which `Heard` cannot express.
 - TADT2S03a: `findTargets.country` is not named in `unheard` (the place search sends it; the interest search hears null).
 - TADT2S03a: six answer fixtures of the wire are left out of the local check, named with reasons in `fixture-check.ts`.
+- TADT2S03a (review): the TikTok stand-in gives one secondary status per object, from the list of TikTok page 1737174886619138: removed goes before paused, paused before an approval, so a paused object does not say that it was approved; `STATUS_NOT_DELETE` and `STATUS_DELETE` are heard and narrow what is said.

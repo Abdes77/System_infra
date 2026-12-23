@@ -201,8 +201,36 @@ export function checkPart(
         wrong((error as Error).message);
       }
     }
+    for (const file of answers) {
+      const name = `${operation}/${file}`;
+      if (!Object.hasOwn(NOT_HELD, name)) problems.push(...eastOfUtc(part, make, operation, name));
+    }
   }
   return { problems, checked };
+}
+
+/**
+ * The accounts of the fixtures lie west of UTC, where the end of a day said in UTC by mistake is
+ * read as the same day. So each answer with an end day is said once more east of it.
+ */
+function eastOfUtc(part: SpeakerPart, make: MakeSpeaker, operation: string, name: string) {
+  const fixture = load(name);
+  if (!JSON.stringify(fixture.value).includes('"endDay":"')) return [];
+  const ctx = { ...fixture.ctx, timeZone: 'Asia/Tokyo' };
+  current = { currency: ctx.currency, digits: ctx.currencyDigits, timeZone: ctx.timeZone };
+  const { build, parse } = operationOf(operation);
+  try {
+    const request = build(ctx, fixture.input);
+    const byHand = !new URL(request.url).pathname.includes('/smart_plus/');
+    const speaker = make(world(byHand), [part]);
+    const heard = speaker.hear(request, { asPage: null });
+    const value = asSaid(operation, heard, fixture);
+    const parsed = parse(ctx, fixture.input, speaker.say(heard, { ok: true, value }));
+    if (parsed.ok && isDeepStrictEqual(parsed.value, fixture.value)) return [];
+    return [`${name}: another end of a day in ${ctx.timeZone}`];
+  } catch (error) {
+    return [`${name}: ${(error as Error).message}`];
+  }
 }
 
 /**

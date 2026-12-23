@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T01:22:17Z",
   "runner": "01LiNex1CiUY77xrV3cUjoH1",
   "lean": true,
-  "current": {
-    "id": "TADT2S03a",
-    "phase": "review",
-    "attempt": 2,
-    "base": "da661b70b6e55495674df024ff7b099cd70e68dd",
-    "issued": false,
-    "issued_at": "2026-12-23T03:31:26Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TADT2S01": {
       "status": "done",
@@ -24,8 +15,12 @@
       "review": "applied"
     },
     "TADT2S03a": {
-      "status": "todo",
-      "attempts": 2
+      "status": "done",
+      "attempts": 2,
+      "done_at": "2026-12-23T03:43:45Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "applied"
     },
     "TADT2S03b": {
       "status": "todo",
@@ -153,13 +148,5 @@
     "TADT2S23"
   ],
   "watchdog": "trig_012mVgu81GMGtH6Z5GjA9rQ1",
-  "runner_started_at": "2026-12-23T01:22:19Z",
-  "last_failure": {
-    "id": "TADT2S03a",
-    "phase": "build",
-    "attempt": 1,
-    "summary": "\"node autobuild/steps/tadt2-checks.mjs report TADT2S03a 'Rule 14:' 'Provides:' 'Unheard:' 'Not held:'\" exited with code 1 (twice in a row). Last output:\ntadt2-checks report: FAILED\n- autobuild/reports/TADT2S03a.md has no line \"Provides: ...\" with an answer\n- autobuild/reports/TADT2S03a.md has no line \"Not held: ...\" with an answer",
-    "log": "autobuild/logs/TADT2S03a.build.1.log",
-    "at": "2026-12-23T03:31:26Z"
-  }
+  "runner_started_at": "2026-12-23T01:22:19Z"
 }
