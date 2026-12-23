@@ -2127,3 +2127,40 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+/**
+ * The alerts that a legal entity passed the sales tax threshold of a US region (part 15, design
+ * R6, migration 1545). No amount or count is stored; the app roles hold no `DELETE`.
+ */
+export const taxNexusAlerts = tenantSchema.table(
+  'tax_nexus_alerts',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    id: uuid('id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    region: text('region').notNull(),
+    reachedOn: date('reached_on').notNull(),
+    periodFrom: date('period_from').notNull(),
+    periodTo: date('period_to').notNull(),
+    packVersion: text('pack_version').notNull(),
+    notifiedAt: at('notified_at'),
+    acknowledgedAt: at('acknowledged_at'),
+    acknowledgedBy: uuid('acknowledged_by'),
+    createdAt: at('created_at').notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    uniqueIndex('tax_nexus_alerts_key').on(t.tenantId, t.legalEntityId, t.region, t.periodFrom),
+    check('tax_nexus_alerts_region_check', sql`${t.region} ~ '^[A-Z]{2}$'`),
+    check(
+      'tax_nexus_alerts_pack_version_length',
+      sql`char_length(${t.packVersion}) between 1 and 40`,
+    ),
+    check('tax_nexus_alerts_period_check', sql`${t.periodFrom} <= ${t.periodTo}`),
+    check('tax_nexus_alerts_reached_check', sql`${t.periodFrom} <= ${t.reachedOn}`),
+    check(
+      'tax_nexus_alerts_acknowledged_check',
+      sql`${t.acknowledgedBy} is null or ${t.acknowledgedAt} is not null`,
+    ),
+  ],
+);

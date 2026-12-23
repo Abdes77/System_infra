@@ -92,6 +92,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   legal_entities: { restore: 'restore' },
   currencies: { restore: 'restore' },
   exchange_rates: { restore: 'restore' },
+  // T15N: a nexus alert describes the company's own records and goes back with them; one lost by a
+  // restore is raised again by the next daily check.
+  tax_nexus_alerts: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },

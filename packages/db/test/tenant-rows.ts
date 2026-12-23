@@ -311,6 +311,18 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       },
     };
   },
+  tax_nexus_alerts: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      legal_entity_id: newId(),
+      region: 'TX',
+      reached_on: '2026-03-15',
+      period_from: '2026-01-01',
+      period_to: '2026-12-31',
+      pack_version: '2026.1',
+    },
+  }),
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),

@@ -6296,3 +6296,10 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - **A tenant can report a "no" it heard by telephone**, compared only with what it approached itself, always with the same answer. Rejected: a lookup that says found or not; it would tell what others did.
 - **While lead finding is off, advertising is kept from what is held or charged and not booked**, not only from what is charged (the review's wording): a letter going out at that moment is still to be paid.
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
+
+## Final build, track T15N
+
+- T15NS01: `tenant.tax_nexus_alerts` is of restore kind `restore`: an alert describes the company's own records and goes back with them; one lost by a restore is raised again by the next daily check.
+- T15NS01: neither app role may delete an alert (`docs/contracts/tenancy.md` §1.4): it is kept as what the company was told. It is acknowledged instead.
+- T15NS01: the table stores no amount and no count (design R6; `CLAUDE.md`, copies of record data): the figures are computed through the caller's store each time.
+- CONTRACT 2026-12-23 | file: `docs/contracts/tenancy.md` | sha256: de150330980f031b4dea67c5e0e24652f84d38db52fbc0d56a8112764b8f9948 | clause: tenancy.md §1.4 | reason: tenant.tax_nexus_alerts SELECT, INSERT, UPDATE (docs/design/part-15.md R6; T15NS01) | review: autobuild/reports/T15NS01.review.md

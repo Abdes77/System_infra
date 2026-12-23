@@ -89,6 +89,7 @@ describe('the kinds of design part 38, 2.4', () => {
   // T11A's two dated twins of the audit log and the outbox are `keep` like the old tables (T11AS01).
   // T05S02 adds the sign-in policy `signin_policy` as `keep` (a security setting a restore must
   // never weaken).
+  // T15N's nexus alerts (`tax_nexus_alerts`) are `restore` (T15NS01).
   // T06C adds the two `restore` tables of CSV import jobs, `imports` and `import_chunks` (merged at
   // "T06C merge of main", again at "T06C second merge of main", at "T06C merge of main (TKNW)", at
   // "T06C merge of main (TINB3)", at "T06C merge of main (T09D, T06A)", at "T06C merge of main
@@ -101,8 +102,8 @@ describe('the kinds of design part 38, 2.4', () => {
     expect(of('keep')).toHaveLength(38);
   });
 
-  it('has 53 restore, 36 keep, two counters, two transient and one guard', () => {
-    expect(of('restore')).toHaveLength(53);
+  it('has 54 restore, 36 keep, two counters, two transient and one guard', () => {
+    expect(of('restore')).toHaveLength(54);
     // T06A's two tables are counted by the case before this one.
     expect(of('keep').filter((t) => !FEED_KEEP.includes(t))).toHaveLength(36);
     expect(TENANT_TABLES.signin_policy?.restore).toBe('keep');
