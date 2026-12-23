@@ -62,6 +62,8 @@ twice, and nothing else in the product can send a result.
   the people table.
 - **Verify again once merged**: TADCS01's points 3 and 4.
 
+- **From the review of TADCS03.** A row healed from `sending` to `doubt` loses its `claim_id`, else a late record of the old claim still matches; a test.
+
 ## Done when
 
 - `send.test.ts` at all five simulated platforms: the whole way from a sale to what the platform counted, both kinds; at

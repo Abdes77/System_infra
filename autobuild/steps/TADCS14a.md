@@ -62,6 +62,8 @@ day of what needs a person.
   the track at most once a day per tenant and account, by `alarmed` of our settings row; the earlier steps' alarms go through
   this one function too; ids and codes only.
 
+- **From the review of TADCS03.** Whoever writes `alarmed` drops past days (see TADCS09d).
+
 ## Done when
 
 - `figures.test.ts`: two sales of one person at one ad, at two ads; an erased one; a zone east and west of UTC; a row not

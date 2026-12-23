@@ -56,6 +56,9 @@ where their data went, and the sale does not get a second result for it.
   together (default 23), the ids of campaign, ad group and ad copied again for 8 days.
 - **Verify again once merged**: who calls `eraseOrigins`; that nothing brings a record back but a tenant restore.
 
+- **From the review of TADCS03.** `sale_hash` is set in the same statement that empties `record_id` (the table accepts both null, and a restored
+  sale could then get a second result); a test. When only a deleted lead's link goes, `person_ref` is set anew.
+
 ## Done when
 
 - `erase.test.ts`: the sale, the person, a lead, a second lead, each in every state and at each point of the claim; with results

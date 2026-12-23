@@ -70,6 +70,9 @@ the campaign of a result is tied to it first; where the platform will not make o
   Microsoft's name as an id, how `callWire` reports a missing extra. Once TADL2 is in `main`: the real `tieConversion` and the
   door's entry for it.
 
+- **From the review of TADCS03.** `choices` is cut by size as well as by number: 50 entries with the longest ids and four-byte names pass the 64 KiB
+  limit of the column and would be refused; a test.
+
 ## Done when
 
 - `targets.test.ts` at all five simulated platforms: made once; the answer lost, killed after the request arrived, two workers:

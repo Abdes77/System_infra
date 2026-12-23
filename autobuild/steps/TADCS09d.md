@@ -76,6 +76,8 @@ it is looked at, and a sale without a lead is looked at again and then counted.
   So store the instant of the read less 15 minutes, and move `checked_at` only when the read had no `more`. A test: a sale won in a
   transaction that began before the last read and committed after it, then a gap; the full pass finds it.
 
+- **From the review of TADCS03.** Past days are dropped from `alarmed` at each write: above about 850 entries the column refuses it and the scan stops; a test.
+
 ## Done when
 
 - `scan.test.ts` with the CRM template: a page killed before the rows, between rows and commit, after the commit; two scans at
