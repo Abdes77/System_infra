@@ -628,6 +628,75 @@ describe('a database that hangs, and one that refuses', () => {
     }
   });
 
+  it('a pass whose budget ends before its list begins no database it has no time to open, and calls none a failure', async () => {
+    // The clock of the pass: an opening takes what `takes` says, and nothing else takes any time.
+    let clock = 1_000_000;
+    const takes: Record<string, number> = { q1: 10, q2: 10, s1: 60, t1: 40, t2: 40, t3: 40 };
+    const beaten: string[] = [];
+    seen.queueOf = (id) => {
+      const ms = takes[id];
+      if (ms === undefined) return new Promise(() => {});
+      clock += ms;
+      return Promise.resolve({
+        ...idleQueue(),
+        databaseId: id,
+        liveWorker: async () => false,
+        beat: async () => void beaten.push(id),
+        supervise: async () => {},
+        claimDue: async () => [],
+        deleteDue: async () => 0,
+        liveBuilds: async () => [],
+      });
+    };
+    const ids = [...Object.keys(takes), 'n1'];
+    for (const id of ids) await at.register(id);
+    const pass = async (budgetMs: number, databaseIds: string[]) => {
+      seen.begun.length = 0;
+      beaten.length = 0;
+      lines.length = 0;
+      const time = vi.spyOn(Date, 'now').mockImplementation(() => clock);
+      try {
+        await drain({ budgetMs, databaseIds, now: new Date(0) });
+      } finally {
+        time.mockRestore();
+      }
+      return {
+        begun: seen.begun.map((b) => b.id),
+        beaten: [...beaten],
+        failed: lines.filter((l) => l.startsWith('drain.error ')),
+      };
+    };
+    try {
+      // 150 ms: t1 has 75 to open and takes 40, t2 has 55; t3 would have 35, less than any took.
+      expect(await pass(150, ['t1', 't2', 't3'])).toEqual({
+        begun: ['t1', 't2'],
+        beaten: ['t1', 't2'],
+        failed: [],
+      });
+      // n1 never opens. After q1 (10) and s1 (60) it has 55 ms of the 180: less than s1 took, so
+      // that says nothing about it, and q2 after it is served.
+      expect(await pass(180, ['q1', 's1', 'n1', 'q2'])).toEqual({
+        begun: ['q1', 's1', 'n1', 'q2'],
+        beaten: ['q1', 's1', 'q2'],
+        failed: [],
+      });
+      // With more time than any opening of the pass took, it is one that hangs.
+      const { begun: tried, failed } = await pass(180, ['q1', 'n1']);
+      expect(tried).toEqual(['q1', 'n1']);
+      expect(failed.map((l) => /"databaseId":"(\w+)","code":"(\w+)"/.exec(l)?.slice(1))).toEqual([
+        ['n1', 'TIMEOUT'],
+      ]);
+      // One slow opening does not end the pass: with a second or more to open, the next is begun.
+      takes.s1 = 4_000;
+      expect(await pass(11_000, ['s1', 'q1', 'q2'])).toMatchObject({
+        beaten: ['s1', 'q1', 'q2'],
+        failed: [],
+      });
+    } finally {
+      for (const id of ids) await at.forget(id);
+    }
+  });
+
   it('a lane whose database refuses the password is opened anew, one named by the environment is not', async () => {
     const refused = new Set<string>();
     let closes = 0;

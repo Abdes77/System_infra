@@ -81,6 +81,8 @@ const MINUTE_MS = 60_000;
 const CLOSE_MS = 1_000;
 /** One database may take this long to open, and at most half of the time that is left. */
 const OPEN_WAIT_MS = 5_000;
+/** With this long to open, a database is begun whatever the openings before it took. */
+const OPEN_TRY_MS = 1_000;
 /** What an opened database gets beside the time that is left: then it counts as hanging. */
 const PASS_SLACK_MS = 2_000;
 const MAX_LOG_MESSAGE = 300;
@@ -199,15 +201,20 @@ export function firstDatabase(minute: number, n: number): number {
   return ((minute % n) * step) % n;
 }
 
-/** Opens a queue within `ms`; one that opens later is closed again. */
+/** A queue did not open within the time it was given (code `TIMEOUT`). */
+class OpeningTimeout extends Error {
+  readonly code = 'TIMEOUT';
+}
+
+/**
+ * Opens a queue within `ms`, else `OpeningTimeout`; one that opens later is closed again. An error
+ * of the opening itself is thrown as it is.
+ */
 async function openWithin(ms: number, options: Parameters<typeof openQueue>[0]): Promise<Queue> {
   const opening = openQueue(options);
-  try {
-    return await answersWithin(ms, opening);
-  } catch (error) {
-    opening.then((queue) => queue.close({ timeoutMs: CLOSE_MS })).catch(() => {});
-    throw error;
-  }
+  if (await settlesWithin(ms, opening)) return opening;
+  opening.then((queue) => queue.close({ timeoutMs: CLOSE_MS })).catch(() => {});
+  throw new OpeningTimeout(`no answer within ${ms} ms`);
 }
 
 /** The last list of databases this process read. */
@@ -423,7 +430,8 @@ async function restOf(
  * `kind` says it serves, or that is asleep, is left alone without a connection; one with a live
  * heartbeat of `kind` is skipped; none of them logs anything. The pass starts at another database
  * each minute (`firstDatabase`), so none is starved when the budget ends before the list does, and
- * one that hangs is given up, so that the others have their turn. Throws `DbEnvError`
+ * one that hangs is given up, so that the others have their turn. One that the end of the budget
+ * leaves too little time to open is not begun, and not called a failure. Throws `DbEnvError`
  * when the dispatch URL is not set and `TypeError` for a database id without one; an error inside
  * one database is logged (`drain.error`) and the next database is tried.
  */
@@ -527,6 +535,9 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
   };
 
   const rules = databases.some((d) => d.kind === 'dedicated') ? await sleepRules(options) : null;
+  /** How long the quickest and the slowest opening of this pass took (milliseconds). */
+  let quickest: number | null = null;
+  let slowest = 0;
   for (const { id: databaseId, kind: databaseKind } of [
     ...databases.slice(first),
     ...databases.slice(0, first),
@@ -536,9 +547,14 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
     const rest =
       dedicated && rules ? await restOf(databaseId, rules, scheduleOptions, id, options) : null;
     if (rest?.asleep) continue;
+    // In less time than the quickest opening of this pass took, none opens: the pass ends here,
+    // without a connection. Likewise when the question about its sleep used up what was left.
+    const openMs = Math.min(OPEN_WAIT_MS, left() / 2);
+    if (openMs <= 0 || (quickest !== null && openMs < Math.min(quickest, OPEN_TRY_MS))) break;
     let queue: Queue | null = null;
     try {
-      queue = await openWithin(Math.min(OPEN_WAIT_MS, left() / 2), {
+      const began = Date.now();
+      queue = await openWithin(openMs, {
         databaseId,
         oneTenant: dedicated,
         ...(options.schema === undefined ? {} : { schema: options.schema }),
@@ -546,10 +562,16 @@ export async function drainOnce(options: DrainOptions): Promise<DrainResult> {
           ? {}
           : { superviseIntervalSeconds: options.superviseIntervalSeconds }),
       });
+      const took = Date.now() - began;
+      quickest = Math.min(quickest ?? took, took);
+      slowest = Math.max(slowest, took);
       await answersWithin(left() + PASS_SLACK_MS, pass(queue, rest, dedicated));
       await rest?.end(queue, left());
     } catch (error) {
-      logError({ kind, databaseId }, error);
+      // An opening the budget cut off sooner than another one of this pass took says nothing
+      // about the database: no line. A later pass begins nearer to it (`firstDatabase`).
+      const cutOff = queue === null && error instanceof OpeningTimeout && openMs < slowest;
+      if (!cutOff) logError({ kind, databaseId }, error);
       await rest?.end(null, 0);
     } finally {
       // One that hangs is closed when its connections end; nobody waits for that.
