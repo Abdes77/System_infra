@@ -21,6 +21,7 @@ Every point the reviews left open has an answer, and the evaluation has been run
 
 ## Interfaces
 
+- Known gap of the lookup (review of TIMPU2S03): the sign rule covers only a digit at the edge, so `$5` is accepted from `-$5` (also `€ 5` from `-€ 5`, `kr 5` from `-kr 5`, and an opening bracket used as a minus). A sign that stands before the currency sign or code of the value and that the value lacks refuses the match. Repair it in answer.ts with a `left:` test for each example, unless TIMPU2S07 already did; no expected value of the 24 `text` documents may be lost.
 - Every line under `Left for TIMPU2S08:` gets an answer in the report: repaired, with a test titled `left:` in harden.test.ts, or not, with the reason. If one needs judgment about turns side by side that the review did not settle, do not guess: list it under `Left open:` with what you saw.
 - **The documents again.** packages/intake-docs may have been merged anew since the evaluation was written (its steps S10 to S12 repair readers, so lines may have moved). Run the evaluation on what is there now: the ceiling per half beside TIMPU2S06's, each difference with its cause. A new loss that is ours is repaired; one of the reader goes under `For TIMPU1:`. If its entry `./process` with `processRunner` is there, say under `For TIMPU:` that the caller reads documents with it; the tests here stay on read-many.ts.
 - **Small and plain**: no unused export, no second copy of a helper the server has, each file's header says what it is for; nothing in these files names an object of the CRM template.

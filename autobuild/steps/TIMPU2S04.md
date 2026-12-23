@@ -12,6 +12,11 @@
 - packages/server/src/ai/usage.ts, usage.ts lines 1 to 60, ai-limit.ts, limits/quota.ts lines 205 to 262, middleware/stage.ts, middleware/tenant-state.ts, ai/route.ts; `textModelReady` in adapters/model.ts
 - packages/server/test/ai/support.ts (`grant`), packages/server/test/ai/model.test.ts lines 180 to 260 (a stubbed `fetch`)
 
+- autobuild/reports/TIMPU2S02a.review.md (its part "For TIMPU2S04") and autobuild/reports/TIMPU2S03.review.md. From the first, to be settled here, each with a test:
+  - pass to `buildOpeningRequest` only found tables of the chosen pages;
+  - the names of found columns go into the opening uncut and a found table may have 500 of them: bound what `readPieces` hands over by `LIMITS`, so that the opening cannot grow far beyond its limit;
+  - `buildExtractRequest` searches all earlier lines when a header line is missing (280 ms a request at 200,000 lines): the time spent between turns must not eat the run's deadline; measure it on a long document.
+
 ## Owns
 
 - packages/server/src/intake/documents/extract.ts; packages/server/test/intake/documents/extract.test.ts, extract-resume.test.ts, extract-errors.test.ts (new); docs/DECISIONS.md
