@@ -195,6 +195,21 @@ export const FEATURES = [
       'The test channel of the inbox: messages staged without a provider, to try the inbox; off unless granted',
   },
   {
+    key: 'inbox.whatsapp',
+    description:
+      'The WhatsApp channel of the inbox: a WhatsApp Business number through the Cloud API, its templates and media; off unless granted',
+  },
+  {
+    key: 'inbox.meta',
+    description:
+      'The Messenger and Instagram channels of the inbox: a Facebook Page and its linked Instagram account; off unless granted',
+  },
+  {
+    key: 'inbox.widget',
+    description:
+      'The website chat channel of the inbox: the chat widget a workspace puts on its own site; off unless granted',
+  },
+  {
     key: 'tenant_restore',
     description:
       'Staff may restore this one tenant to a past moment (preview, start, the staff job, the command); off unless staff switch it on for the tenant',
@@ -283,9 +298,58 @@ export const FEATURES = [
       "The portal of the tenant: its settings and portal users, for the tenant's own customers; off unless granted",
   },
   {
+    key: 'portal.domains',
+    description: "The portal on the tenant's own domain names; off unless granted",
+  },
+  {
     key: 'ai.route_eu',
     description:
       'AI requests of this workspace are processed in the EU (Amazon Bedrock, Frankfurt); off unless granted',
+  },
+  { key: 'workflows.ai', description: 'The AI step in workflows; off unless granted' },
+  {
+    key: 'money.entities',
+    description:
+      'Several legal entities in one workspace: the settings page of the legal entities and the legal-entity field type; off unless granted',
+  },
+  {
+    key: 'money.currencies',
+    description:
+      'Currencies and exchange rates: the Currencies page, manual rates, totals converted to one currency and converted amounts beside money values; off unless granted',
+  },
+  {
+    key: 'ai.builder',
+    description:
+      'Describe a page, fields or a workflow and get proposed changes to the draft; off unless granted',
+  },
+  {
+    key: 'access.explain',
+    description:
+      'An admin asks why a member can or cannot see a record: per role and in total the actions, conditions, link rules and hidden fields; off unless granted',
+  },
+  {
+    key: 'audit.log',
+    description: "Tenants' admins read and export the audit log; off unless granted",
+  },
+  {
+    key: 'signin.network',
+    description:
+      'Members of the workspace sign in and work only from its allowed networks, once a list of ranges is saved; off unless granted',
+  },
+  {
+    key: 'ai.history',
+    description:
+      "The chat keeps each user's conversations for 90 days and shows records, tables and charts in answers; needs ai.chat; off unless granted",
+  },
+  {
+    key: 'datasources.core',
+    description:
+      'Data sources: rows of an outside system through a connection, for blocks; off unless granted',
+  },
+  {
+    key: 'imports.scheduled',
+    description:
+      'Scheduled imports: rows of an outside system written as records on a schedule; off unless granted',
   },
 ] as const satisfies readonly FeatureInfo[];
 

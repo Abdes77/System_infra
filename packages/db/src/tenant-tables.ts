@@ -75,6 +75,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   workflow_approvals: { restore: 'restore' },
   workflow_approval_assignees: { restore: 'restore' },
   workflow_schedules: { restore: 'restore' },
+  // T09F: a scheduled import names record types and fields of the restored configuration, like
+  // `workflow_schedules`; after a restore `importSchedules.arm` (T09FS08) arms it from now.
+  import_schedules: { restore: 'restore' },
   // T07D: the state of each stored computed field and the record each source row of a stored
   // rollup last counted for, derived from the configuration and the records they go back with
   // (as `record_index_fields`); the republished configuration's `config.published` starts
@@ -85,6 +88,13 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // holds of the booking records, restored with those records.
   schedule_settings: { restore: 'restore' },
   schedule_holds: { restore: 'restore' },
+  // T14E: the legal entities, the enabled currencies and the manual exchange rates are the
+  // tenant's configuration and data; records name an entity id and amounts are converted with the
+  // rates, so they go back together (the swap's owner functions write them, so the missing
+  // `DELETE` of `legal_entities` for the app roles does not matter, as for `file_objects`).
+  legal_entities: { restore: 'restore' },
+  currencies: { restore: 'restore' },
+  exchange_rates: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -107,6 +117,12 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   device_settings: { restore: 'keep' },
   // T05: the sign-in policy, a security setting a restore must never weaken.
   signin_policy: { restore: 'keep' },
+  // T12F: the network allow-list, a security setting a restore must never weaken.
+  network_policy: { restore: 'keep' },
+  // T13D: a tenant restore must not bring back a conversation a user deleted (or the daily job
+  // expired); the ones that stay are closed or withheld again at read by the digest and the grounds.
+  ai_conversations: { restore: 'keep' },
+  ai_messages: { restore: 'keep' },
   // TDSN: the workspace's chosen design pack (appearance setting), kept like the device settings.
   design_settings: { restore: 'keep' },
   offline_settings: { restore: 'keep' },
@@ -117,6 +133,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   inbox_identity_keys: { restore: 'keep' },
   inbox_messages: { restore: 'keep' },
   inbox_message_parts: { restore: 'keep' },
+  // TINB2: widget sessions are credentials, WhatsApp templates a mirror of the provider.
+  inbox_widget_sessions: { restore: 'keep' },
+  inbox_wa_templates: { restore: 'keep' },
   // T19A: a run records what was done outside the database and holds a run token hash; never
   // rewound.
   script_invocations: { restore: 'keep' },
@@ -140,16 +159,23 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  imports: { restore: 'restore' },
+  import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
   record_counters: { restore: 'counter', columns: ['next_value'] },
   // T07D: the counters of number patterns, one per field and scope (period, `perFieldId` value).
   record_counter_scopes: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
   storage_state: { restore: 'guard' },
+  // TS10A: where a type's records live; a restore must not rewind it while generated tables keep
+  // their rows.
+  record_type_placements: { restore: 'guard' },
+  record_type_columns: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content.
   restore_stage: { restore: 'transient' },
   records_copy_dirty: { restore: 'transient' },
+  record_type_move_dirty: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */

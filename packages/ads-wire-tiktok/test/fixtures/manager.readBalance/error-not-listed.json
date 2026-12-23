@@ -1,0 +1,48 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1739939106470913",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "\"This endpoint only returns the ad accounts that the Business Center has administrator permissions over.\" What an empty list has as total_page is not said."
+  },
+  "ctx": {
+    "accountId": "7100000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "accountId": "7000000000000000001"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000001",
+      "data": {
+        "page_info": {
+          "page": 1,
+          "page_size": 50,
+          "total_number": 0,
+          "total_page": 0
+        },
+        "advertiser_account_list": []
+      }
+    }
+  },
+  "error": {
+    "class": "notFound",
+    "code": "account_not_listed",
+    "message": "The Business Center does not list account 7000000000000000001",
+    "retryAfterMs": null,
+    "field": "accountId",
+    "outcome": "not_applied"
+  }
+}

@@ -139,8 +139,15 @@ export async function oauthForward(query: OAuthQuery): Promise<string | null> {
   return `https://${host}${OAUTH_FINISH_PATH}?${params.toString()}`;
 }
 
-/** The outcome of a finish: `invalid` is the `400` (nothing consumed); else where to send back. */
-export type FinishOutcome = { kind: 'invalid' } | { kind: 'ok' } | { kind: 'failed'; code: string };
+/**
+ * The outcome of a finish: `invalid` is the `400` and `network` the `403` of a session outside the
+ * workspace's network allow-list (nothing consumed by either); else where to send back.
+ */
+export type FinishOutcome =
+  | { kind: 'invalid' }
+  | { kind: 'network' }
+  | { kind: 'ok' }
+  | { kind: 'failed'; code: string };
 
 export interface FinishInput {
   request: Request;
@@ -155,36 +162,47 @@ const failed = (code: string): FinishOutcome => ({
   code: CODE.test(code) ? code : 'oauth_error',
 });
 
-/** Who may finish: the session's member, or the refusal (a code) that leaves the state alone. */
+/** Who may finish: the session's member, or the refusal that leaves the state alone. */
 async function finisherOf(
   input: FinishInput,
   tenantId: string,
   connectionId: string,
   box: Record<string, string> | null,
-): Promise<{ ok: true; actor: Actor } | { ok: false; code: string }> {
-  const outcome = await authenticate(input.request, input.host, input.requestId);
-  if (!outcome.ok) return { ok: false, code: 'oauth_not_signed_in' };
-  if (box === null || !isVerifierShape(box.verifier) || typeof box.userId !== 'string') {
-    return { ok: false, code: 'secrets_unavailable' };
-  }
-  if (outcome.user.id !== box.userId) return { ok: false, code: 'oauth_wrong_user' };
+): Promise<{ ok: true; actor: Actor } | { ok: false; refusal: FinishOutcome }> {
+  const refused = (code: string) => ({ ok: false as const, refusal: failed(code) });
   // The tenant's state read now, not from a cache: a workspace locked a moment ago finishes nothing.
   const runtime = await runtimeReader().get(tenantId);
+  const features = runtime?.features ?? [];
+  const outcome = await authenticate(
+    input.request,
+    input.host,
+    input.requestId,
+    undefined,
+    features,
+  );
+  if (!outcome.ok) {
+    if (outcome.status === 'NETWORK_NOT_ALLOWED')
+      return { ok: false, refusal: { kind: 'network' } };
+    return refused('oauth_not_signed_in');
+  }
+  if (box === null || !isVerifierShape(box.verifier) || typeof box.userId !== 'string') {
+    return refused('secrets_unavailable');
+  }
+  if (outcome.user.id !== box.userId) return refused('oauth_wrong_user');
   if (
     runtime === null ||
     runtime.status !== 'active' ||
     stageRefusal({ effect: 'change' }, runtime.billing.stage) !== null
   ) {
-    return { ok: false, code: 'tenant_locked' };
+    return refused('tenant_locked');
   }
-  const features = runtime.features;
   const db = getTenantDb(tenantId);
   const connection = await readConnection(db, connectionId);
   const def = connection === null ? undefined : getConnector(connection.connector);
   // The one rule of the start and the refresh too (`oauthFlowUsable`); a connection that is gone
   // is answered below, after the same two features.
   if (def === undefined ? !oauthFeaturesOn(features) : !oauthFlowUsable(def, features)) {
-    return { ok: false, code: 'connector_off' };
+    return refused('connector_off');
   }
   // The member's own grants in the published configuration, never a preview's.
   const access = await accessFor({
@@ -195,7 +213,7 @@ async function finisherOf(
     actor: outcome.actor,
   });
   if ((access.grants as Record<string, boolean | undefined>)[GRANT] !== true) {
-    return { ok: false, code: 'oauth_no_grant' };
+    return refused('oauth_no_grant');
   }
   return { ok: true, actor: outcome.actor };
 }
@@ -216,7 +234,7 @@ export async function finishOAuthFlow(input: FinishInput): Promise<FinishOutcome
 
   // 1. The starter's own session, the workspace, the features and the grant: else nothing taken.
   const finisher = await finisherOf(input, tenant.id, row.connectionId, peekedBox);
-  if (!finisher.ok) return failed(finisher.code);
+  if (!finisher.ok) return finisher.refusal;
 
   // 2. The take: once, whoever else is finishing the same state at this moment.
   const taken = await platformApi().oauth_state_take(hash);

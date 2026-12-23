@@ -5,8 +5,10 @@ import type { ProcedureScope } from '@erp/api-contract';
 import type { ResolvedConfig } from '@erp/config';
 import type { Actor, BillingState, Branding, TenantDb, TenantRuntime } from '@erp/db';
 import { GRANT_KEYS, type Grants } from '@erp/permissions';
-import type { AccessPolicy, RecordStore, SchemaView } from '@erp/records';
+import type { AccessPolicy, RecordStore, RecordStoreDeps, SchemaView } from '@erp/records';
 import type { AuthSession, ClientAuth } from '../auth/index.ts';
+import type { FrontDoorOutcome } from '../limits/front-door.ts';
+import type { RateStore } from '../limits/rate.ts';
 import type { UsageCounters } from '../usage.ts';
 
 export interface TenantInfo {
@@ -26,6 +28,9 @@ export interface UserInfo {
   email: string;
   name: string;
 }
+
+/** The dependencies of the request's record store but its database handle. */
+export type StoreDeps = Omit<RecordStoreDeps, 'db'>;
 
 /** What the host stage found: a tenant, or `app.<domain>` (no tenant). */
 export interface HostInfo {
@@ -70,12 +75,20 @@ export interface RequestContext {
   runtime: TenantState | null;
   /** What the signed-in member sees (configuration.md §5); null outside a tenant procedure. */
   config: ResolvedConfig | null;
+  /** A preview only: what `config.resolved` answers (configuration.md §8.3); for nothing else. */
+  drawn?: ResolvedConfig | undefined;
   /** Every record type and field, as the record store takes them. */
   schema: SchemaView | null;
   /** What the member may do, by record type. */
   policy: AccessPolicy | null;
   /** The record store bound to the schema, the policy and the actor. */
   store: RecordStore | null;
+  /**
+   * Exactly the dependencies `store` was built with but its `db` (`accessFor`); absent outside a
+   * tenant procedure. A read on another handle of the tenant (the CSV export on the reporting
+   * copy) builds its store from them, never from a policy of its own.
+   */
+  storeDeps?: StoreDeps | undefined;
   /** The configuration version the access was resolved from; 0 for a tenant without one. */
   configVersion: number;
   /**
@@ -92,6 +105,8 @@ export interface RequestContext {
   attributesHash: string;
   /** The usage counters of the request; a handler adds its metrics (`ai_requests`). */
   usage?: UsageCounters | undefined;
+  /** The request buckets that count this request (`limits.status` reads them); default the process's. */
+  rateStore?: RateStore | undefined;
   /**
    * Only for a procedure with `meta.access: 'lazy'`, which gets no access before its handler
    * (`config`, `schema`, `policy`, `store` are null and `grants` all `false`): the context with
@@ -156,6 +171,8 @@ export interface AppEnv {
   Variables: {
     requestId: string;
     host: HostInfo;
+    /** What the front door decided (`limits/front-door.ts`); set on `/api/rpc/*` of a tenant. */
+    frontDoor?: FrontDoorOutcome;
   };
 }
 

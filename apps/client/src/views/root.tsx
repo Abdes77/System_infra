@@ -6,7 +6,14 @@ import { type AppliedDesign, directionOf, ThemeProvider, Toaster, toast } from '
 import { useQuery } from '@tanstack/react-query';
 import { Outlet, useRouter } from '@tanstack/react-router';
 import { useEffect, useMemo, useState } from 'react';
-import { brandingQuery, designDefaultQuery, onAppEvent, queryClient } from '../api';
+import {
+  brandingQuery,
+  designDefaultQuery,
+  type LimitsRefusal,
+  limitsTextKey,
+  onAppEvent,
+  queryClient,
+} from '../api';
 import { isAppHost } from '../host';
 import { applyInstallMeta, RefreshPrompt } from '../pwa';
 
@@ -38,7 +45,7 @@ export function designOfKey(
 }
 
 export function Root() {
-  const { t, i18n } = useTranslation(['shell', 'billing']);
+  const { t, i18n } = useTranslation(['shell', 'billing', 'limits', 'common']);
   const defaultTitle = t('appTitle');
   const router = useRouter();
   const appHost = isAppHost();
@@ -84,6 +91,28 @@ export function Root() {
     () =>
       onAppEvent('read-only-refused', () =>
         toast.error(t('billing:readOnly.refused'), { id: 'tenant-read-only' }),
+      ),
+    [t],
+  );
+
+  // A call the API answered with SERVICE_UNAVAILABLE (the database is briefly unreachable): one
+  // toast the same way, however many calls failed at once.
+  useEffect(
+    () =>
+      onAppEvent('service-unavailable', () =>
+        toast.error(t('common:serviceUnavailable'), { id: 'service-unavailable' }),
+      ),
+    [t],
+  );
+
+  // A change the API refused for a limit (RATE_LIMITED, TENANT_BUSY, QUOTA_EXCEEDED): one toast,
+  // however many are refused at once (the fixed id makes the next one replace it).
+  useEffect(
+    () =>
+      onAppEvent<LimitsRefusal>('limits-refused', (refusal) =>
+        toast.error(t(limitsTextKey(refusal), { defaultValue: t('limits:quota.other') }), {
+          id: 'limits-refused',
+        }),
       ),
     [t],
   );

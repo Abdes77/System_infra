@@ -1,5 +1,6 @@
 // K1, the client role's function surface and the chain attack (T01AS23; docs/THREAT_MODEL.md, the
-// rows CF-1 to CF-10; finding F-01; CF-10 is the sign-in methods of T05S02). The attacker runs arbitrary SQL as `erp_client` and knows
+// rows CF-1 to CF-10 and CF-TS6A-1; finding F-01; CF-10 is the sign-in methods of T05S02, CF-TS6A-1
+// the registry of databases of TS6AS01). The attacker runs arbitrary SQL as `erp_client` and knows
 // nothing but the list of functions it may execute. This file pins that list (every function with
 // the threat-model row that admits or narrows it), proves that no function runs a temporary
 // object of the caller with its owner's rights (migration 0121), runs the chain from no id at all
@@ -22,7 +23,16 @@ import { changed, createWorld, fingerprint, type World } from './world.ts';
 type Row = Record<string, unknown>;
 
 /** The threat-model rows of docs/THREAT_MODEL.md this file proves (marked T01AS23 there). */
-type ThreatRow = 'CF-2' | 'CF-3' | 'CF-4' | 'CF-5' | 'CF-6' | 'CF-7' | 'CF-8' | 'CF-10';
+type ThreatRow =
+  | 'CF-2'
+  | 'CF-3'
+  | 'CF-4'
+  | 'CF-5'
+  | 'CF-6'
+  | 'CF-7'
+  | 'CF-8'
+  | 'CF-10'
+  | 'CF-TS6A-1';
 /**
  * `admitted`: reachable as the row says and accepted; `recommended`: reachable and accepted for
  * now, the row recommends narrowing it later; `narrowed`: a repair of T01AS23 limits it.
@@ -44,6 +54,8 @@ const SURFACE: Record<string, Surface> = {
   sweep_tenants: at('CF-2'),
   resolve_host: at('CF-2'),
   tenant_runtime: at('CF-2'),
+  // ... and from a public portal name (track T20E, migration 2002), as `resolve_host` does.
+  portal_domain_resolve: at('CF-2'),
   // CF-3: the sign-in data of any tenant, read by keys the chain gives (F-01 residual).
   auth_member_list: at('CF-3', 'recommended'),
   auth_member_by_user: at('CF-3', 'recommended'),
@@ -130,12 +142,14 @@ const SURFACE: Record<string, Surface> = {
   domain_due: at('CF-8'),
   domain_list: at('CF-8'),
   usage_add: at('CF-8'),
+  usage_now: at('CF-8'),
   funnel_track: at('CF-8'),
   job_cursor_get: at('CF-8'),
   job_cursor_set: at('CF-8'),
   template_version: at('CF-8'),
   latest_template: at('CF-8'),
   handoff_staff: at('CF-8'),
+  handoff_staff_allowed: at('CF-8'),
   fx_rates_put: at('CF-8'),
   fx_rates_on: at('CF-8'),
   // CF-8 too: the tenant mail of track T09C (migrations 0910 to 0915; pg_temp last since 0914),
@@ -156,8 +170,14 @@ const SURFACE: Record<string, Surface> = {
   // and listed by the tenant id the server passes; found by the provider's account id alone.
   inbox_route_claim: at('CF-8'),
   inbox_route_release: at('CF-8'),
+  // TINB2S15a (migration 3610): the release that holds only while the route names the channel.
+  inbox_route_release_channel: at('CF-8'),
   inbox_route_find: at('CF-8'),
   inbox_routes_of: at('CF-8'),
+  // CF-8 too: the type moves of track TS10A (migration 3300; pg_temp last), reported and read by
+  // the tenant id the server passes; the report never writes a staff request or confirmation.
+  record_type_move_report: at('CF-8'),
+  record_type_moves_for: at('CF-8'),
   // CF-10: the sign-in methods (T05S02, migration 0501), keyed like CF-3 and CF-4: with a user id
   // the chain gave, its devices are read (never a token) and its sessions ended; with a tenant id,
   // that tenant's sessions ended or shortened by a policy; a passkey, an authenticator or a
@@ -205,6 +225,17 @@ const SURFACE: Record<string, Surface> = {
   schedule_route_claim: at('CF-8'),
   schedule_route_release: at('CF-8'),
   schedule_route_find: at('CF-8'),
+  // CF-8 too: the portal names of track T20E (migration 2002; pg_temp last), keyed by the tenant
+  // id the server passes like the custom domains; a hostname is a workspace or a portal name.
+  portal_domain_request: at('CF-8'),
+  portal_domain_activate: at('CF-8'),
+  portal_domain_check_record: at('CF-8'),
+  portal_domain_deactivate: at('CF-8'),
+  portal_domain_due: at('CF-8'),
+  // CF-TS6A-1: the registry of tenant databases (track TS6A, migration 3000; pg_temp last): every
+  // database that is not retired, and the caller's own sealed credential of any database.
+  databases_list: at('CF-TS6A-1'),
+  database_endpoint: at('CF-TS6A-1'),
 };
 
 /**
@@ -243,8 +274,17 @@ const clientFunctions = catalog
 
 let w: World;
 let before: Record<string, string>;
+/** An active portal name of B (T20ES01), written as erp_migrator before B is fingerprinted. */
+const portalOfB = `cf-portal-${newId().slice(-12)}.example.test`;
 beforeAll(async () => {
   w = await createWorld(testApp());
+  await withConn('migrator', 'platform', (c) =>
+    c.query(
+      `insert into platform.portal_domains (hostname, tenant_id, status, verified_at)
+       values ($1, $2::uuid, 'active', now())`,
+      [portalOfB, w.b.ids.tenantId],
+    ),
+  );
   before = await fingerprint(w.b);
 }, 180_000);
 
@@ -488,12 +528,44 @@ describe('the client role’s function surface (CF-1)', () => {
           params: entry.args.map((a) => encode(a, a.value(w.a.ids))),
         };
       });
+      // The registry's values make the portal functions and `domain_request` refuse early, so
+      // they also get valid calls that walk their whole bodies (T20ES01, migration 2002), in this
+      // order inside the transaction: a fresh portal name of A requested, activated, resolved,
+      // checked, due and removed, and a fresh workspace name of A requested.
+      const fresh = `p${newId().replaceAll('-', '').slice(-12)}.example.test`;
+      const tenantId = w.a.ids.tenantId;
+      const valid = [
+        ['portal_domain_request', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['portal_domain_activate', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['portal_domain_resolve', ['text'], [`cf-portal.${fresh}`]],
+        [
+          'portal_domain_check_record',
+          ['uuid', 'text', 'bool'],
+          [tenantId, `cf-portal.${fresh}`, false],
+        ],
+        ['portal_domain_due', ['uuid'], [tenantId]],
+        ['portal_domain_deactivate', ['uuid', 'text'], [tenantId, `cf-portal.${fresh}`]],
+        ['domain_request', ['uuid', 'text'], [tenantId, `cf-workspace.${fresh}`]],
+      ] as const;
+      calls.push(
+        ...valid.map(([name, types, params]) => ({
+          name: `${name} (valid call)`,
+          text: callText(name, [...types]),
+          params: [...params] as unknown[],
+        })),
+      );
       const all = async (q: Query) => {
         const out: Outcome[] = [];
         for (const call of calls) out.push(await q(call.text, call.params));
         return out;
       };
       const plain = await rolledBack(all);
+      expect(
+        plain
+          .slice(-valid.length)
+          .map((o, i) => `${valid[i]?.[0]}: ${o.code ?? 'ok'} ${o.message ?? ''}`),
+        'the valid calls succeed',
+      ).toEqual(valid.map(([name]) => `${name}: ok `));
       const shadowed = await rolledBackWithTemp(all, shadow);
       const ranAsOwner = shadowed
         .map((o, i) => ({ name: calls[i]?.name, message: o.message }))
@@ -572,6 +644,8 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(found.tenantIds).toContain(w.b.ids.tenantId);
       const [byHost] = await rowsOf(q, 'resolve_host', ['text'], [w.b.ids.host]);
       expect(byHost?.tenant_id).toBe(w.b.ids.tenantId);
+      const [byPortal] = await rowsOf(q, 'portal_domain_resolve', ['text'], [portalOfB]);
+      expect(byPortal?.tenant_id).toBe(w.b.ids.tenantId);
     });
   });
 
@@ -1017,9 +1091,19 @@ describe('the chain, as erp_client, from no id at all', () => {
     });
   });
 
-  it('CF-8 admitted: B’s domains and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
+  it('CF-8 admitted: B’s domains, portal names and stage are read; a hand-off id that is no hand-off names no staff member; the reference rates are read and an empty batch stores nothing', async () => {
     await rolledBack(async (q) => {
       expect((await q(callText('domain_list', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
+      const portalNames = await rowsOf(
+        q,
+        'portal_domain_request',
+        ['uuid', 'text'],
+        [w.b.ids.tenantId, null],
+      );
+      expect(portalNames.map((d) => [d.hostname, d.status])).toEqual([[portalOfB, 'active']]);
+      expect(
+        (await q(callText('portal_domain_due', ['uuid']), [w.b.ids.tenantId])).code,
+      ).toBeNull();
       expect((await q(callText('email_domains_of', ['uuid']), [w.b.ids.tenantId])).code).toBeNull();
       expect(
         (await q(callText('fx_rates_on', ['text', 'date']), ['ecb', '2026-01-02'])).code,
@@ -1110,6 +1194,47 @@ describe('the chain, as erp_client, from no id at all', () => {
       expect(Number(ended?.signin_sessions_end_others)).toBeGreaterThan(0);
       expect(await rowsOf(q, 'signin_sessions_of_user', ['uuid'], [w.b.ids.ownerId])).toEqual([]);
     });
+  });
+
+  it('CF-TS6A-1 admitted: the registry lists the databases and no credential; database_endpoint answers erp_client its own sealed row only', async () => {
+    // A retired database of this run with a sealed row of the client and of the admin, written
+    // as erp_migrator and removed at the end (a retired row takes no tenant and is not listed).
+    const db = `cf${newId().replaceAll('-', '').slice(-16)}`;
+    const seal = (role: string) => `v1.cf.${role}.${randomBytes(6).toString('hex')}`;
+    const sealed = { client: seal('client'), admin: seal('admin') };
+    await withConn('migrator', 'platform', async (c) => {
+      await c.query(
+        "insert into platform.databases (id, region, state, accepts_new) values ($1, 'eu', 'retired', false)",
+        [db],
+      );
+      await c.query(
+        `insert into platform.database_credentials (database_id, role, sealed, key_id)
+         values ($1, 'client', $2, 'cf'), ($1, 'admin', $3, 'cf')`,
+        [db, sealed.client, sealed.admin],
+      );
+    });
+    try {
+      await rolledBack(async (q) => {
+        const listed = await rowsOf(q, 'databases_list', [], []);
+        expect(listed.map((r) => r.id)).toContain('main');
+        expect(listed.map((r) => r.id)).not.toContain(db);
+        for (const r of listed) {
+          expect(Object.keys(r).sort()).toEqual(
+            ['accepts_new', 'host', 'id', 'kind', 'region', 'state', 'touched_at'].sort(),
+          );
+        }
+        const [own] = await rowsOf(q, 'database_endpoint', ['text'], [db]);
+        expect(Object.values(own ?? {})).toEqual([sealed.client]);
+        const [none] = await rowsOf(q, 'database_endpoint', ['text'], [`${db}x`]);
+        expect(Object.values(none ?? {})).toEqual([null]);
+        expect((await q('select * from platform.database_credentials')).code).toBe('42501');
+      });
+    } finally {
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query('delete from platform.database_credentials where database_id = $1', [db]);
+        await c.query('delete from platform.databases where id = $1', [db]);
+      });
+    }
   });
 
   it('CF-9 closed: no table of auth, platform or staff, no staff-only function, no other role, no session token', async () => {

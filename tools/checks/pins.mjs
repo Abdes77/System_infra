@@ -109,6 +109,8 @@ const allowedMajor = {
   'file-type': '22',
   // In-memory IndexedDB for the device store tests of @erp/runtime (T13AS04; Apache-2.0, development only).
   'fake-indexeddb': '6',
+  // JSON Schema validator of the country-pack schema test (T14CS04; MIT, development only).
+  ajv: '8',
   // IMAP and SMTP clients of packages/server/src/adapters/mail-socket.ts only (TINBS04, design
   // part 36 D6; MIT and MIT-0).
   imapflow: '2',
@@ -138,6 +140,12 @@ const allowedMajor = {
   // SHA-256 of the rollup definition hash of @erp/records, browser-safe (TS9MS02, design part 32
   // 2.7; MIT, no dependencies), and of the value hash of @erp/settings-registry (TSETS01).
   '@noble/hashes': '2',
+  // Reads the CSV file of leads in the advertising wire packages (tracks TADT and TADB; MIT).
+  'csv-parse': '7',
+  // Median, MAD and Poisson of the test reference of @erp/ads-signals (TADN; ISC, development only).
+  'simple-statistics': '8',
+  // Property tests of @erp/experiment-rules (TAB7S01; MIT, development only).
+  'fast-check': '5',
 };
 
 const errors = [];

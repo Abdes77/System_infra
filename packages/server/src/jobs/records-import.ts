@@ -1,0 +1,534 @@
+// The job `records.import` (docs/design/part-06.md 2.11 and 4.2, "Jobs"; step T06CS06): writes the
+// rows of an import that `records.importStart` stored, on the `bulk` queue, one slice a run, with
+// exactly the importer's present rights.
+//
+// Each run: reads the import; when there is none, or it is `done`, `failed` or `cancelled`, the
+// job ends; pauses with `again` while the tenant's billing stage is `restricted` or `shut`, writing
+// nothing; builds the importer's record store with `recipientAccess` (the roles they hold now,
+// the code a request of theirs runs; null when they are no member any more or the tenant is not
+// active: the import ends `failed`); checks the type and the header again as `importCsv` does; then writes the
+// next rows (at most `BULK_BATCH_ROWS`, for at most `SLICE_MS`) through the shared row function of
+// `../procedures/csv-import.ts`, each with the command id `importStart` stored in its chunk.
+//
+// Every row exactly once, without a marker table: a row's write claims its command id in
+// `tenant.command_log` in the write's own transaction (records.md §6.14). At the start of each
+// slice the run reads which command ids of the slice are already in the log and skips those rows
+// as written, so a crash between a row's commit and the progress commit writes nothing twice, and
+// the last slice counts `created` and `updated` from the log rows of the import's ids (by action),
+// so no row is counted twice either.
+//
+// An import with a match field (docs/design/part-09.md 2.44) finds the record of each row by that
+// field, judged again by `matchFieldOf` with the importer's rights of now. A row whose record
+// already holds its values writes nothing and claims nothing, so a run that starts over judges it
+// again. That is wrong for one case only: a later row of the same match value was written in the
+// meantime, and the earlier row would now write its older values over it. So a row whose match
+// value a later row of the slice has already claimed is checked, never written (`overtaken`); an
+// error only the store's write finds is then not told again.
+//
+// Commits: `ctx.commit` records the event done with its first write, and a continuation queued
+// with `again` keeps the same event and would then be skipped. So every write of an unfinished
+// import, `queued` -> `running` and the progress, goes through `commitChange(ctx.db, …)`, and only
+// the commit that ends the import, `done` with the counts or `failed`, uses `ctx.commit`. The
+// progress commit stores `next_row`, `failed` and `errors` only when `next_row` is still what the
+// slice started from and the import is still active, so a cancel, or a second run of the same
+// import, is never overwritten and no failed row is counted twice. Every terminal commit deletes
+// the import's chunks: the raw cells are kept no longer than the import runs.
+import {
+  type BillingStageName,
+  type Change,
+  commitChange,
+  type Json,
+  platformApi,
+  type TenantDb,
+  type TenantWriteTx,
+} from '@erp/db';
+import { defineJob, type JobContext, type JobResult, jobByName } from '@erp/jobs';
+import { type FieldDef, type Literal, QueryLimitError } from '@erp/records';
+import { BULK_BATCH_ROWS, SLICE_MS } from '../limits/bulk.ts';
+import { recipientAccess } from '../notifications/recipient.ts';
+import {
+  type DryRow,
+  fieldKeys,
+  type HeaderColumn,
+  IMPORT_MAX_ERRORS,
+  type ImportError,
+  type ImportMode,
+  isBlankRow,
+  lockedFields,
+  matchFieldOf,
+  matchValueOf,
+  mayImport,
+  policyOf,
+  RECORDS_IMPORT_JOB,
+  readHeader,
+  readRow,
+  rowErrors,
+  UUID,
+  writeCommandRow,
+} from '../procedures/csv-import.ts';
+
+export { RECORDS_IMPORT_JOB };
+/** The topic `importStart` queues the job with (`jobEvent`). */
+export const RECORDS_IMPORT_TOPIC = `job.${RECORDS_IMPORT_JOB}`;
+/** How long an import waits while its tenant cannot write (billing stage `restricted`, `shut`). */
+export const RECORDS_IMPORT_PAUSE_SECONDS = 900;
+
+export interface RecordsImportOptions {
+  /** The work of one run in milliseconds; default `SLICE_MS`. */
+  sliceMs?: number;
+  /** The most rows of one run; default `BULK_BATCH_ROWS`. */
+  batchRows?: number;
+  /** The clock the slice is measured with, in milliseconds; default `Date.now`. */
+  clock?: () => number;
+  /** The tenant's billing stage; default `platformApi().billing_stage`. */
+  stageOf?: (tenantId: string) => Promise<BillingStageName>;
+}
+
+type ImportStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
+const ACTIVE: ReadonlySet<string> = new Set(['queued', 'running']);
+
+type ImportRow = {
+  id: string;
+  type_id: string;
+  mode: ImportMode;
+  status: ImportStatus;
+  header: unknown;
+  rows: number;
+  next_row: number;
+  failed: number;
+  errors: unknown;
+  created_by: string;
+  match_field_id: string | null;
+};
+
+/** One stored data row: its number in the file's body (0-based), its command id and cells. */
+interface Line {
+  index: number;
+  commandId: string | null;
+  cells: string[] | null;
+}
+
+/** The import an event names: `{ importId }`, a lower-case UUID; null for anything else. */
+function importIdOf(ctx: JobContext): string | null {
+  const payload = ctx.event?.payload;
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return null;
+  const { importId } = payload as Record<string, unknown>;
+  return typeof importId === 'string' && UUID.test(importId) ? importId : null;
+}
+
+async function readImport(db: TenantDb, importId: string): Promise<ImportRow | null> {
+  const [row] = await db.read((tx) =>
+    tx.query<ImportRow>(
+      `select id::text as id, type_id::text as type_id, mode, status, header, rows, next_row,
+              failed, errors, created_by::text as created_by,
+              match_field_id::text as match_field_id
+         from tenant.imports
+        where tenant_id = $1::uuid and id = $2::uuid`,
+      [tx.tenantId, importId],
+    ),
+  );
+  return row ?? null;
+}
+
+const errorsOf = (value: unknown): ImportError[] =>
+  Array.isArray(value) ? (value as ImportError[]) : [];
+
+const headerOf = (value: unknown): string[] =>
+  Array.isArray(value) ? value.map((c) => (typeof c === 'string' ? c : String(c))) : [];
+
+/** A stored line as written by `importStart` (`{ commandId, cells }`); anything else is kept null. */
+function lineOf(index: number, value: unknown): Line {
+  const v = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
+  const commandId = typeof v.commandId === 'string' && UUID.test(v.commandId) ? v.commandId : null;
+  const cells =
+    Array.isArray(v.cells) && v.cells.every((c) => typeof c === 'string')
+      ? (v.cells as string[])
+      : null;
+  return { index, commandId, cells };
+}
+
+/** The stored rows `from` to `from + count - 1` of the import, in order. */
+async function readLines(
+  db: TenantDb,
+  importId: string,
+  from: number,
+  count: number,
+): Promise<Line[]> {
+  const chunks = await db.read((tx) =>
+    tx.query<{ first_row: number; lines: unknown }>(
+      `select first_row, lines from tenant.import_chunks
+        where tenant_id = $1::uuid and import_id = $2::uuid
+          and first_row < $3::int + $4::int and first_row + jsonb_array_length(lines) > $3::int
+        order by seq`,
+      [tx.tenantId, importId, from, count],
+    ),
+  );
+  const lines: Line[] = [];
+  for (const chunk of chunks) {
+    const stored = Array.isArray(chunk.lines) ? chunk.lines : [];
+    for (const [at, value] of stored.entries()) {
+      const index = chunk.first_row + at;
+      if (index >= from && index < from + count) lines.push(lineOf(index, value));
+    }
+  }
+  return lines.sort((a, b) => a.index - b.index);
+}
+
+/** The command ids of `ids` that are in the tenant's command log: rows written before. */
+async function claimedIds(db: TenantDb, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.read((tx) =>
+    tx.query<{ command_id: string }>(
+      `select command_id::text as command_id from tenant.command_log
+        where tenant_id = $1::uuid and command_id = any($2::uuid[])`,
+      [tx.tenantId, ids],
+    ),
+  );
+  return new Set(rows.map((r) => r.command_id));
+}
+
+/** The rows of `lines` by the stored form of their match value; a row without one is in none. */
+function linesByMatch(
+  lines: readonly Line[],
+  columns: readonly HeaderColumn[],
+  match: FieldDef,
+): Map<Literal, Line[]> {
+  const byValue = new Map<Literal, Line[]>();
+  for (const line of lines) {
+    const value = line.cells ? matchValueOf(columns, match, line.cells) : null;
+    if (value === null) continue;
+    const same = byValue.get(value);
+    if (same) same.push(line);
+    else byValue.set(value, [line]);
+  }
+  return byValue;
+}
+
+/** All command ids of the import's chunks, read in the transaction that ends it. */
+async function commandIdsOf(tx: TenantWriteTx, importId: string): Promise<string[]> {
+  const chunks = await tx.query<{ lines: unknown }>(
+    `select lines from tenant.import_chunks
+      where tenant_id = $1::uuid and import_id = $2::uuid`,
+    [tx.tenantId, importId],
+  );
+  const ids: string[] = [];
+  for (const chunk of chunks) {
+    for (const value of Array.isArray(chunk.lines) ? chunk.lines : []) {
+      const { commandId } = lineOf(0, value);
+      if (commandId) ids.push(commandId);
+    }
+  }
+  return ids;
+}
+
+const deleteChunks = (tx: TenantWriteTx, importId: string) =>
+  tx.query('delete from tenant.import_chunks where tenant_id = $1::uuid and import_id = $2::uuid', [
+    tx.tenantId,
+    importId,
+  ]);
+
+/** Locks the import and answers it when it is still active and at `nextRow`, else null. */
+async function lockActive(
+  tx: TenantWriteTx,
+  importId: string,
+  nextRow: number,
+): Promise<{ status: ImportStatus } | null> {
+  const [now] = await tx.query<{ status: ImportStatus; next_row: number }>(
+    `select status, next_row from tenant.imports
+      where tenant_id = $1::uuid and id = $2::uuid for update`,
+    [tx.tenantId, importId],
+  );
+  if (!now || !ACTIVE.has(now.status) || now.next_row !== nextRow) return null;
+  return now;
+}
+
+/** A write of the job on the import, as the system actor of the run. */
+function importChange<T>(
+  ctx: JobContext,
+  { id: importId, type_id: typeId }: Pick<ImportRow, 'id' | 'type_id'>,
+  action: string,
+  apply: (tx: TenantWriteTx) => Promise<T>,
+  details: (result: T) => { [key: string]: Json },
+): Change<T> {
+  return {
+    actor: ctx.actor,
+    action,
+    object: { kind: 'import', id: importId },
+    authorize: async () => {},
+    validate: async () => {},
+    apply,
+    // Ids and counts only: the cells are personal data. The type says who may see the counts.
+    audit: (result) => ({ importId, typeId, ...details(result) }),
+    events: (result) => [{ topic: action, payload: { importId, ...details(result) } }],
+  };
+}
+
+/**
+ * Ends the import `failed` with `errors` added (at most `IMPORT_MAX_ERRORS` kept) and `failed`
+ * raised by `failedRows`, and deletes its chunks, in one `ctx.commit` (which records the event
+ * done). The first of `errors` is why it ended: it is kept also when the rows before filled the
+ * list, in the place of the last of theirs. Nothing is written when the import is no longer active or no longer at `nextRow`.
+ */
+async function endFailed(
+  ctx: JobContext,
+  row: ImportRow,
+  errors: ImportError[],
+  failedRows: number,
+): Promise<void> {
+  const before = errorsOf(row.errors).slice(0, IMPORT_MAX_ERRORS - 1);
+  const kept = [...before, ...errors].slice(0, IMPORT_MAX_ERRORS);
+  await ctx.commit(
+    importChange(
+      ctx,
+      row,
+      'records.import.fail',
+      async (tx) => {
+        if (!(await lockActive(tx, row.id, row.next_row))) return { status: 'unchanged' };
+        await tx.query(
+          `update tenant.imports
+              set status = 'failed', finished_at = now(), failed = failed + $3,
+                  errors = $4::jsonb
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, row.id, failedRows, JSON.stringify(kept)],
+        );
+        await deleteChunks(tx, row.id);
+        return { status: 'failed' };
+      },
+      (result) => result,
+    ),
+  );
+}
+
+/** The billing stage of the tenant now, read from the platform. */
+const billingStage = async (tenantId: string): Promise<BillingStageName> =>
+  (await platformApi().billing_stage(tenantId)).stage;
+
+/**
+ * The handler of `records.import { importId }` (see the top of this file). Answers `again` while
+ * rows are left (after `RECORDS_IMPORT_PAUSE_SECONDS` while the tenant cannot write), and nothing
+ * once the import is finished, gone or never named.
+ */
+export async function runImport(
+  ctx: JobContext,
+  options: RecordsImportOptions = {},
+): Promise<JobResult> {
+  const importId = importIdOf(ctx);
+  if (!importId) return;
+  const clock = options.clock ?? Date.now;
+  const started = clock();
+  const sliceMs = options.sliceMs ?? SLICE_MS;
+  const batchRows = Math.max(1, options.batchRows ?? BULK_BATCH_ROWS);
+
+  const row = await readImport(ctx.db, importId);
+  if (!row || !ACTIVE.has(row.status)) return;
+  const stage = await (options.stageOf ?? billingStage)(ctx.tenantId);
+  if (stage === 'restricted' || stage === 'shut') {
+    return { again: { afterSeconds: RECORDS_IMPORT_PAUSE_SECONDS } };
+  }
+  if (ctx.signal.aborted) return { again: { afterSeconds: 0 } };
+
+  // The importer as a request of theirs would act now; nobody else's rights.
+  const importer = await recipientAccess(ctx.db, ctx.tenantId, row.created_by, ctx.idempotencyKey);
+  if (!importer) {
+    await endFailed(ctx, row, [{ row: 0, field: null, message: 'no_access' }], 0);
+    return;
+  }
+  const { access, store } = importer;
+  const type = access.schema.types.find((t) => t.id === row.type_id);
+  if (!type) {
+    await endFailed(ctx, row, [{ row: 1, field: null, message: 'not_found' }], 1);
+    return;
+  }
+  const rule = policyOf(access.policy, type.id);
+  if (!mayImport(rule, row.mode)) {
+    await endFailed(ctx, row, [{ row: 1, field: null, message: 'forbidden' }], 1);
+    return;
+  }
+  const { columns, errors: refused } = readHeader(type, rule, headerOf(row.header));
+  if (refused.length > 0) {
+    await endFailed(ctx, row, refused, 1);
+    return;
+  }
+  let match: FieldDef | undefined;
+  if (row.match_field_id !== null) {
+    const found = matchFieldOf(type, rule, columns, row.match_field_id);
+    if ('code' in found) {
+      await endFailed(ctx, row, [{ row: 1, field: null, message: found.code }], 1);
+      return;
+    }
+    match = found.field;
+  }
+
+  if (row.status === 'queued') {
+    await commitChange(
+      ctx.db,
+      importChange(
+        ctx,
+        row,
+        'records.import.run',
+        async (tx) => {
+          await tx.query(
+            `update tenant.imports set status = 'running'
+              where tenant_id = $1::uuid and id = $2::uuid and status = 'queued'`,
+            [tx.tenantId, row.id],
+          );
+          return null;
+        },
+        () => ({ status: 'running' }),
+      ),
+    );
+  }
+
+  const from = row.next_row;
+  const lines = await readLines(ctx.db, row.id, from, Math.min(batchRows, row.rows - from));
+  const done = await claimedIds(
+    ctx.db,
+    lines.flatMap((l) => (l.commandId ? [l.commandId] : [])),
+  );
+  const claimed = async (commandId: string) => (await claimedIds(ctx.db, [commandId])).size > 0;
+  const locked = lockedFields(rule);
+  const sameValue = match ? linesByMatch(lines, columns, match) : null;
+  /** What to check `line` against when a later row of its match value is written, by any run. */
+  const overtaken = async (line: Line): Promise<DryRow | undefined> => {
+    const value = match && line.cells ? matchValueOf(columns, match, line.cells) : null;
+    const later = (value === null ? [] : (sameValue?.get(value) ?? [])).flatMap((l) =>
+      l.index > line.index && l.commandId ? [l.commandId] : [],
+    );
+    return (await claimedIds(ctx.db, later)).size > 0 ? { rule, locked } : undefined;
+  };
+  const keyOf = fieldKeys(type);
+  const found: ImportError[] = [];
+  let failed = 0;
+  const fail = (rowNumber: number, field: string | null, message: string) => {
+    failed += 1;
+    found.push({ row: rowNumber, field, message });
+  };
+  let position = from;
+  let cut = false;
+  for (const line of lines) {
+    if (ctx.signal.aborted) {
+      cut = true;
+      break;
+    }
+    if (position > from && clock() - started >= sliceMs) break;
+    // A row missing from the chunks is not skipped silently: it stops the slice here.
+    if (line.index !== position) break;
+    position += 1;
+    const rowNumber = line.index + 2;
+    if (!line.cells || !line.commandId) {
+      fail(rowNumber, null, 'invalid_row');
+      continue;
+    }
+    if (isBlankRow(line.cells)) continue;
+    // Written by an earlier run (its claim committed with the row).
+    if (done.has(line.commandId)) continue;
+    const parsed = readRow(columns, line.cells, keyOf);
+    if (parsed.errors.length > 0) {
+      failed += 1;
+      for (const e of parsed.errors) found.push({ row: rowNumber, ...e });
+      continue;
+    }
+    try {
+      await writeCommandRow(store, type, row.mode, parsed, line.commandId, claimed, {
+        match,
+        locked,
+        overtaken: () => overtaken(line),
+      });
+    } catch (error) {
+      // The lookup by the match field was refused on a large type: no row is to blame. While the
+      // field's index fills the import waits, with no progress stored: the rows written are skipped
+      // by their command ids. Any other refusal would come again at every run.
+      if (error instanceof QueryLimitError) {
+        if (error.code === 'FILTER_INDEX_FILLING') {
+          return { again: { afterSeconds: RECORDS_IMPORT_PAUSE_SECONDS } };
+        }
+        const reason = { row: 1, field: null, message: 'match_unavailable' };
+        await endFailed(ctx, row, [reason, ...found], failed + 1);
+        return;
+      }
+      // What the importer may not write is reported as `importCsv` reports it; any other error
+      // fails the run, and the next run goes on from the last progress commit.
+      const cells = rowErrors(error, keyOf);
+      failed += 1;
+      for (const e of cells) found.push({ row: rowNumber, ...e });
+    }
+  }
+  // A run that was cut off writes nothing more: the continuation or the retry skips the rows it
+  // wrote (their command ids are in the log) and judges the others again.
+  if (cut) return { again: { afterSeconds: 0 } };
+  // No stored row where the import stands (its chunks are gone): it cannot go on.
+  if (position === from && from < row.rows) {
+    await endFailed(ctx, row, [{ row: from + 2, field: null, message: 'rows_missing' }], 0);
+    return;
+  }
+  const errors = [...errorsOf(row.errors), ...found].slice(0, IMPORT_MAX_ERRORS);
+
+  if (position >= row.rows) {
+    await ctx.commit(
+      importChange(
+        ctx,
+        row,
+        'records.import.done',
+        async (tx): Promise<{ [key: string]: Json }> => {
+          if (!(await lockActive(tx, row.id, from))) return { status: 'unchanged' };
+          const ids = await commandIdsOf(tx, row.id);
+          const counts = await tx.query<{ action: string; n: number }>(
+            `select action, count(*)::int as n from tenant.command_log
+              where tenant_id = $1::uuid and command_id = any($2::uuid[])
+              group by action`,
+            [tx.tenantId, ids],
+          );
+          const count = (action: string) => counts.find((c) => c.action === action)?.n ?? 0;
+          const created = count('record.create');
+          const updated = count('record.update');
+          await tx.query(
+            `update tenant.imports
+                set status = 'done', finished_at = now(), next_row = $3, created = $4,
+                    updated = $5, failed = failed + $6, errors = $7::jsonb
+              where tenant_id = $1::uuid and id = $2::uuid`,
+            [tx.tenantId, row.id, position, created, updated, failed, JSON.stringify(errors)],
+          );
+          await deleteChunks(tx, row.id);
+          return { status: 'done', created, updated };
+        },
+        (result) => result,
+      ),
+    );
+    return;
+  }
+
+  const stored = await commitChange(
+    ctx.db,
+    importChange(
+      ctx,
+      row,
+      'records.import.progress',
+      async (tx) => {
+        if (!(await lockActive(tx, row.id, from))) return false;
+        await tx.query(
+          `update tenant.imports
+              set next_row = $3, failed = failed + $4, errors = $5::jsonb
+            where tenant_id = $1::uuid and id = $2::uuid`,
+          [tx.tenantId, row.id, position, failed, JSON.stringify(errors)],
+        );
+        return true;
+      },
+      (moved) => ({ nextRow: moved ? position : from }),
+    ),
+  );
+  // Cancelled meanwhile, or another run is ahead: this run stops.
+  if (!stored) return;
+  return { again: { afterSeconds: 0 } };
+}
+
+/** Defines `records.import`, started by `job.records.import`, unless this process knows it. */
+export function registerRecordsImportJob(options: RecordsImportOptions = {}): void {
+  if (jobByName(RECORDS_IMPORT_JOB)) return;
+  // Started by the event `job.records.import { importId }` that `importStart` writes (`jobEvent`).
+  defineJob({
+    name: RECORDS_IMPORT_JOB,
+    queue: 'bulk',
+    feature: 'records.csv',
+    handler: (ctx) => runImport(ctx, options),
+  });
+}

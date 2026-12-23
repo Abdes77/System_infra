@@ -24,7 +24,9 @@ export const dbTargets = [
   'perf',
   'rehearsal',
   'jobs',
+  'moved',
   'feed',
+  'multi',
 ] as const;
 export type MigrateTarget = (typeof dbTargets)[number];
 
@@ -65,6 +67,75 @@ export function loadDbEnv(role: DbRole, env: Env = process.env): DbEnv {
   return { platformUrl, tenantUrls };
 }
 
+/** A database id as the `_<ID>` of a variable name: upper case letters, digits and `_`. */
+const ID_NAME = /^[A-Z0-9_]+$/;
+
+/**
+ * The platform URL of `role`, as `loadDbEnv(role, env).platformUrl` gives it (the same errors, ''
+ * for `dispatch`), read from the few names it needs instead of a scan of every name of `env`. The
+ * request path asks for it on every database call (`poolOf`, `databaseIdOf`); a scan of
+ * `process.env` per call took 28 % of the API's processor time under a flood (KL1,
+ * docs/DECISIONS.md T06CS11a). Nothing is memoised: a test that changes `process.env` or passes
+ * its own `env` gets the answer for that environment at once.
+ */
+export function platformUrlOf(role: DbRole, env: Env = process.env): string {
+  if (role === 'dispatch') {
+    if (!nonEmpty(env.DISPATCH_TENANT_DATABASE_URL)) {
+      throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+    }
+    return '';
+  }
+  return platformAndMain(role, env).platformUrl;
+}
+
+/**
+ * The URL of tenant database `databaseId` (any case) for `role`, as
+ * `loadDbEnv(role, env).tenantUrls[databaseId.toLowerCase()]` gives it (the same errors), or
+ * undefined when none is configured; read by name, without a scan of `env` (see `platformUrlOf`).
+ */
+export function tenantUrlOf(
+  role: DbRole,
+  databaseId: string,
+  env: Env = process.env,
+): string | undefined {
+  const id = databaseId.toLowerCase();
+  const upper = id.toUpperCase();
+  // Only an id that is the lowercased group of some variable name can be named by one.
+  const named = ID_NAME.test(upper) && upper.toLowerCase() === id;
+  if (role === 'dispatch') {
+    const main = nonEmpty(env.DISPATCH_TENANT_DATABASE_URL);
+    if (!main) throw new DbEnvError('DISPATCH_TENANT_DATABASE_URL is not set');
+    const own = named ? nonEmpty(env[`DISPATCH_TENANT_DATABASE_URL_${upper}`]) : undefined;
+    return own ?? (id === 'main' ? main : undefined);
+  }
+  const { main } = platformAndMain(role, env);
+  const prefix = rolePrefix[role];
+  // The role's own form wins over the plain one, as in `loadDbEnv`.
+  const own = named
+    ? (nonEmpty(env[`${prefix}_TENANT_DATABASE_URL_${upper}`]) ??
+      nonEmpty(env[`TENANT_DATABASE_URL_${upper}`]))
+    : undefined;
+  return own ?? (id === 'main' ? main : undefined);
+}
+
+/** The platform URL and the main tenant URL of an app role, with the errors of `loadDbEnv`. */
+function platformAndMain(
+  role: Exclude<DbRole, 'dispatch'>,
+  env: Env,
+): { platformUrl: string; main: string } {
+  const prefix = rolePrefix[role];
+  const platformUrl =
+    nonEmpty(env[`${prefix}_PLATFORM_DATABASE_URL`]) ?? nonEmpty(env.PLATFORM_DATABASE_URL);
+  if (!platformUrl) {
+    throw new DbEnvError(`${prefix}_PLATFORM_DATABASE_URL or PLATFORM_DATABASE_URL is not set`);
+  }
+  const main = nonEmpty(env[`${prefix}_TENANT_DATABASE_URL`]) ?? nonEmpty(env.TENANT_DATABASE_URL);
+  if (!main) {
+    throw new DbEnvError(`${prefix}_TENANT_DATABASE_URL or TENANT_DATABASE_URL is not set`);
+  }
+  return { platformUrl, main };
+}
+
 /**
  * The non-empty values of the variables of `names` (the names of `env`) that `re` matches, by
  * the lowercased first group. Only matching values are read: every database handle calls
@@ -80,6 +151,28 @@ function urlsNamed(env: Env, names: readonly string[], re: RegExp): [string, str
     if (value) found.push([m[1].toLowerCase(), value]);
   }
   return found;
+}
+
+/**
+ * The URLs of the reporting copies of the tenant databases (design part-32 2.13), by database id
+ * (lower case): `main` from `REPORTING_TENANT_DATABASE_URL`, others from
+ * `REPORTING_TENANT_DATABASE_URL_<ID>`; an empty value counts as unset. Each is the URL of
+ * `erp_client` on a read-only copy of that database; only that role's reads use it.
+ */
+export function loadReportingUrls(env: Env = process.env): Record<string, string> {
+  const urls: Record<string, string> = {};
+  const main = nonEmpty(env.REPORTING_TENANT_DATABASE_URL);
+  if (main) urls.main = main;
+  const re = /^REPORTING_TENANT_DATABASE_URL_([A-Z0-9_]+)$/;
+  for (const [id, value] of urlsNamed(env, Object.keys(env), re)) urls[id] = value;
+  return urls;
+}
+
+/** A positive whole number from a setting's text (`TENANT_STATEMENT_TIMEOUT_MS` and the like), else `fallback`. */
+export function positiveIntegerOr(text: string | undefined, fallback: number): number {
+  const trimmed = (text ?? '').trim();
+  const n = /^\d+$/.test(trimmed) ? Number(trimmed) : 0;
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
 }
 
 /**
@@ -105,7 +198,7 @@ const localPasswords: Record<DbRole, string> = {
 
 /**
  * The variables of a local target: the roles and databases that `pnpm db:setup` creates (the
- * local passwords protect only a development machine). `split` uses three databases.
+ * local passwords protect only a development machine). `split` and `multi` use three databases.
  */
 export function localDbEnv(target: MigrateTarget): Env {
   const names: Record<MigrateTarget, { platform: string; main: string; b?: string }> = {
@@ -118,8 +211,14 @@ export function localDbEnv(target: MigrateTarget): Env {
     rehearsal: { platform: 'erp_rehearsal', main: 'erp_rehearsal' },
     // `pnpm kpi:jobs` (tools/kpi/jobs.mjs) drops and rebuilds it on every run.
     jobs: { platform: 'erp_jobs_kpi', main: 'erp_jobs_kpi' },
+    // Every test that makes a generated table (`tenant.rt_m_<40 hex>`, design part 33, 2.3) runs
+    // here, never on `test`: the frozen catalog tests read every table of schema `tenant` there.
+    moved: { platform: 'erp_moved_platform', main: 'erp_moved_tenant' },
     // `pnpm kpi:feed` (tools/kpi/feed.mjs) drops and rebuilds it on every run, and drops it after.
     feed: { platform: 'erp_feed_kpi', main: 'erp_feed_kpi' },
+    // Two tenant databases in plain `pnpm test` (design part 30, 2.8), apart from `test` and
+    // `split`; the global setup migrates it once per run (packages/db/test/multi.ts).
+    multi: { platform: 'erp_multi_platform', main: 'erp_multi_a', b: 'erp_multi_b' },
   };
   const db = names[target];
   const out: Env = {};

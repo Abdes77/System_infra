@@ -20,6 +20,8 @@ import {
   BlockRuntimeContext,
   type CsvTransfer,
   type LabelsState,
+  type MoneyRates,
+  type MoneyState,
   type PageScope,
   type PeopleLookup,
   type PeopleState,
@@ -35,7 +37,7 @@ import {
   type ViewRecordsQuery,
   type ViewTotalsQuery,
 } from '@erp/blocks';
-import type { ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedView } from '@erp/config';
 import { newId } from '@erp/db/id';
 import type { Scope } from '@erp/records/expr';
 import type { RecordRow, Values, ValuesPatch } from '@erp/records/model';
@@ -69,10 +71,12 @@ import {
   registerRuntimeClient,
   setFeedPolling,
 } from './cache.ts';
+import { createDataSourcesAccess } from './data-sources.ts';
 import { endedWithoutAnswer, errorCodeOf, RuntimeDataError, toDataError } from './errors.ts';
 import { startFeed } from './feed.ts';
 import { createFormulasAccess, type FormulasApi } from './formulas.ts';
 import { labelsKey, ME_KEY, peopleNamesKey, peopleSearchKey, personKey, typeKey } from './keys.ts';
+import { watchMoneyChanges } from './money.ts';
 import {
   applyPatch,
   changeRow,
@@ -85,7 +89,14 @@ import {
   snapshotType,
 } from './optimistic.ts';
 import { createPrintRuntime, type PrintApi, PrintLanguage } from './print.ts';
-import { listOptions, recordOptions, totalsOptions } from './queries.ts';
+import {
+  CURRENCIES_FEATURE,
+  listOptions,
+  moneyContextOptions,
+  moneyRatesOptions,
+  recordOptions,
+  totalsOptions,
+} from './queries.ts';
 import { createReportsRuntime, type ReportsApi } from './reports.ts';
 import {
   createTimelineAccess,
@@ -96,10 +107,26 @@ import {
 } from './timeline.ts';
 import { expandView, type ViewExpandError } from './views.ts';
 
+type RecordsClient = ContractRouterClient<TenantContract>['records'];
+/**
+ * The import as a job (`records.importStart`, `importStatus`, `importCancel`, design part 6,
+ * 2.11): the data layer never calls them, so a client (a preview) may leave them out.
+ */
+type JobImport = 'importStart' | 'importStatus' | 'importCancel';
+
 /** The part of the tenant API the data layer calls. */
-export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'records'> & {
-  /** The chat's questions (feature `ai.chat`); a client without it offers no chat. */
-  ai?: Pick<ContractRouterClient<TenantContract>['ai'], 'ask'>;
+export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me'> & {
+  records: Omit<RecordsClient, JobImport> & Partial<Pick<RecordsClient, JobImport>>;
+  /**
+   * The chat's questions (`ai.ask`, feature `ai.chat`; a client without it offers no chat) and the
+   * user's stored conversations (feature `ai.history`; offered only when the client has all four).
+   */
+  ai?: Partial<
+    Pick<
+      ContractRouterClient<TenantContract>['ai'],
+      'ask' | 'converse' | 'conversationList' | 'conversationGet' | 'conversationRemove'
+    >
+  >;
   /** Members by name (`people.list`); a client without it offers no people lookup. */
   people?: Pick<ContractRouterClient<TenantContract>['people'], 'list'>;
   /** Starts a button workflow (`workflows.start`); a client without it cannot run one. */
@@ -126,6 +153,19 @@ export type RuntimeApi = Pick<ContractRouterClient<TenantContract>, 'me' | 'reco
    * the runtime offers `formulas`, a client without it offers none.
    */
   formulas?: Pick<ContractRouterClient<TenantContract>['formulas'], 'plans'>;
+  /**
+   * The money context (`money.context`, feature `core`) and the day's rates (`money.rates.table`,
+   * feature `money.currencies`); with them the runtime offers `useMoney`, a client without it
+   * offers none. The shell asks neither: a block that calls `useMoney` does.
+   */
+  money?: Pick<ContractRouterClient<TenantContract>['money'], 'context'> & {
+    rates?: Pick<ContractRouterClient<TenantContract>['money']['rates'], 'table'>;
+  };
+  /**
+   * The rows of a data source (`dataSources.rows`); with the feature `datasources.core` the
+   * runtime offers `dataSources`, a client without it offers none.
+   */
+  dataSources?: Pick<ContractRouterClient<TenantContract>['dataSources'], 'rows'>;
 };
 
 /** The feature key of the change feed. */
@@ -180,12 +220,22 @@ export interface RuntimeDataProviderProps {
    * view listed here; without them every view read is `view_unavailable`.
    */
   views?: readonly ResolvedView[];
+  /**
+   * The data sources of the configuration (`ResolvedConfig.dataSources`): rows are asked only for
+   * one listed here; without them every data source is `data_source_unavailable`.
+   */
+  dataSources?: readonly ResolvedDataSource[];
 }
+
+/** One object, so that a provider without data sources keeps the same runtime member. */
+const NO_DATA_SOURCES: readonly ResolvedDataSource[] = [];
 
 interface DataContext {
   api: RuntimeApi;
   tenantId: string;
   userId: string;
+  /** The tenant's feature keys, as `me.get` answered. */
+  features: readonly string[];
 }
 const DataCtx = createContext<DataContext | null>(null);
 
@@ -195,14 +245,73 @@ function useData(): DataContext {
   return ctx;
 }
 
-/** A failed question: the daily limit of the tenant is a code of its own, the rest as ever. */
+/** The `VALIDATION` issues of the chat that are codes of their own for a block. */
+const ASK_ISSUE_CODES = new Map([
+  ['daily_limit', 'DAILY_LIMIT'],
+  ['conversation_closed', 'CONVERSATION_CLOSED'],
+  ['conversation_full', 'CONVERSATION_FULL'],
+  // This session or preview stores nothing: the block asks with `ask` instead (design 2.22).
+  ['support_session', 'HISTORY_UNAVAILABLE'],
+  ['preview', 'HISTORY_UNAVAILABLE'],
+]);
+
+/** A failed question or conversation call: some issues are codes of their own, the rest as ever. */
 function toAskError(error: unknown): RuntimeDataError {
   const failure = toDataError(error);
-  const issues = (error as { data?: { issues?: { code?: string }[] } } | null)?.data?.issues;
-  if (failure.code === 'VALIDATION' && issues?.some((i) => i.code === 'daily_limit')) {
-    return new RuntimeDataError('DAILY_LIMIT', failure.message);
+  if (failure.code !== 'VALIDATION') return failure;
+  for (const issue of failure.issues ?? []) {
+    const code = ASK_ISSUE_CODES.get(issue.code);
+    if (code) return new RuntimeDataError(code, failure.message);
   }
   return failure;
+}
+
+/** Runs one call of the chat; it rejects with the block's error. */
+async function askCall<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    throw toAskError(error);
+  }
+}
+
+type HistoryApi = Required<NonNullable<RuntimeApi['ai']>>;
+
+/** Whether the client can store conversations: all four procedures are in it. */
+function hasHistoryApi(ai: RuntimeApi['ai']): ai is HistoryApi {
+  return (
+    ai?.converse !== undefined &&
+    ai.conversationList !== undefined &&
+    ai.conversationGet !== undefined &&
+    ai.conversationRemove !== undefined
+  );
+}
+
+/** The members of the chat's runner on the user's stored conversations. */
+function historyMembers(
+  ai: HistoryApi,
+): Required<Pick<AskRunner, 'converse' | 'list' | 'get' | 'remove'>> {
+  return {
+    converse: (input) =>
+      askCall(async () => {
+        const { conversationId, title, message } = await ai.converse(input);
+        return {
+          conversationId,
+          title,
+          seq: message.seq,
+          createdAt: message.createdAt,
+          stopped: message.stopped,
+          parts: message.parts,
+          answer: message.parts.flatMap((p) => (p.kind === 'text' ? [p.text] : [])).join('\n\n'),
+        };
+      }),
+    list: (cursor) => askCall(() => ai.conversationList(cursor === undefined ? {} : { cursor })),
+    get: (id) => askCall(() => ai.conversationGet({ id })),
+    remove: (id) =>
+      askCall(async () => {
+        await ai.conversationRemove({ id });
+      }),
+  };
 }
 
 const mapStatus = (s: 'pending' | 'success' | 'error') => s;
@@ -312,10 +421,10 @@ function useTotalsImpl(
   views?: readonly ResolvedView[],
   scope: Scope | null = null,
 ): TotalsState {
-  const { api, tenantId } = useData();
+  const { api, tenantId, features } = useData();
   const read = useExpanded<TotalsQuery>(query, 'totals', views, scope);
   const q = useQuery({
-    ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS),
+    ...totalsOptions(api, tenantId, read.query ?? NO_TOTALS, features),
     enabled: read.error === null,
   });
   if (read.error) return { status: 'error', groups: [], truncated: false, error: read.error };
@@ -324,7 +433,45 @@ function useTotalsImpl(
     groups: q.data?.groups ?? [],
     truncated: q.data?.truncated ?? false,
     ...(q.data?.capped ? { capped: true as const } : {}),
+    ...(q.data?.conversion ? { conversion: q.data.conversion } : {}),
     error: q.error ? toDataError(q.error) : null,
+  };
+}
+
+/**
+ * The money context, asked the first time a block calls this, and with `rates: true` and the
+ * feature `money.currencies` the day's rates. Both are read again after a `money.*` change made
+ * in this browser (`watchMoneyChanges`).
+ */
+function useMoneyImpl(opts?: { rates?: boolean }): MoneyState {
+  const { api, tenantId, features } = useData();
+  const context = useQuery(moneyContextOptions(api, tenantId));
+  const wantRates =
+    opts?.rates === true && features.includes(CURRENCIES_FEATURE) && api.money?.rates !== undefined;
+  const rates = useQuery({ ...moneyRatesOptions(api, tenantId), enabled: wantRates });
+  const table = rates.data;
+  const mapped = useMemo<MoneyRates | null>(
+    () =>
+      table
+        ? {
+            base: table.base,
+            day: table.day,
+            rates: Object.fromEntries(
+              Object.entries(table.rates).map(([code, r]) => [
+                code,
+                { rate: r.rate, stale: r.stale },
+              ]),
+            ),
+          }
+        : null,
+    [table],
+  );
+  const failed = context.isError || (wantRates && rates.isError);
+  const waiting = context.isPending || (wantRates && rates.isPending);
+  return {
+    status: failed ? 'error' : waiting ? 'loading' : 'ready',
+    context: context.data ?? null,
+    rates: wantRates ? mapped : null,
   };
 }
 
@@ -644,6 +791,7 @@ export function RuntimeDataProvider({
   device,
   dependentsOf,
   views,
+  dataSources,
 }: RuntimeDataProviderProps) {
   const [owned] = useState(() => {
     const client = queryClient ?? createRuntimeQueryClient();
@@ -667,6 +815,7 @@ export function RuntimeDataProvider({
         device={device}
         dependentsOf={dependentsOf}
         views={views}
+        dataSources={dataSources}
       >
         {children}
       </MeGate>
@@ -682,6 +831,7 @@ function MeGate({
   device,
   dependentsOf,
   views,
+  dataSources,
 }: {
   api: RuntimeApi;
   children: ReactNode;
@@ -690,6 +840,7 @@ function MeGate({
   device: DeviceBoot | undefined;
   dependentsOf: ((typeId: string) => readonly string[]) | undefined;
   views: readonly ResolvedView[] | undefined;
+  dataSources: readonly ResolvedDataSource[] | undefined;
 }) {
   const client = useQueryClient();
   const me = useQuery({
@@ -779,8 +930,8 @@ function MeGate({
   const userName = me.data?.user.name ?? '';
   const features = me.data?.features;
   const data = useMemo(
-    () => (tenantId && userId ? { api, tenantId, userId } : null),
-    [api, tenantId, userId],
+    () => (tenantId && userId && features ? { api, tenantId, userId, features } : null),
+    [api, tenantId, userId, features],
   );
   // CSV import and export exist only for a tenant with the feature; a real import changes records.
   const hasCsv = features?.includes('records.csv') ?? false;
@@ -811,25 +962,29 @@ function MeGate({
         : undefined,
     [hasCsv, api, client, tenantId],
   );
-  // The chat exists only for a tenant with the feature `ai.chat`.
-  const ask = api.ai?.ask;
-  const hasChat = (features?.includes('ai.chat') ?? false) && ask !== undefined;
-  const asker = useMemo<AskRunner | undefined>(
-    () =>
-      hasChat && ask
-        ? {
-            ask: async (messages) => {
-              try {
-                const result = await ask({ messages: [...messages] });
-                return { answer: result.answer, stopped: result.stopped };
-              } catch (error) {
-                throw toAskError(error);
-              }
-            },
-          }
-        : undefined,
-    [hasChat, ask],
-  );
+  // The chat exists only for a tenant with the feature `ai.chat`; its stored conversations also
+  // need `ai.history` and a sign-in of the user (a support session never stores, design 2.22). A
+  // preview cannot be told apart here: the server's refusal is `HISTORY_UNAVAILABLE`.
+  // The memo hangs on `api` for the reason given at printing below.
+  const hasChat = (features?.includes('ai.chat') ?? false) && api.ai?.ask !== undefined;
+  const hasHistory =
+    hasChat &&
+    (features?.includes('ai.history') ?? false) &&
+    me.data?.support === null &&
+    hasHistoryApi(api.ai);
+  const asker = useMemo<AskRunner | undefined>(() => {
+    const ai = api.ai;
+    const ask = ai?.ask;
+    if (!hasChat || !ask) return undefined;
+    const runner: AskRunner = {
+      ask: (messages) =>
+        askCall(async () => {
+          const result = await ask({ messages: [...messages] });
+          return { answer: result.answer, stopped: result.stopped };
+        }),
+    };
+    return hasHistory && hasHistoryApi(ai) ? { ...runner, ...historyMembers(ai) } : runner;
+  }, [hasChat, hasHistory, api]);
   // Printing exists for a tenant with `print.templates` whose client has `print.*`; the e-mail
   // preview also needs `print.emails`.
   // The memo hangs on `api`, not on `api.print`: an oRPC client answers each property read with a
@@ -899,6 +1054,24 @@ function MeGate({
         : undefined,
     [hasFormulas, api, tenantId, configVersion],
   );
+  // Money exists when the client can call `money.context` (feature `core`); nothing is asked
+  // until a block calls `useMoney`. A change of `money.*` made in this browser reads it again.
+  const hasMoney = api.money?.context !== undefined;
+  useEffect(() => {
+    if (!hasMoney || !tenantId) return;
+    return watchMoneyChanges(client, tenantId);
+  }, [hasMoney, client, tenantId]);
+  // Data sources exist for a tenant with `datasources.core` whose client has `dataSources.rows`
+  // (the memo hangs on `api` for the reason above).
+  const hasDataSources =
+    (features?.includes('datasources.core') ?? false) && api.dataSources?.rows !== undefined;
+  const dataSourcesAccess = useMemo<BlockRuntime['dataSources'] | undefined>(
+    () =>
+      hasDataSources && api.dataSources && tenantId
+        ? createDataSourcesAccess(api.dataSources, tenantId, dataSources ?? NO_DATA_SOURCES)
+        : undefined,
+    [hasDataSources, api, tenantId, dataSources],
+  );
   const runtime = useMemo<BlockRuntime | null>(
     () =>
       features
@@ -911,6 +1084,8 @@ function MeGate({
             ...(printer ? { print: printer } : {}),
             ...(reporter ? { reports: reporter } : {}),
             ...(formulasAccess ? { formulas: formulasAccess } : {}),
+            ...(hasMoney ? { useMoney: useMoneyImpl } : {}),
+            ...(dataSourcesAccess ? { dataSources: dataSourcesAccess } : {}),
             ...(hasChat
               ? {
                   useAsk() {
@@ -958,6 +1133,8 @@ function MeGate({
       printer,
       formulasAccess,
       reporter,
+      hasMoney,
+      dataSourcesAccess,
     ],
   );
 

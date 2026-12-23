@@ -21,6 +21,7 @@ import {
   RuntimeDataProvider,
   type RuntimeExtension,
 } from './data/index.ts';
+import { withoutUnpublished } from './data/unpublished.ts';
 import type { DeviceBoot } from './device/boot.ts';
 import { warmApp } from './nav/warm.ts';
 import { PageCtx, RuntimeCtx, type RuntimeShared } from './render/context.tsx';
@@ -114,7 +115,7 @@ function Warm() {
 export function AppRuntime({
   config,
   registry,
-  api,
+  api: given,
   location,
   navigate,
   children,
@@ -129,6 +130,8 @@ export function AppRuntime({
   const openable = useMemo(() => openablePages(config), [config]);
   // What the change feed re-reads with a type: the types whose fields reference it.
   const recordTypes = config.recordTypes;
+  // A preview: no record call names a field only the draft has. Otherwise the client as given.
+  const api = useMemo(() => withoutUnpublished(given, recordTypes), [given, recordTypes]);
   const dependentsOf = useMemo(() => dependentsFromTypes(recordTypes), [recordTypes]);
   const shared = useMemo<RuntimeShared>(
     () => ({ config, registry, api, location: parsed, navigate: go, openable }),
@@ -142,6 +145,7 @@ export function AppRuntime({
         extension={extension}
         dependentsOf={dependentsOf}
         {...(config.views ? { views: config.views } : {})}
+        {...(config.dataSources ? { dataSources: config.dataSources } : {})}
         {...(queryClient ? { queryClient } : {})}
         {...(device ? { device } : {})}
       >

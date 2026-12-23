@@ -6,9 +6,20 @@
 // computed field is read-only, and no default, show-when condition or rule whose formula reads a
 // hidden field or a type the policy may not read reaches the browser (§5.5, §5.8). A field whose
 // number pattern is dated by, or counted per, a hidden field is hidden in the same way (T07D close).
+// Step TS10AS15: the pages are built after the record types, and no part of a page names a field
+// that is in no resolved type's `fields`, by id or, in a formula, by key (§5.9, `pagesFor`), so
+// the same effective policy decides what a page may name. In a preview (§8.3) that policy is the
+// published one, and a page may also name the fields only the draft has that the preview draws
+// (`hiddenInPreview`). Step TS10AS20: the optional settings listed in `solo-settings.ts` go alone
+// when their field is hidden, and the block stays.
 import {
   buildAccessPolicy,
+  EXPORT_ACTION,
+  GRANT_KEYS,
+  type Grants,
   grantsOf,
+  intersectPolicies,
+  namedRule,
   type PolicyUser,
   type RoleDef,
   RULE_ACTIONS,
@@ -16,20 +27,25 @@ import {
   usesRoleVars,
 } from '@erp/permissions';
 import {
+  type AccessPolicy,
   type AccessRule,
   effectivePolicy,
   type FormulaPlace,
   formulaReadsHidden,
+  type SchemaView,
   SYSTEM_FIELDS,
   type TypePolicy,
 } from '@erp/records/model';
 import type {
   BlockNode,
   ConfigInput,
+  DataSourceBody,
+  EffectiveConfig,
   FieldBody,
   LiveObject,
   ResolvedAccess,
   ResolvedConfig,
+  ResolvedDataSource,
   ResolvedField,
   ResolvedNavItem,
   ResolvedPage,
@@ -40,6 +56,7 @@ import type {
 import { effectiveConfig, rolesOf, toSchemaView } from './format/index.ts';
 import { byCodeUnit } from './format/issues.ts';
 import { conditionFields, viewFieldRefs } from './format/refs.ts';
+import { soloSettingsOf } from './solo-settings.ts';
 
 type Of<K extends LiveObject['kind']> = Extract<LiveObject, { kind: K }>;
 
@@ -98,6 +115,26 @@ function personalActions(heldRoles: readonly RoleDef[], typeId: string): Set<Rul
   return out;
 }
 
+/**
+ * Whether a held role that allows the type's `export` has a condition that names a role variable:
+ * its own `actions.export` rule, or, without one, its `read` rule, which `export` then is
+ * (permissions.md §1.3). Read from the raw rules as stored.
+ */
+function personalExport(heldRoles: readonly RoleDef[], typeId: string): boolean {
+  for (const role of heldRoles) {
+    const rule = Object.hasOwn(role.rules, typeId) ? role.rules[typeId] : undefined;
+    if (rule === undefined) continue;
+    const named: unknown = rule.actions;
+    const own =
+      typeof named === 'object' && named !== null && Object.hasOwn(named, EXPORT_ACTION)
+        ? (named as Record<string, AccessRule | undefined>)[EXPORT_ACTION]
+        : undefined;
+    const r = own ?? (Object.hasOwn(rule, 'read') ? rule.read : undefined);
+    if (r?.allow === true && usesRoleVars(r.when)) return true;
+  }
+  return false;
+}
+
 /** Whether a formula of the type (a default, a show-when condition, a rule) reads something hidden. */
 type ReadsHidden = (place: FormulaPlace, id: string) => boolean;
 
@@ -121,6 +158,7 @@ function resolveType(
   policy: TypePolicy,
   fields: readonly Of<'field'>[],
   personal: ReadonlySet<RuleAction>,
+  exportPersonal: boolean,
   readsHidden: ReadsHidden | undefined,
 ): ResolvedRecordType {
   const hidden = new Set(policy.hidden);
@@ -145,9 +183,14 @@ function resolveType(
         return kept;
       });
   }
-  const access = {} as Record<RuleAction, ResolvedAccess>;
+  const access = {} as ResolvedRecordType['access'];
   for (const action of RULE_ACTIONS) {
     access[action] = accessOf(policy[action], hidden, personal.has(action));
+  }
+  // §5.8: `export` only when the policy has a named `export` rule; absent means as `read`.
+  const named: unknown = policy.actions;
+  if (typeof named === 'object' && named !== null && Object.hasOwn(named, EXPORT_ACTION)) {
+    access.export = accessOf(namedRule(policy, EXPORT_ACTION), hidden, exportPersonal);
   }
   return {
     ...rest,
@@ -161,28 +204,278 @@ function resolveType(
   };
 }
 
+/** What `prune` gives for a part that names a hidden field: its container removes it. */
+const GONE: unique symbol = Symbol('gone');
+
+const isPlainObject = (v: unknown): v is Record<string, unknown> =>
+  v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** An expression of `@erp/records/expr` (`{ v, root }`): one part, never cut inside. */
+const isExpr = (v: Record<string, unknown>): boolean =>
+  typeof v.v === 'number' && isPlainObject(v.root);
+
+/** What no page may name (§5.9): the ids of `H`, and their keys, by which formulas name fields. */
+interface Hidden {
+  ids: ReadonlySet<string>;
+  keys: ReadonlySet<string>;
+}
+
+/**
+ * Every substring of the form of an object id (`ID_PATTERN`, as `newId()` gives), overlapping
+ * ones too (a lookahead), so no id hides behind a longer run of hex digits.
+ */
+const ID_IN_TEXT = /(?=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))/g;
+
+/** A quoted text of a formula (`"..."`, `""` for a quote): it names no field. */
+const FORMULA_TEXT = /"(?:[^"]|"")*"/g;
+/** A name of a formula, or one step of a path (`link.field`), as the formula lexer has it. */
+const FORMULA_WORD = /[A-Za-z_][A-Za-z0-9_]*/g;
+
+/** The index of the brace that closes a `{= ... }` segment whose formula starts at `from`, or -1. */
+function closeOf(text: string, from: number): number {
+  let depth = 0;
+  for (let k = from; k < text.length; k++) {
+    const c = text[k];
+    if (c === '"') {
+      k++;
+      for (;;) {
+        if (k >= text.length) return -1;
+        if (text[k] === '"') {
+          if (text[k + 1] === '"') {
+            k += 2;
+            continue;
+          }
+          break;
+        }
+        k++;
+      }
+    } else if (c === '{') depth++;
+    else if (c === '}') {
+      if (depth === 0) return k;
+      depth--;
+    }
+  }
+  return -1;
+}
+
+/**
+ * The formulas a string holds: the whole string when it is the value of a member `formula` (a
+ * print value, total, column or barcode), and each `{= <formula> }` segment of a text (a print
+ * text, an e-mail subject; design part 10, decision 2.16).
+ */
+function formulasIn(text: string, member: string | undefined): string[] {
+  const out = member === 'formula' ? [text] : [];
+  let at = text.indexOf('{=');
+  while (at >= 0) {
+    const end = closeOf(text, at + 2);
+    if (end < 0) break;
+    out.push(text.slice(at + 2, end));
+    at = text.indexOf('{=', end + 1);
+  }
+  return out;
+}
+
+/** Whether a string is, or holds (in a path or a text, in any letter case), an id of `hidden`. */
+function holdsHiddenId(text: string, hidden: Hidden): boolean {
+  if (hidden.ids.has(text)) return true;
+  if (text.length >= 36) {
+    for (const [, found] of text.toLowerCase().matchAll(ID_IN_TEXT)) {
+      if (hidden.ids.has(found as string)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether a string is, or holds, an id of `hidden` (`holdsHiddenId`), or is or holds a formula
+ * with a name that is the key of a field of `hidden` (formulas name fields by key, a path by the
+ * key of each step). `member`: the name of the member the string is the value of, if any.
+ */
+function holdsHidden(text: string, hidden: Hidden, member?: string): boolean {
+  if (holdsHiddenId(text, hidden)) return true;
+  if (hidden.keys.size === 0) return false;
+  for (const formula of formulasIn(text, member)) {
+    for (const [word] of formula.replace(FORMULA_TEXT, ' ').matchAll(FORMULA_WORD)) {
+      if (hidden.keys.has(word)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Whether a JSON value names an id of `hidden`: a string or a member name that is or holds one
+ * (`holdsHidden`), at any depth. No recursion, so the depth is of no concern.
+ */
+function namesHidden(value: unknown, hidden: Hidden): boolean {
+  const stack: [string | undefined, unknown][] = [[undefined, value]];
+  while (stack.length > 0) {
+    const [member, v] = stack.pop() as [string | undefined, unknown];
+    if (typeof v === 'string') {
+      if (holdsHidden(v, hidden, member)) return true;
+    } else if (Array.isArray(v)) {
+      for (const x of v) stack.push([undefined, x]);
+    } else if (isPlainObject(v)) {
+      for (const [key, x] of Object.entries(v)) {
+        if (holdsHidden(key, hidden)) return true;
+        stack.push([key, x]);
+      }
+    }
+  }
+  return false;
+}
+
+/** One open array or object of `prune`, with the members still to look at. */
+class Frame {
+  next = 0;
+  readonly out: [string, unknown][] = [];
+  /** An array lost an element. */
+  dropped = false;
+  /** An object lost a member to a hidden id: it goes as a whole. */
+  gone = false;
+  constructor(
+    readonly array: boolean,
+    readonly entries: [string, unknown][],
+    readonly key: string,
+    /** Some array holds this one, at any depth. */
+    readonly inArray: boolean,
+  ) {}
+}
+
+/**
+ * §5.9: a JSON value without the ids of `hidden`. A member whose name is or holds one is removed.
+ * A string that is or holds one, or a formula naming the key of one (`holdsHidden`), removes the
+ * smallest part around it that can go: the element of the nearest array
+ * that holds it, through any objects between. An array that loses every element so removes, in
+ * turn, the element of the nearest array around it, and is kept empty when there is none (an
+ * optional list such as a form's `defaults` stays valid). An expression goes as a whole when it
+ * names one. `GONE` when nothing holds the part, so the
+ * caller removes the node or the page. A value that names none is given back as it is. No
+ * recursion; the value is not changed.
+ */
+function prune(value: unknown, hidden: Hidden): unknown {
+  if (!namesHidden(value, hidden)) return value;
+  const open = (v: unknown, key: string, parent: Frame | undefined): unknown => {
+    if (typeof v === 'string') {
+      return holdsHidden(v, hidden, parent?.array === false ? key : undefined) ? GONE : v;
+    }
+    const inArray = parent !== undefined && (parent.array || parent.inArray);
+    if (Array.isArray(v)) {
+      return new Frame(
+        true,
+        v.map((x, i) => [String(i), x]),
+        key,
+        inArray,
+      );
+    }
+    if (!isPlainObject(v)) return v;
+    if (isExpr(v)) return namesHidden(v, hidden) ? GONE : v;
+    return new Frame(
+      false,
+      Object.entries(v).filter(([name]) => !holdsHidden(name, hidden)),
+      key,
+      inArray,
+    );
+  };
+  const give = (frame: Frame, key: string, result: unknown): void => {
+    if (result !== GONE) frame.out.push([key, result]);
+    else if (frame.array) frame.dropped = true;
+    else {
+      frame.gone = true;
+      frame.next = frame.entries.length;
+    }
+  };
+  const close = (frame: Frame): unknown => {
+    if (frame.gone) return GONE;
+    if (!frame.array) return Object.fromEntries(frame.out);
+    return frame.dropped && frame.out.length === 0 && frame.inArray
+      ? GONE
+      : frame.out.map(([, x]) => x);
+  };
+  const first = open(value, '', undefined);
+  if (!(first instanceof Frame)) return first;
+  const stack: Frame[] = [first];
+  for (;;) {
+    const top = stack[stack.length - 1] as Frame;
+    if (top.next < top.entries.length) {
+      const [key, child] = top.entries[top.next++] as [string, unknown];
+      const opened = open(child, key, top);
+      if (opened instanceof Frame) stack.push(opened);
+      else give(top, key, opened);
+      continue;
+    }
+    stack.pop();
+    const result = close(top);
+    const parent = stack[stack.length - 1];
+    if (parent === undefined) return result;
+    give(parent, top.key, result);
+  }
+}
+
+/**
+ * §5.9: the settings of a block of `type` without the listed optional members (`solo-settings.ts`)
+ * whose value is a string that is or holds a hidden id. Any other value there, and every other
+ * member, is left to `prune`. Settings that lose none are given back as they are; the value is not
+ * changed.
+ */
+function withoutSolo(type: string, settings: unknown, hidden: Hidden): unknown {
+  let out = settings;
+  for (const { list, member } of soloSettingsOf(type)) {
+    if (!isPlainObject(out)) return out;
+    const drop = (holder: unknown): unknown => {
+      if (!isPlainObject(holder) || !Object.hasOwn(holder, member)) return holder;
+      const { [member]: value, ...rest } = holder;
+      return typeof value === 'string' && holdsHiddenId(value, hidden) ? rest : holder;
+    };
+    if (list === undefined) {
+      out = drop(out);
+      continue;
+    }
+    const held = Object.hasOwn(out, list) ? out[list] : undefined;
+    if (!Array.isArray(held)) continue;
+    const kept = held.map(drop);
+    if (kept.some((x, i) => x !== held[i])) out = { ...out, [list]: kept };
+  }
+  return out;
+}
+
+/** The members of a block node that `prune` cleans (§5.9). */
+const NODE_PARTS = ['settings', 'on', 'visibleWhen'] as const;
+
 /**
  * §5.6, §5.9: the block tree of a page as a user sees it. A node whose `roles` name no held role
- * is removed with everything under it (in `children` and in `slots`); every kept node is a copy
- * without `roles`. Null when the root itself is removed. No recursion, so the depth is of no
- * concern; the stored tree is not changed.
+ * is removed with everything under it (in `children` and in `slots`); so is a node whose
+ * `settings`, `on` or `visibleWhen` names a hidden field where no listed optional setting
+ * (`withoutSolo`) and no array element (`prune`) can be removed instead. Every kept node is a copy
+ * without `roles`, its parts cleaned of hidden ids. Null when the root itself is removed. No
+ * recursion, so the depth is of no concern; the stored tree is not changed.
  */
-function trimBlocks(root: BlockNode, held: ReadonlySet<string>): BlockNode | null {
-  const shown = (node: BlockNode): boolean =>
-    node.roles === undefined || node.roles.some((r) => held.has(r));
-  const copyOf = (node: BlockNode): BlockNode => {
+function trimBlocks(root: BlockNode, held: ReadonlySet<string>, hidden: Hidden): BlockNode | null {
+  const copyOf = (node: BlockNode): BlockNode | null => {
+    if (node.roles !== undefined && !node.roles.some((r) => held.has(r))) return null;
     const { roles: _roles, ...rest } = node;
+    if (hidden.ids.size === 0) return rest;
+    for (const part of NODE_PARTS) {
+      if (rest[part] === undefined) continue;
+      const value = part === 'settings' ? withoutSolo(node.type, rest[part], hidden) : rest[part];
+      const kept = prune(value, hidden);
+      if (kept === GONE) return null;
+      (rest as Record<string, unknown>)[part] = kept;
+    }
     return rest;
   };
-  if (!shown(root)) return null;
   const top = copyOf(root);
+  if (top === null) return null;
   const stack: [BlockNode, BlockNode][] = [[root, top]];
-  const keep = (list: readonly BlockNode[]): BlockNode[] =>
-    list.filter(shown).map((node) => {
+  const keep = (list: readonly BlockNode[]): BlockNode[] => {
+    const out: BlockNode[] = [];
+    for (const node of list) {
       const copy = copyOf(node);
+      if (copy === null) continue;
       stack.push([node, copy]);
-      return copy;
-    });
+      out.push(copy);
+    }
+    return out;
+  };
   while (stack.length > 0) {
     const [node, copy] = stack.pop() as [BlockNode, BlockNode];
     if (node.children !== undefined) copy.children = keep(node.children);
@@ -194,6 +487,26 @@ function trimBlocks(root: BlockNode, held: ReadonlySet<string>): BlockNode | nul
     }
   }
   return top;
+}
+
+/**
+ * §5.9: the `title`, `params` and `vars` of a page cleaned of hidden ids (`prune`); null when one
+ * of them names a hidden field where nothing can be removed instead, so the page is dropped.
+ */
+function pageHead(
+  body: Of<'page'>['body'],
+  hidden: Hidden,
+): Pick<ResolvedPage, 'title' | 'params' | 'vars'> | null {
+  if (hidden.ids.size === 0) return { title: body.title, params: body.params, vars: body.vars };
+  const title = prune(body.title, hidden);
+  const params = prune(body.params, hidden);
+  const vars = prune(body.vars, hidden);
+  if (title === GONE || params === GONE || vars === GONE) return null;
+  return {
+    title: title as ResolvedPage['title'],
+    params: params as ResolvedPage['params'],
+    vars: vars as ResolvedPage['vars'],
+  };
 }
 
 /** §5.7: the navigation items a user keeps, as a tree. */
@@ -310,54 +623,105 @@ function resolveViews(
   return kept;
 }
 
-/** configuration.md §5: what one user sees. */
-export function resolveConfig(
-  input: ConfigInput,
-  roles: readonly string[],
-  user: PolicyUser,
-): ResolvedConfig {
-  // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
-  const effective = effectiveConfig(input);
-  const { objects } = effective;
+/** The feature without which no data source is given (§5.12, design part 9, 2.39). */
+const DATA_SOURCES_FEATURE = 'datasources.core';
 
-  // §5.5
-  const heldRoles = user.id === null ? [] : rolesOf({ objects }, roles);
-  const heldRoleIds = heldRoles.map((r) => r.id);
-  const held = new Set(heldRoleIds);
-  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
-  // user's attributes; a rule that uses them is opaque (§5.8).
-  // Then made effective (permissions.md §3.10) when the stack has formulas: a computed field over a
-  // hidden input is hidden, every computed field read-only, and a number pattern over a hidden
-  // field hides its number field. Without formulas it is the same.
-  const built = buildAccessPolicy(heldRoles, { id: user.id });
-  const schema = hasFormulas(objects) ? toSchemaView(effective) : undefined;
-  const policy = schema === undefined ? built : effectivePolicy(built, schema);
-  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
-  const grants = grantsOf(heldRoles);
+/**
+ * §5.12: whether a user is given a data source: `datasources.core` is on for the tenant and its
+ * `roles`, if any, name a held role. The one rule: the server asks it again before it gives rows.
+ */
+export function dataSourceKept(
+  body: Pick<DataSourceBody, 'roles'>,
+  heldRoleIds: readonly string[],
+  features: readonly string[],
+): boolean {
+  if (!features.includes(DATA_SOURCES_FEATURE)) return false;
+  return body.roles === undefined || body.roles.some((r) => heldRoleIds.includes(r));
+}
 
-  // §5.4, §5.6
-  const features = new Set(input.features);
-  const pages: { page: Of<'page'>; root: BlockNode }[] = [];
+/**
+ * §8.3: whether these published grants give a preview the data sources of the draft: only of a
+ * holder of both `config.edit.workflows` and `config.publish`, who may write a data source and make
+ * it live. The one rule: the server asks it again before it gives rows of a draft.
+ */
+export function previewsDraftSources(grants: Grants): boolean {
+  return grants['config.edit.workflows'] && grants['config.publish'];
+}
+
+/**
+ * §5.12: the data sources of `sources` a user is given, by key, then id: those every one of the
+ * lists `holders` (a user's roles; in a preview as roles these roles too) is given. Built member by
+ * member: the connection, the operation, the input, how rows are read and the roles never reach the
+ * browser, nor does a member a later version adds to the body.
+ */
+function resolveDataSources(
+  sources: readonly Of<'data_source'>[],
+  holders: readonly (readonly RoleDef[])[],
+  features: readonly string[],
+): ResolvedDataSource[] {
+  const held = holders.map((roles) => roles.map((r) => r.id));
+  return sources
+    .filter((s) => held.every((ids) => dataSourceKept(s.body, ids, features)))
+    .sort(byKeyThenId)
+    .map(({ id, key, body }) => ({
+      id,
+      key,
+      name: body.name,
+      params: body.params.map(({ name, type, required }) => ({
+        name,
+        type,
+        ...(required === undefined ? {} : { required }),
+      })),
+      columns: body.columns.map((c) => ({ key: c.key, name: c.name, type: c.type })),
+    }));
+}
+
+/** The ids of no field: pages as stored (`pagesAsStored`). */
+const NONE: Hidden = { ids: new Set(), keys: new Set() };
+
+/** The stored pages of each result of `resolveConfig`, computed when first asked. */
+const storedPages = new WeakMap<ResolvedConfig, () => readonly ResolvedPage[]>();
+
+/**
+ * §5.4, §5.6, §5.9: the pages kept for the held roles and the features, ordered by key, then id,
+ * without what names an id of `hidden`. A page whose title, params or vars name one where nothing
+ * else can go is dropped, and so is a page whose root is removed by its `roles` or by a hidden
+ * field, like a page of another role.
+ */
+function pagesFor(
+  objects: readonly LiveObject[],
+  features: ReadonlySet<string>,
+  held: ReadonlySet<string>,
+  hidden: Hidden,
+): ResolvedPage[] {
+  const out: ResolvedPage[] = [];
   for (const p of ofKind(objects, 'page').sort(byKeyThenId)) {
     if (p.body.feature !== undefined && !features.has(p.body.feature)) continue;
     if (p.body.roles !== undefined && !p.body.roles.some((r) => held.has(r))) continue;
-    // §5.6: a page whose root is hidden by its `roles` is dropped like a page of another role
-    const root = trimBlocks(p.body.root, held);
-    if (root !== null) pages.push({ page: p, root });
+    const head = pageHead(p.body, hidden);
+    if (head === null) continue;
+    const root = trimBlocks(p.body.root, held, hidden);
+    if (root !== null) out.push({ id: p.id, key: p.key, ...head, root });
   }
+  return out;
+}
 
-  // §5.9: the home page, chosen from the pages that are left
-  const keptPageIds = new Set(pages.map(({ page }) => page.id));
-  const homePageId = ofKind(objects, 'role')
-    .filter((r) => held.has(r.id))
-    .sort(byRoleOrder)
-    .map((r) => r.body.homePageId)
-    .find((id): id is string => id !== undefined && keptPageIds.has(id));
-
-  // §5.7
-  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
-
-  // §5.8
+/**
+ * §5.8: the record types of `effective` as `built` gives them; `roles` are the roles `built` was
+ * made of; `schemaOf` gives the schema of `effective` when the caller has made it. The policy is made effective (permissions.md §3.10) when the stack has formulas: a
+ * computed field over a hidden input is hidden, every computed field read-only, and a number
+ * pattern over a hidden field hides its number field. Without formulas it is the same.
+ */
+function resolveTypes(
+  effective: EffectiveConfig,
+  built: AccessPolicy,
+  roles: readonly RoleDef[],
+  schemaOf: () => SchemaView = () => toSchemaView(effective),
+): ResolvedRecordType[] {
+  const { objects } = effective;
+  const schema = hasFormulas(objects) ? schemaOf() : undefined;
+  const policy = schema === undefined ? built : effectivePolicy(built, schema);
+  const hiddenFormulas = schema === undefined ? undefined : formulaReadsHidden(policy, schema);
   const fields = ofKind(objects, 'field');
   const recordTypes: ResolvedRecordType[] = [];
   for (const type of ofKind(objects, 'record_type').sort(byKeyThenId)) {
@@ -367,36 +731,303 @@ export function resolveConfig(
     const readsHidden: ReadsHidden | undefined =
       hiddenFormulas === undefined ? undefined : (place, id) => hiddenFormulas(type.id, place, id);
     recordTypes.push(
-      resolveType(type, typePolicy, fields, personalActions(heldRoles, type.id), readsHidden),
+      resolveType(
+        type,
+        typePolicy,
+        fields,
+        personalActions(roles, type.id),
+        personalExport(roles, type.id),
+        readsHidden,
+      ),
     );
   }
+  return recordTypes;
+}
+
+/** The published side of a preview (§8.3): what the user may do, whatever the draft says. */
+export interface LiveSide {
+  /** The published stack. */
+  effective: EffectiveConfig;
+  /** The published roles the user holds. */
+  held: readonly RoleDef[];
+  /** A preview as roles: those of them that are published; absent for the user's own preview. */
+  viewed?: readonly RoleDef[] | undefined;
+}
+
+/**
+ * §8.3: a field only the draft has, as a preview draws it: what its label, its place and its
+ * (empty) widget need, read-only and marked. Nothing that computes, numbers, requires or defaults
+ * a value: the record store does not know the field, so it never has one.
+ */
+function unpublishedField(field: ResolvedField): ResolvedField {
+  const { id, key, typeId, type, name, order, options, targetTypeId } = field;
+  return {
+    typeId,
+    type,
+    name,
+    order,
+    ...(options === undefined ? {} : { options }),
+    ...(targetTypeId === undefined ? {} : { targetTypeId }),
+    id,
+    key,
+    readonly: true,
+    unpublished: true,
+  };
+}
+
+/**
+ * §8.3: the record types a preview draws: `recordTypes`, the published ones, each with the fields
+ * only the draft has that the draft's own rules show to the drawn roles (`draftTypes`: the record
+ * types of the draft by those rules). An id the published stack has in any place (hidden, of
+ * another type, no field at all) is not added, so a published field keeps its published answer.
+ * Nor is one with the key of a published field of the type that is not among these fields: a
+ * hidden field made again under another id stays hidden.
+ */
+function withDraftFields(
+  recordTypes: readonly ResolvedRecordType[],
+  published: EffectiveConfig,
+  draftTypes: readonly ResolvedRecordType[],
+): ResolvedRecordType[] {
+  const known = new Set(published.objects.map((o) => o.id));
+  const drawn = new Map(draftTypes.map((t) => [t.id, t.fields]));
+  const publishedFields = ofKind(published.objects, 'field');
+  return recordTypes.map((type) => {
+    const shown = new Set(type.fields.map((f) => f.id));
+    const hiddenKeys = new Set(
+      publishedFields
+        .filter((f) => f.body.typeId === type.id && !shown.has(f.id))
+        .map((f) => f.key),
+    );
+    const added = (drawn.get(type.id) ?? []).filter(
+      (f) => !known.has(f.id) && !hiddenKeys.has(f.key),
+    );
+    if (added.length === 0) return type;
+    const fields = [...type.fields, ...added.map(unpublishedField)];
+    fields.sort((a, b) => a.order - b.order || byCodeUnit(a.id, b.id));
+    return { ...type, fields };
+  });
+}
+
+/** `H` of §5.9: the live fields of `stacks` whose id is not in `shown`, by id and by key. */
+function hiddenIn(stacks: readonly EffectiveConfig[], shown: ReadonlySet<string>): Hidden {
+  const hidden = stacks.flatMap((s) => ofKind(s.objects, 'field')).filter((f) => !shown.has(f.id));
+  return { ids: new Set(hidden.map((f) => f.id)), keys: new Set(hidden.map((f) => f.key)) };
+}
+
+/**
+ * §8.3: what the pages of a preview may not name: every live field of the published stack or of
+ * the draft, by the id and the keys it has in either, except
+ * - the fields of `drawnTypes`: the published ones the published policy shows, and the fields only
+ *   the draft has that are drawn, marked and empty (`withDraftFields`);
+ * - a field only the draft has, of a record type only the draft has, that the draft's own rules
+ *   show to the drawn roles: no published rule hides it, and a block on such a type is drawn as
+ *   one the user cannot read, not removed.
+ * So a field the published policy hides (by a rule, by the effective policy, or with its type) is
+ * named nowhere, whatever the draft's roles say of it and whatever key or type the draft gives it.
+ */
+function hiddenInPreview(
+  drawnTypes: readonly ResolvedRecordType[],
+  published: EffectiveConfig,
+  draft: EffectiveConfig,
+  draftTypes: readonly ResolvedRecordType[],
+): Hidden {
+  const known = new Set(published.objects.map((o) => o.id));
+  const shown = new Set(drawnTypes.flatMap((t) => t.fields.map((f) => f.id)));
+  for (const type of draftTypes) {
+    if (known.has(type.id)) continue;
+    for (const { id } of type.fields) if (!known.has(id)) shown.add(id);
+  }
+  return hiddenIn([published, draft], shown);
+}
+
+/** configuration.md §5: what one user sees. */
+export function resolveConfig(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+): ResolvedConfig {
+  return resolve(input, roles, user).config;
+}
+
+/** What `resolvePreview` gives. */
+export interface ResolvedPreview {
+  /**
+   * The configuration the request works with: its record types and views name nothing the record
+   * store does not know. Its pages are those of `drawn`.
+   */
+  config: ResolvedConfig;
+  /**
+   * What the preview draws, the answer of `config.resolved`: `config` with the fields only the
+   * draft has (`ResolvedField.unpublished`) and the views that name them.
+   */
+  drawn: ResolvedConfig;
+}
+
+/**
+ * configuration.md §8.3: `resolveConfig` of the stack a preview draws, with the record types, the
+ * roles and the grants of the published stack, within the user's own published rights (and, in a
+ * preview as roles, within those of these roles as published). So the browser is told of no type,
+ * field or action the record store of the preview refuses for want of a published right, and a
+ * view that names such a type or field is not given (§5.11). `drawn` has the fields only the
+ * draft has as well, marked, for the browser to draw empty.
+ */
+export function resolvePreview(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  live: LiveSide,
+): ResolvedPreview {
+  return resolve(input, roles, user, live);
+}
+
+function resolve(
+  input: ConfigInput,
+  roles: readonly string[],
+  user: PolicyUser,
+  live?: LiveSide,
+): ResolvedPreview {
+  // §5.2, §5.3: every document is read (a bad one throws), the layers laid over each other
+  const effective = effectiveConfig(input);
+  const { objects } = effective;
+
+  // The schema of this stack, made once: the tag rules of the held roles are expanded with it
+  // (design part 12, 2.12), and the policy is made effective on it when the stack has formulas.
+  // The roles of a preview's published side (`live`) come expanded with the published schema.
+  let schemaView: SchemaView | undefined;
+  const schemaOf = (): SchemaView => {
+    schemaView ??= toSchemaView(effective);
+    return schemaView;
+  };
+
+  // §5.5
+  const heldRoles = user.id === null ? [] : rolesOf(effective, roles, schemaOf);
+  const heldRoleIds = heldRoles.map((r) => r.id);
+  const held = new Set(heldRoleIds);
+  // The data side: this stack and the held roles or, for a preview, the published ones (§8.3).
+  const data: LiveSide = live ?? { effective, held: heldRoles };
+  // Only the id: the result is cached per held roles (`loader.ts`), so it never depends on a
+  // user's attributes; a rule that uses them is opaque (§5.8).
+  let policy = buildAccessPolicy(data.held, { id: user.id });
+  let grants = grantsOf(data.held);
+  if (data.viewed !== undefined) {
+    policy = intersectPolicies(policy, buildAccessPolicy(data.viewed, { id: user.id }));
+    const theirs = grantsOf(data.viewed);
+    grants = { ...grants };
+    for (const key of GRANT_KEYS) grants[key] = grants[key] && theirs[key];
+  }
+
+  // §5.8
+  const recordTypes = resolveTypes(
+    data.effective,
+    policy,
+    [...data.held, ...(data.viewed ?? [])],
+    live === undefined ? schemaOf : undefined,
+  );
+
+  // §5.9: the live fields in no type's `fields` (hidden by a field rule, by the effective policy,
+  // or because the type may not be read): no page names them. In a preview the fields only the
+  // draft has are drawn beside the published ones (§8.3).
+  let drawnTypes = recordTypes;
+  let hiddenFields: Hidden;
+  if (live === undefined) {
+    hiddenFields = hiddenIn(
+      [effective],
+      new Set(recordTypes.flatMap((t) => t.fields.map((f) => f.id))),
+    );
+  } else {
+    const draftPolicy = buildAccessPolicy(heldRoles, { id: user.id });
+    const draftTypes = resolveTypes(effective, draftPolicy, heldRoles, schemaOf);
+    drawnTypes = withDraftFields(recordTypes, live.effective, draftTypes);
+    hiddenFields = hiddenInPreview(drawnTypes, live.effective, effective, draftTypes);
+  }
+
+  // §5.4, §5.6, §5.9
+  const features = new Set(input.features);
+  const resolvedPages = pagesFor(objects, features, held, hiddenFields);
+
+  // §5.9: the home page, chosen from the pages that are left
+  const keptPageIds = new Set(resolvedPages.map((page) => page.id));
+  const homePageId = ofKind(objects, 'role')
+    .filter((r) => held.has(r.id))
+    .sort(byRoleOrder)
+    .map((r) => r.body.homePageId)
+    .find((id): id is string => id !== undefined && keptPageIds.has(id));
+
+  // §5.7
+  const navigation = resolveNavigation(ofKind(objects, 'nav_item'), keptPageIds, held);
 
   // §5.9
-  const resolvedPages: ResolvedPage[] = pages.map(({ page: p, root }) => ({
-    id: p.id,
-    key: p.key,
-    title: p.body.title,
-    params: p.body.params,
-    vars: p.body.vars,
-    root,
-  }));
-  const resolvedRoles: ResolvedRole[] = ofKind(objects, 'role')
+  const resolvedRoles: ResolvedRole[] = ofKind(data.effective.objects, 'role')
     .sort(byKeyThenId)
     .map((r) => ({ id: r.id, key: r.key, name: r.body.name }));
 
-  // §5.11
-  const views = features.has(VIEWS_FEATURE)
-    ? resolveViews(ofKind(objects, 'view'), recordTypes, held)
-    : [];
-
-  return {
-    recordTypes,
-    navigation,
-    pages: resolvedPages,
-    roles: resolvedRoles,
-    heldRoleIds,
-    grants,
-    ...(homePageId === undefined ? {} : { homePageId }),
-    ...(views.length === 0 ? {} : { views }),
+  let stored: readonly ResolvedPage[] | undefined;
+  const pagesStored = (): readonly ResolvedPage[] => {
+    stored ??=
+      hiddenFields.ids.size === 0 ? resolvedPages : pagesFor(objects, features, held, NONE);
+    return stored;
   };
+
+  // §5.12: in a preview the published ones, whatever the draft says; the draft's only to whoever
+  // may write and publish them, and judged with the published roles too (§8.3).
+  const fromDraft = live === undefined || previewsDraftSources(grantsOf(live.held));
+  const dataSources = resolveDataSources(
+    ofKind(fromDraft ? objects : data.effective.objects, 'data_source'),
+    data.viewed === undefined ? [data.held] : [data.held, data.viewed],
+    input.features,
+  );
+
+  // §5.11
+  const withTypes = (types: ResolvedRecordType[]): ResolvedConfig => {
+    const views = features.has(VIEWS_FEATURE)
+      ? resolveViews(ofKind(objects, 'view'), types, held)
+      : [];
+    const result: ResolvedConfig = {
+      recordTypes: types,
+      navigation,
+      pages: resolvedPages,
+      roles: resolvedRoles,
+      heldRoleIds,
+      grants,
+      ...(homePageId === undefined ? {} : { homePageId }),
+      ...(views.length === 0 ? {} : { views }),
+      ...(dataSources.length === 0 ? {} : { dataSources }),
+    };
+    storedPages.set(result, pagesStored);
+    return result;
+  };
+  const config = withTypes(recordTypes);
+  // §8.3
+  return { config, drawn: live === undefined ? config : withTypes(drawnTypes) };
+}
+
+/**
+ * The pages of a result of `resolveConfig` as §5.4 and §5.6 keep them, before §5.9 removed the
+ * parts that name a field hidden from the user. Server only, never sent to a browser: the print
+ * path reads its templates here (design part 10, 2.14, 2.15), so a hidden field a template names
+ * is still blanked, or refused in strict mode, rather than silently gone. The title a print
+ * answer gives is not read here but from the result's `pages` (`titleOfPage` of `@erp/server`).
+ * For an object that `resolveConfig` did not return (a copy, a test's own), its `pages`.
+ */
+export function pagesAsStored(config: ResolvedConfig): readonly ResolvedPage[] {
+  return storedPages.get(config)?.() ?? config.pages;
+}
+
+/**
+ * Server only: `copy`, a clone of `original` (a result of `resolveConfig`, such as the loader's
+ * frozen cache entry), answers `pagesAsStored` with `keep` of what `original` answers, computed
+ * when first asked. Nothing happens for an `original` that `resolveConfig` did not return.
+ */
+export function copyStoredPages(
+  original: ResolvedConfig,
+  copy: ResolvedConfig,
+  keep: (pages: readonly ResolvedPage[]) => readonly ResolvedPage[],
+): void {
+  const of = storedPages.get(original);
+  if (of === undefined) return;
+  let kept: readonly ResolvedPage[] | undefined;
+  storedPages.set(copy, () => {
+    kept ??= keep(of());
+    return kept;
+  });
 }

@@ -28,6 +28,7 @@ import {
   commitChange,
   getTenantDb,
   type JsonObject,
+  RESTORE_SWAP_SQL,
   restoreStagePut,
   TENANT_TABLES,
   type TenantTableInfo,
@@ -71,6 +72,7 @@ import {
   snapshotRows,
   stagePages,
   stateDiff,
+  targetOf,
   tenantState,
 } from './swap-support.ts';
 
@@ -118,6 +120,9 @@ let at: Date;
 let captures: string[] = [];
 let txLimitBefore: string | undefined;
 let bBefore: Awaited<ReturnType<typeof tenantState>>;
+
+/** R's import, `running` at the restore point. */
+const R_IMPORT = newId();
 
 /** A's prepared rows and what the configuration looked like. */
 const A = {
@@ -246,6 +251,11 @@ function restoreCompare(newVersion: number): Record<string, Compare> {
   for (const table of RESTORE_TABLES) out[table] = {};
   out.config_versions = { where: `t.version <> ${Number(newVersion)}` };
   out.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
+  // The built-in step `records.imports.stop` fails every import the snapshot holds `queued` or
+  // `running` (design part 6, 2.11): its status, end and errors are the step's, the rest restored,
+  // and it deletes their chunks: R's import is the one with a chunk.
+  out.imports = { leaveOut: ['status', 'finished_at', 'errors'] };
+  out.import_chunks = { where: `t.import_id <> '${R_IMPORT}'::uuid` };
   return out;
 }
 
@@ -400,9 +410,19 @@ beforeAll(async () => {
     await setCounter(qa, a.tenantId, A.c2, 9);
     await insertEvent(qa, a.tenantId, A.e1, MAIL_TOPIC, new Date(at.getTime() - 60_000));
   });
-  // R: records enough for pages of one row.
+  // R: records enough for pages of one row; an import `running` at the point, with a chunk.
   await onTenant(r.tenantId, async (qr) => {
     for (let i = 0; i < 3; i++) await insertRecord(qr, r.tenantId, newId());
+    await qr(
+      `insert into tenant.imports (tenant_id, id, type_id, mode, status, header, rows, created_by)
+       values ($1::uuid, $2::uuid, $3::uuid, 'create', 'running', '["name"]'::jsonb, 1, $4::uuid)`,
+      [r.tenantId, R_IMPORT, A.type, r.ownerId],
+    );
+    await qr(
+      `insert into tenant.import_chunks (tenant_id, import_id, seq, first_row, lines)
+       values ($1::uuid, $2::uuid, 0, 0, $3::jsonb)`,
+      [r.tenantId, R_IMPORT, JSON.stringify([{ commandId: newId(), cells: ['x'] }])],
+    );
   });
 
   captures = await kit.capture(takenAt);
@@ -882,6 +902,41 @@ describe('A run stopped after every step', () => {
   );
 });
 
+describe('the built-in import step', () => {
+  it('runs with no hook registered: R’s imports of the point are failed, their chunks gone', async () => {
+    // R's run above registered no replay hook.
+    const { details, imports, chunks } = await onTenant(r.tenantId, async (qr) => ({
+      details: await qr(
+        `select detail from tenant.audit_log
+          where tenant_id = $1::uuid and action = 'tenant.restore.applied'`,
+        [r.tenantId],
+      ),
+      imports: await qr(
+        `select id::text as id, status, finished_at, errors from tenant.imports
+          where tenant_id = $1::uuid`,
+        [r.tenantId],
+      ),
+      chunks: await qr(
+        `select import_id::text as import_id from tenant.import_chunks
+          where tenant_id = $1::uuid`,
+        [r.tenantId],
+      ),
+    }));
+    expect(details).toHaveLength(1);
+    const detail = details[0]?.detail as JsonObject;
+    expect(detail.replays).toEqual(['config.republish', 'records.imports.stop']);
+    expect(Number((detail.imports as JsonObject).stopped)).toBeGreaterThanOrEqual(2);
+    // The one of the point the test wrote, and the one of the fill (`queued`): both failed.
+    expect(imports.map((i) => i.id)).toContain(R_IMPORT);
+    for (const row of imports) {
+      expect([row.id, row.status]).toEqual([row.id, 'failed']);
+      expect(row.finished_at).not.toBeNull();
+      expect(row.errors).toContainEqual({ row: 0, field: null, message: 'restored' });
+    }
+    expect(chunks.map((c) => c.import_id)).not.toContain(R_IMPORT);
+  });
+});
+
 describe('Q38.16: a real run whose source fails', () => {
   it(
     'leaks no address, password or reason, and leaves no stage',
@@ -1016,6 +1071,101 @@ describe('a record layout change between the check and the swap', () => {
     },
     RUN_CASE_MS,
   );
+});
+
+describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
+  it('restore_swap puts back a placement in created with its table and a live column row, exactly', async () => {
+    const tenantId = t.tenantId;
+    const typeId = newId();
+    const fieldId = newId();
+    const table = `rt_m_${newId().replaceAll('-', '')}${'0'.repeat(8)}`;
+    const PLACEMENTS = 'record_type_placements';
+    const COLUMNS = 'record_type_columns';
+    const rowsOf = (qq: (text: string, params?: unknown[]) => Promise<unknown[]>, name: string) =>
+      qq(
+        `select to_jsonb(x) as row from tenant.${name} x
+          where x.tenant_id = $1::uuid order by x.type_id, to_jsonb(x)::text`,
+        [tenantId],
+      ) as Promise<{ row: JsonObject }[]>;
+    const columnsOf = (row: JsonObject | undefined) => Object.keys(row ?? {});
+    // The snapshot's rows, written as the generated-migrations phase leaves them (the migrator).
+    const snapshot = await onTenant(tenantId, async (qt) => {
+      await qt(
+        `insert into tenant.record_type_placements
+           (tenant_id, type_id, state, table_name, plan, progress, flagged_at, planned_at,
+            table_created_at)
+         values ($1::uuid, $2::uuid, 'created', $3, '{"columns":1}', '{"cursor":null}',
+           now() - interval '2 hours', now() - interval '1 hour', now())`,
+        [tenantId, typeId, table],
+      );
+      await qt(
+        `insert into tenant.record_type_columns
+           (tenant_id, type_id, field_id, kind, text_class, state, index_state, index_attempts)
+         values ($1::uuid, $2::uuid, $3::uuid, 'text', true, 'live', 'ready', 1)`,
+        [tenantId, typeId, fieldId],
+      );
+      return { placements: await rowsOf(qt, PLACEMENTS), columns: await rowsOf(qt, COLUMNS) };
+    });
+    expect(snapshot.placements.map((x) => [x.row.state, x.row.rev])).toEqual([['created', 2]]);
+    expect(snapshot.columns.map((x) => x.row.state)).toEqual(['live']);
+    // Live since: the placement cancelled without its table, its column row gone, another type
+    // flagged with a requested column row.
+    await onTenant(tenantId, async (qt) => {
+      await qt(`delete from tenant.record_type_columns where tenant_id = $1::uuid`, [tenantId]);
+      await qt(
+        `update tenant.record_type_placements set state = 'cancelled', table_name = null
+          where tenant_id = $1::uuid and type_id = $2::uuid`,
+        [tenantId, typeId],
+      );
+      const other = newId();
+      await qt(
+        `insert into tenant.record_type_placements (tenant_id, type_id, state)
+         values ($1::uuid, $2::uuid, 'flagged')`,
+        [tenantId, other],
+      );
+      await qt(
+        `insert into tenant.record_type_columns (tenant_id, type_id, field_id, kind, state)
+         values ($1::uuid, $2::uuid, $3::uuid, 'numeric', 'requested')`,
+        [tenantId, other, newId()],
+      );
+    });
+    // Staged as the engine stages them, swapped in its order (the manifest's names, sorted).
+    const runId = newId();
+    for (const [name, rows] of [
+      [COLUMNS, snapshot.columns],
+      [PLACEMENTS, snapshot.placements],
+    ] as const) {
+      const cols = columnsOf(rows[0]?.row);
+      await restoreStagePut(tenantId, runId, name, 0, cols, JSON.stringify(rows.map((x) => x.row)));
+    }
+    const result = await withConn('admin', await targetOf(tenantId), async (conn) => {
+      await conn.query('begin');
+      const [row] = await conn.query(RESTORE_SWAP_SQL, [
+        tenantId,
+        runId,
+        [COLUMNS, PLACEMENTS].sort(),
+        '{}',
+      ]);
+      await conn.query('commit');
+      return row?.result;
+    });
+    expect(result).toEqual({
+      [COLUMNS]: { deleted: 1, inserted: 1 },
+      [PLACEMENTS]: { deleted: 2, inserted: 1 },
+    });
+    // Every value as it was, `rev` and `updated_at` included; the stage is gone.
+    const after = await onTenant(tenantId, async (qt) => ({
+      placements: await rowsOf(qt, PLACEMENTS),
+      columns: await rowsOf(qt, COLUMNS),
+    }));
+    expect(after).toEqual(snapshot);
+    expect(await stagePages(tenantId, runId)).toBe(0);
+    // Test cleanup: the rows go again (the migrator may delete a placement in any state).
+    await onTenant(tenantId, async (qt) => {
+      await qt(`delete from tenant.record_type_columns where tenant_id = $1::uuid`, [tenantId]);
+      await qt(`delete from tenant.record_type_placements where tenant_id = $1::uuid`, [tenantId]);
+    });
+  });
 });
 
 describe('B, never run', () => {

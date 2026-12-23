@@ -58,6 +58,8 @@ import {
   type GrantWorkspace,
   grantWorkspace,
   overrideFeatures,
+  pageIdsOf,
+  pageOp,
   type View,
 } from '../permissions/support.ts';
 import {
@@ -757,7 +759,11 @@ describe('T08CS09: every path to a published version meets the checks', () => {
         { op: 'remove', id: roleId },
         { op: 'add', object: wider },
       ],
-      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      [
+        [`objects.${workflow.object.id}`, 'run_as_exceeds'],
+        // The role made live wider than the mover's rights (T12DS06, design part 12, 2.13).
+        [`objects.${roleId}`, 'exceeds_own_rights'],
+      ],
       'removed and added in one draft',
     );
     // Over two versions: a version without either, then both again, the role wider.
@@ -768,7 +774,10 @@ describe('T08CS09: every path to a published version meets the checks', () => {
     await publishRefused(
       g,
       [{ op: 'add', object: wider }, workflow],
-      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      [
+        [`objects.${workflow.object.id}`, 'run_as_exceeds'],
+        [`objects.${roleId}`, 'exceeds_own_rights'],
+      ],
       'added again in a later version',
     );
     // Added again as it was: covered.
@@ -799,6 +808,13 @@ describe('T08CS09: every path to a published version meets the checks', () => {
       body: { ...ownBody, rules: { ...ownBody?.rules, [COMPANY]: { read: allow } } },
     };
     const op = addService(SVC.company);
+    // A page of the admin's in the same draft shows that a preview is in effect.
+    const pageId = newId();
+    const paged = await g.call(g.ws.members.admin, 'builder.draftApply', {
+      expectedRev: (await g.draft()).rev,
+      ops: [pageOp(pageId, 'x_paths_page')],
+    });
+    expect(paged.status, JSON.stringify(paged.data)).toBe(200);
     const d = await g.draft();
     const applied = await g.call(g.ws.mover, 'builder.draftApply', {
       expectedRev: d.rev,
@@ -807,17 +823,19 @@ describe('T08CS09: every path to a published version meets the checks', () => {
     expect(applied.status, JSON.stringify(applied.data)).toBe(200);
     const view = applied.data as View;
     try {
-      // Controls: the draft preview widens the request's policy (companies are listed with the
-      // header, not without), and the preview as roles narrows it (as a role that reads no deal,
-      // the deals are not listed), so the equal refusals below prove something.
+      // Controls: the draft preview is in effect (its page is given with the header, not without)
+      // and widens nothing (companies stay unread, configuration.md §8.3), and the preview as
+      // roles narrows the request's policy (as a role that reads no deal, the deals are not
+      // listed), so the equal refusals below prove something.
       const companies = { typeId: COMPANY };
       const deals = { typeId: DEAL };
-      expect((await g.call(g.ws.mover, 'records.list', companies)).status).not.toBe(200);
+      expect(await pageIdsOf(g, g.ws.mover)).not.toContain(pageId);
+      expect((await g.call(g.ws.mover, 'records.list', companies)).status).toBe(403);
       for (const value of ['1', 'live']) {
-        const list = await g.call(g.ws.mover, 'records.list', companies, {
-          [PREVIEW_HEADER]: value,
-        });
-        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(200);
+        const headers = { [PREVIEW_HEADER]: value };
+        expect(await pageIdsOf(g, g.ws.mover, headers), value).toContain(pageId);
+        const list = await g.call(g.ws.mover, 'records.list', companies, headers);
+        expect(list.status, `${value} ${JSON.stringify(list.data)}`).toBe(403);
       }
       const asRoles = { [PREVIEW_HEADER]: '1', [PREVIEW_ROLES_HEADER]: SVC.company };
       expect((await g.call(g.ws.mover, 'records.list', deals)).status).toBe(200);
@@ -834,7 +852,11 @@ describe('T08CS09: every path to a published version meets the checks', () => {
         const label = `publish ${JSON.stringify(headers)}`;
         refusedWith(
           await publishAs(g, view, headers),
-          [[`objects.${op.object.id}`, 'run_as_exceeds']],
+          [
+            [`objects.${op.object.id}`, 'run_as_exceeds'],
+            // The widened role is judged against the published rights too (T12DS06).
+            [`objects.${widen.id}`, 'exceeds_own_rights'],
+          ],
           label,
         );
         expect(await stateOf(g), `${label}: nothing written`).toEqual(before);
@@ -898,7 +920,10 @@ describe('T08CS09: every path to a published version meets the checks', () => {
     await publishRefused(
       g,
       [widen],
-      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      [
+        [`objects.${workflow.object.id}`, 'run_as_exceeds'],
+        [`objects.${roleId}`, 'exceeds_own_rights'],
+      ],
       'storage 2, case 3',
     );
     // Case 4: a rollback to a version with a workflow as a role the mover does not cover.
@@ -966,6 +991,7 @@ describe('cases 2 to 5: publishing and rolling back check the rights', () => {
         },
         op,
       ],
+      // The role itself is accepted: the mover creates the type (T12DS06, configuration.md §7.14).
       [[`objects.${op.object.id}`, 'run_as_exceeds']],
       'case 2: a draft-only type',
     );
@@ -992,7 +1018,10 @@ describe('cases 2 to 5: publishing and rolling back check the rights', () => {
     await publishRefused(
       g,
       [widen],
-      [[`objects.${workflow.object.id}`, 'run_as_exceeds']],
+      [
+        [`objects.${workflow.object.id}`, 'run_as_exceeds'],
+        [`objects.${roleId}`, 'exceeds_own_rights'],
+      ],
       'case 3',
     );
     // Renaming the role leaves its grants and rules: published.
@@ -1662,8 +1691,15 @@ describe('T08ES15: case 6 under a preview header', () => {
     const ownBody = (own as { body?: { rules: Record<string, unknown> } } | undefined)?.body;
     expect(ownBody, 'the limited role is the tenant’s').toBeDefined();
     const d = await g.draft();
-    const widened = await g.call(g.ws.mover, 'builder.draftApply', {
+    // A page of the admin's in the same draft shows that a preview is in effect.
+    const pageId = newId();
+    const paged = await g.call(g.ws.members.admin, 'builder.draftApply', {
       expectedRev: d.rev,
+      ops: [pageOp(pageId, 'x_case6_page')],
+    });
+    expect(paged.status, JSON.stringify(paged.data)).toBe(200);
+    const widened = await g.call(g.ws.mover, 'builder.draftApply', {
+      expectedRev: (paged.data as View).rev,
       ops: [
         {
           op: 'update',
@@ -1690,9 +1726,17 @@ describe('T08ES15: case 6 under a preview header', () => {
       return res.status === 200 && res.data !== null;
     };
     try {
-      // Controls: the live preview reads the company; the published rights do not.
+      // Controls: the preview is in effect (the draft's page is given with the header, not
+      // without), and the company is there to be read (the admin reads it). Neither the mover's
+      // published rights nor a live preview of the wider draft read it.
+      expect(await pageIdsOf(g, g.ws.mover)).not.toContain(pageId);
+      for (const value of ['1', 'live']) {
+        expect(await pageIdsOf(g, g.ws.mover, { [PREVIEW_HEADER]: value })).toContain(pageId);
+      }
       expect(await readsCompany({})).toBe(false);
-      expect(await readsCompany({ [PREVIEW_HEADER]: 'live' })).toBe(true);
+      expect(await readsCompany({ [PREVIEW_HEADER]: 'live' })).toBe(false);
+      const readable = { typeId: COMPANY, id: company };
+      expect((await g.call(g.ws.members.admin, 'records.get', readable)).status).toBe(200);
       for (const value of ['1', 'live']) {
         const res = await start(onCompany, { [PREVIEW_HEADER]: value }, company);
         expect(res.status, `${value} ${JSON.stringify(res.data)}`).toBe(403);

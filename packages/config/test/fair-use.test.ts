@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { FAIR_USE, fairUseOf } from '../src/index.ts';
+
+describe('fairUseOf', () => {
+  it('names the thirteen keys of the design with their defaults', () => {
+    expect(Object.values(FAIR_USE).map((k) => [k.key, k.default])).toEqual([
+      ['rate.tenant', 6000],
+      ['rate.user', 600],
+      ['rate.key', 300],
+      ['rate.portal', 120],
+      ['db.concurrent', 4],
+      ['records.count', null],
+      ['storage.bytes', null],
+      ['ai.tokens_month', null],
+      ['import.rows', 5000],
+      ['ai.conversationDays', 90],
+      ['datasources.calls_month', 20000],
+      ['imports.schedules', 10],
+      ['limits.enforce', null],
+    ]);
+  });
+
+  it('gives the defaults for empty limits: no quota, enforce absent', () => {
+    expect(fairUseOf({})).toEqual({
+      rateTenant: 6000,
+      rateUser: 600,
+      rateKey: 300,
+      ratePortal: 120,
+      dbConcurrent: 4,
+      recordsCount: null,
+      storageBytes: null,
+      aiTokensMonth: null,
+      importRows: 5000,
+      aiConversationDays: 90,
+      dataSourceCallsMonth: 20000,
+      importSchedules: 10,
+      limitsEnforce: null,
+    });
+  });
+
+  it('takes a raised or lowered value and a quota from the map', () => {
+    const f = fairUseOf({
+      'rate.tenant': 12000,
+      'rate.user': 5,
+      'db.concurrent': 8,
+      'records.count': 100000,
+      'storage.bytes': 1_000_000_000,
+      'ai.tokens_month': 2_000_000,
+      'import.rows': 20000,
+      'ai.conversationDays': 30,
+      'datasources.calls_month': 7,
+      'imports.schedules': 25,
+      'limits.enforce': 1,
+    });
+    expect(f).toMatchObject({
+      rateTenant: 12000,
+      rateUser: 5,
+      rateKey: 300,
+      dbConcurrent: 8,
+      recordsCount: 100000,
+      storageBytes: 1_000_000_000,
+      aiTokensMonth: 2_000_000,
+      importRows: 20000,
+      aiConversationDays: 30,
+      dataSourceCallsMonth: 7,
+      importSchedules: 25,
+      limitsEnforce: 1,
+    });
+  });
+
+  it.each([0, -3, 1.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 2])(
+    'a value of %s is not a positive whole number: the default, and no quota',
+    (bad) => {
+      const f = fairUseOf({
+        'rate.tenant': bad,
+        'rate.user': bad,
+        'rate.key': bad,
+        'rate.portal': bad,
+        'db.concurrent': bad,
+        'import.rows': bad,
+        'ai.conversationDays': bad,
+        'datasources.calls_month': bad,
+        'imports.schedules': bad,
+        'records.count': bad,
+        'storage.bytes': bad,
+        'ai.tokens_month': bad,
+      });
+      expect(f).toEqual(fairUseOf({}));
+    },
+  );
+
+  it('a value that is not a number falls back too', () => {
+    const f = fairUseOf({ 'rate.user': '9', 'records.count': null } as never);
+    expect(f.rateUser).toBe(600);
+    expect(f.recordsCount).toBeNull();
+  });
+
+  it('limits.enforce takes only 0 or 1', () => {
+    expect(fairUseOf({ 'limits.enforce': 0 }).limitsEnforce).toBe(0);
+    expect(fairUseOf({ 'limits.enforce': 1 }).limitsEnforce).toBe(1);
+    for (const v of [2, -1, 0.5, Number.NaN])
+      expect(fairUseOf({ 'limits.enforce': v }).limitsEnforce).toBeNull();
+  });
+
+  it('reads only its own keys, not inherited ones', () => {
+    const inherited = Object.create({ 'rate.user': 7 }) as Record<string, number>;
+    expect(fairUseOf(inherited).rateUser).toBe(600);
+  });
+});

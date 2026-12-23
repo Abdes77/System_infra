@@ -82,6 +82,15 @@ export type Step =
       input: Record<string, Formula | Template>;
       outputs?: { name: string; pointer: string; type: 'text' | 'number' | 'boolean' | 'date' }[];
       saveAs?: string;
+    })
+  | (StepBase & {
+      type: 'ai';
+      instruction: Template; // text with {{ formula }} placeholders
+      output:
+        | { kind: 'text'; maxChars?: number } // integer 1..4000; absent = 2000 at run time
+        | { kind: 'choice'; options: string[] } // 1..20 options, each 1..80 chars, all distinct
+        | { kind: 'number' };
+      saveAs: string; // required: the declared outputs variable holds `answer`
     });
 
 export interface WorkflowBody {
@@ -117,7 +126,7 @@ export type ScopeEntry =
   | { name: 'trigger_user'; kind: 'user' }
   | { name: 'input'; kind: 'inputs'; inputs: { name: string; type: string }[] }
   | { name: string; kind: 'record'; typeId: string; from: string } // createRecord saveAs; `from` = step id
-  | { name: string; kind: 'outputs'; outputs: { name: string; type: string }[]; from: string }; // callConnector saveAs
+  | { name: string; kind: 'outputs'; outputs: { name: string; type: string }[]; from: string }; // callConnector and ai saveAs
 
 export type FormulaChecker = (f: {
   path: string;

@@ -24,6 +24,17 @@ function portalUserRow(tenantId: string): JsonObject & { id: string } {
   return { tenant_id: tenantId, id, email: `person-${id}@example.test`, name: 'Portal user' };
 }
 
+/** A new, already expired AI conversation of `tenantId` (an unclosed one of a random user). */
+function aiConversationRow(tenantId: string): JsonObject & { id: string } {
+  return {
+    tenant_id: tenantId,
+    id: newId(),
+    user_id: newId(),
+    access_digest: createHash('sha256').update(newId()).digest('hex'),
+    expires_at: '2020-01-01T00:00:00Z',
+  };
+}
+
 export const tenantRows: Record<string, TenantRowFactory> = {
   audit_log: (tenantId) => ({
     row: {
@@ -243,6 +254,35 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   workflow_usage: (tenantId) => ({ row: { tenant_id: tenantId, day: '2026-12-10' } }),
+  imports: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      mode: 'create',
+      header: ['name'],
+      rows: 1,
+      created_by: newId(),
+    },
+  }),
+  import_chunks: (tenantId) => ({
+    row: { tenant_id: tenantId, import_id: newId(), seq: 0, first_row: 0, lines: [] },
+  }),
+  import_schedules: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      name: 'Nightly import',
+      connection_id: newId(),
+      connection_pin: createHash('sha256').update(newId()).digest('hex'),
+      operation: 'request',
+      rows: { format: 'json', pointer: '' },
+      mapping: [{ from: 'name', fieldId: newId() }],
+      type_id: newId(),
+      schedule: { every: 'day', hour: 8, minute: 0, timeZone: 'UTC' },
+      owner_user_id: newId(),
+    },
+  }),
   org_units: (tenantId) => ({
     row: { tenant_id: tenantId, id: newId(), kind: 'team', name: { en: 'Test unit' } },
   }),
@@ -264,6 +304,39 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   user_group_members: (tenantId) => ({
     row: { tenant_id: tenantId, group_id: newId(), user_id: newId() },
   }),
+  legal_entities: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      code: `E${newId().replace(/-/g, '').slice(-7).toUpperCase()}`,
+      base_currency: 'USD',
+      is_default: false,
+    },
+  }),
+  currencies: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      code: [...newId().replace(/-/g, '').slice(-3)]
+        .map((h) => String.fromCharCode(65 + Number.parseInt(h, 16)))
+        .join(''),
+    },
+  }),
+  exchange_rates: (tenantId) => {
+    const hex = newId().replace(/-/g, '');
+    const year = 2000 + (Number.parseInt(hex.slice(-6, -3), 16) % 100);
+    const month = 1 + (Number.parseInt(hex.slice(-3, -2), 16) % 12);
+    const day = 1 + (Number.parseInt(hex.slice(-2), 16) % 28);
+    return {
+      row: {
+        tenant_id: tenantId,
+        rate_type: 'spot',
+        base: 'USD',
+        quote: 'SEK',
+        day: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        rate: '1.5',
+      },
+    };
+  },
   jobs_done: (tenantId) => ({
     row: { tenant_id: tenantId, outbox_id: newId(), job: 'test.job' },
   }),
@@ -391,6 +464,27 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       absolute_hours: 2160,
     },
   }),
+  // The network allow-list (T12FS01, tenant migration 1215): one row per tenant.
+  network_policy: (tenantId) => ({
+    row: { tenant_id: tenantId, cidrs: ['203.0.113.0/24', '2001:db8::/32'] },
+  }),
+  // T13D (migration 1320): the conversation is already expired (`expires_at` in the past), so the
+  // daily job's case finds one in each other tenant that one tenant's run must not touch.
+  ai_conversations: (tenantId) => ({ row: aiConversationRow(tenantId) }),
+  ai_messages: (tenantId) => {
+    const conversation = aiConversationRow(tenantId);
+    return {
+      parents: [{ table: 'ai_conversations', row: conversation }],
+      row: {
+        tenant_id: tenantId,
+        conversation_id: conversation.id,
+        seq: 1,
+        id: newId(),
+        role: 'user',
+        parts: [{ type: 'text', text: 'How many open orders?' }],
+      },
+    };
+  },
   design_settings: (tenantId) => ({ row: { tenant_id: tenantId, pack: 'compact-dark-topbar' } }),
   computed_fields: (tenantId) => ({
     row: {
@@ -485,6 +579,29 @@ export const tenantRows: Record<string, TenantRowFactory> = {
   },
   inbox_lead_state: (tenantId) => ({
     row: { tenant_id: tenantId, lead_id: newId(), type_id: newId() },
+  }),
+  // Meta and widget channels (TINB2, migrations 3610 and 3611).
+  inbox_widget_sessions: (tenantId) => {
+    const id = newId();
+    return {
+      row: {
+        tenant_id: tenantId,
+        id,
+        channel_id: newId(),
+        visitor_id: `visitor-${id}`,
+        origin: 'https://shop.example.test',
+        expires_at: '2030-01-01T00:00:00Z',
+      },
+    };
+  },
+  inbox_wa_templates: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      channel_id: newId(),
+      name: `order_update_${newId().replaceAll('-', '')}`,
+      language: 'en_US',
+      status: 'approved',
+    },
   }),
   // AI replies of the inbox (TINB3, migration 3621).
   inbox_ai_turns: (tenantId) => ({
@@ -600,6 +717,28 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       lang: 'en',
       perm_version: 1,
       expires_at: '2030-01-01T00:00:00Z',
+    },
+  }),
+  // Part 33 (migration 3301): a placement as an app role may insert it (`flagged`, no table), a
+  // column row `requested`, and a noted id with its whole key (`seq` far above the identity).
+  record_type_placements: (tenantId) => ({
+    row: { tenant_id: tenantId, type_id: newId(), state: 'flagged' },
+  }),
+  record_type_columns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      field_id: newId(),
+      kind: 'text',
+      state: 'requested',
+    },
+  }),
+  record_type_move_dirty: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      seq: 1_000_000_000_000 + Math.floor(Math.random() * 1_000_000_000_000),
+      type_id: newId(),
+      id: newId(),
     },
   }),
   script_invocations: (tenantId) => ({

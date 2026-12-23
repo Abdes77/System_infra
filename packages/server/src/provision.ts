@@ -4,9 +4,12 @@
 // same tenant:
 //   signup_mark_paid (not for a `trial`: it has no payment), provision_tenant (tenant, hostname,
 //   billing user, and for a `trial` its end; the signup becomes `provisioned` and keeps the tenant
-//   id), the organization with its owner, the first configuration version pinned to the newest CRM
-//   template, the owner's `admin` role, and the funnel event `payment_completed` (not for a
-//   card-less trial: `signup.verify` recorded its `trial_started`).
+//   id), the organization with its owner, the owner's `admin` role, the default legal entity (design
+//   part 14, D5), the first configuration version pinned to the newest CRM template, and the funnel
+//   event `payment_completed` (not for a card-less trial: `signup.verify` recorded its
+//   `trial_started`).
+// The first configuration version is the mark that the workspace is made: a later run changes no
+// member and no role, so a founder the workspace removed or demoted stays so (`provisionState`).
 // Runs for the same signup in one process share one run. A run cut short after the signup was
 // paid (for example a database error while the webhook was answered) is finished by
 // `resumeProvision`, which `signup.status` calls while the owner waits: Stripe's retry of the
@@ -15,10 +18,11 @@
 // audit row into the tenant's database. The owner is not marked verified here: a user whose
 // address is not proven yet signs in by code on the first sign-in.
 import { CONFIG_SCHEMA_VERSION, ConfigConflictError } from '@erp/config';
-import { commitVersion, getPublished } from '@erp/config/server';
-import { type Actor, getTenantDb, platformApi, type Signup } from '@erp/db';
+import { commitVersion, getPublished, publishedVersionIn } from '@erp/config/server';
+import { type Actor, getTenantDb, platformApi, type Signup, type TenantDb } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { getUserRoleIds, setUserRoles } from '@erp/permissions/server';
+import { ensureDefaultEntity } from '@erp/records/entities';
 import { scrubError } from './adapters/scrub.ts';
 import {
   addOrganizationMember,
@@ -101,15 +105,20 @@ const waitingSince = new Map<string, number>();
  * call for a signup only notes the time; once it has waited `RESUME_AFTER_MS` (so the webhook's
  * or `signup.verify`'s own run had its chance) the next call runs `provision` again. A started
  * signup is never touched: only a verified payment webhook marks a signup paid, and only a
- * proven code makes it a `trial`. Returns true when a run completed; a failed run is logged and
+ * proven code makes it a `trial`. Nor is a signup whose workspace is made (`provisionState`), also
+ * when its founder is no member of it any more. Returns true when a run completed; a failed run is logged and
  * tried again after another wait.
  */
 export async function resumeProvision(
-  signup: Pick<Signup, 'id' | 'status'>,
+  signup: Pick<Signup, 'id' | 'status'> & Partial<Pick<Signup, 'tenantId'>>,
   options: ProvisionOptions = {},
   now: number = Date.now(),
 ): Promise<boolean> {
   if (signup.status === 'started') return false;
+  if (signup.tenantId && (await provisionState(signup.tenantId)) !== 'unfinished') {
+    waitingSince.delete(signup.id);
+    return false;
+  }
   const since = waitingSince.get(signup.id);
   if (since === undefined) {
     if (waitingSince.size >= RESUME_TRACKED_MAX) waitingSince.clear();
@@ -154,6 +163,58 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
   // For a provisioned signup this returns the tenant it already has.
   const tenantId = await platform.provision_tenant(signupId, newId(), ownerId, host);
 
+  const result = () => ({
+    tenantId,
+    host,
+    durationMs: Math.round(performance.now() - started),
+  });
+  const db = getTenantDb(tenantId);
+  const actor: Actor = { userId: ownerId, staffId: null, requestId: `provision:${signupId}` };
+  const state = await provisionState(tenantId);
+  if (state === 'closed') return result();
+  if (state === 'unfinished') {
+    await makeWorkspace({ signup, ownerId, tenantId, host, template, db, actor, options });
+  }
+
+  // A run again over a provisioned card-less trial: only such a tenant has a `closeAt`.
+  const cardless =
+    trial ||
+    (signup.status === 'provisioned' && (await platform.billing_state(tenantId)).closeAt !== null);
+  if (!cardless) await platform.funnel_track(signupId, tenantId, 'payment_completed');
+  return result();
+}
+
+/**
+ * How far provisioning of a tenant is. `done`: its first configuration version exists, which every
+ * run writes last, so the founder was made a member and the admin before it; from then on both are
+ * the workspace's to change and no run touches them. `closed`: a tenant without a configuration
+ * that is no longer active is being deleted, not made.
+ */
+export type ProvisionState = 'done' | 'unfinished' | 'closed';
+export async function provisionState(tenantId: string): Promise<ProvisionState> {
+  if ((await getTenantDb(tenantId).read(publishedVersionIn)) !== null) return 'done';
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  return runtime?.status === 'active' ? 'unfinished' : 'closed';
+}
+
+/** Another run finished the workspace meanwhile: its roles are no longer provisioning's to write. */
+class AlreadyDone extends Error {}
+
+/**
+ * The organization with the founder in it, their `admin` role, the default legal entity and, last,
+ * the first configuration version, each skipped when an interrupted run made it already.
+ */
+async function makeWorkspace(run: {
+  signup: Signup;
+  ownerId: string;
+  tenantId: string;
+  host: string;
+  template: { templateId: string; version: number; doc: unknown };
+  db: TenantDb;
+  actor: Actor;
+  options: ProvisionOptions;
+}): Promise<void> {
+  const { signup, ownerId, tenantId, host, template, db, actor, options } = run;
   if (!(await organizationExists(tenantId))) {
     try {
       await provisionOrganization(tenantId, signup.companyName, ownerId, options.auth, host);
@@ -171,33 +232,36 @@ async function provisionRun(signupId: string, options: ProvisionOptions): Promis
     }
   }
 
-  const db = getTenantDb(tenantId);
-  const actor: Actor = { userId: ownerId, staffId: null, requestId: `provision:${signupId}` };
-  if (!(await getPublished(db))) {
-    try {
-      await commitVersion(db, actor, {
-        source: 'provision',
-        expectedVersion: null,
-        pins: [{ templateId: template.templateId, version: template.version }],
-        doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
-        storage: options.configStorage ?? 2,
-      });
-    } catch (error) {
-      // A run at the same moment may have made the first version.
-      if (!(error instanceof ConfigConflictError) || !(await getPublished(db))) throw error;
-    }
-  }
-
   const adminRoleId = roleIdOf(template.doc, 'admin');
-  if (adminRoleId) {
-    const held = await getUserRoleIds(db, ownerId);
-    if (!held.includes(adminRoleId)) await setUserRoles(db, actor, ownerId, [...held, adminRoleId]);
+  const held = await getUserRoleIds(db, ownerId);
+  if (adminRoleId && !held.includes(adminRoleId)) {
+    await setUserRoles(db, actor, ownerId, [...held, adminRoleId], {
+      // Under the lock of role assignments: a run in another process may have finished since, and
+      // the workspace may have taken the role away again.
+      decide: async ({ tx }) => {
+        if ((await publishedVersionIn(tx)) !== null) throw new AlreadyDone();
+        return { keepHeld: [], issues: [] };
+      },
+    }).catch((error: unknown) => {
+      if (!(error instanceof AlreadyDone)) throw error;
+    });
   }
 
-  // A run again over a provisioned card-less trial: only such a tenant has a `closeAt`.
-  const cardless =
-    trial ||
-    (signup.status === 'provisioned' && (await platform.billing_state(tenantId)).closeAt !== null);
-  if (!cardless) await platform.funnel_track(signupId, tenantId, 'payment_completed');
-  return { tenantId, host, durationMs: Math.round(performance.now() - started) };
+  // The tenant's one default legal entity (design part 14, D5), named after the company; a
+  // resumed run finds it and writes nothing.
+  await ensureDefaultEntity(db, actor, { name: signup.companyName });
+
+  // Last: this version is the mark that the workspace is made (`provisionState`).
+  try {
+    await commitVersion(db, actor, {
+      source: 'provision',
+      expectedVersion: null,
+      pins: [{ templateId: template.templateId, version: template.version }],
+      doc: { schemaVersion: CONFIG_SCHEMA_VERSION, objects: [] },
+      storage: options.configStorage ?? 2,
+    });
+  } catch (error) {
+    // A run at the same moment may have made the first version.
+    if (!(error instanceof ConfigConflictError) || !(await getPublished(db))) throw error;
+  }
 }

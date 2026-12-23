@@ -20,6 +20,12 @@ export const ERROR_CODES = [
   'SIGNIN_REQUIRED',
   'AI_DECLINED',
   'AI_UNAVAILABLE',
+  'RATE_LIMITED',
+  'TENANT_BUSY',
+  'QUOTA_EXCEEDED',
+  'NETWORK_NOT_ALLOWED',
+  'TENANT_MOVING',
+  'SERVICE_UNAVAILABLE',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -58,6 +64,12 @@ export const queryLimitDataSchema = z.object({
   typeId: z.string(),
   field: z.string().optional(),
 });
+/**
+ * `TENANT_MOVING`: the workspace's database refuses the request for a move or a restore (design
+ * part 30, 4.1); the same request works again in `retryAfterSeconds` (also the `Retry-After`
+ * header).
+ */
+export const tenantMovingDataSchema = z.object({ retryAfterSeconds: z.number().int() });
 
 /**
  * `SIGNIN_REQUIRED` (docs/design/part-05.md 4.6): the session may not do this until the person
@@ -78,6 +90,28 @@ export const aiDeclinedDataSchema = z.object({ model: z.string() });
  */
 export const aiUnavailableDataSchema = z.object({ reason: z.enum(['route', 'provider']) });
 
+/** `RATE_LIMITED`: the request rate of a `scope` is used up; the next try may come after the wait. */
+export const rateLimitedDataSchema = z.object({
+  scope: z.enum(['tenant', 'user', 'key', 'portal']),
+  retryAfterSeconds: z.number(),
+});
+/** `TENANT_BUSY`: the tenant's transactions at once are all taken and the wait ran out. */
+export const tenantBusyDataSchema = z.object({ retryAfterSeconds: z.number() });
+/** `QUOTA_EXCEEDED`: the quota `key` is used up (`used` of `limit`). */
+export const quotaExceededDataSchema = z.object({
+  key: z.string(),
+  used: z.number(),
+  limit: z.number(),
+});
+
+/**
+ * `SERVICE_UNAVAILABLE`: the database refused or lost the connection (a planned switch, the first
+ * minutes of a disaster; docs/design/part-31.md 2.10); the answer also carries the header
+ * `Retry-After` with the same number of seconds. Never the answer to a failure inside a
+ * transaction that had started.
+ */
+export const serviceUnavailableDataSchema = z.object({ retryAfterSeconds: z.number().int() });
+
 export const ERRORS = {
   UNAUTHENTICATED: { status: 401, message: 'Sign-in required' },
   FORBIDDEN: { status: 403, message: 'Not allowed', data: forbiddenDataSchema },
@@ -97,6 +131,21 @@ export const ERRORS = {
     message: 'The assistant is not available',
     data: aiUnavailableDataSchema,
   },
+  RATE_LIMITED: { status: 429, message: 'Too many requests', data: rateLimitedDataSchema },
+  TENANT_BUSY: { status: 429, message: 'The workspace is busy', data: tenantBusyDataSchema },
+  QUOTA_EXCEEDED: { status: 402, message: 'Quota used up', data: quotaExceededDataSchema },
+  /** The workspace may only be used from its own networks, and this request comes from another. */
+  NETWORK_NOT_ALLOWED: { status: 403, message: 'Not allowed from this network' },
+  TENANT_MOVING: {
+    status: 503,
+    message: 'The workspace is being moved',
+    data: tenantMovingDataSchema,
+  },
+  SERVICE_UNAVAILABLE: {
+    status: 503,
+    message: 'Service briefly unavailable',
+    data: serviceUnavailableDataSchema,
+  },
 } as const satisfies Record<ErrorCode, { status: number; message: string; data?: z.ZodType }>;
 
 /** The HTTP status of each code. */
@@ -113,3 +162,8 @@ export type QueryLimitData = z.infer<typeof queryLimitDataSchema>;
 export type SigninRequiredData = z.infer<typeof signinRequiredDataSchema>;
 export type AiDeclinedData = z.infer<typeof aiDeclinedDataSchema>;
 export type AiUnavailableData = z.infer<typeof aiUnavailableDataSchema>;
+export type RateLimitedData = z.infer<typeof rateLimitedDataSchema>;
+export type TenantBusyData = z.infer<typeof tenantBusyDataSchema>;
+export type QuotaExceededData = z.infer<typeof quotaExceededDataSchema>;
+export type TenantMovingData = z.infer<typeof tenantMovingDataSchema>;
+export type ServiceUnavailableData = z.infer<typeof serviceUnavailableDataSchema>;

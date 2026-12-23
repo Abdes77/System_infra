@@ -1,0 +1,35 @@
+{
+  "page": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adimages",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "The page gives the answer only as a list of members, a map in a map, with no example; the key of the inner map is not explained. Another key than the name must not matter.",
+  "input": {
+    "name": "spring.jpg",
+    "mime": "image/jpeg",
+    "bytes": {
+      "$bytes": "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBD+w=="
+    },
+    "url": null,
+    "uploadUrl": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8"
+    },
+    "body": {
+      "images": {
+        "bytes": {
+          "hash": "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+          "url": "https://example.com/i",
+          "name": "spring.jpg",
+          "width": 1200,
+          "height": 628
+        }
+      }
+    }
+  },
+  "value": {
+    "id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+  }
+}

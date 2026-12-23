@@ -51,13 +51,24 @@ the responses in `v1.json`.
 | `REFRESH_REQUIRED` | 409 | An app-only answer (client build too old); `data.minBuild`. Not expected from a key. |
 | `SEAT_LIMIT` | 402 | No seat left; `data.used` and `data.limit`. |
 | `QUERY_LIMIT` | 422 | A list or total on a large record type needs an index; `data.code`, `data.typeId`, `data.field`. |
+| `SIGNIN_REQUIRED` | 403 | An app-only answer (the session must sign in again); `data.reason`, `data.methods`, `data.secondFactor`. Not expected from a key. |
+| `AI_DECLINED` | 422 | The assistant declined the question, also after the fallback; `data.model` answered last. |
+| `AI_UNAVAILABLE` | 503 | The assistant cannot answer now; `data.reason` is `route` (not configured) or `provider`. |
+| `RATE_LIMITED` | 429 | A request limit is used up; `data.scope` and `data.retryAfterSeconds`, with `Retry-After`. |
+| `TENANT_BUSY` | 429 | The workspace has too much work in flight; `data.retryAfterSeconds`, with `Retry-After`. |
+| `QUOTA_EXCEEDED` | 402 | A quota of the workspace is used up; `data.key`, `data.used` and `data.limit`. |
+| `NETWORK_NOT_ALLOWED` | 403 | An app-only answer: the workspace may only be used from its own networks, and the session's request comes from another or shows no address. Not expected from a key. |
 
 ## Rate limits and quota (with T06C and T09A)
 
 Limits arrive with the keys. The limit is `rate.key` (calls a minute for one key) and the quota is
 `api.calls_month` (default 100,000 calls a month for a workspace). A call over the limit answers
-`RATE_LIMITED`; a call over the quota answers `QUOTA_EXCEEDED`. These two codes are added to
-`errors.ts` by those tracks and are not in `v1.json` yet.
+`RATE_LIMITED`; a call over the quota answers `QUOTA_EXCEEDED`. Track T06C added `RATE_LIMITED`
+(429), `TENANT_BUSY` (429) and `QUOTA_EXCEEDED` (402) to `errors.ts`, so they are in `v1.json`; the
+workspace's own limits (`rate.tenant`, the front door, the database cap, the quotas of
+`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)") already apply to every public procedure on
+`/api/rpc`. The `/api/v1` handler of T09A charges `rate.key` as T06C's design charges a key caller
+(`chargeRate` with the subject `key`), and defines `api.calls_month`.
 
 ## Versioning
 

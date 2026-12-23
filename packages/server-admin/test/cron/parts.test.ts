@@ -2,7 +2,8 @@
 // 4.1). After the drain and within the route's time, once per hour per id of `platform.databases`
 // (job cursor `lifecycle.parts:<id>`), it reads `datedPartsStatus` as `erp_admin`, logs one line
 // `lifecycle.parts` and reports each warning once; an error of one database is reported once and
-// its hour is kept anyway; an id without an admin connection is skipped with a log line. The
+// its hour is kept anyway; an id without an admin connection is skipped with a log line; when the
+// registry cannot be read, an id only it knows is skipped with that reason and stays due. The
 // database list, the configured ids, the status call and the clock are injected
 // (`cronPartsSeams`); the job cursors are the shared test platform database's, under ids unique
 // to this run.
@@ -131,7 +132,7 @@ describe('the warnings of the dated parts (datedPartsReport)', () => {
   });
 
   it('one real read on the shared test database returns the parts of both tables', async () => {
-    expect(datedPartsDatabaseIds()).toContain('main');
+    expect(await datedPartsDatabaseIds()).toContain('main');
     const rows = await datedPartsStatus('main');
     const parents = new Set(rows.map((r) => r.parent));
     expect(parents).toEqual(new Set([AUDIT, OUTBOX]));
@@ -179,8 +180,10 @@ describe('the hourly look of the cron route', () => {
       getStaffSession: () => null,
       reportError: (e) => void reported.push((e as Error).message),
       cronDrainSeams: { databaseIds: [] },
-      // The merge of main: the fleet tick (T11D) runs after this look; none here.
+      // The merge of main: the fleet tick (T11D) and the rollout tick (T11E) run after this look;
+      // none here.
       fleetTick: false,
+      rolloutTick: false,
       ...deps,
       cronPartsSeams: {
         databaseIds: async () => ids,
@@ -208,7 +211,11 @@ describe('the hourly look of the cron route', () => {
     const { app, reported } = appOf([id], status, clock);
     const first = await app.fetch(cronRequest());
     expect(first.status).toBe(200);
-    expect(await first.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
+    expect(await first.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: null,
+      rollouts: null,
+    });
     expect(status).toHaveBeenCalledTimes(1);
     expect(status).toHaveBeenCalledWith(id);
     expect(await cursorOf(id)).toBe(hourOf(new Date(clock.t)));
@@ -254,7 +261,11 @@ describe('the hourly look of the cron route', () => {
     const byId = new Map(cases.map(([name, rows]) => [dbId(name), rows]));
     const { app, reported } = appOf([...byId.keys()], async (id) => byId.get(id) ?? [], clock);
     const res = await app.fetch(cronRequest());
-    expect(await res.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
+    expect(await res.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: null,
+      rollouts: null,
+    });
     // One report per warning: the overflow case has two default parts above 0.
     expect(reported).toHaveLength(5);
     for (const [, , text] of cases) {
@@ -266,6 +277,63 @@ describe('the hourly look of the cron route', () => {
     // A second call within the hour reads nothing and reports nothing more.
     await app.fetch(cronRequest());
     expect(reported).toHaveLength(5);
+  }, 30_000);
+
+  it('still looks at the databases of the environment when the registry cannot be read, and reports that once', async () => {
+    // Review of the TS6A merge of main: the list of reachable databases is the registry's
+    // (`datedPartsDatabaseIds`), which fails as a whole on a key ring that does not parse or a
+    // credential that does not open. The look must not stop for the databases the environment
+    // names: it falls back to them and reports the registry's failure.
+    const [own, sealed] = [dbId('rg1'), dbId('rg2')];
+    const clock = { t: Date.now() };
+    const status = vi.fn(async (_id: string) => freshRows(clock.t));
+    let registry: string[] | null = null;
+    infos = [];
+    errors = [];
+    vi.spyOn(console, 'info').mockImplementation((...args) => void infos.push(args.join(' ')));
+    vi.spyOn(console, 'error').mockImplementation((...args) => void errors.push(args.join(' ')));
+    const reported: string[] = [];
+    const app = createAdminApp({
+      getStaffSession: () => null,
+      reportError: (e) => void reported.push((e as Error).message),
+      cronDrainSeams: { databaseIds: [] },
+      fleetTick: false,
+      rolloutTick: false,
+      cronPartsSeams: {
+        databaseIds: async () => [own, sealed],
+        configuredIds: async () => {
+          if (registry) return registry;
+          throw new Error('DATABASE_SECRET_KEYS entry 2 is not <kid>:<base64 of 32 bytes>');
+        },
+        environmentIds: () => [own],
+        status,
+        now: () => new Date(clock.t),
+      },
+    });
+    const res = await app.fetch(cronRequest());
+    expect(res.status).toBe(200);
+    // The environment's database is read; the one known only to the registry is skipped, with the
+    // true reason, and its hour is not kept.
+    expect(status).toHaveBeenCalledTimes(1);
+    expect(status).toHaveBeenCalledWith(own);
+    expect(await cursorOf(own)).toBe(hourOf(new Date(clock.t)));
+    const skips = () =>
+      infos
+        .filter((l) => l.startsWith('lifecycle.parts ') && l.includes(sealed))
+        .map((l) => JSON.parse(l.slice('lifecycle.parts '.length)));
+    expect(skips()).toEqual([{ database: sealed, skipped: 'the registry could not be read' }]);
+    expect(await cursorOf(sealed)).toBeNull();
+    expect(errors.filter((l) => l.includes('could not read the registry'))).toHaveLength(1);
+    expect(reported).toEqual(['admin cron: lifecycle.parts could not read the registry']);
+
+    // The next call of the same hour, the registry readable again: only the database that was
+    // skipped is looked at.
+    registry = [own, sealed];
+    await app.fetch(cronRequest());
+    expect(status.mock.calls).toEqual([[own], [sealed]]);
+    expect(await cursorOf(sealed)).toBe(hourOf(new Date(clock.t)));
+    expect(skips()[1]).toMatchObject({ database: sealed, warnings: [] });
+    expect(reported).toHaveLength(1);
   }, 30_000);
 
   it('stops when the route time is spent; the next call goes on', async () => {
@@ -299,7 +367,11 @@ describe('the hourly look of the cron route', () => {
     const { app, reported } = appOf([bad, good], status, clock);
     const res = await app.fetch(cronRequest());
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
+    expect(await res.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: null,
+      rollouts: null,
+    });
     expect(read).toEqual([bad, good]);
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
     expect(errors.some((l) => l.includes(`lifecycle.parts failed on database ${bad}`))).toBe(true);
@@ -333,8 +405,10 @@ describe('the hourly look of the cron route', () => {
       getStaffSession: () => null,
       reportError: (e) => void reported.push((e as Error).message),
       cronDrainSeams: { databaseIds: [] },
-      // The merge of main: the fleet tick (T11D) runs after this look; none here.
+      // The merge of main: the fleet tick (T11D) and the rollout tick (T11E) run after this look;
+      // none here.
       fleetTick: false,
+      rolloutTick: false,
       cronPartsSeams: {
         databaseIds: async () => {
           throw new Error('platform down');
@@ -342,7 +416,11 @@ describe('the hourly look of the cron route', () => {
       },
     });
     const res = await app.fetch(cronRequest());
-    expect(await res.json()).toEqual({ drain: { ran: false, jobs: 0, failed: 0 }, fleet: null });
+    expect(await res.json()).toEqual({
+      drain: { ran: false, jobs: 0, failed: 0 },
+      fleet: null,
+      rollouts: null,
+    });
     expect(reported).toEqual(['admin cron: lifecycle.parts failed']);
   });
 
@@ -404,7 +482,11 @@ describe('the hourly look of the cron route', () => {
         },
       );
       const res = await app.fetch(cronRequest());
-      expect(await res.json()).toEqual({ drain: { ran: true, jobs: 1, failed: 0 }, fleet: FLEET });
+      expect(await res.json()).toEqual({
+        drain: { ran: true, jobs: 1, failed: 0 },
+        fleet: FLEET,
+        rollouts: null,
+      });
       // The merge of main: the fleet tick (T11D) runs after the look at the parts.
       expect(order).toEqual(['drain', 'status', 'fleet']);
     }, 60_000);

@@ -1,8 +1,11 @@
 // The tenant API (docs/ARCHITECTURE.md section 10), all under `/api/rpc`. Handlers implement it
 // (packages/server), clients call it (runtime, builder, apps/client). Procedures are only added;
 // `pnpm check:contract` guards removals and renames against the exported contracts.
+import { access } from './access.ts';
 import { ai } from './ai.ts';
+import { aiBuilder } from './ai-builder.ts';
 import { approvals } from './approvals.ts';
+import { audit } from './audit.ts';
 import { billing } from './billing.ts';
 import { branding } from './branding.ts';
 import { builder } from './builder.ts';
@@ -10,20 +13,25 @@ import { changes } from './changes.ts';
 import { comments } from './comments.ts';
 import { config } from './config.ts';
 import { connections } from './connections.ts';
+import { dataSources } from './data-sources.ts';
 import { design } from './design.ts';
 import { device } from './device.ts';
 import { domains } from './domains.ts';
 import { emailDomains, emailLog, emailSenders, emailSettings, emailSuppressions } from './email.ts';
 import { files } from './files.ts';
 import { formulas } from './formulas.ts';
+import { importSchedules } from './import-schedules.ts';
 import { inbox } from './inbox.ts';
 import { knowledge } from './knowledge.ts';
+import { limits } from './limits.ts';
 import { me } from './me.ts';
 import { members } from './members.ts';
+import { money } from './money.ts';
 import { notifications } from './notifications.ts';
 import { offline } from './offline.ts';
 import { org } from './org.ts';
 import { people } from './people.ts';
+import { portalDomains } from './portal-domains.ts';
 import { portalSettings, portalUsers } from './portal-users.ts';
 import { print } from './print.ts';
 import { push } from './push.ts';
@@ -47,9 +55,12 @@ export const contract = {
   config,
   records,
   members,
+  money,
   org,
+  access,
   builder,
   ai,
+  aiBuilder,
   domains,
   people,
   notifications,
@@ -61,7 +72,10 @@ export const contract = {
   emailLog,
   emailSuppressions,
   staffAccess,
+  audit,
   connections,
+  dataSources,
+  importSchedules,
   workflows,
   formulas,
   workflowHooks,
@@ -71,6 +85,7 @@ export const contract = {
   offline,
   files,
   inbox,
+  limits,
   schedule,
   knowledge,
   print,
@@ -79,6 +94,7 @@ export const contract = {
   changes,
   portalSettings,
   portalUsers,
+  portalDomains,
   billing,
 };
 export type TenantContract = typeof contract;

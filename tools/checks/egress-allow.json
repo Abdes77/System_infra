@@ -28,6 +28,14 @@
     "reason": "ECB reference rates: GET of the public rate files from the fixed host www.ecb.europa.eu (or the operator's FX_ECB_URL, environment), no key and no tenant data; no tenant setting chooses the host; redirects only to the same origin"
   },
   {
+    "file": "packages/server/src/adapters/vies.ts",
+    "reason": "VIES (EU VAT number check, track T15V): POST to the fixed Commission host ec.europa.eu, or the operator's VIES_URL (environment), with the VAT number asked and the requester's VAT number, no key; no tenant setting chooses the host; redirects are refused"
+  },
+  {
+    "file": "packages/server/src/adapters/einvoice.ts",
+    "reason": "Peppol access point Storecove (track T15V): calls the fixed vendor host api.storecove.com, or the operator's STORECOVE_URL (environment), with the platform's own key, carrying UBL the platform built; no tenant setting chooses the host; redirects are refused"
+  },
+  {
     "file": "packages/server/src/testing.ts",
     "reason": "calls the app in process, no network (its fetch is a local function that calls app.fetch)"
   },
@@ -54,5 +62,9 @@
   {
     "file": "packages/regions/src/send.ts",
     "reason": "Signed messages between the control plane and the regions (TS7D, design part 31 2.21): one POST of a signed envelope to a URL the caller reads from the operator's environment (REGION_ENDPOINTS, CONTROL_PLANE_URL; TS7E), never a host a tenant setting chooses; https only, http only for a loopback host (the local stand-in); redirects are not followed; the gate would refuse the loopback stand-in and a region host under the platform's own domain"
+  },
+  {
+    "file": "packages/inbox-widget-client/src/browser.ts",
+    "reason": "the entry of the website chat's script (TWEMS04): it runs in the visitor's browser, never on the server, and calls only the given API through the page's own fetch"
   }
 ]

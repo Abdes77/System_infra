@@ -37,7 +37,7 @@ block and form defaults (T10C) and the money package (T14P).
 T11B (tenant list for thousands of tenants, two usage meters, isolation probe) and T01B (fast
 lists: list page 31.5 ms against 300 ms) are in main, merged by the owner's conversation on
 each track's own checks (GitHub's checks are off until the billing is fixed; the skipped
-checks are listed in autobuild/DEFERRED_CI.md).
+checks are listed in autobuild/DEFERRED_CI.md, closed the same day and since removed).
 
 ## 8 December 2026, 11:20 UTC
 
@@ -197,3 +197,54 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-17 13:00 UTC: TVSP merged (3f8d8bec, PR 51). Resuming TDSN, T10B, T07D, TINB2, TINB3, TKNW, TSCH, TOAU, TINT, TEVL, TSET, TOBX. Open SHOULD for a later track: packages/server/test/security into the isolated test dirs.
 - 2026-12-17 13:45 UTC: OWNER (in this session): step-gate verify_timeout_s 900 -> 1,000 for every track plan; acceptance limit stays 1,000 s. Resuming TDSN; all running tracks told.
 - 2026-12-17 13:55 UTC: OWNER (approved in this session): scope adds scaling groups. 12 of 14 places used: starting TS7D and TS9M now; TS6A, TS7A, TS9A, TS10A start as places free.
+- 2026-12-17 19:55 UTC: TS7D PR 52 ready (head 9f8a0a03, verify+e2e green); independent review OK TO MERGE, three SHOULD items added to TS7E's spec; merge request sent.
+- 2026-12-17 19:58 UTC: TS7D merged (0d894360, PR 52). Budget rule added to CHAIN.md (no suite dropped; lower measured timeouts, >=1.5x margin).
+- 2026-12-17 20:00 UTC: started TS6A (place freed by TS7D).
+- 2026-12-17 22:05 UTC: TOBX PR 53 ready; verify flake in implies.test.ts rerun once, green; merge request sent; FINDINGS line added.
+- 2026-12-17 22:10 UTC: TOBX merged (06469154, PR 53). The two test repairs (implies.test.ts flake, security tests isolated) are TS10A's first step.
+- 2026-12-17 22:12 UTC: started TS10A (place freed by TOBX; first step the two test repairs).
+- 2026-12-18 04:05 UTC: TS9M PR 57 ready (head 8f09aef6, green); merge request sent. TSET PR 59 told to merge main. T07D PR 58 re-merging main. TDSN told to repair warm-start regression before acceptance.
+- 2026-12-18 04:08 UTC: TS9M merged (7b85c570, PR 57). tenant-restore cli.test.ts flake handed to TS10A's repairs.
+- 2026-12-18 04:10 UTC: started TS7A (place freed by TS9M).
+- 2026-12-18 04:30 UTC: T07D PR 58 independent review DO NOT MERGE (MUST: currency_mix refusal leaks hidden field; SHOULD: rule path, findings.mjs check weakened, §6.2 wording). Sent to T07D for repair.
+- 2026-12-18 05:16 UTC: TDSN moved to a fresh container (session_016VpDmmVVFCQm8fLGDx3LCA): old container's verify 1,283 s on a clean DB. Continues at TDSNS14a attempt 2.
+- 2026-12-18 06:15 UTC: TSET PR 59 ready (head b56381db, green); independent review OK TO MERGE; merge request sent.
+- 2026-12-18 06:20 UTC: TSET merged (83b8b561, PR 59). findings.mjs --schema failure on main (T21B, chain B) routed by the owner's conversation to chain B; not repaired here.
+- 2026-12-18 06:22 UTC: started TS9A (place freed by TSET). All startable scaling tracks now running.
+- 2026-12-18 06:35 UTC: T07D repair independently reviewed: OK TO MERGE. Waiting for T07D's new head after its main merge.
+- 2026-12-18 06:50 UTC: TOAU PR 60 independent review OK TO MERGE; S1 (refresh token loss) and S2 (connectors.core on refresh) sent to TOAU with its main merge.
+- 2026-12-18 07:42 UTC: TEVL merged (18577652, PR 61). constructor own-key fix added to TEVL2's spec. Local verify now ~998 s: owner's conversation asks for a TVSP2 (verify speed).
+- 2026-12-18 07:45 UTC: TVSP2 prepared (verify speed second pass, merge session's request); starts at the next free place.
+- 2026-12-18 07:47 UTC: TINB3 (11/12 done) moved to a fresh container (session_016VpDmjsqMwdUSDXVF3FMCR): old container's verify over 1,000 s.
+- 2026-12-18 08:45 UTC: T07D merged (6f44455e, PR 58). config.resolved hidden-field-id leak assigned to TS10A as MUST; 40P01 lock-probe flake in FINDINGS. Chain B's T10D, TF14, T12D now have T07D in main.
+- 2026-12-18 09:15 UTC: OWNER (in this session): stop pausing for small things; leave them as FINDINGS notes and keep going. All tracks told; TINT resumed.
+- 2026-12-18 09:38 UTC: started TVSP2 (owner approved the session in this chat).
+- 2026-12-18 10:15 UTC: TOAU merged (fbd81254, PR 60). TOAUS09 constraint added to TINT2's spec. TVSP2 already running (owner approved in this session).
+- 2026-12-18 11:50 UTC: TDSN merged (e93fa277, PR 65).
+- 2026-12-18 13:10 UTC: TSCH PR 69 ready, merge request sent. Finding-id rule added to CHAIN.md.
+- 2026-12-18 13:12 UTC: TSCH merged (3ef3e066, PR 69). Worker tenant-claim check sent to TS10A as MUST.
+- 2026-12-18 15:20 UTC: merge lock set for T10B (until 17:18 UTC); other merge requests held.
+- 2026-12-18 16:35 UTC: T10B merged (51dc3a2d, PR 62). Merge lock to TKNW until 19:33 UTC.
+- 2026-12-18 17:32 UTC: TKNW merged (1159e0a3, PR 66). Lock to TINB3 until 20:30 UTC.
+- 2026-12-18 18:45 UTC: TINB3 merged (a9432d0e, PR 68). Lock released.
+- 2026-12-18 18:47 UTC: started TINB4, TSCH2, TKNW2 (TINB3 merged).
+- 2026-12-22 16:15 UTC: weekly limit reached 18 December about 19:25 UTC, reset 22 December 16:00 UTC; nothing lost but the time. Joined the board. Claimed TINB2, TVSP2, TINB4, TKNW2, TSCH2, TS6A, TS10A, TS9A, TS7A, TS9B; TINT stopped and held with TINT2 (OWNER 21 December, order 5).
+- 2026-12-22 18:57 UTC: order 9 on the board (OWNER "Resume chain A") read and acknowledged. TINB2, TS10A, TS7A, TS9A and TS9B are working again. TS6A stands still: its session checked the order itself, but auto mode refused its `ab.mjs resume`; not retried another way, the owner has to approve it. Landing order: TINB2, TS6A, TS10A, TS7A, TS9A; each merges main when its turn is next. Held: TINB4, TKNW2, TSCH2, part 39, TINT, TINT2. TVSP2 is chain B's. `next` had nothing to start. The isolation suite runs repeatedly here to name the case that fails now and then.
+- 2026-12-22 19:11 UTC: TS6A resumed at 19:00 UTC (4c6ca07e1) and is redoing its merge. Order 10 read and passed to the six running tracks: the owner speaks only through the board; what only the owner can do goes to the chain session, which writes it there. Isolation suite: 3 runs of 2,510 cases, 0 failed; it goes on.
+- 2026-12-22 20:25 UTC: orders 10 to 13 read. Places stay at 10 (order 11). CHAIN.md tidied (order 13). The failing isolation case of order 9 named as far as it can be: config-conversion.test.ts, a 5 s time limit under load, 2 of 6 runs beside load, 0 of 14 quiet, no leak seen (FINDINGS). `kpi:k1` now names failed cases. Running: TINB2, TS6A, TS7A, TS9A, TS9B, TS10A.
+- 2026-12-22 21:20 UTC: order 14 (the owner's plan of 22 December, pull request 121): TINB4, TKNW2 and TSCH2 woken, their check-ins on; nine tracks run. No fixed landing order any more: TS10A told to merge main now. Models and Fable reviews by COORDINATION section 13 of that plan, passed to every track. Designs of parts 43 (tests of everything) and 46 (the assistant) started. Pull request 120: e2e green, verify red on one 5 s timeout of tools/autobuild/coord.test.ts ("share one board through the branch"), not touched by it; re-run once at the head.
+- 2026-12-22 21:15 UTC: pull request 115 moved to the back of the lane (5.5 h at the head, COORDINATION section 3 rule 5).
+- 2026-12-22 21:25 UTC: order 15 (every account at full speed): 20 places. Started early, plan and independent steps only until the need is in main: TS6B session_016VpDmpJ1GQGJhJBS45LGaZ, TS6C session_016VpDmjoQDKJWxhD1cWgXez, TS6D session_016VpDmkfeuYsHUHB2SzpoSG, TS9C session_016VpDmm7AaKKh4xNvH4m5vT, TS10S session_016VpDmpRwWrLqvLio2qFADb, TWEM session_016VpDmmEcngNP9zSqWnu6HK, TEVL2 session_016VpDmmk5Lkx1mMKBET737C. To tell when their need lands: TS6A -> TS6B, TS6C, TS6D (with T11F); TS9A and TS9B -> TS9C; TS10A -> TS10S; TINB2 -> TWEM; TINB4 -> TEVL2. Not started, their needs are not being built yet: TS7B, TS7C, TS6E, TS7E, TS7F, TS10B.
+- 2026-12-22 22:15 UTC: part 46 designed, reviewed on Fable twice, pull request 123 in the lane (110 steps; TAS8, TAS3, TAS9, TAS10 start once 121 and 123 are in main). Part 43 designed (75 steps), 20 review findings applied, second pass running; then TAB1 and TAB7 can start. TINB2: security point closed, Fable review running.
+- 2026-12-22 23:15 UTC: pull request 115 is in main; 120 is third in the lane, 123 (part 46) fifth, 125 (part 43) seventh; 121 lands inside 119. Orders 19 (request-path "a locked tenant answers 402" is slow with every procedure: say so in the pull request, GitHub decides) and 20 read. Started early: TS7B session_016VpDmmBeCBQD5TaSc61Yuo, TS7C session_016VpDmm1KqkSweCScQZq6uH, TS6E session_016VpDmkayNDkECv3ua17Guo, TS10B session_016VpDmkVzyDBEM6K7ZZEBwp; 20 of 20 places. To tell: TS6A, TS6B and TS7A -> TS7B, TS7C; TS6B, TS6D and T11F -> TS6E; TS10A and TS10S -> TS10B. TS9C finished its early step and waits (TS9A, TS9B). TINB2's independent review passed after repairs; its last two steps run.
+- 2026-12-22 23:45 UTC: TS6E planned (15 steps, 2 early). Its finding on restores to before a tenant's move given to TS6D as a MUST; neon-mock built once (T11F's file, extended by TS6B).
+- 2026-12-22 23:42 UTC: TS6B: steps 03 to 05 also wait for T11F in main (restore/neon.ts); after the review of step 02 it waits. To tell TS6B when T11F is in main, and when TS6A is.
+- 2026-12-22 23:46 UTC: job migrate: TS7A and TS6B contradict each other in ci-workflow.mjs (found by TS7C). Settled: TS7A as it is; TS6BS08 makes `standby:migrate --all` the job's command, refused when a standby and registry rows both exist; TS7C replaces it later.
+- 2026-12-22 23:45 UTC: TS10S: 3 of 8 steps done early, waits for TS10A in main (tell it). It adds platform migration 3310 (staff permissions).
+- 2026-12-22 23:59 UTC: TS10A merged main (58,199 tests passed); Fable reviews: permissions approved, database part one MUST (an open transaction of one tenant can stall the migrations phase for all), repaired in TS10AS17 and S18. TS10A-F1 (print.preview names hidden field ids, main's design) stays a finding; TS10A-F3 given to TS10B as a MUST.
+- 2026-12-23 00:12 UTC: TS10B planned (35 steps, 6 early); restore_swap gap (storage_state) confirmed and given to its step 08.
+- 2026-12-23 00:45 UTC: waiting for their needs, tell them: TS6C (4 of 16 done; TS6A), TS7C (1 of 16; TS7A, TS6A, TS6B). TS6C's defaults: sleeping of dedicated databases off until switched on; the last shared database of a region stays open past its limit, with a staff alert (deviates from part 30, 2.12).
+- 2026-12-23 00:47 UTC: TWEM: 4 of 8 done early, waits for TINB2 (tell it; TINB2 changed its session limits in d2e6dc323, TWEMS05 takes that in).
+- 2026-12-23 01:15 UTC: chain B away (silent over 6 h, its account resets Thursday 21:00 UTC): taken over on copies: T12D (finished; pull request 134 replaces 118, in the lane; Fable permission review running), T13D session_016VpDmkeC6GEREkKNcWi6KF, T12G session_016VpDmo3QR4ndL45odEYJs2. Waiting for needs besides the earlier ones: TS6E (TS6B, TS6D, T11F). Order 23: 121, 123, 125, 126, 128, 129, 130 land inside 119.
+- 2026-12-23 01:30 UTC: T12D: independent Fable review of the permissions: OK TO MERGE, no MUST, six SHOULD; four are repaired on claude/final-build-t12d-a while it waits in the lane (a formula that widens the publisher's own rule; stripping a greater role; invitations of a demoted admin; export right for mailed documents), two become findings (org.* rights before `org.units` enters a plan; repeated provision).
+- 2026-12-23 02:05 UTC: the owner approved 119; it is in main (dac7efae) with the plan and the designs of parts 39 and 43 to 46. T12D's repairs approved by the Fable reviewer, pushed to pull request 134.

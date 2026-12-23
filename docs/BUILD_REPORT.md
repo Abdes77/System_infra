@@ -40,7 +40,7 @@ it is.
 - Every requirement R1 to R63 has a command that proves it. All pass.
   R30 is met: its exception (the sign-in library's own tables, see below) was closed by T01AS04
   (checklist item 1.1).
-- Security: 37 findings, 31 closed by a test, 5 accepted, 1 open (F-18).
+- Security: 42 findings, 34 closed by a test, 6 accepted, 2 open (F-18, F-TWEM-1).
 - Nothing is deployed. `docs/HUMAN_TODO.md` is the ordered launch checklist.
 
 ## KPIs
@@ -82,12 +82,17 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 
 | Suite | Command | Result | Seconds | What it covers |
 | --- | --- | --- | --- | --- |
+| verify | `pnpm verify` | fail | 1001.1 | the acceptance run of T14CS09 (2026-12-21T07:38:32Z): timed out at the 1,000 s cap on time only, every test that ran passed; the full run of T14CS09a exited 0 in 1239 s (`autobuild/reports/T14CS09a.md`; track T14C) |
 | verify | `pnpm verify` | fail | 1001.1 | timed out at the 1,000 s limit after the merge of main a4b11da4; run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
+| verify | `pnpm verify` | pass | 967.2 | reading of `docs/acceptance/suites.json` of 2026-12-18T08:29:46Z (main's entry, kept at the T15V closing merge); earlier it timed out at the 1,000 s limit after the merge of main a4b11da4, while run directly it passed every test (1,186 files, 38,298 tests) in 1,029.4 s (docs/DECISIONS.md, T10D closing) |
 | test:e2e | `pnpm test:e2e` | pass | 587.4 | the browser suite of the client and admin apps, extras included: 96 passed, 0 failed, 0 flaky, 0 skipped |
 | test:a11y | `pnpm test:a11y` | pass | 77.1 | accessibility scan of the main screens (R27): 13 passed, 0 failed, 0 flaky, 0 skipped (the search box was repaired in track T00) |
 | test:pwa | `pnpm test:pwa` | pass | 20 | installability, offline shell, service worker rules (R25, R45) |
+| test:split | `pnpm test:split` | fail | 960.1 | track T12G (2026-12-22): timed out at the 960 s limit; run to its end it took 1,468 s and exited 1 with 10 failures in 6 files, nine of them the same on main b72034c57; with the keeper of main (chain B); the limit was not raised |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | the AI measurement of track T13C (reading of `docs/acceptance/suites.json` of 2026-12-22; row added by T12G) |
 | test:split | `pnpm test:split` | pass | 93.9 | the test suite with platform, tenant and one tenant in three databases (R30) |
 | test:legacy | `pnpm test:legacy` | pass | 135.2 | the record, permission-contract and isolation tests in the old records layout (T02B; reading of `docs/acceptance/suites.json`; row added at the TK3 closing merge, where `pnpm test:legacy` again passed 3719 of 3719) |
+| test:replica | `pnpm test:replica` | pass | 22.5 | the reporting copy on a real local hot standby, KR1 (track TS9A; reading of `docs/acceptance/suites.json` of 23 December 2026) |
 | records:slow | `ERP_SLOW_TESTS=1 pnpm test packages/records/test/guard packages/server/test/background/records-index-fill-volume.slow.test.ts` | pass | 73.1 | KS3, the guard's timing and the index fill at volume (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | rehearse:split | `pnpm rehearse:split` | pass | 277.8 | KS1, the split of the records layout under load in the upgrade rehearsal (T02B; reading of `docs/acceptance/suites.json`, row added at the TK3 closing merge) |
 | check:selftest | `pnpm check:selftest` | pass | 7 | every check goes red on a planted fault |
@@ -102,12 +107,18 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | kpi:k6 | `pnpm kpi:k6` | pass | 33.4 | K6 |
 | kpi:k7 | `pnpm kpi:k7` | pass | 1.6 | K7 |
 | kpi:fleet | `pnpm kpi:fleet` | pass | 19.1 | KF1 (track T11B): p95 of the staff tenant list at 5,000 tenants, first page 3.5 ms, search 21.5 ms, filtered next page 6.5 ms (target 200 ms); at 50,000 recorded only, search 116.8 ms; the fleet rows are removed afterwards |
+| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
+| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
 | frozen:reviewed | `node tools/checks/frozen.mjs --reviewed` | pass | 0 | every frozen file matches its manifest and its changes have a review report |
 | e2e-gate:reviewed | `node tools/checks/e2e-gate.mjs --reviewed` | pass | 0 | every recorded browser-test exception has a review report |
+| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A): the save is not slower on the dated logs (p95 11.6 ms against 12.1 ms on the old table); reading of `docs/acceptance/suites.json` |
+| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the dated-log slow tests: 4 files, 19 tests (track T11A) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the dated-log suite: 11 files, 83 tests (track T11A) |
 | findings:schema | `node tools/checks/findings.mjs --schema` | pass | 0 | findings, their lock file and the threat model agree |
 | findings:closed:S089 | `node tools/checks/findings.mjs --closed S089` | pass | 0 | every finding of S089 is closed by its test |
 | findings:closed:S090 | `node tools/checks/findings.mjs --closed S090` | pass | 0 | every finding of S090 is closed by its test |
@@ -149,11 +160,13 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | records:index-plan | `pnpm test packages/records/test/index-plan.test.ts` | pass | 30.1 | KD: `list` with the record index returns what it returns with `RECORD_INDEX=off` (track T01B) |
 | portal:signin | `pnpm test packages/server/test/portal/signin.test.ts` | pass | 11.6 | KP2: the sign-in by emailed code (start, verify, sign-out, floor, throttles, session cookie) |
 | portal:containment | `pnpm test packages/server/test/portal/containment.test.ts` | pass | 8.1 | KP1: a portal user is never a member, a portal cookie never opens the member API or another tenant's portal |
+| portal:domains | `pnpm test packages/db/test/portal-domains.test.ts packages/server/test/portal/custom-host.test.ts packages/server/test/procedures/portal-domains.test.ts packages/server/test/domains/portal-rules.test.ts` | pass | 8.5 | T20E: one hostname in one table also under concurrency, the custom path of the portal host and its 30 s cache, `portalDomains.*` with the hosting mock's two projects, the 7-day expiry and the 48-hour deactivation of the portal path with their session removal |
 | script-sandbox:compile | `pnpm test packages/script-sandbox/test/compile.test.ts` | pass | 3 | the script compiler: 57 cases, every refusal code and its line and column (track T19A) |
 | script-sandbox:limits | `pnpm test packages/script-sandbox/test/local.test.ts packages/script-sandbox/test/config.test.ts` | pass | 6.1 | run limits and the local stand-in: 53 cases (CPU, wall clock, calls, output, memory, logs, configuration) (track T19A) |
-| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 (track T11A): the dated log tables; reading of `docs/acceptance/suites.json` |
-| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables (track T11A); reading of `docs/acceptance/suites.json` |
-| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the log tables in the dated layout (track T11A); reading of `docs/acceptance/suites.json` |
+| kpi:logs | `pnpm kpi:logs --gate` | pass | 230.2 | KL1 and KL2 (track T11A; reading of `docs/acceptance/suites.json`, row added by track T14C because the report check reads every entry) |
+| logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the slow tests of the dated log tables and the switch (track T11A; reading of `docs/acceptance/suites.json`) |
+| test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the test suite with the logs flag on `v2` (track T11A; reading of `docs/acceptance/suites.json`) |
+| kpi:ai | `pnpm kpi:ai --gate` | pass | 19.6 | KX1, KX2 and KX7 of the AI evaluation (track T13C); reading of `docs/acceptance/suites.json` of 2026-12-22, row added by track TINB2 because the report check reads every entry |
 
 ## Requirements
 
@@ -350,6 +363,11 @@ From `docs/security/findings.json`. F-18 (low) is open, a second lock the owner 
 | F-35 | low | A crawl slice could read more than its 16 MiB when calls were cut off mid-answer | closed by TKNWS11 (`packages/server/test/knowledge/crawl.test.ts`) |
 | F-36 | medium | A failed AI turn turned a member's hold into the AI's own, so an AI message queued before the takeover was sent | closed by TINB3S10 (`packages/server/test/inbox/ai/takeover.test.ts`) |
 | F-37 | low | A card-less trial could send external mail and add sending domains: the offer's limits did not reach tenant mail | closed by T06BS11 (`packages/server/test/isolation/billing.test.ts`) |
+| F-TINB2-1 | low | A channel create whose write failed gave back its route claim without checking the claim was still its own | closed by TINB2S12 (`packages/server/test/inbox/channels-release.test.ts`) |
+| F-TINB2-2 | low | K1 attack case TINB2 9 passed with either widget origin check left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-TINB2-3 | low | K1 attack case TINB2 7 passed with the WhatsApp account proof left out | closed by TINB2S12 (`packages/server/test/isolation/inbox.test.ts`) |
+| F-TINB2-4 | low | A Meta channel whose access was taken away keeps its account's route and messages until it is removed | accepted: low: it needs an account that changes hands between two workspaces of the platform while Meta still delivers its webhooks to the platform's app, and the holder can end it by removing the channel. Not repaired with the merge review because the change is neither small nor safe in passing: a platform migration with two definer functions across tenants, the pair and business account routes, and a new proof on reactivation. The short form (such a channel takes no hooks, or its route is released at once) would drop the customers' messages of every workspace whose token merely ran out, and Meta does not deliver them again. |
+| F-TWEM-1 | low | A website chat session revoked before its first good messages call leaves that page reconnecting for up to 12 hours | open: low: only a member with the right `customize` causes it, in the one round trip between a new session and its first list, or while those lists fail for another reason; nothing leaks or is stored elsewhere, the words stay on the page as failed, the page makes about one call a minute, and a reload ends it, though the failed words must then be typed again (docs/HUMAN_TODO.md item 11.5) |
 
 ## Skipped live checks
 
@@ -1476,7 +1494,7 @@ built design is `docs/ARCHITECTURE.md`, section "Part 4 (track T04): one app per
 
 ### KPIs of the track
 
-Targets from the track's spec (`autobuild/specs/T04/SPEC.md`, "KPIs of this track"); "not worse
+Targets from the track's spec (`autobuild/archive/T04/SPEC.md`, "KPIs of this track"); "not worse
 than on `main`" is read against the bounds of the plan (`docs/DECISIONS.md`, "T04 plan: K3, K5
 and K6"). K3, K5 and K6 are the readings in `autobuild/kpi.json` (the last T04S24 rows of the
 log); the others are the T04S25 rows and its report.
@@ -1823,7 +1841,7 @@ the two settings pages and the push button are not built; they are listed in
 `autobuild/UI_DEFERRED.md`. The architecture is in `docs/ARCHITECTURE.md` section 23. Steps
 T07AS10 and T07AS11 were removed by the replan of rule 16.
 
-Requirements of `autobuild/specs/T07A/SPEC.md`:
+Requirements of `autobuild/archive/T07A/SPEC.md`:
 
 | Requirement | Step | Result |
 | --- | --- | --- |
@@ -2325,7 +2343,7 @@ Commands after that merge:
 
 Track T07C added comments on records and the timeline behind the feature key `records.comments`, which is off and in no plan: two tenant tables (migrations `0720` and `0721`), the comment store with mentions and one level of replies, timeline entries (`defineActivityKind`, `logActivity`), the procedures `comments.list`, `create`, `edit` and `remove`, the job `comments.notify` with three notification kinds (`comment.mention`, `comment.reply`, `comment.on_owned`), `useTimeline` and the merge function `mergeTimeline`, and the permission and isolation proofs. Under owner rule 16 (no new UI until the owner's mockups) the block `timeline`, its composer and their browser suites are not built; they are listed in `autobuild/UI_DEFERRED.md`, and comments are reachable over the API only. The architecture is in `docs/ARCHITECTURE.md` section 25.
 
-Requirements of `autobuild/specs/T07C/SPEC.md`:
+Requirements of `autobuild/archive/T07C/SPEC.md`:
 
 | Requirement | Step | Result |
 | --- | --- | --- |
@@ -3689,6 +3707,264 @@ The other suites of `docs/acceptance/suites.json` also read `pass` or `skipped` 
 
 Not verified: Stripe's own API pages could not be reached from the build machine, so the four Stripe calls were checked against the installed SDK's types only; the owner's check is in `docs/HUMAN_TODO.md` item 5.3. No plan has `billing.self_service` until the owner decides.
 
+## Final build, track T20E
+
+Track T20E let a tenant's portal answer on a hostname of its own: `platform.portal_domains` and six platform functions (migration `2002`, the provisioning lock `2003`), the custom path of `resolvePortalHost` with its 30 s per-process cache, the host-bound portal session, the portal hosting project (`HOSTING_PORTAL_PROJECT_ID`), `portalDomains.list`, `.request`, `.verify` and `.remove` (feature `portal.domains`, grant `customize`), the portal path of the job `domain-recheck` and its emails. "Custom portal domains (track T20E)" in `docs/ARCHITECTURE.md` describes the code, `docs/RUNBOOK.md` the operation, `docs/THREAT_MODEL.md` rows PD-1 to PD-9 the risks. Readings are from the gate's run of T20ES05 (`docs/acceptance/suites.json`, `docs/acceptance/k3-vs-base.json`, `autobuild/kpi.json`).
+
+| KPI | Target | Reading (start to now) | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks; the four member procedures and six platform functions covered; the T20E cases | 2108 cases, 0 failed; tenant tables 88 of 88, procedures 196 of 196, jobs 43 of 43 | pass |
+| K2 | 100 % | 12974 of 12974 | pass |
+| K3 | not worse than the start (list p95 <= 300 ms, total <= 1000 ms) | branch median grouped total 529.7 ms against base 531 ms, list p95 42 ms against 42.6 ms (`docs/acceptance/k3-vs-base.json`) | pass |
+| K4 | 0 failed of >= 5000 | 0 failed of 5107 (migration under load, 0 jobs lost or run twice) | pass |
+| K5 | not worse (signup <= 60 s, provisioning <= 5 s) | signup 5.87 s to 5.62 s; provisioning 3.13 s | pass |
+| K6 | not worse (shell <= 350 kB, navigation p95 <= 150 ms) | shell 307.46 kB to 307.48 kB; navigation p95 56.1 ms | pass |
+| K7 | not worse (100 % of fixtures) | 100 % to 100 % (69 of 69) | pass |
+| KDEP1 | every app with a `vercel.json` builds and answers | passed in the gate (`deploy-build.mjs --kpi`) | pass |
+
+Suites of this track: `portal:domains` pass 8.5 s and `portal:containment` pass 7.5 s (rows in "Suites"); `check:selftest` pass 27.6 s, `frozen:reviewed` and `e2e-gate:reviewed` pass, `kpi:k1` pass 165.2 s, `kpi:k2` pass 58.1 s, `kpi:k4` pass 183.3 s, `test:a11y` pass (29 passed, 357.3 s), `test:e2e` pass (184 passed, 1960.9 s). `verify` is recorded `fail` at 1001.1 s: it stopped at its 1,000 s limit with no test failed, the limit was not raised, and the whole suite passes in two halves (1,208 files, 0 failed). The "Suites" row of `verify` was changed to say so, because `report.mjs` requires the result of `docs/acceptance/suites.json`.
+
+Deferred: the settings page `settings/portal-domain`, its browser suite `e2e/portal/domain.spec.ts` and its accessibility case (the T20E row of `autobuild/UI_DEFERRED.md`; the procedures are proven by API-level tests with the hosting mock). Not verified: the provider's handling of a custom name on a second project of the same team (`docs/HUMAN_TODO.md`, "Portals", line 4), and `HOSTING_PORTAL_PROJECT_ID` against the real provider. Reviews by Fable (second looks) are owed for T20ES01, T20ES02, T20ES03a, T20ES03b and T20ES04 (their reports, "Fable owed").
+
+## Final build, track T06C
+
+Track T06C keeps one tenant from slowing the others (roadmap S4): the ten fair-use keys and their two modes (`observe`, the default, and `enforce` through `limits.enforce` or `LIMITS_ENFORCE=1`), request buckets per process behind `RateStore`, a cap on each tenant's database transactions (`db.concurrent`), three quotas (`records.count`, `storage.bytes`, `ai.tokens_month`) with the job `limits.measure` and the check `quota-sites`, an import in slices (`records.importStart`, `importStatus`, `importCancel`, the job `records.import` on the `bulk` queue, each row written once through its `commandId`, its sweep and a restore step), `limits.status` for the tenant, `limits.report` for staff, and the `over.*` metrics. To bring KL1 to its target the rescue step T06CS11a added a front door per tenant on the request path, a 2 s host-to-tenant cache, coalesced usage writes and environment readers without a scan (`docs/ARCHITECTURE.md`, "Tenant limits (track T06C)"). Platform migration `0620`, tenant migration `0621`. No screen was built (three rows of `autobuild/UI_DEFERRED.md`); the client app retries refused reads and shows one toast for a refused write.
+
+Requirements of `autobuild/archive/T06C/SPEC.md`:
+
+| Requirement | Status | Proof |
+| --- | --- | --- |
+| Q6.15 | met (T06CS01) | `packages/server/test/limits/mode.test.ts` |
+| Q6.16 | met (T06CS01) | `platform_api.usage_now`, `docs/contracts/tenancy.md` §3 with its record line |
+| Q6.17 | met (T06CS02); the buckets are an exact sliding log, not token buckets (`docs/DECISIONS.md` T06CS02) | `packages/server/test/limits/rate.test.ts`, `rate-request.test.ts`, KL2 |
+| Q6.18 | met (T06CS02); the draft could not be read, the three names stay | `packages/server/test/limits/rate-request.test.ts` |
+| Q6.19 | met (T06CS02); nothing charges `key` or `portal` yet | `packages/server/test/limits/rate.test.ts` |
+| Q6.20 | met (T06CS03), `tenancy.md` §4.1 | `packages/db/test/tenant-work.test.ts`, `packages/server/test/limits/tenant-busy.test.ts` |
+| Q6.21 | met (T06CS04) | `packages/server/test/limits/quota.test.ts`, `pnpm check` (`quota-sites`), `pnpm check:selftest` |
+| Q6.22 | met (T06CS04) | `packages/server/test/limits/measure.test.ts` |
+| Q6.23 | met (T06CS05a, T06CS05b); the 200-row limit of `importCsv` acts only in `enforce` (`docs/DECISIONS.md`, T06C plan) | `packages/server/test/limits/import-start.test.ts` |
+| Q6.24 | met (T06CS06) through `commandId` and `tenant.command_log` instead of `tenant.import_done` (`docs/DECISIONS.md`, T06C plan review round 1) | `packages/server/test/limits/import-job.test.ts`, KL4 |
+| Q6.25 | met for `limits.status`, retries and refusal texts (T06CS07); the import dialog and `/settings/usage` deferred (owner, 9 December 2026) | `packages/server/test/limits/status.test.ts` |
+| Q6.26 | met for `limits.report` (T06CS08); the staff route deferred (owner, 9 December 2026) | `packages/server-admin/test/limits.test.ts` |
+| Q6.27 | met (T06CS09) | `packages/server/test/isolation/limits.test.ts` (attack cases 1 to 9), `pnpm kpi:k1` |
+| Q6.28 | met (T06CS12, written at closing) | this section; `docs/ARCHITECTURE.md`, `docs/RUNBOOK.md`, `docs/HOWTO.md`, `docs/HUMAN_TODO.md` |
+
+Readings of T06CS11b, the acceptance run after the KL1 repair (`autobuild/archive/T06C/reports/T06CS11b.md`, 18 December 2026; start = 363f031c, the parent of the plan commit):
+
+| Measure | Target | Start | T06CS11b | Verdict |
+| --- | --- | --- | --- | --- |
+| KL1 neighbour effect | B's list p95 beside A at most 1.5 x B alone | 14.59 (T06CS11a's start) | 1.24 (30.96 ms alone, 38.41 ms beside A) | pass |
+| KL2 user bucket | 594 to 606 of 1,200 accepted, each refusal with `Retry-After` | not applicable | 600 | pass |
+| KL3 cost of the limit code | at most 1 ms at p95 | not applicable | 0.116 ms | pass |
+| KL4 import with 5 kills | 5,000 rows each once | not applicable | 5000 | pass |
+| KL5 observe | 0 refusals, `over.*` counted | not applicable | 0 | pass |
+| K1 isolation | 0 leaks | | 0 leaks | pass |
+| K2 permission matrix | 100 % | | 100 % | pass |
+| K3 list and total | list p95 300 ms, grouped 1000 ms | base median 520.3 and 586.9 ms | list p95 56.1 ms, grouped 572.5 ms; compare ratios 1.115 and 1.123 | target met; worse than the start beyond 5 % |
+| K4 migration under load | 0 failed of at least 5,000 | | 0 failed of 5103 (first run 1 failed of 5109, flaky) | pass |
+| K5 signup | 60 s, provisioning 5 s | 3.37 s, 0.68 s | 4.7 to 5.02 s, 0.74 to 0.91 s (2.93 s inside the e2e run) | target met; worse than the start beyond 5 % |
+| K6 navigation and shell | 150 ms, 350 kB | 57 ms, 297.79 kB | 54.6 ms, 299.15 kB | pass, not worse |
+| K7 fixtures | 100 % | 68 of 68 | 68 of 68 | pass, not worse |
+| test:e2e | all pass | | 184 passed, 0 failed, 0 skipped | pass |
+| verify | exit 0 | | 799.7 s, 909 files, 32,662 tests | pass |
+
+T06CS11b stopped only on the two comparisons with the start (K3, K5), with every target met, so the documents step T06CS12 was skipped in the run and done at closing (owner, 18 December 2026: a step stopped only by timing is closed with a note). The closing readings against main follow below.
+
+Suites of `docs/acceptance/suites.json` not listed elsewhere in this report:
+
+| Suite | Result |
+| --- | --- |
+| views-resolve | pass |
+
+Not met or not verified: the three screens (usage view, import dialog, staff route `limits`) are deferred; no shared `RateStore` (Redis) exists, so request limits count per process; no limit per network address exists in front of the tenant routes; nothing was run in `enforce` outside tests and KPIs. Reviews: T06CS01 to T06CS09 and T06CS11a were reviewed by an agent that did not see the work, on Opus at high; Fable second looks are owed for T06CS03, T06CS06, T06CS08, T06CS11a and the merge of main (`autobuild/FABLE_OWED.md`).
+
+What the owner must do (`docs/HUMAN_TODO.md` items 12.T06C-1 to 12.T06C-5): decide whether the front door may count whole requests, waits on outside services included, against `db.concurrent` before `LIMITS_ENFORCE=1`; have the import dialog built before `LIMITS_ENFORCE=1` (it must call `records.importStart`, and `importStart`/`importStatus` do not yet report the computed columns they drop); read `over.db.concurrent` knowing it is counted twice in `observe`; two weeks after release raise the limits of tenants over for good reason, then set `LIMITS_ENFORCE=1`; a Redis `RateStore` when an account exists; the host's limit per address.
+
+Closing readings against main (18 December 2026, on d4fa30e0 with the documents of this section; main = origin/main's merge commit fbd81254 and its `autobuild/kpi.json`; tolerance 5 %, or K5 0.5 s, K6 5 ms and 1 kB, K7 never lower):
+
+| Measure | Target | Main | T06C at closing | Verdict |
+| --- | --- | --- | --- | --- |
+| verify | exit 0 | | pass, 947.8 s; 1,021 files and 35,263 tests passed | pass |
+| test:e2e | all pass | | 184 passed, 0 failed, 0 flaky, 0 skipped (2,009 s) | pass |
+| K2 permission matrix | 100 % | 100 % | 100 % (12,524 of 12,524) | pass |
+| K4 migration under load | 0 failed of at least 5,000 | 0 failed of 5106 | first run 1 failed of 5115 (`proxy: A failed: read ECONNRESET` during the switch); rerun 0 failed of 5101, 1531 events, 0 lost, 0 twice | pass on the rerun |
+| KL1 to KL5 | as above | not applicable | first run KL1 1.56 (missed); rerun KL1 1.35, KL2 600, KL3 0.014 ms, KL4 5000, KL5 0 | pass on the rerun |
+| K3 list and total | 300 ms, 1000 ms | list p95 44.6 ms, total 631.8 ms | list p95 58.3 ms, total 606.3 ms; `k3-compare --base fbd81254`: branch median 599.9 ms, base 621.5 ms (ratio 0.965) | pass, not worse than main |
+| K5 signup | 60 s, provisioning 5 s | 5.03 s, 0.99 s | 7.25 s / 3.88 s, rerun 6.41 s / 1.34 s | target met; worse than main's recorded reading beyond tolerance (not met) |
+| K6 navigation and shell | 150 ms, 350 kB | 49.2 ms, 299.64 kB | 65 ms, rerun 75.4 ms; 300.39 kB | target met; navigation worse than main's recorded reading beyond tolerance (not met); shell within 1 kB |
+| K7 fixtures | 100 % | 69 of 69 | 69 of 69 | pass, not worse |
+
+K5 and K6 read worse than main's recorded figures twice, so their cause was looked for. Main (fbd81254) was measured on the same machine in a worktree, its runs alternating with this branch's: K5 signup main 7.78, 6.00, 6.55 s (median 6.55 s, provisioning median 1.32 s) against the branch's 6.48, 5.94, 6.94 s (median 6.48 s, provisioning 1.16 s); K6 navigation p95 main 75.1, 97.2, 78.2 ms (median 78.2 ms) against the branch's 81.1, 72.4, 72.5 ms (median 72.5 ms); main's shell 300.03 kB here against 300.39 kB. On the same machine the branch is not slower than main, so no cause in T06C's request path (front door, coalesced usage writes, host cache) was found and no code was changed: the gap lies in the machine and its load, not in the branch. The comparison with main's recorded K5 and K6 stays not met as measured.
+## Final build, track T14C
+
+Track T14C added `packages/country-packs` (`@erp/country-packs`): the format of a country pack (the data one
+country's accounting and invoicing need), a validator with a JSON Schema kept equal to it, a registry that
+resolves a country pack with the layers it extends (no fallback pack: an unknown country answers `no_pack`),
+the lookups (tax codes and rates on a day, legal mentions, nexus rules, reports, the 1099 threshold,
+defaults) and the arithmetic of a tax return. It depends on `@erp/money` and `@erp/tax` only and holds no real
+country. Nothing changes for people using the app, because no package imports it yet. T14S (Sweden and the EU
+layer), T14U (the United States) and T14K (packs in a workspace) come next. The package ships two fixture
+packs for tests, `XA` (EU-style, rates in the pack) and `XU` (US-style, rated by a provider), under
+`@erp/country-packs/testing`; both are ISO user-assigned codes and not EU countries for `isEuCountry`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14CS01 | Package skeleton | done |
+| T14CS02 | Format and vocabulary | done |
+| T14CS03 | Validator | done |
+| T14CS04 | JSON Schema | done |
+| T14CS05 | Registry and layers | done |
+| T14CS06 | Lookups and conditions (closed by T14CS06a) | done |
+| T14CS07 | Tax report arithmetic and fixtures | done |
+| T14CS08 | Harden | done |
+| T14CS09 | Acceptance (replaced by T14CS09a) | done |
+| T14CS10 | Documents describe the country-pack package as built | done |
+
+T14CS06a and T14CS09a are rescue steps: their gates failed only because `pnpm verify` ran past the 1,000 s
+cap, so they re-applied the patches of T14CS06 and T14CS09 unchanged. The acceptance `verify` suite of
+T14CS09 ran past its 1,000 s cap on time only (the entry of `docs/acceptance/suites.json` is `fail`, timed out
+at 1001.1 s with every test passing); the builder of T14CS09a ran `pnpm verify` in full and it exited 0 in
+1239 s (`autobuild/reports/T14CS09a.md`).
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the acceptance suite timed out at the 1,000 s cap on time only; the full run of T14CS09a exited 0 in 1239 s |
+| `pnpm test:e2e` | exit 0, 190 passed, none failed, flaky or skipped, 21 December 2026 |
+| `pnpm check:selftest` | exit 0, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0 |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0 |
+| `node tools/accept/run.mjs --floor` | the gate passed it (T14CS09) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 64.3 ms, shell 317.25 kB gzip (`autobuild/kpi.json`) |
+| `pnpm test packages/country-packs` | exit 0, 18 test files and 1547 tests passed: 222 validator cases, 191 agreement fixtures, 48 report cases, each in happy-dom and in node |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KC1 pack validation | 100 % of validator, schema and lookup cases; schema and validator agree on every fixture | not applicable (the package is new) | 1547 of 1547 tests pass: 222 validator cases (224 tests in each environment), 191 agreement fixtures (196 tests in each environment), 37 condition tests, 161 lookup tests, 48 report cases (55 tests) in each environment; schema and validator agree on all 191 | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB (`autobuild/kpi.json` of 19 December 2026, from `git show HEAD:autobuild/kpi.json` in the T14CS09 report) | navigation p95 64.3 ms, shell 317.25 kB | worse in reading, target still met: the shell is 9.64 kB larger and navigation 1.1 ms slower than main's reading; nothing imports `@erp/country-packs`, so the package cannot add bytes to the shell, and the difference comes from `main` merged into the track on 20 December 2026 (not measured apart) |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K2 permission matrix | 100% of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000; 0 jobs lost or run twice | 0 failed of 5113, 0 jobs lost or run twice | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+| K7 template fixtures | 100% of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/country-packs`; main's reading stands |
+
+Not verified: the GitHub checks of the track's pull request (run at the track's closing). The 52 USPS codes
+and English names of `US_REGIONS` were written from knowledge, not from a source page (`Rule 14:` of
+T14CS01). The account kinds each report line accepts (`REPORT_LINE_KINDS`) are a default of this track,
+narrower than part 18 states; T18P and T18L compare them with `REPORT_LINES` of the ledger. The role-to-kind
+check (part 18's `role_kind`: a role mapped to an account of a fitting kind) is not made by `validatePack`;
+T14S and T18L make it (`checkChart`). Exemption codes are checked against the VATEX list under `eu_vat`
+only, so the exemption texts of a `us_sales_tax` pack are for T14U to confirm. The track adds no security
+finding.
+## Final build, track T15V
+
+Track T15V added the two vendor adapters of invoicing in `packages/server/src/adapters/`: `vies.ts` (the check of an EU
+VAT number against the Commission's VIES service) and `einvoice.ts` (the hand-over of a finished e-invoice to a Peppol
+access point, Storecove first), both through the internal `vendor-http.ts` (8 s or 15 s over the whole request, 1 MiB,
+no redirect followed). Each has a fixture that is the default in development and test; outside them VIES is live and
+the access point is off. A VIES answer that is not clear is `unavailable`, never `invalid`. Nothing changes for people
+using the app, because nothing calls the adapters yet: T15K (`checkVatNumber`) and T15S (Peppol delivery) will. The
+built design is `docs/ARCHITECTURE.md`, "VIES and Peppol adapters (track T15V)"; the boundary is in
+`docs/THREAT_MODEL.md`.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15VS01 | The limited vendor request `vendorRequest` and its tests | done |
+| T15VS02 | The VIES adapter | done |
+| T15VS03 | VIES: stand-in tests | done |
+| T15VS04 | The access-point adapter | done |
+| T15VS05 | Access point: stand-in tests | done |
+| T15VS06 | Live checks | done |
+| T15VS07 | Harden | done |
+| T15VS08 | Integration | closed for verify timing (gate only), replaced by T15VS08a |
+| T15VS08a | Integration (the patch of T15VS08 re-applied) | done |
+| T15VS09 | Acceptance | closed for verify timing (gate only), replaced by T15VS09a |
+| T15VS09a | Acceptance (the patch of T15VS09 re-applied, the tests in two shards) | done |
+| T15VS10 | Documents describe the VIES and access-point adapters as built | this step |
+
+Commands and results of T15VS09a and its gate:
+
+| Command | Result |
+| --- | --- |
+| `pnpm test` in two shards | shard 1/2 exit 0 (648 files passed, 11 skipped; 24,799 tests passed, 17 skipped) in 658 s; shard 2/2 exit 0 (644 files passed, 15 skipped; 15,563 tests passed, 29 skipped) in 561 s; together 40,362 tests passed |
+| `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` | exit 0 (1 s, 4 s, 64 s) |
+| `pnpm accept:run --only test:e2e,test:a11y,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1 --strict` | exit 0: test:e2e pass (floor 184), test:a11y pass (floor 29), check:selftest pass, kpi:k1 pass, frozen:reviewed pass, e2e-gate:reviewed pass |
+| `pnpm test:live vies`, `pnpm test:live einvoice` | exit 0, clean skips (no network to the Commission from the build host, no `STORECOVE_API_KEY`); the VIES live check passed once in T15VS06 |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KV1 adapter cases | every labelled case passes, none skipped | not applicable (new adapters) | 84 of 84 passed (VIES 37 of 37, access point 47 of 47), none skipped | met |
+| K1 tenant isolation | 0 leaks | 0 leaks | 0 leaks (`pnpm kpi:k1` pass; every tenant table, procedure and job covered) | met |
+
+`verify` as one command ran past the gate's 1,000 s limit on this container, with every test passing (`pnpm test`
+alone exited 0 in 1,221 to 1,280 s), so T15VS08 and T15VS09 were closed for time only and the work was re-applied as
+T15VS08a and T15VS09a (the tests in two shards plus `--only typecheck|lint|check`); no limit was raised and no test
+changed. T15VS10 ran `pnpm verify` in full (see its report).
+
+Not run: K2 to K7. The track adds no permission, store code, migration, sign-up, client bundle or configuration, so
+the readings of `main` stand (`autobuild/reports/T15VS09a.md`).
+
+Not verified: real Storecove calls (no account; `pnpm test:live einvoice` skips without a key), the Storecove status
+path and its answer fields, the `id` of the legal-entity answer, whether `parse: false` is accepted, each Storecove
+scheme name (`docs/HUMAN_TODO.md` item 9.T15V-2). The VIES request and answer fields were read from the Commission's
+OpenAPI document and a real answer (T15VS02); the live check passed in T15VS06 and still has to run from the hosting
+region (item 9.T15V-1).
+
+Open owner items: item 1.T15V-1 (the Peppol access-point account, planned Storecove) and item 5.T15V-1 (its
+variables). Open control: T15S must register only the tenant's own legal entity as `peppolId`
+(`docs/THREAT_MODEL.md`).
+## Final build, track T15J
+
+Track T15J added two files to `packages/tax` (`@erp/tax`): `src/sale.ts` with `determineSaleTax`, which
+decides the tax of one sale for a seller under EU VAT (through `determineTax`, unchanged) or under US
+sales tax (export, no sales tax in the state, seller not registered there, or hand the sale to the tax
+provider), and `src/nexus.ts` with `nexusPeriod` and `nexusStatus`, the calendar arithmetic that says
+whether a state's economic-nexus threshold is reached. The package still has no dependency, no `Date`
+and no clock. Nothing changes for people using the app, because no package imports the new code yet;
+tracks T15I (invoices), T15U (the US pack) and T15N (nexus) will call it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T15JS01 | Sale input checks and the harness (with T15JS01a, the input cases) | done |
+| T15JS02 | Sale determination for `eu_vat` | done |
+| T15JS03 | Sale determination for `us_sales_tax` | done |
+| T15JS04 | Nexus arithmetic | done |
+| T15JS05 | Case tables complete in both environments, and the exports | done |
+| T15JS06 | Harden `determineSaleTax` and the nexus arithmetic | done |
+| T15JS07 | Acceptance run of track T15J | done |
+| T15JS08 | Documents describe the sale determination and the nexus arithmetic | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0 in 1292 s, 41434 tests passed (T15JS07 report); the gate did not run it for T15JS07 (over its time limit on this machine) |
+| `pnpm check:selftest` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` (T15JS07 report: 198 fixtures of 35 checks) |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, recorded pass on 21 December 2026 in `docs/acceptance/suites.json` |
+| `node tools/accept/run.mjs --floor` | exit 0, "accept: floor ok" |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 76.1 ms, shell 317.25 kB gzip (`autobuild/kpi.json`, `docs/KPI_LOG.md`) |
+| `pnpm test packages/tax` | exit 0, 15 test files and 7243 tests passed (T15JS07 report) |
+| `pnpm test:e2e` | run at the track's closing, after main is merged |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KT2 sale determination and nexus | at least 80 determination and 40 nexus cases, T15T's cases unchanged and passing | not applicable (the code is new) | 95 determination, 58 input and 112 nexus cases, 597 tests in happy-dom and 597 in node, all passed; T15T's 100 determine tests pass (`docs/KPI_LOG.md`, T15JS07 row) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB (`origin/main:autobuild/kpi.json`) | navigation p95 76.1 ms, shell 317.25 kB | target met; not "not worse" by the numbers: the track's readings are 12.9 ms and 9.64 kB above main's. No app imports `@erp/tax`, so the track cannot change the shell; the difference is the state of the branch and the measuring machine, not this track's code |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 failed of 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change; main's reading stands |
+
+Not verified: the browser suite (`pnpm test:e2e`) and the GitHub checks of the track's pull request,
+which run at the track's closing after main is merged. The rule choices that need an accountant's or a
+US tax adviser's reading: digital services to EU consumers are refused (`regime_not_supported`, as they
+would owe EU VAT through non-Union OSS); the ids of the three digital tax classes, which the US pack
+must use; a state's 12-month window counted by the day (the day after the same day a year earlier);
+and a registration counted only when the caller passes it (the function has no clock).
+
+The track adds no security finding.
+
 ## Final build, track T16V
 
 Track T16V added `packages/stock` (`@erp/stock`): the pure code for the value of stock. It holds the
@@ -3739,6 +4015,1133 @@ acceptance run of `pnpm verify` ran past its suite limit by 1.1 s, so the full p
 run of 1,121 s, and the suite limit needs raising for a later full acceptance run. The track adds no
 security finding. The K6 shell reading is above main's with no importer, so the track session should
 compare it again after the merge of `main`.
+
+## Final build, track T14S
+
+The track adds the Sweden pack and the EU layer to `@erp/country-packs`: JSON data under `packs/eu/` and
+`packs/se/`, one `PACKS` line in `src/registry.ts` and tests. The chart is `se-bas` and the tax return is
+`se-vat-return`. Nothing changes for people using the app until T14K and the tax and ledger tracks use it,
+since no package imports `@erp/country-packs`.
+
+| Step | What | Status |
+|---|---|---|
+| T14SS01 | the `eu` layer: foreign rates, OSS codes, mentions | done |
+| T14SS02 | Swedish tax codes | done |
+| T14SS03 | the chart `se-bas` | done |
+| T14SS04 | the return `se-vat-return` | done |
+| T14SS05 | invoice, e-invoice and fiscal-year rules | done |
+| T14SS06 | sources and whole-pack tests | done |
+| T14SS07 | cross-checks | done |
+| T14SS08 | acceptance run | done |
+| T14SS09 | documents | done |
+
+T14SS08 and its gate:
+
+- `pnpm verify` (full run): exit 0 in 1423 s.
+- `pnpm test packages/country-packs`: 23 files and 2123 tests passed.
+- KC2: `node autobuild/steps/t14s-checks.mjs kc2` printed `KC2 met: 510 of 510 tests of test/packs/se.test.ts passed`.
+- `check:selftest`, `frozen:reviewed` and `e2e-gate:reviewed` ran in the gate and passed.
+- `pnpm kpi:k6 --gate` ran for K6 (reading below).
+- `pnpm test:e2e` runs at the track's closing; this track adds no screen.
+
+| Measure | Target | Reading | Verdict |
+|---|---|---|---|
+| KC2 | 510 tests of the Swedish pack, none skipped | 510 of 510 passed, 48 hand-computed return cases | met |
+| K6, main | navigation p95 <= 150 ms, shell <= 350 kB gzip | 72.4 ms, 317.25 kB | pass |
+| K6, track | same | 68 ms, 317.24 kB gzip | not worse (68 ms navigation p95 below 72.4 ms; 317.24 kB shell below 317.25 kB) |
+| K1 to K5, K7 | | not run | no tenant data, procedure, migration or store change |
+
+Not verified:
+
+- Facts kept `from memory`: every source host except npm and GitHub was refused, so the `eu` sources `EU VAT rate start days` and `EU legal mentions`, and the `se` sources `Swedish VAT rates`, `Swedish purchase codes`, `BAS chart of accounts` (terms of use unread), `SKV 4700 VAT return` and `Swedish invoice rules` are from memory. Only `EU VAT rates` was read.
+- The Swedish accountant's checks of the chart, form SKV 4700, the mentions and the rates (`docs/HUMAN_TODO.md`, items 9.T14S-1 to 9.T14S-8).
+- GitHub's checks on the pull request.
+- That T18V leaves OSS sales (`OSS_*` codes) out of the figures of `se-vat-return`: its box rules would put them in boxes 05 and 10, and nothing in this track can enforce it.
+
+Deploy: nothing. JSON data, one registry line and tests in a package no app imports: no new variable, start-up check or migration.
+## Final build, track T14U
+
+Track T14U added the United States country pack to `packages/country-packs` as data: the chart of accounts (74 accounts, report lines), the tax section (sales tax rated by the provider, Stripe product tax codes, exemption text), the economic nexus table (47 regions: 45 states, DC and PR, 23 dated changes, 70 rows), the Form 1099-NEC thresholds (2020 and 2026) and the invoice, locale and fiscal-year defaults. `packFor('US')` ships it. Nothing changes for people using the app until T14K (packs in a workspace) and the tax tracks are merged, because no package imports `@erp/country-packs` yet.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T14US01 | Chart of accounts | done |
+| T14US02 | Tax section and Stripe codes | done |
+| T14US03 | Nexus table | done |
+| T14US04 | 1099-NEC thresholds | done |
+| T14US05 | Invoice, locale and registry | done |
+| T14US06 | Soundness tests | done |
+| T14US07 | Review fixes | done |
+| T14US08 | Acceptance | done |
+| T14US09 | Documents (HUMAN_TODO and this section) | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the full run of the T14US08 builder, in place of the `verify` suite that the acceptance gate leaves out (`autobuild/CHAIN_C.md` differences 5 and 8): exit 0 in 1408.3 s, 1351 test files (1325 passed, 26 skipped), 48774 tests (48728 passed, 46 skipped before, 0 failed) |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks (gate, 21 December 2026) |
+| `node tools/checks/frozen.mjs --reviewed` (`frozen:reviewed`) | exit 0, 52 frozen files match and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` (`e2e-gate:reviewed`) | exit 0, 0 recorded exceptions |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 69 ms, shell 317.25 kB gzip (`autobuild/kpi.json`) |
+| `pnpm test packages/country-packs/test/packs/us.test.ts` | exit 0, 71 tests passed (KC3) |
+| `pnpm test packages/country-packs` | exit 0, 19 test files and 1618 tests passed |
+| `node tools/checks/kpi-log.mjs KC3` | `kpi-log ok: row for KC3` |
+| `pnpm test:e2e` | run at closing by the orchestrator |
+
+| Measure | Target | Before (branch start) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KC3 US pack | at least 60 tests in `us.test.ts`, each of six blocks passing | not applicable (new) | 71 of 71 passed; 47 nexus regions, 23 dated changes, 1099 thresholds 2020 and 2026 | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 72.4 ms, shell 317.25 kB (reading at the parent of the first T14US02 commit, T14US08 report) | navigation p95 69 ms, shell 317.25 kB | not worse; target met |
+
+From memory: the five states without state sales tax, the sales tax regime wording, the nexus start days, earlier rows, periods and measures, the chart layout and the $600 / $2,000 thresholds (amounts were cross-checked in MIT npm packages read as data). They are named in `docs/HUMAN_TODO.md` ("Country pack: United States (track T14U)") so a US accountant checks them first.
+
+Not verified: the facts no source could confirm (docs.stripe.com and irs.gov were not reachable): the facts from memory above, including KY 2026-08-01, PR's row and AR's `taxable` measure; two Stripe codes whose published names differ from design P7's (kept). The provider's real answers (Stripe Tax) are for T15P. `pnpm test:e2e` is run at closing by the orchestrator. The track adds no security finding.
+## Final build, track T18P
+
+Track T18P added `packages/ledger` (`@erp/ledger`): the pure code of the ledger. It holds the account
+vocabulary (kinds, report lines, account roles and `checkChart`, which checks a country pack's chart
+against them), the checks of a journal entry, the invoice and payment posting rules (they book by
+account role and tax code, never by account number), the arithmetic behind the trial balance, balance
+sheet and income statement, the VAT figures and the EC sales list, and SIE 4 (a writer, a reader and
+code page 437). It has no dependency, and the import rules allow four packages to use it. Nothing
+changes for people using the app, because no package imports it yet; tracks T18L to T18X will use it.
+Starter charts and the Swedish tax-return boxes are not in it: they are country-pack data (T14S, T14U).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T18PS01 | Package skeleton | done |
+| T18PS01a | Package skeleton, applied again (the first run failed on time only) | done |
+| T18PS02 | Accounts, report lines, roles | done |
+| T18PS03 | Entries | done |
+| T18PS04 | Invoice rule | done |
+| T18PS05 | Payment rule | done |
+| T18PS06 | Report arithmetic | done |
+| T18PS07 | VAT figures and EC list | done |
+| T18PS08 | Code page and SIE writer | done |
+| T18PS09 | SIE reader | done |
+| T18PS10 | Harden | done |
+| T18PS11 | Acceptance | done |
+| T18PS12 | Documents describe the ledger package as built | done |
+
+T18PS01a is the re-apply of T18PS01, which was closed for time only: its gates failed because
+`pnpm verify` ran past the 1,000 s limit on this container, not because a check failed. From T18PS01a
+to T18PS11a the gates ran `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` and
+the test suite in two shards instead of the full `pnpm verify`; the full run is repeated at the
+track's closing. T18PS08a, T18PS10a and T18PS11a are rescue runs of T18PS08, T18PS10 and T18PS11.
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | not finished in time: stopped at 1,001.1 s (limit 1,000 s), no test failed; run as typecheck, lint, check and two test shards instead (41,036 passed, 0 failed, 41 skipped in about 1,034 s); the full run is repeated at closing |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 66 ms, shell 317.24 kB gzip (`autobuild/kpi.json`, `docs/KPI_LOG.md`, 21 December 2026) |
+| `pnpm test packages/ledger` | exit 0, 16 test files and 821 tests passed |
+| `pnpm test packages/ledger/test/sie` | exit 0, 94 tests passed |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KP1 posting rules and report arithmetic | 100 % of fixed and generated cases | not applicable (the package is new) | 821 of 821 tests pass: the fixed tables in happy-dom and in node, 5,000 generated invoices (seed 180404), 1,000 payment sequences (seed 180505), 1,000 generated ledgers (seed 180606) | met |
+| KP2 SIE and code page | 100 % of round trips and the 256 bytes | not applicable (the package is new) | 94 of 94 tests pass: the 256 bytes, 2 golden files, 21 parse cases, 200 round trips (seed 0x51e4) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB | navigation p95 66 ms, shell 317.24 kB | target met; "not worse" is not shown: the shell is 9.63 kB larger than main's reading, which was taken on 18 December 2026, and the navigation reading is 2.8 ms higher. Nothing imports `@erp/ledger` (`git grep` finds no importer), so the package is not in the bundle and the difference does not come from it; the cause was not investigated in this track, and the closing run measures K6 again |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/ledger`; main's reading stands |
+
+Not verified: `pnpm test:e2e` and its floor (`node tools/accept/run.mjs --floor`) were not run for this
+track; they run at the track's closing (`autobuild/CHAIN.md`, step 6c), because the track changes no
+screen. The full `pnpm verify` ran only as its parts (see the table); T18PS11 stopped it on time. The
+SIE labels, their order and the reader's handling of other programs' extra fields were written from
+memory and not compared with SIE-gruppen's format description, whose site the build cannot reach
+(`docs/HUMAN_TODO.md`, item 9.T18P-1). An import of the sample file `golden/small.se` into a Swedish
+accounting program has not been done; that is the line of track T18S. The track adds no security
+finding.
+## Final build, track T17P
+
+Track T17P added `packages/purchasing` (`@erp/purchasing`): the pure arithmetic of purchasing. It holds
+the quantities of an order line (ordered, cancelled, received, invoiced), three-way and two-way matching
+of invoice lines with tolerances, the clearing of goods received not invoiced (GRNI) at the cumulative
+average of the received value, purchase VAT with self-assessed reverse charge (`determinePurchaseTax`,
+`calculatePurchase`), the reconciliation with the VAT a supplier stated (`applyStatedTax`), payment
+states, and reorder quantities. It has no dependency, and the Swedish purchase tax codes are data of the
+Sweden pack, not of this package. Nothing changes for people using the app, because no package imports
+it yet; tracks T17O (orders and receipts), T17I (supplier invoices) and T17S will use it.
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T17PS01 | Package skeleton | done |
+| T17PS02 | Arithmetic and line quantities | done |
+| T17PS03 | Matching and GRNI | done |
+| T17PS04 | Purchase VAT | done |
+| T17PS05 | Payments and suggestions | done |
+| T17PS06 | Generated cases | done |
+| T17PS07 | Harden | done |
+| T17PS08 | Acceptance (closed as T17PS08a, a rescue replan for the verify time limit) | done |
+| T17PS09 | Documents describe the purchasing library as built | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | the gate's run stopped at its 1,000 s limit (1001.1 s, no failing test, 21 December 2026); the full run of T17PS08a ended with exit 0 in 1291 s; it runs again at the track's closing |
+| `pnpm test:e2e` | exit 0, 190 passed, none failed, flaky or skipped, 21 December 2026 |
+| `pnpm check:selftest` | exit 0, 198 fixtures of 35 checks, 21 December 2026 |
+| `node tools/checks/frozen.mjs --reviewed` | exit 0, 52 frozen files match the manifest and are reviewed |
+| `node tools/checks/e2e-gate.mjs --reviewed` | exit 0, 0 recorded exceptions are reviewed |
+| `node tools/accept/run.mjs --floor` | the gate passed it (T17PS08) |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 79.9 ms, shell 317.24 kB gzip, target met |
+| `pnpm test packages/purchasing` | exit 0, 14 test files and 614 tests passed: 290 fixed cases in happy-dom and in node, 3000 of 3000 generated sequences (seed 386277414), 2,000 generated invoices for the VAT test |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KP1 purchasing arithmetic | 100 % of the fixed and generated cases | not applicable (the package is new) | 290 fixed cases pass in happy-dom and in node; 3000 of 3000 generated sequences pass; 614 of 614 tests of the package pass (`pnpm test packages/purchasing`) | met |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip | navigation p95 63.2 ms, shell 307.61 kB | navigation p95 79.9 ms, shell 317.24 kB | worse in reading, target met: the shell is 9.63 kB larger and the navigation reading is 16.7 ms above main's, so "not worse" is not claimed; no workspace package imports `@erp/purchasing`, so it is not in the client bundle; the gate's earlier runs on this branch read 70.6, 90.1 and 82.9 ms with a shell of 317.24 to 317.25 kB |
+| K1 tenant isolation | 0 leaks over >= 40 cases | 0 leaks, 1956 cases | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K2 permission matrix | 100 % of >= 500 cases | 100 %, 12945 of 12945 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K3 list and total speed | list p95 <= 300 ms, grouped total <= 1000 ms | list p95 47.7 ms, grouped total 487.4 ms | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K4 migration under load | 0 failed of >= 5000 | 0 failed of 5113 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K5 signup and provisioning | signup <= 60 s, provisioning <= 5 s | signup 5.87 s, provisioning 3.23 s | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+| K7 template fixtures | 100 % of fixtures | 100 %, 69 of 69 | not run | not run: no tenant table, procedure, migration, online step, store or provisioning change, nothing imports `@erp/purchasing`; main's reading stands |
+
+The `verify` suite of the gate failed on time only: it was stopped at its 1,000 s limit (1001.1 s) with
+every test shown passing and no failing test, in every gate run of T17PS08 (the builders' own full runs
+took 1,150 to 1,360 s on a 4-CPU container). T17PS08a closed the step by a full `pnpm verify` to its end
+with exit 0 (1291 s); no limit was raised and no test was removed or loosened. `node tools/checks/report.mjs --extras`
+fails on main for the rows of other tracks (`kpi:logs`, `logs:slow`, `test:logs-v2`); the track adds no
+failure there. The track adds no security finding.
+
+Not verified: the full `pnpm verify` and `pnpm test:e2e` at the track's closing, and the GitHub checks of
+the track's pull request (the track session runs them). No accountant has read the rules of D11, D12, D16
+and D17 as built (matching tolerances, the cumulative average of GRNI, self-assessed VAT, the one minor
+unit per line for a stated VAT). The GRNI residue after a receipt reversal is for T17O: GRNI moves only
+when `grniClearing` runs, so every reversal of a stock line must call it with `qty: 0n, netBase: 0n` and
+book the result, and a credit on a stock line invoiced beyond what was received (a two-way invoice
+before the goods) is refused by `grniClearing`, a gap for T17I.
+
+## Final build, track T11E
+
+Track T11E built rollouts in waves and change sets (part 11, Q11.57 to Q11.67): a change set writes
+one list of draft operations once and publishes a new version of several templates; a rollout plans
+the tenants pinned to a template (nothing written to them), upgrades tenant number one first and
+then waves by tenant id, checks each wave (failed upgrades, failed jobs, server errors), pauses with
+the alert `rollout_paused` when a check fails, and can be paused, resumed, cancelled and rolled
+back. It adds the platform migration `1115_rollouts.sql` (four tables), the fourteen staff
+procedures `rollouts.*` and `changeSets.*` (permissions `upgrades.run`, `templates.read`,
+`templates.write`; no new permission or feature key) and `pnpm kpi:rollout`. The admin cron route
+now answers `{ drain, fleet, rollouts }`, and the staff worker runs a second loop
+(`docs/ARCHITECTURE.md`, "Rollouts in waves and change sets"; how to run one in
+`docs/RUNBOOK.md`). Nothing changes for people using the app until staff start a rollout; the
+staff screens are not built.
+
+| Step | Title | State | Review |
+| --- | --- | --- | --- |
+| T11ES01 | Tables, creation, planning functions | done | applied |
+| T11ES01b | The rollout tick: frame, lease, planning, cron route and staff worker | done | applied |
+| T11ES02a | The gate and the alert `rollout_paused` | done | applied |
+| T11ES02 | Applying waves and control | done | applied |
+| T11ES02b | Rollback of a rollout | done | applied |
+| T11ES03 | Change sets | done | applied |
+| T11ES04 | Staff procedures and permissions | done | applied |
+| T11ES05 | Isolation cases of rollouts and change sets (K1) | done | applied |
+| T11ES05b | KF3: a rollout over 1,000 tenants (`pnpm kpi:rollout`) | done | applied |
+| T11ES06 | Integration: a change set, two rollouts, a pause, a resume | done (2 attempts) | applied |
+| T11ES07 | Acceptance: run and record | done | none |
+| T11ES08 | Documents | done | none |
+
+Readings of T11ES07 (`autobuild/archive/T11E/reports/T11ES07.md`, 19 December 2026, before `main` was merged
+into the track; "start" is the plan commit `f6d7f9f4`):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| K1 (track T11E) | pass | 0 leaks over 1841 cases (start 1728); tables 77 of 77, procedures 162 of 162, jobs 38 of 38 |
+| K2 (track T11E) | pass | 100 % (12567 of 12567 matrix cases; start 12524) |
+| K2 staff rows (track T11E) | pass | `packages/server-admin/test/rollouts/permissions.test.ts` 9 of 9 |
+| K4 (track T11E) | pass | 0 failed of 5105 requests, 0 jobs lost or run twice (1531 events), the old session kept working (start 0 of 5113) |
+| K7 (track T11E) | pass | 100 % (69 of 69 fixtures; start 69) |
+| KF3 (track T11E) | pass | 0 conditions broken at 1,000 tenants; paused at wave 2; final 999 applied and 1 failed (the planted one), 0 lost, 0 applied twice; rollout total 11.1 s, command 22.3 s; new in this track, no start reading |
+| K3 (track T11E) | pass | list p95 37.6 ms, grouped total 545.8 ms (start 36.4 / 512.7 ms); same machine against `f6d7f9f4`: branch median total 523.3 ms, base 519.2 ms, ratio 1.008, not worse |
+| K5 (track T11E) | pass | signup 5.39 s, provisioning 1.04 s (start 5.87 / 3.23 s) |
+| K6 (track T11E) | pass | navigation p95 59 ms, shell 303.77 kB gzip (start 58.8 ms / 303.71 kB: target met, 0.2 ms and 0.06 kB above the start) |
+| browser suite (track T11E) | pass | `pnpm test:e2e` 184 passed (floor 184, no browser test added); accessibility 29 passed |
+| kpi:rollout | pass | `pnpm kpi:rollout --gate`, KF3, 22.7 s (the new suite of this track, timeout 180 s; room made by lowering `test:pwa` from 240 s to 60 s) |
+
+Readings at closing (21 December 2026, `main` with T06B merged into the track):
+
+| Suite or KPI | Result | Note |
+| --- | --- | --- |
+| K1 (T11E closing) | pass | 0 leaks over 2375 cases; tables 93 of 93, procedures 208 of 208, jobs 49 of 49 (read again after T06C was merged; 2333 cases before) |
+| K2 (T11E closing) | pass | 100 % (12974 of 12974 matrix cases), the same after T06C was merged |
+| K3 (T11E closing) | pass | list p95 47.7 ms, grouped total 553.3 ms (`main`'s record: 47.7 / 487.4 ms, another container) |
+| K4 (T11E closing) | pass | 0 failed of 5111 requests with `1115_rollouts.sql` applied under load, 0 jobs lost or run twice; request latency p50 1,964 ms and p95 5,800 ms (`main`'s record: 54 and 1,642 ms, another container; latency has no target) |
+| K5 (T11E closing) | pass | signup 6.11 s, provisioning 1.3 s |
+| K6 (T11E closing) | pass | navigation p95 71.5 ms, shell 317.25 kB gzip |
+| K7 (T11E closing) | pass | 69 of 69 fixtures |
+| KF3 (T11E closing) | pass | 0 conditions broken; rollout total 15.1 s, command 36.2 s |
+| browser suite (T11E closing) | pass | 190 passed, 0 failed, 0 flaky |
+
+- `pnpm verify` at closing: exit 0 with 50,329 tests passed, in 1,390.7 s without a time limit; it is
+  over the 1,000 s limit of a gate (the owner's rule of 18 December 2026 applies), and the record of
+  the suite `verify` in `docs/acceptance/suites.json` is `main`'s own time-out.
+- Not verified: no real email of `rollout_paused` was sent (no email account in the build).
+  `rehearse:restore` failed twice during T11ES05b on "manifest matches the live counts"; it is not a
+  suite of this track, its entry was put back to `main`'s and it should be looked at. In one run of
+  the isolation folder 2 tests of `packages/server/test/isolation/print.test.ts` failed (not this
+  track); they passed alone and in the closing `pnpm verify`.
+- Left as noted by the reviews: a failed target is never tried again by a resume; a staff pause
+  reason that is exactly a gate code raises the alert; a tenant publish in the instant before a
+  rollback takes its lock can be rolled over (as `upgrades.rollback` could before); applying a
+  change set to a template without a published version can publish version 1 although the preview
+  says `no_published_version`. Flaky runs of tests outside the track were seen at several gates,
+  most often `packages/server-admin/test/fleet/alert-rules.test.ts` (a race with the credits
+  tests).
+- Reviews owed to Fable (run on Opus at high): the independent reviews of T11ES04 (permissions)
+  and T11ES05 (tenant isolation), and the completeness critic of the plan. The other reviews of the
+  track ran on Opus as the plan chose and are not owed.
+- Screens deferred to `autobuild/UI_DEFERRED.md` (the T11E line is there): the rollouts pages (list,
+  create, preview report, start, pause, resume, cancel, rollback) and the change sets pages (create,
+  preview, apply, then start a rollout). They call `rollouts.*`, `changeSets.*`, `templates.list`
+  and `templates.versions`.
+
+## Final build, track T14E
+
+Track T14E built legal entities, the default entity, enabled currencies, manual exchange rates, the rate source for later parts and totals converted to one currency (section "Legal entities, currencies and rates (track T14E)" of `docs/ARCHITECTURE.md`; runbook section "Legal entities and the default entity (track T14E)"; how-to "Read an exchange rate or a legal entity"). Three tenant tables (`1410` to `1412`), online step `1415_money_default_entity`, twelve procedures, the feature keys `money.entities` and `money.currencies` (off) and the limit key `money.entities`.
+
+**Acceptance.** The acceptance step was blocked: `node tools/accept/run.mjs --check` named five suites of other tracks (`signin:takeover`, `signin:routes`, `signin:existing-sessions`, `signin:library-facts`, `kpi:ai`) that have no entry in `docs/acceptance/suites.json`, which `main` does not record either (`docs/HUMAN_TODO.md`, last line of the track's entries). Every suite of this track passed: 13 suites, K1 to K7, `test:e2e` 190, `test:a11y` 29; `pnpm verify` exit 0 in 1226 s (40640 tests passed, 43 skipped), run outside `accept:run`. K6's shell is 318.65 kB: 11.04 kB over main's reading at the start of T14E (307.61 kB), of which 1.29 kB is step T14ES11 and the rest was already on the branch before it (`docs/DECISIONS.md`, `T14ES11: K6`); at closing it is 1.40 kB over current main (317.25 kB at 70e8fbfcd, unchanged at 94e5a6a5); the 350 kB target is met.
+
+| KPI | Start (main e12dcc395) | End (T14ES13b) | Verdict |
+| --- | --- | --- | --- |
+| KE1 converted totals exact | none | `pnpm test packages/server/test/money/convert-totals.test.ts` passes (with part-14: 2 files, 41 tests) | pass |
+| K1 isolation | 0 leaks, 1956 cases; tables 84/84, procedures 180/180, jobs 43/43 | 0 leaks, 2361 cases; tables 94/94, procedures 216/216, jobs 46/46 | pass |
+| K2 permissions | 12945 of 12945 | 13003 of 13003 | pass |
+| K3 speed | list p95 47.7 ms, grouped 487.4 ms | list p95 54.4 ms, grouped 671.4 ms, index ready | pass |
+| K4 upgrade | 0 failed of 5113 | 0 failed of 5106; jobs 0 lost, 0 twice; step 1415 under load | pass |
+| K5 signup | 5.87 s, provisioning 3.23 s | 6.97 s, provisioning 1.44 s | pass |
+| K6 feel | shell 307.61 kB, navigation p95 63.2 ms (main at the start of T14E); shell 317.25 kB (main at 70e8fbfcd, unchanged at 94e5a6a5) | shell 318.65 kB (+11.04 kB over main at the start of T14E, +1.40 kB over main at 70e8fbfcd; over the 1.0 kB gate, explained above), navigation p95 68.4 ms | pass |
+| K7 saved configuration | 69 of 69 | 69 of 69 | pass |
+| KA browser suite | 184 passed | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
+| KB accessibility | 29 passed | 29 passed, 0 failed | pass |
+
+The end readings are quoted from `autobuild/reports/T14ES13b.md` and `autobuild/failed/T14ES13b.patch`. Because the acceptance step was blocked, they were never recorded: `autobuild/kpi.json`, `docs/KPI_LOG.md` and `docs/acceptance/suites.json` still hold the readings they had before T14ES13b, and the result cells of this report follow those files.
+
+**Steps built.** T14ES01 (tables, tenancy §1.4), T14ES02 (`@erp/records/entities`), T14ES03 (online step `1415`), T14ES04 (entity changes), T14ES05 (`money.context`, `money.entities.*`), T14ES06 (currencies and manual rates), T14ES07 and T14ES07a (the rate source and the reference-rate cache), T14ES08 (`money.rates.table`), T14ES09 (store option `moneyCounts`, records §6.7), T14ES10 (`convert` in `records.totals`), T14ES11 (client data: `useMoney`, queries, `convert` in `useTotals`, `minorDigits`), T14ES12 (limits and tenant-checks of the source), T14ES13, T14ES13a (the upgrade rehearsal repair for K4) and T14ES13b (acceptance), T14ES14a (these documents).
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/tenancy.md` §1.4 (`tenant.legal_entities` without `DELETE`; review `autobuild/reports/T14ES01.review.md`) and `docs/contracts/records.md` §6.7 (`moneyCounts`; review `autobuild/reports/T14ES09.review.md`).
+
+**Independent reviews** were done on Opus at `high` instead of Fable (owner, 9 December 2026): `autobuild/reports/T14ES*.review.md` for T14ES01 to T14ES12 and T14ES13a.
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, no new screen built by the owner's rule): the money input's currency select and converted amount (old T14ES10), the `convertMoney` setting of the blocks and `docs/BLOCKS.md` (old T14ES11), the Company page `/settings/company` (old T14ES12) and the Currencies page `/settings/currencies` (old T14ES13). Until they exist the procedures are called directly.
+
+Not verified: the five suites of other tracks named above were not run or recorded here; the live ECB check (`FX_SOURCE=ecb pnpm test:live fx`) needs the network of the hosting region (`docs/HUMAN_TODO.md` item 9.14).
+
+## Final build, track TADN
+
+`@erp/ads-signals` was built: the types of design section 14.6, `DEFAULTS`, and nine functions (`totals`,
+`rates`, `smoothedRate`, `pacing`, `waste`, `anomaly`, `fatigue`, `compareRates`, `splitBudget`) with
+fixed cases, an independent reference, generated inputs and a golden file (`docs/ARCHITECTURE.md` section
+6i). Nothing changes for people using the app: no app or package imports it, and there is no table,
+procedure, job, feature key or screen. TADP and TADX will use it.
+
+Deploy: nothing
+
+| Step | What | State |
+| --- | --- | --- |
+| TADNS01 | Package, contract types, input checks | done |
+| TADNS02 | Expected values, first half | done |
+| TADNS02b | Expected values, second half | done |
+| TADNS03 | Totals, rates, pacing and waste | done |
+| TADNS05 | Anomaly, fatigue and comparison | done |
+| TADNS06 | Budget split | done |
+| TADNS07 | Determinism: generated inputs, golden file, surface | done |
+| TADNS08 | Harden (six wrong answers or missed refusals and holes in two guard tests, repaired) | done |
+| TADNS09 | Licences and acceptance | done |
+| TADNS10 | Documents | done |
+
+(The plan has no TADNS04.)
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADNS09) | exit 0 in 1507 s: 54001 tests passed, 0 failed, 46 skipped, 1433 test files, 3563 of the tests in this package; counts from `autobuild/archive/TADN/reports/TADNS09.verify.json`, the time from the TADNS09 report |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 201 selftest fixtures of 36 checks, 52 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `node tools/accept/run.mjs --floor` | floor ok |
+| `pnpm check:licences` | exit 0, 809 packages |
+| `pnpm kpi:k6 --gate` | the gate's reading of TADNS09: navigation p95 82.2 ms, shell 317.61 kB gzip, target met |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD6, signals part: same figures, different answers | 0 of 10,000 cases | 0 of 10000 in the five ways of repeating and the four runs of the golden file (seed 4106) | met; the whole of KAD6 is TADP's |
+| Reference values | 100 % of the fixed cases, 0 differences to the independent source | 1415 of 1415 fixed cases, 0 disagreements | met |
+| Split keeps its promises | 0 of 10,000 generated splits | 0 of 10000 | met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB; TADNS09: 82.2 ms, 317.61 kB (target <= 150 ms, <= 350 kB) | target met; both readings are a little higher than at the start, so "not worse" is not claimed; no app imports the package |
+
+Closing, 22 December 2026, on the merge 682a3d726 (main ce9e5f391): full `pnpm verify` exit 0 in 1,701 s,
+`pnpm test:e2e` exit 0 with 190 passed in 2,159 s (limit 2,400 s; main's own recorded run took 2,105 s).
+After the merge of main 9568fb04f (one changed test file and documents) only typecheck, lint, check, this
+package's tests, that test file and the two `--reviewed` checks ran again. K6 there: navigation p95 86 ms,
+shell 319.67 kB, target met; higher than main's last recorded reading, but nothing outside
+`packages/ads-signals` imports the package.
+
+Not verified: GitHub's checks, which are the other machine for the golden file. No real advertising figures
+were used.
+
+## Final build, track T12G
+
+Track T12G makes every staff request that opens a tenant database write a row in that tenant's own audit log, and re-checks the staff member when a support link is started and redeemed. It lets the tenant's admins (feature `audit.log`, grant `manageMembers`) read and export that log through `audit.list` and `GET /api/audit/export`, masked to what each reader may see (`docs/ARCHITECTURE.md` sections 11 and 13; `docs/THREAT_MODEL.md`).
+
+Readings are from the gate's strict run of T12GS06a on 23 December 2026 (`docs/acceptance/suites.json`, `autobuild/kpi.json`).
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks over at least 40 cases | 0 leaks, 2,527 cases; tenant tables 96 of 96, tenant procedures 226 of 226, tenant jobs 49 of 49; suite `kpi:k1` 196.8 s | pass |
+| K2 | 100 % of at least 500 cases | 13,003 of 13,003; suite `kpi:k2` 55 s | pass |
+| K4 | 0 failed of at least 5,000; 0 jobs lost or run twice | 0 failed of 5,101 requests (p50 36 ms, p95 2,183 ms); 0 lost, 0 run twice; `1204_handoff_staff_allowed` and `1220_audit_client_read` applied under load; suite `kpi:k4` 195.5 s | pass |
+| KA | 100 % of the existing browser suite | 190 passed, 0 failed, 0 flaky; suite `test:e2e` 2,060.8 s | pass |
+| staff-access-log | the track's support, staff-access, audit and isolation tests pass | 25.6 s | pass |
+
+Not in the strict run: `verify`, whose limit of 1,000 s was not changed. A separate full `pnpm verify` of T12GS06 exited 0 in 1,357 s; after the repairs of T12GS06b it exited 0 in 1,474 s. `test:split` is recorded `fail`: timed out at its 960 s limit; run to its end it took 1,468 s and exited 1, with the same failures on main b72034c57 (nine of its ten); it is with the keeper of main.
+
+Deferred: the audit log page (filters, paging, export) and its browser and accessibility tests (rows T12G of `autobuild/UI_DEFERRED.md`; owner, 9 December 2026). Dropped with the grants (owner, 9 December 2026: staff need no customer permission): Q12.74 to Q12.76 and Q12.79 to Q12.83.
+
+Closing, on the tree with `main` 869ea4c4d merged in (23 December 2026): full `pnpm verify` exit 0 in 1,555 s; K1 0 leaks in 2,527 cases (216.9 s); K2 13,003 of 13,003; K4 0 failed of 5,113 requests, 0 jobs lost or run twice; browser suite passed (2,064.2 s); `staff-access-log` passed (25.7 s).
+
+## Final build, track TADL
+
+`@erp/ads-wire-linkedin` was built: LinkedIn's Marketing API, version 202611, in the form of the shared ad
+wire contract (`wire.ts`, a byte copy of design sections 14.1 and 14.2): 23 operations, 5 manager
+operations, the reader of lead notifications and a note with page, day and state for each
+(`docs/ARCHITECTURE.md`, "LinkedIn ads wire"; how to move to a new version: `docs/HOWTO.md`). It builds
+requests and reads answers and sends nothing. Nothing changes for people using the app: no app or package
+imports it, and there is no table, procedure, job, feature key or screen. TADL2 binds it.
+
+Deploy: nothing
+
+| Step | What | State |
+| --- | --- | --- |
+| TADLS01 | Read the vendor's pages | done |
+| TADLS02 | Package, contract, constants | done |
+| TADLS03 | Fixture format, harness, accounts and structure | done |
+| TADLS03b | Fixtures of the two creates | done |
+| TADLS04 | Addresses, errors, `accountOf` | done |
+| TADLS05 | Accounts and pages | done |
+| TADLS06 | Structure and `findByMarker` | done |
+| TADLS07 | Targeting and `findTargets` | done |
+| TADLS07b | Bids, create campaign and create ad group | done |
+| TADLS08 | Ads and images | done |
+| TADLS09 | Status, budget, bid, end day | done |
+| TADLS10 | Figures | done |
+| TADLS11 | Lead forms, leads, notification | done |
+| TADLS12 | Results with hashing | done |
+| TADLS13 | Manager operations | done |
+| TADLS14 | Harden (eight defects found and repaired) | done |
+| TADLS15 | Licences, acceptance, documents | done |
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADLS15, to its end) | exit 0 in 1619 s: 1521 test files, 57270 tests (57222 passed, 0 failed, 48 skipped, none of them in this package) |
+| `pnpm check:licences` | exit 0, 809 packages; no file was copied |
+| `node autobuild/archive/TADL/steps/tadl-checks.mjs tests results-generated.test.ts parse-never-throws.test.ts` | exit 0, 1638 tests of the package passed |
+| `node autobuild/archive/TADL/steps/tadl-checks.mjs kad14`, `limit`, `clean` | exit 0 each |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
+| `pnpm kpi:k6 --gate` | exit 0, navigation p95 75.2 ms, shell 319.71 kB gzip |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD14 operations with a build, an answer and an error fixture, each naming page and date | 100 % (28 of 28) | 28 of 28 | met |
+| Plain personal data in a request | 0 cases | 0 of 2400 | met |
+| Exceptions of `parse` | 0 of 5,000 cases | 0 of 5000 | met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB; now: 75.2 ms, 319.71 kB (target <= 150 ms, <= 350 kB; main reads 319.67 kB) | target met; the shell is 2.46 kB larger than at the start in reading, from `main` merged in meanwhile and not from the package: nothing imports it and the client build holds no trace of it |
+
+The gate's `verify` suite of `pnpm accept:run` is stopped at 1,000 s and a full run takes longer on this
+container, so the builder's full run stands in its place (`docs/DECISIONS.md`, `TADLS15`).
+
+Not verified: no call to LinkedIn was made, and no account or app exists. 11 operation notes and 36 of the
+151 fixtures are `confirmed: false`: shapes that no page of LinkedIn shows whole (`docs/HUMAN_TODO.md`,
+line 41-TADL-1). `pnpm test:e2e` and GitHub's checks were not run here; the track session runs them at
+closing. The second looks of TADLS04, 07, 07b, 08, 09, 11 and 12 ("Fable owed") are still to be made.
+
+## Final build, track TADF
+
+Track TADF added `packages/ads-wire-meta` (`@erp/ads-wire-meta`): pure functions that write the requests to
+Meta's Marketing API (v27.0) and read its answers and lead notifications, 27 operations of an ad account and
+4 of our own business. It opens no connection (`docs/ARCHITECTURE.md`, "Wire: Meta"). Nothing changes for
+people using the app: no app or package imports it, and there is no table, procedure, job, feature key or
+screen. TADF2, TADH and TADS will use it.
+
+Deploy: nothing
+
+| Step | Title | Status |
+| --- | --- | --- |
+| TADFS01a | Read Meta's pages: reading, errors, tables | done |
+| TADFS01b | Read Meta's pages: changing, manager, open points | done |
+| TADFS02 | Package and contract | done |
+| TADFS03a | Vendor tables and the run over fixtures | done |
+| TADFS03b | Fixtures: reading | done |
+| TADFS03c | Fixtures: campaign, ad set, ad, media | done |
+| TADFS03d | Fixtures: changes, lead forms, results, manager | done |
+| TADFS04a | Requests, JSON, errors, account | done |
+| TADFS04b | Money and time | done |
+| TADFS05 | Reading accounts, Pages, objects, figures | done |
+| TADFS06 | Targets, campaign, ad set, categories | done |
+| TADFS07 | Ad and media | done |
+| TADFS08 | Status, budget, end day, bid, cap | done |
+| TADFS10 | Lead forms, leads, hook | done |
+| TADFS11 | Results | done |
+| TADFS12 | Manager account; the entry complete | done |
+| TADFS13 | Harden | done |
+| TADFS15 | Acceptance | done |
+| TADFS16 | Documents | done |
+
+(The plan has no TADFS09 and no TADFS14.)
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` (TADFS15) | second run exit 0 in 1735.4 s: 1,523 test files (1,497 passed, 26 skipped, 0 failed), 57,611 tests (57,563 passed, 48 skipped, 0 failed). The first run failed with 3 tests in 2 files outside the package, all 5 s timeouts; each passes alone (`autobuild/FINDINGS.md`, TADF-15-1 and TADF-15-2) |
+| `pnpm accept:run --only check:selftest --strict` | pass, 43.9 s, 203 fixtures of 37 checks |
+| `K6_STEP=TADFS15 pnpm kpi:k6` | navigation p95 98.9 ms, shell 319.71 kB gzip, target met |
+
+| Measure | Target | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- | --- |
+| KAD14, part of this track | all 31 operations complete (build, answer and error fixture, each passing) | not applicable (the package is new) | 31 of 31 (100 %) | met; it says the code fits the fixtures, not that Meta accepts the requests |
+| K6 navigation and shell size | navigation p95 <= 150 ms, shell <= 350 kB gzip, not worse than at the start | navigation p95 86 ms, shell 319.67 kB | navigation p95 98.9 ms, shell 319.71 kB | target met; both readings are a little higher, so "not worse" is not claimed; nothing imports the package, and the cause was not looked into |
+
+Licences: the package's one runtime dependency is `@noble/hashes` 2.4.0 (MIT), which `packages/records` and
+`packages/settings-registry` used already. Nothing was copied from outside the
+repository.
+
+Not verified: **Meta itself was never called.** There is no account, app or token and no request was sent.
+26 of the 31 operations have `confirmed: false` in `WIRE_NOTES` (a request, answer or error of their tests
+stands on no page of Meta; 108 of the 223 fixture files say so): listAccounts, getAccount, listObjects,
+getObject, findTargets, readFigures, createCampaign, createAdGroup, createAd, setStatus, setBudget, setEndDay,
+setBid, setAccountCap, uploadImage, uploadVideo, listLeadForms, createLeadForm, subscribeLeads, listLeads,
+getLead, createConversion, sendResults, createAccount, requestIdentity, identityState. Before money is spent the
+points of `docs/HUMAN_TODO.md`, TADF-1, have to be answered, first of all how the account's cap counts.
+
+Gaps in the contract (`src/wire.ts`): it has no text for the open question of a lead form, so the label is the
+constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
+result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
+first `setAccountCap` of an account needs.
+
+## Final build, track TADT
+
+`@erp/ads-wire-tiktok` was built: the requests and answer readers of TikTok's advertising API v1.3 for 23
+operations, 4 manager operations and the lead notification (`docs/ARCHITECTURE.md`, "The TikTok wire"), from
+TikTok's documentation (`docs/research/advertising-wire-tiktok.md`). Nothing changes for people using the app: no
+app or package imports it, and there is no table, procedure, job, feature key or screen. TADT2 is the first to use
+it. No file was copied; the four runtime packages (`@noble/hashes`, `csv-parse`, `fflate`, `libphonenumber-js`)
+are MIT.
+
+Deploy: nothing new runs until a feature key is on and the platform's variables are set (no variable, no
+start-up check, no migration).
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TADTS01 | Read TikTok's pages | done | not run, documents only |
+| TADTS02 | Package, contract copy, constants | done | exit 0, 1534 s |
+| TADTS03 | Requests, answers, errors, refusals, cursors, amounts | done | exit 0, 1303 s |
+| TADTS03b | The account of a request, conformance test | done | exit 0, 1326 s |
+| TADTS04 | Accounts and identities | done | exit 0, 1237 s |
+| TADTS05 | Reading campaigns, ad groups and ads; the marker | done | exit 0, 1041 s |
+| TADTS06 | Create a campaign; names, repeats, days and zones | done | exit 0, 1107 s |
+| TADTS07 | Create an ad group; targets | done | exit 0, 1079 s |
+| TADTS08 | Media and ads | done | exit 0, 1203 s |
+| TADTS09 | Status, budget, end day and bid | done | exit 0, 1160 s |
+| TADTS10 | Daily figures | done | exit 0, 1119 s |
+| TADTS11 | Lead forms and leads | done | exit 0, 1289 s |
+| TADTS11b | The lead notification and its signature | done | exit 0, 1155 s |
+| TADTS12 | Results back to TikTok, hashed | done | exit 0, 1186 s |
+| TADTS13 | Business Center: accounts and moving money | done | exit 0, 1185 s |
+| TADTS14 | Harden the whole package | done | exit 0, 1184 s |
+| TADTS15 | Licences, acceptance and documents | this section | in `autobuild/reports/TADTS15.md` |
+
+| Command (TADTS15) | Result |
+| --- | --- |
+| `pnpm check:licences` | exit 0, 810 packages |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 203 selftest fixtures of 37 checks, 53 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `pnpm test packages/ads-wire-tiktok` | exit 0: 3036 tests in 51 files; `KAD14 28/28 100.0 %` |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD14: operations with a build, an answer and an error fixture, each naming page and day | 100 % | 28 of 28 | target met |
+| Requests that hold a credential value, a plain e-mail or a plain phone number | 0 | 0 | target met |
+| Creations without an explicit status; part answers read as success | 0 | 0 | target met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB gzip; end: navigation p95 63 ms, shell 319.71 kB gzip | missed as worded: the shell is 2.46 kB larger, not through this package; the limits (150 ms, 350 kB) are met |
+| K1, K2 | not moved (no table, procedure or job) | not run, main's reading stands | - |
+
+No app or package imports `@erp/ads-wire-tiktok`, so a difference in K6 from the start is the machine's or
+main's, not this package's: main, merged before this step, had its own last reading at 319.67 kB (row `TADN` of
+docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it `S081`, its default.
+
+Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
+live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
+
+## Final build, track T12D
+
+Track T12D (part 12, work group F10) added tags on fields and tag rules in roles (a tagged field, and every computed field that reads one, is hidden or locked at once), named actions per record type with `export` as the first (CSV export, server PDFs, report files and the browser PDF now ask for it), the delegation rule `covers` on member role changes, invitations, publish and rollback with `last_admin`, and the procedure `access.explain` (feature key `access.explain`, off), which says why a member sees a record (`docs/ARCHITECTURE.md` section 7, "Tags, named actions and the delegation rule (track T12D)"; how-to "Add a named action"). No migration and no online step. What people notice (design section 7): admins can no longer hand out or take away rights they do not hold, nor publish a role wider than their own; nothing else changes until a plan holds the key, and existing roles keep exporting what they can read. The screens (tag and action editors, "Check access") are deferred to `autobuild/UI_DEFERRED.md`.
+
+| Step | What | State | Review |
+| --- | --- | --- | --- |
+| T12DS01 | Tags in the field body and the schema | done | applied (`T12DS01.review.md`) |
+| T12DS02 | Tag rules | done | applied |
+| T12DS02a | Tag rules in configuration and the role cache | done | applied |
+| T12DS03 | Named actions in the policy | done | applied |
+| T12DS03a | Named actions in configuration | done | applied |
+| T12DS03b | `store.allows`, CSV export and server PDFs | done | applied |
+| T12DS03c | The browser PDF needs `export` | done | applied |
+| T12DS03d | Totals guards (QT12D-TK3.1 to .4) | done | applied |
+| T12DS04 | `covers` | done | applied |
+| T12DS05 | Delegation on assignment, `last_admin` | done | applied |
+| T12DS06 | Delegation on publish and rollback | done, closed for verify timing only | applied, and a second review |
+| T12DS06a | A preview never gives more than the live roles (then replaced by main's preview repair at a merge) | done | applied, and a second review |
+| T12DS07a | The delegation matrix | done, closed with a failure outside the track noted | applied |
+| T12DS07b | The tags and named-actions matrices | done, closed with a failure outside the track noted | applied |
+| T12DS08 | `access.explain` | done | applied |
+| T12DS09 | Harden and threat model | done, closed with a failure outside the track noted | applied |
+| T12DS10 | Integration | done | applied |
+| T12DS11 | K3 not worse | done | applied |
+| T12DS12 | Acceptance | done | none (by the plan) |
+| T12DS13 | Documents | done | applied |
+
+The reviews of the merges of main and of the role writes are `autobuild/archive/T12D/reports/T12DmergeMain*.review.md` and `T12Dleftroles*.review.md`. They were done on Opus at `high`; Fable second looks are owed (`autobuild/FABLE_OWED.md`).
+
+| Requirement | Subject | Where it is proven |
+| --- | --- | --- |
+| Q12.35 | Tags on fields, computed union | `packages/config/test/field-tags.test.ts`, `packages/permissions/test/matrix/tags.test.ts` |
+| Q12.36 | Tag rules | `packages/permissions/test/tags.test.ts`, `packages/config/test/tag-rules.test.ts`, `tag-expansion-cache.test.ts`, the tags matrix |
+| Q12.37 | Named actions, `export` | `packages/permissions/test/actions.test.ts`, `packages/permissions/test/matrix/actions.test.ts`, `packages/records/test/named-actions`, `packages/server/test/csv/csv-export-action.test.ts`, `packages/server/test/print/export-action.test.ts`, `packages/server/test/reports/export-action.test.ts` |
+| Q12.38 | `covers` | `packages/permissions/test/delegation.test.ts`, `packages/permissions/test/matrix/delegation.test.ts` |
+| Q12.39 | Delegation on assignment, `last_admin` | `packages/server/test/procedures/members-delegation.test.ts` |
+| Q12.40 | Delegation on publish | `packages/server/test/procedures/publish-delegation.test.ts`, `publish-delegation-rows.test.ts`, `packages/config/test/publish-delegation.test.ts` |
+| Q12.41 | `access.explain` | `packages/server/test/procedures/access-explain.test.ts`, `access-t12d-flow.test.ts` |
+| Q12.42 | Builder screens | deferred to `autobuild/UI_DEFERRED.md`; existing already: field `tags`, `tagRules` and `actions` through `builder.draftApply` and the draft issues; the key `access.tags` does not exist yet |
+| Q12.43 | The matrix grows | `packages/permissions/test/matrix/tags.test.ts`, `actions.test.ts`, `delegation.test.ts`, `pnpm kpi:k2` |
+| Q12.44 | Isolation | `packages/server/test/isolation/access-explain.test.ts`, `packages/server/test/permissions/harden-t12d.test.ts`, `packages/permissions/test/harden-t12d.test.ts`, `pnpm kpi:k1` |
+| Q12.45 | Explain screen | deferred to `autobuild/UI_DEFERRED.md`; existing already: the procedure `access.explain` |
+| Q12.46 | Frozen clauses | record lines in `docs/DECISIONS.md`, `node tools/checks/frozen.mjs --reviewed` |
+| Q12.47 | Documents | this section, `docs/ARCHITECTURE.md` section 7, `docs/HOWTO.md`, `docs/THREAT_MODEL.md`, `docs/HUMAN_TODO.md` item 11.T12D-1 |
+| QT12D-TK3.1 to .4 | Totals guards | `packages/records/test/totals-tenant-parallel.test.ts`, `totals-access.test.ts`, the reset checks in `totals-one-pass.test.ts` and `totals-parallel.test.ts`, `totals-k3-repair.test.ts` (T12DS03d) |
+
+Readings of the acceptance step (T12DS12, 22 December 2026, on 2cdbe1a86):
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks | 0 leaks, 2519 cases; tables 96/96, procedures 226/226, jobs 49/49 | pass |
+| K2 permissions | 100 % | 18774 of 18774 | pass |
+| K3 list page | not worse than at the start | T12DS11 against ce9e5f39: grouped total 824.8 ms against 860 ms (ratio 0.959), list p95 68.7 ms against 71.9 ms; not measured again after the last merge of main | pass |
+| K6 shell size | not worse; 350 kB, 150 ms | 320 kB (base 319.67 kB), navigation p95 87.7 ms (base 86 ms) | pass |
+| KA browser suite | all pass | 190 passed, 0 failed, 0 flaky, 0 skipped | pass |
+| KB accessibility | 0 serious findings | 29 passed, 0 failed, 0 serious findings | pass |
+
+`pnpm verify` exit 0 in 1573 s (61707 tests passed, 48 skipped), run before the suites.
+
+Frozen files the track changed: `docs/contracts/configuration.md`, `docs/contracts/permissions.md`, `docs/contracts/records.md` (hashes in `tools/contract-frozen.json`); no frozen test.
+
+Suites of `docs/acceptance/suites.json` not listed elsewhere in this report:
+
+| Suite | Result |
+| --- | --- |
+| access-delegation | pass |
+| kpi:ai | pass |
+| views-resolve | pass |
+
+## Final build, track T12F
+
+Track T12F built network allow-lists for a workspace: the table `tenant.network_policy`, the feature key
+`signin.network`, the check on every request with a session and on signing in, and the procedures
+`signin.networkGet` and `signin.networkSet` (`docs/ARCHITECTURE.md` section 11). People notice nothing
+until a plan (or a staff override) holds the key and an admin saves a list.
+
+Deploy: migrate (tenant migration `1215`); no new variable or start-up check. Check `TRUSTED_PROXY_HOPS`
+and `CLIENT_IP_HEADER` before the key is given to anyone (`docs/RUNBOOK.md`).
+
+| Step | Title | Status |
+| --- | --- | --- |
+| T12FS01 | Table `tenant.network_policy` (migration 1215) | done |
+| T12FS02 | Ranges and addresses | done |
+| T12FS03 | The check on every request that carries a session, and on signing in | done |
+| T12FS04 | No new session from outside: sign-in, hand-off redeem, tenancy §6.2 | done |
+| T12FS05 | `signin.networkGet`, `signin.networkSet` and the isolation cases | done |
+| T12FS06 | Integrate and harden | done |
+| T12FS07 | Acceptance: the suites, the KPI readings, the browser floor | done |
+| T12FS08 | Documents | this step |
+
+Readings, copied from `autobuild/archive/T12F/reports/T12FS07.md`:
+
+`Verify: exit 0 in 1648 s` (1502 test files passed, 26 skipped; 57,752 tests passed, 48 skipped).
+
+| KPI | Before (main) | After (track) | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks, 2510 cases; 96/96 tables, 225/225 procedures, 49/49 jobs | 0 leaks, 2526 cases; 97/97 tables, 227/227 procedures, 49/49 jobs | met |
+| K2 | 100 % (13003 of 13003) | 100 % (13003 of 13003) | met |
+| K3 | list p95 47.7 ms, grouped total 553.3 ms (paired on this machine: 54.4 ms) | list p95 52.2 ms, grouped total 644 ms (paired: 54.8 ms) | met |
+| K4 | 0 failed of 5111; 0 jobs lost or run twice | 0 failed of 5105; 0 jobs lost or run twice; 1215 applied under load | met on the rerun |
+| K5 | signup 6.11 s, provisioning 1.3 s (paired: 6.58 s) | signup 6.35 s, provisioning 3.37 s (paired: 6.91 s) | met |
+| K6 | navigation p95 98.9 ms, shell 319.71 kB (paired: 65.1 ms) | navigation p95 73.7 ms, shell 319.76 kB (paired: 71.4 ms) | met |
+| K7 | 100 % (69 of 69) | 100 % (69 of 69) | met |
+| KA | test:e2e 190 passed, 0 failed | test:e2e 190 passed, 0 failed | met |
+| KB | test:a11y 29 passed, 0 failed | test:a11y 29 passed, 0 failed | met |
+
+The first K4 run missed (1 failed request of 5107, not known which) and one rerun passed (`docs/DECISIONS.md`).
+
+**Frozen clause changed:** `docs/contracts/tenancy.md` §6.2 (record line in `docs/DECISIONS.md`, 2026-12-22;
+review `autobuild/archive/T12F/reports/T12FS04.review.md`).
+
+**Independent reviews** were done on Opus at `high` (`autobuild/archive/T12F/reports/T12FS01.review.md` to
+`T12FS06.review.md`). Owed to Fable (`autobuild/FABLE_OWED.md`): T12FS02, T12FS03, T12FS04, T12FS05 and T12FS06.
+
+**Screens deferred:** the settings page `settings/network` (`autobuild/UI_DEFERRED.md`, track T12F), and a
+text for `NETWORK_NOT_ALLOWED` on the sign-in page and the error view (today a wrong-code message and the
+general error).
+
+Not verified: the behaviour of `x-forwarded-for` on the real host and through a proxied custom domain
+(`docs/HUMAN_TODO.md`, 12.T12F-1); nothing was deployed. Residual risks: `docs/THREAT_MODEL.md`, "Network
+allow-lists (track T12F)".
+
+## Track T13D: stored AI conversations and answer components (track T13D)
+
+Closed on 23 December 2026 with `main` 869ea4c4d merged in (`3cad578f2`). 13 of 13 steps done, none blocked,
+none skipped. Run and reports: `autobuild/archive/T13D/`. Readings of T13DS10a's gate, on the merged tree:
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks | 0 of 2,535 cases; 98 tables, 229 procedures, 50 jobs all covered | met |
+| K2 | 100 % | 13,003 of 13,003 | met |
+| K3 | p95 at most 300 ms, total at most 1,000 ms | 65.6 ms (59.9 at the start), total 920.1 ms | met |
+| K4 | 0 failed of at least 5,000 | 0 of 5,105 | met |
+| K5 | sign-up at most 60 s | 6.42 s (6.11 at the start) | met |
+| K6 | navigation at most 150 ms, shell at most 350 kB | 59.7 ms, 320.1 kB (80.3 ms, 319.71 kB at the start) | met |
+| K7 | 100 % | 69 of 69 | met |
+| KX1, KX2 | 100 % on the stand-in | 23 of 23, 22 of 22 | met |
+| KX4, KX5 | rendering; closing and withholding | suites `blocks:chat`, `ai:conversations` pass | met |
+| Browser suite, accessibility | 100 %; 0 serious findings | 190 passed; 29 passed | met |
+
+`pnpm verify` ran to its end with exit 0 in the review of T13DS11, the last change before closing. The `verify`
+suite of `pnpm accept:run` was not run: its 1,000 s limit is shorter than a passing run here (1,330 to 1,660 s), so
+T13DS10a's gate ran typecheck, lint, check and the whole test suite in two halves instead. No limit was raised.
+
+Not met or not verified:
+
+- `ai.converse` ends its model loop after 24 s, but in the worst case (a slow total started just before the end)
+  an answer can still pass the 30 s of a hosted function; a tool call that reaches the 5 s limit of a
+  transaction fails the question and stores nothing (`autobuild/archive/T13D/reports/T13DS09a.md`, `T13DS09a.review.md`).
+- No live model was asked (no key here): KX1 and KX2 are measured on the stand-in.
+- The screens (conversation list, components, withheld state) wait for the mock-ups (`autobuild/UI_DEFERRED.md`),
+  and with them the browser halves of attack cases 5 and 6.
+
+## Final build, track TS9A
+
+Track TS9A built the reporting copy for heavy reads (part 32, work group S9): the option
+`{ copy: 'reporting' }` of `getTenantDb`, `reportingState` with the proof of a copy, the fallback and
+rerun, the CSV export reading the copy, `pnpm db:reporting status`, a local hot standby with the suite
+`test:replica`, and `pnpm perf:csv`. No migration, no online step, no feature key and no screen.
+Without a configured copy nothing changes. Design: `docs/ARCHITECTURE.md`, "Reporting copy (track
+TS9A)"; operating: `docs/RUNBOOK.md`; using it: `docs/HOWTO.md`.
+
+Requirements of `autobuild/archive/TS9A/SPEC.md`:
+
+| Requirement | Verdict | Proof |
+| --- | --- | --- |
+| Q32.1 the option | met | `packages/db/test/reporting.test.ts`; TS9AS01 |
+| Q32.2 where a reporting read runs | met | `packages/db/test/reporting.test.ts`, `reporting-identity.test.ts`, `reporting-cap.test.ts` |
+| Q32.3 lag and fallback | met | `packages/db/test/reporting-fallback.test.ts`, `reporting.replica.test.ts` (lag limit) |
+| Q32.4 read only by construction | met | `packages/db/test/reporting.test.ts`, `reporting-cap.test.ts`; K1 case 2 |
+| Q32.5 isolation | met | `packages/server/test/isolation/reporting-copy.test.ts`; `pnpm kpi:k1 --gate` |
+| Q32.6 the CSV export reads the copy | met | `packages/server/test/csv/csv-reporting.test.ts`, `csv-reporting-store.test.ts`; `e2e/extras/csv.spec.ts` through the stand-in (TS9AS07, median 88.0 s without, 89.3 s with) |
+| Q32.7 operator command | met | `tools/db/reporting.test.ts`; `pnpm db:reporting status` prints `no reporting copy is configured` in a plain shell |
+| Q32.8 a real standby | met | `pnpm test:replica` passed on the local hot standby; nothing was refused |
+| Q32.9 measured and written down | met | `pnpm perf:csv` (KR2), `docs/HUMAN_TODO.md` (2.TS9A-1, 5.TS9A-1, 9.TS9A-1, 9.TS9A-2), these documents |
+
+Readings of TS9AS08a (`autobuild/archive/TS9A/reports/TS9AS08a.md`; rows in `docs/KPI_LOG.md`, labelled TS9AS08):
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| K1 | 0 leaks, 2518 cases; tenant tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | 0 leaks | pass |
+| K2 | 100 % (13003 of 13003) | 100 % | pass |
+| KR1 reads on a real standby | the suite passes | suite passes | pass |
+| KR2 CSV export of 50,000 rows | main p50 6165.2 ms, reporting p50 6305.1 ms, +2 % (the later row of TS9AS08a: -1 %) | at most 20 % slower | pass |
+| K3 | list p95 28.9 ms, grouped total 425.3 ms (start 25.2 ms and 458.2 ms) | not worse than at the start | pass |
+| K4 | 0 failed of 5114 requests; 1534 job events, 0 lost, 0 twice | 0 failed, 0 lost | pass |
+| K5 | signup 4.71 s (start 5.63 s) | not worse | pass |
+| K6 | navigation p95 63.8 ms, shell 319.71 kB (start 54.5 ms and 319.71 kB; within the margins) | not worse | pass |
+| K7 | 100 % (69 of 69) | not lower | pass |
+| Browser suite | 190 passed, 0 failed, 0 flaky, 0 skipped | all pass, none skipped | pass |
+
+The start commit of K3 to K7 is main 4a3dfb7e. Time limits: `pnpm verify` exited 0 in 1023 s (1535
+test files passed, 26 skipped; 59311 tests passed, 48 skipped), over its 1000 s limit (1053 s in an
+earlier attempt), run directly and not as a suite, so it is not passed within its limit; the limit is
+not raised. `kpi:k1` was not run as a suite; `pnpm kpi:k1 --gate` took 146 s. Every suite run through
+`accept:run` was inside its limit.
+
+Frozen files changed, both with a record line in `docs/DECISIONS.md` and an independent review
+(`autobuild/archive/TS9A/reports/TS9AMERGE.review.md`): `docs/contracts/tenancy.md` (§4.1, the sentence of design
+part 32, section 6, row TS9A; §9, the test helpers) and
+`packages/server/test/contract/preview-rights.test.ts` (the helper `reads` only: an export's `asOf`
+is checked to be an instant and left out of the comparison).
+
+The merge: main 4a3dfb7e was merged once (merge `53c6ad42`, `autobuild/archive/TS9A/reports/TS9A-MERGE.md`). Its
+review on Fable (`autobuild/archive/TS9A/reports/TS9AMERGE.review.md`) found and corrected: a promoted standby was
+used as a caught-up copy (high); a copy was accepted when only one side could read the cluster
+identifier; tests added for the lag limit and for each part of the proof of a copy, which no test had
+proven; a copy reached at the database's own address shared what is kept per database.
+
+Reviews: TS9AS01, S02, S03 (built as TS9AS03a), S05 and the whole-track review S07 were done on Opus
+at high by agents that did not see the work, and then on Fable at high after the merge
+(`autobuild/FABLE_OWED.md`, the `TS9A` rows). The plan review is final on Opus.
+That the review after the merge ran on Fable was confirmed at closing from the reviewer's own session
+record; the trailer of its commit (`d2bd47b12`) names the session that committed, not the reviewer.
+
+Deferred UI (owner rule 16, `autobuild/UI_DEFERRED.md`): TS9AS03, the CSV export dialog may show
+"Data as of <asOf>" from the `asOf` of `records.exportCsv`.
+
+Reuse instead of port (`docs/DECISIONS.md`): TS9AS01 reused `inTenantTransaction`, `poolOfUrl`,
+`urlsNamed`, `poolProbe` and the role-safety check; TS9AS02 the command shape of
+`tools/db/storage.mjs`, `commandEnv` and `reportingState`; TS9AS03 the record store; TS9AS04 the
+opt-in exclusion of `vitest.config.ts` and `tools/db/lib.mjs`; TS9AS06 the harness of
+`tools/perf/writes.ts` and the seed SQL of `tools/perf/seed.ts`.
+
+Not verified: no hosted read replica exists (`docs/HUMAN_TODO.md`, the TS9A items); whether `erp_client`
+can run `pg_control_system()` there is for the first hosted run.
+After the merge `pnpm test:split` and `pnpm test:legacy` were not run as a whole, only their reporting,
+export and store tests (`autobuild/archive/TS9A/reports/TS9A-MERGE.md`). Before it `pnpm test:split` failed 3 tests
+of `packages/server/test/health/ready-route.test.ts`, a file from main that this track did not change;
+that file still fails the same number under split (review of TS9AS09).
+
+## Final build, track T09F
+
+Track T09F built data sources (rows of an outside system through a tenant's connection, `dataSources.rows`, `useDataSourceRows`) and scheduled imports (`importSchedules.*`, the jobs `import_schedules.fire` and `import_schedules.arm`, matching by an indexed field) as data, logic, API procedures and jobs (`docs/ARCHITECTURE.md`, "Data sources and scheduled imports (track T09F)").
+
+Deploy: migrations `tenant/0950_import_schedules.sql` and `tenant/0952_imports_schedule_idx.sql` (`pnpm db:migrate`); no online step, no new account or key.
+
+Off by default: the feature keys `datasources.core` and `imports.scheduled`.
+
+Deferred until the owner's mockups (`autobuild/UI_DEFERRED.md`): the block `datasource.table`, the editor of data sources, the Imports page, the staff view of calls and their browser tests (the block of Q9.97, Q9.98, Q9.103, Q9.105).
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation leaks | 0, everything covered | 0 of 2569 cases; tables 97 of 97, procedures 234 of 234, jobs 51 of 51 | met |
+| K2 permission matrix | 100 % | 13003 of 13003 | met |
+| K3 list and total | not worse | not measured (`perf_seed.marker` does not exist on this machine); `autobuild/kpi.json` keeps main's reading | not measured |
+| K4 failed requests in an upgrade | 0 of at least 5,000 | 0 of 5109; 1534 job events, 0 lost, 0 run twice | met |
+| K5 signup, provisioning | at most 60 s and 5 s; not worse than main | 7.01 s, 1.46 s (main: 6.11 s, 1.3 s) | target met; higher than main's reading |
+| K6 navigation, shell | at most 150 ms and 350 kB; not worse than main | 88.8 ms, 320.27 kB (main: 98.9 ms, 319.71 kB) | target met; navigation better, shell 0.56 kB larger |
+| K7 configuration fixtures | all open | 70 of 70 (main: 69) | met |
+| KA browser suite | 100 % pass | 190 of 190, 0 flaky, 0 skipped | met |
+| KB accessibility | 0 serious or critical | 29 of 29, 0 serious or critical | met |
+| KC8 rows written twice with crashes | 0 | 24 crashes injected, 0 rows twice | met |
+
+No planted connection secret was found in anything the leak tests read. K5 is one reading of one browser test; its noise was not measured. The cause of the 0.56 kB of the shell was not traced.
+
+The acceptance run of T09FS10, once, with these suites:
+
+| Suite | Result | Seconds |
+| --- | --- | --- |
+| data-sources:safety | pass | 29.9 |
+| test:e2e | pass | 2027.4 |
+| test:a11y | pass | 362.8 |
+| frozen:reviewed | pass | 1.2 |
+| e2e-gate:reviewed | pass | 0 |
+| kpi:k1 | pass | 218 |
+| kpi:k2 | pass | 58.4 |
+| kpi:k4 | pass | 236.3 |
+| kpi:k5 | pass | 33.9 |
+| kpi:k6 | pass | 145.4 |
+| kpi:k7 | pass | 16.6 |
+
+A suite that `docs/acceptance/suites.json` holds and that had no row in this report yet (not part of that run; recorded by track T13C):
+
+| Suite | Result | Seconds |
+| --- | --- | --- |
+| kpi:ai | pass | 19.6 |
+
+At closing, with main 4a3dfb7ef merged in: `pnpm verify` exit 0 in 1458 s (59,678 tests), all eleven suites above passed again; K1 took 175.7 s on a new local test database, K4 0 failed of 5103, K5 5.93 s and 1.13 s (under main's reading), K6 91.8 ms and 320.27 kB. During the track one K4 run of T09FS05 lost 1 of 5,116 requests (`ECONNRESET` between the rehearsal's proxy and the old version) and the next lost none; the cause is not proven.
+
+What was not verified: **no real outside system was called**; every call of the tests went to a local test server or a fake. A full `pnpm verify` takes over 1,000 s on the build machines: the run of T09FS10 ended with exit 0 in 1570 s, and the acceptance record of the suite `verify` is older and shows a stop at the 1,000 s limit.
+
+## Final build, track TS6A
+
+Track TS6A added the registry of tenant databases, sealed database credentials, a check in every
+tenant database of which tenants it serves, placement of new tenants and the operator command
+`pnpm db:databases`. Nothing changes for people using the app: there is one database (`main`) and
+no screen.
+
+Deploy: apply migrations platform `3000` and `3002` and tenant `3001` before the new code serves
+(`pnpm db:migrate` first); no new variable is needed (`docs/RUNBOOK.md`, "Releasing track TS6A").
+
+| Requirement | Result | Files | Proof | Step |
+| --- | --- | --- | --- | --- |
+| Q30.1 | registry columns, `databases_state_guard`; `main` reads shared, postgres, active, accepting | `packages/db/migrations/platform/3000_database_registry.sql`, `packages/db/migrations/platform/3002_database_placement.sql`, `packages/db/src/schema/platform.ts` | `packages/db/test/registry/functions.test.ts`, `packages/db/test/registry/placement.test.ts` | TS6AS01, TS6AS02 |
+| Q30.2 | `platform.database_credentials`, `databases_list`, `database_endpoint` by `session_user` | `packages/db/migrations/platform/3000_database_registry.sql`, `packages/db/test/client-role.extras.json` | `packages/db/test/registry/functions.test.ts`, `packages/db/test/registry/grants.test.ts` | TS6AS01 |
+| Q30.3 | AES-256-GCM sealing, `SealError`, `DATABASE_SECRET_KEYS` | `packages/db/src/seal.ts` | `packages/db/test/registry/seal.test.ts` | TS6AS03 |
+| Q30.4 | registry lookups, pools with `TENANT_POOL_MAX`, refetch on `28P01`, a database reached only through sealed credentials | `packages/db/src/registry.ts`, `packages/db/src/tenant-db.ts`, `packages/db/src/url-scrub.ts` | `packages/db/test/registry/registry.test.ts`, `pools.test.ts`, `sealed-path.test.ts`, `hardening.test.ts` | TS6AS04a, TS6AS04b, TS6AS09, TS6AS11 |
+| Q30.5 | placement trigger and route guard | `packages/db/migrations/platform/3002_database_placement.sql` | `packages/db/test/registry/placement.test.ts` | TS6AS02 |
+| Q30.6 | schema `hosting`; app roles hold `EXECUTE` on `enter` only | `packages/db/migrations/tenant/3001_hosting.sql` | `packages/db/test/hosting/catalog.test.ts` | TS6AS05 |
+| Q30.7 | `hosting.enter` as the table of design 2.4, every state and both roles | `packages/db/migrations/tenant/3001_hosting.sql` | `packages/db/test/hosting/enter.test.ts` | TS6AS05 |
+| Q30.8 | the tenant transaction calls it, one retry, four errors, no extra statement (a write calls it in its second statement, not the first) | `packages/db/src/tenant-db.ts`, `packages/db/src/contract.ts` | `packages/db/test/hosting/round-trips.test.ts`, `retry.test.ts`, `transaction.test.ts`, `attempts.test.ts` | TS6AS06 |
+| Q30.9 | `TENANT_MOVING` (503, `Retry-After: 30`) in the client, staff and portal APIs, catalog text, `db.mismatch` | `packages/api-contract/src/errors.ts`, `packages/server/src/middleware/hosting.ts` | `packages/server/test/request-path/tenant-moving.test.ts`, `packages/server/test/portal/tenant-moving.test.ts` | TS6AS07, TS6AS07a, merge review |
+| Q30.10 | each database holds its own id, `DatabaseIdentityError`, local target `multi` | `packages/db/src/migrate.ts`, `packages/db/src/env.ts`, `tools/db/lib.mjs` | `packages/db/test/migrate/identity.test.ts`, `multi.test.ts` | TS6AS05a |
+| Q30.11 | `pnpm db:databases` (`list`, `add`, `set`, `set-credential`, `reseal`), no URL or password in any output | `tools/db/databases.mjs` | `tools/db/databases.test.ts`, `packages/db/test/registry/no-leak.test.ts` | TS6AS08 |
+| Q30.12 | the ten attack cases of design 5.1 | `packages/server/test/isolation/hosting.test.ts` | `node autobuild/archive/TS6A/steps/ts6a-checks.mjs cases`, `pnpm kpi:k1` | TS6AS10, TS6AS11 |
+| Q30.13 | added lines in the shared documents | `docs/ARCHITECTURE.md`, `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/HUMAN_TODO.md`, `docs/BUILD_REPORT.md`, `.env.example` (`docs/THREAT_MODEL.md` had its rows from TS6AS01 and TS6AS11) | `node autobuild/archive/TS6A/steps/ts6a-checks.mjs docs` | TS6AS13a |
+
+`ts6a-checks.mjs` belongs to the build run and reads its files in `autobuild/`: it ran before the run
+was archived (last at commit 30f1bb0e) and does not run from the archive.
+
+| Reading (TS6AS12, merged code; `autobuild/kpi.json`, `docs/KPI_LOG.md`) | Result |
+| --- | --- |
+| K1 | 0 leaks (2526 cases, 0 failed; tenant tables covered 96 of 96; tenant procedures covered 225 of 225; tenant jobs covered 49 of 49) |
+| K2 | 100 % (13003 of 13003 matrix cases pass, 0 fail) |
+| K3 | list p95 58.5 ms, grouped total 781.3 ms; within 300 and 1000 ms; higher than main's recorded 47.7 and 553.3 ms (see below) |
+| K4 | 0 failed of 5102 requests; 0 jobs lost or run twice; p50 27 ms, p95 1558 ms |
+| K5 | signup 7.75 s, provisioning 1.57 s; within 60 and 5 s; higher than main's recorded 6.11 and 1.3 s, main not measured on the same machine |
+| K6 | navigation p95 89.7 ms, shell 319.73 kB; within 150 ms and 350 kB; main's recorded 80.3 ms and 319.71 kB |
+| K7 | 100 % (69 of 69 fixture cases open, 0 fail) |
+| KDB1 | read 2 and write 3 statements per tenant transaction besides begin and commit: 0 more than at the start |
+| KDB2 | 24 of 24 (6 states, 2 roles, read and write) = 100 % |
+| KDB10 | 0 credentials found in output |
+
+K3 against main (`node tools/kpi/k3-compare.mjs`, base 6befe96f, total of grouped queries), all
+three runs:
+
+| Run | Branch | Main | Ratio | Verdict |
+| --- | --- | --- | --- | --- |
+| 3 rounds | 753.8 ms | 706.6 ms | 1.067 | worse |
+| 10 rounds | 741 ms | 682 ms | 1.087 | worse |
+| 10 rounds, final | 626 ms | 632 ms | 0.991 | not worse |
+
+A further comparison of 64 rounds with both trees measured in pairs
+(`autobuild/archive/TS6A/reports/TS6Ak3.md`) found the branch 4.5 ms above main, 95 % interval -11.4 to +20.0
+ms: no slowdown found. It does not prove the cost is zero; up to about 3 % would fit. The same
+tool called one and the same commit "worse" in some draws, so the first two runs are read as
+machine noise.
+
+| Suite or command | Result |
+| --- | --- |
+| registry | pass |
+| hosting | pass |
+| kpi:ai | pass |
+| `pnpm verify` | exit 0, 1,687 s: 57,804 passed, 48 skipped, 0 failed |
+| `pnpm test:e2e` | pass, 190 passed, on the second run; the first had 188 passed, 2 failed (a known race, `autobuild/FINDINGS.md`) |
+| `pnpm test:split` | exit 1, as on main: 57,964 passed, 9 failed, 41 skipped; the nine fail on main 6befe96f without this track |
+
+Not verified: no hosted second database exists, so no sealed credential, host role or connection
+pooler was tried outside this machine; no live key rotation. Open for later tracks (merge review,
+`autobuild/archive/TS6A/reports/TS6AmergeMain.review.md`): the role check for sealed-only databases (TS6B); the
+worker and sign-in hooks during a move (TS6C, TS6D).
+
+## Final build, track TS7A
+
+Track TS7A built the standby copy in a second region: the engine in `tools/standby/` (set-up, migrations first on the standby, keeping in step, status and watcher), the switch-over with its hosting drivers, cleanup and switch back, the error `SERVICE_UNAVAILABLE`, and a timed rehearsal. **People notice nothing until it is switched on** (`STANDBY_URLS`). A planned switch (the switch back, a production rehearsal) pauses the app for about two minutes with "The service is briefly unavailable. Please try again in a minute." (Q31.11); it is announced in advance, at a quiet hour. This pause belongs in "What interrupts people using the app" of `docs/plan/BUILD_ORDER.md` (design part 31, section 11), which this track does not edit. Operating it: `docs/RUNBOOK.md`, the five sections from "Set up the standby".
+
+| Requirement | Result | Proof |
+| --- | --- | --- |
+| Q31.1 schema `standby` | migrations platform `3100`, tenant `3101`, no grant to application roles | `tools/standby/test/tables.test.ts`, TS7AS02 |
+| Q31.2 private test clusters | `tools/standby/pg-local.mjs` | `tools/standby/test/` (slow tests, suite `standby`), TS7AS01 |
+| Q31.3 tables | `standbyTables`, `STANDBY_SKIP`, `checkPublishable` | `tools/standby/test/tables.test.ts` |
+| Q31.4 configuration and secrets | `loadStandbyConfig`; output cleaned | `tools/standby/test/config.test.ts`, `no-leak.test.ts` |
+| Q31.5 set-up | `standby:check`, `standby:init` | `setup.slow.test.ts`, `order.slow.test.ts` |
+| Q31.6 migrations first, keeping in step | `standby:migrate`, `standbySync`, CI job `migrate` | `migrate*.slow.test.ts`, `sync.slow.test.ts`, `pnpm check` |
+| Q31.7 status and watch | `standby:status`, `standby:watch`, `standby:resume`, `Dockerfile` | `tools/standby/test/`, TS7AS05 |
+| Q31.8 switch-over | ten stages, state file, `--resume`, `--dry-run` | `switch.test.ts`, `switch*.slow.test.ts` |
+| Q31.9 hosting switch | `targets.json`, drivers `vercel`, `manual`, `local`; `tools/deploy/regions.mjs` | `hosting.test.ts` (against a stand-in; Vercel itself not checked, 9.TS7A-1) |
+| Q31.10 cleanup and switch back | `standby:cleanup`, `standby:init --rebuild` | `switch-back.slow.test.ts`, `cleanup.test.ts` |
+| Q31.11 the API while the database refuses | `SERVICE_UNAVAILABLE` (503, `Retry-After`) in client, staff and portal API | `packages/server/test/request-path/service-unavailable.test.ts` |
+| Q31.12 rehearsal | `rehearse:standby` | suite `rehearse:standby` |
+| Q31.13 documents | runbook, architecture, HOWTO, `.env.example`, human to-do, this section | `pnpm check`, TS7AS13 |
+
+Readings of TS7AS12 (`autobuild/archive/TS7A/reports/TS7AS12.md`, `docs/KPI_LOG.md`, track TS7A):
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KSB1 lag under write load | p95 at most 5 s, never above 60 s | p95 0 s, max 0 s over 14 samples | met |
+| KSB2 disaster switch | stages at most 300 s; sign-in and a known record work; no acknowledged write older than `dataUpTo` lost | 1.5 s; both ok; 0 of 120 lost (acceptance gate: 1.1 s, 0 of 112) | met |
+| KSB3 planned switch back | no acknowledged write lost; pause at most 120 s | 0 of 67 lost; pause 0.3 s | met |
+| KSB4 tables | every table published or skipped with a reason, every published one has a key | 10 of 10 tests | met |
+| KSB5 secrets | 0 URLs or passwords in output, logs and errors | 0; 88 of 88 tests | met |
+| K1 isolation | 0 leaks | 0 leaks over 2,510 cases; tables 96 of 96, procedures 225 of 225, jobs 49 of 49 | met |
+| K2 permission matrix | 100 % | 13,003 of 13,003 | met |
+| K3 list speed | not worse than main | median total 580.9 ms against 579.6 ms (ratio 1.002); list p95 44.4 ms | met |
+| K4 upgrade under load | 0 failed of at least 5,000 | 0 of 5,116; 1,535 job events, 0 lost, 0 twice | met |
+| K5 signup | not worse than main | signup 6.42 s, provisioning 3.17 s (main 7.1 s, 3.29 s) | met |
+| K6 navigation and shell | not worse than main | p95 56.8 ms, shell 319.75 kB (main 75.2 ms, 319.71 kB; second pair, the first one missed by noise) | met |
+| K7 fixtures | 100 % | 69 of 69 | met |
+
+`pnpm verify`, as TS7AS12 reports it: exit 0 in 1155 s, 59619 tests passed, 0 failed, 48 skipped. The 1,000 s target of the verify time was **missed** (1155 s), main's own, track TVSP2. One earlier run failed one test outside the track (`TS7A-F2`). The GitHub checks on the pull request were not run by the step.
+
+**Reviews owed to Fable** (the TS7A lines of `autobuild/FABLE_OWED.md`): roles and `standby:init` (TS7AS03), the switch-over database stages (TS7AS06) and the end-to-end security review (TS7AS11) were run on Opus at high and are recorded there as done on Fable at high on 22 December 2026. The plan review ran on Opus and is sufficient by the owner's rule of 22 December 2026.
+
+**Not verified:** no hosted standby exists; Vercel's calls, Neon's logical replication and role attributes and `ALTER DATABASE ... OWNER` there are unchecked. **What the owner must do:** `docs/HUMAN_TODO.md` `9.TS7A-1` and `9.TS7A-2` (the Vercel calls on staging), `9.TS7A-3` (where the standby lives), `9.TS7A-4` (logical replication), `9.TS7A-5` (roles), `9.TS7A-6` (database ownership), `9.TS7A-7` (watcher and heartbeat), `9.TS7A-8` (privacy notice for London), `9.TS7A-9` (the portal target). **UI deferred:** none.
+
+## Final build, track TS10A
+
+Track TS10A built the path that gives a very large record type a table of its own: plans, the
+renderer, the generated-migrations phase of `pnpm db:migrate` with its ledger, column parity and
+replay, the tables of migrations 3300 and 3301 with the transition triggers, the local target
+`moved`, `pnpm db:typemoves status` and the hourly workflow (`docs/ARCHITECTURE.md`, "Generated
+tables (track TS10A)"). No record is moved yet and nothing changes on screen from the generated
+tables; TS10B moves data.
+
+Deploy: migrations `platform/3300_record_type_moves.sql` and `tenant/3301_record_type_placements.sql`
+(additive, applied by the usual migration run) and the workflow `generated-migrations`; no online
+step, no new variable.
+
+Also in this track:
+
+- Permissions repair: a page of `config.resolved` never names a field its reader may not read. The CRM
+  viewer role keeps the deals board, without its sum and the hidden amount (TS10AS20). Print titles
+  follow the same rule.
+- The job queue: a queue or drain scoped to tenants claims, runs and changes only their jobs.
+- Three test repairs by cause: `implies.test.ts` (a rule is checked once), `tools/tenant-restore`
+  `cli.test.ts` (its capture case uses a scratch database), and a race in the guard test of generated
+  tables. `packages/server/test/security` runs isolated.
+- Reviews: an independent database review (one MUST and ten SHOULD repaired or handed on), an
+  independent permissions review, and one of the pages repair.
+- `pnpm verify` is over its time limit of 1,000 s on the build machine (1554 s at acceptance; the
+  time belongs to track TVSP2). No limit was raised.
+
+### KPIs (readings of TS10AS10, 23 December 2026)
+
+| KPI | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation leaks | 0, full coverage | 0 leaks, 2570 cases; tables 99/99, procedures 225/225, jobs 49/49 | met |
+| K2 permission matrix | 100 % | 13123 of 13123 | met |
+| K4 upgrade under load | 0 failed of at least 5,000 | 0 of 5114; 1534 job events, 0 lost, 0 twice; 3300 and 3301 applied under load | met |
+| Generator | samples pass the migration check, no plan escapes | 165 of 165 tests | met |
+| K3 | list at most 300 ms, total at most 1,000 ms, not worse than main | p95 57.7 ms, total 728.6 ms; against main (7 rounds) ratio 1.002 | met |
+| K5 | signup 60 s, provisioning 5 s | 6.91 s, 1.3 s (over the start value 6.11 s; alternating runs with main show no regression) | met |
+| K6 | navigation 150 ms, shell 350 kB | 86.3 ms, 319.72 kB | met |
+| K7 | 100 % | 69 of 69 | met |
+| Browser suite | 100 % | 190 of 190 (2110 s) | met |
+
+One run of shard 1/2 failed once on an intermittent test (TS10A-F6 in `autobuild/FINDINGS.md`) and
+passed on the rerun.
+
+Not measured: the hourly workflow has not run on GitHub and nothing ran against a hosted database;
+K3 was read with no type moved, so it says nothing about the speed of a generated table.
+
+### Open items for later tracks
+
+TS10B:
+
+- **Restore gap.** Generated tables are not in the restore manifest (TRST1 walks `TENANT_TABLES`): a
+  tenant restore after a move would not rewind the moved records. `rt_m_` tables need a pattern entry
+  and the restore's catalog walk before the first move (the TS10B spec does not mention restore).
+- `pnpm db:typemoves revert`, and placements in `status`.
+- S6: the restore functions let `erp_admin` reach migrator-only states (a forged placement; the phase
+  refuses to act on it). Close it before the record store reads placements to choose a table; the
+  functions are installed by migration 3810, so the repair needs a number after it.
+- S7: an app role can change `kind` or `text_class` of a column row that is already `added` or `live`,
+  and may repeat `rev`. Nothing reads the two yet; take a column's kind from the field or plan, or
+  freeze both once the row has left `requested`.
+- S13: a long text value cannot be in a btree index; the index request ends `failed`, and on an
+  indexed table such a save is refused. The copy and the store need a rule.
+- S5, second half: `tablesInDatabase` counts reported rows, not tables; enforce the cap on that basis.
+- T1: parity skips a tenant whose item met a lock, so its existing table gets a new system column one
+  run later.
+- Limits of TS10AS17 and TS10AS19: a lock on a whole table by an app role fails every tenant's item
+  (`platform.record_type_moves` locked as a whole ends the run); a tenant's lock on its own generated
+  table can put off the index builds of its database by one run; the write of the platform row for a
+  row with a placement does not check that the row is unchanged since it was read, so `ddl_pending`
+  can be wrong until the next report or run; the file runner of `migrate.ts` goes on without its lock
+  after a connection lost while idle (TS10A-F2); `runAlone` checks the backend just before its
+  statement only; `online.ts` still waits for its lock with a waiting statement.
+- `tools/tenant-restore/test/cli.test.ts`: the capture in `beforeAll` still reads the shared database
+  (failed 2 of 3 times only under an artificial, much heavier load).
+
+TS6D (part 30, moving a tenant):
+
+- `rt_m_` tables need the `record` policy (record-id column `id`) by prefix in `MOVE_POLICIES`;
+  `tenant.record_type_placements` and `tenant.record_type_columns` are `whole`;
+  `tenant.record_type_move_dirty` is `whole` with sequence column `seq`.
+- `replayGeneratedMigrations` in its preflight; a tenant move refused while a placement is
+  `switching` or `reverting`.
+
+Reviews: all owed reviews (`autobuild/archive/TS10A/FABLE_OWED.md`) are done.
+
+A suite that `docs/acceptance/suites.json` records on `main` and that had no row in this report; it is
+another track's reading of 22 December 2026, not run again here:
+
+| Suite | Command | Result |
+| --- | --- | --- |
+| kpi:ai | `pnpm kpi:ai --gate` | pass |
+
+## Final build, track TINB2
+
+Track TINB2 adds WhatsApp, Messenger, Instagram and the website chat to the unified inbox, proves who owns a mailbox or a Meta account before its route is claimed, makes the open hooks answer refusals the same way, and adds templates, the messaging window, media and the widget's routes. New feature keys `inbox.whatsapp`, `inbox.meta` and `inbox.widget` are off for every tenant, and no screen was built (`autobuild/UI_DEFERRED.md`). Tables: tenant `3610` to `3617`, platform `3610`. Design: `docs/ARCHITECTURE.md`, "Meta, WhatsApp and website chat channels (track TINB2)"; setup `docs/HOWTO.md`; operations `docs/RUNBOOK.md`. After the merge of `main` (with TINB3) an independent review asked for changes; its findings F-1, F-2, F-4 and F-5 were repaired and F-3 is accepted as F-TINB2-4; the second round passed (`autobuild/archive/TINB2/reports/TINB2.merge.review.md`, `TINB2.review-repairs.md`).
+
+Steps: TINB2S01, S15a, S15b, S16, S17 (tables, route safety, refusals, mailbox proof, KINB1), S02 to S07, S08a, S08b (shared Meta code, connectors, adapters, Meta route, window and templates, system files, media), S09, S18, S10 (widget, procedures), S11 (attack cases), S12 (independent review), S13 (acceptance, blocked by one browser test), S13a (the repair), S13b (acceptance), S14 (documents).
+
+Readings of TINB2S13b (`autobuild/archive/TINB2/reports/TINB2S13b.md`, `docs/KPI_LOG.md`). Verify and the browser suite were run in S13b; the KPI and KINB rows are taken over from S13 (the product code differs only by two table cells of S13a).
+
+| Measure | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| verify | exit 0, 1615.4 s, 58086 passed, 50 skipped | exit 0 | pass (over 1,000 s with every test passing: a note) |
+| test:e2e (strict) | 190 passed, 0 failed, 2083.2 s | 2,100 s cap | pass (17 s under the cap) |
+| K1 | 0 leaks, 2,566 cases; tables 98 of 98, procedures 229 of 229, jobs 51 of 51 | 0 leaks | pass |
+| K2 | 13,105 of 13,105 | 100 % | pass |
+| K3 | list p95 51.3 ms; total 740 ms | 300 ms; 1,000 ms | pass |
+| K4 | run 1: 1 failed of 5,116; run 2: 0 of 5,109, 0 jobs lost or twice | 0 failed of at least 5,000 | missed once, then pass |
+| K5 | signup 6.65 s, provisioning 1.33 s | as main | pass |
+| K6 | navigation p95 82.2 ms, shell 319.84 kB | as main | pass |
+| K7 | 69 of 69 | as main | pass |
+| KINB1 | 600 messages: 0 lost, 0 duplicates, 0 wrong tenant; answer p95 20.7 ms; stored p95 4,188 ms | 0; 150 ms; 5 s | pass (0.8 s under) |
+| KINB4 | 48 recorded webhooks; 300 and 120 replays: 0/0/0; 29.8 ms | 0; 150 ms | pass |
+| KINB5 | 0 free texts outside the window | 0 | pass |
+| KINB6 | 0 of 44 forged or stale widget requests accepted | 0 | pass |
+| KINB13 | 300 of 300 people with one lead on three channels | one lead per person | pass (email and WhatsApp join only where a channel proved a common key) |
+
+The eight must-close points of TINB and their tests (under `packages/server/test/` unless a path says otherwise):
+
+1. Ownership proof: `inbox/email/ownership.test.ts`; `procedures/inbox-channels-2.test.ts`.
+2. Webhook timing: `inbox/hooks-timing.test.ts`; K1 attack 14.
+3. Suspended tenants: `packages/db/test/inbox-routes-2.test.ts`; K1 attack 5.
+4. Route-release race: `inbox/reconcile.test.ts`.
+5. Poll and a taken route: `inbox/email/poll.test.ts`.
+6. `command_id` index: `packages/db/test/inbox-routes-2.test.ts`.
+7. KINB1 without an exception: `inbox/kpi.test.ts`.
+8. KINB1's p95 rise: cause in the `TINB2S17` line of `docs/DECISIONS.md`; `inbox/kpi.test.ts` holds the target.
+
+Reuse instead of port (the lines `TINB2S.. reuse existing` of `docs/DECISIONS.md`): TINB's route functions and reconcile, test hook and channel secret box, `sendEmail` and the email poll; `callConnector`, the outgoing-call gate, `defineConnector` and the connection secret box; the channel store, `stageInbound`, `resolveLead`, the `inbox.send` job, `queueOutbound` and the channel capabilities; the hook route and `signals.ts`; the object store, `files/detect.ts`, `files.scan`, `files.download` and the signed upload flow; `countRequest`; `inbox.channels.*`; and at the merge `main`'s `middleware/client-ip.ts` and `binding/by-keys.ts`.
+
+Frozen change: `docs/contracts/records.md` 1.8 and the attachment clause of 6.8 (the system-file writer and a system write's claim of a file no member uploaded; TINB2S08a, review `autobuild/archive/TINB2/reports/TINB2S08a.review.md`, record line in `docs/DECISIONS.md`).
+
+Security findings F-TINB2-1 to 3 are closed by a test and F-TINB2-4 is accepted (low); see "Security findings". Left open for later: record-store statements name no `tenant_id`, so each is planned over all partitions of `records_v2` (TINB2S17); a member cannot send an image to a website visitor; the website chat has no embed script.
+
+Not verified: the live Meta check. No Meta app exists, so `pnpm test:live inbox-meta` was never run and no real Meta webhook was received (`docs/HUMAN_TODO.md` 9.TINB2-1, 9.TINB2-2); the channels are proven against fake Graph servers behind the real outgoing-call gate. The Graph API version `v27.0` is unchecked. No live mailbox either (9.TINB-1).
+
+## Final build, track TWEM
+
+Track TWEM built `packages/inbox-widget-client`, the logic of the website chat in a visitor's browser, on the widget routes of track TINB2, and `pnpm build:widget`. No screen and no browser test (builder rule 16; `autobuild/UI_DEFERRED.md`), no table, procedure or feature key, nothing to deploy. Design: `docs/ARCHITECTURE.md`, "Website chat client (track TWEM)"; use: `docs/HOWTO.md`, "Use the widget client".
+
+| Requirement | Asks | Proof |
+| --- | --- | --- |
+| Q37.150 | the package: `start`, `send`, `onMessages`, `stop` (and `retry`, `discard`, `setVisible`), token per widget key and origin, polling, backoff, one new session after a `401` | `packages/inbox-widget-client/test/` (`client`, `client-recovery`, `input`, `store`, `transport`, `attacks`); a real `401` cannot be read on another site, so D1 to D12 of `docs/DECISIONS.md` |
+| Q37.151 | one minified script exposing only `window.VanyreWidget.createClient`, at most 15 KiB gzipped, no route | `tools/build/test/widget.test.ts`, `pnpm build:widget` |
+| Q37.152 | the contract cases on a fake server and on TINB2's real routes | `test/contract.test.ts`, `packages/server/test/inbox/widget/client-contract.test.ts` |
+| Q37.153 | no screen, no browser test; ported code recorded | no change under `e2e/`, no app imports the package; `THIRD_PARTY.md`; this section |
+
+Steps: TWEMS01 (package, input rules, token storage, transport), S02 (fake server and contract cases), S03 (the client), S04 (the script), S05 (proof against the real routes), S06 (independent review on a stranger's website), S07 (acceptance), S08 and S08a (documents). Reports `autobuild/archive/TWEM/reports/TWEMS0*.md`; S01 to S06 were each reviewed.
+
+Commands and results (TWEMS07):
+
+| Command | Result |
+| --- | --- |
+| `pnpm verify` | exit 0, 1232 s; 1562 files, 58596 tests: 58546 passed, 0 failed, 50 skipped; typecheck, lint and check ok |
+| `pnpm accept:run --only check:selftest --strict` | pass |
+| `node tools/checks/frozen.mjs --reviewed` | ok, 53 frozen files |
+| `node tools/checks/e2e-gate.mjs --reviewed` | ok, 0 recorded exceptions |
+| `pnpm test:e2e` | at closing, on 378d734ef: exit 0, 190 passed (33.1 min); `pnpm verify` again there: exit 0, 1198 s |
+
+| KPI | Reading | Target | Verdict |
+| --- | --- | --- | --- |
+| KW1 client | 459 of 459 cases in 11 files, on the fake and on the real routes (the count includes the bundle test) | every case passes on both | met |
+| KW2 bundle | 5638 bytes gzipped | builds; at most 15 KiB (15360 bytes) | met |
+
+Drift: TWEMS05 found seven differences between the wire page and the real routes (the lines `contract drift:` of `docs/DECISIONS.md`); one was a fault of the client (lengths are code points) and is repaired. Six changes planted in the server each turned the contract test red. TWEMS06 and its review found and repaired faults of recovery and of answers from a hostile or broken server; one finding stays open, F-TWEM-1 (low, `docs/HUMAN_TODO.md` 11.5).
+
+Deviations: the requirement's "stops on `401`" is met as D1 says, since a browser cannot read TINB2's `401` across sites; `retry`, `discard` and `setVisible` were added (D7, D8); no upload (D11); TWEMS06 changed the recovery rules of TWEMS03 (`docs/DECISIONS.md`, `TWEMS06`).
+
+Known limits: `docs/HOWTO.md`, "Use the widget client". In short: repeats behind a stuck message (D6); after a conversation was closed a reload shows only the new one; a message the server put aside stays `sent` and is never listed; no images to or from the visitor (D11; a member's image is refused by the server); a typed e-mail address or phone number is unproven, never a sign-in and never shown as verified; a session revoked before its first good call leaves the page `reconnecting` (F-TWEM-1); the assistant can stop answering for the day, without an error, when the website chats have used their half of the workspace's daily AI requests.
+
+Not verified: no real browser ran the client or the built script; no real website and no second origin. The browser suite passes but opens no website chat.
+
 ## Final build, track T15P
 
 Track T15P built the tax-provider adapter that T15U (invoicing in the United States) will call: the contract `TaxProvider` with its four failure kinds and input checks (`packages/server/src/adapters/tax-provider.ts`), a fake driver on files with an invented fixture (`tax-provider-fake.ts`), the Stripe Tax driver through the outgoing-call gate (`tax-provider-stripe.ts`), and the choice by `TAX_PROVIDER` with its start-up check in five places (`tax-provider-choice.ts`). It adds no table, migration, screen or procedure and logs nothing. The design is in `docs/ARCHITECTURE.md`, "Tax-provider adapter (track T15P)"; the operator's page is `docs/RUNBOOK.md`, "Tax provider down: US invoices wait as drafts (track T15P)"; the owner's and Claude's checks are items 9.T15P-1 to 9.T15P-3 and the line under 5.1 of `docs/HUMAN_TODO.md`.

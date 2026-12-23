@@ -4,7 +4,9 @@
 // `choices` per tenant (one tenant at a time, a failing tenant stops nobody); `rollback` undoes
 // the newest upgrade of one tenant with the ordinary `rollback` of the tenant store (§7.15), checked
 // under the store's lock by `workflowUpgradeIssues` (T08ES18b, F-21: the restored workflows run as
-// no more than they did in the upgraded version). All need `upgrades.run`; `apply` and `rollback` are
+// no more than they did in the upgraded version); the rule is `rollbackUpgrade` of
+// `config/upgrade.ts`, shared with the rollback of a rollout. All need `upgrades.run`; `apply` and
+// `rollback` are
 // audited by the app (target `tenants:<ids>`/`tenant:<id>`).
 import {
   ConfigConflictError,
@@ -13,17 +15,17 @@ import {
   type ConfigLayer,
   ID_PATTERN,
   type Pin,
-  planUpgrade,
 } from '@erp/config';
-import { getPublished, listVersions, type PublishCheck, rollback } from '@erp/config/server';
+import { getPublished } from '@erp/config/server';
 import { type Actor, authDb, getTenantDb, platformApi, ValidationError } from '@erp/db';
 import {
   applyUpgrade,
+  planTenantUpgrade,
+  rollbackUpgrade,
+  type TenantOpener,
   UPGRADE_TENANTS_MAX,
-  upgradeCurrentOf,
-  workflowsActiveOfTenant,
-  workflowUpgradeIssues,
 } from '../config/index.ts';
+import { staffProcessRole, staffTenantDb } from '../tenant-access.ts';
 import { type AdminContext, impl } from './base.ts';
 
 const actorOf = (context: AdminContext): Actor => ({
@@ -31,6 +33,12 @@ const actorOf = (context: AdminContext): Actor => ({
   staffId: context.staff.staffId,
   requestId: context.requestId,
 });
+
+/** Each tenant is opened through its own log row (`staffTenantDb`), on the process role. */
+const upgradeOpener =
+  (context: AdminContext): TenantOpener =>
+  (tenantId) =>
+    staffTenantDb(context, tenantId, 'upgrade', staffProcessRole());
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
 type Failure = {
@@ -103,12 +111,14 @@ async function checkCall(
 /**
  * The change list of one tenant, written nowhere. Throws what `applyUpgrade` would fail with. Its
  * items `merged` carry their units (design part 4, 3.4); its draft issues are those of the draft
- * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored).
+ * the store will hold after the upgrade (`upgradeCurrentOf` reads the draft as stored). Planned by
+ * `planTenantUpgrade`, the read half `applyUpgrade` and rollout planning share.
  */
-async function planOne(tenantId: string, target: ConfigLayer) {
-  const db = getTenantDb(tenantId);
-  const { current, hasDraft } = await upgradeCurrentOf(db, layerOf);
-  const plan = planUpgrade(current, target);
+async function planOne(tenantId: string, target: ConfigLayer, open: TenantOpener) {
+  const { plan, hasDraft } = await planTenantUpgrade(tenantId, target, {
+    layerOfPin: layerOf,
+    open,
+  });
   return {
     tenantId,
     ok: true as const,
@@ -121,13 +131,13 @@ async function planOne(tenantId: string, target: ConfigLayer) {
   };
 }
 
-export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, errors }) => {
+export const upgradesPlan = impl.upgrades.plan.handler(async ({ input, context, errors }) => {
   const target = await checkCall(errors, input.tenantIds, input.target);
   const results = [];
   for (const tenantId of new Set(input.tenantIds)) {
     try {
       if (!UUID.test(tenantId)) throw new Error(`tenant id ${tenantId} is no UUID`);
-      results.push(await planOne(tenantId, target));
+      results.push(await planOne(tenantId, target, upgradeOpener(context)));
     } catch (error) {
       results.push(failure(tenantId, error));
     }
@@ -143,6 +153,7 @@ export const upgradesApply = impl.upgrades.apply.handler(async ({ input, context
       input.target,
       actorOf(context),
       input.choices,
+      upgradeOpener(context),
     );
     return {
       results: outcomes.map((o) =>
@@ -167,40 +178,15 @@ export const upgradesRollback = impl.upgrades.rollback.handler(
   async ({ input, context, errors }) => {
     if (!UUID.test(input.tenantId)) invalid(errors, 'tenantId', 'invalid_id');
     try {
-      const db = getTenantDb(input.tenantId);
-      const versions = await listVersions(db);
-      const newest = versions[0];
-      if (!newest) throw new ConfigConflictError('not_provisioned');
-      // Only the newest upgrade is undone, and only while nothing was written after it: a later
-      // publish or rollback would be lost with it.
-      if (newest.source !== 'upgrade') {
-        throw (errors as Raise).CONFLICT?.({ data: { reason: 'not_upgraded' } });
-      }
-      const check = upgradeRollbackCheck(await workflowsActiveOfTenant(input.tenantId));
-      const info = await rollback(
-        db,
-        actorOf(context),
-        { toVersion: newest.version - 1, note: 'Rollback of the template upgrade' },
-        check,
-      );
+      const info = await rollbackUpgrade(input.tenantId, actorOf(context), {
+        open: upgradeOpener(context),
+      });
       return { tenantId: input.tenantId, version: info.version, pins: info.pins };
     } catch (error) {
       return raised(errors, error);
     }
   },
 );
-
-/**
- * The check `upgrades.rollback` gives the store (§7.15, T08ES18b): `workflowUpgradeIssues` on the
- * published stack and the target version's, read under the store's lock; any issue refuses the
- * rollback with `ValidationError`, and nothing is written.
- */
-function upgradeRollbackCheck(activeLimit: number): PublishCheck {
-  return async ({ before, after }) => {
-    const issues = workflowUpgradeIssues({ before, after, activeLimit });
-    if (issues.length > 0) throw new ValidationError(issues);
-  };
-}
 
 type CandidateRow = { id: string; name: string; subdomain: string };
 

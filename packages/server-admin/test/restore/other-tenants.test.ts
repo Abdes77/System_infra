@@ -239,6 +239,9 @@ function restoreCompare(newVersion: number | null): Record<string, Compare> {
     out.config_versions = { where: `t.version <> ${Number(newVersion)}` };
     out.config_state = { leaveOut: ['published_version', 'draft_base_version', 'draft_rev'] };
   }
+  // The built-in step `records.imports.stop` fails every import the capture holds `queued` or
+  // `running` (design part 6, 2.11): its status, end and errors are the step's, the rest restored.
+  out.imports = { leaveOut: ['status', 'finished_at', 'errors'] };
   return out;
 }
 

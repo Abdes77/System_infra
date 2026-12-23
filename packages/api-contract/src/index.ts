@@ -9,6 +9,12 @@ export {
   isFeatureKey,
 } from '@erp/config';
 export { ORG_UNIT_KINDS } from '@erp/permissions';
+export {
+  AI_BUILDER_DESCRIPTION_MAX,
+  AI_BUILDER_OPS_MAX,
+  type AiBuilderProposal,
+  aiBuilderProposalSchema,
+} from './contract/ai-builder.ts';
 export { FEED_CURSOR_MAX } from './contract/changes.ts';
 export {
   COMMENT_BODY_MAX,
@@ -18,6 +24,19 @@ export {
   type TimelineEntryOutput,
   timelineEntrySchema,
 } from './contract/comments.ts';
+export {
+  IMPORT_INPUT_MAX_BYTES,
+  IMPORT_MAPPING_MAX,
+  IMPORT_PREVIEW_ROWS,
+  IMPORT_RUNS_LISTED,
+  type ImportDefinition,
+  type ImportScheduleDefinition,
+  type ImportScheduleItem,
+  type ImportScheduleState,
+  importDefinitionSchema,
+  importPreviewSchema,
+  importScheduleDefinitionSchema,
+} from './contract/import-schedules.ts';
 export { contract, type TenantContract } from './contract/index.ts';
 export {
   PORTAL_USER_NAME_MAX,
@@ -63,6 +82,7 @@ export {
   publicContract,
   publicPaths,
 } from './public.ts';
+export { QUOTA_KEYS, QUOTA_SITES, type QuotaKey } from './quota.ts';
 export * as schemas from './schemas/index.ts';
 export {
   SIGNIN_FIRST_FACTORS,

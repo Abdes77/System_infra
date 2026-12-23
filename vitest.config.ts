@@ -40,7 +40,10 @@ const skipPending = process.env.ERP_CONTRACT === '1' ? [] : pending.flatMap((p) 
 // Slow tests (`*.slow.test.ts`, minutes each) stay out of `pnpm test` and `pnpm verify`;
 // ERP_SLOW_TESTS=1 collects them.
 const skipSlow = process.env.ERP_SLOW_TESTS === '1' ? [] : ['**/*.slow.test.{ts,tsx}'];
-const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow];
+// Tests against the local hot standby (`*.replica.test.ts`) need `pnpm db:replica`; only
+// `pnpm test:replica` collects them (ERP_REPLICA_TESTS=1), so `pnpm test` skips nothing.
+const skipReplica = process.env.ERP_REPLICA_TESTS === '1' ? [] : ['**/*.replica.test.{ts,tsx}'];
+const exclude = [...configDefaults.exclude, ...skipPending, ...skipSlow, ...skipReplica];
 
 // Connection URLs and the rest of the local test environment.
 // `pnpm test:split` (ERP_TEST_ENV=split) uses three databases: .env.test.split.
@@ -57,6 +60,7 @@ const nodeInclude = [...nodePackages.map((n) => `packages/${n}/${testFile}`), `t
 const ISOLATED_DIRS = [
   'packages/server/test/isolation',
   'packages/server/test/permissions',
+  'packages/server/test/security',
   'packages/permissions/test',
 ];
 export const ISOLATED_SUITES = ISOLATED_DIRS.map((dir) => `${dir}/${testFile}`);
@@ -512,8 +516,8 @@ function isolationOf(file: string): { reasons: string[]; undone: string[] } {
 /**
  * The node test files that exist now (paths relative to the root), with the exclusions applied:
  * `*.test.ts(x)` under the node packages and `tools/`, without node_modules, `.git`, the slow
- * tests and the pending contract tests (the include and exclude of the node projects, matched
- * by hand: this runs whenever the configuration loads).
+ * tests, the standby tests and the pending contract tests (the include and exclude of the node
+ * projects, matched by hand: this runs whenever the configuration loads).
  */
 export function nodeTestFiles(): string[] {
   const out: string[] = [];
@@ -532,6 +536,7 @@ export function nodeTestFiles(): string[] {
       else if (
         /\.test\.tsx?$/.test(e.name) &&
         !(skipSlow.length > 0 && /\.slow\.test\.tsx?$/.test(e.name)) &&
+        !(skipReplica.length > 0 && /\.replica\.test\.tsx?$/.test(e.name)) &&
         !(skipPending.length > 0 && pending.some((p) => rel === p || rel.startsWith(`${p}/`)))
       ) {
         out.push(rel);
@@ -568,8 +573,10 @@ export function globMatches(file: string, glob: string): boolean {
 /**
  * Node files that run alone, after every other file of the run (project `node-alone`: one worker,
  * a fresh module context, the same environment and setup; Vitest runs such a project as a group
- * of its own at the end). Only files that are measured to be near their 5 s limit even with
- * nothing else running, so that the load of a full run pushes them over it.
+ * of its own at the end). Only files measured near their 5 s limit even with nothing else
+ * running, pure CPU cases that the load of a full run on GitHub's 4-vCPU runner pushes over it,
+ * or a measurement of the product's speed whose target it meets alone and misses only under that
+ * load.
  */
 export const ALONE_FILES: Record<string, string> = {
   // A fresh connection per table, role and tenant database in every test: 3.7 to 4.1 s a test
@@ -577,6 +584,20 @@ export const ALONE_FILES: Record<string, string> = {
   // in `pnpm verify`; 5 s timeouts in whole `pnpm test:split` runs while other files ran beside
   // it (TVSPS04 review, TVSPS05).
   'packages/db/test/contract/sql-isolation.test.ts': 'near its 5 s limit when not alone',
+  // Pure CPU, no database ("over 4,000 generated rules"): 2.2 to 3.2 s alone, 3.6 to 6.5 s
+  // (median 4.57 s, 3 of 20 over 5 s) beside the whole suite (`under-load.mjs --runs 20`);
+  // over 5 s in GitHub's verify on 21 December 2026 (runs 50761698730, 50805003179 and
+  // 50808694272; docs/DECISIONS.md, "Chain C test repairs").
+  'packages/records/test/scope-index-review/implies.test.ts':
+    'pure CPU case pushed over its 5 s limit by a full run',
+  // A measurement of the job path's speed (TK4: the second tenant's p95 wait from commit to
+  // start at most 3 s; real commits, dispatcher and worker in one process): p95 1.26 to 1.29 s
+  // (phase 1) and 1.33 to 1.70 s (phase 2) alone; 3,527 ms in GitHub's verify on 21 December
+  // 2026 (run 50828318755). On two CPUs here 3,012 and 3,268 ms in 2 of 5 runs beside the whole
+  // suite, 1.35 to 1.60 s in 5 of 5 alone (docs/DECISIONS.md, "Chain C test repairs 2"). The
+  // file takes about 37 s alone.
+  'packages/jobs/test/tenant-drain.test.ts':
+    'a speed measurement pushed over its target by a full run',
 };
 const aloneGlobs = Object.keys(ALONE_FILES).map(literalGlob);
 

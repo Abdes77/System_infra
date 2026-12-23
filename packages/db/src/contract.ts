@@ -33,6 +33,23 @@ export interface TenantReadTx extends SqlRunner {
   readonly tenantId: string;
   /** The tenant's storage state, read once at the start of the transaction. */
   readonly storage: TenantStorage;
+  /**
+   * Where a read of a handle made with `{ copy: 'reporting' }` ran: on the reporting copy or on
+   * the database itself (§4.1). Absent on every other handle.
+   */
+  readonly source?: 'reporting' | 'main';
+  /**
+   * Up to when the data of such a read reaches: the copy's state (`reportingState`), or the time
+   * the transaction began on the database itself. Absent on every other handle.
+   */
+  readonly asOf?: Date;
+}
+/**
+ * Options of `getTenantDb` (§4.1). `copy: 'reporting'` makes the reads of role `client` run on the
+ * tenant database's reporting copy when one is configured and usable; such a handle never writes.
+ */
+export interface TenantDbOptions {
+  copy?: 'reporting';
 }
 export interface TenantWriteTx extends SqlRunner {
   readonly tenantId: string;
@@ -41,6 +58,12 @@ export interface TenantWriteTx extends SqlRunner {
 }
 export interface TenantDb {
   readonly tenantId: string;
+  /**
+   * `reporting` on a handle made with `{ copy: 'reporting' }`, absent on every other: its answers
+   * may be older than the database, so they are never kept for, or mixed with, reads of the
+   * database itself. A wrapper of a handle keeps it.
+   */
+  readonly copy?: 'reporting';
   /** One read-only transaction with `app.tenant_id` set for its duration. */
   read<T>(fn: (tx: TenantReadTx) => Promise<T>): Promise<T>;
 }
@@ -279,6 +302,16 @@ export interface UsageItem {
   /** True replaces the counter (daily gauges); otherwise the value is added. */
   set?: boolean;
 }
+/** One metric of a tenant from `usage_now`: the newest day's value and the month's sum. */
+export interface UsageNow {
+  metric: string;
+  /** The value of the newest day within the last 35 days. */
+  latest: number;
+  /** `YYYY-MM-DD` (UTC) of `latest`. */
+  latestDay: string;
+  /** The sum from the first UTC day of the current month. */
+  monthSum: number;
+}
 export type FunnelEvent =
   | 'signup_started'
   | 'payment_completed'
@@ -352,6 +385,11 @@ export interface PlatformApi {
   handoff_redeem(tokenHash: string): Promise<Handoff | null>;
   /** The staff member of a `support` hand-off; null for a `self` one or an unknown id. */
   handoff_staff(handoffId: string): Promise<HandoffStaff | null>;
+  /**
+   * True only when the `support` hand-off's staff member is not banned and holds `support.signin`
+   * now (`owner` always); false for anything else, never another detail.
+   */
+  handoff_staff_allowed(handoffId: string): Promise<boolean>;
   // The sign-in functions of migration 0501 (docs/design/part-05.md 3.2).
   /**
    * Extends the session of the token by its idle limit, never past its total limit, when less
@@ -390,6 +428,11 @@ export interface PlatformApi {
   signin_invitation_open(tenantId: string, email: string): Promise<boolean>;
   branding_set(tenantId: string, branding: Branding): Promise<void>;
   usage_add(batch: UsageItem[]): Promise<void>;
+  /**
+   * One row per metric the tenant has in `usage_daily` over the last 35 days, by metric; the caller
+   * names the tenant and has checked it (tenancy.md §3). An unknown tenant gives no row.
+   */
+  usage_now(tenantId: string): Promise<UsageNow[]>;
   funnel_track(
     signupId: string | null,
     tenantId: string | null,
@@ -433,6 +476,33 @@ export interface PlatformApi {
   domain_due(tenantId: string): Promise<DueDomain[]>;
   /** Every custom domain of the tenant with its clocks; oldest first. */
   domain_list(tenantId: string): Promise<ListedDomain[]>;
+  /**
+   * The tenant of an active portal name (`platform.portal_domains`, docs/design/part-20.md 3.3),
+   * as `resolve_host` answers a workspace name; a closed tenant with `status` `closed`. A pending
+   * or unknown name: null.
+   */
+  portal_domain_resolve(hostname: string): Promise<TenantRef | null>;
+  /**
+   * Adds a pending portal name to the tenant and returns the tenant's portal names, oldest first;
+   * a null hostname only lists them. `TENANT_NOT_FOUND`, `INVALID_HOSTNAME`, `HOSTNAME_TAKEN`
+   * (a portal or a workspace name of any tenant), `RESERVED_HOSTNAME` (at or under the parent
+   * domain of any tenant's subdomain address), `TOO_MANY_DOMAINS` (5).
+   */
+  portal_domain_request(tenantId: string, hostname: string | null): Promise<ListedDomain[]>;
+  /**
+   * Activates the tenant's pending portal name (the caller has verified its DNS record) and
+   * returns the tenant's portal names. `DOMAIN_NOT_FOUND` when the tenant has no such name.
+   */
+  portal_domain_activate(tenantId: string, hostname: string): Promise<ListedDomain[]>;
+  /** As `domain_check_record`, for the tenant's portal name. `DOMAIN_NOT_FOUND`. */
+  portal_domain_check_record(tenantId: string, hostname: string, ok: boolean): Promise<Date | null>;
+  /**
+   * Deletes the tenant's portal name. `DOMAIN_NOT_FOUND` when the tenant has no such name. The
+   * caller deletes the portal sessions of that host (tenant rows).
+   */
+  portal_domain_deactivate(tenantId: string, hostname: string): Promise<void>;
+  /** As `domain_due`, for the tenant's portal names. */
+  portal_domain_due(tenantId: string): Promise<DueDomain[]>;
   /**
    * Stores reference rates of `provider` (`platform.fx_rates`) and returns how many rows it
    * inserted; a stored day and currency is never changed. `INVALID_BATCH` refuses the whole batch
@@ -498,10 +568,36 @@ export interface PlatformApi {
   ): Promise<void>;
   /** Releases the tenant's own route: true when it was there; another tenant's stays. */
   inbox_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
-  /** The tenant and channel holding an account id; null for an unknown one. */
+  /**
+   * Releases the tenant's own route only while it still names `channelId`: true when it went; a
+   * route of another tenant or another channel stays (TINB2S15a).
+   */
+  inbox_route_release_channel(
+    tenantId: string,
+    kind: string,
+    externalId: string,
+    channelId: string,
+  ): Promise<boolean>;
+  /**
+   * The tenant and channel holding an account id; null for an unknown one, and for a tenant that
+   * is closed or whose billing stage is `shut` (TINB2S15a).
+   */
   inbox_route_find(kind: string, externalId: string): Promise<InboxRouteTarget | null>;
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
+  /**
+   * Mirrors what the tenant's jobs know of its type moves into `platform.record_type_moves`
+   * (docs/design/part-33.md 2.13): per type the reported columns are inserted or replaced, with
+   * `reportedAt`; the staff requests and confirmations are never touched. At most 50 items;
+   * `INVALID_BATCH` refuses the whole batch for any other shape (nothing is written). An unknown
+   * tenant: nothing is written.
+   */
+  record_type_move_report(tenantId: string, items: RecordTypeMoveReport[]): Promise<void>;
+  /**
+   * The move settings, the generated tables counted on the tenant's database, and the staff
+   * requests of this tenant's types (by type id).
+   */
+  record_type_moves_for(tenantId: string): Promise<RecordTypeMovesFor>;
   /**
    * The script of the tenant with id `scriptId` (when not null) or key `key`, with what a run
    * needs of its active version (docs/design/part-19.md 3.1); never its code. Another tenant's or
@@ -563,6 +659,13 @@ export interface PlatformApi {
   schedule_route_release(tenantId: string, kind: string, externalId: string): Promise<boolean>;
   /** The tenant and connection holding a route key; null for an unknown one. */
   schedule_route_find(kind: string, externalId: string): Promise<ScheduleRouteTarget | null>;
+  /** Every tenant database of the registry that is not `retired`, by id (part 30, 3.1). */
+  databases_list(): Promise<DatabaseEntry[]>;
+  /**
+   * The sealed connection URL of the calling login role for one database (the `client` row for
+   * erp_client, `admin` for erp_admin); null when that role has none there.
+   */
+  database_endpoint(databaseId: string): Promise<string | null>;
 }
 
 /** A connection a script version may use, by key, with its host as of activation. */
@@ -613,6 +716,73 @@ export interface OAuthState {
   codeVerifierBox: JsonObject;
 }
 
+/** The states of a type move (docs/design/part-33.md 2.7). */
+export const RECORD_TYPE_MOVE_STATES = [
+  'requested',
+  'flagged',
+  'planned',
+  'created',
+  'copying',
+  'ready',
+  'switching',
+  'moved',
+  'failed',
+  'cancelled',
+  'reverting',
+  'reverted',
+] as const;
+export type RecordTypeMoveState = (typeof RECORD_TYPE_MOVE_STATES)[number];
+
+/** Why a move stopped or waits: a code and ids only, never text of the tenant. */
+export interface RecordTypeMoveError {
+  code: string;
+  recordId?: string;
+  fieldId?: string;
+}
+
+/**
+ * One type as a tenant's job reports it. The report is the whole mirror of the type: an absent
+ * optional member is stored as null (`ddlPending` false, `copied` and `total` 0).
+ */
+export interface RecordTypeMoveReport {
+  typeId: string;
+  state: RecordTypeMoveState;
+  /** The type's short key, for staff; never a label. */
+  typeKey?: string | null;
+  ddlPending?: boolean;
+  liveCount?: number | null;
+  countedAt?: Date | null;
+  copied?: number;
+  total?: number;
+  lastError?: RecordTypeMoveError | null;
+  windowMs?: number | null;
+  movedAt?: Date | null;
+  cleanedAt?: Date | null;
+}
+
+/** The staff requests on one type of the tenant (`platform.record_type_moves`). */
+export interface RecordTypeMoveRequests {
+  typeId: string;
+  requestedAt: Date | null;
+  confirmedAt: Date | null;
+  cancelRequestedAt: Date | null;
+  retryRequestedAt: Date | null;
+}
+
+/** What `record_type_moves_for` answers. */
+export interface RecordTypeMovesFor {
+  settings: {
+    autoSwitch: boolean;
+    /** The quiet hours, in UTC (0 to 23). */
+    quietFrom: number;
+    quietTo: number;
+    maxTablesPerDatabase: number;
+  };
+  /** Rows of the tenants on the same database in a state that can hold a generated table. */
+  tablesInDatabase: number;
+  items: RecordTypeMoveRequests[];
+}
+
 /** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */
 export interface ModuleSettingPresetRow {
   module: string;
@@ -624,6 +794,23 @@ export interface ModuleSettingPresetRow {
 export interface ScheduleRouteTarget {
   tenantId: string;
   connectionId: string;
+}
+
+/** What a registry database holds: tenants of many (`shared`), one, or a restored copy. */
+export type DatabaseKind = 'shared' | 'dedicated' | 'restore';
+/** Where a registry database runs; `local` is the stand-in. */
+export type DatabaseHost = 'neon' | 'postgres' | 'local';
+/** The life of a registry database (`draining`: serves its tenants, takes no new one). */
+export type DatabaseState = 'preparing' | 'active' | 'draining' | 'disabled' | 'retired';
+/** A row of `platform.databases` as `databases_list` answers it: nothing of its credentials. */
+export interface DatabaseEntry {
+  id: string;
+  kind: DatabaseKind;
+  host: DatabaseHost;
+  region: string;
+  state: DatabaseState;
+  acceptsNew: boolean;
+  touchedAt: Date | null;
 }
 
 /** What `inbox_route_find` answers: the tenant and channel of an account id, nothing else. */
@@ -753,7 +940,10 @@ export type PlatformErrorCode =
   | 'SIGNUP_NOT_STARTED'
   | 'OFFER_NOT_VALID'
   | 'SIGNIN_POLICY_INVALID'
-  | 'OAUTH_STATE_LIMIT';
+  | 'OAUTH_STATE_LIMIT'
+  | 'NO_DATABASE'
+  | 'DATABASE_IN_USE'
+  | 'DATABASE_NOT_ACTIVE';
 
 // ---------- write path (tenancy.md §5) ----------
 
@@ -946,6 +1136,105 @@ export class UnsafeDbRoleError extends Error {
   constructor(readonly reason: UnsafeDbRoleReason) {
     super(`unsafe database role: ${reason}`);
     this.name = 'UnsafeDbRoleError';
+  }
+}
+/**
+ * A sealed credential does not open (docs/design/part-30.md 2.2): one message for every cause
+ * (wrong additional data, a changed byte, an unknown or removed key, a malformed text), and never
+ * any part of the text, the sealed value or a key.
+ */
+export class SealError extends Error {
+  readonly code = 'SEAL_FAILED';
+  constructor() {
+    super('the sealed value cannot be opened');
+    this.name = 'SealError';
+  }
+}
+
+/**
+ * A tenant database id that neither the environment of the role names nor the registry holds a
+ * credential of the role for (docs/design/part-30.md 2.2). The message names the id only: never a
+ * URL, a password or a sealed value.
+ */
+export class UnknownDatabaseError extends Error {
+  readonly code = 'UNKNOWN_DATABASE';
+  constructor(readonly databaseId: string) {
+    super(`no tenant database "${databaseId}" is configured`);
+    this.name = 'UnknownDatabaseError';
+  }
+}
+
+/**
+ * `pnpm db:migrate` found a database that is not the one the run names (docs/design/part-30.md
+ * 2.5): two database ids name one URL, or the own id a database holds (`hosting.settings`) is not
+ * the id the run gives it. The message names host and database name only: never the user, the
+ * password or the whole URL.
+ */
+export class DatabaseIdentityError extends Error {
+  readonly code = 'DATABASE_IDENTITY';
+  constructor(message: string) {
+    super(message);
+    this.name = 'DatabaseIdentityError';
+  }
+}
+
+/**
+ * The database a tenant transaction was routed to refuses the tenant: it left for `movedTo`
+ * (`hosting.tenants` state `moved`; docs/design/part-30.md 2.4). Raised before the caller's
+ * function ran; `getTenantDb` looks the tenant up once more and runs the transaction there when
+ * the platform's route changed. Names ids only.
+ */
+export class TenantMovedError extends Error {
+  readonly code = 'TENANT_MOVED';
+  constructor(
+    readonly tenantId: string,
+    /** The database that refused the tenant. */
+    readonly databaseId: string,
+    /** The id of the database the tenant moved to. */
+    readonly movedTo: string,
+  ) {
+    super(`tenant ${tenantId} moved from database "${databaseId}" to "${movedTo}"`);
+    this.name = 'TenantMovedError';
+  }
+}
+/** A write of a tenant whose database is read-only for a move (state `read_only`); never retried. */
+export class TenantMovingError extends Error {
+  readonly code = 'TENANT_MOVING';
+  constructor(
+    readonly tenantId: string,
+    readonly databaseId: string,
+  ) {
+    super(`tenant ${tenantId} is being moved: database "${databaseId}" refuses its writes`);
+    this.name = 'TenantMovingError';
+  }
+}
+/**
+ * The database does not serve the tenant (state `incoming` or `restored`); raised before the
+ * caller's function ran and retried once, like `TenantMovedError`.
+ */
+export class TenantNotHostedError extends Error {
+  readonly code = 'TENANT_NOT_HOSTED';
+  constructor(
+    readonly tenantId: string,
+    readonly databaseId: string,
+  ) {
+    super(`database "${databaseId}" does not serve tenant ${tenantId}`);
+    this.name = 'TenantNotHostedError';
+  }
+}
+/**
+ * The database a transaction was routed to by id `routedId` holds another own id, `ownId`
+ * (`hosting.settings`): a wrong URL in the registry or the environment. Raised before any row of
+ * the tenant is read; never retried. Names the two ids only.
+ */
+export class DatabaseMismatchError extends Error {
+  readonly code = 'DATABASE_MISMATCH';
+  constructor(
+    readonly routedId: string,
+    readonly ownId: string,
+  ) {
+    super(`the database routed as "${routedId}" is database "${ownId}"`);
+    this.name = 'DatabaseMismatchError';
   }
 }
 

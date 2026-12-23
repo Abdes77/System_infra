@@ -2,6 +2,7 @@
 // (docs/contracts/tenancy.md §3). This is the only way the client role reaches platform data.
 // An error the function raises (`raise exception '<CODE>'`) becomes a PlatformApiError.
 import postgres from 'postgres';
+import { markInTransaction } from './connection-failure.ts';
 import type {
   BillingAdvance,
   BillingNotice,
@@ -11,6 +12,7 @@ import type {
   BillingStateName,
   Branding,
   CustomDomain,
+  DatabaseEntry,
   DbRole,
   DueDomain,
   EmailDomain,
@@ -30,6 +32,8 @@ import type {
   PlatformApi,
   PlatformErrorCode,
   PublicPlan,
+  RecordTypeMoveReport,
+  RecordTypeMoveRequests,
   Row,
   ScriptConnection,
   SigninSession,
@@ -45,7 +49,7 @@ import type {
 } from './contract.ts';
 import { PlatformApiError } from './contract.ts';
 import { assertNotDispatch, currentDbRole } from './db-role.ts';
-import { commandEnv, type Env, loadDbEnv } from './env.ts';
+import { commandEnv, type Env, platformUrlOf } from './env.ts';
 
 const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'INVALID_SUBDOMAIN',
@@ -73,7 +77,44 @@ const CODES: ReadonlySet<string> = new Set<PlatformErrorCode>([
   'OFFER_NOT_VALID',
   'SIGNIN_POLICY_INVALID',
   'OAUTH_STATE_LIMIT',
+  'NO_DATABASE',
+  'DATABASE_IN_USE',
+  'DATABASE_NOT_ACTIVE',
 ]);
+
+/**
+ * The key of the lock of staff changes: the same bigint as `STAFF_CHANGE_LOCK_KEY` of
+ * packages/server-admin/src/auth/managers.ts (every staff change holds it exclusively until it
+ * commits). `handoff_staff_allowed` takes it shared before it asks.
+ */
+const STAFF_CHANGE_LOCK_KEY = '7310028786351826534';
+
+/**
+ * The longest a support sign-in waits for a running staff change, in milliseconds: both shared
+ * waits on the lock of staff changes (the redeem's question below and `support.start`'s
+ * `lockStaffChangesShared`). A change holds the lock for the time of one short transaction; one
+ * that does not end must not keep the few connections of the pool, which serves every request.
+ */
+const STAFF_CHANGE_WAIT_MS = 3000;
+let staffChangeWait = STAFF_CHANGE_WAIT_MS;
+
+/** The limit in force for a shared wait on the lock of staff changes, in milliseconds. */
+export function staffChangeWaitMs(): number {
+  return staffChangeWait;
+}
+
+/**
+ * Sets (or with `null` restores) that limit and returns the one it replaces; tests only: they hold
+ * the lock past the limit, and with a short one the staff changes of other test files go on.
+ */
+export function setStaffChangeWaitForTests(ms: number | null): number {
+  const before = staffChangeWait;
+  staffChangeWait = ms ?? STAFF_CHANGE_WAIT_MS;
+  return before;
+}
+
+/** The code of a statement PostgreSQL ended because its `lock_timeout` ran out. */
+const LOCK_NOT_AVAILABLE = '55P03';
 
 type Sql = ReturnType<typeof postgres>;
 const pools = new Map<string, Sql>();
@@ -81,13 +122,40 @@ const pools = new Map<string, Sql>();
 /** One small pool per platform URL; the connections close themselves when idle. */
 function poolOf(role: DbRole, env?: Env): Sql {
   assertNotDispatch(role, 'platform database');
-  const { platformUrl } = loadDbEnv(role, commandEnv(undefined, env));
+  const platformUrl = platformUrlOf(role, commandEnv(undefined, env));
   let sql = pools.get(platformUrl);
   if (!sql) {
     sql = postgres(platformUrl, { max: 4, idle_timeout: 20, onnotice: () => {} });
     pools.set(platformUrl, sql);
   }
   return sql;
+}
+
+const HOST_CHANGES_KEY = Symbol.for('erp.db.hostChanges');
+
+/**
+ * How many times this process changed which tenant a hostname belongs to (a tenant provisioned, a
+ * custom domain requested, activated, checked or ended): a cache of hostname to tenant compares it
+ * with the count it saw and starts afresh when it moved (`workspaceResolver` of `@erp/server`).
+ * On `globalThis`, so a second copy of this package in the process (an online step) counts too.
+ */
+export function hostChanges(): number {
+  return (globalThis as { [HOST_CHANGES_KEY]?: number })[HOST_CHANGES_KEY] ?? 0;
+}
+
+/** Counts one change of hostnames (see `hostChanges`); called after the change is written. */
+export function noteHostChange(): void {
+  const holder = globalThis as { [HOST_CHANGES_KEY]?: number };
+  holder[HOST_CHANGES_KEY] = (holder[HOST_CHANGES_KEY] ?? 0) + 1;
+}
+
+/** Runs a call that may change a hostname's tenant, and counts the change once it has ended. */
+async function changingHosts<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } finally {
+    noteHostChange();
+  }
 }
 
 /** How long `pingDb` waits for an answer, in milliseconds. */
@@ -158,6 +226,23 @@ function toPlatformError(error: unknown): unknown {
   return error;
 }
 
+/** A time of a jsonb answer (ISO text with its offset), or null. */
+const timeOf = (value: string | null | undefined): Date | null =>
+  value === null || value === undefined ? null : new Date(value);
+
+/**
+ * A reported type as the SQL function reads it: times as ISO text (UTC); a member the caller
+ * left out stays out, so the function stores its default.
+ */
+function moveReportJson(item: RecordTypeMoveReport): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(item)) {
+    if (value === undefined) continue;
+    out[key] = value instanceof Date ? iso(value) : value;
+  }
+  return out;
+}
+
 const signupOf = (r: Row): Signup => ({
   id: r.id as string,
   email: r.email as string,
@@ -222,6 +307,22 @@ const dueDomainOf = (r: Row): DueDomain => ({
   failingSince: r.failing_since as Date | null,
 });
 
+/** A row of `domain_list`, `portal_domain_request` or `portal_domain_activate`. */
+const listedDomainOf = (r: Row): ListedDomain => ({
+  ...dueDomainOf(r),
+  verifiedAt: r.verified_at as Date | null,
+});
+
+/** A row of `resolve_host` or `portal_domain_resolve`. */
+const tenantRefOf = (r: Row): TenantRef => ({
+  tenantId: r.tenant_id as string,
+  status: r.status as TenantRef['status'],
+  databaseId: r.database_id as string,
+  region: r.region as string,
+  name: r.name as string,
+  branding: r.branding as Branding,
+});
+
 const templateOf = (r: Row): TemplateVersion => ({
   templateId: r.template_id as string,
   key: r.key as string,
@@ -268,15 +369,7 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
   return {
     async resolve_host(host) {
       const r = await first('select * from platform_api.resolve_host($1::text)', [host]);
-      if (!r) return null;
-      return {
-        tenantId: r.tenant_id as string,
-        status: r.status as TenantRef['status'],
-        databaseId: r.database_id as string,
-        region: r.region as string,
-        name: r.name as string,
-        branding: r.branding as Branding,
-      };
+      return r ? tenantRefOf(r) : null;
     },
     async tenant_runtime(tenantId) {
       const r = await first('select * from platform_api.tenant_runtime($1::uuid)', [tenantId]);
@@ -426,11 +519,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       return (r as Row).marked as boolean;
     },
     async provision_tenant(signupId, tenantId, ownerUserId, hostname) {
-      const r = await first(
-        'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
-        [signupId, tenantId, ownerUserId, hostname],
-      );
-      return (r as Row).id as string;
+      return changingHosts(async () => {
+        const r = await first(
+          'select platform_api.provision_tenant($1::uuid, $2::uuid, $3::uuid, $4::text) as id',
+          [signupId, tenantId, ownerUserId, hostname],
+        );
+        return (r as Row).id as string;
+      });
     },
     async billing_set_past_due(tenantId, since) {
       await rows('select platform_api.billing_set_past_due($1::uuid, $2::timestamptz)', [
@@ -474,6 +569,36 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         staffName: r.staff_name as string | null,
       };
       return staff;
+    },
+    async handoff_staff_allowed(handoffId) {
+      // The question waits for a staff change that is still running: it takes the lock of staff
+      // changes in its shared form first, in a read committed transaction, and asks in the next
+      // statement, whose snapshot then holds the ban or the role the change committed. Without
+      // the wait, a change that deleted the staff member's support sessions just before the
+      // redeem made its own would leave that session, as the old row still answers true.
+      // Shared holders do not wait for each other. The wait has a limit (`staffChangeWaitMs`); a
+      // question that could not be asked in time is answered `false`, so the redeem fails closed.
+      // The limit is for the lock alone: the question runs with the connection's own setting.
+      try {
+        return await poolOf(role ?? currentDbRole(), env).begin(
+          'isolation level read committed',
+          async (tx) => {
+            await tx.unsafe(`set local lock_timeout = ${Math.trunc(staffChangeWaitMs())}`);
+            await tx.unsafe('select pg_advisory_xact_lock_shared($1::bigint)', [
+              STAFF_CHANGE_LOCK_KEY,
+            ]);
+            await tx.unsafe('set local lock_timeout to default');
+            const [r] = await tx.unsafe(
+              'select platform_api.handoff_staff_allowed($1::uuid) as allowed',
+              [handoffId],
+            );
+            return r?.allowed === true;
+          },
+        );
+      } catch (error) {
+        if ((error as { code?: unknown } | null)?.code === LOCK_NOT_AVAILABLE) return false;
+        throw toPlatformError(error);
+      }
     },
     async signin_session_touch(token) {
       const r = await first('select platform_api.signin_session_touch($1::text) as expires_at', [
@@ -592,6 +717,20 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     async usage_add(batch: UsageItem[]) {
       await rows('select platform_api.usage_add($1::text::jsonb)', [jsonText(batch)]);
     },
+    async usage_now(tenantId) {
+      const found = await rows(
+        `select metric, latest::text as latest, latest_day::text as latest_day,
+                month_sum::text as month_sum
+           from platform_api.usage_now($1::uuid)`,
+        [tenantId],
+      );
+      return found.map((r) => ({
+        metric: r.metric as string,
+        latest: Number(r.latest),
+        latestDay: r.latest_day as string,
+        monthSum: Number(r.month_sum),
+      }));
+    },
     async funnel_track(signupId, tenantId, event: FunnelEvent) {
       const r = await first(
         'select platform_api.funnel_track($1::uuid, $2::uuid, $3::text) as recorded',
@@ -614,26 +753,30 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       await rows('select platform_api.job_cursor_set($1::text, $2::text)', [name, cursor]);
     },
     async domain_request(tenantId, hostname) {
-      try {
-        const r = await first('select * from platform_api.domain_request($1::uuid, $2::text)', [
-          tenantId,
-          hostname,
-        ]);
-        return domainOf(r as Row);
-      } catch (error) {
-        // Two requests for one free name at once: the primary key refuses the second.
-        if ((error as { code?: unknown } | null)?.code === '23505') {
-          throw new PlatformApiError('HOSTNAME_TAKEN');
+      return changingHosts(async () => {
+        try {
+          const r = await first('select * from platform_api.domain_request($1::uuid, $2::text)', [
+            tenantId,
+            hostname,
+          ]);
+          return domainOf(r as Row);
+        } catch (error) {
+          // Two requests for one free name at once: the primary key refuses the second.
+          if ((error as { code?: unknown } | null)?.code === '23505') {
+            throw new PlatformApiError('HOSTNAME_TAKEN');
+          }
+          throw error;
         }
-        throw error;
-      }
+      });
     },
     async domain_activate(tenantId, hostname, remove = false) {
-      const result = await rows(
-        'select * from platform_api.domain_activate($1::uuid, $2::text, $3::boolean)',
-        [tenantId, hostname, remove],
-      );
-      return result.map(domainOf);
+      return changingHosts(async () => {
+        const result = await rows(
+          'select * from platform_api.domain_activate($1::uuid, $2::text, $3::boolean)',
+          [tenantId, hostname, remove],
+        );
+        return result.map(domainOf);
+      });
     },
     async email_domain_add(tenantId, domain, provider) {
       try {
@@ -698,6 +841,13 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       );
       return (r as Row).released as boolean;
     },
+    async inbox_route_release_channel(tenantId, kind, externalId, channelId) {
+      const r = await first(
+        'select platform_api.inbox_route_release_channel($1::uuid, $2::text, $3::text, $4::uuid) as released',
+        [tenantId, kind, externalId, channelId],
+      );
+      return (r as Row).released as boolean;
+    },
     async inbox_route_find(kind, externalId) {
       const r = await first('select * from platform_api.inbox_route_find($1::text, $2::text)', [
         kind,
@@ -714,6 +864,40 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         channelId: r.channel_id as string,
         createdAt: r.created_at as Date,
       }));
+    },
+    async record_type_move_report(tenantId, items) {
+      await rows('select platform_api.record_type_move_report($1::uuid, $2::text::jsonb)', [
+        tenantId,
+        jsonText(items.map(moveReportJson)),
+      ]);
+    },
+    async record_type_moves_for(tenantId) {
+      const r = (await first('select platform_api.record_type_moves_for($1::uuid) as moves', [
+        tenantId,
+      ])) as Row;
+      const moves = r.moves as {
+        settings: {
+          autoSwitch: boolean;
+          quietFrom: number;
+          quietTo: number;
+          maxTablesPerDatabase: number;
+        };
+        tablesInDatabase: number;
+        items: Record<string, string | null>[];
+      };
+      return {
+        settings: { ...moves.settings },
+        tablesInDatabase: Number(moves.tablesInDatabase),
+        items: moves.items.map(
+          (i): RecordTypeMoveRequests => ({
+            typeId: i.typeId as string,
+            requestedAt: timeOf(i.requestedAt),
+            confirmedAt: timeOf(i.confirmedAt),
+            cancelRequestedAt: timeOf(i.cancelRequestedAt),
+            retryRequestedAt: timeOf(i.retryRequestedAt),
+          }),
+        ),
+      };
     },
     async script_run_target(tenantId, scriptId, key) {
       const r = await first(
@@ -805,6 +989,24 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       if (!r) return null;
       return { tenantId: r.tenant_id as string, connectionId: r.connection_id as string };
     },
+    async databases_list() {
+      const result = await rows('select * from platform_api.databases_list()');
+      return result.map((r) => ({
+        id: r.id as string,
+        kind: r.kind as DatabaseEntry['kind'],
+        host: r.host as DatabaseEntry['host'],
+        region: r.region as string,
+        state: r.state as DatabaseEntry['state'],
+        acceptsNew: r.accepts_new as boolean,
+        touchedAt: r.touched_at as Date | null,
+      }));
+    },
+    async database_endpoint(databaseId) {
+      const r = await first('select platform_api.database_endpoint($1::text) as sealed', [
+        databaseId,
+      ]);
+      return (r?.sealed as string | null | undefined) ?? null;
+    },
     async email_send_find(providerId) {
       const r = await first('select * from platform_api.email_send_find($1::text)', [providerId]);
       if (!r) return null;
@@ -830,18 +1032,22 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
       return (r as Row).paused as boolean;
     },
     async domain_check_record(tenantId, hostname, ok) {
-      const r = await first(
-        'select platform_api.domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
-        [tenantId, hostname, ok],
-      );
-      return ((r as Row).failing_since as Date | null) ?? null;
+      return changingHosts(async () => {
+        const r = await first(
+          'select platform_api.domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
+          [tenantId, hostname, ok],
+        );
+        return ((r as Row).failing_since as Date | null) ?? null;
+      });
     },
     async domain_deactivate(tenantId, hostname) {
-      const r = await first('select platform_api.domain_deactivate($1::uuid, $2::text) as ended', [
-        tenantId,
-        hostname,
-      ]);
-      return Number((r as Row).ended);
+      return changingHosts(async () => {
+        const r = await first(
+          'select platform_api.domain_deactivate($1::uuid, $2::text) as ended',
+          [tenantId, hostname],
+        );
+        return Number((r as Row).ended);
+      });
     },
     async domain_due(tenantId) {
       const result = await rows('select * from platform_api.domain_due($1::uuid)', [tenantId]);
@@ -849,9 +1055,54 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
     },
     async domain_list(tenantId) {
       const result = await rows('select * from platform_api.domain_list($1::uuid)', [tenantId]);
-      return result.map(
-        (r): ListedDomain => ({ ...dueDomainOf(r), verifiedAt: r.verified_at as Date | null }),
+      return result.map(listedDomainOf);
+    },
+    async portal_domain_resolve(hostname) {
+      const r = await first('select * from platform_api.portal_domain_resolve($1::text)', [
+        hostname,
+      ]);
+      return r ? tenantRefOf(r) : null;
+    },
+    async portal_domain_request(tenantId, hostname) {
+      try {
+        const result = await rows(
+          'select * from platform_api.portal_domain_request($1::uuid, $2::text)',
+          [tenantId, hostname],
+        );
+        return result.map(listedDomainOf);
+      } catch (error) {
+        // The primary key refuses a second row for one name, should the lock ever be bypassed.
+        if ((error as { code?: unknown } | null)?.code === '23505') {
+          throw new PlatformApiError('HOSTNAME_TAKEN');
+        }
+        throw error;
+      }
+    },
+    async portal_domain_activate(tenantId, hostname) {
+      const result = await rows(
+        'select * from platform_api.portal_domain_activate($1::uuid, $2::text)',
+        [tenantId, hostname],
       );
+      return result.map(listedDomainOf);
+    },
+    async portal_domain_check_record(tenantId, hostname, ok) {
+      const r = await first(
+        'select platform_api.portal_domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
+        [tenantId, hostname, ok],
+      );
+      return ((r as Row).failing_since as Date | null) ?? null;
+    },
+    async portal_domain_deactivate(tenantId, hostname) {
+      await rows('select platform_api.portal_domain_deactivate($1::uuid, $2::text)', [
+        tenantId,
+        hostname,
+      ]);
+    },
+    async portal_domain_due(tenantId) {
+      const result = await rows('select * from platform_api.portal_domain_due($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map(dueDomainOf);
     },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(
@@ -911,7 +1162,17 @@ export function authDb(role?: DbRole, env?: Env): AuthDb {
   return {
     query: (text, params) => sqlRunner(pick()).query(text, params),
     async transaction<T>(fn: (tx: SqlRunner) => Promise<T>): Promise<T> {
-      return (await pick().begin((tx) => fn(sqlRunner(tx)))) as T;
+      // A failure once `begin` succeeded belongs to a started transaction (connection-failure.ts).
+      let started = false;
+      try {
+        return (await pick().begin((tx) => {
+          started = true;
+          return fn(sqlRunner(tx));
+        })) as T;
+      } catch (failure) {
+        if (started) markInTransaction(failure);
+        throw failure;
+      }
     },
   };
 }

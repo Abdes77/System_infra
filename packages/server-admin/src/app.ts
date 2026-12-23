@@ -8,12 +8,13 @@
 //      drains queue `staff` as `erp_admin` while no staff worker is alive (design 2.7), then,
 //      within the drain's time, looks at the dated parts once per hour per database (part 11 4.1,
 //      lifecycle/parts-tick.ts), then runs the fleet tick (part 11, 2.9) with what is left of the
-//      cron budget, at most FLEET_CRON_BUDGET_MS
+//      cron budget, at most FLEET_CRON_BUDGET_MS, then the rollout tick (part 11, 2.23) with what
+//      is left then, at most ROLLOUT_CRON_BUDGET_MS
 //   3 staff sign-in at /api/auth (auth/, allow-listed routes only)
 //   4 the staff session (getStaffSession) and the permission gate (gate.ts)
 //   5 the oRPC router (procedures/), with the staff audit of every procedure that changes
 //     something (audit.ts)
-import { assertSafeDbRole, pingDb, UnsafeDbRoleError } from '@erp/db';
+import { assertSafeDbRole, isDbUnavailable, pingDb, UnsafeDbRoleError } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { dispatchConfigured } from '@erp/db/queue';
 import {
@@ -29,9 +30,17 @@ import {
   DRAIN_BUDGET_MS,
   domainSettingsResponse,
   givenSecret,
+  hostingRefusal,
+  hostingRefusalError,
+  hostingRefusalResponse,
+  logDatabaseMismatch,
   reportError,
+  retryAfterOf,
   secretMatches,
+  serviceUnavailable,
+  serviceUnavailableError,
   staffSettingsRefusal,
+  withRetryAfter,
 } from '@erp/server';
 import { scrubError, scrubSecrets } from '@erp/server/adapters';
 import { ORPCError, type Router } from '@orpc/server';
@@ -45,6 +54,11 @@ import {
   type StaffAuth,
   staffAuthRouter,
 } from './auth/index.ts';
+import {
+  ROLLOUT_CRON_BUDGET_MS,
+  type RolloutTickSummary,
+  runRolloutTick,
+} from './fleet/rollouts/tick.ts';
 import { FLEET_CRON_BUDGET_MS, type FleetTickSummary, runFleetTick } from './fleet/tick.ts';
 import {
   type AdminEnv,
@@ -103,6 +117,11 @@ export interface AdminDeps {
    * `runFleetTick`. `false` runs none (the answer's `fleet` is null).
    */
   fleetTick?: false | ((budgetMs: number) => Promise<FleetTickSummary>);
+  /**
+   * The rollout tick the cron route runs after the fleet tick, with its budget in milliseconds;
+   * default `runRolloutTick`. `false` runs none (the answer's `rollouts` is null).
+   */
+  rolloutTick?: false | ((budgetMs: number) => Promise<RolloutTickSummary>);
 }
 
 /**
@@ -112,6 +131,15 @@ export interface AdminDeps {
 export function fleetCronBudgetMs(startedAt: number, now: number = Date.now()): number {
   const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
   return Math.max(0, Math.min(left, FLEET_CRON_BUDGET_MS));
+}
+
+/**
+ * The rollout tick's budget in the cron route: what is left of the cron budget since the request
+ * started (after the drain and the fleet tick), at most ROLLOUT_CRON_BUDGET_MS, never below 0.
+ */
+export function rolloutCronBudgetMs(startedAt: number, now: number = Date.now()): number {
+  const left = CRON_BUDGET_MS - Math.max(0, now - startedAt);
+  return Math.max(0, Math.min(left, ROLLOUT_CRON_BUDGET_MS));
 }
 
 export const HEALTH_TTL_MS = 60_000;
@@ -185,6 +213,10 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     deps.fleetTick === undefined
       ? (budgetMs: number) => runFleetTick({ budgetMs })
       : deps.fleetTick;
+  const rolloutTick =
+    deps.rolloutTick === undefined
+      ? (budgetMs: number) => runRolloutTick({ budgetMs })
+      : deps.rolloutTick;
   const report: (error: unknown, info: { requestId: string }) => unknown =
     deps.reportError ??
     ((error, info) => {
@@ -233,12 +265,16 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
     '/api/*',
     bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => tooLarge(c.get('requestId')) }),
   );
+  // A connection failure of the database before a procedure ran (session, gate) is
+  // `SERVICE_UNAVAILABLE` (design part 31, 2.10), the client API's answer; every other error a 500.
   app.onError((error, c) => {
     const requestId = c.get('requestId') ?? newId();
+    if (hostingRefusal(error)) return hostingRefusalResponse(requestId);
+    logDatabaseMismatch(error);
     try {
       void Promise.resolve(report(error, { requestId })).catch(() => {});
     } catch {}
-    return adminInternalError(requestId);
+    return isDbUnavailable(error) ? serviceUnavailable(requestId) : adminInternalError(requestId);
   });
   app.notFound((c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
 
@@ -354,8 +390,23 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
         );
       }
     }
+    // The rollout tick runs after the fleet tick, with what is left of the cron budget.
+    let rollouts: RolloutTickSummary | null = null;
+    if (rolloutTick) {
+      try {
+        rollouts = await rolloutTick(rolloutCronBudgetMs(startedAt));
+      } catch (error) {
+        console.error('admin cron: rollout tick failed', scrubError(error));
+        throttledReport(
+          (e, info) => Promise.resolve(report(e, info)).then(() => undefined),
+          'admin-cron:rollouts',
+          reportableError(error, 'admin cron: rollout tick failed'),
+          { requestId },
+        );
+      }
+    }
     await settleReports();
-    return c.json({ drain, fleet });
+    return c.json({ drain, fleet, rollouts });
   });
 
   // 3. staff sign-in: only the allow-listed routes reach the library, the rest answer 404.
@@ -365,18 +416,28 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
   // 4 and 5. the gate, then the oRPC router with the staff audit.
   // The oRPC handler answers an error of a procedure itself, so `onError` never sees it: the
   // interceptor hands it to the reporter first (not awaited, a failing reporter changes no
-  // answer). A contract error below status 500 is an answer, not a failure.
+  // answer). A contract error below status 500 is an answer, not a failure. A connection failure
+  // of the database becomes `SERVICE_UNAVAILABLE` with `retry-after`, as in the client API; one
+  // inside a started transaction stays a 500.
   const handler = new RPCHandler(deps.router ?? procedures, {
     interceptors: [
       async (options) => {
         try {
           return await options.next();
         } catch (error) {
+          // The tenant's database refuses the request: an answer to retry, not a failure.
+          const refusal = hostingRefusal(error);
+          if (refusal)
+            throw new ORPCError(...hostingRefusalError(options.context as object, refusal));
+          logDatabaseMismatch(error);
           if (!(error instanceof ORPCError) || error.status >= 500) {
             try {
               const { requestId } = options.context as AdminContext;
               void Promise.resolve(report(error, { requestId })).catch(() => {});
             } catch {}
+          }
+          if (isDbUnavailable(error)) {
+            throw serviceUnavailableError();
           }
           throw error;
         }
@@ -416,7 +477,8 @@ export function createAdminApp(deps: AdminDeps = {}): Hono<AdminEnv> {
       // A change is audited once it succeeded: the handler's row, when it recorded one in its own
       // transaction and that committed, is kept (same id); otherwise the row is written here.
       if (audit.audited && response.ok) await audit.record();
-      return response;
+      await retryAfterOf(response);
+      return withRetryAfter(context, response);
     },
   );
   app.all('/api/*', (c) => adminErrorResponse('NOT_FOUND', c.get('requestId')));
