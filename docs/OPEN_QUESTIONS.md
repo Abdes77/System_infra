@@ -8,7 +8,7 @@ This file lists only what is **not** decided yet, each with a default that appli
 
 Three kinds of numbers appear in the documents: questions are a letter from B to E and a number (B1, D6); work groups of `docs/plan/ROADMAP.md` are S, F, L, M or V and a number (S7, F18, L1); items of the launch checklist `docs/HUMAN_TODO.md` are two numbers (item 4.1).
 
-**Twenty-three owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C18 (C15 to C17 were answered on 22 December 2026), C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-6 (part 45), all added 22 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
+**Twenty-seven owner questions are open**: C10, D10 and D12 below, C14 about advertising (part 41), and at the end of this file C18 (C15 to C17 were answered on 22 December 2026), C44.1 to C44.6 (part 44), C19 to C24 (part 39) and C45-1 to C45-6 (part 45), all added 22 December 2026, and C50-1 to C50-4 (part 50), added 23 December 2026. C11 to C13, also about advertising, were opened and answered on 21 December 2026 (`docs/REQUIREMENTS.md` section 16). Every other owner question is answered, including B7 and D11, which the audit that prepared `docs/plan/BUILD_ORDER.md` opened on 7 December 2026 and the owner answered the same day (`docs/REQUIREMENTS.md` section 14). The rest are checks with vendors, done by Claude before the work that depends on them.
 
 ---
 
@@ -76,3 +76,12 @@ Nothing waits for these; the default is built.
 - **C45-4. Does the owner's company take a share of what its customers sell on their websites?** Default: no. The money goes straight to the customer's own Stripe account, and the customer is the seller.
 - **C45-5. Which search provider may the platform use to find what is public about a company?** (A paid service.) Default: none; the platform follows the links of the company's own website and the addresses the company gives.
 - **C45-6. What happens to the website of a company that does not pay?** Default: it stays online while access is restricted and goes offline when access is shut (30 days after the failed payment).
+
+### Part 50: inspection and preparation (design of 23 December 2026)
+
+Nothing waits for these; the default is built (`docs/design/part-50.md`).
+
+- **C50-1. May the platform send a partner its link by itself, and for how long does a link work?** Default: only where a company's admin has written the partner into a step of a process; otherwise a person presses "send". A link works for 30 days unless the company chooses another time, at most 90.
+- **C50-2. How long are photos and answers of a checklist kept after the record they belong to was deleted?** Default: 30 days, as for deleted records; a report that belongs to a signed document or a rental stays as long as that does.
+- **C50-3. Transport: does each company use its own contract with a carrier, or does the owner's company make one contract for all?** Default: each company enters its own keys; until a first carrier's contract and system are known, transports are written by hand.
+- **C50-4. Is a step that an outside partner reports as done really done, without anyone of the company looking?** Default: yes, unless the company has named somebody who must approve that step.

@@ -7827,3 +7827,18 @@ TS9AS08 attempt 2: the K4, K5 and K6 rows that attempt 1 let the scripts write w
 - OWNER (23 December 2026, planning conversation): "I want to also add a module that permits you to post on all of your channels, you can use AI to automatiquely generate posts for you by checking which kind of post you want it to be, and then you select which of your connected channels to post on for example facebook and linkedin". Asked whether the AI may also post by itself on a rhythm the company sets (B), whether the AI may make new pictures (B), whether comments come back into the inbox, which channels first, and whether a post can be planned ahead: "1B 2B 3yes 4 add linkedin too The post can be planned ahead on a calendar but not necessarly its an option". `docs/REQUIREMENTS.md` section 25; part 58. Defaults taken: an automatic post is recorded and can be deleted with one action; a picture made by the AI is marked where a channel requires it and never shows a real person or a unit the company does not have.
 - OWNER (23 December 2026, planning conversation, after seeing seven drawn screens): "just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now so he can schedule them". With his answers of 22 December ("use the mockups as reference for the design, and you can build the screens"; "B") this ends the rule of 9 December 2026 "no new UI until the owner sends the mockups": every postponed screen (part 59) and every screen of a new part is built now, in the design of `autobuild/designs/vanyre/`. C18 is answered. He chose between none of the alternatives shown; the defaults taken are in `docs/REQUIREMENTS.md` section 23. Rule 16 of `autobuild/RULES.md` and the "no screens yet" lines of the part designs no longer hold; each chain corrects its own files with its next pull request.
 
+## Part 50 design: inspection and preparation (23 December 2026)
+
+Where the design leaves the first cut or the build report; all decisions with their reasons are in `docs/design/part-50.md` section 3.
+
+- Seven tracks instead of five, 78 steps instead of 51: filling in without a connection (TPREP6) and the partner's links (TPREP7) stand alone, so TWRK7, TSHO4, TSAL3 and TRNT3 wait neither for a unit record nor for the offline track.
+- TPREP1 no longer needs TIP2 or T21C, TPREP3 no longer TLST5, TPREP4 no longer TPREP2 or T20D: each is reached through a seam or not used.
+- TPREP2 needs TIP2 and TPREP5 also needs TPREP2, which the first cut left out: a card is made at a unit's intake, and an arrival finishes a step.
+- Checklists, cards and transports are no record types. Their rights come from the record they hang on, as with comments; a role cannot express that for records of any type.
+- A card moves only by finished steps and cannot be dragged. The build report speaks of moving cards; dragging would jump over a required inspection.
+- Two different answers to one item are both kept until someone chooses, instead of refusing one: a device without a connection then never holds a conflict.
+- Links on which something can be done have a route of their own on the portal's host, before the portal's gate, and no session. T20D's links go on only reading.
+- Such a link works from any network, also where a company limits sign-in to its own networks: its holder is outside by nature and it reaches nothing a member can.
+- An order to a carrier that got no answer is looked up by our reference and never sent again by itself.
+- Photos are made smaller in the browser before they are sent; the original is not kept.
+- No frozen clause changes.

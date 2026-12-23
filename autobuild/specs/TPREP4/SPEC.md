@@ -1,0 +1,119 @@
+# Spec of track TPREP4: links on which someone without an account does something
+
+Part 50 (`docs/design/part-50.md`, sections 4, 5.1, 6.4, 12 and 13). One general, safe mechanism: a module defines an action, makes a link for one subject with an end date, and whoever holds the link sees what the action shows and can do what it offers, nothing else. Partners (TPREP7), estimates (TWRK7), appraisals (TSHO4) and rental photos (TRNT3) use it.
+
+Step ids are `TPREP4S01` and so on; requirement ids `Q50.<n>`. Migrations 5030 to 5039. Feature key `action_links.core`, off. Branch `claude/final-build-tprep4`.
+Needs: TWS18 in `main` (`safePicture`). Read besides this page `CLAUDE.md`, the named sections of the design (they hold the exact names) and the files a step names.
+
+## Where the track starts
+
+- The portal API (`packages/server/src/portal/app.ts`): shared stages, then route modules with `stage: 'open'`, then `portalHostStage`, then `portalStateStage` (needs the feature `portal` and an enabled portal), then the rest. `portalRoutes` in `portal/routes/index.ts`.
+- `newPortalToken`, `portalTokenHash`; `routeLimiter`; `countRequest(db, schema, key, { window, max })`; `portalRuntimeReader` (features and limits after the billing state).
+- `routes/inbox-widget.ts` with `completeUpload` and `CompleteScope { uploadedBy, guard, onFailed }`: how someone who is no member uploads today.
+- `packages/server/test/network/harden.test.ts`, list `MODULES`: every route module says whether it takes a session.
+- TWS18: `safePicture(bytes, { widths })` in `packages/server/src/images/safe.ts`. TPREP1: `takeFiles` if it is in `main`; else this track brings `files/take.ts` as TPREP1 Q50.107 describes it, and the second to merge keeps one.
+- `apps/portal` has a server and no app. T20D (links that only read) has a spec and no code; nothing here depends on it.
+
+## Rules that hold for every step
+
+- Tenant rows only through `getTenantDb(tenantId)`; writes only through `commitChange(db, { actor, action, object, authorize, validate, apply, audit, events })`; ids from `newId()`; times in UTC; money in minor units with a currency. No SQL that joins platform and tenant schemas. No `eval`, no `new Function`. Conditions are JSON.
+- Order inside every procedure: feature on; the subject is read with the **person's own** record store (`get`, else `not_found`); the right (design section 7); lock; look again; write; audit row and event in the same transaction. Nobody imports `@erp/records/system`: `system-importers.allow.json` stays as it is.
+- A new tenant table: primary key starting with `tenant_id`, `select tenant_fn.protect('tenant.<name>')`, its line in `TENANT_TABLES` (`packages/db/src/tenant-tables.ts`) with what happens after a restore (design section 4), in `packages/db/src/schema/tenant.ts`, in the row factory `packages/db/test/tenant-rows.ts` and in `client-role.extras.json`. Migrations are additive and use this track's numbers only.
+- Every procedure names its feature key, has a K1 case (`tenant procedure <path>:`), a K2 case for each right it checks, and a row with its class (design 6.1) in `packages/server/src/assistant/rules/action-links.ts` if part 46 is in `main`; else the row waits in the branch notes and the closing step says so.
+- Neighbours (parts 48, 51, 54) are called only through `packages/server/src/processes/ports.ts`; its stand-ins keep the neighbour's promises. Neutral words in code; words of one trade only in a pack. Built-in text from the catalog, labels are language maps, logical directions, colours from tokens.
+- A screen is built from the mock-up in `autobuild/designs/vanyre/` that design section 8 names, with loading, empty, error and no-right states, at 360 points and on a desk, in both text directions, and has a case in `pnpm test:a11y`.
+- Events and logs carry ids and states, never text, names, prices or tokens. A job may be killed at any point and may run twice.
+- **This track is a new way into a company's data.** Every step but the screens is built and reviewed at high effort, and the last step is a review on the stronger model.
+- A missing variable switches the feature off and says so; it never stops an app. Lists that several tracks add to get one line, in the order of the key.
+- Gate of a build step: its own tests and `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check`; the report carries `Verify: exit 0`. Closing: `pnpm verify`, `pnpm test:e2e`, `pnpm test:a11y`, the KPIs below, K1, K2 and, with a migration, K4, with the current `main` merged in.
+
+## Requirements
+
+- **Q50.401 Tables.** Migrations 5030 to 5032 as design section 4. The token is stored as a SHA-256 only.
+- **Q50.402 The registry.** `defineLinkAction` as design 5.1. Keys are unique; `output` is strict and is applied to every answer of `view`; an action that throws answers one general error.
+- **Q50.403 Making and ending.** `createActionLink(c, …)`, `revokeActionLinks(c, …)`: only for modules. Refused: feature off, end less than 1 hour or more than `maxDays` ahead, more than the limit key `action_links.open` (1,000), no portal domain (`links_not_configured`), a maker who is no active member. The address is returned once and stands in no log, audit row or event.
+- **Q50.404 The route.** Module `action-links`, `stage: 'open'`, in `packages/server/src/portal/routes/action-links.ts`, with the five stages of design 6.4 in that order. It calls `portalHostStage` itself for its own paths only. It imports nothing of `session.ts`, `auth/` or the member's middleware.
+- **Q50.405 One answer for every miss.** Unknown, ended, expired, other company, feature off, subject gone, maker gone: the same status, body and headers; the time differs by less than 5 ms in the median.
+- **Q50.406 Doing something.** `/run { commandId, input }`: lock on the link's row, checks again, then the uses table: the same command answers the stored answer. `run` gets a `LinkChange` whose actor is the link; the audit row holds link, maker, action and subject. 200 uses in all.
+- **Q50.407 The maker.** At every request the maker must still be an active member; otherwise the link is closed. What the maker may see is the action's concern (TPREP7 uses it).
+- **Q50.408 Files.** As design 6.4: `kinds: 'pictures'` JPEG, PNG and WebP to 10 MB, through `safePicture`; `'documents'` PDF to 25 MB. `most` counts every start, so unfinished ones count too, and is freed after 1 hour. `files(ids)` gives only ready files of this link that were not used. Unused files go after 7 days.
+- **Q50.409 Limits.** Per address 120 requests a minute and 30 misses in 10 minutes, per link 60 a minute; the counters are in the database, so several processes share them.
+- **Q50.410 The page.** `/a` as design 6.4, registry of views `apps/portal/src/action/views/index.ts`; headers in `apps/portal/vercel.json`: `Content-Security-Policy` with own scripts only and `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`, `noindex`. Text in the link's language, else the browser's, else the company's.
+- **Q50.411 A list for the company.** `actionLinks.list` (own ones; all with `manageMembers`), `actionLinks.revoke`; a settings page that shows action, subject's title if readable, maker, end, last use.
+- **Q50.412 Sweeping.** Job `action_links.sweep`: links 180 days after their end, with uses and rows of files.
+- **Q50.413 A test action.** `test.note` (shows a text, takes a note and two pictures), registered in tests only; every KPI and attack runs on it. A check refuses it in a build.
+
+## Questions answered
+
+- **Q50.414 Why not T20D's mechanism?** Its links show pages through a portal role, only read and need the portal. Ours show what one action names and write. They share the token functions; neither changes the other.
+- **Q50.415 May a link be made again?** No: the address is not stored. `replaces: true` makes a new one and ends the old.
+- **Q50.416 What does the company see of the outsider?** "By link", the time and what was done. The network address is in no table of the company; the request log has it as for every request.
+- **Q50.417 Does the company's limit to its own networks hold for links?** No (design D17). The settings page for networks says so in one sentence.
+- **Q50.418 The page is open while the link ends.** The next request answers "This link has ended"; what was typed stays on the screen to be copied.
+- **Q50.419 Does a restricted company's link work?** It shows, and doing something answers "not available at the moment".
+
+## KPIs of this track
+
+| KPI | Target | How it is measured |
+| --- | --- | --- |
+| KPREP8 | 0 of 10,000 hostile requests succeed or tell two cases apart; an ended link is refused at the next request; 1 effect for 8 equal requests at once | `node tools/kpi/preparation.mjs --only KPREP8 --gate` |
+| KPREP9 | page at most 90 kB compressed, shown within 2.5 s on a simulated slow phone; `open` p95 at most 250 ms; 0 serious accessibility findings | `node tools/kpi/preparation.mjs --only KPREP9 --gate` |
+| KPREP12 | links answer 404 at most 30 s after the switch | `node tools/kpi/preparation.mjs --only KPREP12 --gate` |
+| K1, K2 | pass, with the cases this track adds; the time of K1 before and after is written into the report | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
+| K4 | 0 requests failed during the upgrade | `pnpm kpi:k4 --gate` |
+
+## What changes for people using the app
+
+Nothing by itself: a link exists only when another feature makes one. Admins find the list of open links in the settings.
+
+## Independent review
+
+**Fable, high**, over the whole branch: every way to reach more than the action shows; tokens in logs, addresses, audit rows, errors and reports; races of ending and doing; uploads; what the open route module shares with the portal's gate. The reviewer writes own attacks, not only those of design section 13.
+
+## Frozen clauses changed
+
+None (design section 21). If the work needs one after all, record the clause and the reason in `docs/DECISIONS.md` and have it independently reviewed.
+
+## Owns
+
+`packages/server/src/action-links/`, `packages/server/src/portal/routes/action-links.ts`, `apps/portal/src/action/`, migrations 5030 to 5039, one line in `harden.test.ts`.
+
+## Out of scope
+
+Portal pages (TUI23), links that show records through a role (T20D), passwords and codes on links, any real action.
+
+## Early starts
+
+S01 to S04 without TWS18: they handle no file. S05 needs `safePicture`. Nothing here knows a unit or a record type, so the reason of order 61 does not reach this track; TWRK7, TSHO4 and TRNT3 wait for it, so it should be released early.
+
+## Step outline
+
+Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an agent that did not see the work. Every step adds the tests named here; they fail without the step's code.
+
+| Step | Title | Produces | Tests the step adds | Build | Review | Covers |
+| --- | --- | --- | --- | --- | --- | --- |
+| TPREP4S01 | Tables and registry | 5030 to 5032, `defineLinkAction`, `test.note` | K1 for three tables; a field not in `output` never leaves; two actions with one key | opus, high | opus, high | Q50.401, Q50.402, Q50.413 |
+| TPREP4S02 | Making and ending | `createActionLink`, `revokeActionLinks` | limits; no domain; the token in no row, log or event | opus, high | fable, high | Q50.403, Q50.415 |
+| TPREP4S03 | The route: open | module `action-links`, its five stages | every kind of miss alike; other company's host; cookie ignored; portal off; no session function; line in `harden.test.ts` | opus, high | fable, high | Q50.404, Q50.405, Q50.407 |
+| TPREP4S04 | The route: run | `/run`, uses, limits | 8 equal requests at once; ending during a run; 201st use; restricted billing | opus, high | fable, high | Q50.406, Q50.409, Q50.419 |
+| TPREP4S05 | Files | `/upload-start`, `/upload-complete`, job `action_links.file` | hostile files of TWS18, wrong length, another link's file, more than `most`, virus | opus, high | fable, high | Q50.408 |
+| TPREP4S06 | The page | entry `/a`, registry of views, headers | token gone from the address; ended while open; no request to another host | opus, high | opus, high | Q50.410, Q50.418 |
+| TPREP4S07 | The list and the sweep | `actionLinks.*`, settings page, job | someone else's link; subject one may not read | opus, high | opus, high | Q50.411, Q50.412, Q50.416 |
+| TPREP4S08 | Attacks | KPREP8 as a program with a random generator | the program finds each of five planted holes | opus, high | fable, high | all |
+| TPREP4S09 | Measuring | KPREP9, KPREP12, K1 and K2 cases | each KPI finds a fault planted for it | opus, high | opus, high | all |
+| TPREP4S10 | Acceptance and documents | THREAT_MODEL (a new way in), HOWTO "how a module offers a link", ARCHITECTURE; the "ready" message with its Deploy line | the acceptance below with `test.note`; browser test on a phone's size | sonnet, medium | opus, high | all |
+| TPREP4S11 | Independent review on the stronger model | findings repaired and written in `docs/DECISIONS.md` | a test for each finding repaired | opus, high | fable, high | all |
+
+## Acceptance of the track
+
+1. A link shows exactly what the action names, takes a note and two pictures, and does so without an account and without a portal.
+2. The same link on another company's host, after its end, after being ended, or changed by one letter gives one and the same answer.
+3. A picture with a virus, a script named as a picture and a picture of 400 million points never reach a member; a good one arrives without its position.
+4. Eight equal requests have one effect.
+5. No token stands in a table, log, audit row, error report or address sent to a server.
+6. The member's and the portal's API answer the token exactly as nothing.
+7. All KPIs of this page pass; `pnpm verify` exits 0.
+
+## Deploy
+
+Deploy: migrations 5030 to 5032 run; `PORTAL_DOMAIN` as already set for the portal, nothing new (without it links are off with a reason); the portal project serves one more page, `/a`; nothing changes until `action_links.core` is on.
