@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:40:20Z",
   "runner": "016VpDmmETNeYNEyQYLY3Z2r",
   "lean": true,
-  "current": {
-    "id": "T13BS03B",
-    "phase": "review",
-    "attempt": 3,
-    "base": "77fa75b01191e326d7b3befc84fd176a87475396",
-    "issued": false,
-    "issued_at": "2026-12-23T14:04:27Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T13BS01": {
       "status": "done",
@@ -59,8 +50,12 @@
       "review": "applied"
     },
     "T13BS03B": {
-      "status": "todo",
-      "attempts": 3
+      "status": "done",
+      "attempts": 3,
+      "done_at": "2026-12-23T18:17:24Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T13BS04A": {
       "status": "todo",
@@ -113,12 +108,5 @@
   ],
   "watchdog": "trig_01FEQnPWp1zfFfwJsAAE4stM",
   "runner_started_at": "2026-12-23T07:40:23Z",
-  "last_failure": {
-    "id": "T13BS03B",
-    "phase": "build",
-    "attempt": 2,
-    "summary": "\"pg_ctlcluster 16 main start >/dev/null 2>&1; pnpm kpi:k1 --gate\" timed out after 240s. Last output:\n…\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />\n<claude-code-hint v=\"1\" type=\"plugin\" value=\"stripe@claude-plugins-official\" />",
-    "log": "autobuild/logs/T13BS03B.build.2.log",
-    "at": "2026-12-23T14:04:27Z"
-  }
+  "reason": "vacuum before K1 in acceptance"
 }
