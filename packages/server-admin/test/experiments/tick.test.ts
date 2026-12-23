@@ -30,6 +30,7 @@ import {
   storedPlatformTest,
 } from '../../../server/test/experiments/platform-tests.ts';
 import { closeTenantTests, closingStep } from '../../src/experiments/close.ts';
+import { mendIndexStep } from '../../src/experiments/steps/mend-index.ts';
 import { purgeUnitsStep } from '../../src/experiments/steps/purge-units.ts';
 import { upkeepStep } from '../../src/experiments/steps/upkeep.ts';
 import {
@@ -160,6 +161,7 @@ describe('the part', () => {
       'closing',
       'purge-units',
       'upkeep',
+      'mend-index',
     ]);
   });
 
@@ -583,5 +585,86 @@ describe('upkeep', () => {
     });
     expect(await runStep(upkeepStep, [t])).toEqual({ units: 0 });
     expect(queries).toBe(2);
+  });
+});
+
+describe('mend-index', () => {
+  it('writes what the tenant says over every row that differs, also with the feature, once a day', async () => {
+    const has = await withFeature();
+    const now = new Date();
+    const tests = {
+      ahead: await plantTest(has),
+      sameRev: await plantTest(has),
+      behind: await plantTest(has),
+      right: await plantTest(has),
+    };
+    const none = newId();
+    await plantIndexRow(has.tenantId, tests.ahead, 'ended', 2_147_483_647);
+    await plantIndexRow(has.tenantId, tests.sameRev, 'waits', 2);
+    await plantIndexRow(has.tenantId, tests.behind, 'draft', 1);
+    await plantIndexRow(has.tenantId, tests.right, 'running', 2);
+    await plantIndexRow(has.tenantId, none, 'running', 7);
+    expect(await runStep(mendIndexStep, [has], { now })).toEqual({ units: 4 });
+    const truth = { state: 'running', outcome: null, rev: 2 };
+    expect(await indexOf(has.tenantId)).toEqual(
+      Object.fromEntries(Object.values(tests).map((id) => [id, truth])),
+    );
+    seam.asked.length = 0;
+    await runStep(mendIndexStep, [has], { now: later(now, DAY - 1) });
+    expect(seam.asked).toEqual([]);
+    expect(await runStep(mendIndexStep, [has], { now: later(now, DAY) })).toEqual({ units: 0 });
+    expect(seam.asked).toEqual([has.tenantId]);
+  });
+
+  it('looks at more than one page of a tenant', async () => {
+    const t = await newTenant();
+    await withConn('migrator', 'platform', (c) =>
+      c.query(
+        `insert into platform.experiment_index (tenant_id, test_id, kind, state, rev)
+         select $1::uuid, gen_random_uuid(), 'standin.tenant', 'running', 1
+           from generate_series(1, 501)`,
+        [t.tenantId],
+      ),
+    );
+    expect(await runStep(mendIndexStep, [t])).toEqual({ units: 501 });
+    expect(await indexOf(t.tenantId)).toEqual({});
+  });
+
+  it('leaves a row alone that a move wrote after it was read', async () => {
+    const t = await newTenant();
+    const id = await plantTest(t);
+    await plantIndexRow(t.tenantId, id, 'draft', 1);
+    seam.dbs.set(t.tenantId, (real) => {
+      const db = real as TenantDb;
+      const read: TenantDb['read'] = async (fn) => {
+        const answer = await db.read(fn);
+        await plantIndexRow(t.tenantId, id, 'watching', 9);
+        return answer;
+      };
+      return { ...db, read };
+    });
+    expect(await runStep(mendIndexStep, [t])).toEqual({ units: 0 });
+    expect(await indexOf(t.tenantId)).toEqual({
+      [id]: { state: 'watching', outcome: null, rev: 9 },
+    });
+  });
+
+  it('passes by a tenant whose database fails, and takes away the rows of one that is gone', async () => {
+    const [fails, beside] = [await newTenant(), await newTenant()];
+    const gone = newId();
+    strays.push(gone);
+    await plantIndexRow(gone, newId(), 'running');
+    const kept = newId();
+    await plantIndexRow(fails.tenantId, kept, 'running');
+    await plantIndexRow(beside.tenantId, newId(), 'running');
+    seam.dbs.set(fails.tenantId, (real) => ({
+      ...(real as TenantDb),
+      read: () => Promise.reject(new Error('connection refused')),
+    }));
+    expect(await runStep(mendIndexStep, [fails, beside, gone])).toEqual({ units: 1 });
+    // A tenant that did not answer has lost no row: nothing is known of its tests.
+    expect(Object.keys(await indexOf(fails.tenantId))).toEqual([kept]);
+    expect(await indexOf(beside.tenantId)).toEqual({});
+    expect(await indexOf(gone)).toEqual({});
   });
 });
