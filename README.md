@@ -95,6 +95,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 7. Pull request 157, T21C, chain a. Deploy: nothing (no migration, no new variable, no start-up check)
 8. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
 9. Pull request 162, TAS9, chain a. Deploy: tenant migration 4630_assistant_files.sql (additive); no variable, no start-up check
+10. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
 
 ## Who builds what
 
@@ -191,7 +192,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-23T17:45Z, orders read 75 of 79; 26 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 79; marked away until 2026-12-24T21:00Z; 10 places
 - c: last heard from 2026-12-23T17:30Z, orders read 73 of 79; 13 places
-- d: last heard from 2026-12-23T17:52Z, orders read 78 of 79; 19 places
+- d: last heard from 2026-12-23T17:57Z, orders read 78 of 79; 19 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 79; marked away until 2026-12-24T21:00Z; 20 places
 
 ## Held by the owner
