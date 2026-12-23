@@ -5293,6 +5293,13 @@ each on Opus at high.
 `/settings/numbering` with the three tokens in the pattern editor; the browser test `e2e/money-numbering.spec.ts` with its
 accessibility scans.
 
+**Closing (23 December 2026)**, on the branch with T14F and main 4f3f199ba merged. The full `pnpm verify` exits 0 in 1802 s
+(72,763 tests passed, 50 skipped, 0 failed); it ran just before the last merge of main, which brought test repairs only, and
+those six files, typecheck, lint and check pass after it. `test:e2e` 190 and `test:a11y` 29 passed, 0 failed, 0 skipped.
+Readings: the `T14N-close` rows of `docs/KPI_LOG.md` and `autobuild/kpi.json`. The merge review found that the tenant's audit
+log showed the values of a raised counter to readers who may not see that counter; repaired, and the repair reviewed twice
+(`autobuild/archive/T14N/reports/merge-*.review.md`).
+
 Deploy: nothing
 
 Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
