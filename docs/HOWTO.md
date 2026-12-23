@@ -1380,9 +1380,9 @@ Run the engine tests with `pnpm test packages/runtime/test/offline`. `OFFLINE_MO
 
 On a device with an active offline grant (track T21C; the screens are deferred) the app reads from the device copy and the working sets and queues record changes. Only `records.create`, `records.update` and `records.remove` are queued (the runtime's `createRecord`, `updateRecord`, `removeRecord`, through `writes.submit`). Everything else stays online: actions, posting, approvals, numbering, files, search, chat, and totals that are not already in memory. A read that neither the server nor the device can answer fails with `OFFLINE` ("Not available offline").
 
-- **Keeping a new write online only: do nothing.** A new procedure called directly through the API client is not queued and simply fails without a connection. Do not route it through `writes.submit`. A call of this kind fails with the network's error as before; if a screen should say "Not available offline", map it there, because only reads raise `OFFLINE` today.
+- **Keeping a new write online only: do nothing.** A new procedure called directly through the API client is not queued and simply fails without a connection. Do not route it through `writes.submit`. A call of this kind fails with the network's error as before; if a screen should say "Not available offline", map it there, because the data layer raises `OFFLINE` for reads only, not for a write outside the queue.
 - **Queuing a later write** (design 10.2): add a `QueueKind` (`packages/runtime/src/offline/types.ts`), its branch in `classify.ts`, its sender in the binding (`packages/runtime/src/offline-app/binding.ts`, function `send`), and a `commandId` on its procedure so that a repeat writes nothing twice. Then add the table row and merge case of "How the offline queue decides what to send" above.
-- **A new store in `erp-device`** raises `DEVICE_DB_VERSION` again, keeps every store and never changes what `QUEUE_FORMAT` 1 means.
+- **A new store in `erp-device`** raises `DEVICE_DB_VERSION` again, keeps every store and never changes what `QUEUE_FORMAT` 1 means: a new queue format gets its own reader in `QUEUE_READERS` (`packages/runtime/src/offline-app/idb-queue.ts`) and every earlier reader stays.
 
 ## Add a portal procedure
 

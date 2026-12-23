@@ -108,6 +108,7 @@ From `docs/acceptance/suites.json` (ten rows from the run of P00S11, the rest fr
 | logs:slow | `ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/flag.slow.test.ts packages/db/test/dated-parts.slow.test.ts packages/db/test/logs-switch.slow.test.ts packages/db/test/dated/isolation.slow.test.ts` | pass | 10.8 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | test:logs-v2 | `pnpm test:logs-v2` | pass | 18.4 | the reading of `docs/acceptance/suites.json` of 18 December 2026 (row added by T15VS10) |
 | kpi:device | `pnpm kpi:device --gate` | pass | 134.2 | KI1 and KI2 (track T13A): the warm start from the device copy, warm p95 387.3 ms with warm/cold median 0.49 (targets 1,000 ms and 0.6), and `device.open` for 1,000 ids over 10 types, p95 117.6 ms (target 250 ms) |
+| kpi:offline | `pnpm kpi:offline --gate` | pass | 66.9 | KOF2, KOF4 and KOF5 (track T21C; reading of `docs/acceptance/suites.json` of 23 December 2026); no browser, KOF1 not measured |
 | kpi:jobs | `pnpm kpi:jobs --gate` | pass | 415.4 | KJ1 to KJ3 (track T02A): no job lost and no effect run twice while the worker is killed 5 times (2000 events, 4000 runs), p95 commit to handler start 1.34 s (target 3 s), p95 wait of one tenant beside another tenant's 2000 queued jobs 1.04 s (target 5 s) |
 | kpi:k1:selftest | `pnpm kpi:k1:selftest` | pass | 53.9 | the isolation suite turns red on each of three planted leaks |
 | pending:none | `node tools/checks/pending.mjs --none` | pass | 0 | no contract test is left pending |
@@ -3593,7 +3594,6 @@ Acceptance suites, as recorded in `docs/acceptance/suites.json` (suites other th
 | S095:test-packages/server/test/csv | pass |
 | S095:test:e2e-e2e/extras/csv.spec.ts | pass |
 | S095:check | pass |
-| kpi:offline | `pnpm kpi:offline --gate` | pass | 66.9 | KOF2, KOF4 and KOF5 (track T21C; reading of `docs/acceptance/suites.json` of 23 December 2026); no browser, KOF1 not measured |
 | S096:test-packages/server/test/ai | pass |
 | S096:test-packages/blocks/test/chat | pass |
 | S096:check | pass |
@@ -4445,7 +4445,7 @@ Readings are those of `autobuild/kpi.json` on 23 December 2026; "plan" is the fi
 
 | KPI | Target | Reading | Verdict |
 | --- | --- | --- | --- |
-| K1 isolation | 0 leaks, the cases T21C 1 to 13 | 0 leaks, 2516 cases; tables 96 of 96, procedures 226 of 226, jobs 49 of 49 (plan: 1956 cases) | pass |
+| K1 isolation | 0 leaks, the cases T21C 1 to 13 | 0 leaks, 2516 cases; tables 96 of 96, procedures 226 of 226, jobs 49 of 49 (plan: 1956 cases); the cases T21C 1 to 13 passed in the full `pnpm verify` of T21CS15a | pass |
 | K2 permission matrix | 100 % | 13003 of 13003 | pass |
 | K3 list speed | list p95 at most 300 ms, grouped total at most 1000 ms | list p95 52.6 ms, grouped total 679.4 ms (plan: 47.7 ms, 487.4 ms) | pass |
 | K5 signup | at most 60 s, provisioning at most 5 s | 6.02 s, 1.25 s (plan: 5.87 s, 3.23 s) | pass |
@@ -4459,7 +4459,7 @@ Readings are those of `autobuild/kpi.json` on 23 December 2026; "plan" is the fi
 
 K4 was not run: the track has no migration and no online step. KOF2, KOF4 and KOF5 run with server and database on one machine, so they hold no network time.
 
-Suites run: `pnpm verify` (exit 0, 1381 s, run by the builder of T21CS15a; past the 1,000 s limit of the gate on this machine), `test:e2e` (190 passed), `test:a11y` (29 passed), `test:pwa`, `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:offline` (all pass, `docs/acceptance/suites.json`, 23 December 2026). The browser suites cover the app as it was, not an enrolled device.
+Suites run: `pnpm verify` (exit 0, 1381 s, run by the builder of T21CS15a; past the 1,000 s limit of the gate on this machine, so `docs/acceptance/suites.json` still holds the `fail` of 21 December 2026, a run stopped at that limit), `test:e2e` (190 passed), `test:a11y` (29 passed), `test:pwa`, `check:selftest`, `frozen:reviewed`, `e2e-gate:reviewed`, `kpi:k1`, `kpi:k2`, `kpi:offline` (all but `verify` as recorded in `docs/acceptance/suites.json` on 23 December 2026: pass). The browser suites cover the app as it was, not an enrolled device.
 
 Screens deferred (`autobuild/UI_DEFERRED.md`): the offline banner and the "No connection" page, the status and "Changes not sent" page, the device page with enrolment, and the dialog that replaces `window.confirm` at sign-out.
 

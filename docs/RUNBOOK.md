@@ -1712,7 +1712,7 @@ What does not revoke anything: switching the feature `offline.use` off for the t
 
 Do both steps, as soon as you hear of it. The screens are deferred, so call the procedures with a session of a tenant member who holds `manageMembers`.
 
-1. **Revoke the device.** `offline.devicesAll`, find the user's device by its label and last check, then `offline.deviceRevoke` with its `deviceId`. The reason is set by the server: `admin` when the caller is not the device's owner, `user` when it is. Only `admin` discards the unsent changes; after a `user` revocation the device sends them first and then empties itself. So ask another admin to revoke, not the owner of the device. Revoking works while the workspace is locked or read-only.
+1. **Revoke the device.** `offline.devicesAll`, find the user's device by its label and last check, then `offline.deviceRevoke` with its `deviceId`. The reason is set by the server: `admin` when the caller is not the device's owner, `user` when it is. Only `admin` discards the unsent changes; after a `user` revocation the device sends them first and then empties itself. So ask another admin to revoke, not the owner of the device: a device that is already revoked keeps its first reason. Revoking works while the workspace is locked or read-only.
 2. **End the user's sessions.** `signin.sessionsEnd` with `{ userId }` (also lock-exempt).
 
 What happens when the device connects. A revocation does not reach into the device; it is heard at the device's next contact.
