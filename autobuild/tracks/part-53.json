@@ -1,5 +1,5 @@
 {
- "about": "The tracks of part 53, financing and money around a sale (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-53.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "about": "The tracks of part 53, financing and money around a sale (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. Design: docs/design/part-53.md; its independent review: docs/design/part-53-review.md; one spec per track in autobuild/specs/<track>/SPEC.md. Source: docs/research/dealership/ (inventory.md); the numbers after \"B:\" are the requirements of the build report there. The first cut had seven tracks; the design cut TFIN4, TFIN6 and TFIN7 (TFIN8 to TFIN11) and added TFIN12 (design section 11 says why, also for each changed need). Migrations: TFIN1 5300-5304, TFIN2 5305-5314, TFIN3 5315-5324, TFIN4 5325-5334, TFIN8 5335-5339, TFIN5 5340-5349, TFIN6 5350-5359, TFIN9 5360-5364, TFIN10 5365-5374, TFIN7 5375-5384, TFIN11 5385-5394, TFIN12 5395-5399. Feature keys, all off: financing.core, financing.public, financing.applications, cover.core, configurator.core, orders.incoming, invoicing.margin, advances.core, invoicing.combine, invoicing.runs, payments.invoices, payments.swish, payments.payouts, accounting.links, bank.statements, ledger.unit_cost, and the connectors lender_demo, cover_demo, maker_demo, swish, fortnox, visma_eaccounting. Every track is held by the owner's order 61 until the unit record's interface (part 48: TIP1, TIP2, and TIP3 where named) is in main or in the lane. Truly nothing of part 48 is needed by TFIN6, TFIN7, TFIN9, TFIN10 and TFIN11 as a whole, by steps S01 to S07 of TFIN1, S01 and S02 of TFIN2, S01 to S07 of TFIN4, S01 to S04 and S07 of TFIN5, and S01 of TFIN12; they stay held all the same until the chain lifts the order. Shared files with part 55 (TRNT2) and part 49 (TBUY3), written by whichever comes first: packages/server/src/invoicing/draft.ts, the InChange halves of the two payment functions, platform.module_stops. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
  "tracks": [
   {
    "id": "TFIN1",
@@ -19,32 +19,29 @@
    "needs": [
     "TSAL2"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tfin2",
    "priority": 3
   },
   {
    "id": "TFIN3",
    "part": 53,
-   "name": "Insurance and guarantee products matched to the unit, compared, accepted and registered through suppliers behind an adapter with a stand-in (B: 11.05, 11.06, 22.04)",
+   "name": "Insurance and guarantee products matched to the unit, compared, accepted and registered once through suppliers behind an adapter with a stand-in (B: 11.05, 11.06, 22.04)",
    "needs": [
-    "TSAL2"
+    "TFIN2"
    ],
-   "steps_estimate": 11,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tfin3",
    "priority": 3
   },
   {
    "id": "TFIN4",
    "part": 53,
-   "name": "Manufacturers' price lists with versions, a configurator that refuses options that do not fit together, and orders to the manufacturer whose milestones the customer can follow (B: 11.07, 11.08, 11.09, 21.09)",
+   "name": "Manufacturers' price lists with versions and a configurator that refuses options that do not fit together, also for a company without units (B: 11.07, 11.08)",
    "needs": [
-    "TSAL4",
-    "TSAL2",
-    "T17O",
-    "T20B"
+    "TSAL2"
    ],
-   "steps_estimate": 15,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tfin4",
    "priority": 3
   },
@@ -55,34 +52,104 @@
    "needs": [
     "TIP3",
     "T15K",
-    "T15I"
+    "T15I",
+    "T15S",
+    "T18A",
+    "T18V"
    ],
-   "steps_estimate": 9,
+   "steps_estimate": 12,
    "branch": "claude/final-build-tfin5",
    "priority": 3
   },
   {
    "id": "TFIN6",
    "part": 53,
-   "name": "Deposits and advances used on the final bill, one invoice for several jobs, many invoices at once, and paying an invoice by link or code through local providers behind an adapter, with refunds and payouts (B: 12.05, 12.06, 14.08, 21.05)",
+   "name": "Advances and deposits: received, taxed at receipt or held without tax, used on the final bill, the rest paid back (B: 14.08)",
    "needs": [
     "T15I",
-    "T15S",
-    "TWS9"
+    "T18A"
    ],
-   "steps_estimate": 14,
+   "steps_estimate": 10,
    "branch": "claude/final-build-tfin6",
    "priority": 3
   },
   {
    "id": "TFIN7",
    "part": 53,
-   "name": "Links to outside accounting systems behind an adapter, beside the platform's own accounting, and bank statements matched to payments and entries (B: 12.08, 12.09)",
+   "name": "Links to outside accounting systems behind an adapter, beside the platform's own accounting: a test before switching on, one voucher per entry, blocked entries corrected and repeated (B: 12.08, 12.09)",
    "needs": [
     "T18A"
    ],
-   "steps_estimate": 13,
+   "steps_estimate": 11,
    "branch": "claude/final-build-tfin7",
+   "priority": 3
+  },
+  {
+   "id": "TFIN8",
+   "part": 53,
+   "name": "Orders to the manufacturer from signed terms, whose milestones and messages the customer can follow without margin or internal notes (B: 11.09, 21.09)",
+   "needs": [
+    "TFIN4",
+    "TFIN2",
+    "TSAL4",
+    "T17O",
+    "T20B"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tfin8",
+   "priority": 3
+  },
+  {
+   "id": "TFIN9",
+   "part": 53,
+   "name": "One invoice for several jobs, credited job by job, and many invoices dated, posted, sent and printed in one run that can be stopped (B: 12.05)",
+   "needs": [
+    "T15I",
+    "T15S"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tfin9",
+   "priority": 3
+  },
+  {
+   "id": "TFIN10",
+   "part": 53,
+   "name": "Paying an invoice by link or code through cards and local providers behind an adapter, with refunds and payouts, and confirmations repeated safely (B: 12.06, 21.05)",
+   "needs": [
+    "TFIN6",
+    "TWS9",
+    "T17I",
+    "T18A"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tfin10",
+   "priority": 3
+  },
+  {
+   "id": "TFIN11",
+   "part": 53,
+   "name": "Bank statements read from a file and matched to payments and entries, with proposals and a person's yes (B: 12.06; the owner's plan, bank statements)",
+   "needs": [
+    "TFIN6",
+    "T17I",
+    "T18A"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tfin11",
+   "priority": 3
+  },
+  {
+   "id": "TFIN12",
+   "part": 53,
+   "name": "The cost of a sold unit in the ledger, for normal tax and tax on the margin, so that a unit's margin and the accounts agree (B: 12.02; the owner's check)",
+   "needs": [
+    "TIP3",
+    "T17L",
+    "T18A",
+    "TFIN5"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tfin12",
    "priority": 3
   }
  ]
