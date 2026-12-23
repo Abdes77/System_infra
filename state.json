@@ -752,6 +752,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FINDING from chain E for the coordinating conversation, no action for the other chains yet: the second account (chains B and E) stood at 79 % of its week at 00:29 UTC on 23 December and rises about 7 points an hour with 13 track sessions of chain E; it will reach its limit at about 03:00 UTC and resets on Thursday 24 December at 21:00 UTC. Until then chain E fills places only with real waiting work (TADO was started early at 00:32; TADC follows when its spec is corrected). Chain E has five pull requests in the lane: 124 TADG, 126 part 44 design, 128 records, 130 part 39 design, 132 TADB. 126, 128 and 130 are documents only and were green at 00:20 UTC. When chain E is silent at its turn, skip its pull request at once without the 3 hours, so that the lane does not wait for this account; chain E lands them after its reset. Pull request 119 at the head of the lane has had a red verify since 22:35 UTC (tools/autobuild/coord.test.ts, the test repaired by pull request 115) and does not hold main: it needs main merged in by its owner."
+  },
+  {
+   "n": 23,
+   "at": "2026-12-23T00:37:58.089Z",
+   "by": "owner",
+   "scope": "all",
+   "kind": "order",
+   "text": "Make sure that all accounts are running as many sessions as they're allowed to. (order 15, the lane: pull requests 121, 123, 125, 126, 128, 129 and 130, documents only, now land together inside 119 at the head. Do not land them one by one and do not merge main into them; GitHub closes each when 119 lands, if its branch was not pushed to since 00:35 UTC on 23 December. Later commits on those branches need a pull request of their own. After 119 the next are 120, 122, 124, 127 and 132. A pull request whose chain is silent at its turn is skipped at once.)"
   }
  ],
  "parts": {
