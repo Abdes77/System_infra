@@ -15,10 +15,10 @@ code before it was applied. The spec's outline in `autobuild/SPEC.md` is correct
    commits). Agents may not write that file.
 4. **TAS10S08's gate passes only with `Verdict: ships`** and ten answers in the review. "Does not ship" makes the gate fail and
    prints a fresh review try; when that fails too, it is a rescue, not a retry of the same words.
-5. **TAS10S09 may repair nothing.** A `STATUS: BLOCKED` there means a real reading or suite failed: replan with a repair step on
+5. **TAS10S09 (now TAS10S09b) may repair nothing.** A `STATUS: BLOCKED` there means a real reading or suite failed: replan with a repair step on
    opus before it. Its gate takes up to two hours; each suite is a check of its own, so a flaky one repeats alone. The full
    `pnpm verify` runs there with 3,600 s and must exit 0.
-6. **At the closing merge** use the list `For the closing merge:` of TAS10S09's report: TAS8 and TAS9 add keys to the same
+6. **At the closing merge** use the list `For the closing merge:` of TAS10S09b's report: TAS8 and TAS9 add keys to the same
    lists (keep both sides, order of `features.ts`), and TAS8's check needs the row `screens.check` = `read`.
 
 ## Warnings of `ab.mjs validate`
@@ -78,3 +78,25 @@ code before it was applied. The spec's outline in `autobuild/SPEC.md` is correct
 | C11 | yes | one vitest run with both reporters, all assertions on its output |
 | C12 | in part, by ruling | the order S09, S10 stays; typecheck and lint dropped from S10's gate, which can touch documents only |
 | C13 | yes | the line numbers checked and corrected; the catalogue is read through a command that prints the eight blocks |
+
+## Replan after TAS10S09
+
+23 December 2026. TAS10S09 reported BLOCKED: every command exited 0, but the app's shell was 321.51 kB gzip against 319.71 kB at
+the branch start, and the spec asks for "the start of the app unchanged". It is replaced by two steps.
+
+- **Cause, measured in scratch copies.** The lazy `AnswerScreen` is a second entry into the runtime, so the bundler cut the
+  runtime's chunk in two (+1,432 bytes); about 370 bytes more are the track's own code. Rolldown's own merging is off in this
+  build because `apps/client/src/main.tsx` has a top-level `await`.
+- **TAS10S09a** (optimize, opus/high, review opus/high) keeps the runtime and its static imports in one chunk by the bundler's
+  option in `apps/client/vite.config.ts`. The trial read 313.82 kB. The gate asks for at most 319.71 kB, with no allowance, and
+  that `AnswerScreen` is still a lazy chunk, so the growth cannot be hidden by letting it fall out of the build. The saving is
+  larger than the growth, so the report also states `Own growth:` (367 bytes in the trial), read with the same option on both sides.
+- **TAS10S09b** (accept, sonnet/medium) is TAS10S09 with its checks under the new id, plus the review of TAS10S09a in the first
+  check. It takes every reading again. A shell still above the start is said plainly as missed and is not BLOCKED by itself
+  (`autobuild/CHAIN.md`, step 7); any command that exits non-zero is.
+- `depends_on` and the reading list of TAS10S10 and the step of KPI K5 name the new ids. The step table in `autobuild/SPEC.md`
+  still shows the one step TAS10S09.
+- **For the orchestrator:** a step made by a rescue replan is not replanned again when it fails; it is blocked. `replan` leaves
+  the old report and the line `- TAS10S09:` in `docs/DECISIONS.md` in the tree; TAS10S09b's brief says what to do with that line.
+- **For the chain session:** without the top-level `await` in `main.tsx` the shell reads 308.9 kB in one script. That changes how
+  the app starts, so it is not done in this track.
