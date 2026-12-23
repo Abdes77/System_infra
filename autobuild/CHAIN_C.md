@@ -750,5 +750,25 @@ check-in it created itself).
   code and two frozen files, with an independent review and new K1 and K2), because that does
   not fit into a turn at the head and T14N and T17O build on it; order 42 allowed the same for
   136 and 127. After that push it merges nothing more until "at the head, merge main".
+- 23 December 2026, 16:00 UTC: **order 53 (the owner): the third account is on a larger plan**
+  since about 15:40; chains C and D run 27 working track sessions together (C 13, D 14), one
+  place stays free for the chain sessions, and a session that only waits is parked and its
+  place given to a track that can build: own tracks first, then what chains B and E left, on
+  copies (not the finished TADB, TLFR, T20C, TADW, TADG, order 52). Done: T15N parked (3 of
+  11, head fbc45e84, archived); with T18A, T18R and T16C four are parked. **Taken from chain
+  E on copies** (`claim ... --branch`): TADC (9 of 29 steps, `claude/final-build-tadc-c`,
+  `session_01Mqro96S2shCsja5PFtFwPD`), TADI (11 of 40, `claude/final-build-tadi-c`,
+  `session_01Mqro992Mfr7fzaaZ3ARCmh`) and TSI0 (6 of 9, `claude/final-build-tsi0-c`,
+  `session_01Mqro98bKnaMzMzcPfVzQPJ`); each runs `ab.mjs takeover`, keeps `CHAIN_E.md`'s
+  differences and reports "ready" here. Working now, 13: T14K (landing), T14F, T14N, T15K,
+  T15D, T15I, T15U, T17O, T18L, the T15P repair, TADC, TADI, TSI0. **Pull request 136:** T14K
+  pushed the merge of main b97228fc at 15:42 (head 286dce31; 16 files conflicted, both sides
+  kept, no product logic; 6,697 tests of the touched packages passed; an independent reviewer
+  reads the `tenancy.md` resolution); GitHub's verify and e2e run since 15:43. T15D renumbered
+  its plan (3 of 14 done): the registry is T15DS04, system writes with `fillEmpty` T15DS08;
+  passed to T15I, T17O and T15U. To wake: "T16C, go on" at T15DS08 (two steps already at
+  T15DS04) with T15IS01a/b and T15IS14; "T15N, go on" at T15IS09 and T15US09; "T18A, go on"
+  and "T18R, go on" when T18L is finished (T18A also needs T15I). A parked session is
+  unarchived first. The five-hour stops and their times are on the board (order 54).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
