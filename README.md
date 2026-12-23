@@ -61,6 +61,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 19. Pull request 124, TADG, chain e. Deploy: nothing
 20. Pull request 148, TIMPFB, chain d. Deploy: nothing
 21. Pull request 149, TIMPCB, chain d. Deploy: nothing
+22. Pull request 150, part 45 design: repairs after the second review (documents only), chain d. Deploy: nothing
 
 ## Who builds what
 
@@ -169,7 +170,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 - a: last heard from 2026-12-23T09:10Z, orders read 32 of 33; 27 places
 - b: last heard from 2026-12-22T19:03Z, orders read 8 of 33; 10 places
 - c: last heard from 2026-12-23T02:52Z, orders read 29 of 33; 13 places
-- d: last heard from 2026-12-23T09:21Z, orders read 33 of 33; 18 places
+- d: last heard from 2026-12-23T09:24Z, orders read 33 of 33; 18 places
 - e: last heard from 2026-12-23T04:04Z, orders read 29 of 33; 20 places
 
 ## Held by the owner
