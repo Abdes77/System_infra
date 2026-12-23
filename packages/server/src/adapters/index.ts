@@ -31,6 +31,7 @@ export {
 } from './email.ts';
 export {
   type EmailAttachment,
+  type EmailKeyConflict,
   type EmailProvider,
   EmailProviderError,
   emailProvider,

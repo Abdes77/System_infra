@@ -8,7 +8,9 @@
 // limits), then the send with no transaction open, then one `commitChange` writing the row with
 // its outcome. A repeat of a key answers the first outcome and sends nothing; a crash between
 // the send and the row makes the retry send again with the same key, which the provider answers
-// with the message it sent before. The row keeps the recipient, never a subject or a body.
+// with the message it sent before, as long as the payload is the same (the caller's `messageId`);
+// for another payload it answers 409 (`keyTaken`). The row keeps the recipient, never a subject or
+// a body.
 import {
   type Actor,
   commitChange,
@@ -119,6 +121,9 @@ function checkShape(message: TenantMessage): void {
     if (typeof id !== 'string' || id.length === 0 || id.length > 100 || CONTROL.test(id))
       throw bad('ref id');
   }
+  const { messageId } = message;
+  if (messageId !== undefined && (typeof messageId !== 'string' || !UUID.test(messageId)))
+    throw bad('message id');
   const key = message.idempotencyKey;
   if (
     key !== undefined &&
@@ -357,7 +362,8 @@ async function platformState(tenantId: string) {
 /**
  * Sends one message for `message.tenant.id`, or refuses it, and writes its one row. Resolves the
  * outcome (a repeat of a key: the first outcome); throws `EmailSendError` when the provider
- * failed (`transient`: retry with the same key, no row written) or refused it for good (its
+ * failed (`transient`: retry with the same key, no row written; a call ended by the message's
+ * `signal` and a key the provider holds are such failures) or refused it for good (its
  * `failed` row is written), and for a repeat of a key whose row is `failed`. Anything else that
  * fails on the way (a database or platform read, the row's write) is thrown as a transient
  * `EmailSendError` (`unavailable`), so every exit is a row, a transient error with no row, or one
@@ -387,8 +393,9 @@ async function sendOrRefuse(
   const { tenant } = message;
   const callerKey = message.idempotencyKey;
   // A caller's key that is an id (a job's, say) is the message's id too, so a retry after a
-  // crash sends the provider the same `x-erp-message` header and tag as the first attempt.
-  let messageId = callerKey && UUID.test(callerKey) ? callerKey : newId();
+  // crash sends the provider the same `x-erp-message` header and tag as the first attempt. With
+  // any other key the caller's `messageId` does that.
+  let messageId = callerKey && UUID.test(callerKey) ? callerKey : (message.messageId ?? newId());
   const key = callerKey ?? messageId;
   // An address that is not text is `invalid` like any other that is not an address.
   const to: string = typeof message.to === 'string' ? message.to : '';
@@ -442,6 +449,7 @@ async function sendOrRefuse(
 
   let providerId: string | null;
   try {
+    message.signal?.throwIfAborted();
     ({ providerId } = await emailProvider().send({
       from: sender.from,
       to,
@@ -455,6 +463,7 @@ async function sendOrRefuse(
       // only: the tenant id in front keeps one tenant's key from answering for another's message.
       idempotencyKey: `${tenant.id}:${key}`,
       tags: { erp_tenant: tenant.id, erp_message: messageId },
+      signal: message.signal,
     }));
   } catch (error) {
     const failure = sendError(error);
@@ -464,11 +473,20 @@ async function sendOrRefuse(
     // or an earlier attempt was accepted. Not a refusal of the message, so no `failed` row
     // (it would win over the `sent` row of the call that did send); the retry answers the row.
     if (error instanceof EmailProviderError && error.status === KEY_IN_USE) {
-      throw new EmailSendError(failure.message, true, failure.code, { cause: error });
+      // Unless the key was used with another payload and the caller knows that this was its own
+      // attempt, now dead: that mail is out and nobody else writes its row (`keyTaken`).
+      if (message.keyTaken !== 'sent' || failure.keyConflict !== 'other_payload') {
+        throw new EmailSendError(failure.message, true, failure.code, {
+          cause: error,
+          keyConflict: failure.keyConflict,
+        });
+      }
+      providerId = null;
+    } else {
+      const done = await record(db, input, { status: 'failed', errorCode: failure.code });
+      if (!done.inserted && done.row.status !== 'failed') return answer(tenant.id, done.row);
+      throw failure;
     }
-    const done = await record(db, input, { status: 'failed', errorCode: failure.code });
-    if (!done.inserted && done.row.status !== 'failed') return answer(tenant.id, done.row);
-    throw failure;
   }
 
   const done = await record(db, input, {
