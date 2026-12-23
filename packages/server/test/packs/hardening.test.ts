@@ -243,7 +243,7 @@ describe('the rule that an applier writes only through its transaction', () => {
     commitChange: /\bcommitChange\b/,
     '.db': /\.db\b/,
     'publishedSchema (a second connection)': /\bpublishedSchema\b/,
-    'the tenant of the transaction': /\bset_config\b|\bapp\.tenant_id\b/,
+    'the tenant of the transaction': /\bset_config\b|\bapp\.tenant_id\b|\bhosting\b["\s]*\./i,
     'the end of the transaction':
       /\bquery\s*(?:<[^(]*>)?\(\s*[`'"]\s*(?:commit|end|rollback|abort|begin|start|savepoint|release|prepare)\b/i,
   };
@@ -288,6 +288,8 @@ describe('the rule that an applier writes only through its transaction', () => {
       ['publishedSchema (a second connection)', 'await publishedSchema(ctx.tenant.id)'],
       ['the tenant of the transaction', "tx.query(`select set_config('app.tenant_id', $1, true)`)"],
       ['the tenant of the transaction', 'tx.query(`set local app.tenant_id = x`)'],
+      ['the tenant of the transaction', 'tx.query(`select hosting.enter($1::uuid, $2, true)`)'],
+      ['the tenant of the transaction', 'tx.query(`select "hosting" . "enter"($1, $2, true)`)'],
       ['the end of the transaction', "await tx.query('commit')"],
       ['the end of the transaction', 'await tx.query<Row>(`\n  ROLLBACK`)'],
     ];
@@ -296,6 +298,17 @@ describe('the rule that an applier writes only through its transaction', () => {
       // A file that registers no applier is not held to the rule.
       expect(breaches(line), line).toEqual([]);
     }
+  });
+
+  it('`hosting.enter`, which the client role may call, changes the tenant of a transaction', async () => {
+    const [own, other] = [await fresh(), await fresh()];
+    const seen = await own.db.read(async (tx) => {
+      const tenantNow = `select current_setting('app.tenant_id') as tenant`;
+      const before = await tx.query<{ tenant: string }>(tenantNow);
+      await tx.query(`select hosting.enter($1::uuid, 'main', false)`, [other.t.tenantId]);
+      return [...before, ...(await tx.query<{ tenant: string }>(tenantNow))];
+    });
+    expect(seen.map((row) => row.tenant)).toEqual([own.t.tenantId, other.t.tenantId]);
   });
 
   it('holds for every file under packages/*/src that registers an applier', () => {
