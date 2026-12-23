@@ -30,10 +30,16 @@ export interface GateTest {
   rev: number;
 }
 
-/** What the caller of a start saw: the draft's `rev`, and the limit codes a staff member confirmed. */
+/**
+ * What the caller of a start saw: the draft's `rev`, the limit codes a staff member confirmed, and the
+ * `amounts` of the refusal that named them. Whoever passes a staff member's word on sends all three:
+ * two drafts may have one `rev` and the same codes, and only the amounts say which of them he saw.
+ */
 export interface Confirm {
   codes: readonly string[];
   rev: number;
+  /** Compared when it is there; other amounts than those of the draft now are not confirmed. */
+  amounts?: Json;
 }
 
 /** What a home gives a gate. Everything is read and locked in the transaction of the move. */
@@ -126,14 +132,16 @@ async function versionRefusal(
   return null;
 }
 
+type ToConfirm = { codes: string[]; rev: number; amounts: Record<string, Json> };
+
 /** What a staff member confirms: the codes without a value, the draft's `rev`, the amounts by version. */
 async function toConfirm(
   kind: TestKind,
   { versions, rev }: GateTest,
   codes: string[],
   read: Reader,
-): Promise<Json> {
-  const amounts: Record<string, Json> = {};
+): Promise<ToConfirm> {
+  const amounts: ToConfirm['amounts'] = {};
   for (const { key, ref, content } of versions) {
     // `defineTestKind` takes no kind that confirms and has no `amounts`.
     const found = await kind.amounts?.(read, { ref, content });
@@ -145,10 +153,14 @@ async function toConfirm(
   return { codes, rev, amounts };
 }
 
-/** Whether the codes that were sent are exactly these, in any order. */
-function isSame(sent: readonly string[], codes: readonly string[]): boolean {
-  const set = new Set(sent);
-  return set.size === codes.length && codes.every((code) => set.has(code));
+/** Whether exactly these codes were confirmed, in any order, and no other amounts than these. */
+function isConfirmed(sent: Confirm, { codes, amounts }: ToConfirm): boolean {
+  const set = new Set(sent.codes);
+  return (
+    set.size === codes.length &&
+    codes.every((code) => set.has(code)) &&
+    (sent.amounts === undefined || canonicalJson(sent.amounts) === canonicalJson(amounts))
+  );
 }
 
 /**
@@ -177,10 +189,10 @@ export async function startGate(test: GateTest, run: GateRun): Promise<GateAnswe
   const passed = { ok: true, limitsRev: limits.rev, waived: codes } as const;
   if (codes.length === 0 || !kind.confirmsMissing) return passed;
   const { by, confirm } = run;
-  if (by.origin === 'staff' && confirm && isSame(confirm.codes, codes)) {
+  const detail = await toConfirm(kind, test, codes, run.read);
+  if (by.origin === 'staff' && confirm && isConfirmed(confirm, detail)) {
     return { ...passed, confirmedBy: by.staffId };
   }
-  const detail = await toConfirm(kind, test, codes, run.read);
   return { ok: false, code: 'limits_missing', detail };
 }
 

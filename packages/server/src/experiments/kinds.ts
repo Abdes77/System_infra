@@ -56,7 +56,10 @@ export interface TestKind {
     read: Reader,
     version: { ref: string; content: Json },
   ): Promise<{ lowMinor: number; highMinor: number; currency: string }>;
-  /** The subjects whose version in use is looked at when staff save a list of limits. */
+  /**
+   * The subjects whose version in use is looked at when staff save a list of limits. A kind of the
+   * platform that leaves it out lets them save a list that stops what is in use without a test.
+   */
   subjects?(read: Reader): Promise<readonly string[]>;
   /**
    * The currencies in use now, for the limits `per: 'currency'`: without this member, and while it

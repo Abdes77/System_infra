@@ -28,7 +28,10 @@ export function drawTestUnit(
 export interface PageAnswer {
   /** For the draw, and for the server that notes the unit: IT MUST NOT REACH THE VISITOR. */
   testId: string | null;
-  /** The versions that may be given, `a` first; empty when not even that one may be. */
+  /**
+   * The versions that may be given, `a` first. When a limit stops `a`: the watched winner alone, if
+   * there is one and it may be given, else empty.
+   */
   allowed: readonly { version: VersionKey; ref: string; content: Json }[];
   /** Empty while nobody is drawn. */
   stages: readonly Stage[];
@@ -36,7 +39,7 @@ export interface PageAnswer {
   current: VersionKey;
   /** A unit without a stage is drawn before this time only; ISO, UTC. Null: not at all. */
   newUnitsUntil: string | null;
-  /** The last moment of this answer; ISO, UTC. After it only `a` may be given, uncounted. */
+  /** The last moment of this answer; ISO, UTC. After it only an allowed `a` is given, uncounted. */
   validUntil: string;
 }
 

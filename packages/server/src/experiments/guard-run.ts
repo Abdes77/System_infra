@@ -16,7 +16,7 @@ import { DeadlineError, withinDeadline } from '../deadline.ts';
 import { clockNow, KEPT_MS, type ReadOpts, reportFailed } from './kept.ts';
 import { type Reader, type TestKind, testKind } from './kinds.ts';
 import type { OpenTests } from './open.ts';
-import { policyFrom, policyOf } from './policy.ts';
+import { limitsKept, policyFrom, policyOf } from './policy.ts';
 import { droppedOf } from './row.ts';
 import { takesUnitsUntil } from './tenant-units.ts';
 import { reportTouch, type Touch } from './touch.ts';
@@ -127,10 +127,12 @@ async function look(
 ): Promise<Seen> {
   const tried = <T>(read: Promise<T>): Promise<T | null> =>
     opts().fresh ? read : read.catch(() => null);
-  const [tests, policy, own] = await Promise.all([
+  const [tests, policy, listed, own] = await Promise.all([
     // The kind that watches itself decides about its tests alone: here only its version in use counts.
     kind.watchedBy === 'kind' ? [] : tried(home.tests(opts())),
     tried(policyOf(kind.key, opts())),
+    // One read with the line above. With `fresh` nothing is given when that one fails.
+    opts().fresh ? null : limitsKept(kind.key, opts()).catch(() => null),
     home.switchedOff ? tried(home.switchedOff(opts())) : { off: false, readAt: undefined },
   ]);
   const test = tests?.find((t) => t.kind === kind.key && t.subject === subject) ?? null;
@@ -140,8 +142,8 @@ async function look(
   return {
     open: tests ? test && openOf(test) : UNREAD,
     test,
-    // Without the list only the limits of the code hold.
-    limits: policy?.limits ?? policyFrom(kind.key, [], []).limits,
+    // A list that was read holds, whatever else is missing; without one only the limits of the code do.
+    limits: policy?.limits ?? listed ?? policyFrom(kind.key, [], []).limits,
     off: (policy?.off || own?.off) ?? false,
     takesPart: part?.takesPart ?? false,
     readAt: reads.includes(null) ? '' : (begun.sort()[0] ?? ''),
@@ -321,8 +323,9 @@ async function runForPage(kind: TestKind, ask: GuardAsk, home: GuardHome): Promi
   const inUse = await choose({ ...who, takesPart: false });
 
   const mayGive = (key: VersionKey) => last.get(key)?.give === key;
+  // Without `a` a page has nothing for whoever is refused; what is in use goes on all the same.
   const allowed = [...versions].flatMap(([version, { ref, content }]) =>
-    mayGive('a') && mayGive(version) ? { version, ref, content } : [],
+    mayGive(version) && (mayGive('a') || inUse.give === version) ? { version, ref, content } : [],
   );
   // Where not even the unit of `a` counts, nobody is drawn.
   const drawnIn = last.get('a')?.counts ? test : null;

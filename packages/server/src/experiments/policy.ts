@@ -172,6 +172,15 @@ export async function policyOf(kind: string, opts: ReadOpts = {}): Promise<Polic
 }
 
 /**
+ * The limits alone, at most 10 seconds old, or as they were read last. For whoever gets no answer of
+ * `policyOf`: the list may be known while a switch or the currencies are not. It shares the read that
+ * `policyOf` makes. `complete` is not to be relied on: nobody asked for the currencies.
+ */
+export async function limitsKept(kind: string, opts: ReadOpts = {}): Promise<StaffLimits> {
+  return policyFrom(kind, await rowsOf(kind, opts), []).limits;
+}
+
+/**
  * Whether tests of the kind are switched off for all, for the kind or for the tenant; kept by kind
  * and tenant, and answered as `policyOf` does it.
  */

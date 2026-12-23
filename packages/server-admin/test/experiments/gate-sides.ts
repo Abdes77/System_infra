@@ -62,7 +62,7 @@ export interface Side {
   shares(id: string, shares: Stage['shares'], by?: By): Promise<unknown>;
   stop(id: string): Promise<void>;
   read(id: string): Promise<TestRow>;
-  /** All that a move may write about a test. */
+  /** All that a move may write about a test; the rows of one table in the order they were made. */
   written(id: string): Promise<unknown>;
   /** One statement as the owner of the tables; `$1` is the tenant, null on the platform. */
   sql(text: string, params?: unknown[]): Promise<Row[]>;
@@ -132,8 +132,13 @@ export function platformSide(): Side {
     read: async (id) => (await readPlatformTest(db, id)) as TestRow,
     written: async (id) => [
       await db.query('select * from platform.experiments where id = $1::uuid', [id]),
-      await db.query('select * from platform.experiment_events where test_id = $1::uuid', [id]),
-      await db.query('select * from platform.staff_audit where target = $1', [`experiment:${id}`]),
+      await db.query(
+        'select * from platform.experiment_events where test_id = $1::uuid order by id',
+        [id],
+      ),
+      await db.query('select * from platform.staff_audit where target = $1 order by id', [
+        `experiment:${id}`,
+      ]),
     ],
     sql: (text, params = []) =>
       withConn('migrator', 'platform', (c) => c.query(text, [null, ...params])),
@@ -178,11 +183,11 @@ export function tenantSide(tenant: TestTenant): Side {
           [tenantId, id],
         ),
         await tx.query(
-          'select * from tenant.experiment_events where tenant_id = $1::uuid and test_id = $2::uuid',
+          'select * from tenant.experiment_events where tenant_id = $1::uuid and test_id = $2::uuid order by id',
           [tenantId, id],
         ),
         await tx.query(
-          `select * from ${AUDIT_LOG_SOURCE} a where tenant_id = $1::uuid and object_id = $2`,
+          `select * from ${AUDIT_LOG_SOURCE} a where tenant_id = $1::uuid and object_id = $2 order by id`,
           [tenantId, id],
         ),
       ]),
