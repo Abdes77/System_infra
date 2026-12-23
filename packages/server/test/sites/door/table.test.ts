@@ -8,6 +8,7 @@ import { pollUntil } from '@erp/db/testing';
 import { build } from 'esbuild';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  psql,
   SCRATCH_TIMEOUT_MS,
   type ScratchDb,
   scratchDatabases,
@@ -159,6 +160,8 @@ describe('countDoor', () => {
       expect(error).not.toBeInstanceOf(DoorUnavailable);
       expect(String(error)).toContain('SITES_SIGNING_KEY');
       expect(String(error)).toContain('AUTH_SECRET');
+      // A key that is there but too short is not "not set": the message says how long it must be.
+      expect(String(error)).toContain('32 characters');
     }
     expect(await marks()).toEqual([]);
   });
@@ -258,6 +261,37 @@ describe('the table slow or away', () => {
     isUnavailable(await caught(open()));
     await owner.unsafe(original);
     await works();
+  }, 20_000);
+
+  it('that is away is DoorUnavailable at once, and every turn comes back', async () => {
+    await works();
+    const drop = () =>
+      psql(`select pg_terminate_backend(pid) from pg_stat_activity
+        where datname = '${db.name}' and usename = 'erp_client'`);
+    // The connection is lost under two sendings that wait for the table.
+    await held(async () => {
+      const both = [open(), open(newRule(), '203.0.113.78')].map(caught);
+      await pollUntil(async () => (await running()) === 2, 1_000);
+      drop();
+      const [errors, ms] = await timed(() => Promise.all(both));
+      errors.forEach(isUnavailable);
+      expect(ms).toBeLessThan(1_000);
+    });
+    // Then the database takes no connection at all, for more sendings than there are turns.
+    psql(`alter database ${db.name} allow_connections false`);
+    try {
+      drop();
+      for (let i = 0; i < 5; i += 1) {
+        const [error, ms] = await timed(() => caught(open()));
+        isUnavailable(error);
+        expect(ms).toBeLessThan(2_000);
+      }
+    } finally {
+      psql(`alter database ${db.name} allow_connections true`);
+    }
+    await pollUntil(async () => !((await caught(open())) instanceof DoorUnavailable), 5_000);
+    const after = await Promise.all([1, 2, 3, 4].map(() => open()));
+    expect(after.every((result) => result.ok)).toBe(true);
   }, 20_000);
 
   it('holds at most 2 connections while 200 sendings wait: hosts and the sign-in answer', async () => {

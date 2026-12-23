@@ -59,7 +59,9 @@ export function counterKey(env: NodeJS.ProcessEnv = process.env): Buffer {
     (env.AUTH_SECRET?.trim() ||
       (LOCAL_ENVS.includes(app) ? `local-only-auth-secret-for-${app}-0123456789abcdef` : null));
   if (secret === null) {
-    throw new Error('countDoor needs SITES_SIGNING_KEY or AUTH_SECRET, and neither is set');
+    throw new Error(
+      `countDoor needs SITES_SIGNING_KEY (at least ${MIN_KEY_CHARACTERS} characters) or AUTH_SECRET, and has neither`,
+    );
   }
   return derived(secret, 'counter');
 }
