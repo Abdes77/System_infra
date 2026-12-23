@@ -15,7 +15,8 @@
 // the time is noted in a cursor, so that every process waits: the job 15 minutes, a caller one.
 //
 // No credential, key or text of a platform is in a log line, an error or a stored error code. The
-// only answer with a secret in it is the access token `managerAccess` gives the transport.
+// only answer with a secret in it is the access token `managerAccess` gives the transport, beside
+// the values that token was made from, which it adds to the caller's `madeFrom`.
 import {
   type AdsManager,
   type AdsManagerError,
@@ -284,7 +285,12 @@ async function openCredential(row: AdsManager, keys: ManagerKeys): Promise<Opene
 }
 
 /** The token a `ready` row can give now: not the one refused (`not`), nor one about to end. */
-function heldAccess(row: AdsManager, now: number, not?: string): ManagerAccess | null {
+function heldAccess(
+  row: AdsManager,
+  now: number,
+  not?: string,
+  madeFrom?: Set<string>,
+): ManagerAccess | null {
   if (row.state !== 'ready' || row.box === null) return null;
   const values = openBox(row);
   if (values === null || !shapeOk(row.platform, values.credential)) return null;
@@ -297,6 +303,7 @@ function heldAccess(row: AdsManager, now: number, not?: string): ManagerAccess |
   const { accessToken } = values;
   if (accessToken === undefined || accessToken === not || row.expiresAt === null) return null;
   if (row.expiresAt.getTime() - now <= MANAGER_REFRESH_WITHIN_MS) return null;
+  madeFrom?.add(values.credential);
   return { ok: true, externalId, accessToken, expiresAt: row.expiresAt };
 }
 
@@ -312,6 +319,8 @@ interface Purpose {
   need(row: AdsManager | null): Need;
   /** How long this caller leaves the platform alone after a failure that will pass. */
   retryMs: number;
+  /** Gets every value the caller's token was made from. */
+  madeFrom?: Set<string> | undefined;
 }
 
 const NOTHING = refusal('not_available');
@@ -322,11 +331,12 @@ const fully = (row: AdsManager): Need => (REFRESHABLE.has(row.platform) ? 'token
 const waiting = (row: AdsManager) => row.inbox !== null || row.checkRequestedAt !== null;
 
 /** For `managerAccess`: only what stands between the caller and a token. */
-const accessPurpose = (ctx: ManagerContext, not?: string): Purpose => ({
+const accessPurpose = (ctx: ManagerContext, not?: string, madeFrom?: Set<string>): Purpose => ({
   retryMs: MANAGER_ACCESS_RETRY_MS,
+  madeFrom,
   need(row) {
     if (row === null) return refusal('no_manager');
-    const held = heldAccess(row, ctx.now(), not);
+    const held = heldAccess(row, ctx.now(), not, madeFrom);
     if (held !== null) return held;
     if (row.state !== 'failed' || waiting(row)) return fully(row);
     if (row.lastError !== 'secrets_unavailable') return refusal('sign_in_again');
@@ -368,6 +378,7 @@ interface Work {
   leaseId: string;
   /** The clock before the lease was asked for: the lease runs at least 60 seconds from here. */
   since: number;
+  madeFrom: Set<string> | undefined;
 }
 
 /** Writes under the lease; `answer` holds only when the row still had the lease. */
@@ -502,6 +513,8 @@ async function renew(work: Work, credential: string): Promise<Outcome> {
     );
   }
   const { accessToken, refreshToken } = answer.tokens;
+  // The platform may have replaced the refresh token: the old one can live on.
+  for (const value of [credential, refreshToken]) if (value) work.madeFrom?.add(value);
   const expiresAt =
     answer.tokens.expiresAt ?? new Date(ctx.now() + DEFAULT_LIFETIME_SECONDS * 1000);
   try {
@@ -549,7 +562,7 @@ async function settle(
   ctx: ManagerContext,
   platform: BuiltAdsPlatform,
   keys: ManagerKeys,
-  { need, retryMs }: Purpose,
+  { need, retryMs, madeFrom }: Purpose,
   read: AdsManager | null,
 ): Promise<ManagerAccess | typeof BUSY> {
   const before = need(read);
@@ -574,7 +587,7 @@ async function settle(
       const held = await holdUp(ctx, platform, retryMs);
       if (held !== null) return held;
     }
-    const task: Work = { ctx, row, leaseId, since };
+    const task: Work = { ctx, row, leaseId, since, madeFrom };
     const opened = await openCredential(row, keys);
     let outcome: Outcome;
     if (!opened.ok) outcome = await storeUnusable(task, opened.error);
@@ -627,10 +640,12 @@ export async function tendManager(
  * The token for a request in the name of our manager. `opts.not` is a token the platform just
  * refused (401): a newer one that was stored meanwhile is used, else one refresh is forced. A
  * token without an end cannot be refreshed: then the answer is `sign_in_again` and the row stays.
+ * `opts.madeFrom` gets the refresh tokens behind the token, for the cleaning of an answer (Q41.416,
+ * line 9) and for nothing else.
  */
 export async function managerAccess(
   platform: AdsPlatform,
-  opts: ManagerOptions & { not?: string } = {},
+  opts: ManagerOptions & { not?: string; madeFrom?: Set<string> } = {},
 ): Promise<ManagerAccess> {
   if (!isBuilt(platform)) return refusal('not_available');
   const ctx = managerContext(opts);
@@ -638,7 +653,7 @@ export async function managerAccess(
   if (row === null) return refusal('no_manager');
   const keys = await managerKeys(ctx);
   if (keys === null) return refusal('not_available');
-  const purpose = accessPurpose(ctx, opts.not);
+  const purpose = accessPurpose(ctx, opts.not, opts.madeFrom);
   const answer = await settle(ctx, platform, keys, purpose, row);
   return answer === BUSY ? waitForHolder(ctx, platform, purpose) : answer;
 }
@@ -656,11 +671,46 @@ export async function managerOf(
 /**
  * The platform accepted a request made with the credential: `verified_at` is set when it was not
  * yet (Meta and TikTok issue no token that would prove it). Answers whether it was set now.
+ *
+ * With `opts.used`, a token without an end, only for the row that still holds it: staff can put in
+ * another credential while a request is under way, and the old one proves nothing of the new. The
+ * write is made under the lease, which a new credential ends, so it cannot fall on that one.
  */
 export async function noteManagerVerified(
   platform: AdsPlatform,
-  opts: ManagerOptions = {},
+  opts: ManagerOptions & { used?: string } = {},
 ): Promise<boolean> {
   if (!isBuilt(platform)) return false;
-  return managerContext(opts).api.ads_manager_verified(platform);
+  const { api } = managerContext(opts);
+  const { used } = opts;
+  if (used === undefined) return api.ads_manager_verified(platform);
+
+  const unproven = (row: AdsManager | null): row is AdsManager =>
+    row?.state === 'ready' &&
+    row.verifiedAt === null &&
+    !waiting(row) &&
+    openBox(row)?.credential === used;
+  if (!unproven(await api.ads_manager_get(platform))) return false;
+  const leaseId = newId();
+  // Somebody works on the row: the next accepted request notes it.
+  if ((await api.ads_manager_lease(platform, leaseId, MANAGER_LEASE_SECONDS)) === null)
+    return false;
+  let stored = false;
+  try {
+    const row = await api.ads_manager_get(platform);
+    if (!unproven(row)) return false;
+    const { box, expiresAt } = row;
+    stored = await api.ads_manager_store({
+      platform,
+      leaseId,
+      box,
+      expiresAt,
+      state: 'ready',
+      lastError: null,
+      verified: true,
+    });
+    return stored;
+  } finally {
+    if (!stored) await api.ads_manager_release(platform, leaseId).catch(() => false);
+  }
 }

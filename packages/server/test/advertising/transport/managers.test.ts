@@ -368,6 +368,43 @@ describe('a credential staff handed over', () => {
     expect(p.lines).toEqual([]);
   });
 
+  it.each(ENDLESS)(
+    '%s: only the credential that was used is noted as verified',
+    async (platform) => {
+      const old = await setCredential(platform);
+      const p = newProcess();
+      await p.access(platform);
+      // Staff put in another one, which is opened too, before the old one's answer is noted.
+      const current = await setCredential(platform);
+      await p.access(platform);
+      expect(await rowOf(platform)).toMatchObject({ state: 'ready', verifiedAt: null });
+      const note = (used: string, options = p.options) =>
+        noteManagerVerified(platform, { ...options, used });
+      expect(await note(old)).toBe(false);
+      // And while it is noted: the new one ends the lease of the write.
+      let next = '';
+      const late = newProcess({
+        api: {
+          ads_manager_store: async (input) => {
+            if (next === '') next = await setCredential(platform);
+            return platformApi('client').ads_manager_store(input);
+          },
+        },
+      });
+      expect(await note(current, late.options)).toBe(false);
+      expect(next).not.toBe('');
+      expect(await rowOf(platform)).toMatchObject({ state: 'received', verifiedAt: null });
+      await p.access(platform);
+      expect(await rowOf(platform)).toMatchObject({ state: 'ready', verifiedAt: null });
+      expect(await note(next)).toBe(true);
+      const row = await rowOf(platform);
+      expect(row).toMatchObject({ state: 'ready', leaseUntil: null, expiresAt: null });
+      expect(row.verifiedAt).toBeInstanceOf(Date);
+      expect((await boxOf(platform)).credential === next).toBe(true);
+      expect(await note(next)).toBe(false);
+    },
+  );
+
   it('an answer without a refresh token or a lifetime keeps the old one, for an hour', async () => {
     const credential = await setCredential('google');
     const accessToken = newSecret('given');

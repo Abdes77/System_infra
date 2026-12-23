@@ -126,8 +126,8 @@ export interface TokenSource {
   first(): Promise<Token | NotSent>;
   /** The token for the one repeat after a `401`; null when the `401` is the answer. */
   after(refused: string): Promise<Token | NotSent | null>;
-  /** Told of the last answer to a request that carried the token. Never throws. */
-  answered?(response: WireResponse): Promise<void>;
+  /** Told of the last answer to a request, and of the token it carried. Never throws. */
+  answered?(response: WireResponse, token: string): Promise<void>;
 }
 
 export interface Call {
@@ -343,15 +343,19 @@ export interface Exchange {
  */
 export async function exchange(call: Call, source: TokenSource): Promise<Exchange> {
   const seen = new Set<string>();
-  const token = await source.first();
+  let token = await source.first();
   if ('kind' in token) return { answer: token, seen };
   let answer = await tryOnce(call, token, seen, false);
   if (!sendsToken(call.request)) return { answer, seen };
   if (answer.kind === 'answered' && answer.response.status === 401) {
     const next = await source.after(token.value);
-    if (next !== null) answer = 'kind' in next ? next : await tryOnce(call, next, seen, true);
+    if (next !== null && 'kind' in next) return { answer: next, seen };
+    if (next !== null) {
+      token = next;
+      answer = await tryOnce(call, token, seen, true);
+    }
   }
-  if (answer.kind === 'answered') await source.answered?.(answer.response);
+  if (answer.kind === 'answered') await source.answered?.(answer.response, token.value);
   return { answer, seen };
 }
 

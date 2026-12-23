@@ -66,7 +66,11 @@ export async function managedSource(
 function managerSource(platform: BuiltAdsPlatform, id: string): TokenSource {
   let endless = false;
   const ask = async (not?: string): Promise<Token | NotSent> => {
-    const access = await managerAccess(platform, not === undefined ? {} : { not });
+    const madeFrom = new Set<string>();
+    const access = await managerAccess(platform, {
+      madeFrom,
+      ...(not === undefined ? {} : { not }),
+    });
     if (!access.ok) {
       const { reason, retryAfterMs } = access;
       if (reason === 'paced') return notSent('paced', retryAfterMs ?? LATER_MS);
@@ -76,7 +80,8 @@ function managerSource(platform: BuiltAdsPlatform, id: string): TokenSource {
     if (access.externalId !== id) return notSent('paced', CHANGED_MS);
     endless = access.expiresAt === null;
     const secret = appSecretOf(platform);
-    return { value: access.accessToken, madeFrom: secret === '' ? [] : [secret] };
+    if (secret !== '') madeFrom.add(secret);
+    return { value: access.accessToken, madeFrom: [...madeFrom] };
   };
   return {
     first: () => ask(),
@@ -87,10 +92,11 @@ function managerSource(platform: BuiltAdsPlatform, id: string): TokenSource {
       if ('kind' in next) return without && next.reason === 'sign_in_again' ? null : next;
       return next.value === refused ? null : next;
     },
-    async answered(response) {
+    async answered(response, token) {
       if (!provesCredential(platform, response)) return;
       try {
-        await noteManagerVerified(platform);
+        // For this token only: staff may have put in another one since the request left.
+        await noteManagerVerified(platform, { used: token });
       } catch {
         // The platform has answered; the next accepted request notes it.
         console.error('ads.manager_note_failed', { platform });

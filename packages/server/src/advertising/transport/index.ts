@@ -5,7 +5,8 @@
 //
 // An account under our manager goes out with our manager's credential, which reaches every tenant's
 // account: there the account check of line 4 is all that keeps two tenants apart. So the `origin` of
-// the row alone chooses the credential, and nothing a tenant wrote does.
+// the row alone chooses the credential, and nothing a tenant wrote does; and such a request must also
+// stay below its own account (`reach.ts`).
 //
 // Never call one of them inside a database transaction. It waits for a slot, may refresh a token and
 // waits for the platform, together longer than a minute: a transaction would hold its locks and its
@@ -23,6 +24,7 @@ import {
 import { managedSource } from './managed.ts';
 import { isPageId, sendAsPage } from './page.ts';
 import type { BuiltAdsPlatform } from './platforms.ts';
+import { staysInAccount } from './reach.ts';
 import { checkRequest } from './request.ts';
 import type { AdsPlatform, WireRequest, WireResponse } from './wire-types.ts';
 
@@ -132,6 +134,8 @@ async function sendForRow(
 
   const { connectionId } = row;
   if ((row.origin === 'managed') !== (connectionId === null)) return notSent('wrong_account');
+  if (row.origin === 'managed' && !staysInAccount(platform, request, input.objects !== undefined))
+    return notSent('wrong_account');
   const source =
     connectionId === null
       ? await managedSource(platform, row)

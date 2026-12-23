@@ -247,6 +247,61 @@ describe('with a row of our manager', () => {
     });
   });
 
+  describe('a request that leads from the own account to others', () => {
+    const { request: metaRead } = READS.meta;
+    const own = 'https://graph.facebook.com/v27.0/act_2345678901';
+    const proof = 'appsecret_proof={{secret:appSecretProof}}';
+    const { request: google } = READS.google;
+    const { request: microsoft } = READS.microsoft;
+    const { request: tiktok } = READS.tiktok;
+    const { request: linkedin } = READS.linkedin;
+    const client = 'https://clientcenter.api.bingads.microsoft.com/CustomerManagement/v13';
+    it.each<[string, BuiltAdsPlatform, WireRequest]>([
+      [
+        'Meta: our business and its accounts, through the fields of the account',
+        'meta',
+        {
+          ...metaRead,
+          url: `${own}?fields=${encodeURIComponent('business{owned_ad_accounts}')}&${proof}`,
+        },
+      ],
+      [
+        'Google: the customers below a manager',
+        'google',
+        { ...google, body: '{"query":"SELECT customer_client.id FROM customer_client"}' },
+      ],
+      [
+        'Microsoft: the customers our user sees, with the own account in the header',
+        'microsoft',
+        { ...microsoft, url: `${client}/CustomersInfo/Query`, body: '{"TopN":100}' },
+      ],
+      [
+        'TikTok: the report of our Business Center',
+        'tiktok',
+        {
+          ...tiktok,
+          url: `https://business-api.tiktok.com/open_api/v1.3/report/integrated/get/?advertiser_id=4567890123&bc_id=${MANAGERS.tiktok}&report_type=BC`,
+        },
+      ],
+      [
+        'LinkedIn: the accounts of our signed-in member',
+        'linkedin',
+        {
+          ...linkedin,
+          url: 'https://api.linkedin.com/rest/adAccountUsers?q=authenticatedUser&account=urn%3Ali%3AsponsoredAccount%3A567890123',
+        },
+      ],
+    ])('%s', async (what, platform, request) => {
+      await putManager(platform);
+      const row = managedRow(platform);
+      await wrongAccount(a, platform, () => sendWire(inputFor(a, row, { request })), what, row.id);
+      // With the tenant's own sign-in the platform shows only what its owner may see.
+      const { connectionId } = await signIn(a, platform);
+      const connected = rowOf(platform, connectionId, { parentExternalId: MANAGERS[platform] });
+      expect((await sendWire(inputFor(a, connected, { request }))).kind).toBe('answered');
+    });
+  });
+
   describe('whose credential', () => {
     it.each(PLATFORMS)(
       '%s: a managed row with a connection, and a connected one without, are wrong_account',
@@ -781,6 +836,33 @@ describe('with a row of our manager', () => {
       expect((await verifiedAt(platform)) !== null).toBe(proven);
     });
 
+    it.each(['meta', 'tiktok'] as const)(
+      '%s: an answer to a replaced credential proves nothing of the new one',
+      async (platform) => {
+        await putManager(platform);
+        world.onApi = async () => {
+          await putManager(platform);
+          return reply(200, { code: 0 });
+        };
+        expect((await send(platform)).kind).toBe('answered');
+        expect(await verifiedAt(platform)).toBeNull();
+        world.onApi = () => reply(200, { code: 0 });
+        expect((await send(platform)).kind).toBe('answered');
+        expect(await verifiedAt(platform)).not.toBeNull();
+      },
+    );
+
+    it('after a 401 it is the token of the repeat that is proven', async () => {
+      const { access } = await putManager('meta');
+      world.onApi = async (req) => {
+        if (req.headers.authorization !== `Bearer ${access}`) return reply(200);
+        await putManager('meta');
+        return reply(401);
+      };
+      expect(await send('meta')).toMatchObject({ kind: 'answered', response: { status: 200 } });
+      expect(await verifiedAt('meta')).not.toBeNull();
+    });
+
     it('a manager call proves it too', async () => {
       await putManager('meta');
       expect((await sendManager(callOf('meta', 'findAccounts'))).kind).toBe('answered');
@@ -798,8 +880,8 @@ describe('with a row of our manager', () => {
       Buffer.from(value).toString('base64url'),
     ];
     it.each(PLATFORMS)('%s: no value of the call comes back in any form', async (platform) => {
-      const { access } = await putManager(platform);
-      const values = [access, app.appSecret];
+      const { access, refresh } = await putManager(platform);
+      const values = [access, refresh, app.appSecret];
       if (platform === 'meta')
         values.push(createHmac('sha256', app.appSecret).update(access).digest('hex'));
       if (platform === 'microsoft') values.push(app.developerToken);
@@ -822,6 +904,31 @@ describe('with a row of our manager', () => {
       }
       expect(log).not.toHaveBeenCalled();
     });
+
+    it.each(REFRESHABLE)(
+      '%s: nor a refresh token, the old or the new one, when the token was just made',
+      async (platform) => {
+        const { access, refresh } = await putManager(platform, { endsInMs: MINUTE });
+        const [fresh, second, next, last] = ['access', 'access', 'refresh', 'refresh'].map(mark);
+        const values = [refresh, fresh, second, next, last] as string[];
+        const made = [
+          { access_token: fresh, expires_in: 7200, refresh_token: next },
+          { access_token: second, expires_in: 7200, refresh_token: last },
+        ];
+        world.onToken = () => reply(200, made.shift());
+        world.onApi = (req) =>
+          reply(
+            req.headers.authorization === `Bearer ${second}` ? 400 : 401,
+            values.flatMap(written).join(' | '),
+          );
+        const answer = await send(platform);
+        expect(answer).toMatchObject({ kind: 'answered', response: { status: 400 } });
+        expect([tokenAt(0), tokenAt(1)]).toEqual([fresh, second]);
+        for (const value of [access, ...values])
+          for (const form of secretForms(value))
+            expect(textOf(answer).includes(form), form).toBe(false);
+      },
+    );
 
     it('refuses a body that holds the credential', async () => {
       const { access } = await putManager('meta');

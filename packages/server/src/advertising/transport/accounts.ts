@@ -64,7 +64,8 @@ const MEMBERS: Readonly<Record<BuiltAdsPlatform, ReadonlyMap<string, NamedRole>>
     object: 'productdestinationid',
   }),
   meta: members({
-    account: 'account_id ad_account_id',
+    // The last one is the account a picture is copied from (`copy_from` of `/adimages`).
+    account: 'account_id ad_account_id source_account_id',
     manager: 'business business_id',
     identity: 'page_id instagram_user_id instagram_actor_id',
     object: `ids campaign_id adset_id adgroup_id ad_id creative_id lead_gen_form_id form_id video_id
