@@ -60,3 +60,11 @@ index d170f87a7..7473ac67b 100644
 +"`at` before `held_from`: not taken" holds for a Page too, not for accounts only (Q41.1622 point 4; frozen case
 +`page-proof-49`: a port gives a proof from before the present hold; nothing older than the hold is taken).
 ```
+
+- **TADIS07b** (from TADIS07a's report): `LEAD_SPEC` of the automatic rule requires `name`, `email` and `phone`; a binding set by
+  staff (Q41.1651, `leads.setBinding`) requires only `name`. So a staff binding without `email` or `phone` is not stale: the
+  check for "stale" judges the fields that are bound, plus `name`. Test: such a binding is stored, read back and used.
+- **TADIS04b, TADIS11c, TADIS01** (chain session, 23 December 2026, 00:01 UTC): TADS builds the schedule option `dueLimit`
+  (default 200, at most 1,000) itself (TADSS06), and `ads_due_tenants` hands out in the order of `due_at`. TADIS04b does not
+  add `dueLimit` and does not touch `packages/jobs/src/{registry,schedules}.ts`; TADIS01 checks it in the merged code;
+  TADIS11c uses it.
