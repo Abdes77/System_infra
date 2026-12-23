@@ -97,7 +97,7 @@ const isUniqueViolation = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '23505';
 
 /** The hold a command of this user (or of the system: `created_by` null) wrote, if any. */
-async function holdOfCommand(
+export async function holdOfCommand(
   db: TenantDb,
   createdBy: string | null,
   commandId: string,
