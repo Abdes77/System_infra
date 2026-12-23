@@ -1,0 +1,16 @@
+{
+ "step": "TADOS02a",
+ "at": "2026-12-23T02:08:37.583Z",
+ "exit": 0,
+ "seconds": 1713,
+ "files": 1603,
+ "tests": 62768,
+ "failedTests": 0,
+ "hash": "45fc6feda54a6cdc27f298fb22582677aa625b7b04cbc461252a7cb9c25949f4",
+ "head": "486bd773262a148c8bf8440de21e740d4d477864",
+ "code": {
+  "packages/server-admin/test/advertising/overview/cases.test.ts": "49701123c55f82897a374c074a12623e14e9b0db",
+  "packages/server-admin/test/advertising/overview/cases/health.ts": "473bca19da366708242dd6ed6ef9be274fe2d905",
+  "packages/server-admin/test/advertising/overview/cases/types.ts": "dfceed60b671eabde832d8193e3fa8a2c7fd493a"
+ }
+}

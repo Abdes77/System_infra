@@ -6119,3 +6119,19 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - Chain E (22 December 2026): `autobuild/CHAIN_E.md` tidied by order 13 of the board: its table of where the chain is, its own merge rule, the expired pause and the log of merges are removed (the board and the catalog hold them); what was still open is carried over into its section "Still open". The brief of the pause of 16:50 to 18:58 UTC is removed with it. The catalog of part 41 now has the step counts of the specs written since (TADS 58, TADM 33, TADP 16, TADA 18, TADI 20, TADV 10).
 - TADOS03: beyond the checks Q41.1901 names, five text or json columns of `platform/4180_ads_overview.sql` are held to a form, so that no free text can enter them (Q41.1904): every element of `reasons` and `stop_causes` is a code (`^[a-z][a-z0-9_]{0,59}$`), `origin` is `managed` or `connected` (the values of `ads_accounts.origin`, design part 41), `currency` is three capitals, and `version_for` is 1 to 40 characters of `A-Za-z0-9._-` (`v27.0`, `202611`). Only `note` and `reason` of the two platform-wide tables, written by staff, take free text.
 - TADOS03: a test reads the seeded values (Google's 15,000 a day, the empty state row), the late arrival of a lower number and the plans of the three sorts on a copy of 4180 in a scratch schema; the shared test database is only asked whether the rows are there, because later steps may write to them.
+- TADOS02a: `off` or null with nothing running gives `health: null` and no reasons even with an alarm of today, a seal, a proposal or an open
+  staff task; contract section 4 puts this before every row of the table. The task itself stays in the staff list.
+- TADOS02a: `off` with campaigns still running and no other fact is `ok`, not bad: the table's only reasons for it are the alarm
+  `feature_off_running` and `runs_though_stopped`.
+- TADOS02a: `spend_unlisted` with `spentMinor` 0 and `unlistedMinor` 1 is a reason (1 is over 1 % of 0); only `near_budget` asks for something
+  spent.
+- TADOS02a: `funds_low` measures by the whole budget, not by the budget less the share, as the table says "10 % of the budget".
+- TADOS02a: when the share is the whole budget, any spending is `near_budget` (at least 90 % of 0).
+- TADOS02a: alarms of codes outside the table (`breaker`, `ceiling`, `exposure`, `too_large`, `place_unclear`) give no reason; the reason
+  `breaker` comes from an open breaker of a platform only.
+- TADOS02a: the limits are exact, no rounding to whole minor units: 29,999 of 33,333 is under 90 %.
+- TADOS02a: a month of 30 days is worked out too (24 of 30 days over), because only there exactly 80 % is reached; with 28 and 31 days no day
+  shows whether "less than 80 %" is strict.
+- TADOS02a: each of the twelve alarms stands alone at its limit (yesterday); just past it (the day before) all twelve stand in one state; "today"
+  alone for one bad and one watch alarm, and for the others together with more.
+- TADOS02a: `types.ts` also has `HealthCase` and the `Pausing` of Q41.1922, which contract section 4 uses without writing them out.
