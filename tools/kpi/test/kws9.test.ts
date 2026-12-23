@@ -1,10 +1,12 @@
 // Tests of the pure parts of KWS9 (tools/kpi/sites/kws9.mjs): the verdict, each target missed
 // alone; the groups, their sizes and shares, the same for the same seed; what counts as stored,
-// refused and suspect; the simulated clock; and what a run writes. The measurement itself (the
-// door, the database, Chromium) is not run here.
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+// refused and suspect; the simulated clock; and what a run answers to the runner and writes. The
+// measurement itself (the door, the database, Chromium) is not run here.
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DoorDeps, SiteRef } from '../../../packages/server/src/sites/door/index.ts';
 import { openDoor } from '../../../packages/server/src/sites/door/index.ts';
@@ -14,7 +16,7 @@ import {
   newSite,
   newStand,
 } from '../../../packages/server/test/sites/door/support.ts';
-import { readKpi } from '../lib.mjs';
+import { readKpi, repoRoot } from '../lib.mjs';
 import { childEnv, DATABASE, judge, kpi, measure, parseArgs } from '../sites/kws9.mjs';
 import { hourFrom, newClock } from '../sites/kws9-clock.mjs';
 import { type Hour, straightRequest } from '../sites/kws9-hour.ts';
@@ -27,15 +29,33 @@ import {
   STRAIGHT,
   wordsOf,
 } from '../sites/kws9-plan.mjs';
-import { chosen, runKpi } from '../sites.mjs';
+import { runSites } from '../sites.mjs';
 
-// No test here touches a database: a run that wants one finds that it does not answer.
+// No test here touches a database: a run that wants one finds that it does not answer. With
+// `stand.child` set the database answers, and each command ends well and prints that text.
+const stand = vi.hoisted(() => ({ child: null as string | null }));
 vi.mock('../../db/lib.mjs', async (original) => ({
   ...(await original<object>()),
   psql: () => {
-    throw new Error('psql failed: no server');
+    if (stand.child === null) throw new Error('psql failed: no server');
   },
 }));
+vi.mock('node:child_process', async (original) => {
+  const real = await original<typeof import('node:child_process')>();
+  const spawn = (...args: Parameters<typeof real.spawn>) => {
+    const text = stand.child;
+    if (text === null) return real.spawn(...args);
+    const stdout = new PassThrough();
+    const child = Object.assign(new EventEmitter(), { stdout, exitCode: null as number | null });
+    stdout.once('end', () => {
+      child.exitCode = 0;
+      child.emit('close', 0, null);
+    });
+    setImmediate(() => stdout.end(text));
+    return child;
+  };
+  return { ...real, spawn };
+});
 
 const plan = planOf();
 const share = <T>(list: T[], pick: (one: T) => unknown) => {
@@ -45,29 +65,31 @@ const share = <T>(list: T[], pick: (one: T) => unknown) => {
 };
 
 /** What the child reports when every target is just met. */
-function result() {
+function result(of = plan) {
   return {
     made: {
       people: { script: 180, plain: 20 },
       office: { script: 9, plain: 1 },
-      straight: share(plan.straight, (one) => one.kind),
-      programs: share(plan.programs, (one) => one.kind),
+      straight: share(of.straight, (one) => one.kind),
+      programs: share(of.programs, (one) => one.kind),
     },
     answers: { programs: { stored: 900 }, 'straight old': { confirm: 909 } },
     stored: {
       people: { count: 200, refused: 0, suspect: 2, twice: 0 },
       office: { count: 10, refused: 4, suspect: 3, twice: 0 },
       straight: { stored: 0 },
-      programs: { stored: 100, suspect: 800 },
-      browsers: { stored: 500 },
-      solver: { stored: 200 },
+      programs: { stored: Math.floor(of.sizes.programs / 100), suspect: 800 },
+      browsers: { stored: of.sizes.browserAddresses * KWS9_RULE.perAddress.max },
+      solver: { stored: of.sizes.solverAddresses * KWS9_RULE.perAddress.max },
     },
     browsers: {
-      answers: [...Array(500).fill('stored'), ...Array(500).fill('too_many')],
+      answers: Array.from({ length: of.sizes.browsers }, (_, i) =>
+        i < of.sizes.browsers / 2 ? 'stored' : 'too_many',
+      ),
       sums: Array.from({ length: 100 }, (_, i) => i + 1),
     } as { answers: string[]; sums: number[] } | null,
     noBrowser: null as string | null,
-    solver: { answers: Array(500).fill('stored'), sums: [7] },
+    solver: { answers: Array(of.sizes.solver).fill('stored'), sums: [7] },
     seconds: 50,
   };
 }
@@ -341,67 +363,84 @@ describe('the simulated clock', () => {
 
 describe('the command', () => {
   let root = '';
+  const printed: string[] = [];
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), 'kws9-'));
-    mkdirSync(join(root, 'docs'));
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.stubEnv('KL_STEP', '');
+    for (const folder of ['docs', 'autobuild']) mkdirSync(join(root, folder));
+    // The commands of a run start in the root and read its test environment.
+    for (const name of ['tools', '.env.test']) symlinkSync(join(repoRoot, name), join(root, name));
+    printed.length = 0;
   });
   afterEach(() => {
+    stand.child = null;
     rmSync(root, { recursive: true });
     vi.restoreAllMocks();
-    vi.unstubAllEnvs();
   });
-  const met = { value: '0', pass: true, detail: 'a | b', reading: null };
-  const run = (reading: object, argv: string[] = ['--gate']) =>
-    runKpi({ kpi, measure: async () => reading }, argv, root);
+  const run = (...argv: string[]) => {
+    const log = (line: string) => printed.push(line);
+    const env = { KWS_STEP: 'TWS18S08' };
+    const only = ['--only', 'KWS9', ...argv];
+    return runSites({ argv: only, root, env, date: '2026-12-23', log, fail: log });
+  };
+  const childSays = (of: ReturnType<typeof planOf>, spoil = 0) => {
+    const said = result(of);
+    said.stored.straight.stored = spoil;
+    stand.child = `KWS9_RESULT ${JSON.stringify(said)}\n`;
+  };
   const log = () => readFileSync(join(root, 'docs', 'KPI_LOG.md'), 'utf8');
+  const nothingRecorded = () => {
+    expect(readKpi(root)).toEqual({});
+    expect(existsSync(join(root, 'docs', 'KPI_LOG.md'))).toBe(false);
+  };
 
   it('writes the reading and one row; --gate ends with 1 on a miss', async () => {
-    expect(await run(met)).toBe(0);
-    expect(readKpi(root).KWS9).toEqual({
-      value: '0',
-      pass: true,
-      detail: 'a | b',
-      target: kpi.target,
-    });
-    expect(log().trimEnd().split('\n').at(-1)).toMatch(
-      /^\| \d{4}-\d\d-\d\d \| TWS18S04 \| KWS9 \| 0 \| target met; a \/ b \|$/,
+    const value =
+      '(a) 0 stored; (b) 100 stored and not suspect; people refused 0, suspect 2, same words twice 0';
+    childSays(plan);
+    expect(await run('--gate')).toBe(0);
+    expect(readKpi(root).KWS9).toMatchObject({ value, pass: true, target: kpi.target });
+    expect(log().trimEnd().split('\n').at(-1)).toContain(
+      `| 2026-12-23 | TWS18S08 | KWS9 | ${value} | target met; `,
     );
-    vi.stubEnv('KL_STEP', 'TWS18S07');
-    expect(await run({ ...met, pass: false })).toBe(1);
-    expect(log()).toContain('| TWS18S07 | KWS9 | 0 | target missed;');
-    expect(await run({ ...met, pass: false }, [])).toBe(0);
+    childSays(plan, 1);
+    expect(await run('--gate')).toBe(1);
+    expect(log()).toContain('| target missed; missed: (a);');
+    expect(await run()).toBe(0);
   });
 
-  it('a run that broke has no value and ends with 1, also without --gate', async () => {
-    const broken = { kpi, measure: () => Promise.reject(new Error('no database')) };
-    expect(await runKpi(broken, [], root)).toBe(1);
-    expect(readKpi(root).KWS9).toMatchObject({
-      value: null,
-      pass: false,
-      detail: 'measurement broke: no database',
-    });
+  it('a trial answers reading null and writes nothing, met or missed', async () => {
+    const small = planOf({ sendings: 500 });
+    childSays(small);
+    const answered = await measure({ argv: ['--sendings', '500'] });
+    expect(answered).toMatchObject({ pass: true, reading: null });
+    expect(await run('--gate', '--sendings', '500')).toBe(0);
+    childSays(small, 1);
+    expect(await run('--sendings', '500')).toBe(1);
+    childSays(plan);
+    expect(await run('--proof-after', '20')).toBe(0);
+    expect(printed.at(-1)).toContain('a trial, nothing recorded: passed');
+    nothingRecorded();
   });
 
-  it('a small or a wrong run writes nothing', async () => {
-    expect(await run({ ...met, pass: false, record: false })).toBe(1);
-    expect(readKpi(root)).toEqual({});
-    expect(() => log()).toThrow();
-    const wrong = await measure({ argv: ['--sendings', 'many'] });
-    expect(wrong).toMatchObject({ value: null, pass: false, record: false });
-  });
-
-  it('a small run writes nothing either when the database does not answer', async () => {
+  it('a run that broke throws its reason, records nothing and ends with 1', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const argv = ['--gate', '--sendings', '500'];
     const signals = process.listenerCount('SIGTERM');
-    expect(await measure({ argv })).toMatchObject({ value: null, pass: false, record: false });
+    const reason = 'measurement broke: psql failed: no server';
+    await expect(measure({ argv: ['--sendings', '500'] })).rejects.toThrow(reason);
+    // The drop at the end was tried as well, and did not hide the reason.
     expect(error).toHaveBeenCalledWith(expect.stringContaining('not dropped'));
     expect(process.listenerCount('SIGTERM')).toBe(signals);
-    expect(await runKpi({ kpi, measure }, argv, root)).toBe(1);
-    expect(readKpi(root)).toEqual({});
-    expect(() => log()).toThrow();
+    for (const argv of [['--gate'], ['--gate', '--sendings', '500'], []]) {
+      expect(await run(...argv)).toBe(1);
+      expect(printed.at(-1)).toBe(`KWS9: no reading, nothing recorded: ${reason}`);
+    }
+    nothingRecorded();
+  });
+
+  it('a wrong argument throws and writes nothing', async () => {
+    await expect(measure({ argv: ['--sendings', 'many'] })).rejects.toThrow('--sendings takes');
+    expect(await run('--sendings', 'many')).toBe(1);
+    nothingRecorded();
   });
 
   it('takes --sendings and --proof-after; without them it is the measurement', () => {
@@ -421,12 +460,6 @@ describe('the command', () => {
       perSite: { window: 3600, max: 400 },
       proofAfter: 2,
     });
-  });
-
-  it('knows its ids', () => {
-    expect(chosen(['--only', 'kws9'])).toEqual(['KWS9']);
-    expect(chosen([])).toContain('KWS9');
-    expect(() => chosen(['--only', 'KWS99'])).toThrow('KWS9');
   });
 
   it('points the child at its own database only', () => {

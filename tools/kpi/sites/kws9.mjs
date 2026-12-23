@@ -1,8 +1,9 @@
 // KWS9: how many robots get something stored through the door of the websites, and how many people
 // are bothered (docs/design/part-45.md section 13; autobuild/SPEC.md "KPIs of this track").
 //
-//   node tools/kpi/sites.mjs --only KWS9 [--gate]
-//   node tools/kpi/sites/kws9.mjs [--gate] [--sendings <n>] [--proof-after <n>]
+//   node tools/kpi/sites.mjs --only KWS9 [--gate] [--sendings <n>] [--proof-after <n>]
+//
+// What `measure` answers and when it throws is the contract in the head of ../sites.mjs.
 //
 //  1. Database `erp_kws9_kpi` is dropped, created and migrated.
 //  2. A child (./kws9-child.ts) runs the real `openDoor` with its real counters in that database.
@@ -19,15 +20,15 @@
 // 0 stored; (b) at most 1 % stored and not suspect; (c) and the solving program no more than the
 // lanes of their addresses let through, 20 each, the only thing that holds them. A run without
 // Chromium is a miss. The office behind a robot's address is reported. `--sendings` (for (a) and
-// (b); (c) and the solving program shrink with it) and `--proof-after` make a run that says its
-// verdict and writes nothing.
+// (b); (c) and the solving program shrink with it) and `--proof-after` make a trial: `reading` is
+// null, so the runner says its verdict and writes nothing.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseEnv } from 'node:util';
 import { psql } from '../../db/lib.mjs';
-import { isMain, repoRoot } from '../lib.mjs';
+import { repoRoot } from '../lib.mjs';
 import { KWS9_RULE, planOf } from './kws9-plan.mjs';
 
 export const DATABASE = 'erp_kws9_kpi';
@@ -41,7 +42,7 @@ export const kpi = {
     "(a) 0 of 10,000 stored; (b) at most 1 % of 10,000 stored as not suspect; people refused 0, suspect at most 1 % of 200, the same words stored twice 0; (c) and a program that solves: at most 20 stored from each address; people behind a robot's address reported",
 };
 
-/** `small`: a run with other numbers than the measurement's, which writes nothing. */
+/** `small`: a run with other numbers than the measurement's, a trial. */
 export function parseArgs(argv) {
   const number = (name, otherwise, from, to) => {
     const i = argv.indexOf(name);
@@ -77,7 +78,7 @@ const sums = (values) =>
   `${values.length} sums, middle ${percentile(values, 0.5)} ms, 95th percentile ${percentile(values, 0.95)} ms`;
 
 /**
- * The reading of what the child measured. Throws when a group did not send what the plan has: a
+ * The verdict on what the child measured; `reading`, the value in words, is all of it. Throws when a group did not send what the plan has: a
  * measurement that is too small says nothing.
  */
 export function judge(result, plan) {
@@ -117,8 +118,9 @@ export function judge(result, plan) {
     for (const [code, n] of Object.entries(codes)) direct[code] = (direct[code] ?? 0) + n;
   }
   const held = (list) => listed(tallied(list.filter((what) => what !== 'stored')));
+  const value = `(a) ${straight.stored} stored; (b) ${programs.stored} stored and not suspect; people refused ${people.refused}, suspect ${people.suspect}, same words twice ${people.twice}`;
   return {
-    value: `(a) ${straight.stored} stored; (b) ${programs.stored} stored and not suspect; people refused ${people.refused}, suspect ${people.suspect}, same words twice ${people.twice}`,
+    value,
     pass: missed.length === 0,
     detail: [
       ...(missed.length > 0 ? [`missed: ${missed.join(', ')}`] : []),
@@ -133,7 +135,7 @@ export function judge(result, plan) {
       'met by no robot here, held by the unit tests of the door: the 2 seconds, the limits of a site and over all sites',
       `${result.seconds} s`,
     ].join('; '),
-    reading: result,
+    reading: value,
   };
 }
 
@@ -160,15 +162,12 @@ export function childEnv(base = process.env, root = repoRoot) {
 
 const drop = () => psql(`drop database if exists ${DATABASE} with (force)`);
 
-/** One run at a time: it has one database and one child. Never throws. */
+/**
+ * One run at a time: it has one database and one child. Throws on a wrong argument and when the
+ * measurement broke; the database is dropped either way.
+ */
 export async function measure({ argv, root = repoRoot }) {
-  let args;
-  try {
-    args = parseArgs(argv);
-  } catch (error) {
-    return { value: null, pass: false, detail: error.message, reading: null, record: false };
-  }
-  const { sendings, proofAfter, small } = args;
+  const { sendings, proofAfter, small } = parseArgs(argv);
   const end = Date.now() + RUN_MAX_MS;
   let child;
   let stopped = false;
@@ -231,21 +230,16 @@ export async function measure({ argv, root = repoRoot }) {
     result = judge(JSON.parse(line.slice('KWS9_RESULT '.length)), planOf({ sendings }));
   } catch (error) {
     const why = stopped ? 'stopped by a signal' : error instanceof Error ? error.message : error;
-    result = { value: null, pass: false, detail: `measurement broke: ${why}`, reading: null };
+    throw new Error(`measurement broke: ${why}`, { cause: error });
   } finally {
     signal('SIGKILL');
     try {
       drop();
     } catch (error) {
-      // Not thrown: it would hide the result, and a small run would then be written.
+      // Not thrown: it would take the place of the result, or of the reason it broke.
       console.error(`kws9: ${DATABASE} not dropped: ${error.message}`);
     }
     for (const name of ['SIGINT', 'SIGTERM']) process.off(name, onSignal);
   }
-  return small ? { ...result, record: false } : result;
-}
-
-if (isMain(import.meta.url)) {
-  const { runKpi } = await import('../sites.mjs');
-  process.exit(await runKpi({ kpi, measure }, process.argv.slice(2)));
+  return small ? { ...result, reading: null } : result;
 }

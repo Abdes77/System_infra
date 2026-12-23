@@ -6425,3 +6425,4 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TWS7S08: `diffSites` carries changed facts on the first `replaceText` of a section; facts alone give `replaceContent`. It moves only what must move (the longest run that already stands in order stays).
 - TWS7S08: for a document with an id or a page key twice (the check refuses it) `diffSites` leaves out what cannot be applied, and does not throw.
 - TWS7S08: (review) when something must move, `diffSites` moves what is new or changed rather than what is equal in both documents, also where that takes more moves: the list names nothing equal that could stay.
+- TWS18S08: the stand-in for tools/kpi/sites.mjs is gone and kws9.mjs follows TWS7's contract (reading null for a trial, an error for what could not be measured, KWS_STEP in place of KL_STEP).
