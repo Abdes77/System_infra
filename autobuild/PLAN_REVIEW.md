@@ -67,6 +67,8 @@ T15K and T14K are needed by T15I, not by a step here directly. T17OS02 and T17OS
 
 ## How the run waits
 
+**T15D renumbered its steps after this plan was written** (its message of 23 December 2026). Read the T15D ids in this file, in the briefs and in the helper's messages by content, not by number, until the briefs are refreshed. On `claude/final-build-t15d` now: T15DS03 period locks; T15DS04 registry of typed tables, `documentStatus`, migration `1514`; T15DS05 stored files; T15DS06 store writes, the document locked before the line (A2); T15DS07 background writes; T15DS08 system writes (`documents.ts`, `fillEmpty`); T15DS09 numbers at posting; T15DS12 `gap_free`. So T17OS02 waits for T15DS04 (with its review) and T14F; T17OS03 for T15DS06 and T15DS08.
+
 The state tool does not know needs, and the gate that closes a step issues the next one in the same answer. So the pause comes **before** the closing gate. Tried by the critic in a copy of the tool: no attempt is lost.
 
 1. While a step is being built, run `ready <next step>`. When it fails: let the agent (and the review) finish, then `node autobuild/ab.mjs pause "waits for <needs>"`, **then** the gate. The step closes and nothing is issued. The first such moment is the gate that closes T17OS06a.
