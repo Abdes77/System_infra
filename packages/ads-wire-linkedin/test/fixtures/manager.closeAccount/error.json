@@ -1,0 +1,34 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/error-responses?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page has the status, the code and the text of this error for ad accounts in a table; the form is that of its samples, and the two words are filled in.",
+  "ctx": {
+    "accountId": "aBcD_12"
+  },
+  "input": {
+    "accountId": "510000002"
+  },
+  "response": {
+    "status": 400,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "message": "The status can't be updated to PENDING_DELETION if the previous status is CANCELED.",
+      "status": 400,
+      "code": "INVALID_STATUS_TRANSITION"
+    }
+  },
+  "expected": {
+    "ok": false,
+    "error": {
+      "class": "invalid",
+      "code": "INVALID_STATUS_TRANSITION",
+      "message": "The status can't be updated to PENDING_DELETION if the previous status is CANCELED.",
+      "retryAfterMs": null,
+      "field": null,
+      "outcome": "not_applied"
+    }
+  }
+}

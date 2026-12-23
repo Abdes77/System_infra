@@ -64,6 +64,9 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T09F | T09FS04 (part) | Block `datasource.table` (design 4.6): settings, refresh, typed formatting, page size, registered in the standard blocks, accessible table markup | `useDataSourceRows` → `dataSources.rows` |
 | T09F | T09FS05 | Builder `datasource-editor` (design 4.6): connection by key, operation, input with params, rows and columns, "Try it" under the preview; namespace `datasources` | `builder.draftApply` (data source operations), `dataSources.rows` (preview) |
 | T09F | T09FS11 | Client `/settings/imports` (design 4.6): schedules, last runs linking to the import status, the editor with the preview, settings menu item, namespace `imports`; staff usage view shows `datasource_calls`; `e2e/data-sources.spec.ts`, `e2e/import-schedules.spec.ts` and their accessibility files | `importSchedules.list`, `create`, `update`, `pause`, `resume`, `remove`, `runNow`, `preview`; `records.importStatus`; admin `usage.daily` |
+| T09F | T09FS11 | Admin plan tab: offers the limits `datasources.calls_month` and `imports.schedules` | admin `overrides.setLimit`, `usage.daily` |
+| T09F | T09FS11 | Schedule page: shows `lastCode` in words and offers "take over" (resume, which makes the caller the owner); the client has the texts of `402 QUOTA_EXCEEDED` for `datasources.calls_month` | `importSchedules.list`, `resume` |
+| T09F | T09FS11 | A limit of the builder's editor to decide with the mockups: "Try it" shows a **draft's** rows only to a holder of both `config.edit.workflows` and `config.publish`, since every other preview gives the published data sources, a holder of `config.publish` alone included (configuration.md §8.2, §8.3); giving it to editors alone is a change of that contract | `dataSources.rows` |
 | T10A | T10AS10 | Screen definitions of the print blocks (`packages/blocks/src/blocks/print/`, `standard.ts`, `docs/BLOCKS.md`): `print.document` with record picker, sandboxed `srcdoc` preview with title, header and footer, notices, "Download PDF"; `email.document` with subject, HTML and text; placeholders for the other print blocks | `usePrint` → `print.templates`, `print.preview`, `print.render`, `print.emailPreview`, `print.outputDownload` |
 | T10A | T10AS11 | `print.button` with a progress dialog (`role="status"`) and catalog errors; route `/outputs` (My files) with a user-menu link: outputs with state, download, "Attach to record" after the notice of decision 021 | `print.render`, `print.outputList`, `print.outputGet`, `print.outputDownload`, `print.outputAttach` |
 | T10A | T10AS12 | Builder starters "New print template" and "New e-mail template" and the "Document preview" panel on the draft (design 4.2) | `builder.draftApply`, `print.preview`, `print.emailPreview` |
@@ -84,7 +87,7 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T12C | T12CS13, T12CS17 | `e2e/access-scopes.spec.ts` (a branch manager sees their branch's deals and not another's; a contact through its account) and the accessibility scan of the role editor and widgets | records list through the scoped roles |
 | T12C | T12CS08 (as built) | Admin: the tenant view's plan tab shows `roles.perUser` with its default (200) and lets staff raise it; `access.rules` is added already (starting off), so the builder screens above only need the key enforced in the client | `overrides.setLimit` (key `roles.perUser`), the plan/limits read |
 | T12D | T12DS09 | Builder with feature key `access.tags` (added with the screens, starting off): tags in the field editor, tag rules in the role editor, named actions (the `export` switch) per type; `exceeds_own_rights` shown at the role it concerns | `builder.draftApply`, draft issues |
-| T12D | T12DS10, T12DS11 | Client `settings/access-explain` opened from a member ("Check access") and a record's menu ("Who can see this?"): per role and in total actions, readable conditions with whether each holds, branches, variable sizes, hidden fields with reason, refusals; `e2e/access-explain.spec.ts` and the accessibility scan | `access.explain` |
+| T12D | T12DS10, T12DS11 | Client `settings/access-explain` opened from a member ("Check access") and a record's menu ("Who can see this?"): per role and in total actions, readable conditions with whether each holds, branches, variable sizes, hidden fields with reason, refusals; three states for `holds` and `record.visible` (yes, no, "depends on something you cannot see" for `null`), and the and/or/not layout of a condition built from `path` (T12DS08); `e2e/access-explain.spec.ts` and the accessibility scan | `access.explain` |
 | T12E | T12ES15 | Client `settings/company-sign-on` (design 4.5): domains with verification, OIDC and SAML connections, SCIM tokens, directory group mapping, `sso_required` with the count of sessions it would end, break-glass user | `signin.ssoList` and the connection procedures, `signin.domainAdd`, `signin.domainCheck`, `signin.scimTokens`, `scimTokenCreate`, `signin.directoryGroups`, `directoryMapGet`, `directoryMapSet`, `signin.policySet` (dry run) |
 | T12E | T12ES16 | "Sign in with <name>" buttons on the tenant's sign-in page (active connections of the host's tenant only) and the page `sso-confirm`; `e2e/sso.spec.ts` (OIDC and SAML sign-in against the stand-in, confirm step, a directory replay adding and removing a member) | `GET /api/signin/options`, the SSO start, callback, ACS and confirm routes |
 | T12E | T12ES18 | Accessibility scan and whole browser suite with the screens above | as above |
@@ -131,7 +134,6 @@ staff role), T19W (the staff workspace app). Their specs keep their steps for th
 | T17I | T17IS19 (part) | Template pages "Supplier invoices", "Supplier invoice", "To pay" and the invoice button on the order page | records procedures, the `purchasing` hook |
 | T17I | T17IS21 | `e2e/purchasing-invoices.spec.ts` (invoice from a received order posted; above the order's price posted, blocked, payment refused, released, paid; a credit note); accessibility scans | as above |
 | T17S | T17SS06 (part), T17SS07 | Block `purchasing.suggestions` and the template page "Reorder suggestions", `docs/BLOCKS.md`; `e2e/purchasing-stock.spec.ts` (a receipt raises the stock level, its reversal lowers it, a suggestion becomes a draft order); accessibility scan | `purchasing.suggestions.list` and the suggestion-to-order procedure through the `purchasing` hook |
-| T17V | T17VS02 (part) | The VAT report block shows each row's purchase kind (`ledger:vat.kind.<kind>`) | `ledger.vat.report` |
 | T17W | T17WS01 (part) | Workflow editor form of the step `purchasing.post` (target: trigger or variable) | builder draft source, `workflows.check` |
 | T17E | T17ES04 (part) | "Send" button with a recipient field in the `purchasing.summary` block (itself deferred with T17O) | `purchasing.send` through the purchasing hook |
 | T18L | T18LS12 (part) | Client `/settings/ledger` (account roles, accounts of an allowed kind, `autopost_from`; chart install), route and menu line | `ledger.settings.get`, `ledger.settings.set`, `ledger.chart.starters`, `ledger.chart.install` |
@@ -201,7 +203,7 @@ Country packs re-cut (9 December 2026, autobuild/designs/recut-country-packs.md)
 | Track | Step | What the screen must do | API procedures |
 | --- | --- | --- | --- |
 | Track | Step | What the screen must do | API procedures |
-| T14K | (new) | Settings, Company: each company's pack (name, version, status), "Apply" with what it installs, the notice for a country without a pack; the company form pre-filled with the pack's currency, time zone and fiscal-year default | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
+| T14K | (new) | Settings, Company: each company's pack (name, version, status), "Apply" with what it installs, the notice for a country without a pack; the company form pre-filled with the pack's currency, time zone and fiscal-year default; once a pack is applied the country is fixed (`locked`) and only the pack's start months are allowed (`not_in_pack`) | `money.packs.list`, `money.packs.status`, `money.packs.defaults`, `money.packs.apply` |
 | T15U | (new) | Invoice page: the "waiting for sales tax" state with the next attempt; the jurisdiction breakdown of a posted US invoice; ship-to fields on invoice and company forms; tax class on the product form | records procedures, `invoicing.documents.calculate` (`quote`), `invoicing.documents.post` |
 | T15U | (new) | Settings, Tax: the company's Stripe account id and its status (Connect onboarding later) | `finance.taxProvider.get`, `finance.taxProvider.set` |
 | T15N | (new) | Per US company: states with sales, threshold, progress, registered or not; alerts to acknowledge | `finance.nexus.list`, `finance.nexus.acknowledge` |
@@ -321,3 +323,53 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule
 | TKNW | TKNWS13b | Knowledge page: the facts by category, edit, archive, pin, reorder, add by hand; each website fact with its quote and page | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update`, `knowledge.items.archive`, `knowledge.items.pin` (`knowledge.items.*`) |
 | TKNW | TKNWS13b | Website source: address, "Read the site now", status, last run, pages found, error | `knowledge.sources.list`, `knowledge.sources.add`, `knowledge.sources.crawl`, `knowledge.sources.remove` (`knowledge.sources.*`) |
 | TKNW | TKNWS13b | A search box to try what the AI would find for a question | `knowledge.search` |
+
+### Track TS9A (reporting copy), added at its closing
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TS9A | TS9AS03 | The CSV export dialog may show "Data as of <asOf>": the moment the exported data reaches when it was read on the reporting copy | `records.exportCsv` (`asOf` in its answer) |
+
+### Track TS6A (several databases), added at closing
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TS6A | TS6AS07a | A notice when any call answers `TENANT_MOVING`: "the workspace is being moved, try again in a minute", retried after `Retry-After` | any procedure |
+
+### Track TINB2 (Meta, WhatsApp and website chat), added by TINB2S14
+
+The rows of "Screens for later" in `autobuild/archive/TINB2/SPEC.md`, with the step that built their procedures, the mailbox verification screen and the lines of the step reports (owner rule of 9 December 2026, builder rule 16). The procedures and routes are built and tested.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TINB2 | TINB2S10 | Connect WhatsApp: phone number id, business account id, access token (write-only), the webhook URL and verify token to copy into Meta; status and last error | `connections.create` (`whatsapp_cloud`), `.update`, `inbox.channels.create` (kind `whatsapp`, `connectionId`), `.update`, `.test`, `.list` |
+| TINB2 | TINB2S10 | Connect Messenger or Instagram: Page id or Instagram account id, Page token (write-only); status | `connections.create` (`meta_messaging`), `.update`, `inbox.channels.create` (kinds `messenger`, `instagram`, `connectionId`), `.update`, `.test`, `.list` |
+| TINB2 | TINB2S10 | WhatsApp templates: list with status and language, "Sync now" | `inbox.whatsapp.templates.list`, `inbox.whatsapp.templates.sync` |
+| TINB2 | TINB2S07 | Reply box of a WhatsApp conversation: a template picker when the 24-hour window is closed (the catalog hint `inbox_window_closed`), one input per parameter, preview, send; Messenger and Instagram show `inbox_window_closed_chat` | `inbox.messages.send` (`template`), `inbox.whatsapp.templates.list` |
+| TINB2 | TINB2S10 | Website chat channel: allowed origins, greeting, key rotation, the snippet with the channel's public key (`externalId`) | `inbox.channels.create` (kind `widget`), `.update`, `inbox.widget.rotateKey` |
+| TINB2 | TINB2S16 | Verify mailbox: an `unverified` email channel with its last error, "Check now / Send again", the `state` answered or `rate_limited` | `inbox.channels.list`, `inbox.channels.verify`, `inbox.channels.update` |
+| TINB2 | TINB2S08b | Attachments in the conversation view: images inline, other files to download, the not-stored note in the body | `inbox.leads.timeline`, `inbox.messages.list`, `files.info`, `files.download` |
+| TINB2 | TINB2S18 | The website chat on a tenant's site (embed script and bubble, TINB2S09's service): start or resume with the start form, greeting, poll the conversation, send text, send a file (upload start, `PUT` to the signed link, send `fileId`), show `429` with `retry-after` | `POST /api/inbox/widget/session`, `POST` and `GET /api/inbox/widget/messages?after=` |
+| TINB2 | TINB2S14 | Replying to a lead with a website chat: the server does not pick the chat by itself (`inbox_no_channel`), so the view lets the member choose the conversation | `inbox.messages.send` (`conversationId`), `inbox.leads.timeline` |
+
+### Track TWEM (website chat client), added by TWEMS08
+
+The row of "Screens for later" in `autobuild/SPEC.md` of track TWEM (owner rule of 9 December 2026, builder rule 16). The client is built and tested without a real browser.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TWEM | the screen's own step | The widget on the customer's website: bubble, panel, start form (before `start`), messages with retry and discard of a failed one, input, upload (`uploadStart` and `fileId` are still missing in the client), greeting, built on `@erp/inbox-widget-client`; the route that serves the script (`dist/widget.js` of `pnpm build:widget`), with its embed snippet and a version in its address. First check of that step, because no real browser ran in TWEM: the built script on a second origin in a real browser (start, send, reply, expired token, `429`) | widget routes of TINB2 |
+
+### Part 47 (each user's own app), added by its design
+
+No editor is built before the mock-ups (`docs/design/part-47.md`, section 13). Until then a user changes their app by asking the assistant (TAS6). `@dnd-kit/sortable` 10 (MIT) fits the `@dnd-kit/core` the board already uses; every move must also work by keyboard.
+
+| Track | Step | What the screen must do | API procedures |
+| --- | --- | --- | --- |
+| TUP1 | the screen's own step | "Arrange" on the menu and on a page: move among neighbours, hide, show what is hidden, undo, back to the company's; what must stay is shown as fixed | `config.resolved` (`personal`), `personal.layout.change`, `.undo`, `.reset` |
+| TUP1 | the screen's own step | On a member's page, for an admin: put back this person's arrangement, without showing whether there is one | `personal.admin.reset` |
+| TUP2 | the screen's own step | "Add a field only I see": label, type, options, the plain line that the company's full export contains it; own fields: order, rename, remove, put back within 30 days; entering a value on a record | `personal.fields.*`, `personal.values.set` |
+| TUP6 | the screen's own step | Choosing own columns in a list | `personal.layout.change` |
+| TUP3 | the screen's own step | Own pages: build by hand from the eight blocks, rename, order, remove | `personal.pages.*` |
+| TUP4 | the screen's own step | (Only after C47-6 is answered.) "Show to…" with people, groups and teams, who sees it, take back; "shown to me", with "keep a copy" and the line that a copy stays when the page is taken back | `personal.pages.share`, `.unshare`, `.shares`, `personal.shared.*` |
+| TUP5 | the screen's own step | Staff: the stop for all with its reason. The tenant's own switches stand in the generic settings page; choosing `keepVisible` by pointing at a block belongs to the builder | `personalSwitch.get`, `.set`; `settings.module.set` |

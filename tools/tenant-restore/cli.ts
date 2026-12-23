@@ -95,6 +95,11 @@ export interface CommandDeps {
   source?: RestoreSource;
   /** The tag of `capture`; `default` when absent. */
   captureTag?: string;
+  /**
+   * The environment whose databases `capture` copies; the process environment when absent (a
+   * test passes the one of scratch databases no other test file changes, TS10AS13).
+   */
+  captureEnv?: Record<string, string | undefined>;
   io?: Output;
 }
 
@@ -390,9 +395,14 @@ async function sweep(source: RestoreSource, io: Output): Promise<number> {
   return 0;
 }
 
-async function capture(source: RestoreSource, tag: string, io: Output): Promise<number> {
+async function capture(
+  source: RestoreSource,
+  tag: string,
+  env: CommandDeps['captureEnv'],
+  io: Output,
+): Promise<number> {
   if (source.kind !== 'fake') throw new CliError('source_not_fake');
-  const made = await captureFakeSnapshot({ tag });
+  const made = await captureFakeSnapshot({ tag, env });
   io.out(`tenant:restore: captured ${made.length} database(s)`);
   return 0;
 }
@@ -431,7 +441,7 @@ export async function main(argv: readonly string[], deps: CommandDeps = {}): Pro
       case 'sweep':
         return await sweep(source, io);
       default:
-        return await capture(source, deps.captureTag ?? 'default', io);
+        return await capture(source, deps.captureTag ?? 'default', deps.captureEnv, io);
     }
   } catch (error) {
     const code = error instanceof CliError ? error.code : failureCode(error);

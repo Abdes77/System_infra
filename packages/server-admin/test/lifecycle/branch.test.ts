@@ -9,9 +9,10 @@
 // production and behind a non-loopback API.
 import * as erpDb from '@erp/db';
 import { newId } from '@erp/db/id';
-import { withConn } from '@erp/db/testing';
+import { createTestTenant, purgeTenant, withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, describe, expect, it, type MockInstance, vi } from 'vitest';
 import { type NeonMock, startNeonMock } from '../../../../tools/neon-mock/server.mjs';
+import { mainTenantAt } from '../../../db/test/registry/scratch.ts';
 import {
   createExportBranchSweep,
   createExportSource,
@@ -441,7 +442,8 @@ describe('exports from a Neon branch (T11FS08)', () => {
 
   it('reads live without the key, and chooses per database', async () => {
     expect(exportSourceFor('main', { NEON_API_KEY: 'k', NEON_PROJECT_ID: 'p-1' })).toBe('branch');
-    expect(exportSourceFor('b', { NEON_API_KEY: 'k', NEON_PROJECT_ID: 'p-1' })).toBe('branch');
+    // NEON_PROJECT_ID is the platform's and main's project, not that of another database.
+    expect(exportSourceFor('b', { NEON_API_KEY: 'k', NEON_PROJECT_ID: 'p-1' })).toBe('live');
     expect(
       exportSourceFor('b', { NEON_API_KEY: 'k', NEON_PROJECT_ID: 'p-1', NEON_PROJECT_ID_B: 'p-2' }),
     ).toBe('branch');
@@ -468,6 +470,90 @@ describe('exports from a Neon branch (T11FS08)', () => {
     } finally {
       vi.stubEnv('NEON_API_KEY', KEY);
     }
+  });
+
+  // A second database of the environment (TS6BS09a): its admin variable names the test database
+  // itself, so what is looked at is which project is asked, not a second set of rows.
+  describe('a tenant on another database of the environment', () => {
+    const other = `ts6b9a_${newId().replaceAll('-', '').slice(-10)}`;
+    const project = 'export-project-own';
+    const projectName = `NEON_PROJECT_ID_${other.toUpperCase()}`;
+    const [[mainName, url]] = Object.entries(mainTenantAt('erp_test', ['admin'])) as [
+      [string, string],
+    ];
+    const urlVariable = `${mainName}_${other.toUpperCase()}`;
+    let tenantId = '';
+
+    /** What `open` answers for `of`, and the calls to Neon it made; its branch is deleted. */
+    async function opened(of: string) {
+      const source = branchSource();
+      const id = newId();
+      const before = (await calls()).length;
+      const operation = { id, tenantId: of } as Parameters<ExportSource['open']>[0];
+      const ctx = { left: () => 60_000 } as Parameters<ExportSource['open']>[1];
+      const answer = await source.open(operation, ctx, {});
+      const made = (await calls()).slice(before);
+      if (!('ready' in answer)) throw new Error('the branch was not ready');
+      await source.close(of, answer.ready, id);
+      return { answer, made };
+    }
+    const projectsOf = (made: string[]): string[] =>
+      [...new Set(made.map((c) => c.split('/projects/')[1]?.split(/[/?]/)[0] ?? c))].sort();
+
+    beforeAll(async () => {
+      tenantId = (await createTestTenant({ database: other })).tenantId;
+    });
+
+    afterAll(async () => {
+      await purgeTenant(tenantId);
+      await withConn('migrator', 'platform', async (c) => {
+        await c.query(
+          `update platform.tenants set database_id = 'main', status = 'closed', closed_at = now()
+            where id = $1::uuid`,
+          [tenantId],
+        );
+        await c.query('delete from platform.databases where id = $1', [other]);
+      });
+    });
+
+    it('reads live without a project of its own, and when the environment does not name the database', async () => {
+      const live = { ready: { kind: 'live' }, snapshot: 'live' };
+      vi.stubEnv(urlVariable, url);
+      try {
+        expect(await opened(tenantId)).toEqual({ answer: live, made: [] });
+        vi.stubEnv(projectName, project);
+        vi.stubEnv(urlVariable, '');
+        expect(await opened(tenantId)).toEqual({ answer: live, made: [] });
+      } finally {
+        vi.stubEnv(urlVariable, '');
+        vi.stubEnv(projectName, '');
+      }
+    });
+
+    it('with a project, asks it for the rows and the platform project for the platform only; main as before', async () => {
+      vi.stubEnv(urlVariable, url);
+      vi.stubEnv(projectName, project);
+      try {
+        const { answer, made } = await opened(tenantId);
+        expect(answer).toMatchObject({ snapshot: 'branch' });
+        const { ref } = (answer as { ready: unknown }).ready as {
+          ref: { ids: Record<string, string>; databases: Record<string, { hostId: string }> };
+        };
+        expect(projectsOf(made)).toEqual([PROJECT, project].sort());
+        expect(ref.databases).toEqual({
+          platform: { hostId: ref.ids[`endpoint:${PROJECT}`] },
+          [other]: { hostId: ref.ids[`endpoint:${project}`] },
+        });
+        expect(ref.ids[`endpoint:${project}`]).not.toBe(ref.ids[`endpoint:${PROJECT}`]);
+
+        const ofMain = await opened(a.tenantId);
+        expect(ofMain.answer).toMatchObject({ snapshot: 'branch' });
+        expect(projectsOf(ofMain.made)).toEqual([PROJECT]);
+      } finally {
+        vi.stubEnv(urlVariable, '');
+        vi.stubEnv(projectName, '');
+      }
+    });
   });
 
   it('keeps the key, hosts and passwords out of every cursor, result, error and log line', async () => {

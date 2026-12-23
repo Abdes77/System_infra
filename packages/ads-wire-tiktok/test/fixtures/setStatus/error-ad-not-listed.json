@@ -1,0 +1,46 @@
+{
+  "source": {
+    "page": "https://business-api.tiktok.com/portal/docs?id=1843317423164482",
+    "read": "2026-12-22",
+    "confirmed": false,
+    "note": "The page has no error_list and does not say how it reports a failure; a missing id is the only sign."
+  },
+  "ctx": {
+    "accountId": "7000000000000000001",
+    "managerId": null,
+    "currency": "USD",
+    "currencyDigits": 2,
+    "timeZone": "America/New_York",
+    "identityId": null,
+    "now": "2026-12-22T15:00:00Z"
+  },
+  "input": {
+    "kind": "ad",
+    "id": "7300000000000000006",
+    "parentId": "7300000000000000005",
+    "status": "paused"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "code": 0,
+      "message": "OK",
+      "request_id": "20261222000000000000000000000003",
+      "data": {
+        "smart_plus_ad_ids": [],
+        "status": "DISABLE"
+      }
+    }
+  },
+  "error": {
+    "class": "unknown",
+    "code": "answer_incomplete",
+    "message": "The answer of TikTok lacks smart_plus_ad_id",
+    "retryAfterMs": null,
+    "field": "smart_plus_ad_id",
+    "outcome": "unknown"
+  }
+}

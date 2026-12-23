@@ -341,6 +341,23 @@ describe('the archive of old audit months: the copy (T11FS09)', () => {
     expect(status.mock.calls.map(([id]) => id)).toEqual([LABEL, 'x', LABEL]);
   });
 
+  it('looks at the databases of the environment when the registry cannot be read, and reports that', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const status = vi.fn(async (_id: string) => parts);
+    const registry = {
+      ...seams,
+      databaseIds: async () => ['x', LABEL],
+      configuredIds: async (): Promise<string[]> => {
+        throw Object.assign(new Error('the registry'), { code: 'registry_gone' });
+      },
+      environmentIds: () => [LABEL],
+      status,
+    };
+    const ctx = { now: NOW, left: () => 10_000, cursorPrefix: PREFIX };
+    await expect(createArchiveRuns(registry)(ctx)).rejects.toMatchObject({ code: 'registry_gone' });
+    expect(status.mock.calls.map(([id]) => id)).toEqual([LABEL]);
+  });
+
   it('copies in slices stopped by the budget and by an error, and the files hold exactly the rows', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const inner = opsStore() as Extract<OpsStore, { kind: 'local' }>;

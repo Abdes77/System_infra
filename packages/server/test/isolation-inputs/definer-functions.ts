@@ -76,4 +76,18 @@ export const definers: DefinerInputs = {
       { type: 'jsonb', value: () => ({}) },
     ],
   },
+  // hosting.enter of migration 3001 (TS6AS05), erp_client and erp_admin, in every tenant database:
+  // a fresh tenant with no row, the database id 'main', a read, so nothing is written (the bad
+  // values of the case include a write, which inserts a row only where the own id is 'main', and
+  // every session of the case is rolled back). Where the own id is not 'main' (database `b` under
+  // `pnpm test:split`, once the migration runner writes the own id, TS6AS05a) the valid call ends
+  // with DATABASE_MISMATCH in the baseline and in the shadow sessions alike: the case compares
+  // outcomes, so that is accepted.
+  'hosting.enter': {
+    args: [
+      { type: 'uuid', value: () => newTenantId() },
+      { type: 'text', value: () => 'main' },
+      { type: 'boolean', value: () => false },
+    ],
+  },
 };

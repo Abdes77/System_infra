@@ -143,7 +143,7 @@ async function partsDatabasesOf(ctx: AlertRuleContext): Promise<string[]> {
     (
       await authDb('admin').query<{ id: string }>('select id from platform.databases order by id')
     ).map((r) => r.id);
-  const configured = new Set(datedPartsDatabaseIds());
+  const configured = new Set((await datedPartsDatabaseIds()).map((id) => id.toLowerCase()));
   return ids.filter((id) => fitsParamKind('databaseId', id) && configured.has(id.toLowerCase()));
 }
 

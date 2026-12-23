@@ -60,6 +60,8 @@ const DERIVED = ['record_index', 'record_index_v2', 'record_index_fields', 'reco
 const UNUSED = { legacy: 'records_v2', split: 'records' } as const;
 /** The stage of a tenant restore (part 38): the archive leaves it out too. */
 const STAGE = ['restore_stage'];
+/** The ids noted while a type moves to its own table (part 33, `transient`): left out too. */
+const MOVE_NOTES = ['record_type_move_dirty'];
 
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
@@ -422,14 +424,19 @@ describe('tenant export and deletion', () => {
   /**
    * The archive of a tenant the staff way: `tenants.export` answers its operation (run here to its
    * end, as the tick would, when the request left some), `lifecycle.exportLink` its link, and the
-   * link the file through the ops store's local route.
+   * link the file through the ops store's local route. `all` is what the tenant's tables held once
+   * the export was done: the link then adds its own row to the tenant's audit log.
    */
-  const downloaded = async (tenantId: string, subdomain: string): Promise<Map<string, Buffer>> => {
+  const downloaded = async (
+    tenantId: string,
+    subdomain: string,
+  ): Promise<{ entries: Map<string, Buffer>; all: Record<string, number> }> => {
     const res = await exportOf(owner, tenantId);
     expect(res.status).toBe(200);
     const { json } = (await res.json()) as { json: { operationId: string } };
     expect(json).toEqual({ operationId: expect.any(String) });
     const file = await exportFile(json.operationId);
+    const all = await tenantCounts(tenantId);
     const link = await app.call(
       'lifecycle.exportLink',
       { operationId: json.operationId },
@@ -445,12 +452,12 @@ describe('tenant export and deletion', () => {
     expect(got.headers.get('content-disposition')).toContain(`tenant-${subdomain}.tar.gz`);
     const body = Buffer.from(await got.arrayBuffer());
     expect(body.equals(file)).toBe(true);
-    return untar(body);
+    return { entries: untar(body), all };
   };
 
   /** The archive of a tenant, checked table by table against the rows of its layout. */
   const archiveOf = async (tenantId: string, subdomain: string, layout: 'legacy' | 'split') => {
-    const entries = await downloaded(tenantId, subdomain);
+    const { entries, all } = await downloaded(tenantId, subdomain);
 
     const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
       format: number;
@@ -462,8 +469,7 @@ describe('tenant export and deletion', () => {
     expect(manifest.format).toBe(2);
     expect(manifest.snapshot).toBe('live');
     expect(manifest.tenantId).toBe(tenantId);
-    const all = await tenantCounts(tenantId);
-    const left = [...DERIVED, ...STAGE, UNUSED[layout]];
+    const left = [...DERIVED, ...STAGE, ...MOVE_NOTES, UNUSED[layout]];
     for (const t of left) expect(all[t], t).toBeGreaterThan(0);
     const counts = Object.fromEntries(Object.entries(all).filter(([t]) => !left.includes(t)));
     for (const t of left) {
@@ -572,7 +578,7 @@ describe('tenant export and deletion', () => {
     for (const id of stale) expect(text, id).not.toContain(id);
 
     // And the other way round: a legacy tenant's archive holds no row of records_v2.
-    const of = await downloaded(b.tenantId, b.subdomain);
+    const { entries: of } = await downloaded(b.tenantId, b.subdomain);
     expect(tableEntries(of, 'records_v2')).toEqual([]);
     expect(tableLines(of, 'records').map((r) => r.id)).toEqual(await idsOf('records', b.tenantId));
     const notLive = await idsOf('records_v2', b.tenantId);
@@ -922,7 +928,7 @@ describe('tenant export and deletion', () => {
     const before = await namesOfB();
     expect(before.length).toBeGreaterThan(0);
 
-    const entries = await downloaded(tenantId, subdomain);
+    const { entries } = await downloaded(tenantId, subdomain);
     const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
       counts: Record<string, number>;
     };

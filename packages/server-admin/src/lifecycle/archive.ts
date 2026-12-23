@@ -90,8 +90,13 @@ const AUDIT_PARENT = AUDIT_TABLES[0];
 export interface ArchiveSeams {
   /** The ids of `platform.databases`. */
   databaseIds?: () => Promise<readonly string[]>;
-  /** The tenant database ids with an admin URL; default `datedPartsDatabaseIds()`. */
-  configuredIds?: () => readonly string[];
+  /** The tenant database ids with an admin connection; default `datedPartsDatabaseIds()`. */
+  configuredIds?: () => readonly string[] | Promise<readonly string[]>;
+  /**
+   * The ids with an admin connection in the environment alone, taken when `configuredIds` fails
+   * (the registry cannot be read); default `datedPartsDatabaseIds({ registry: false })`.
+   */
+  environmentIds?: () => readonly string[] | Promise<readonly string[]>;
   /** The parts of a database; default `datedPartsStatus`. */
   status?: (databaseId: string) => Promise<DatedPartStatus[]>;
   /** The `database_id` the tenants of a run's database carry; default the run's own. */
@@ -102,14 +107,27 @@ export interface ArchiveSeams {
   rest?: (ms: number) => Promise<void>;
 }
 
-const configuredOf = (seams: ArchiveSeams, ctx: LifecyclePartContext): string[] => {
-  const ids = (seams.configuredIds ?? (() => datedPartsDatabaseIds()))().map((id) =>
-    id.toLowerCase(),
-  );
-  if (!ctx.databaseIds) return ids;
-  const only = new Set(ctx.databaseIds.map((id) => id.toLowerCase()));
-  return ids.filter((id) => only.has(id));
-};
+/**
+ * The databases a part may work on, lower case. When the registry cannot be read, those the
+ * environment names alone, as the hourly look of `parts-tick.ts` does, with the registry's error in
+ * `failure` for the caller to report: the archive never stops for a database the environment names.
+ */
+async function configuredOf(
+  seams: ArchiveSeams,
+  ctx: LifecyclePartContext,
+): Promise<{ ids: string[]; failure?: unknown }> {
+  let found: readonly string[];
+  let failed: { failure: unknown } | undefined;
+  try {
+    found = await (seams.configuredIds ?? (() => datedPartsDatabaseIds()))();
+  } catch (failure) {
+    failed = { failure };
+    found = await (seams.environmentIds ?? (() => datedPartsDatabaseIds({ registry: false })))();
+  }
+  const only = ctx.databaseIds && new Set(ctx.databaseIds.map((id) => id.toLowerCase()));
+  const ids = found.map((id) => id.toLowerCase()).filter((id) => !only || only.has(id));
+  return { ids, ...failed };
+}
 
 /** Whether a part that ended at `upperAt` ended more than ARCHIVE_AFTER_MONTHS before `now`. */
 export function archiveDue(upperAt: Date, now: Date): boolean {
@@ -121,15 +139,17 @@ export function archiveDue(upperAt: Date, now: Date): boolean {
 
 /**
  * The hourly part `archiveRuns`. A database that cannot be read does not stop the others; its
- * error is thrown after them, so the tick reports it.
+ * error is thrown after them, so the tick reports it. The same goes for a registry that cannot be
+ * read: the databases of the environment are looked at, then its error is thrown.
  */
 export function createArchiveRuns(seams: ArchiveSeams = {}): LifecyclePartRun {
   const status = seams.status ?? ((id: string) => datedPartsStatus(id));
   return async (ctx): Promise<LifecyclePartReport> => {
-    const configured = new Set(configuredOf(seams, ctx));
+    const reachable = await configuredOf(seams, ctx);
+    const configured = new Set(reachable.ids);
     const db = authDb('admin');
     let created = 0;
-    const failures: unknown[] = [];
+    const failures: unknown[] = 'failure' in reachable ? [reachable.failure] : [];
     for (const databaseId of await (seams.databaseIds ?? platformDatabaseIds)()) {
       if (!configured.has(databaseId.toLowerCase())) continue;
       if (ctx.left() < RESERVE_MS) {
@@ -289,7 +309,10 @@ export function createArchiveSlice(seams: ArchiveSeams = {}): LifecyclePartRun {
   return async (ctx): Promise<LifecyclePartReport> => {
     const store = storeOf();
     if (!store) return { ran: false, units: 0, detail: { skipped: 'no_store' } };
-    const databaseIds = configuredOf(seams, ctx);
+    const reachable = await configuredOf(seams, ctx);
+    // The hourly part `archiveRuns` throws the registry's error, so the tick reports it.
+    if ('failure' in reachable) console.error('lifecycle: archive could not read the registry');
+    const databaseIds = reachable.ids;
     if (databaseIds.length === 0) return { ran: false, units: 0 };
 
     // The tick's time moves with its budget; a slice leaves a quarter of what it found.

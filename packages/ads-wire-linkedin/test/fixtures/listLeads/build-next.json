@@ -1,0 +1,23 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/lead-sync/leadsync?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": false,
+  "note": "Not confirmed: `count` and `start` are not in the page's parameter table (its answer has `paging`), and the form of `submittedAtTimeRange` is shown only for another endpoint. A form is not sent: LinkedIn filters by form and version together.",
+  "ctx": {},
+  "input": {
+    "cursor": "100",
+    "formId": "6755260984438374400",
+    "from": "2026-12-20T00:00:00.000Z"
+  },
+  "request": {
+    "method": "GET",
+    "url": "https://api.linkedin.com/rest/leadFormResponses?q=owner&owner=(sponsoredAccount:urn%3Ali%3AsponsoredAccount%3A510000001)&leadType=(leadType:SPONSORED)&submittedAtTimeRange=(start:1797724800000,end:1797847200000)&count=100&start=100",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0"
+    },
+    "secrets": ["oauthAccessToken"],
+    "maxResponseBytes": 8388608
+  }
+}

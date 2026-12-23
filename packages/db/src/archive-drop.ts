@@ -198,6 +198,33 @@ export async function finishArchiveRuns(
 }
 
 /**
+ * The `copied` runs `finishArchiveRuns` leaves alone because `env` has no migrator URL of their
+ * database (the lifecycle tick copies the months of every database it reaches, also one only the
+ * registry names), the oldest month of each database first: `pnpm db:parts` names them.
+ */
+export async function unreachedArchiveRuns(
+  env: Env,
+): Promise<{ databaseId: string; part: string }[]> {
+  const { platformUrl, tenantUrls } = loadDbEnv('migrator', env);
+  const platform = connect(platformUrl);
+  try {
+    const [table] = await platform.unsafe(
+      `select to_regclass('platform.archive_runs') is not null as present`,
+    );
+    if (table?.present !== true) return [];
+    const runs = await platform.unsafe(
+      `select database_id, part from platform.archive_runs
+        where state = 'copied' and lower(database_id) <> all($1::text[])
+        order by database_id, period_from, part`,
+      [Object.keys(tenantUrls)],
+    );
+    return runs.map((r) => ({ databaseId: String(r.database_id), part: String(r.part) }));
+  } finally {
+    await platform.end({ timeout: 5 });
+  }
+}
+
+/**
  * Puts a `failed` run back to `queued` with nothing copied, so the next ticks copy its month again
  * (over the same files) and the next owner run drops it. False when there is no such failed run.
  */

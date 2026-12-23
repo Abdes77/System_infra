@@ -212,6 +212,11 @@ export function targetOf(input: unknown): string | null {
 
 /** The audit of one request, as handlers see it in `context.audit`. */
 export interface StaffAuditScope {
+  /**
+   * The dotted procedure path of the request (`tenants.export`), audited or not: the detail of the
+   * tenant's `staff_access.*` row (`../tenant-access.ts`).
+   */
+  readonly procedure: string;
   /** True when this procedure is audited. */
   readonly audited: boolean;
   /** True once `record` wrote the row (in a transaction that may still roll back). */
@@ -237,6 +242,7 @@ export function staffAuditScope(
   const id = newId();
   const audited = changesSomething(base.procedure);
   return {
+    procedure: base.procedure,
     audited,
     get recorded() {
       return recorded;
