@@ -50,8 +50,9 @@ export function signInOf(ctx: Pick<TenantContext, 'session' | 'auth'>) {
  * by `me.get` and `device.open`, so the `me` a warm start seeds equals `me.get`'s. It records
  * nothing (it reads the unread count of the inbox for a tenant with `notifications.inbox`, the
  * caller's open approvals, counted up to 100, for a tenant with `workflows.approvals`, and the
- * shell's navigation settings for a tenant with `settings.module`). `shell` reads nothing more
- * but what the numbers of its entries count, and takes the two counts from here.
+ * shell's navigation settings for a tenant with `settings.module`). `shell` takes the two
+ * counts from here; it reads what the other numbers of its entries count and, only for a module that
+ * could be shown locked, the public plans and one setting (`../shell/locks.ts`), never Stripe.
  */
 export async function buildMe(ctx: TenantContext) {
   const { tenant, user, session, runtime, features, config, configVersion, grants, db } = ctx;

@@ -12,6 +12,7 @@ applies.
 
 | Key | Label | Accepts | Default | Layers | Tenant-editable |
 | --- | --- | --- | --- | --- | --- |
+| `modules.locked` | Modules that are not in the plan | one of: `show`, `hide` | `"show"` | preset | no |
 | `navigation.desktop` | Desktop | one of: `side`, `bottom`, `both` | `"side"` | preset, tenant | yes |
 | `navigation.members` | Members with their own choice | list (up to 100) of: { user: text, up to 36 characters; desktop: one of: `side`, `bottom`, `both`, or empty; mobile: one of: `side`, `bottom`, `both`, or empty } | `[]` | tenant | yes |
 | `navigation.mobile` | Phone | one of: `side`, `bottom`, `both` | `"side"` | preset, tenant | yes |

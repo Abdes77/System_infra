@@ -37,6 +37,7 @@ export const NAV_ICON_NAMES = [
   'graduation-cap',
   // Money
   'banknote',
+  'coins',
   'credit-card',
   'receipt',
   'wallet',
@@ -56,7 +57,9 @@ export const NAV_ICON_NAMES = [
   // Calendar and time
   'calendar',
   'calendar-check',
+  'calendar-clock',
   'clock',
+  'sun',
   'map-pin',
   // Mail and chat
   'mail',
@@ -80,6 +83,7 @@ export const NAV_ICON_NAMES = [
   'file-text',
   'files',
   'paperclip',
+  'download',
   // Workflows and connections
   'workflow',
   'zap',

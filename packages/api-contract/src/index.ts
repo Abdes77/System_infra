@@ -46,6 +46,7 @@ export {
   type PortalUserRow,
   portalUserRowSchema,
 } from './contract/portal-users.ts';
+export { shellModuleSchema } from './contract/shell.ts';
 export * from './errors.ts';
 export {
   type ContractJson,

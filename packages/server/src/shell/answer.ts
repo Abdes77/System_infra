@@ -3,13 +3,14 @@
 // It decides only what is shown: every page and procedure behind an entry checks again.
 import type { MeShell } from '@erp/api-contract';
 import type { TenantContext } from '../middleware/context.ts';
+import { locksWithPages } from './locks.ts';
 import {
   type KnownCounts,
   registerShellEntries,
   type ShellEntry,
-  type ShellRight,
   shellEntries,
 } from './registry.ts';
+import { holds } from './rights.ts';
 
 /** The page that lists the settings: its entry is there only while the list is not empty. */
 const SETTINGS_ROUTE = '/settings';
@@ -26,26 +27,6 @@ registerShellEntries({
   feature: 'core',
   order: 100,
 });
-
-/**
- * Whether the member holds the right of an entry: from the published grants (`ctx.grants`, never
- * a preview's) or the policy the record store uses.
- */
-function holds(ctx: TenantContext, right: ShellRight | undefined): boolean {
-  if (right === undefined) return true;
-  if (right === 'billingUser') {
-    // As `billingUserOnly` of procedures/billing.ts.
-    return ctx.runtime.billingUserId === ctx.user.id && !ctx.actor.staffId;
-  }
-  if (typeof right === 'string') return ctx.grants[right] === true;
-  if ('type' in right) {
-    const type = ctx.schema.types.find((t) => t.key === right.type);
-    if (!type) return false;
-    const policy = ctx.policy.types[type.id] ?? ctx.policy.all;
-    return policy?.[right.action]?.allow === true;
-  }
-  return right.some((grant) => ctx.grants[grant] === true);
-}
 
 const byOrder = (a: ShellEntry, b: ShellEntry): number =>
   a.order - b.order || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
@@ -93,16 +74,26 @@ export async function shellOf(
   const held = entries
     .filter((entry) => ctx.features.includes(entry.feature) && holds(ctx, entry.right))
     .sort(byOrder);
-  const noSettings = !held.some((entry) => entry.place === 'settings');
+  const locks = new Map(
+    (await locksWithPages(ctx, entries)).map((lock) => [lock.entry.key, lock] as const),
+  );
+  const locked = [...locks.values()].map(({ entry }) => entry);
+  const noSettings = ![...held, ...locked].some((entry) => entry.place === 'settings');
   const open = held.filter(
     ({ opens }) => !(noSettings && 'route' in opens && opens.route === SETTINGS_ROUTE),
   );
+  const shown = [...open, ...locked].sort(byOrder);
   const at = (place: ShellEntry['place']): MeShell['menu'] =>
-    open.flatMap(({ key, labelKey, icon, group, opens, place: own }) =>
-      own === place && 'route' in opens
-        ? [{ key, labelKey, to: opens.route, ...(icon && { icon }), ...(group && { group }) }]
-        : [],
-    );
+    shown.flatMap(({ key, labelKey, icon, group, opens, place: own }) => {
+      if (own !== place) return [];
+      const lock = locks.get(key);
+      const look = { key, labelKey, ...(icon && { icon }), ...(group && { group }) };
+      if (lock) {
+        const { reason, pageId } = lock;
+        return [{ ...look, to: `/module/${key}`, locked: reason, ...(pageId && { pageId }) }];
+      }
+      return 'route' in opens ? [{ ...look, to: opens.route }] : [];
+    });
   return {
     user: at('user'),
     settings: at('settings'),

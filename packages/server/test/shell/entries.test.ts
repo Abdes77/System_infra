@@ -5,7 +5,8 @@
 // as it was, not computed.
 import type { FeatureKey } from '@erp/config';
 import { withConn } from '@erp/db/testing';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { setPublicPlansForTests } from '../../src/shell/plans.ts';
 import {
   GRANT_SETS,
   type GrantSet,
@@ -135,8 +136,12 @@ const states = (on: readonly Key[]) =>
 let g: GrantWorkspace;
 
 beforeAll(async () => {
+  // No plan offers a module here, whatever plans other files make: the locks are locks.test.ts.
+  setPublicPlansForTests(async () => []);
   g = await grantWorkspace({ features: states(KEYS) });
 }, 180_000);
+
+afterAll(() => setPublicPlansForTests(null));
 
 describe('me.get shell', () => {
   it.each(ROWS)(

@@ -108,7 +108,8 @@ export const meSchema = z.object({
    */
   navigation: z.object({ desktop: navigationModeSchema, mobile: navigationModeSchema }).optional(),
   /**
-   * The entries of the menu, the user menu and Settings this member may open. Absent while the
+   * The entries of the menu, the user menu and Settings this member may open, and the modules sold
+   * apart that the workspace does not have, `locked` (`shell.module` answers more). Absent while the
    * workspace is shut for non-payment, and in a `me` a device kept from before: then it means "not
    * known yet", never "no right".
    */

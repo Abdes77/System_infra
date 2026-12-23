@@ -39,7 +39,7 @@ export function billingUserOnly(t: TenantContext, forbidden: () => Error): void 
 const INTERVALS = ['month', 'year'] as const;
 
 /** The price of a plan as `billing.plans` gives it; null without a monthly or yearly price. */
-function priceView(
+export function priceView(
   price: Awaited<ReturnType<typeof priceObjectOf>>,
 ): { unitAmount: number; currency: string; interval: 'month' | 'year' } | null {
   const recurring = price?.recurring;
@@ -48,6 +48,18 @@ function priceView(
   }
   const interval = INTERVALS.find((i) => i === recurring.interval);
   return interval ? { unitAmount: price.unit_amount, currency: price.currency, interval } : null;
+}
+
+/** The name and address of the workspace's billing user, whom to ask; null when nobody is known. */
+export async function payerOf(t: TenantContext): Promise<{ name: string; email: string } | null> {
+  if (!t.runtime.billingUserId) return null;
+  try {
+    const found = await findMember(t.headers, t.tenant.id, t.runtime.billingUserId, t.auth);
+    return found ? { name: found.name, email: found.email } : null;
+  } catch {
+    // Who to ask is a convenience: the answer is given without it.
+    return null;
+  }
 }
 
 const iso = (d: Date): string => d.toISOString();
@@ -65,15 +77,7 @@ export const billing = {
     const { runtime } = t;
     const { stage, restrictedAt, shutAt, state, trialEndsAt } = runtime.billing;
     const billingUser = runtime.billingUserId === t.user.id;
-    let payer: { name: string; email: string } | null = null;
-    if (!billingUser && runtime.billingUserId) {
-      try {
-        const found = await findMember(t.headers, t.tenant.id, runtime.billingUserId, t.auth);
-        if (found) payer = { name: found.name, email: found.email };
-      } catch {
-        // Who to ask is a convenience: the state of the payment is shown without it.
-      }
-    }
+    const payer = billingUser ? null : await payerOf(t);
     return {
       // Plan names are kept by staff in `platform.plans`, which the client role cannot read;
       // the key names the plan.

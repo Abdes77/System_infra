@@ -41,6 +41,12 @@
     "settings": {
       "menu": "Settings"
     },
+    "modules": {
+      "locked": "Modules that are not in the plan",
+      "lockedHelp": "Whether a member who could use such a module sees it with a lock, or does not see it at all.",
+      "show": "Show with a lock",
+      "hide": "Hide"
+    },
     "navigation": {
       "label": "Navigation",
       "menu": "Navigation",
@@ -273,6 +279,7 @@
     },
     "domain": {
       "menu": "Domain",
+      "about": "Let your workspace answer on your company's own domain, such as app.example.com, instead of its address on the platform.",
       "title": "Custom domain",
       "intro": "Let this workspace answer on your own domain. Enter the domain, create the DNS record shown below at your DNS provider, then verify.",
       "loading": "Loading domains…",

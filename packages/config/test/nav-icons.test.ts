@@ -25,10 +25,10 @@ function iconsIn(dir: string): string[] {
 }
 
 describe('NAV_ICON_NAMES', () => {
-  it('holds 60 to 80 different names in kebab case', () => {
+  it('holds 60 to 90 different names in kebab case', () => {
     expect(names.size).toBe(NAV_ICON_NAMES.length);
     expect(names.size).toBeGreaterThanOrEqual(60);
-    expect(names.size).toBeLessThanOrEqual(80);
+    expect(names.size).toBeLessThanOrEqual(90);
     for (const name of names) expect(name).toMatch(/^[a-z]+(-[a-z0-9]+)*$/);
   });
 
@@ -53,5 +53,11 @@ describe('NAV_ICON_NAMES', () => {
     expect(used.filter((name) => !names.has(name))).toEqual([]);
     // Written in test code, not in JSON.
     expect(NAV_ICON_NAMES).toEqual(expect.arrayContaining(['file', 'star']));
+    // Asked for by the tracks that add entries of their own.
+    expect(NAV_ICON_NAMES).toEqual(
+      expect.arrayContaining(
+        'inbox calendar calendar-clock file-text building-2 coins download bell sun'.split(' '),
+      ),
+    );
   });
 });

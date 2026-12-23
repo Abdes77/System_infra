@@ -18,6 +18,7 @@ registerShellEntries({
   feature: 'domains.custom',
   right: 'customize',
   order: 70,
+  soldApart: { aboutKey: 'shell:domain.about' },
 });
 
 type Raise = Record<string, (options?: { data?: unknown }) => Error>;
