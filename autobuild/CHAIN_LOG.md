@@ -377,3 +377,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 21:42 UTC: pull request 175 (repairs 2: csv hook, browser suite on three machines, timing test) opened, in the lane as a repair, review running; lands only after its approval.
 - 2026-12-23 21:46 UTC: TSCH2 READY (18 of 18): pull request 176 joins the lane. Its place goes to TUI10.
 - 2026-12-23 21:48 UTC: TUI10 started (session_016VpDmpDZsXQBHox3V1EeZa); TINB4 told of schedule_holds.caller_key. Closed and waiting in the lane: 155 (bundle), 172 TWS7, 173 TAS10, 176 TSCH2; the last three become bundle 3 when the local database is free.
+- 2026-12-23 22:05 UTC: 175 reviewed: approve after repairs; its two points repaired (shard command's arguments and exit code tested, a third timing reading), main 406ae9800 merged, pushed as e0fe8c930; second look and GitHub's checks running.
