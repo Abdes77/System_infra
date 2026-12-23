@@ -24,7 +24,7 @@
 // `UNTASKED_SETTINGS` (AI_MODEL, effort high, 1,024 output tokens), on either route.
 //
 // `askModel` runs ONE turn and never executes a tool: the tools are declared without an
-// `execute`, the caller (procedures/ai.ts) runs them through the record store and calls again.
+// `execute`, the caller (ai/loop.ts) runs them through the record store and calls again.
 // Optional bounds (a forced tool, the output cap, a signal, a timeout, the SDK's retries) go to
 // `generateText` as given; the mock ignores them.
 //
