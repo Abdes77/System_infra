@@ -140,4 +140,26 @@ describe('tenants.create with a region', () => {
       await db.sql('drop function platform.region_test() cascade');
     }
   });
+
+  it('any other failure to store the region: an error, no signup keeps the name, no tenant', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await open('eu', 'na');
+    await db.sql(
+      `create function platform.region_test() returns trigger language plpgsql as $$
+       begin raise exception 'region test failure'; end $$`,
+    );
+    await db.sql(
+      `create trigger region_test before update of region on platform.signups
+       for each row execute function platform.region_test()`,
+    );
+    try {
+      const { res, signups, tenants } = await create({ region: 'na' });
+      expect(res.status).toBe(500);
+      expect(JSON.stringify(res.data)).not.toContain('region test failure');
+      expect({ signups, tenants }).toEqual({ signups: [], tenants: [] });
+    } finally {
+      await db.sql('drop function platform.region_test() cascade');
+      error.mockRestore();
+    }
+  });
 });
