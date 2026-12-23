@@ -1641,6 +1641,7 @@ const sent = await openDoor(request, site, { name: 'contact', perAddress: { wind
   perSite: { window: 3600, max: 400 }, proofAfter: 2 }); // the limits KWS9 measured; a start
 if (!sent.ok) return wantsJson(request) ? doorRefusal(sent) : ownPage(sent); // `Accept` asks for JSON: the script
 const { ticket, body, suspect } = sent; // `suspect`: store it, and hold it back from people's lists
+const id = newId(); // `typeId` below is a UUID too, for example the site's id
 const actor = { userId: null, staffId: null, requestId };
 const change: Change<void> = { actor, action: 'site.sending', object: { kind: 'site.sending', id },
   authorize: async (tx) => { // the claim comes before every check, so a repeat still gets the first answer
@@ -1648,17 +1649,18 @@ const change: Change<void> = { actor, action: 'site.sending', object: { kind: 's
       object: { kind: 'site.sending', id: `${site.siteId}:${ticket.digest}` } });
     if (claim.replay) throw new Replay(claim.result); // your own error class; it rolls back
   },
-  validate: async () => { /* the ticket's place belongs to the site and takes sendings; then the fields */ },
+  validate: async (tx) => { /* the ticket's place belongs to the site and takes sendings; then the fields */ },
   apply: async (tx) => { /* store */ await completeCommand(tx, ticket.id, { typeId, id, version: 1 }); },
   audit, events };
 await commitChange(getTenantDb(site.tenantId), change);
 ```
 
-- **Stored**: answer. **`Replay`**: write nothing, give the first answer again. **`ValidationError` `key_reused`** (other words, used ticket): nothing was stored, go on with `askAgain(site, sent)` as with a refusal, never "sent".
-- After the commit answer 2xx, 3xx or 5xx, never 4xx: an answer of your own below 500 (a limiter before the door too) ends the script's ticket, and a repeat is then stored twice.
-- `confirm` is a question: a `cache-control: no-store` page with every value of `body` again, `sent.ticket` in `_ticket`, `sent.place` in `_version`, `_page`, `_section`, and a button. A refusal has no words: for `too_many` leave the way back to the filled form.
+- **Stored**: answer. **`Replay`**: write nothing, give the first answer again. **`ValidationError` with an issue `key_reused`** (other words, used ticket): nothing was stored, go on with `askAgain(site, sent)` as with a refusal, never "sent". **Any other error** that is not a refusal of your own: 5xx, for it may be stored all the same; the same words with the same ticket then settle it.
+- After the commit answer 2xx, 3xx or 5xx, never 4xx: an answer of your own below 500 ends the script's ticket, and a repeat is then stored twice. So a limiter of your own before the door answers a script with `doorRefusal({ ok: false, status: 429, code: 'too_many' })`, which keeps the ticket.
+- A repeat is known by its words, all fields but the door's own: a field that changes by itself between two tries (a clock, a counter, a random value) makes it a new sending, stored twice.
+- `confirm` is a question: a `cache-control: no-store` page with every name and value of `body` again (a stranger's text: escape it), `sent.ticket` in `_ticket`, `sent.place` in `_version`, `_page`, `_section`, and a button. A refusal has no words: for `too_many` leave the way back to the filled form.
 - Every form has the hidden place fields and the empty, unseen trap `_more`, and **never a ticket in a page** (`confirm` excepted). No page with a form has the referrer policy `no-referrer`. The script is `sites/door/browser/ticket.ts` (its head says what it needs; it moves to `packages/site` with TWS7); the form stops a second click after an answer.
-- `GET /_s/ticket`: `return ticketAnswer(request, site)`, behind `createMemoryRateLimiter` (`middleware/route-limiter.ts`) keyed by `addressKey(clientIp(request))`.
+- `GET /_s/ticket`: `return ticketAnswer(request, site)`, behind one `createMemoryRateLimiter` for the process, its key `addressKey(clientIp(request) ?? 'none')` (`middleware/route-limiter.ts`, `middleware/client-ip.ts`; `@erp/server` exports neither yet: an app needs that export first).
 - Anybody can ask a ticket for any place: the check in `validate` is yours.
 - `name`: 1 to 40 of a-z, 0-9, `-`, one set of numbers each. `perAddress.max` holds per lane (script, no script): twice in all. `proofAfter: 0` always asks a script for the sum (no script: always `suspect`).
 - Set `SITES_SIGNING_KEY` (32 or more characters) and put `doorState()` in the health answer; without the key all is `door_closed`. The proxy must write the bare client address (`CLIENT_IP_HEADER`, `TRUSTED_PROXY_HOPS`); with none, all senders share one.

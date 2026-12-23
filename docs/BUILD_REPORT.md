@@ -4575,7 +4575,7 @@ Deploy: nothing; the project site needs SITES_SIGNING_KEY when TWS1 creates it; 
 | KWS9 (b): programs without a browser, 50 addresses | at most 1 % stored as not suspect | 94 of 10,000 (about 774 more stored as suspect) | target met, with little room |
 | KWS9 (c) and a program that solves | at most 20 stored from each address | 500 of 1,000 (25 addresses), 200 of 500 (10 addresses) | target met |
 | KWS9: 200 people, 20 without script | refused 0, suspect at most 1 %, nothing twice | refused 0, suspect 1, twice 0 | target met |
-| Hostile pictures: 500 files | 0 exceptions, none over 10 s or 512 MB | 0 exceptions, slowest 9,510 ms, most memory added 450 MB | target met |
+| Hostile pictures: 500 files | 0 exceptions, none over 10 s or 512 MB | 0 exceptions, slowest 9,517 ms, most memory added 450 MB | target met |
 | K1 | pass | see autobuild/kpi.json, measured by TWS18S07 | - |
 | K2 | pass | see autobuild/kpi.json, measured by TWS18S07 | - |
 
