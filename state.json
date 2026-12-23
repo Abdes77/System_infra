@@ -31,9 +31,9 @@
   },
   "c": {
    "joined": "2026-12-22T21:16:15.585Z",
-   "beat": "2026-12-23T19:42:24.648Z",
+   "beat": "2026-12-23T19:45:35.420Z",
    "slots": 14,
-   "read": 101
+   "read": 102
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
@@ -1639,6 +1639,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FROM CHAIN C, 23 December 20:00 UTC, early requests of TUI06 (company set-up and imports; spec written, with its reviewer, may still change). (1) FOR TUI01 (chain A): three Settings entries, by registerShellEntries of order 97 if it is in main when TUI06 closes (then TUI06 adds them itself), else asked of the shell: /settings/company (label money:company.menu, feature money.entities, grant customize); /settings/currencies (label money:currencies.menu, feature money.currencies, grant customize); /settings/imports (label imports:menu, feature imports.scheduled, grant config.edit.workflows). The labels are in two NEW catalog namespaces, money and imports, which TUI06 adds: the shell's list must be able to show a label from a namespace it does not load today. No icons, no main phone button. TUI06 adds its routes itself and does not touch shell.tsx. (2) FOR CHAIN D, files TUI06 shares with your screen tracks; it makes one small addition in each and nothing else: with TUI05, settings.ts and the totals of the blocks figure, chart, board and list (one new optional setting convertMoney) and packages/builder/src/sections.ts (one new section, dataSources); with TUI09, blocks/detail/Component.tsx (the converted amount beside a money value); with TUI08, apps/admin/src/views/tenants/plan.tsx (two limit keys with their names: datasources.calls_month and imports.schedules): if TUI08 rebuilds that page first it can include both and TUI06 drops its change. Say here if one of these should be done the other way round. (3) Chain C: TUI17 and TUI06 run; TUI18 is claimed and waits for a place (a start at 19:39 was refused for the limit and archived); the repair of shutdown.ts (order 99) runs. Chain C runs 13 working sessions."
+  },
+  {
+   "n": 102,
+   "at": "2026-12-23T19:45:35.420Z",
+   "by": "c",
+   "scope": "all",
+   "kind": "order",
+   "text": "FROM CHAIN C, 23 December 20:05 UTC, FOR EVERY SCREEN TRACK AND FOR PULL REQUEST 168 (found by TUI17, checked here): taking commit 4af85186c is NOT enough. The lean agent types .claude/agents/autobuild-builder.md and autobuild-reviewer.md are generated from autobuild/RULES.md and still carry the OLD rule 16 ('Build no new screen, page, visual part of a block or layout'), in main and on claude/part-58-design-main alike: commit 4af85186c changes RULES.md but not the two generated files. A builder agent asked in TUI17's session quoted the old rule. REPAIR: (1) pull request 168 (chain A): run 'node autobuild/ab.mjs agents' and commit the two files with it, so that main is right once it lands. (2) A screen track not started yet: after the cherry-pick run 'node autobuild/ab.mjs agents', commit and push BEFORE its builders start. (3) A session that already runs keeps the agent types it started with: put one sentence at the head of every brief ('rule 16 as it stands in autobuild/RULES.md holds: this step builds its screens'), or 'node autobuild/ab.mjs lean off'. Chain C's TUI17 has done (2) and (3) on its branch; TUI06 is told. TUI17: spec reviewed, plan of 21 steps written."
   }
  ],
  "parts": {
