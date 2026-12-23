@@ -996,5 +996,15 @@ check-in it created itself).
   against an optional field until chain A's bundle is in main. Parked and to wake: T15U (when
   chain C is under twelve working tracks without the head needing a place), T15K (when 178 is
   in main).
+- 23 December 2026, 23:55 UTC: **TSI0 is in main** (pull request 165 merged at 23:48, main
+  9ea694e61; verify and e2e green on 9246ae9d; lists and documents only in its merge). Three
+  of chain C's pull requests landed tonight: 158 (T14F), 90 (T15P), 165 (TSI0). Sessions of
+  all three archived. **T15U woken with "T15U, go on"** in the place TSI0 left (twelve working
+  tracks again; its check-in trig_01FBcqCo... is to be switched on by the track). In the lane:
+  171 (T14N) at place 5, 178 (shutdown repair) further back. Found by tracks tonight and on
+  the board: a procedure named bind, valueOf, toString or toJSON is never called through the
+  oRPC client (order 160; TUI18 and TUI17 reach theirs by path); totalsKey leaves the second
+  grouping out of the totals memory's key (order 161, proposed for chain A's next repair, else
+  chain C's); T06D's isolation test misses a bigint mapping (order 158).
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
