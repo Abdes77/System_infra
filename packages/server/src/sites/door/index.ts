@@ -2,19 +2,29 @@
 // public endpoint of the websites calls before it does anything with what a stranger sent.
 // `openDoor` checks in a fixed order and the first failure answers: the key, the method and
 // content type, the origin, the size and form of the body, the trap field, the ticket, the
-// counters, a solved sum among them for a script above the threshold. Only the counters touch the
-// database (./table.ts). A refusal is a status and a short code; it names no record, no other site
-// and not which check of a group failed. When the database is slow or away `openDoor` throws
-// `DoorUnavailable` within 1.5 seconds: what cannot be counted is not let through.
+// counters, a solved sum among them for a script above the threshold; last of all, just before
+// `ok`, a ticket of a rule `usedBy: 'door'` is used up, so that no refusal costs anybody a ticket.
+// Only the counters and that use touch the database (./table.ts). A refusal is a status and a short
+// code; it names no record, no other site and not which check of a group failed. When the database
+// is slow or away `openDoor` throws `DoorUnavailable` within 1.5 seconds: what cannot be counted is
+// not let through.
 //
 // What a caller owes:
-// 1. Use a ticket once. The door keeps no memory of tickets, so the caller claims it inside its
-//    own `commitChange`:
-//      claimCommand(tx, { commandId: ticket.id, actor, action,
-//        object: { kind: 'site.sending', id: `${siteId}:${ticket.digest}` } })
-//    `{ replay: true }`: the same words came before; write nothing, give the first answer again.
-//    `ValidationError` `key_reused`: other words with a used ticket; nothing was stored, so answer
-//    `askAgain(site, sent)`, never "sent".
+// 1. Add its rule to `DOOR_RULES` (./rules.ts) and a driver to the tests, and do a thing once:
+//    - `usedBy: 'door'`: the door lets a ticket through once and answers a second sending with
+//      `confirm`, `repeat: true` and a fresh ticket that carries the first one's `command` on. The
+//      door cannot know whether the first sending came to its end, so that ticket passes. The
+//      endpoint therefore does the same thing twice without harm (an answer, a cancelling), or
+//      notes once: what it notes is unique by `ticket.command`, never by `ticket.id`.
+//    - `usedBy: 'caller'`: the door asks and notes nothing. The endpoint keeps `ticket.command` in
+//      the very change that stores (a line in `CALLER_KEEPS` names the table), and a repeated
+//      sending gets the first answer. With `claimCommand`, inside its own `commitChange`:
+//        claimCommand(tx, { commandId: ticket.command, actor, action,
+//          object: { kind: 'site.sending', id: `${siteId}:${ticket.digest}` } })
+//      `{ replay: true }`: the same words came before; write nothing, give the first answer again.
+//      `ValidationError` `key_reused`: other words with a used ticket; nothing was stored, so
+//      answer `askAgain(site, sent)`, never "sent". By `ticket.command` alone the words of a
+//      person who went back and corrected them would get the first answer and be lost.
 // 2. `code: 'confirm'` is a question, not a refusal: show `body` on a page with a button, the
 //    fields again, `ticket` in the hidden field `_ticket` and `place` in `_version`, `_page` and
 //    `_section`; without the place a page left open until its ticket ran out loses the words. That
@@ -39,19 +49,23 @@ import { checkRule, type DoorRule, doorCounters } from './counters.ts';
 import { doorKeys, mac } from './keys.ts';
 import { newChallenge, type ProofChallenge, provesTicket } from './proof.ts';
 import { DOOR_FIELDS, type FormValues, isFormPost, isFromHost, readForm } from './request.ts';
+import { checkListed, lineOf } from './rules.ts';
 import { senderOf } from './sender.ts';
-import { countMarks, type DoorDeps } from './table.ts';
+import { type DoorDeps, doorTable } from './table.ts';
 import {
   checkSite,
+  expiredCommand,
   newTicket,
   readTicket,
   type SiteRef,
   signTicket,
   type TicketPlace,
   ticketPlace,
+  usedUntil,
 } from './ticket.ts';
 
 export type { DoorRule } from './counters.ts';
+export { CALLER_KEEPS, DOOR_RULES } from './rules.ts';
 export { countDoor, type DoorDecision, DoorUnavailable, type WindowRule } from './table.ts';
 export type { DoorDeps, FormValues, ProofChallenge, SiteRef, TicketPlace };
 export { DOOR_FIELDS, ticketPlace };
@@ -59,6 +73,10 @@ export { DOOR_FIELDS, ticketPlace };
 /** The ticket a sending came with. */
 export interface Ticket extends TicketPlace {
   id: string;
+  /** What is done or noted once: the first ticket's id, also in a repeat. */
+  command: string;
+  /** The name of the rule it opened. */
+  door: string;
   /** A keyed hash of the words sent with it: 32 hex characters. */
   digest: string;
 }
@@ -68,6 +86,8 @@ export type Confirm = {
   status: 200;
   code: 'confirm';
   ticket: string;
+  /** The ticket was used before; `ticket` carries its `command` on and may be sent at once. */
+  repeat: boolean;
   place: TicketPlace;
   body: FormValues;
 };
@@ -88,11 +108,17 @@ const refuse = (status: 400 | 403 | 413 | 429, code: string): DoorResult => ({
   status,
   code,
 });
-const confirm = (ticket: string, place: TicketPlace, body: FormValues): Confirm => ({
+const confirm = (
+  ticket: string,
+  place: TicketPlace,
+  body: FormValues,
+  repeat = false,
+): Confirm => ({
   ok: false,
   status: 200,
   code: 'confirm',
   ticket,
+  repeat,
   place,
   body,
 });
@@ -116,18 +142,29 @@ export function doorState(env: NodeJS.ProcessEnv = process.env): 'open' | 'door_
 
 /**
  * A new ticket for a script that asks for one (`no-store`, never part of a page), or null when the
- * door is closed. A malformed place is a `TypeError`: check a stranger's with `ticketPlace`.
+ * door is closed. It opens the endpoint `door`, the name of a rule in `DOOR_RULES`; another name
+ * or a malformed place is a `TypeError`: check a stranger's place with `ticketPlace`.
  */
-export function makeTicket(site: SiteRef, place: TicketPlace, deps: DoorDeps = {}): string | null {
+export function makeTicket(
+  site: SiteRef,
+  place: TicketPlace,
+  door: string,
+  deps: DoorDeps = {},
+): string | null {
   checkSite(site);
+  if (lineOf(door, deps) === undefined) {
+    throw new TypeError('makeTicket: the endpoint has no line in DOOR_RULES');
+  }
   const checked = ticketPlace(place);
   if (checked === null) throw new TypeError('makeTicket: the place is malformed');
   const keys = doorKeys(deps.env);
-  return keys && newTicket(keys, site, 'script', checked, (deps.now ?? Date.now)());
+  const data = { kind: 'script', door, place: checked } as const;
+  return keys && newTicket(keys, site, data, (deps.now ?? Date.now)());
 }
 
 /**
- * The answer to other words with a used ticket: the same words with a new ticket. If the key
+ * The answer to other words with a used ticket, for a `caller` endpoint: the same words with a new
+ * ticket. They are a new sending, so it carries no `command` on, and it waits. If the key
  * vanished since `openDoor` the ticket is empty, and the next sending gets `door_closed`.
  */
 export function askAgain(
@@ -140,14 +177,17 @@ export function askAgain(
   if (place === null) throw new TypeError('askAgain: the place is malformed');
   const keys = doorKeys(deps.env);
   const at = (deps.now ?? Date.now)();
-  const ticket = keys === null ? '' : newTicket(keys, site, 'plain', place, at);
-  return confirm(ticket, place, sent.body);
+  const data = { kind: 'plain', door: sent.ticket.door, place } as const;
+  return confirm(keys === null ? '' : newTicket(keys, site, data, at), place, sent.body);
 }
 
 const json = (status: number, value: object, headers: Record<string, string> = {}): Response =>
   Response.json(value, { status, headers: { 'cache-control': 'no-store', ...headers } });
 
-/** The answer to `GET /_s/ticket?version=&page=&section=`: a ticket for the page's script. */
+/**
+ * The answer to `GET /_s/ticket?for=&version=&page=&section=`: a ticket for the page's script, for
+ * the endpoint `for` names.
+ */
 export function ticketAnswer(request: Request, site: SiteRef, deps: DoorDeps = {}): Response {
   if (doorKeys(deps.env) === null) return json(403, { code: 'door_closed' });
   const asked = new URL(request.url).searchParams;
@@ -156,8 +196,9 @@ export function ticketAnswer(request: Request, site: SiteRef, deps: DoorDeps = {
     pageKey: only(asked.getAll('page')),
     sectionId: only(asked.getAll('section')),
   });
-  if (place === null) return json(400, { code: 'bad_request' });
-  return json(200, { ticket: makeTicket(site, place, deps) });
+  const line = lineOf(only(asked.getAll('for')), deps);
+  if (place === null || line === undefined) return json(400, { code: 'bad_request' });
+  return json(200, { ticket: makeTicket(site, place, line.name, deps) });
 }
 
 /**
@@ -168,7 +209,7 @@ export function doorRefusal(result: Exclude<DoorResult, { ok: true }>): Response
   const { status, code } = result;
   const more =
     'ticket' in result
-      ? { ticket: result.ticket }
+      ? { ticket: result.ticket, repeat: result.repeat }
       : result.challenge && { challenge: result.challenge };
   return json(status, { code, ...more }, { 'x-door': code });
 }
@@ -181,6 +222,7 @@ export async function openDoor(
   deps: DoorDeps = {},
 ): Promise<DoorResult> {
   checkRule(rule);
+  checkListed(rule, deps);
   checkSite(site);
   const now = deps.now ?? Date.now;
   const keys = doorKeys(deps.env);
@@ -194,7 +236,8 @@ export async function openDoor(
   if (door.trap.some((value) => value !== '')) return refuse(403, 'refused');
 
   const at = now();
-  const ticket = readTicket(keys, site, only(door.ticket), at);
+  const sent = only(door.ticket);
+  const ticket = readTicket(keys, site, rule.name, sent, at);
   if (ticket === null) {
     // The first sending of a page without script, or a ticket that ran out: ask, do not refuse.
     const place = ticketPlace({
@@ -203,20 +246,24 @@ export async function openDoor(
       sectionId: only(door.section),
     });
     if (place === null) return refuse(403, 'refused');
-    return confirm(newTicket(keys, site, 'plain', place, at), place, body);
+    // One that ran out may have been used: what was noted for it is not noted again.
+    const command = expiredCommand(keys, site, rule.name, sent, at);
+    const data = { kind: 'plain', door: rule.name, place, command } as const;
+    return confirm(newTicket(keys, site, data, at), place, body);
   }
   if (ticket.young) {
     // The same id and issue time: a second click passes, and is still one ticket.
-    const { id, issuedAt, place } = ticket;
-    return confirm(signTicket(keys, site, { kind: 'plain', id, issuedAt, place }), place, body);
+    const { young: _young, ...same } = ticket;
+    return confirm(signTicket(keys, site, { ...same, kind: 'plain' }), ticket.place, body);
   }
 
+  const table = doorTable(deps.env);
   const counters = doorCounters({
     rule,
     site,
     sender: senderOf(clientIp(request)),
     dayKey: keys.address(at),
-    count: deps.count ?? countMarks(deps.env),
+    count: deps.count ?? table.count,
     now,
   });
   // Refused whatever its trust: a flood then uses up nobody's trust, and no browser solves in vain.
@@ -236,10 +283,17 @@ export async function openDoor(
   }
   if (!(await counters.enterLane(ticket.kind))) return refuse(429, 'too_many');
   const inside = await counters.passSite();
+  const { kind, id, command, place } = ticket;
+  // The last statement: everything that refuses comes before it. When its answer is lost the
+  // ticket may be used and nothing done; the next sending is then a repeat, and passes.
+  if (rule.usedBy === 'door' && !(await (deps.use ?? table.use)(id, usedUntil(ticket)))) {
+    const data = { kind, door: rule.name, place, command };
+    return confirm(newTicket(keys, site, data, at), place, body, true);
+  }
   return {
     ok: true,
     body,
-    ticket: { id: ticket.id, digest: digestOf(keys.digest, body), ...ticket.place },
+    ticket: { id, command, door: rule.name, digest: digestOf(keys.digest, body), ...place },
     suspect: !(trusted && inside),
   };
 }

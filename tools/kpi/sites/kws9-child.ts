@@ -22,8 +22,10 @@ const { run, sendings, addressTrust } = JSON.parse(process.argv[2] ?? '{}') as {
   addressTrust: number;
 };
 const plan = planOf({ sendings });
-const rule: DoorRule = { ...KWS9_RULE, name: `kws9-${run}`, addressTrust };
+const rule: DoorRule = { ...KWS9_RULE, name: `kws9-${run}`, addressTrust, usedBy: 'caller' };
 const env = { SITES_SIGNING_KEY: KEY } as NodeJS.ProcessEnv;
+/** The measurement's own endpoint is none of `DOOR_RULES`; its claim is in `command_log`. */
+const lists = { rules: [rule], keeps: { [rule.name]: 'command_log' } };
 const place = newPlace();
 
 const browser = await startChromium();
@@ -39,11 +41,12 @@ try {
   const today = Date.now();
   const start = hourFrom(today);
   const clock = newClock({ start });
-  const deps = { env, now: clock.now };
+  const deps = { env, ...lists, now: clock.now };
   const hour: Hour = {
     clock,
     deps,
     site,
+    rule,
     otherSite: { ...site, siteId: newId() },
     otherTenant: { ...site, tenantId: stranger.tenantId },
     place,
@@ -61,7 +64,7 @@ try {
   }
 
   // Real time, but on the day of the simulated hour; at the second site of the tenant.
-  const real = { env, now: () => Date.now() + (start - today) };
+  const real = { env, ...lists, now: () => Date.now() + (start - today) };
   const second = { ...site, siteId: newId() };
   const inHour = async () => {
     const done = await runHour(hour, plan);
@@ -69,6 +72,7 @@ try {
     // The program that solves takes the place of the hour beside the browsers.
     const solver = await runSolver({
       site: second,
+      door: rule.name,
       place,
       deps: real,
       endpoint: newEndpoint(second, rule, real),
@@ -87,6 +91,7 @@ try {
             const at = { ...second, host };
             return { site: at, endpoint: newEndpoint(at, rule, real) };
           },
+          door: rule.name,
           place,
           deps: real,
           senders: plan.browsers,

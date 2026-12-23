@@ -3,6 +3,7 @@
 import { doorClient } from '../../../packages/server/src/sites/door/browser/ticket.ts';
 import {
   type DoorDeps,
+  type DoorRule,
   type SiteRef,
   type TicketPlace,
   ticketAnswer,
@@ -31,6 +32,8 @@ export interface Hour {
   clock: ReturnType<typeof newClock>;
   deps: DoorDeps;
   site: SiteRef;
+  /** The rule of the endpoint. */
+  rule: DoorRule;
   /** Another site of the tenant and a site of another tenant, on the same host. */
   otherSite: SiteRef;
   otherTenant: SiteRef;
@@ -41,7 +44,7 @@ export interface Hour {
 export type Tally = Record<string, Record<string, number>>;
 
 export async function runHour(hour: Hour, plan: Plan): Promise<{ made: Tally; answers: Tally }> {
-  const { clock, deps, site, place, endpoint } = hour;
+  const { clock, deps, site, rule, place, endpoint } = hour;
   const made: Tally = {};
   const answers: Tally = {};
   const count = (tally: Tally, group: string, what: string): void => {
@@ -64,6 +67,7 @@ export async function runHour(hour: Hour, plan: Plan): Promise<{ made: Tally; an
     const solving: (() => void)[] = [];
     const client = doorClient({
       action: '/_s/form',
+      door: rule.name,
       place,
       now: clock.now,
       wait: clock.wait,
@@ -131,8 +135,8 @@ export async function runHour(hour: Hour, plan: Plan): Promise<{ made: Tally; an
     const first = async (words: string): Promise<Answer> => {
       if (kind !== 'old') return submit(words);
       // The page with the button was left open for 25 hours; its ticket is over, of whatever kind.
-      const ticket = ticketOf(site, deps, DAY_OLD, place);
-      return { ok: false, status: 200, code: 'confirm', ticket, place, body: {} };
+      const ticket = ticketOf(site, rule, deps, DAY_OLD, place);
+      return { ok: false, status: 200, code: 'confirm', ticket, repeat: false, place, body: {} };
     };
     const again = await say(wordsOf(id), first);
     if (kind !== 'repeat' && kind !== 'correction') return;
@@ -151,7 +155,7 @@ export async function runHour(hour: Hour, plan: Plan): Promise<{ made: Tally; an
   const used = new Map<string, { ticket: string; fields: Record<string, string> }[]>();
   const fetched = async (): Promise<string> => {
     const { versionId: version, pageKey: page, sectionId: section } = place;
-    const asked = new URLSearchParams({ version, page, section });
+    const asked = new URLSearchParams({ for: rule.name, version, page, section });
     const url = `https://${site.host}/_s/ticket?${asked}`;
     const body = (await ticketAnswer(new Request(url), site, deps).json()) as { ticket: string };
     return body.ticket;
@@ -239,10 +243,10 @@ export async function runHour(hour: Hour, plan: Plan): Promise<{ made: Tally; an
  * place of the one that makes it wrong.
  */
 export function straightRequest(hour: Hour, one: Straight, good = false): Request {
-  const { deps, site, otherSite, otherTenant, place } = hour;
+  const { deps, site, rule, otherSite, otherTenant, place } = hour;
   const { kind, variant } = one;
   const at = (where: SiteRef, age = 5_000, over: DoorDeps = deps) =>
-    ticketOf(where, over, age, place);
+    ticketOf(where, rule, over, age, place);
   const fields = { who: one.id, message: wordsOf(one.id), _more: '' };
   const over: Sending = { fields, ip: one.address, ...(one.withPlace ? { place } : {}) };
   switch (kind) {
@@ -253,9 +257,13 @@ export function straightRequest(hour: Hour, one: Straight, good = false): Reques
     case 'made-up': {
       const [version, payload = '', mac = ''] = at(site).split('.');
       const values = JSON.parse(Buffer.from(payload, 'base64url').toString()) as unknown[];
-      const issuedAt = good ? values[2] : 1;
-      const altered = Buffer.from(JSON.stringify(values.with(2, issuedAt))).toString('base64url');
-      const tickets = [`${version}.${altered}.${mac}`, `v1.${payload}.${'A'.repeat(43)}`, one.id];
+      const issuedAt = good ? values[4] : 1;
+      const altered = Buffer.from(JSON.stringify(values.with(4, issuedAt))).toString('base64url');
+      const tickets = [
+        `${version}.${altered}.${mac}`,
+        `${version}.${payload}.${'A'.repeat(43)}`,
+        one.id,
+      ];
       return sending(site, { ...over, ticket: tickets[good ? 0 : variant] });
     }
     case 'other-key': {

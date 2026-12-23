@@ -37,6 +37,12 @@ export interface DoorRule {
   proofAfter: number;
   /** A tighter number of these for one address, in `perAddress.window`; absent: `perAddress.max`. */
   addressTrust?: number;
+  /**
+   * Who uses the ticket up. `door`: the door notes it last of all, and a second sending is asked
+   * again. `caller`: the endpoint's own row does, which keeps `ticket.command` (./rules.ts names
+   * the table), and a second sending gets the first answer.
+   */
+  usedBy: 'door' | 'caller';
 }
 
 const RULE_NAME = /^[a-z0-9-]{1,40}$/;
@@ -57,6 +63,9 @@ const ASKS_FACTOR = 4;
 export function checkRule(rule: DoorRule): void {
   if (typeof rule.name !== 'string' || !RULE_NAME.test(rule.name)) {
     throw new TypeError('openDoor: the rule needs a name of 1 to 40 of a-z, 0-9 and "-"');
+  }
+  if (rule.usedBy !== 'door' && rule.usedBy !== 'caller') {
+    throw new TypeError('openDoor: usedBy must be "door" or "caller"');
   }
   for (const part of ['perAddress', 'perSite'] as const) {
     if (!isWindow(rule[part].window)) {

@@ -13,7 +13,7 @@ import {
   openDoor,
   ticketAnswer,
 } from '../../../src/sites/door/index.ts';
-import { env, newPlace, newRule, newSite, newStand } from './support.ts';
+import { env, lists, newPlace, newRule, newSite, newStand } from './support.ts';
 
 const HOUR = 60 * 60 * 1000;
 const above = () => newRule({ proofAfter: 0 });
@@ -45,9 +45,11 @@ function newPage(rule: DoorRule = newRule(), over: { deps?: DoorDeps; ticketUrl?
   const endpoint = async (request: Request): Promise<Response> => {
     const sent = await openDoor(request, site, rule, deps);
     if (!sent.ok) return doorRefusal(sent);
-    const { id, digest } = sent.ticket;
+    const { command: id, digest } = sent.ticket;
     const before = page.stored.get(id);
-    if (before && before.digest !== digest) return doorRefusal(askAgain(site, sent, deps));
+    // Where the door uses the tickets up, what was noted is unique by the command alone.
+    if (rule.usedBy === 'caller' && before && before.digest !== digest)
+      return doorRefusal(askAgain(site, sent, deps));
     const message = sent.body.message?.join('|') ?? '';
     if (!before) page.stored.set(id, { digest, message, suspect: sent.suspect });
     return page.answer?.() ?? Response.json({ stored: id });
@@ -72,6 +74,7 @@ function newPage(rule: DoorRule = newRule(), over: { deps?: DoorDeps; ticketUrl?
   }
   const client = doorClient({
     action: '/_s/form',
+    door: rule.name,
     place,
     fetch: browserFetch as typeof fetch,
     now: () => s.clock.at + page.skew,
@@ -257,6 +260,85 @@ describe('after a network failure', () => {
   });
 });
 
+describe('at an endpoint whose tickets the door uses up', () => {
+  const door = (over: Partial<DoorRule> = {}) =>
+    newRule({ usedBy: 'door', addressTrust: 10, ...over });
+
+  it('a repeat goes out by itself, at once, with the ticket of the answer', async () => {
+    const page = newPage(door());
+    page.lose = ['sending'];
+    await expect(page.client.send(words())).rejects.toThrow('Failed to fetch');
+    const answer = response(await page.client.send(words()));
+    expect(page.log).toEqual(['ticket', 'sending lost', 'confirm', '200']);
+    expect(page.waits).toEqual([2_100]);
+    expect(await answer.json()).toEqual({ stored: [...page.stored.keys()][0] });
+    expect(page.kept()).toEqual([['Hello', false]]);
+    // The answer ended it: the same words again are a new sending.
+    response(await page.client.send(words()));
+    expect(page.log.slice(4)).toEqual(['ticket', '200']);
+    expect(page.stored.size).toBe(2);
+  });
+
+  it('a double press is noted once and both are answered, also when a sum is asked', async () => {
+    for (const rule of [door(), door({ proofAfter: 0 })]) {
+      const page = newPage(rule);
+      const both = await Promise.all([page.client.send(words()), page.client.send(words())]);
+      for (const answer of both) expect(response(answer).status).toBe(200);
+      expect(page.log.filter((what) => what === 'ticket')).toHaveLength(1);
+      expect(page.log.filter((what) => what === 'confirm')).toHaveLength(1);
+      expect(page.kept()).toEqual([['Hello', false]]);
+    }
+  });
+
+  it('the sum of a repeat is solved again', async () => {
+    const page = newPage(door({ proofAfter: 0 }));
+    page.answer = () => new Response(null, { status: 503 });
+    expect(response(await page.client.send(words())).status).toBe(503);
+    page.answer = undefined;
+    response(await page.client.send(words()));
+    const again = ['proof_needed', 'confirm', 'proof_needed', '200'];
+    expect(page.log).toEqual(['ticket', 'proof_needed', '503', ...again]);
+    expect(page.kept()).toEqual([['Hello', false]]);
+  });
+
+  it('a second repeat is told, not sent the ordinary way; the next press goes through', async () => {
+    const page = newPage(door());
+    const { use } = page.deps;
+    page.deps.use = async () => false;
+    expect(await page.client.send(words())).toEqual({ state: 'refused', code: 'confirm' });
+    expect(page.log).toEqual(['ticket', 'confirm', 'confirm']);
+    page.deps.use = use;
+    response(await page.client.send(words()));
+    expect(page.log.slice(3)).toEqual(['200']);
+    expect(page.kept()).toEqual([['Hello', false]]);
+  });
+
+  it('the answer to a repeat lost as well, the words are still noted once', async () => {
+    const page = newPage(door());
+    page.lose = ['sending'];
+    await expect(page.client.send(words())).rejects.toThrow('Failed to fetch');
+    page.answer = () => new Response(null, { status: 502 });
+    expect(response(await page.client.send(words())).status).toBe(502);
+    page.answer = undefined;
+    response(await page.client.send(words()));
+    expect(page.log.filter((what) => what === 'ticket')).toHaveLength(1);
+    expect(page.kept()).toEqual([['Hello', false]]);
+  });
+
+  it('other words have a ticket of their own: after a lost one, after a repeat, or at once', async () => {
+    const page = newPage(door());
+    page.lose = ['sending'];
+    await expect(page.client.send(words('one'))).rejects.toThrow('Failed to fetch');
+    response(await page.client.send(words('two')));
+    // Both wait for their 2 seconds at the same time, the second sent before the first is out.
+    const both = ['three', 'four', 'five'].map((message) => page.client.send(words(message)));
+    for (const answer of await Promise.all(both)) expect(response(answer).status).toBe(200);
+    const kept = page.kept().map(([message]) => message);
+    expect(kept.toSorted()).toEqual(['five', 'four', 'one', 'three', 'two']);
+    expect(page.log.filter((what) => what === 'confirm')).toEqual([]);
+  });
+});
+
 describe('the ordinary way', () => {
   it('is for a browser that gets no ticket or has no crypto.subtle', async () => {
     const lost = newPage();
@@ -316,15 +398,23 @@ describe('a refusal', () => {
 describe('the answers of the door', () => {
   const site = newSite();
   const place = newPlace();
+  const rule = newRule();
   const ask = (query: string, from = env) =>
-    ticketAnswer(new Request(`https://internal.invalid/_s/ticket${query}`), site, { env: from });
+    ticketAnswer(new Request(`https://internal.invalid/_s/ticket${query}`), site, {
+      env: from,
+      ...lists,
+    });
   const seen = async (r: Response) => [r.status, r.headers.get('cache-control'), await r.json()];
-  const good = `?version=${place.versionId}&page=${place.pageKey}&section=${place.sectionId}`;
+  const good = `?for=${rule.name}&version=${place.versionId}&page=${place.pageKey}&section=${place.sectionId}`;
 
   it('to a ticket request: a ticket, a malformed place, a closed door; never kept', async () => {
     const got = await seen(ask(good));
-    expect(got).toEqual([200, 'no-store', { ticket: expect.stringMatching(/^v1\./) }]);
-    for (const bad of ['', '?version=x&page=a&section=b', `${good}&page=b`, `${good}%20`]) {
+    expect(got).toEqual([200, 'no-store', { ticket: expect.stringMatching(/^v2\./) }]);
+    const noDoor = good.replace(/for=[^&]*&/, '');
+    const bads = ['', '?version=x&page=a&section=b', `${good}&page=b`, `${good}%20`];
+    // An endpoint has to be named, once, and be one there is.
+    bads.push(noDoor, `${noDoor}&for=`, `${noDoor}&for=nobody`, `${good}&for=${rule.name}`);
+    for (const bad of bads) {
       expect(await seen(ask(bad)), bad).toEqual([400, 'no-store', { code: 'bad_request' }]);
     }
     const closed = await seen(ask(good, {} as NodeJS.ProcessEnv));
@@ -341,8 +431,8 @@ describe('the answers of the door', () => {
         { code: 'proof_needed', challenge },
       ],
       [
-        { ok: false, status: 200, code: 'confirm', ticket: 't', place, body },
-        { code: 'confirm', ticket: 't' },
+        { ok: false, status: 200, code: 'confirm', ticket: 't', repeat: true, place, body },
+        { code: 'confirm', ticket: 't', repeat: true },
       ],
     ];
     for (const [result, value] of rows) {

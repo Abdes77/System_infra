@@ -1,14 +1,16 @@
 // The script's part of the door (Q45.1801 to Q45.1803): runs in the visitor's browser and is
 // bundled into the script of the pages, so nothing of the server imports it and it imports only
 // types from there. It has no DOM code. The caller, the form's script:
-// - fills `place` from the page: `<body>` carries `data-version` and `data-page`, and the section
-//   of the form has its own id;
+// - fills `door` with the name of the endpoint's rule, and `place` from the page: `<body>` carries
+//   `data-version` and `data-page`, and the section of the form has its own id;
 // - calls `touch` when a field is first touched, so that the ticket is old enough when the person
 //   is done, and `send` with the fields of the form, the empty trap field among them;
 // - submits the form the ordinary way for `plain`: nothing was stored, and the door then asks on a
 //   page of its own;
 // - tells the person to try again when `send` rejects: no answer came, and what was sent may be
-//   stored. The same words then go out with the same ticket, so they are never stored twice.
+//   stored. The same words then go out with the same ticket, so they are never stored twice: the
+//   door tells an endpoint that uses its tickets up `repeat`, and `send` goes on by itself with
+//   the ticket of that answer, which still names the first one.
 import { type Challenge, solveChallenge } from 'altcha-lib';
 import { deriveKey } from 'altcha-lib/algorithms/web/pbkdf2';
 import type { TicketPlace } from '../ticket.ts';
@@ -29,8 +31,10 @@ interface Held {
   text: string;
   /** When it arrived, so never before it was issued. */
   at: number;
-  /** The words it went out with. */
+  /** The words it goes out with, or went. */
   sent?: string;
+  /** Made for a used one, so the door takes it at once. */
+  ready?: boolean;
 }
 
 /** The door wants 2 seconds and at most 24 hours. */
@@ -40,6 +44,8 @@ const TICKET_MS = 10_000;
 
 export function doorClient(options: {
   action: string;
+  /** The name of the endpoint's rule: its tickets open nothing else. */
+  door: string;
   place: TicketPlace;
   fetch: typeof fetch;
   ticketUrl?: string;
@@ -48,6 +54,7 @@ export function doorClient(options: {
 }): DoorClient {
   const {
     action,
+    door,
     place,
     // Called by its own name: a browser refuses `options.fetch()`.
     fetch: request,
@@ -62,7 +69,7 @@ export function doorClient(options: {
   const ask = async (): Promise<Held | undefined> => {
     try {
       const response = await request(
-        `${ticketUrl}?${new URLSearchParams({ version, page, section })}`,
+        `${ticketUrl}?${new URLSearchParams({ for: door, version, page, section })}`,
         { signal: AbortSignal.timeout(TICKET_MS) },
       );
       const { ticket } = await response.json();
@@ -83,10 +90,14 @@ export function doorClient(options: {
   const kept = (): Held | undefined => (held && now() - held.at < MAX_AGE_MS ? held : undefined);
   /** The ticket for these words; `not` is one that did not hold. */
   const take = async (words: string, not?: Held): Promise<Held | undefined> => {
-    const ticket = kept();
-    // Other words that went out with it and got no answer may be stored.
-    const usable = ticket && ticket !== not && (ticket.sent ?? words) === words;
-    return usable ? ticket : fresh();
+    let ticket = kept();
+    if (ticket === not) ticket = undefined;
+    ticket ??= await fresh();
+    // Other words have it: they may be stored, or wait for their 2 seconds. The door would take
+    // these for a repeat of them.
+    while (ticket && (ticket.sent ?? words) !== words) ticket = await fresh();
+    if (ticket) ticket.sent = words;
+    return ticket;
   };
   const drop = (ticket: Held): void => {
     if (held === ticket) held = undefined;
@@ -110,11 +121,11 @@ export function doorClient(options: {
       let ticket = await take(words);
       let proof: string | undefined;
       let confirmed = false;
+      let repeated = false;
       while (ticket) {
-        const left = MIN_AGE_MS - (now() - ticket.at);
+        const left = ticket.ready ? 0 : MIN_AGE_MS - (now() - ticket.at);
         // Never longer, also when the clock was set back.
         if (left > 0) await wait(Math.min(left, MIN_AGE_MS));
-        ticket.sent = words;
         const body = new URLSearchParams(words);
         body.set('_ticket', ticket.text);
         body.set('_version', version);
@@ -134,13 +145,23 @@ export function doorClient(options: {
           proof = await solve(answer.challenge);
           if (proof) continue;
         }
+        if (code === 'confirm' && answer.repeat) {
+          // The ticket was used: what it was for may be done or not. The one of the answer is for
+          // the same thing, so these words may go out with it now or at the next press.
+          held = { text: answer.ticket, at: now(), sent: words, ready: true };
+          if (repeated) return { state: 'refused', code };
+          repeated = true;
+          proof = undefined;
+          ticket = held;
+          continue;
+        }
         if (code === 'confirm' && !confirmed) {
           // Nothing was stored. The ticket of the answer passes as suspect, one of our own does not.
           confirmed = true;
           proof = undefined;
           ticket = await take(words, ticket);
           if (!ticket && answer.ticket) {
-            ticket = { text: answer.ticket, at: now() };
+            ticket = { text: answer.ticket, at: now(), sent: words };
             held = ticket;
           }
           continue;

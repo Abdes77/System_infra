@@ -10,6 +10,7 @@
 // 1.5 s together, the waiting included: under the 2 s of the site app's role. Whatever goes wrong
 // is `DoorUnavailable`, and nothing is let through uncounted.
 import { type PlatformApi, PlatformTimeout, platformApi } from '@erp/db';
+import type { DoorRule } from './counters.ts';
 import { counterKey, mac } from './keys.ts';
 
 /** What all statements of one sending may take together, in milliseconds. */
@@ -38,12 +39,20 @@ export type CountMark = (
   rule: WindowRule,
 ) => Promise<DoorDecision & { left?: number }>;
 
+/** Notes that the ticket `id` was used, until `until`; false when it was noted before. */
+export type UseTicket = (id: string, until: Date) => Promise<boolean>;
+
 /** For tests and the measurement. */
 export interface DoorDeps {
   now?: () => number;
   env?: NodeJS.ProcessEnv;
+  /** In place of `DOOR_RULES` and `CALLER_KEEPS` (./rules.ts). */
+  rules?: readonly DoorRule[];
+  keeps?: Readonly<Record<string, string>>;
   /** In place of the table; gets the key as the caller named it. */
   count?: CountMark;
+  /** In place of the table. */
+  use?: UseTicket;
   /** How long the body may take to arrive, in milliseconds. */
   bodyMs?: number;
 }
@@ -128,19 +137,29 @@ async function askTable<T>(
   }
 }
 
-/** Counts in the table for one sending: the time runs from the first count, for all of them. */
-export function countMarks(env?: NodeJS.ProcessEnv): CountMark {
+/** The table for one sending: the time runs from its first statement, for all of them. */
+export function doorTable(env?: NodeJS.ProcessEnv): { count: CountMark; use: UseTicket } {
   let until: number | undefined;
-  return async (key, rule) => {
-    const stored = mac(counterKey(env), [key]).toString('hex');
+  const ask = <T>(statement: (api: PlatformApi, limitMs: number) => Promise<T>): Promise<T> => {
     until ??= performance.now() + TABLE_MS;
-    const row = await askTable(until, (api, ms) => api.door_count(stored, rule.window, ms));
-    if (row === null) throw new DoorUnavailable('the count was refused');
-    const allowed = row.count <= rule.max;
-    const left = Math.max(0, Math.ceil((row.expiresAt.getTime() - Date.now()) / 1000));
-    return { allowed, count: row.count, retryAfter: allowed ? null : left, left };
+    return askTable(until, statement);
+  };
+  return {
+    count: async (key, rule) => {
+      const stored = mac(counterKey(env), [key]).toString('hex');
+      const row = await ask((api, ms) => api.door_count(stored, rule.window, ms));
+      if (row === null) throw new DoorUnavailable('the count was refused');
+      const allowed = row.count <= rule.max;
+      const left = Math.max(0, Math.ceil((row.expiresAt.getTime() - Date.now()) / 1000));
+      return { allowed, count: row.count, retryAfter: allowed ? null : left, left };
+    },
+    // The id as it is: a random number that names nobody, and the clean goes by its end.
+    use: (id, end) => ask((api, ms) => api.door_use(id, end, ms)),
   };
 }
+
+/** The counts of `doorTable` alone. */
+export const countMarks = (env?: NodeJS.ProcessEnv): CountMark => doorTable(env).count;
 
 export const isWhole = (value: number, from: number, to = Number.MAX_SAFE_INTEGER): boolean =>
   Number.isSafeInteger(value) && value >= from && value <= to;

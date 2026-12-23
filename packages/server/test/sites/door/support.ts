@@ -31,15 +31,31 @@ export const newPlace = (): TicketPlace => ({
   pageKey: 'contact',
   sectionId: 'form-1',
 });
-/** A rule with a name of its own, so its counters are nobody else's. */
-export const newRule = (over: Partial<DoorRule> = {}): DoorRule => ({
-  name: `t-${newId()}`,
-  perAddress: { window: 600, max: 10 },
-  perSite: { window: 600, max: 2000 },
-  proofAfter: 1000,
-  addressTrust: 3,
-  ...over,
-});
+const rules: DoorRule[] = [];
+const keeps: Record<string, string> = {};
+/** In place of the door's own lists: the lines of every rule given to `listed`. */
+export const lists = { rules, keeps } satisfies DoorDeps;
+/** Gives `rule` its lines, as a track does for the endpoint it builds. */
+export function listed(rule: DoorRule): DoorRule {
+  const at = rules.findIndex(({ name }) => name === rule.name);
+  rules.splice(at < 0 ? rules.length : at, 1, rule);
+  if (rule.usedBy === 'caller') keeps[rule.name] = 'command_log';
+  return rule;
+}
+/**
+ * A rule with a name of its own, so its counters are nobody else's, and with its lines in `lists`.
+ * The caller uses its tickets up, so a case may send one again; those of the other kind say so.
+ */
+export const newRule = (over: Partial<DoorRule> = {}): DoorRule =>
+  listed({
+    name: `t-${newId()}`,
+    perAddress: { window: 600, max: 10 },
+    perSite: { window: 600, max: 2000 },
+    proofAfter: 1000,
+    addressTrust: 3,
+    usedBy: 'caller',
+    ...over,
+  });
 
 export interface Sending {
   fields?: Record<string, string | string[]>;
@@ -107,23 +123,39 @@ export function fakeCounts(now: () => number): FakeCounts {
   };
 }
 
-/** A clock the test moves, the door's dependencies on it, and a fresh counter table. */
+/** The used tickets in memory, as `door_use` notes them; `ids` has every one asked for. */
+export function fakeUses() {
+  const used = new Map<string, Date>();
+  const ids: string[] = [];
+  const use: NonNullable<DoorDeps['use']> = async (id, until) => {
+    ids.push(id);
+    if (used.has(id)) return false;
+    used.set(id, until);
+    return true;
+  };
+  return { used, ids, use };
+}
+
+/** A clock the test moves, the door's dependencies on it, and a fresh table. */
 export function newStand(over: DoorDeps = {}) {
   const clock = { at: NOON };
   const now = () => clock.at;
   const counts = fakeCounts(now);
-  return { clock, counts, deps: { env, now, count: counts.count, ...over } satisfies DoorDeps };
+  const uses = fakeUses();
+  const deps = { env, now, count: counts.count, use: uses.use, ...lists, ...over };
+  return { clock, counts, uses, deps: deps satisfies DoorDeps };
 }
 
-/** A `script` ticket fetched `age` ms ago. */
+/** A `script` ticket for the endpoint of `rule`, fetched `age` ms ago. */
 export function ticketOf(
   site: SiteRef,
+  rule: Pick<DoorRule, 'name'>,
   deps: DoorDeps,
   age = 5_000,
   place: TicketPlace = newPlace(),
 ): string {
   const at = (deps.now ?? Date.now)() - age;
-  const ticket = makeTicket(site, place, { ...deps, now: () => at });
+  const ticket = makeTicket(site, place, rule.name, { ...deps, now: () => at });
   if (ticket === null) throw new Error('the door is closed');
   return ticket;
 }

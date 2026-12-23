@@ -22,6 +22,7 @@ import {
   type Confirm,
   type DoorDeps,
   type DoorResult,
+  type DoorRule,
   doorRefusal,
   makeTicket,
   openDoor,
@@ -35,6 +36,7 @@ import {
   encoded,
   env,
   KEY,
+  lists,
   NOON,
   newPlace,
   newRule,
@@ -52,7 +54,7 @@ const word = (result: DoorResult): string => {
   if (result.ok) return result.suspect ? 'suspect' : 'trusted';
   return `${result.status} ${result.code}`;
 };
-/** The payload of a ticket as anybody can read it: kind, id, time, place. */
+/** The payload of a ticket as anybody can read it: kind, id, command, door, time, place. */
 const read = (ticket: string): unknown[] =>
   JSON.parse(Buffer.from(ticket.split('.')[1] ?? '', 'base64url').toString());
 const idOf = (ticket: string): unknown => read(ticket)[1];
@@ -66,9 +68,9 @@ function standNow() {
   return s;
 }
 /** A `plain` ticket, as the page with the button carries it. */
-async function plainTicket(site: SiteRef, deps: DoorDeps): Promise<string> {
+async function plainTicket(site: SiteRef, rule: DoorRule, deps: DoorDeps): Promise<string> {
   const early = { ...deps, now: () => (deps.now ?? Date.now)() - 5_000 };
-  return confirmed(await openDoor(sending(site, { place: newPlace() }), site, newRule(), early));
+  return confirmed(await openDoor(sending(site, { place: newPlace() }), site, rule, early));
 }
 
 describe('P1: a ticket made for somewhere else, or made up', () => {
@@ -77,14 +79,22 @@ describe('P1: a ticket made for somewhere else, or made up', () => {
     const site = newSite();
     const place = newPlace();
     const rule = newRule();
-    const good = ticketOf(site, s.deps, 5_000, place);
-    const foreign = ticketOf(newSite(), s.deps, 5_000, place);
+    const good = ticketOf(site, rule, s.deps, 5_000, place);
+    const foreign = ticketOf(newSite(), rule, s.deps, 5_000, place);
     const [v, payload = '', mac = ''] = good.split('.');
     const [, foreignPayload = '', foreignMac = ''] = foreign.split('.');
     const respaced = Buffer.from(JSON.stringify(read(good), null, 1)).toString('base64url');
     const asPlain = Buffer.from(JSON.stringify(read(good).with(0, 'plain'))).toString('base64url');
+    const [, elsewhere = ''] = ticketOf(site, newRule(), s.deps, 5_000, place).split('.');
+    const swapped = (at: number, value: unknown) =>
+      Buffer.from(JSON.stringify(read(good).with(at, value))).toString('base64url');
     const tries = [
       foreign,
+      // A ticket of this site for another endpoint, and that endpoint's name written into this one.
+      ticketOf(site, newRule(), s.deps, 5_000, place),
+      `${v}.${elsewhere}.${mac}`,
+      // Another ticket's command written in, with which a ticket would not wait.
+      `${v}.${swapped(2, newId())}.${mac}`,
       `${v}.${foreignPayload}.${mac}`,
       `${v}.${payload}.${foreignMac}`,
       `${v}.${payload}.${Buffer.from(mac, 'base64url').toString('base64')}`,
@@ -97,7 +107,8 @@ describe('P1: a ticket made for somewhere else, or made up', () => {
       `${good} `,
       `${good}\n`,
       `V1.${payload}.${mac}`,
-      `v2.${payload}.${mac}`,
+      `v1.${payload}.${mac}`,
+      `v3.${payload}.${mac}`,
       `${v}.${payload}`,
       `${v}.${payload}.`,
       `${v}..${mac}`,
@@ -124,7 +135,7 @@ describe('P1: a ticket made for somewhere else, or made up', () => {
     ];
     for (const [made, used] of pairs) {
       const [from, at] = [newSite(made), newSite(used)];
-      const ticket = ticketOf(from, s.deps, 5_000, place);
+      const ticket = ticketOf(from, rule, s.deps, 5_000, place);
       expect(word(await openDoor(sending(at, { ticket, place }), at, rule, s.deps))).toBe(
         '200 confirm',
       );
@@ -143,7 +154,7 @@ describe('P1: a ticket made for somewhere else, or made up', () => {
     const keys: string[][] = [];
     for (const site of sites) {
       const from = s.counts.writes.length;
-      await openDoor(sending(site, { ticket: ticketOf(site, s.deps) }), site, rule, s.deps);
+      await openDoor(sending(site, { ticket: ticketOf(site, rule, s.deps) }), site, rule, s.deps);
       keys.push(s.counts.writes.slice(from));
     }
     const [first = [], second = [], third = []] = keys;
@@ -165,8 +176,12 @@ describe('P1: a ticket made for somewhere else, or made up', () => {
 describe('P2: one ticket, sent more than once', () => {
   const ACTION = 'site.sending';
   const TOPIC = 'doorreview.sent';
-  const deps = { env };
-  const rule = newRule({ perAddress: { window: 600, max: 500 }, addressTrust: 500 });
+  const deps = { env, ...lists };
+  const rule = newRule({
+    perAddress: { window: 600, max: 500 },
+    addressTrust: 500,
+    usedBy: 'caller',
+  });
   const place = newPlace();
   /** The first sending of these words was stored; the transaction of this one rolls back. */
   class Replay extends Error {
@@ -189,7 +204,7 @@ describe('P2: one ticket, sent more than once', () => {
       object: { kind: 'site.sending', id },
       authorize: async (tx) => {
         const claim = await claimCommand(tx, {
-          commandId: ticket.id,
+          commandId: ticket.command,
           actor,
           action: ACTION,
           object: { kind: 'site.sending', id: `${site.siteId}:${ticket.digest}` },
@@ -197,7 +212,7 @@ describe('P2: one ticket, sent more than once', () => {
         if (claim.replay) throw new Replay((claim.result as { id: string }).id);
       },
       validate: async () => {},
-      apply: (tx) => completeCommand(tx, ticket.id, { typeId: site.siteId, id, version: 1 }),
+      apply: (tx) => completeCommand(tx, ticket.command, { typeId: site.siteId, id, version: 1 }),
       audit: () => ({}),
       events: () => [{ topic: TOPIC, payload: { id, words: { ...body } as never } }],
     };
@@ -255,7 +270,7 @@ describe('P2: one ticket, sent more than once', () => {
   });
 
   it('and the plain twin the door makes of it when it comes too early are one use', async () => {
-    const script = ticketOf(siteA, deps, 300, place);
+    const script = ticketOf(siteA, rule, deps, 300, place);
     const twin = confirmed(await openDoor(say('too early', script), siteA, rule, deps));
     expect(twin).not.toBe(script);
     expect(read(twin)).toEqual(read(script).with(0, 'plain'));
@@ -279,7 +294,7 @@ describe('P2: one ticket, sent more than once', () => {
 
   it('by ten people at once with other words: one is stored, nobody loses or sees words', async () => {
     const before = await storedInA();
-    const ticket = ticketOf(siteA, deps, 5_000, place);
+    const ticket = ticketOf(siteA, rule, deps, 5_000, place);
     const people = Array.from({ length: 10 }, (_, i) => ({
       words: `the words of person ${i} ${newId()}`,
       ip: `198.51.100.${10 + i}`,
@@ -318,7 +333,7 @@ describe('P2: one ticket, sent more than once', () => {
 
   it('with the same words in another order is a repeat; words that only look alike are not', async () => {
     const before = await storedInA();
-    const ticket = ticketOf(siteA, deps, 5_000, place);
+    const ticket = ticketOf(siteA, rule, deps, 5_000, place);
     const send = (fields: Record<string, string | string[]>, over: Sending = {}) =>
       receive(siteA, sending(siteA, { fields, ticket, place, ...over }));
     const first = await send({ name: 'Ada', message: 'once' });
@@ -360,7 +375,7 @@ describe('P3: what a network may keep, and what a page may show', () => {
     const rule = newRule({ addressTrust: 0, perAddress: { window: 600, max: 1 } });
     const words = 'WORDS-OF-A-PERSON';
     const fields = { message: words };
-    const query = `?version=${place.versionId}&page=${place.pageKey}&section=${place.sectionId}`;
+    const query = `?for=${rule.name}&version=${place.versionId}&page=${place.pageKey}&section=${place.sectionId}`;
     const ask = (q: string, deps: DoorDeps = s.deps) =>
       ticketAnswer(new Request(`https://${site.host}/_s/ticket${q}`), site, deps);
     const refusal = async (over: Sending, deps: DoorDeps = s.deps) => {
@@ -368,25 +383,28 @@ describe('P3: what a network may keep, and what a page may show', () => {
       if (result.ok) throw new Error('passed');
       return doorRefusal(result);
     };
-    const plain = await plainTicket(site, s.deps);
+    const plain = await plainTicket(site, rule, s.deps);
     const used = { fields, ticket: plain };
     expect(word(await openDoor(sending(site, used), site, rule, s.deps))).toBe('suspect');
     const answers: [string, Response][] = [
       ['a ticket', ask(query)],
       ['a ticket for no place', ask('')],
-      ['a ticket of a closed door', ask(query, { env: {} as NodeJS.ProcessEnv })],
-      ['door_closed', await refusal({ place }, { env: {} as NodeJS.ProcessEnv })],
+      ['a ticket of a closed door', ask(query, { env: {} as NodeJS.ProcessEnv, ...lists })],
+      ['door_closed', await refusal({ place }, { env: {} as NodeJS.ProcessEnv, ...lists })],
       ['bad_request', await refusal({ headers: { 'content-type': 'text/plain' } })],
       ['refused', await refusal({ headers: { origin: 'https://evil.test' } })],
       ['too_large', await refusal({ body: `message=${words}${'x'.repeat(66_000)}` })],
       ['confirm', await refusal({ place })],
-      ['confirm of a young ticket', await refusal({ ticket: ticketOf(site, s.deps, 100) })],
-      ['proof_needed', await refusal({ ticket: ticketOf(site, s.deps) })],
-      ['too_many', await refusal({ ticket: await plainTicket(site, s.deps) })],
+      ['confirm of a young ticket', await refusal({ ticket: ticketOf(site, rule, s.deps, 100) })],
+      ['proof_needed', await refusal({ ticket: ticketOf(site, rule, s.deps) })],
+      ['too_many', await refusal({ ticket: await plainTicket(site, rule, s.deps) })],
       [
         'asked again',
         doorRefusal(
-          askAgain(site, { ticket: { id: newId(), digest: '', ...place }, body: { m: [words] } }),
+          askAgain(site, {
+            ticket: { id: newId(), command: newId(), door: rule.name, digest: '', ...place },
+            body: { m: [words] },
+          }),
         ),
       ],
     ];
@@ -442,6 +460,7 @@ describe('P3: what a network may keep, and what a page may show', () => {
     }) as typeof fetch;
     const client = doorClient({
       action: '/_s/form',
+      door: rule.name,
       place,
       fetch: request,
       now: () => s.clock.at,
@@ -456,14 +475,14 @@ describe('P3: what a network may keep, and what a page may show', () => {
     expect(calls.map(({ method }) => method)).toEqual(['GET', 'POST', 'POST']);
     const sent = new URLSearchParams(calls[2]?.body);
     const [ticket, proof] = [sent.get('_ticket') ?? '', sent.get('_proof') ?? ''];
-    expect(ticket).toMatch(/^v1\./);
+    expect(ticket).toMatch(/^v2\./);
     expect(proof.length).toBeGreaterThan(100);
     expect(sent.get('message')).toBe(words);
     for (const { url, method, body } of calls) {
       if (method === 'GET') {
         expect(body).toBe('');
         expect(url).toBe(
-          `/_s/ticket?version=${place.versionId}&page=${place.pageKey}&section=${place.sectionId}`,
+          `/_s/ticket?for=${rule.name}&version=${place.versionId}&page=${place.pageKey}&section=${place.sectionId}`,
         );
       } else expect(url).toBe('/_s/form');
       for (const secret of [ticket, idOf(ticket) as string, proof, words]) {
@@ -484,18 +503,18 @@ describe('P4: what a refusal tells', () => {
       ...s.deps,
       env: { SITES_SIGNING_KEY: 'another-key-of-the-same-length-0123456789' } as NodeJS.ProcessEnv,
     };
-    const good = ticketOf(site, s.deps);
+    const good = ticketOf(site, rule, s.deps);
     const wrong = [
       undefined,
       'made-up',
-      `v1.e30.${'A'.repeat(43)}`,
+      `v2.e30.${'A'.repeat(43)}`,
       `${good.slice(0, -1)}${good.endsWith('A') ? 'B' : 'A'}`,
-      ticketOf(newSite(), s.deps),
-      ticketOf({ ...site, siteId: newId() }, s.deps),
-      ticketOf({ ...site, tenantId: newId() }, s.deps),
-      ticketOf(site, otherKey),
-      ticketOf(site, s.deps, 24 * HOUR + 1),
-      ticketOf(site, s.deps, 240 * HOUR),
+      ticketOf(newSite(), rule, s.deps),
+      ticketOf({ ...site, siteId: newId() }, rule, s.deps),
+      ticketOf({ ...site, tenantId: newId() }, rule, s.deps),
+      ticketOf(site, rule, otherKey),
+      ticketOf(site, rule, s.deps, 24 * HOUR + 1),
+      ticketOf(site, rule, s.deps, 240 * HOUR),
     ];
     /** The answer as the script gets it, the ticket in it taken out. */
     const shown = async (over: Sending): Promise<{ line: string; ticket: string }> => {
@@ -507,15 +526,19 @@ describe('P4: what a refusal tells', () => {
       return { line: `${answer.status} ${JSON.stringify([...answer.headers])} ${text}`, ticket };
     };
     const withPlace = await Promise.all(wrong.map((ticket) => shown({ ticket, place })));
-    for (const { line, ticket } of withPlace) {
+    for (const [i, { line, ticket }] of withPlace.entries()) {
       expect(line).toBe(withPlace[0]?.line);
       expect(line).toContain('"code":"confirm"');
       // The same form to the character: a new plain ticket of this moment for the place sent.
       expect(ticket).toHaveLength(withPlace[0]?.ticket.length ?? 0);
       const { versionId, pageKey, sectionId } = place;
+      // Only one that ran out hands something on: its `command`, which its sender knew.
+      const command = i >= wrong.length - 2 ? read(wrong[i] ?? '')[2] : idOf(ticket);
       expect(read(ticket)).toEqual([
         'plain',
         expect.any(String),
+        command,
+        rule.name,
         NOON,
         versionId,
         pageKey,
@@ -548,7 +571,7 @@ describe('P5: one stranger and everybody else', () => {
         'cf-connecting-ip': `10.3.${i}.1`,
         'x-client-ip': `10.4.${i}.1`,
       };
-      const request = sending(site, { ticket: ticketOf(site, s.deps), headers });
+      const request = sending(site, { ticket: ticketOf(site, rule, s.deps), headers });
       const result = word(await openDoor(request, site, rule, s.deps));
       seen[result] = (seen[result] ?? 0) + 1;
     }
@@ -562,7 +585,7 @@ describe('P5: one stranger and everybody else', () => {
       'passed-site',
     ]);
     // The control: the same sender without all that has no trust left either.
-    const plainly = sending(site, { ticket: ticketOf(site, s.deps), ip: '203.0.113.7' });
+    const plainly = sending(site, { ticket: ticketOf(site, rule, s.deps), ip: '203.0.113.7' });
     expect(word(await openDoor(plainly, site, rule, s.deps))).toBe('429 proof_needed');
   });
 
@@ -582,7 +605,7 @@ describe('P5: one stranger and everybody else', () => {
     ];
     const seen: string[] = [];
     for (const ip of forms) {
-      const request = sending(site, { ticket: ticketOf(site, s.deps), ip });
+      const request = sending(site, { ticket: ticketOf(site, rule, s.deps), ip });
       seen.push(word(await openDoor(request, site, rule, s.deps)));
     }
     expect(seen).toEqual(['trusted', 'trusted', ...forms.slice(2).map(() => '429 proof_needed')]);
@@ -599,7 +622,7 @@ describe('P5: one stranger and everybody else', () => {
     const four = ['198.51.100.4', '::ffff:198.51.100.4', '::FFFF:c633:6404', '198.51.100.4'];
     const again: string[] = [];
     for (const ip of four) {
-      const request = sending(site, { ticket: ticketOf(site, s.deps), ip });
+      const request = sending(site, { ticket: ticketOf(site, rule, s.deps), ip });
       again.push(word(await openDoor(request, site, rule, s.deps)));
     }
     expect(again).toEqual(['trusted', 'trusted', '429 proof_needed', '429 proof_needed']);
@@ -611,7 +634,7 @@ describe('P5: one stranger and everybody else', () => {
     const rule = newRule({ addressTrust: 2, perAddress: { window: 3600, max: 10 } });
     const midnight = Date.UTC(2026, 11, 24);
     const one = async () => {
-      const request = sending(site, { ticket: ticketOf(site, s.deps) });
+      const request = sending(site, { ticket: ticketOf(site, rule, s.deps) });
       return word(await openDoor(request, site, rule, s.deps));
     };
     s.clock.at = midnight - 2_000;
@@ -642,7 +665,7 @@ describe('P5: one stranger and everybody else', () => {
     });
     const seen: Record<string, number> = {};
     for (let i = 0; i < 300; i += 1) {
-      const ticket = i % 2 ? ticketOf(site, s.deps) : await plainTicket(site, s.deps);
+      const ticket = i % 2 ? ticketOf(site, rule, s.deps) : await plainTicket(site, rule, s.deps);
       const request = sending(site, { ticket, ip: '203.0.113.66' });
       const result = word(await openDoor(request, site, rule, s.deps));
       seen[result] = (seen[result] ?? 0) + 1;
@@ -656,9 +679,9 @@ describe('P5: one stranger and everybody else', () => {
     // People at other addresses, with and without script, at this site and at another.
     for (const at of [site, otherSite]) {
       for (const ip of ['203.0.113.67', '2001:db8:9::1']) {
-        const script = sending(at, { ticket: ticketOf(at, s.deps), ip });
+        const script = sending(at, { ticket: ticketOf(at, rule, s.deps), ip });
         expect(word(await openDoor(script, at, rule, s.deps))).toBe('trusted');
-        const plain = sending(at, { ticket: await plainTicket(at, s.deps), ip });
+        const plain = sending(at, { ticket: await plainTicket(at, rule, s.deps), ip });
         expect(word(await openDoor(plain, at, rule, s.deps))).toBe('trusted');
       }
     }
@@ -670,7 +693,7 @@ describe('P6: the sum', () => {
     const s = standNow();
     const site = newSite();
     const rule = newRule({ addressTrust: 0 });
-    const ticket = ticketOf(site, s.deps);
+    const ticket = ticketOf(site, rule, s.deps);
     const send = (proof: string) => openDoor(sending(site, { ticket, proof }), site, rule, s.deps);
     const real = challenged(await openDoor(sending(site, { ticket }), site, rule, s.deps));
     const make = (over: object) =>
@@ -729,10 +752,10 @@ describe('P6: the sum', () => {
     const s = standNow();
     const site = newSite();
     const rule = newRule({ addressTrust: 0, perAddress: { window: 600, max: 3 } });
-    const ticket = ticketOf(site, s.deps);
+    const ticket = ticketOf(site, rule, s.deps);
     const asked = await openDoor(sending(site, { ticket }), site, rule, s.deps);
     const proof = await proofOf(challenged(asked));
-    const other = ticketOf(site, s.deps);
+    const other = ticketOf(site, rule, s.deps);
     const elsewhere = sending(site, { ticket: other, proof, ip: '198.51.100.7' });
     expect(word(await openDoor(elsewhere, site, rule, s.deps))).toBe('429 proof_needed');
     const seen: string[] = [];
@@ -745,6 +768,23 @@ describe('P6: the sum', () => {
     s.clock.at += 601_000;
     const late = sending(site, { ticket, proof, ip: '198.51.100.8' });
     expect(word(await openDoor(late, site, rule, s.deps))).toBe('429 proof_needed');
+  });
+});
+
+describe('P6: the sum, where the door uses the ticket up', () => {
+  it('solved once passes once; the ticket of the repeat needs a sum of its own', async () => {
+    const s = standNow();
+    const site = newSite();
+    const rule = newRule({ addressTrust: 0, usedBy: 'door' });
+    const ticket = ticketOf(site, rule, s.deps);
+    const send = (over: Sending) => openDoor(sending(site, over), site, rule, s.deps);
+    const proof = await proofOf(challenged(await send({ ticket })));
+    expect(word(await send({ ticket, proof }))).toBe('trusted');
+    const second = await send({ ticket, proof, fields: { message: 'other words' } });
+    expect(second).toMatchObject({ code: 'confirm', repeat: true });
+    const again = confirmed(second);
+    expect(read(again)[2]).toBe(idOf(ticket));
+    expect(word(await send({ ticket: again, proof }))).toBe('429 proof_needed');
   });
 });
 
@@ -932,17 +972,23 @@ describe('P9: the key', () => {
       return result;
     };
     await open({ place });
-    await open({ ticket: 'v1.e30.AAAA', place });
-    await open({ ticket: ticketOf(site, s.deps, 100) });
-    await open({ ticket: ticketOf(site, s.deps) });
-    const asked = await open({ ticket: ticketOf(site, s.deps) });
-    await open({ ticket: ticketOf(site, s.deps), proof: await proofOf(challenged(asked)) });
-    await open({ ticket: ticketOf(site, s.deps), proof: encoded({ challenge: null }) });
-    await open({ ticket: await plainTicket(site, s.deps) });
-    await open({ ticket: await plainTicket(site, s.deps) });
+    await open({ ticket: 'v2.e30.AAAA', place });
+    await open({ ticket: ticketOf(site, rule, s.deps, 100) });
+    await open({ ticket: ticketOf(site, rule, s.deps) });
+    const asked = await open({ ticket: ticketOf(site, rule, s.deps) });
+    await open({ ticket: ticketOf(site, rule, s.deps), proof: await proofOf(challenged(asked)) });
+    await open({ ticket: ticketOf(site, rule, s.deps), proof: encoded({ challenge: null }) });
+    await open({ ticket: await plainTicket(site, rule, s.deps) });
+    await open({ ticket: await plainTicket(site, rule, s.deps) });
     await open({ fields: { _more: 'x' } });
     await open({ body: 'a=%' });
-    await open({ place }, { env: { SITES_SIGNING_KEY: KEY.slice(0, 31) } as NodeJS.ProcessEnv });
+    await open(
+      { place },
+      {
+        env: { SITES_SIGNING_KEY: KEY.slice(0, 31) } as NodeJS.ProcessEnv,
+        ...lists,
+      },
+    );
     note(
       await ticketAnswer(
         new Request('https://www.shop.test/_s/ticket?version=x'),
@@ -956,14 +1002,17 @@ describe('P9: the key', () => {
     await spent.text();
     await openDoor(spent, site, rule, s.deps).catch(note);
     try {
-      makeTicket(site, { ...place, pageKey: '' }, s.deps);
+      makeTicket(site, { ...place, pageKey: '' }, rule.name, s.deps);
     } catch (error) {
       note(error);
     }
     const failing = { ...s.deps, count: () => Promise.reject(new Error('the database is away')) };
-    await openDoor(sending(site, { ticket: ticketOf(site, s.deps) }), site, rule, failing).catch(
-      note,
-    );
+    await openDoor(
+      sending(site, { ticket: ticketOf(site, rule, s.deps) }),
+      site,
+      rule,
+      failing,
+    ).catch(note);
     texts.push(...s.counts.writes);
     for (const spy of said) {
       expect(spy).not.toHaveBeenCalled();

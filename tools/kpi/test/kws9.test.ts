@@ -234,14 +234,15 @@ describe('the plan', () => {
 describe('a sending straight to the address', () => {
   const site: SiteRef = newSite();
   const { deps } = newStand();
+  const rule = newRule();
   const hour = {
     deps,
     site,
+    rule,
     otherSite: { ...site, siteId: newSite().siteId },
     otherTenant: { ...site, tenantId: newSite().tenantId },
     place: newPlace(),
   } as Omit<Hour, 'clock' | 'endpoint'> as Hour;
-  const rule = newRule();
   const ask = (request: Request) => openDoor(request, site, rule, deps as DoorDeps);
 
   it.each(STRAIGHT)(

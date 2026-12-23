@@ -4,7 +4,16 @@
   "started_at": "2026-12-23T04:03:44Z",
   "runner": "016VpDmosLwthCZdon2to58N",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TWS18S11b",
+    "phase": "review",
+    "attempt": 1,
+    "base": "986f31d9688e167273b39ef1b87441297c576329",
+    "issued": false,
+    "issued_at": "2026-12-23T17:31:08Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TWS18S01": {
       "status": "done",
@@ -151,7 +160,7 @@
     },
     "TWS18S11b": {
       "status": "todo",
-      "attempts": 0,
+      "attempts": 1,
       "rescue_child": true
     }
   },

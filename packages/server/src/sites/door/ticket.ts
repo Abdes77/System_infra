@@ -1,7 +1,11 @@
-// The signed tickets of the door (Q45.1802): `v1.<payload>.<mac>`, base64url. The payload holds
-// the kind, an own random id, the issue time and the place; tenant and site go into the MAC only,
-// so a ticket names neither and holds for no other site. The door keeps no memory of tickets: the
-// caller claims the id with its write (./index.ts, "What a caller owes").
+// The signed tickets of the door (Q45.1802): `v2.<payload>.<mac>`, base64url. The payload holds
+// the kind, an own random id, the `command`, the endpoint it opens, the issue time and the place;
+// tenant and site go into the MAC only, so a ticket names neither and holds for no other site.
+//
+// `command` names what the sending is meant to do once. It is the ticket's own id, but for a
+// ticket the door made in answer to a used or an expired one, which carries that one's `command`
+// on: such a ticket does not wait the 2 seconds, because the one before it has. Both stand inside
+// the signature, so nobody can write such a ticket but the door.
 import { timingSafeEqual } from 'node:crypto';
 import { newId } from '@erp/db/id';
 import { type DoorKeys, mac } from './keys.ts';
@@ -33,17 +37,24 @@ export interface TicketPlace {
 export type TicketKind = 'script' | 'plain';
 export interface TicketData {
   kind: TicketKind;
+  /** Its own: what makes the ticket good for one use, and what a sum is solved for. */
   id: string;
+  /** The id of the first ticket of a chain; everywhere else the ticket's own. */
+  command: string;
+  /** The name of the rule of the one endpoint it opens. */
+  door: string;
   /** Milliseconds since 1970. */
   issuedAt: number;
   place: TicketPlace;
 }
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const MAX_TICKET_CHARACTERS = 1024;
 /** A person needs longer than this between the page and the sending. */
 const MIN_AGE_MS = 2_000;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+/** A used ticket is remembered an hour longer than it holds, for clocks that disagree. */
+const REMEMBERED_MS = MAX_AGE_MS + 60 * 60 * 1000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const PLACE_KEY = /^[A-Za-z0-9._-]{1,80}$/;
 
@@ -67,35 +78,72 @@ const macOf = (keys: DoorKeys, site: SiteRef, payload: string): string =>
 
 /** The ticket text of `data` for this site. */
 export function signTicket(keys: DoorKeys, site: SiteRef, data: TicketData): string {
-  const { versionId, pageKey, sectionId } = data.place;
+  const { kind, id, command, door, issuedAt, place } = data;
+  const { versionId, pageKey, sectionId } = place;
   const payload = Buffer.from(
-    JSON.stringify([data.kind, data.id, data.issuedAt, versionId, pageKey, sectionId]),
+    JSON.stringify([kind, id, command, door, issuedAt, versionId, pageKey, sectionId]),
   ).toString('base64url');
   return `${VERSION}.${payload}.${macOf(keys, site, payload)}`;
 }
 
-/** A new ticket, with its own id and issued at `at`. */
+/** A new ticket, with its own id and issued at `at`; `command` when it carries one on. */
 export function newTicket(
   keys: DoorKeys,
   site: SiteRef,
-  kind: TicketKind,
-  place: TicketPlace,
+  data: { kind: TicketKind; door: string; place: TicketPlace; command?: string | undefined },
   at: number,
 ): string {
-  return signTicket(keys, site, { kind, id: newId(), issuedAt: at, place });
+  const { kind, door, place } = data;
+  const id = newId();
+  const command = data.command ?? id;
+  return signTicket(keys, site, { kind, id, command, door, issuedAt: at, place });
 }
 
+/** Until when a use of the ticket has to be remembered. */
+export const usedUntil = (ticket: TicketData): Date => new Date(ticket.issuedAt + REMEMBERED_MS);
+
 /**
- * Reads a ticket sent to this site: `young` when it is under 2 seconds old, null when it is
- * missing, altered, another site's, over 24 hours old or of another key. The caller of this
- * function is never told which.
+ * Reads a ticket sent to the endpoint `door` of this site: `young` when it is under 2 seconds old
+ * and carries no other ticket's `command`; null when it is missing, altered, another site's or
+ * endpoint's, over 24 hours old or of another key. The caller of this function is never told
+ * which.
  */
 export function readTicket(
   keys: DoorKeys,
   site: SiteRef,
+  door: string,
   text: string | undefined,
   at: number,
 ): (TicketData & { young: boolean }) | null {
+  const data = signedTicket(keys, site, door, text);
+  if (data === null) return null;
+  const age = at - data.issuedAt;
+  if (age > MAX_AGE_MS) return null;
+  return { ...data, young: age < MIN_AGE_MS && data.command === data.id };
+}
+
+/**
+ * The `command` of a ticket that is over 24 hours old and good in every other way, for the fresh
+ * one that takes its place; undefined for any other text.
+ */
+export function expiredCommand(
+  keys: DoorKeys,
+  site: SiteRef,
+  door: string,
+  text: string | undefined,
+  at: number,
+): string | undefined {
+  const data = signedTicket(keys, site, door, text);
+  return data !== null && at - data.issuedAt > MAX_AGE_MS ? data.command : undefined;
+}
+
+/** What a ticket signed for this endpoint of this site holds, whatever its age. */
+function signedTicket(
+  keys: DoorKeys,
+  site: SiteRef,
+  door: string,
+  text: string | undefined,
+): TicketData | null {
   if (text === undefined || text.length > MAX_TICKET_CHARACTERS) return null;
   const [version, payload, sent, ...rest] = text.split('.');
   if (version !== VERSION || payload === undefined || sent === undefined || rest.length > 0) {
@@ -105,9 +153,7 @@ export function readTicket(
   const got = Buffer.from(sent);
   if (got.length !== want.length || !timingSafeEqual(got, want)) return null;
   const data = parsePayload(payload);
-  if (data === null) return null;
-  const age = at - data.issuedAt;
-  return age > MAX_AGE_MS ? null : { ...data, young: age < MIN_AGE_MS };
+  return data?.door === door ? data : null;
 }
 
 /** The payload of a ticket whose MAC held; null for one another version of this file wrote. */
@@ -118,10 +164,11 @@ function parsePayload(payload: string): TicketData | null {
   } catch {
     return null;
   }
-  if (!Array.isArray(values) || values.length !== 6) return null;
-  const [kind, id, issuedAt, versionId, pageKey, sectionId] = values as unknown[];
+  if (!Array.isArray(values) || values.length !== 8) return null;
+  const [kind, id, command, door, issuedAt, versionId, pageKey, sectionId] = values as unknown[];
   const place = ticketPlace({ versionId, pageKey, sectionId });
   if (kind !== 'script' && kind !== 'plain') return null;
-  if (!matches(UUID, id) || !Number.isSafeInteger(issuedAt) || place === null) return null;
-  return { kind, id, issuedAt: issuedAt as number, place };
+  if (!matches(UUID, id) || !matches(UUID, command) || typeof door !== 'string') return null;
+  if (!Number.isSafeInteger(issuedAt) || place === null) return null;
+  return { kind, id, command, door, issuedAt: issuedAt as number, place };
 }

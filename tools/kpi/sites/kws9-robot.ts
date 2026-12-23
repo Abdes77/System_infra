@@ -12,16 +12,19 @@ export interface RobotResult {
 export async function sendAll(options: {
   who: string;
   count: number;
+  /** The name of the endpoint's rule. */
+  door: string;
   place: TicketPlace;
   fetch: typeof fetch;
   now?: () => number;
 }): Promise<RobotResult> {
-  const { who, count, place, fetch: request, now } = options;
+  const { who, count, door, place, fetch: request, now } = options;
   const sums: number[] = [];
   const clients = Array.from({ length: count }, () => {
     let asked: number | undefined;
     const client = doorClient({
       action: '/_s/form',
+      door,
       place,
       ...(now ? { now } : {}),
       fetch: async (input, init) => {

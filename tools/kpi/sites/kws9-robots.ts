@@ -37,16 +37,18 @@ const joined = (results: RobotResult[]): RobotResult => ({
 /** The program: the page's script in Node, with a ticket and a solved sum for each sending. */
 export async function runSolver(options: {
   site: SiteRef;
+  /** The name of the endpoint's rule. */
+  door: string;
   place: TicketPlace;
   deps: DoorDeps;
   endpoint: Endpoint;
   senders: Sender[];
   atOnce: number;
 }): Promise<RobotResult> {
-  const { site, place, deps, endpoint, senders, atOnce } = options;
+  const { site, door, place, deps, endpoint, senders, atOnce } = options;
   return joined(
     await pooled(senders, atOnce, ({ who, address, count }) =>
-      sendAll({ who, count, place, fetch: newFetch({ site, deps, endpoint, address }) }),
+      sendAll({ who, count, door, place, fetch: newFetch({ site, deps, endpoint, address }) }),
     ),
   );
 }
@@ -60,27 +62,34 @@ export async function startChromium(): Promise<Browser | string> {
   return chromium.launch({ executablePath: path });
 }
 
-const PAGE = (place: TicketPlace) => `<!doctype html><html lang="en"><title>Contact</title>
+const PAGE = (
+  place: TicketPlace,
+  door: string,
+) => `<!doctype html><html lang="en"><title>Contact</title>
 <body data-version="${place.versionId}" data-page="${place.pageKey}">
-<form id="${place.sectionId}" method="post" action="/_s/form"><input name="message"></form>
+<form id="${place.sectionId}" data-door="${door}" method="post" action="/_s/form"><input name="message"></form>
 <script src="/door.js"></script></body></html>`;
 const SCRIPT = `import { sendAll } from './kws9-robot.ts';
 const { version: versionId, page: pageKey } = document.body.dataset;
-const place = { versionId, pageKey, sectionId: document.forms[0].id };
+const [form] = document.forms;
+const place = { versionId, pageKey, sectionId: form.id };
+const { door } = form.dataset;
 globalThis.sendAll = (who, count) =>
-  sendAll({ who, count, place, fetch: (input, init) => fetch(input, init) });`;
+  sendAll({ who, count, door, place, fetch: (input, init) => fetch(input, init) });`;
 
 /** The pages, each address in a browser context of its own and `atOnce` of them at a time. */
 export async function runBrowsers(options: {
   browser: Browser;
   /** The site for the server's host, with its endpoint. */
   siteAt: (host: string) => { site: SiteRef; endpoint: Endpoint };
+  /** The name of the endpoint's rule. */
+  door: string;
   place: TicketPlace;
   deps: DoorDeps;
   senders: Sender[];
   atOnce: number;
 }): Promise<RobotResult> {
-  const { browser, siteAt, place, deps, senders, atOnce } = options;
+  const { browser, siteAt, door, place, deps, senders, atOnce } = options;
   const bundle = await build({
     stdin: { contents: SCRIPT, resolveDir: import.meta.dirname, loader: 'ts' },
     bundle: true,
@@ -99,7 +108,9 @@ export async function runBrowsers(options: {
       return new Response(script, { headers: { 'content-type': 'text/javascript' } });
     }
     if (pathname !== '/') return new Response(null, { status: 404 });
-    return new Response(PAGE(place), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+    return new Response(PAGE(place, door), {
+      headers: { 'content-type': 'text/html; charset=utf-8' },
+    });
   };
   let failed: unknown;
   const server = createServer((request, response) => {

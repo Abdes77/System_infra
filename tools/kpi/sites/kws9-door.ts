@@ -49,7 +49,7 @@ export function newEndpoint(site: SiteRef, rule: DoorRule, deps: DoorDeps): Endp
       object: { kind: 'site.sending', id },
       authorize: async (tx) => {
         const claim = await claimCommand(tx, {
-          commandId: ticket.id,
+          commandId: ticket.command,
           actor,
           action: ACTION,
           object: { kind: 'site.sending', id: `${site.siteId}:${ticket.digest}` },
@@ -57,7 +57,7 @@ export function newEndpoint(site: SiteRef, rule: DoorRule, deps: DoorDeps): Endp
         if (claim.replay) throw new Replay();
       },
       validate: async () => {},
-      apply: (tx) => completeCommand(tx, ticket.id, { typeId: site.siteId, id, version: 1 }),
+      apply: (tx) => completeCommand(tx, ticket.command, { typeId: site.siteId, id, version: 1 }),
       audit: () => ({}),
       events: () => [{ topic: TOPIC, payload: row as never }],
     };

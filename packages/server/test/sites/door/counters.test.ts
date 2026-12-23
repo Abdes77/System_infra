@@ -17,6 +17,8 @@ import {
   confirmed,
   env,
   KEY,
+  listed,
+  lists,
   NOON,
   newPlace,
   newRule,
@@ -38,7 +40,7 @@ type Lane = 'script' | 'plain';
 
 /** Opens the door with a ready ticket of the lane's kind; one word for the result. */
 async function send(s: Stand, site: SiteRef, rule: DoorRule, lane: Lane, ip?: string | null) {
-  let ticket = ticketOf(site, s.deps);
+  let ticket = ticketOf(site, rule, s.deps);
   if (lane === 'plain') {
     const early = { ...s.deps, now: () => s.clock.at - 5_000 };
     ticket = confirmed(await openDoor(sending(site, { place: newPlace() }), site, rule, early));
@@ -204,12 +206,13 @@ describe('trust and lanes', () => {
 
 describe('the numbers of a rule', () => {
   /** The rule of the form (TWS8, Q45.811), word for word. */
-  const form: DoorRule = {
+  const form = listed({
     name: 'form',
     perAddress: { window: 3600, max: 10 },
     perSite: { window: 3600, max: 2000 },
     proofAfter: 30,
-  };
+    usedBy: 'caller',
+  });
   const address = (i: number) => `198.51.100.${i}`;
 
   it('ten from one address are trusted, the eleventh is too_many, the 31st at the site is asked', async () => {
@@ -238,11 +241,11 @@ describe('the numbers of a rule', () => {
     const ip = address(4);
     const other = await otherProcess();
     for (let i = 0; i < 10; i += 1) {
-      const request = sending(site, { ticket: ticketOf(site, s.deps), ip });
+      const request = sending(site, { ticket: ticketOf(site, form, s.deps), ip });
       expect(await other.openDoor(request, site, form, s.deps)).toMatchObject({ suspect: false });
     }
     // This process has not seen the ten: it asks for the sum, and the lane then refuses.
-    const ticket = ticketOf(site, s.deps);
+    const ticket = ticketOf(site, form, s.deps);
     const asked = await openDoor(sending(site, { ticket, ip }), site, form, s.deps);
     const proof = await proofOf(challenged(asked));
     const solved = await openDoor(sending(site, { ticket, ip, proof }), site, form, s.deps);
@@ -275,7 +278,7 @@ describe('the numbers of a rule', () => {
     s.clock.at = Date.now();
     const rule = newRule({ perSite: { window: 600, max: 4 }, proofAfter: 3 });
     const solved = async (ip: string) => {
-      const ticket = ticketOf(site, s.deps);
+      const ticket = ticketOf(site, rule, s.deps);
       const asked = await openDoor(sending(site, { ticket, ip }), site, rule, s.deps);
       const proof = await proofOf(challenged(asked));
       return openDoor(sending(site, { ticket, ip, proof }), site, rule, s.deps);
@@ -303,7 +306,7 @@ describe('the numbers of a rule', () => {
     const doors = [openDoor, (await otherProcess()).openDoor];
     const seen = await sendMany(60, async (i) => {
       const ip = `2001:db8:77:${(i * 0x100).toString(16)}::1`;
-      const request = sending(site, { ticket: ticketOf(site, s.deps), ip });
+      const request = sending(site, { ticket: ticketOf(site, rule, s.deps), ip });
       const result = await (doors[i % 2] as typeof openDoor)(request, site, rule, s.deps);
       return result.ok ? 'trusted' : result.code;
     });
@@ -468,7 +471,7 @@ describe('a counter key', () => {
 describe('a rule that cannot be meant', () => {
   const site = newSite();
   const open = (over: Partial<DoorRule>) =>
-    openDoor(sending(site), site, newRule(over), { env, count: newStand().counts.count });
+    openDoor(sending(site), site, newRule(over), { env, ...lists, count: newStand().counts.count });
 
   it('is a TypeError, before anything of the request is looked at', async () => {
     const bad: Partial<DoorRule>[] = [

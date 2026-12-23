@@ -27,6 +27,7 @@ import {
   confirmed,
   env,
   KEY,
+  lists,
   newPlace,
   newRule,
   newSite,
@@ -38,7 +39,7 @@ import {
 const AUTH_SECRET = 'tests-only-secret-of-the-client-app-0123456789';
 /** The client app: it has no `SITES_SIGNING_KEY` (D20). */
 const clientApp = { AUTH_SECRET } as NodeJS.ProcessEnv;
-const deps: DoorDeps = { env };
+const deps: DoorDeps = { env, ...lists };
 const minute = { window: 60, max: 3 };
 
 const scratch = scratchDatabases('erp_doortable_');
@@ -190,7 +191,7 @@ describe('the table slow or away', () => {
   const site = newSite();
   const ip = '203.0.113.77';
   const open = (rule: DoorRule = newRule(), from = ip): Promise<DoorResult> =>
-    openDoor(sending(site, { ticket: ticketOf(site, deps), ip: from }), site, rule, deps);
+    openDoor(sending(site, { ticket: ticketOf(site, rule, deps), ip: from }), site, rule, deps);
   /** `DoorUnavailable`, with nothing in it that names a sender, a host or a key. */
   const isUnavailable = (error: unknown): void => {
     expect(error).toBeInstanceOf(DoorUnavailable);
@@ -223,7 +224,7 @@ describe('the table slow or away', () => {
       await pollUntil(async () => (await running()) === 0, 1_000);
       // What needs no table goes on.
       const { versionId: version, pageKey: page, sectionId: section } = newPlace();
-      const asked = `https://${site.host}/_s/ticket?${new URLSearchParams({ version, page, section })}`;
+      const asked = `https://${site.host}/_s/ticket?${new URLSearchParams({ for: newRule().name, version, page, section })}`;
       expect(ticketAnswer(new Request(asked), site, deps).status).toBe(200);
       const first = sending(site, { place: newPlace() });
       expect(await openDoor(first, site, newRule(), deps)).toMatchObject({ code: 'confirm' });
@@ -244,6 +245,32 @@ describe('the table slow or away', () => {
     expect(all).toBeLessThan(2_000);
     await owner.unsafe(original);
     await works();
+  }, 20_000);
+
+  it('that notes a ticket too slowly is DoorUnavailable in the same 1.5 s, and the ticket still opens', async () => {
+    const rule = newRule({ usedBy: 'door' });
+    const ticket = ticketOf(site, rule, deps);
+    const send = () => openDoor(sending(site, { ticket, ip }), site, rule, deps);
+    const [row] = await owner`select pg_get_functiondef(
+      'platform_api.door_use(uuid, timestamptz)'::regprocedure) as text`;
+    const use = String(row?.text);
+    try {
+      await owner.unsafe(use.replace(/^begin$/m, 'begin\n  perform pg_sleep(5);'));
+      // The counts before it have used a second of the time.
+      await spoil('perform pg_sleep(0.17);');
+      const [error, ms] = await timed(() => caught(send()));
+      isUnavailable(error);
+      expect(ms).toBeGreaterThan(1_300);
+      expect(ms).toBeLessThan(2_000);
+    } finally {
+      await owner.unsafe(use);
+      await owner.unsafe(original);
+    }
+    const id = async () => (await marks()).filter(({ key }) => /^[0-9a-f-]{36}$/.test(key)).length;
+    expect(await id()).toBe(0);
+    expect(await send()).toMatchObject({ ok: true });
+    expect(await id()).toBe(1);
+    expect(await send()).toMatchObject({ code: 'confirm', repeat: true });
   }, 20_000);
 
   it('that fails is DoorUnavailable at once and says nothing of the failure but its kind', async () => {
@@ -367,8 +394,8 @@ describe('the table of the sign-in', () => {
     const plain = async () =>
       confirmed(await openDoor(sending(site, { place: newPlace() }), site, rule, early));
     for (const ip of ['203.0.113.1', '2001:db8:1:2::1', '2001:db8:1:3::1']) {
-      await open({ ip, ticket: ticketOf(site, deps) });
-      const ticket = ticketOf(site, deps);
+      await open({ ip, ticket: ticketOf(site, rule, deps) });
+      const ticket = ticketOf(site, rule, deps);
       const proof = await proofOf(challenged(await open({ ip, ticket })));
       await open({ ip, ticket, proof });
       await open({ ip, ticket, proof });
