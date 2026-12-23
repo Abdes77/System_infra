@@ -5,13 +5,20 @@
 // the tests read the tools and the conversation it was given; the context is a small fake.
 import { newId } from '@erp/db/id';
 import { QueryLimitError, type RecordRow, type TypePolicy, ValidationError } from '@erp/records';
-import { describe, expect, it, vi } from 'vitest';
-import type { AskModelInput, ModelToolCall, ModelTurn } from '../../src/adapters/model.ts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  type AskModelInput,
+  askModel,
+  type ModelToolCall,
+  type ModelTurn,
+  ModelUnavailableError,
+} from '../../src/adapters/model.ts';
 import {
   type AskOutcome,
   DISPLAY_SYSTEM_PROMPT,
   MAX_CALLS_PER_STEP,
   MAX_STEPS,
+  MIN_TURN_MS,
   runAsk,
   SYSTEM_PROMPT,
   TOOLS,
@@ -353,5 +360,184 @@ describe('the grounds', () => {
     const { ask, given } = scripted(turn('', [call('totals', countQuery)]), turn('No total.'));
     expect(await run(ctx, ask, true)).toMatchObject({ grounds: {}, groundsOverflow: false });
     expect(lastResults(given).map((r) => r.isError)).toEqual([true]);
+  });
+});
+
+describe('the end time of the loop (T13DS09a)', () => {
+  /** A clock the test moves; `performance.now()` reads it. */
+  function fakeClock() {
+    const clock = { now: 1_000_000 };
+    vi.spyOn(performance, 'now').mockImplementation(() => clock.now);
+    return clock;
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+  /** A model whose every turn takes `ms` of the clock and answers what `next` gives (or throws). */
+  function timed(clock: { now: number }, ...turns: { ms: number; next: ModelTurn | Error }[]) {
+    const given: AskModelInput[] = [];
+    const ask = async (input: AskModelInput) => {
+      given.push(input);
+      const scripted = turns[given.length - 1];
+      if (!scripted) throw new Error('the script has no more turns');
+      clock.now += scripted.ms;
+      if (scripted.next instanceof Error) throw scripted.next;
+      return scripted.next;
+    };
+    return { ask, given };
+  }
+  const bounded = (ctx: TenantContext, ask: (i: AskModelInput) => Promise<ModelTurn>, ms: number) =>
+    runAsk(ctx, question, { tokens: 0 }, ask, undefined, {
+      display: true,
+      endsAt: performance.now() + ms,
+    });
+  const lists = () => turn('', [call('list_records', { typeId: DEAL })]);
+  const aborted = (name: 'TimeoutError' | 'AbortError') => new DOMException('stopped', name);
+
+  it('gives each turn the time left', async () => {
+    const clock = fakeClock();
+    const { ctx } = fakeContext();
+    const { ask, given } = timed(
+      clock,
+      { ms: 4_000, next: lists() },
+      { ms: 2_500.5, next: lists() },
+      { ms: 1_000, next: turn('Done.') },
+    );
+    expect(await bounded(ctx, ask, 10_000)).toMatchObject({ stopped: 'done', answer: 'Done.' });
+    expect(given.map((i) => i.timeoutMs)).toEqual([10_000, 6_000, 3_499]);
+  });
+
+  it('starts no turn when less than the minimum is left', async () => {
+    const clock = fakeClock();
+    const { ctx, store } = fakeContext();
+    const none = timed(clock);
+    expect(await bounded(ctx, none.ask, MIN_TURN_MS - 1)).toMatchObject({
+      stopped: 'step_limit',
+      steps: 0,
+      tokens: 0,
+      model: '',
+    });
+    expect(none.given).toEqual([]);
+
+    // The tools of the turn that used the time are not run either: no turn would read them.
+    const late = timed(clock, { ms: 9_001, next: lists() });
+    expect(await bounded(ctx, late.ask, 10_000)).toMatchObject({
+      stopped: 'step_limit',
+      steps: 1,
+      tokens: 10,
+      model: 'model-under-test',
+    });
+    expect(late.given).toHaveLength(1);
+    expect(store.list).not.toHaveBeenCalled();
+
+    // Exactly the minimum left is enough.
+    const just = timed(clock, { ms: 0, next: turn('Fast.') });
+    expect(await bounded(ctx, just.ask, MIN_TURN_MS)).toMatchObject({ stopped: 'done' });
+  });
+
+  it('runs no further tool call once the time is used, and keeps what the earlier ones read', async () => {
+    const clock = fakeClock();
+    const id = newId();
+    const { ctx, store } = fakeContext();
+    store.list = vi.fn(async () => {
+      clock.now += 8_000;
+      return { rows: [row(DEAL, id)], nextCursor: null };
+    });
+    const two = turn('', [
+      call('list_records', { typeId: DEAL }),
+      call('list_records', { typeId: DEAL }),
+    ]);
+    const { ask, given } = timed(clock, { ms: 1_500, next: two });
+    expect(await bounded(ctx, ask, 10_000)).toMatchObject({
+      stopped: 'step_limit',
+      grounds: { [DEAL]: [id] },
+    });
+    expect(store.list).toHaveBeenCalledTimes(1);
+    expect(given).toHaveLength(1);
+  });
+
+  it('finishes as step_limit when the end time stops a turn, keeping grounds and tokens', async () => {
+    const clock = fakeClock();
+    const id = newId();
+    for (const name of ['TimeoutError', 'AbortError'] as const) {
+      const { ctx } = fakeContext({ [DEAL]: [row(DEAL, id)] });
+      const show = turn('', [
+        call('list_records', { typeId: DEAL }),
+        call('show_record', { typeId: DEAL, id }),
+      ]);
+      const { ask } = timed(
+        clock,
+        { ms: 3_000, next: show },
+        // A timer may fire a little before the clock says so.
+        { ms: 6_999, next: aborted(name) },
+      );
+      const outcome = await bounded(ctx, ask, 10_000);
+      expect(outcome).toMatchObject({
+        answer: '',
+        stopped: 'step_limit',
+        steps: 1,
+        tokens: 10,
+        model: 'model-under-test',
+        parts: [],
+        grounds: { [DEAL]: [id] },
+      });
+      expect(answerPartsOf(outcome)).toEqual([]);
+    }
+  });
+
+  it('still throws every other failure', async () => {
+    const clock = fakeClock();
+    const { ctx } = fakeContext();
+    const down = new ModelUnavailableError('provider');
+    // A failure of the provider, also one that comes back after the end time.
+    for (const ms of [100, 10_000]) {
+      const { ask } = timed(clock, { ms, next: down });
+      await expect(bounded(ctx, ask, 10_000)).rejects.toBe(down);
+    }
+    // An abort while the loop still has time is not the loop's end.
+    const early = aborted('TimeoutError');
+    await expect(bounded(ctx, timed(clock, { ms: 100, next: early }).ask, 10_000)).rejects.toBe(
+      early,
+    );
+    // Nor is another error once the time has passed.
+    const bug = new TypeError('a bug');
+    await expect(bounded(ctx, timed(clock, { ms: 10_000, next: bug }).ask, 10_000)).rejects.toBe(
+      bug,
+    );
+  });
+
+  it('passes no timeoutMs and throws an abort without the option', async () => {
+    const { ctx } = fakeContext();
+    const { ask, given } = scripted(turn('Hello.'));
+    await run(ctx, ask, true);
+    expect(given[0]).not.toHaveProperty('timeoutMs');
+    const stop = aborted('TimeoutError');
+    await expect(run(ctx, () => Promise.reject(stop), true)).rejects.toBe(stop);
+  });
+
+  it('recognises what the adapter throws for a live turn that its timeoutMs ends', async () => {
+    const clock = fakeClock();
+    vi.stubEnv('ANTHROPIC_API_KEY', 'test-key');
+    vi.stubEnv('AI_MODEL', 'model-under-test');
+    // A provider that never answers: the request ends only when its signal does.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: unknown, init?: { signal?: AbortSignal }) =>
+          new Promise<Response>((_resolve, reject) => {
+            init?.signal?.addEventListener('abort', () => {
+              clock.now += 10_000;
+              reject(init.signal?.reason);
+            });
+          }),
+      ),
+    );
+    const { ctx } = fakeContext();
+    // The loop's time is on the fake clock; the adapter's own timer is made 1 ms, not to wait.
+    const outcome = await bounded(ctx, (input) => askModel({ ...input, timeoutMs: 1 }), 10_000);
+    expect(outcome).toMatchObject({ stopped: 'step_limit', steps: 0 });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

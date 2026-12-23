@@ -16,6 +16,7 @@ import { withConn } from '@erp/db/testing';
 import { createRoleCache, setUserRoles } from '@erp/permissions/server';
 import { recordTablesOf } from '@erp/records/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { VC_CONFIG } from '../../../../tools/build/functions.mjs';
 import {
   type AskModelInput,
   type MockFixture,
@@ -25,6 +26,7 @@ import {
 } from '../../src/adapters/model.ts';
 import { groundsWithHistory } from '../../src/ai/conversations.ts';
 import { PREVIEW_HEADER } from '../../src/context.ts';
+import { CONVERSE_TIME_MS } from '../../src/procedures/ai.ts';
 import { testApp } from '../../src/testing.ts';
 import { supportSession } from '../device/support.ts';
 import {
@@ -556,6 +558,50 @@ describe('ai.converse stores a conversation', () => {
     expect(res.status).toBe(503);
     expect(res.data.code).toBe('AI_UNAVAILABLE');
     expect(await countRows()).toEqual(before);
+  });
+
+  it('stores a question that ran out of time as step_limit and answers a retry from it', async () => {
+    // The clock jumps past the end time during the second turn, which the end then stops.
+    const real = performance.now.bind(performance);
+    let jump = 0;
+    const clock = vi.spyOn(performance, 'now').mockImplementation(() => real() + jump);
+    const messageId = newId();
+    try {
+      setMockFixtures([
+        {
+          match: 'slow question',
+          steps: [{ toolCalls: [{ name: 'list_records', input: { typeId: DEAL } }] }],
+        },
+      ]);
+      spy.probe = async () => {
+        if (inputs().length < 2) return;
+        jump = CONVERSE_TIME_MS;
+        throw new DOMException('the turn timed out', 'TimeoutError');
+      };
+      const input = { conversationId: null, messageId, text: 'A slow question' };
+      const first = await ok(ws.members.admin, input);
+      expect(first.message).toMatchObject({ seq: 2, stopped: 'step_limit', parts: [] });
+      // Each turn got what was left of the time, counted from the start of the handler.
+      const given = inputs().map((i) => i.timeoutMs ?? Number.NaN);
+      expect(given).toHaveLength(2);
+      expect(given[0]).toBeLessThanOrEqual(CONVERSE_TIME_MS);
+      expect(given[1]).toBeLessThanOrEqual(given[0] as number);
+      expect(given[1]).toBeGreaterThan(0);
+      const [, stored] = await messagesOf(first.conversationId);
+      expect(stored).toMatchObject({ stopped: 'step_limit', parts: [] });
+      expect([...(stored?.grounds?.[DEAL] ?? [])].sort()).toEqual([...dealIds].sort());
+      expect(Number((await conversationRow(first.conversationId))?.tokens)).toBeGreaterThan(0);
+
+      turns.mockClear();
+      expect(await ok(ws.members.admin, input)).toEqual(first);
+      expect(turns).not.toHaveBeenCalled();
+    } finally {
+      clock.mockRestore();
+    }
+  });
+
+  it('leaves six seconds of the hosted function for the last tool call and the write', () => {
+    expect(CONVERSE_TIME_MS).toBe((VC_CONFIG.maxDuration - 6) * 1000);
   });
 
   it('refuses without ai.chat (feature_off)', () => {

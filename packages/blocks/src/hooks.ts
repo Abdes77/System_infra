@@ -185,7 +185,10 @@ export type AskPart =
       chart: 'bar' | 'line' | 'pie';
     };
 
-/** What a question gets: the answer text, and `step_limit` when the model gave none in six steps. */
+/**
+ * What a question gets: the answer text, and `step_limit` when the model gave none in six steps or,
+ * in a stored conversation, in the time a question has.
+ */
 export interface AskAnswer {
   answer: string;
   stopped: 'done' | 'step_limit';

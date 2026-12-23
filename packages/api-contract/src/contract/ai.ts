@@ -45,7 +45,9 @@ export const ai = {
    * (no conversation, or message, of this user with that id); `VALIDATION` with the codes
    * `feature_off` (no `ai.chat`), `support_session`, `preview`, `conversation_closed`,
    * `conversation_full`, `daily_limit`; `AI_UNAVAILABLE`. A declined question is stored and
-   * answered with `stopped: 'declined'` and no parts.
+   * answered with `stopped: 'declined'` and no parts. A question without a final text after six
+   * model turns, or when the time of the call is used, is stored and answered with
+   * `stopped: 'step_limit'` and no parts.
    */
   converse: procedure({ ...history, effect: 'spend' })
     .input(

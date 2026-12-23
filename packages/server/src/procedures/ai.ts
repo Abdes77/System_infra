@@ -13,6 +13,8 @@
 // history are read before the model is asked, the question and its answer written after it in
 // one `commitChange`, so no transaction is open while the model runs. A support session or a
 // preview never stores (refused); a message id already asked is answered from what is stored.
+// Its loop has an end time (`CONVERSE_TIME_MS`), so that it answers and stores before a hosted
+// function is stopped; an answer cut off by it is stored as `step_limit` (T13DS09a).
 //
 // `ai.conversationGet` (T13DS04, §2.23, §2.24) shows one stored conversation of the caller. Both it
 // and `converse` compare the caller's access digest with the stored one and close the conversation
@@ -61,6 +63,13 @@ export {
 } from '../ai/loop.ts';
 /** The daily limit and its counter live in `../ai-limit.ts`, shared with the inbox's AI turn. */
 export { countDaily, DEFAULT_DAILY_REQUESTS };
+
+/**
+ * The time of `ai.converse`'s model loop, counted from the start of the handler. A hosted function
+ * is stopped after 30 seconds (`maxDuration`, `tools/build/functions.mjs`); the rest is for the
+ * last tool call and the write.
+ */
+export const CONVERSE_TIME_MS = 24_000;
 
 /** The messages of a conversation the model is given: their texts in `seq` order, none empty. */
 const modelHistory = (history: readonly HistoryMessage[]) =>
@@ -162,6 +171,8 @@ export const ai = {
   }),
 
   converse: impl.ai.converse.handler(async ({ input, context, errors }) => {
+    // Before the reads, so that they count too.
+    const endsAt = performance.now() + CONVERSE_TIME_MS;
     const ctx = tenantContext(context);
     const refuse = (path: string, code: string) =>
       errors.VALIDATION({ data: { issues: [{ path, code }] } });
@@ -221,7 +232,7 @@ export const ai = {
       spent,
       askModel,
       count,
-      { display: true },
+      { display: true, endsAt },
     ).catch((error: unknown) => {
       if (error instanceof ModelUnavailableError) {
         countModelUsage(ctx.usage, 'chat', error);

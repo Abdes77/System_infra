@@ -12,7 +12,8 @@
 //
 // The loop is at most six model turns, each one call of `askModel` of the adapter (no harness of
 // its own): the adapter turns the tools into AI SDK tools without `execute`, and this loop runs
-// the calls the model made.
+// the calls the model made. With an end time (`ai.converse`, T13DS09a) it also ends when its time
+// is used, as it does at the step limit.
 import { schemas } from '@erp/api-contract';
 import type { LocalizedText } from '@erp/config';
 import type { RecordRow, TotalsQuery } from '@erp/records';
@@ -43,6 +44,10 @@ export const MAX_STEPS = 6;
 export const MAX_CALLS_PER_STEP = 4;
 /** The most rows one `list_records` call returns. */
 export const LIST_LIMIT = 50;
+/** With an end time, no model turn and no tool call starts when less than this is left. */
+export const MIN_TURN_MS = 1_000;
+/** A timer may fire this much before the clock says that its time has passed. */
+const TIMER_SLACK_MS = 20;
 
 /** Text values longer than this are cut in tool results. */
 const MAX_TEXT = 500;
@@ -199,15 +204,19 @@ async function runTool(
 
 export interface AskOutcome {
   answer: string;
-  /** `declined`: the model declined the question, also after the fallback (`ai.ask`'s AI_DECLINED). */
+  /**
+   * `step_limit`: no final text in `MAX_STEPS` turns, or before the loop's end time (`endsAt`).
+   * `declined`: the model declined the question, also after the fallback (`ai.ask`'s AI_DECLINED).
+   */
   stopped: 'done' | 'step_limit' | 'declined';
+  /** The model turns that returned. */
   steps: number;
   tokens: number;
-  /** The model that answered the last turn. */
+  /** The model that answered the last turn; '' when the end time left none to return. */
   model: string;
   /**
    * The parts the display tools added, in call order (none without display, and none when the
-   * answer was declined or stopped at the step limit); `answerPartsOf` puts the text first.
+   * answer was declined or stopped as `step_limit`); `answerPartsOf` puts the text first.
    */
   parts: ComponentPart[];
   /**
@@ -225,6 +234,24 @@ export interface RunAskOptions {
    * and notes the records behind `totals` in the grounds. `ai.ask` stores nothing and runs without.
    */
   display?: boolean;
+  /**
+   * The end of the whole loop on the clock of `performance.now()`. Each turn gets the time left as
+   * its `timeoutMs`; no turn or tool call starts with less than `MIN_TURN_MS` left; and a turn this
+   * end stops ends the loop. All three finish as `step_limit`. Absent: no time limit.
+   */
+  endsAt?: number;
+}
+
+/**
+ * Whether a failed turn was stopped by the loop's end time. A turn that `timeoutMs` ends rejects
+ * with the abort itself (the AI SDK rethrows it and the adapter leaves it as it is): the signal's
+ * `TimeoutError`, or `AbortError` when it came during the SDK's wait before a retry. A failure of
+ * the provider, its time-outs included, is a `ModelUnavailableError` and stays one.
+ */
+function endedByTime(error: unknown, endsAt: number): boolean {
+  if (!(error instanceof Error)) return false;
+  if (error.name !== 'TimeoutError' && error.name !== 'AbortError') return false;
+  return endsAt - performance.now() <= TIMER_SLACK_MS;
 }
 
 /** Runs the tool loop for a conversation; `ask` is the model turn (the adapter's `askModel`). */
@@ -259,14 +286,25 @@ export async function runAsk(
     };
   };
   let model = '';
+  const { endsAt } = options;
+  const timeLeft = () => (endsAt === undefined ? Infinity : endsAt - performance.now());
   for (let step = 1; step <= MAX_STEPS; step++) {
-    const turn = await ask({
-      task: 'chat',
-      system: display ? DISPLAY_SYSTEM_PROMPT : SYSTEM_PROMPT,
-      messages: conversation,
-      tools: display ? { ...TOOLS, ...DISPLAY_TOOLS } : TOOLS,
-      route: routeOf(ctx.features),
-    });
+    const left = timeLeft();
+    if (left < MIN_TURN_MS) return finish('', 'step_limit', step - 1, model);
+    let turn: ModelTurn;
+    try {
+      turn = await ask({
+        task: 'chat',
+        system: display ? DISPLAY_SYSTEM_PROMPT : SYSTEM_PROMPT,
+        messages: conversation,
+        tools: display ? { ...TOOLS, ...DISPLAY_TOOLS } : TOOLS,
+        route: routeOf(ctx.features),
+        ...(endsAt === undefined ? {} : { timeoutMs: Math.floor(left) }),
+      });
+    } catch (error) {
+      if (endsAt === undefined || !endedByTime(error, endsAt)) throw error;
+      return finish('', 'step_limit', step - 1, model);
+    }
     spent.tokens += turn.tokens;
     model = turn.model;
     onTurn?.(turn);
@@ -275,6 +313,8 @@ export async function runAsk(
     conversation.push({ role: 'assistant', content: turn.text, toolCalls: turn.toolCalls });
     const results: ModelToolResult[] = [];
     for (const [at, call] of turn.toolCalls.entries()) {
+      // No turn would follow to read the result.
+      if (timeLeft() < MIN_TURN_MS) return finish('', 'step_limit', step, model);
       if (at >= MAX_CALLS_PER_STEP) {
         results.push({
           id: call.id,
