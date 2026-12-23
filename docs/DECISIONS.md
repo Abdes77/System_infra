@@ -6326,7 +6326,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TAS9: phone photos already attached to a record are mostly refused (`picture_too_large`, `picture_turned`), because only the browser side shrinks and turns; the user opens and sends the photo again.
 - TAS9: the clean-up keeps the row and hash of a held file until it is a day old, without its lines: TAS2 recognises the same paper by it.
 - TAS9: (deviation, TAS9S02) the 1.5 MB test photo is made in the test, not committed; the memory test runs under Node's type stripping, so the hostile file generators stay erasable TypeScript.
-- TAS9: (deviation, TAS9S03) in CSV, a quote never closed is measured as the unfinished row, not from the quote itself.
+- TAS9: (deviation, TAS9S03) in CSV, a quote never closed is measured from the quote itself, at most 10,000 characters. The step's report still says it is measured as the unfinished row; its review changed that.
 - TAS9: (deviation, TAS9S03) CSV line ends are made `\n` on the bytes, and each row becomes its line at once: same result, less memory.
 - TAS9: (deviation, TAS9S04) the readers gained `canRead`, so that no byte is read for a kind without a reader.
 - TAS9: (deviation, TAS9S05) the pattern of invisible tag characters is shared, so a name loses them as a line does.

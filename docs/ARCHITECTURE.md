@@ -7862,9 +7862,10 @@ calls the two functions yet.
    them.
 2. `assistantFiles.add` names the upload to the assistant and writes its row in `tenant.assistant_files`, state
    `waiting`. At most 20 files of a user at a time.
-3. Once the scan has answered, `add` or `assistantFiles.get` reads the file, outside any transaction, and stores the
-   result: `ready` with numbered lines and notices, or `unreadable` with a code. An infected or failed file is
-   `unreadable` with `file_blocked`, and none of its bytes are read. The first reading stored stays.
+3. Once the scan has answered, the next `add`, `assistantFiles.get` or `fileForModel` reads the file, outside any
+   transaction, and stores the result: `ready` with numbered lines and notices, or `unreadable` with a code. An
+   infected or failed file is `unreadable` with `file_blocked`, and none of its bytes are read. The first reading
+   stored stays.
 4. `fileForModel(ctx, fileId)` gives the caller's own file to a model: a cut copy of a picture, or lines in a closed
    `<file>` block, at most 8,000 characters a call. It answers `file_not_ready` while the scan is not done.
 
@@ -7876,7 +7877,8 @@ The same answer goes to a support session, a preview, and a workspace that lacks
 **The table** (migration 4630) holds one row per file: kind, state, code, notices, the hash of the original, and the
 lines as `[page, text]` (never the bytes of a picture). It is protected per tenant. A row lasts a day because an
 upload that no record holds lasts only that long (`files.sweep`), and because the hash shows within that day that the
-same paper came again (track TAS2 will use this).
+same paper came again (track TAS2 will use this). After the day nobody reaches the row, but it is deleted only by the
+next daily run of the job, so it can lie in the table for up to about two days.
 
 **Procedures, job, key.** `assistantFiles.add`, `.get` and `.remove` all have effect `change`, since `get` may store a
 reading. A read-only workspace gets none of them. `remove` deletes the row; the upload goes with `files.sweep`. The job
@@ -7889,13 +7891,15 @@ The feature key is `assistant.files`, off unless granted. It works only with `fi
 It writes no row and keeps no copy.
 
 **Reading.** One registry of readers by content type, with a limit of 8 seconds. Every reader's lines pass one place:
-marks that hide or turn text are removed, a line over 2,000 characters is divided, and a file is cut at 200,000
-characters or 50,000 lines, each with a notice. Of a text or CSV file only the first megabyte is read. CSV rows become
-one line each. A failure is a code, never an error that carries text of the file.
+control characters, direction marks and invisible tag characters are removed (zero-width characters stay, since
+scripts and emoji need them), a line over 2,000 characters is divided, and a file is cut at 200,000 characters or
+50,000 lines, each with a notice. Of a text or CSV file only the first megabyte is read. CSV rows become one line each.
+A failure is a code, never an error that carries text of the file.
 
 **Pictures** are never decoded on the server. One walk over the parts of a JPEG or PNG copies only what is needed to
-show it: place, device and thumbnail are left out. A picture over 2,576 pixels a side or over 3,750,000 bytes, or one
-that must be turned, is refused. GIF and WebP are refused. The cut copy is made anew at each call.
+show it: place, device and thumbnail are left out. A picture over 2,576 pixels a side, one whose cut copy is over
+3,750,000 bytes, or one that must be turned, is refused. GIF and WebP are refused. The cut copy is made anew at each
+call.
 
 **The browser side** is `loadAssistantFiles()` of `@erp/runtime`, loaded only when used. `prepareFile` draws a picture
 again, upright, at most 2,048 long, as JPEG, and writes a text that is not UTF-8 again as UTF-8. `sendFile` then
