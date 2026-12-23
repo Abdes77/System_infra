@@ -99,24 +99,46 @@
 // old rows still beside an equal or a different twin, and the step's `mismatched`; the events
 // are the `jobs` counts above. Prints `KL1_RESULT {...}` after `K4_RESULT` and exits 1 unless every
 // KL1 target is met (`kl1Verdict` of tools/rehearse/lib.mjs); `pnpm kpi:logs` records it.
+//
+// `--archive` (`pnpm rehearse:archive`, KPI KL5, docs/design/part-11.md 2.16 and section 9): an old
+// audit month leaves the database between two releases, so nothing is held back, the seed is the
+// product's own (storage 2, the log flag `v2`) and steps 3 to 7 do not run: build A, its API, its
+// worker, the proxy and the load are those of steps 1 and 2. Before the load, `pnpm db:parts
+// --from` makes the parts from the month 15 months back on and 1,000 more tenants (`archive-<n>`)
+// get 1 to 50 audit rows each in it; the load starts once the worker has done the first schedules
+// of all those tenants (`firstSchedulesDone`). Under load, in this process, `runLifecycleTick` runs
+// with its real parts, a budget of 20 seconds and a clock an hour later per call, until the month's
+// archive run is `copied`; its files go to an ops store under .tmp/rehearse. Then `pnpm db:parts`
+// drops the month, while staff requests of `audit.list` for the old month's tenants are timed. The
+// month after it is due too, but its run is still queued then, so one month leaves. Once the load
+// made MIN_REQUESTS requests it stops, the files are compared with the rows planted
+// (`compareArchive`) and `KL5_RESULT {...}` is printed; exits 1 unless every KL5 target is met
+// (`kl5Verdict`). Nothing stays behind but the rehearsal database.
 import { fork, spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import { buildId, buildTimestamp } from '../build/build-id.mjs';
 import { literal, psql } from '../db/lib.mjs';
 import { freePorts, root } from '../dev/lib.mjs';
 import { logRow, stepTag } from '../kpi/k3.mjs';
 import {
+  archiveMonth,
+  changedParts,
   codeFor,
+  compareArchive,
   compareRecords,
   hostRequest,
   inboxFor,
+  KL5,
   KS1,
   kl1Tenant,
   kl1Totals,
   kl1Verdict,
+  kl5Verdict,
   ks1Row,
   ks1Verdict,
   parseSplitLine,
@@ -176,6 +198,13 @@ const SETTLE_MS = 90_000;
 const SPLIT = process.argv.includes('--split');
 /** `pnpm rehearse:logs`: the switch of the audit log to the dated tables under load (KL1). */
 const LOGS = process.argv.includes('--logs');
+/** `pnpm rehearse:archive`: an old audit month archived and dropped under load (KL5). */
+const ARCHIVE = process.argv.includes('--archive');
+/** --archive: the ops store of the run, removed with WORK at its end. */
+const OPS = join(WORK, 'ops');
+/** --archive: the budget of one lifecycle tick, and the ticks after which the copy is given up. */
+const TICK_BUDGET_MS = 20_000;
+const MAX_TICKS = 60;
 /** The online step of the audit log switch, whose state holds `copied`, `deleted`, `mismatched`. */
 export const LOGS_STEP = '1150_logs_switch';
 /** The audit actions of a record save of the load (packages/records/src/store/write.ts). */
@@ -886,44 +915,12 @@ async function browserSession() {
   };
 }
 
-async function rehearse() {
-  const ids = { A: buildId({}), B: '' };
-  log(`build A has id ${ids.A}`);
-
-  // 1. The database, build A, its API and the proxy. Hold mode: all of it from `main`'s tree.
-  await freePorts([PORT, API_PORT.A, API_PORT.B]);
-  run(process.execPath, [join(root, 'tools/db/ensure.mjs')]);
-  const hold = SPLIT ? { base: null, files: [] } : heldMigrations();
-  const prior = hold.files.length > 0 ? prepareBase(hold.base) : root;
-  if (hold.files.length > 0) {
-    log(
-      `hold mode: ${hold.files.length} migration file(s) main does not have wait for step 4 ` +
-        `(${hold.files.map(ledgerName).join(', ')}); the release before is main at ${hold.base}`,
-    );
-  }
-  psql(`drop database if exists ${DATABASE} with (force)`);
-  psql(`create database ${DATABASE} owner erp_migrator`);
-  run('pnpm', ['db:migrate', '--target', 'rehearsal'], {}, prior);
-  {
-    const early = appliedOf(hold.files);
-    if (early.length > 0) throw new Error(`held migrations applied in step 1: ${early.join(', ')}`);
-  }
-  if (SPLIT) {
-    asMigrator(
-      `update storage.defaults set value = 'legacy', updated_at = now() where key = 'records'`,
-    );
-    const value = sql(`select value from storage.defaults where key = 'records'`);
-    if (value !== 'legacy') throw new Error(`storage.defaults says "${value}", not legacy`);
-    log('records default set to legacy before the seed');
-  }
-  if (LOGS) {
-    asMigrator(
-      `update lifecycle.settings set value = 'legacy', updated_at = now() where key = 'logs'`,
-    );
-    const value = sql(`select value from lifecycle.settings where key = 'logs'`);
-    if (value !== 'legacy') throw new Error(`the logs flag says "${value}", not legacy`);
-    log('logs flag set to legacy before the seed');
-  }
+/**
+ * Step 1 from the seed on: the tenants in the old form with pre-T03 records, the overrides
+ * published and the online steps of earlier releases done, all with the code in `prior`. Resolves
+ * to the rows `makePreT03` removed.
+ */
+function seedReleaseBefore(prior) {
   run('pnpm', ['seed', '--target', 'rehearsal', '--storage', '1'], {}, prior);
   const preT03 = makePreT03();
   log(
@@ -954,11 +951,18 @@ async function rehearse() {
       throw new Error('a step of this release ran before the load');
     }
   }
-  // When the release before has `tenant.legal_entities`, its seed provisions every tenant's
-  // default entity: without them step 1415 does real work under load. Only this rehearsal
-  // database's rows, as the superuser. When it has not (hold mode: migrations 1410 to 1412 come in
-  // step 4), the tenants have no default entity and there is nothing to delete; the check before
-  // step 6 proves either way that every active tenant lacks one.
+  return preT03;
+}
+
+/**
+ * Deletes the default legal entities the seed's provisioning made, and says how many went. When the
+ * release before has `tenant.legal_entities`, its seed provisions every tenant's default entity:
+ * without them step 1415 does real work under load. Only this rehearsal database's rows, as the
+ * superuser. When it has not (hold mode: migrations 1410 to 1412 come in step 4), the tenants have
+ * no default entity and there is nothing to delete; the check before step 6 proves either way that
+ * every active tenant lacks one. Not in `--archive`, which runs no online step.
+ */
+function deleteSeededEntities() {
   let entitiesDeleted = 0;
   if (sql(`select to_regclass('tenant.legal_entities') is not null`) === 't') {
     entitiesDeleted = Number(
@@ -970,6 +974,50 @@ async function rehearse() {
       'the release before has no tenant.legal_entities: no default entity to delete for step 1415',
     );
   }
+  return entitiesDeleted;
+}
+
+async function rehearse() {
+  const ids = { A: buildId({}), B: '' };
+  log(`build A has id ${ids.A}`);
+
+  // 1. The database, build A, its API and the proxy. Hold mode: all of it from `main`'s tree.
+  await freePorts([PORT, API_PORT.A, API_PORT.B]);
+  run(process.execPath, [join(root, 'tools/db/ensure.mjs')]);
+  const hold = SPLIT || ARCHIVE ? { base: null, files: [] } : heldMigrations();
+  const prior = hold.files.length > 0 ? prepareBase(hold.base) : root;
+  if (hold.files.length > 0) {
+    log(
+      `hold mode: ${hold.files.length} migration file(s) main does not have wait for step 4 ` +
+        `(${hold.files.map(ledgerName).join(', ')}); the release before is main at ${hold.base}`,
+    );
+  }
+  psql(`drop database if exists ${DATABASE} with (force)`);
+  psql(`create database ${DATABASE} owner erp_migrator`);
+  run('pnpm', ['db:migrate', '--target', 'rehearsal'], {}, prior);
+  {
+    const early = appliedOf(hold.files);
+    if (early.length > 0) throw new Error(`held migrations applied in step 1: ${early.join(', ')}`);
+  }
+  if (SPLIT) {
+    asMigrator(
+      `update storage.defaults set value = 'legacy', updated_at = now() where key = 'records'`,
+    );
+    const value = sql(`select value from storage.defaults where key = 'records'`);
+    if (value !== 'legacy') throw new Error(`storage.defaults says "${value}", not legacy`);
+    log('records default set to legacy before the seed');
+  }
+  if (LOGS) {
+    asMigrator(
+      `update lifecycle.settings set value = 'legacy', updated_at = now() where key = 'logs'`,
+    );
+    const value = sql(`select value from lifecycle.settings where key = 'logs'`);
+    if (value !== 'legacy') throw new Error(`the logs flag says "${value}", not legacy`);
+    log('logs flag set to legacy before the seed');
+  }
+  const archive = ARCHIVE ? await prepareArchive() : null;
+  const preT03 = ARCHIVE ? null : seedReleaseBefore(prior);
+  const entitiesDeleted = ARCHIVE ? 0 : deleteSeededEntities();
   rmSync(WORK, { recursive: true, force: true });
   mkdirSync(INBOX, { recursive: true });
 
@@ -988,10 +1036,14 @@ async function rehearse() {
   await proxy.ask({ type: 'use', build: { name: 'A', dir: join(WORK, 'A'), apiPort: API_PORT.A } });
   log(`build A serves on ${PORT} at ${since()}`);
 
+  if (ARCHIVE) await firstSchedulesDone();
+
   // 2. The load.
   const loadSince = dbNow();
   const load = await startLoad();
   log(`load running at ${RATE} requests per second at ${since()}`);
+
+  if (ARCHIVE) return archiveUnderLoad({ archive, load, proxy, api: apiA, worker: workerA });
 
   // 3. The browser session on build A.
   const session = await browserSession();
@@ -1299,6 +1351,371 @@ function logsResult({ stats, jobs, duringOnline, tenants, counts }) {
   return verdict.pass ? 0 : 1;
 }
 
+/** --archive: the audit rows of extra tenant n (from 1), 1 to 50, as `archiveRowsSql` writes them. */
+export const archiveRows = (n) => 1 + ((n * 37) % 50);
+
+/**
+ * --archive: the tenants `ids` (n counts them from 1) as platform rows, active, on database `main`,
+ * made with INSERT ... SELECT as tools/perf/fleet-seed.ts does.
+ */
+export function archiveTenantsSql(ids, from) {
+  return `insert into platform.tenants
+       (id, name, subdomain, status, region, database_id, plan_key, created_at)
+     select (${uuids(ids)})[s.n], 'Archive ' || s.n, 'archive-' || lpad(s.n::text, 5, '0'),
+            'active', d.region, d.id, (select min(key) from platform.plans),
+            ${literal(`${from}T00:00:00Z`)}::timestamptz
+       from generate_series(1, ${ids.length}) as s(n)
+      cross join (select id, region from platform.databases where id = 'main') d;
+    insert into platform.tenant_domains (hostname, tenant_id, kind, status, verified_at)
+     select 'archive-' || lpad(s.n::text, 5, '0') || '.localhost', (${uuids(ids)})[s.n],
+            'subdomain', 'active', now()
+       from generate_series(1, ${ids.length}) as s(n);`;
+}
+
+/**
+ * --archive: 1 to 50 audit rows for each tenant of `ids`, written tenant by tenant with the tenant
+ * set, at times spread over the first 27 days of the month that begins `from`. Each id is a UUID
+ * version 7 of its row's time: `uuid7_floor` with random bits below the time.
+ */
+export function archiveRowsSql(ids, from) {
+  return `do $plant$
+    declare
+      ids uuid[] := ${uuids(ids)};
+    begin
+      for n in 1..array_length(ids, 1) loop
+        perform set_config('app.tenant_id', ids[n]::text, true);
+        insert into tenant.audit_log_v2
+          (tenant_id, id, at, action, object_kind, object_id, detail)
+        select ids[n],
+               (substr(tenant_fn.uuid7_floor(t.at)::text, 1, 14) || '7' ||
+                substr(gen_random_uuid()::text, 16))::uuid,
+               t.at, 'record.update', 'record', gen_random_uuid()::text,
+               jsonb_build_object('n', g, 'typeId', gen_random_uuid(), 'version', g)
+          from generate_series(1, 1 + (n * 37) % 50) as g
+         cross join lateral (
+           select '${from}T00:00:00Z'::timestamptz
+                  + ((g * 45007 + n * 7919) % (27 * 86400)) * interval '1 second'
+                  + (g * 13 % 1000) * interval '1 millisecond' as at) t;
+      end loop;
+    end $plant$`;
+}
+
+/** The hash of a tenant's row ids, as `plantedIn` makes it in the database. */
+const idsHash = (ids) =>
+  createHash('md5')
+    .update([...ids].sort().join(','))
+    .digest('hex');
+
+/** --archive: `{ tenantId, rows, ids }` per tenant with rows in a part of the audit log. */
+function plantedIn(part) {
+  return sql(
+    `select tenant_id::text || ' ' || count(*) || ' ' ||
+            md5(string_agg(id::text, ',' order by id::text collate "C"))
+       from ${part} group by tenant_id order by tenant_id`,
+  )
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [tenantId, rows, ids] = line.split(' ');
+      return { tenantId, rows: Number(rows), ids };
+    });
+}
+
+/** --archive: every part of every dated table, with its bounds and rows (`changedParts`). */
+function partsNow() {
+  const parts = JSON.parse(
+    sql(
+      `select coalesce(json_agg(json_build_object('part', i.inhrelid::regclass::text,
+                'bounds', pg_get_expr(c.relpartbound, c.oid),
+                'closed', coalesce(tenant_fn.uuid7_time(substring(pg_get_expr(c.relpartbound, c.oid),
+                            'TO [(]''([0-9a-f-]+)''[)]')::uuid) <= now(), false))
+                order by i.inhrelid::regclass::text), '[]')
+         from lifecycle.dated_tables d
+         join pg_inherits i on i.inhparent = to_regclass(d.parent)
+         join pg_class c on c.oid = i.inhrelid`,
+    ),
+  );
+  const counts = parts.map(
+    (p) => `select ${literal(p.part)} as part, count(*) as n from ${p.part}`,
+  );
+  const rows = JSON.parse(
+    sql(`select json_object_agg(part, n) from (${counts.join(' union all ')}) c`),
+  );
+  return parts.map((p) => ({ ...p, rows: rows[p.part] }));
+}
+
+/**
+ * --archive, before the load: the seed, the parts from the old month on (`pnpm db:parts`, so the
+ * rows land in the month's own part), the tenants and their rows. Resolves to what the check at
+ * the end needs: the product's functions, the month, the rows planted per tenant and the parts.
+ */
+async function prepareArchive() {
+  const product = await loadProduct();
+  run('pnpm', ['seed', '--target', 'rehearsal']);
+  const flag = sql(`select value from lifecycle.settings where key = 'logs'`);
+  if (flag !== 'v2') throw new Error(`the logs flag says "${flag}", not v2`);
+  const month = archiveMonth(new Date(1000 * Number(sql('select extract(epoch from now())'))));
+  run('pnpm', ['db:parts', '--target', 'rehearsal', '--from', month.from]);
+  const ids = Array.from({ length: KL5.tenants }, () => product.newId());
+  asMigrator(archiveTenantsSql(ids, month.from));
+  asMigrator(archiveRowsSql(ids, month.from));
+  const planted = plantedIn(month.part);
+  const rows = planted.reduce((n, p) => n + p.rows, 0);
+  const want = ids.reduce((sum, _, i) => sum + archiveRows(i + 1), 0);
+  if (planted.length !== ids.length || rows !== want) {
+    throw new Error(`${month.part} holds ${rows} rows of ${planted.length} tenants, not ${want}`);
+  }
+  log(`${rows} audit rows of ${planted.length} tenants planted in ${month.part} at ${since()}`);
+  return { product, month, planted, parts: partsNow() };
+}
+
+/**
+ * --archive: the lifecycle tick and the staff API of the product in this process, on the rehearsal
+ * database and the ops store OPS. Every database URL of the shell leaves the process first
+ * (`rehearsalEnv`), and its bucket and Neon key are never used.
+ */
+async function loadProduct() {
+  for (const name of Object.keys(process.env)) if (!(name in env)) delete process.env[name];
+  Object.assign(process.env, env, { OPS_DIR: OPS, OPS_S3_BUCKET: '', NEON_API_KEY: '' });
+  const { tsImport } = await import('tsx/esm/api');
+  const options = {
+    parentURL: import.meta.url,
+    tsconfig: join(root, 'tools', 'dev', 'tsconfig.json'),
+  };
+  const { newId } = await tsImport('../../packages/db/src/id.ts', options);
+  const { createAdminApp, runLifecycleTick } = await tsImport(
+    '../../packages/server-admin/src/index.ts',
+    options,
+  );
+  const app = createAdminApp({
+    getStaffSession: () => ({ staffId: newId(), roleKey: 'owner', secondFactor: true }),
+  });
+  return {
+    newId,
+    runLifecycleTick,
+    /** One staff request `audit.list` of a tenant: `{ status, items, ms }`. */
+    async auditList(tenantId) {
+      const t = performance.now();
+      const res = await app.fetch(
+        new Request('http://admin.localhost/api/rpc/audit/list', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ json: { tenantId, limit: 50 } }),
+        }),
+      );
+      const text = await res.text();
+      const ms = performance.now() - t;
+      const items = res.status === 200 ? JSON.parse(text).json.items : null;
+      return { status: res.status, items, ms };
+    },
+  };
+}
+
+/**
+ * --archive: waits until the worker has done the jobs of its first schedules. In a database built a
+ * moment ago every schedule of every tenant is due at once (about 7,000 jobs), which a running
+ * service never sees: they would keep the machine busy for minutes and the saves would wait for
+ * them, not for the archive. The worker runs on, so the jobs of the load and later schedules stay.
+ */
+async function firstSchedulesDone() {
+  const doneJobs = `select count(*) from pgboss.job where state = 'completed'`;
+  await waitFor(
+    'the first schedules of the worker',
+    async () => {
+      const { pointers, jobs } = pending();
+      return pointers + jobs === 0 && Number(sql(doneJobs)) >= KL5.tenants;
+    },
+    10 * 60_000,
+  );
+  log(`the worker has done ${sql(doneJobs)} jobs of its first schedules at ${since()}`);
+}
+
+/** --archive: the archive run of a part: `{ state, expected, error }`; null before it is made. */
+function archiveRun(part) {
+  return JSON.parse(
+    sql(
+      `select coalesce((select json_build_object('state', state, 'expected', expected,
+                                                 'error', error_code)
+                          from platform.archive_runs
+                         where database_id = 'main' and part = ${literal(part)}), 'null')`,
+    ),
+  );
+}
+
+/**
+ * --archive: ticks as the cron route runs them, each on a clock an hour after the one before (so
+ * the hourly parts run every time), until the run of `part` is `copied`. Resolves to their number.
+ */
+async function tickUntilCopied(product, part) {
+  const base = Date.now();
+  for (let n = 1; n <= MAX_TICKS; n++) {
+    const tick = await product.runLifecycleTick({
+      budgetMs: TICK_BUDGET_MS,
+      now: new Date(base + (n - 1) * 3_600_000),
+    });
+    log(`tick ${n}: ${JSON.stringify(tick.perTick.archiveSlice)} at ${since()}`);
+    if (Object.keys(tick.errors).length > 0) {
+      throw new Error(`lifecycle tick ${n} had errors: ${JSON.stringify(tick.errors)}`);
+    }
+    const state = archiveRun(part);
+    if (state?.state === 'copied') return n;
+    if (state?.state === 'failed') throw new Error(`the archive run failed: ${state.error}`);
+  }
+  throw new Error(`the archive run was not copied after ${MAX_TICKS} ticks`);
+}
+
+/**
+ * --archive: requests of `audit.list` one after another, each of the next of `tenantIds`, until
+ * `stop()`, which resolves to the longest, their number and the failed ones.
+ */
+function readAuditLog(product, tenantIds) {
+  let on = true;
+  const out = { maxMs: 0, reads: 0, failed: 0 };
+  const done = (async () => {
+    while (on) {
+      const r = await product.auditList(tenantIds[out.reads % tenantIds.length]);
+      out.reads++;
+      out.maxMs = Math.max(out.maxMs, Math.round(r.ms));
+      if (r.status !== 200) out.failed++;
+      await sleep(5);
+    }
+    return out;
+  })();
+  return {
+    stop() {
+      on = false;
+      return done;
+    },
+  };
+}
+
+/** --archive: every file of the ops store: `{ tenantId, name, rows, ids }` (`compareArchive`). */
+export function archivedFiles(dir) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((f) => f.isFile())
+    .map((f) => {
+      const path = join(f.parentPath, f.name).slice(dir.length + 1);
+      const [top, tenantId, kind, ...rest] = path.split(sep);
+      // Any other file of the store counts under its whole path, so it never matches a tenant.
+      if (top !== 'retained' || kind !== 'audit' || rest.length !== 1 || !f.name.endsWith('.gz')) {
+        return { tenantId: path, name: f.name, rows: 0, ids: '' };
+      }
+      const lines = gunzipSync(readFileSync(join(dir, path)))
+        .toString('utf8')
+        .split('\n');
+      if (lines.pop() !== '') throw new Error(`${path} does not end with a line feed`);
+      const rows = lines.map((l) => JSON.parse(l));
+      const own = rows.every((r) => r.tenant_id === tenantId);
+      return {
+        tenantId,
+        name: own ? f.name : `${f.name} with rows of another tenant`,
+        rows: rows.length,
+        ids: idsHash(rows.map((r) => r.id)),
+      };
+    });
+}
+
+/** --archive: the rows of `platform.retained_archives` (`compareArchive`). */
+function registeredFiles() {
+  return sql(
+    `select tenant_id::text || ' ' || rows || ' ' || object_key from platform.retained_archives
+      where removed_at is null order by object_key`,
+  )
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [tenantId, rows, key] = line.split(' ');
+      const own = key.startsWith(`retained/${tenantId}/audit/`);
+      return { tenantId, rows: Number(rows), name: own ? key.split('/').at(-1) : key };
+    });
+}
+
+/**
+ * --archive, once the load runs: the ticks, the drop, the rest of the load, the comparison and the
+ * `KL5_RESULT` line; resolves to the exit code (0 when every KL5 target is met).
+ */
+async function archiveUnderLoad({ archive, load, proxy, api, worker }) {
+  const { product, month, planted } = archive;
+  const tenantIds = planted.map((p) => p.tenantId);
+  await waitFor('the load', async () => load.state.total >= RATE * 5);
+
+  // The old month is there for staff; this first request also loads the staff API's code.
+  const first = await product.auditList(tenantIds[0]);
+  const old = (first.items ?? []).filter((i) => i.at.startsWith(month.from.slice(0, 7)));
+  if (old.length === 0) {
+    throw new Error(`audit.list answered ${first.status} without a row of ${month.from}`);
+  }
+
+  const before = load.state.total;
+  const t1 = Date.now();
+  const ticks = await tickUntilCopied(product, month.part);
+  const archiveMs = Date.now() - t1;
+  const duringArchive = load.state.total - before;
+  log(`${month.part} copied by ${ticks} tick(s) in ${archiveMs} ms (${duringArchive} requests)`);
+
+  const reader = readAuditLog(product, tenantIds);
+  load.phase('drop');
+  const t2 = Date.now();
+  let reads;
+  try {
+    await runAsync('pnpm', ['db:parts', '--target', 'rehearsal']);
+  } finally {
+    load.phase('dropped');
+    reads = await reader.stop();
+  }
+  const dropMs = Date.now() - t2;
+  log(`db:parts ran in ${dropMs} ms under load at ${since()}`);
+
+  await waitFor('the load', async () => load.state.total >= MIN_REQUESTS + RATE, 30 * 60_000);
+  const stats = await load.stop();
+  await stopJobWorker('A', worker);
+  api.kill('SIGTERM');
+  await exited(api);
+  proxy.child.kill('SIGTERM');
+  await exited(proxy.child);
+
+  const parts = partsNow();
+  const archived = archiveRun(month.part);
+  const { mismatches, ...comparison } = compareArchive({
+    planted,
+    files: archivedFiles(OPS),
+    expected: archived.expected,
+    registered: registeredFiles(),
+    name: month.file,
+  });
+  const result = {
+    requests: stats.total,
+    failed: stats.failed,
+    archiveMs,
+    dropMs,
+    saveMaxMsDuringDrop: stats.savesDuringDrop.max,
+    auditReadMaxMsDuringDrop: reads.maxMs,
+    ...comparison,
+    part: month.part,
+    state: archived.state,
+    dropped: !parts.some((p) => p.part === month.part),
+    changedParts: changedParts(archive.parts, parts, month.part),
+    ticks,
+    requestsDuringArchive: duringArchive,
+    savesDuringDrop: stats.savesDuringDrop.count,
+    saveP95MsDuringDrop: stats.savesDuringDrop.p95,
+    auditReads: reads.reads,
+    auditReadsFailed: reads.failed,
+    rate: RATE,
+    latencyMs: stats.latencyMs,
+    writeLatencyMs: Object.fromEntries(
+      ['create', 'update'].map((op) => [op, stats.latencyBy.phases.before.byOp[op] ?? null]),
+    ),
+  };
+  for (const m of mismatches) log(`mismatch: ${JSON.stringify(m)}`);
+  for (const f of stats.failures.slice(0, 10)) log(`failed: ${JSON.stringify(f)}`);
+  const verdict = kl5Verdict(result);
+  console.log(`KL5_RESULT ${JSON.stringify(result)}`);
+  log(`KL5: target ${verdict.pass ? 'met' : `missed (${verdict.reasons.join('; ')})`}`);
+  return verdict.pass ? 0 : 1;
+}
+
 /** --split: the comparison, the `KS1_RESULT` line and the log row; resolves to the exit code. */
 function splitResult(stats, online) {
   const tenantOf = {};
@@ -1344,14 +1761,20 @@ function stopAll() {
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  // --archive leaves no folder behind: neither the builds and the inbox nor the ops store.
+  const dropWork = () => rmSync(WORK, { recursive: true, force: true });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.on(signal, () => {
       stopAll();
+      if (ARCHIVE) dropWork();
       process.exit(1);
     });
   }
   // Hold mode: `main`'s tree is only for this run.
-  const dropBase = () => rmSync(BASE_DIR, { recursive: true, force: true });
+  const dropBase = () => {
+    rmSync(BASE_DIR, { recursive: true, force: true });
+    if (ARCHIVE) dropWork();
+  };
   rehearse().then(
     (code) => {
       dropBase();

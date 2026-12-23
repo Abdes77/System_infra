@@ -50,6 +50,11 @@ in, open Tenants, choose the customer and choose Export. The browser downloads
 `manifest.json` with the number of rows of each table. Open the manifest to confirm the counts.
 The export is recorded in the staff audit log. Send the file by a safe channel and then delete
 your copy.
+Since T11FS07 the export runs in the background: the button waits until the file is ready (a
+large tenant takes some minutes, at most ten) and then downloads it. The archive has format 2: the
+lines of a table are split into `tenant/<table>/00001.jsonl`, `00002.jsonl`, … of at most 10,000
+rows each, and `manifest.json` also counts the entries of each table. The file stays in the ops
+store for 7 days and is then removed; export again after that.
 
 ## Delete one tenant
 

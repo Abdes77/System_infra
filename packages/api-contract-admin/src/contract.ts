@@ -1,7 +1,8 @@
 // The staff API (docs/ARCHITECTURE.md section 13), under `/api/rpc` of the admin app. Every
 // procedure names the feature `admin.core` and one staff permission (`adminProcedure`). Handlers
 // live in packages/server-admin; a procedure without one answers 501. No procedure returns record
-// data, except `tenants.export`.
+// data; the ways to it are the download links of `lifecycle.exportLink` (the archive of
+// `tenants.export`) and `lifecycle.archiveLink` (a retained file of the audit log), both audited.
 import { AI_BUILDER_DESCRIPTION_MAX, aiBuilderProposalSchema, schemas } from '@erp/api-contract';
 import { BUILDER_FOCUSES } from '@erp/config';
 import { z } from 'zod';
@@ -204,10 +205,18 @@ const tenants = {
     )
     .output(tenantSummarySchema),
   close: adminProcedure('tenants.write').input(tenantId).output(tenantSummarySchema),
-  export: adminProcedure('tenants.write').input(tenantId).output(opaque),
+  /**
+   * Starts the export of a tenant as an operation of kind `export` (T11FS07; `CONFLICT`
+   * `operation_open` while one is open) and runs it for up to 8 s in the request; the file is
+   * downloaded through `lifecycle.exportLink` once the operation is `done`.
+   */
+  export: adminProcedure('tenants.write')
+    .input(tenantId)
+    .output(z.object({ operationId: z.string() })),
   delete: adminProcedure('tenants.write')
     .input(z.object({ tenantId: z.string(), confirmSubdomain: z.string() }))
-    .output(z.object({ deleted: z.boolean() })),
+    // T11FS05: the deletion is an operation; `deleted` is true when it finished in the request.
+    .output(z.object({ deleted: z.boolean(), operationId: z.string() })),
 };
 
 const templateRef = z.object({ templateId: z.string() });
@@ -1428,6 +1437,178 @@ const design = {
     .output(platformDesignSchema),
 };
 
+// Operations on one tenant, its retention settings, its deletion certificate and its retained
+// files, and the archive runs of the tenant databases (track T11F, docs/design/part-11.md 2.12,
+// 2.17 and 4.6). Lists page by an opaque `cursor` (the `nextCursor` of the page before; a malformed
+// one is `VALIDATION`), `limit` 1 to 100, default 50.
+export const operationKindSchema = z.enum(['delete', 'export']);
+export const operationStateSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
+
+/** A deletion or an export of one tenant (`platform.tenant_operations`); times in ISO UTC. */
+export const operationSchema = z.object({
+  id: z.string(),
+  tenantId: z.string(),
+  kind: operationKindSchema,
+  state: operationStateSchema,
+  /** The staff member who asked; null for the automatic deletion. */
+  requestedBy: z.string().nullable(),
+  reason: z.string().nullable(),
+  notBefore: z.string(),
+  /** Counts and codes only. */
+  progress: z.record(z.string(), z.unknown()),
+  result: z.record(z.string(), z.unknown()).nullable(),
+  errorCode: z.string().nullable(),
+  createdAt: z.string(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type OperationEntry = z.infer<typeof operationSchema>;
+
+/** A tenant's retention settings and its pending deletion. */
+export const retentionSchema = z.object({
+  /** Days a closed tenant is kept before it is deleted (at least 30). */
+  closedKeepDays: z.number().int(),
+  /** Years the audit log is kept after the deletion (at least 7). */
+  auditKeepYears: z.number().int(),
+  /** When a closed tenant is deleted (`closed_at` plus `closedKeepDays`); null unless closed. */
+  deleteAt: z.string().nullable(),
+  /** The open (`queued` or `running`) deletion of the tenant. */
+  pending: operationSchema.nullable(),
+});
+export type Retention = z.infer<typeof retentionSchema>;
+
+/** The download link of a finished export. */
+export const exportLinkSchema = z.object({
+  /** The signed link (the admin host's own path for the local stand-in). */
+  url: z.string(),
+  /** When the link stops working (ISO UTC). */
+  expiresAt: z.string(),
+  bytes: z.number().int(),
+  /** `tenant-<subdomain>.tar.gz`. */
+  fileName: z.string(),
+});
+export type ExportLink = z.infer<typeof exportLinkSchema>;
+
+/** What a deleted tenant leaves (`platform.deletion_certificates`): counts, file keys, Stripe ids. */
+export const deletionCertificateSchema = z.object({
+  tenantId: z.string(),
+  operationId: z.string(),
+  /** The tenant's name and subdomain when it was deleted. */
+  name: z.string(),
+  subdomain: z.string(),
+  closedAt: z.string().nullable(),
+  deletedAt: z.string(),
+  /** The rows deleted, per tenant table. */
+  rows: z.record(z.string(), z.number()),
+  filesRemoved: z.number().int(),
+  /** The retained files the deletion wrote. */
+  retained: z.array(
+    z.object({ key: z.string(), rows: z.number(), bytes: z.number(), sha256: z.string() }),
+  ),
+  stripe: z.object({
+    customerId: z.string().nullable().optional(),
+    subscriptionIds: z.array(z.string()).optional(),
+  }),
+});
+export type DeletionCertificate = z.infer<typeof deletionCertificateSchema>;
+
+/** A retained file of a tenant (`platform.retained_archives`), not its content. */
+export const retainedArchiveSchema = z.object({
+  id: z.string(),
+  /** What the file holds: `audit`. */
+  kind: z.string(),
+  /** Written by the monthly archive or by the tenant's deletion. */
+  source: z.enum(['archive', 'deletion']),
+  periodFrom: z.string(),
+  /** Exclusive. */
+  periodTo: z.string(),
+  rows: z.number().int(),
+  bytes: z.number().int(),
+  expiresAt: z.string(),
+});
+export type RetainedArchive = z.infer<typeof retainedArchiveSchema>;
+
+/** `copied`: the month is in the files; the owner's `pnpm db:parts` drops it and sets `done`. */
+export const archiveRunStateSchema = z.enum(['queued', 'running', 'copied', 'done', 'failed']);
+
+/** The archive of one old month part of one tenant database (`platform.archive_runs`). */
+export const archiveRunSchema = z.object({
+  databaseId: z.string(),
+  part: z.string(),
+  periodFrom: z.string(),
+  periodTo: z.string(),
+  state: archiveRunStateSchema,
+  errorCode: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+});
+export type ArchiveRun = z.infer<typeof archiveRunSchema>;
+
+const lifecyclePageLimit = z.number().int().min(1).max(100).optional();
+
+const lifecycle = {
+  /** The deletions and exports, newest first; those of deleted tenants stay. */
+  operations: adminProcedure('tenants.read')
+    .input(
+      z.object({
+        tenantId: z.string().optional(),
+        kind: operationKindSchema.optional(),
+        state: operationStateSchema.optional(),
+        cursor: z.string().optional(),
+        limit: lifecyclePageLimit,
+      }),
+    )
+    .output(z.object({ items: z.array(operationSchema), nextCursor: z.string().nullable() })),
+  /**
+   * Cancels a `queued` operation, or an export while it is `running` (its holder stops at its next
+   * checkpoint and what it wrote is removed); any other is `CONFLICT` `not_cancellable`. A
+   * `reason` of 1 to 500 characters, else `VALIDATION`. One staff audit row.
+   */
+  cancel: adminProcedure('tenants.write')
+    .input(z.object({ operationId: z.string(), reason: z.string() }))
+    .output(operationSchema),
+  /** The certificate of a deleted tenant; `NOT_FOUND` while there is none. */
+  certificate: adminProcedure('tenants.read').input(tenantId).output(deletionCertificateSchema),
+  /** The tenant's retained files not yet removed, newest period first; also of a deleted tenant. */
+  archives: adminProcedure('audit.read')
+    .input(tenantId.extend({ cursor: z.string().optional(), limit: lifecyclePageLimit }))
+    .output(z.object({ items: z.array(retainedArchiveSchema), nextCursor: z.string().nullable() })),
+  /**
+   * The download of a retained file: a link valid 15 minutes; `NOT_FOUND` once the file was
+   * removed. `tenants.write`, like the export's: the file holds record values. Audited.
+   */
+  archiveLink: adminProcedure('tenants.write')
+    .input(z.object({ archiveId: z.string() }))
+    .output(exportLinkSchema.pick({ url: true, expiresAt: true })),
+  /** The archive runs of every tenant database, newest month first. */
+  archiveRuns: adminProcedure('tenants.read')
+    .input(z.object({ cursor: z.string().optional(), limit: lifecyclePageLimit }))
+    .output(z.object({ items: z.array(archiveRunSchema), nextCursor: z.string().nullable() })),
+  retention: adminProcedure('tenants.read').input(tenantId).output(retentionSchema),
+  /**
+   * Lengthens a tenant's retention on its request: `closedKeepDays` at least 30, `auditKeepYears`
+   * at least 7 and a `reason` of 1 to 500 characters, else `VALIDATION`. One staff audit row.
+   */
+  setRetention: adminProcedure('tenants.write')
+    .input(
+      z.object({
+        tenantId: z.string(),
+        closedKeepDays: z.number().int().optional(),
+        auditKeepYears: z.number().int().optional(),
+        reason: z.string(),
+      }),
+    )
+    .output(retentionSchema),
+  /**
+   * The download of a `done` export (T11FS07): a link valid 15 minutes, the file's bytes and the
+   * name to save it under. `CONFLICT` `not_ready` while it runs, `CONFLICT` `export_failed` once
+   * it failed or was cancelled, `NOT_FOUND` `export_expired` once its file was removed (7 days).
+   * Audited: the link opens record data.
+   */
+  exportLink: adminProcedure('tenants.write')
+    .input(z.object({ operationId: z.string() }))
+    .output(exportLinkSchema),
+};
+
 // Rollouts in waves and change sets (docs/design/part-11.md 4.5, track T11E,
 // autobuild/steps/T11E-contract.md section 7). `upgrades.run` runs the nine `rollouts.*`;
 // `templates.read` lists, reads and previews change sets, `templates.write` creates and applies
@@ -1700,6 +1881,7 @@ export const adminContract = {
   alerts,
   isolation,
   design,
+  lifecycle,
   rollouts,
   changeSets,
 };

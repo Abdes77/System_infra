@@ -2,16 +2,21 @@
 // It runs the jobs of queue `staff` as the admin role and writes its heartbeat every 10 seconds;
 // it does not dispatch (the client worker sends `staff.*` jobs to its queue). After it started it
 // runs the fleet tick every 30 seconds (part 11, 2.9) and, in a second loop, the rollout tick every
-// 30 seconds (part 11, 2.23), both unless FLEET_TICKS=off. Start it with
+// 30 seconds (part 11, 2.23), both unless FLEET_TICKS=off, and, in a third loop, the lifecycle tick
+// (part 11, 2.9: deletions, exports, hourly parts) every 30 seconds, unless LIFECYCLE_TICKS=off.
+// Start it with
 // `node --import tsx`. It refuses to start, with one line on stderr and exit code 1, under a
 // database role that could see across tenants or without the queue's connection URL.
 import { assertSafeDbRole, setDbRole, setTransactionLimitMs, UnsafeDbRoleError } from '@erp/db';
 import { assertDispatchConfigured } from '@erp/db/queue';
 import { startWorker, stopOnSignal } from '@erp/jobs';
 import {
+  LIFECYCLE_WORKER_BUDGET_MS,
+  LIFECYCLE_WORKER_EVERY_MS,
   ROLLOUT_WORKER_BUDGET_MS,
   ROLLOUT_WORKER_EVERY_MS,
   registerStaffJobs,
+  runLifecycleTick,
   runRolloutTick,
   startFleetTicks,
   withFleetTicks,
@@ -43,9 +48,9 @@ const worker = await startWorker({
   build: process.env.BUILD_ID?.trim() || null,
 });
 // Read once at start: `off` keeps this process from running fleet and rollout work.
-const ticks =
+const fleetLoops =
   process.env.FLEET_TICKS?.trim().toLowerCase() === 'off'
-    ? null
+    ? []
     : [
         startFleetTicks(),
         startFleetTicks({
@@ -54,5 +59,14 @@ const ticks =
           budgetMs: ROLLOUT_WORKER_BUDGET_MS,
         }),
       ];
-// One combined handle: the worker stops claiming at once and both loops stop beside it.
-stopOnSignal(withFleetTicks(worker, ticks));
+// Read once at start: `off` keeps this process from running lifecycle work.
+const lifecycleLoop =
+  process.env.LIFECYCLE_TICKS?.trim().toLowerCase() === 'off'
+    ? null
+    : startFleetTicks({
+        tick: (options) => runLifecycleTick(options),
+        everyMs: LIFECYCLE_WORKER_EVERY_MS,
+        budgetMs: LIFECYCLE_WORKER_BUDGET_MS,
+      });
+// One combined handle: the worker stops claiming at once and every loop stops beside it.
+stopOnSignal(withFleetTicks(worker, [...fleetLoops, lifecycleLoop]));

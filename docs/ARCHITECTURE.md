@@ -2953,7 +2953,13 @@ by `owner` and `support`) and `jobs.manage` (held by `owner` only) join the thir
   is a paid signup made by staff (`signup_create_staff`, then `provision`). `export` streams a
   `.tar.gz` of every row of the tenant (tenant tables through `getTenantDb(id, 'admin')`,
   platform and sign-in rows), answered by `createAdminApp` on the procedure's path because an
-  oRPC answer cannot carry a stream. `delete` takes only a closed tenant and its typed subdomain,
+  oRPC answer cannot carry a stream. Since T11FS07 (design part 11, 2.13 to 2.15) `export` is an
+  operation of kind `export` of the lifecycle tick (`lifecycle/export.ts`): it answers
+  `{ operationId }`, writes a `.tar.gz` of format 2 to the ops store in slices (keyset pages of
+  1,000 rows, each its own read transaction; entries `tenant/<table>/<00001>.jsonl` of at most
+  10,000 rows), and the file is downloaded through `lifecycle.exportLink` (a link of 15 minutes,
+  audited) until `exportExpiry` removes it 7 days after it finished; the stream path is gone.
+  `delete` takes only a closed tenant and its typed subdomain,
   runs `purgeTenantData`, removes its platform and sign-in rows and records the Stripe ids in the
   audit row; cancelling at Stripe is a human action.
 - **Templates and upgrades**: the template store of `server-admin/src/config/`; `upgrades.plan`
@@ -8774,3 +8780,7 @@ in its own concurrency group with a 15 minute limit, and does nothing without th
 - D11. No files are sent by this client.
 
 **The contract.** The cases `W01` to `W19` (`src/testing/contract-cases.ts`) run on the fake server in the package and on TINB2's real routes in `packages/server/test/inbox/widget/client-contract.test.ts`, which also compares the limits (`constants:`), what the client sends with what the server keeps (`shapes:`), and runs the client against the routes (`client-real:`). That file guards the contract: a change of the routes that the client would not follow turns it red.
+
+## Deleting a tenant as an operation (track T11F)
+
+**Deleting a tenant is an operation (T11FS05).** `tenants.delete` keeps its checks (closed, typed subdomain, `restore_open`), makes (or takes over a queued automatic) `delete` operation of `platform.tenant_operations` and runs it in the request for up to 8 s (`runOperationInline`); it answers `{ deleted, operationId }`, `deleted` true only when it finished, else the lifecycle tick goes on. The runner (`packages/server-admin/src/lifecycle/delete.ts`, where `deleteTenant` now lives; `procedures/delete.ts` re-exports it) works in phases kept in its cursor, each resumable: `check` (closed, no open restore run, no running export or it waits a minute, Stripe subscriptions cancelled before anything goes), `retain` (every audit row older than a bound fixed at the start, both tables and a twin once through `AUDIT_LOG_SOURCE`, to one gzip JSON-lines file per UTC month in the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz`, registered in `platform.retained_archives` with `expires_at` = end of month + `audit_keep_years`; `writeRetainedFile` of `lifecycle/retained.ts` writes and registers one file, and `RETAINED_ON_DELETION` there names further tables), `objects` (`removeTenant` of the object store, `removeExports` of the ops store), `purge` (`purge_tenant_batch` per table of `purge_order`, the audit tables last after a `-tail` file of the rows at or after the bound), `platform` (`deleteTenant` whose `beforeCommit` writes `platform.deletion_certificates`, the staff audit row `lifecycle.delete` and the operation `done` in one transaction). The restore guard `lifecycle.operation_open` (registered when `@erp/server-admin` loads, and by `pnpm tenant:restore`) refuses a restore of a tenant with a queued or running deletion or export.

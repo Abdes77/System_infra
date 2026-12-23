@@ -47,13 +47,7 @@ import {
   setStaffTenantAccessForTests,
   staffTenantDb,
 } from '../../src/tenant-access.ts';
-import {
-  ADMIN_TEST_HOST,
-  type StaffTestSession,
-  signInStaff,
-  staffApp,
-  staffTestAuth,
-} from '../../src/testing.ts';
+import { type StaffTestSession, signInStaff, staffApp, staffTestAuth } from '../../src/testing.ts';
 
 const HOOK_MS = 60_000;
 const SRC = new URL('../../src/', import.meta.url).pathname;
@@ -76,6 +70,10 @@ interface Entry {
 const T12H = 'published version and pins only, no record or log row; T12H moves it to a tick';
 const ROLLOUT_TICK =
   'the rollout tick (worker or cron, no staff request); published versions and pins only, no record or log row, and an upgrade it writes logs itself with the staff id that started the rollout';
+const EXPORT_RUN =
+  "the export runner; tenants.export writes the tenant's log row through staffTenantDb before it makes the operation, and a later tick is no staff request";
+const RETAIN =
+  "the retained copy of the audit rows, for a tenant's deletion or an archived month; read by the lifecycle tick and by tenants.delete, whose record is platform.staff_audit and the certificate";
 const PHASE = 'a job phase of a tenant restore (worker, no staff request); the run logs itself';
 
 /** Every place of `src/` that may name a tenant opener, one expression each. */
@@ -99,10 +97,60 @@ const ENTRIES: readonly Entry[] = [
     reason: `upgrades.candidates: ${T12H}`,
   },
   {
-    file: 'procedures/delete.ts',
+    file: 'lifecycle/delete.ts',
     expression: 'await purgeTenantData(tenantId);',
     kind: 'exempt',
-    reason: 'tenants.delete: the log goes with the tenant; platform.staff_audit keeps the record',
+    reason:
+      'deleteTenant (tenants.delete and the lifecycle tick): the log goes with the tenant; platform.staff_audit keeps the record',
+  },
+  {
+    file: 'lifecycle/delete.ts',
+    expression: "const [row] = await getTenantDb(tenantId, 'admin').read((tx) =>",
+    kind: 'exempt',
+    reason:
+      'the deletion runner counts the stored files, a number only; platform.staff_audit and the certificate keep the record',
+  },
+  {
+    file: 'lifecycle/retained.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `readRetainedRows: ${RETAIN}`,
+  },
+  {
+    file: 'lifecycle/archive.ts',
+    expression: "return getTenantDb(tenantId, 'admin').read(async (tx) => {",
+    kind: 'exempt',
+    reason: `readPartPage of the lifecycle tick (no staff request): ${RETAIN}`,
+  },
+  {
+    file: 'lifecycle/export.ts',
+    expression: "tenantDb: (tenantId) => getTenantDb(tenantId, 'admin'),",
+    kind: 'logged',
+    reason: `liveSource: ${EXPORT_RUN}`,
+  },
+  {
+    file: 'lifecycle/branch.ts',
+    expression: "if (!isBranchState(state)) return getTenantDb(tenantId, 'admin');",
+    kind: 'logged',
+    reason: `exportSource on the live database: ${EXPORT_RUN}`,
+  },
+  {
+    file: 'lifecycle/branch.ts',
+    expression: 'return snapshotTenantDb(tenantId, override).read(fn);',
+    kind: 'logged',
+    reason: `exportSource on a branch: ${EXPORT_RUN}`,
+  },
+  {
+    file: 'lifecycle/branch.ts',
+    expression: '// (`snapshotTenantDb`, `closeSnapshot` of `@erp/db`)',
+    kind: 'comment',
+    reason: 'a comment of the export branch; opens nothing',
+  },
+  {
+    file: 'lifecycle/branch.ts',
+    expression: 'Tenant rows are read through `snapshotTenantDb` with the',
+    kind: 'comment',
+    reason: 'a comment of the export branch; opens nothing',
   },
   {
     file: 'config/upgrade.ts',
@@ -300,6 +348,21 @@ const REQUEST_PATHS = [
     verdict: 'exempt',
     reason:
       'creates the tenant: @erp/server provision writes its first configuration through commitChange (its own audit rows); no existing tenant data is read',
+  },
+  {
+    procedure: 'tenants.export',
+    file: 'lifecycle/export.ts',
+    name: 'createExportRunner',
+    verdict: 'logged',
+    reason: 'the runner runs after staffTenantDb logged the request; without that row no operation',
+  },
+  {
+    procedure: 'tenants.delete',
+    file: 'lifecycle/delete.ts',
+    name: 'createDeleteRunner',
+    verdict: 'exempt',
+    reason:
+      'the log goes with the tenant; platform.staff_audit and the certificate keep the record',
   },
   {
     procedure: 'recordStorage.tenant',
@@ -535,24 +598,9 @@ async function doneRollout(): Promise<string> {
   return id;
 }
 
-/** Calls a procedure; `tenants.export` answers a stream, read to its end. */
-async function call(procedure: string, input: unknown): Promise<number> {
-  if (procedure !== 'tenants.export')
-    return (await staff.call(procedure, input, owner.cookie)).status;
-  const res = await staff.fetch(
-    new Request(`https://${ADMIN_TEST_HOST}/api/rpc/tenants/export`, {
-      method: 'POST',
-      headers: {
-        'content-type': 'application/json',
-        origin: `https://${ADMIN_TEST_HOST}`,
-        cookie: owner.cookie,
-      },
-      body: JSON.stringify({ json: input }),
-    }),
-  );
-  await res.arrayBuffer();
-  return res.status;
-}
+/** Calls a procedure. */
+const call = async (procedure: string, input: unknown): Promise<number> =>
+  (await staff.call(procedure, input, owner.cookie)).status;
 
 /** A source with a window and nothing else (the request never opens a snapshot). */
 const windowOnly: RestoreSource = {
@@ -939,9 +987,16 @@ describe('fail closed', () => {
           [owner.staffId, `tenant:${a.tenantId}`],
         ),
       );
+    const operations = () =>
+      withConn('migrator', 'platform', (conn) =>
+        conn.query('select 1 from platform.tenant_operations where tenant_id = $1::uuid', [
+          a.tenantId,
+        ]),
+      );
     try {
       const before = (await accessRows(a.tenantId)).length;
       const exportsBefore = (await exportRows()).length;
+      const operationsBefore = (await operations()).length;
       const from = opened.length;
       const exported = await call('tenants.export', { tenantId: a.tenantId });
       expect(exported).toBeGreaterThanOrEqual(400);
@@ -957,6 +1012,8 @@ describe('fail closed', () => {
       expect(await accessRows(a.tenantId)).toHaveLength(before);
       // Nor the staff row of the export: it is written after the tenant's row.
       expect(await exportRows()).toHaveLength(exportsBefore);
+      // Nor an operation that a later tick would run: the export reads nothing, then or later.
+      expect(await operations()).toHaveLength(operationsBefore);
     } finally {
       setStaffTenantAccessForTests({ opened: (entry) => void opened.push(entry) });
     }

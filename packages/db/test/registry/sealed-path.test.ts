@@ -4,7 +4,7 @@
 // registry row and the sealed credentials of `client`, `admin` and `migrator`, written with the
 // functions of `pnpm db:databases` (tools/db/databases.mjs) from the target's own `_B` URLs and a
 // key list made here. Each path the app and the tools take is walked: tenant reads and
-// `commitChange` writes, an online step's `forEachTenant`, the isolation probe, `purgeTenantData`,
+// `commitChange` writes, an online step's `forEachTenant`, the isolation probe, `purgeTenantData`, the batch purge,
 // `tenantDatabaseIds` and the synchronous `tenantPool`; then the same paths without the key.
 //
 // This file is the only one that writes `b`'s credentials on `multi`; `afterAll` removes them, the
@@ -33,6 +33,7 @@ import { type Env, loadDbEnv } from '../../src/env.ts';
 import { probeIsolation } from '../../src/isolation-probe.ts';
 import { runOnline } from '../../src/online.ts';
 import { platformApi } from '../../src/platform-api.ts';
+import { purgeOrder, purgeTenantBatch } from '../../src/purge.ts';
 import { resetRegistryCaches, tenantDatabaseIds } from '../../src/registry.ts';
 import { loadSecretKeys, type RingKey } from '../../src/seal.ts';
 import { endTenantPools, purgeTenantData, tenantDbFor, tenantPool } from '../../src/tenant-db.ts';
@@ -331,6 +332,17 @@ describe('a tenant database reached only through sealed credentials (target mult
     }
   });
 
+  it('5c. the batch purge of a deletion (purgeOrder, purgeTenantBatch) as admin reaches b (T11F merged with TS6A)', async () => {
+    const order = await purgeOrder('b', env);
+    const before = await rowsOf('b');
+    const [table] = order.filter((name) => (before[`tenant.${name}`] ?? 0) > 0);
+    if (!table) throw new Error('the tenant of this file has no row on b');
+    expect(await purgeTenantBatch(tenantId(), table, 10_000, env)).toBe(before[`tenant.${table}`]);
+    expect(await purgeTenantBatch(tenantId(), table, 10_000, env)).toBe(0);
+    const { [`tenant.${table}`]: _gone, ...rest } = before;
+    expect(await rowsOf('b')).toEqual(rest);
+  });
+
   it('6. purgeTenantData as admin empties the rows of the tenant on b and leaves its hosting row', async () => {
     await purgeTenantData(tenantId(), env);
     const onB = await rowsOf('b');
@@ -378,6 +390,7 @@ describe('a tenant database reached only through sealed credentials (target mult
         expectSeal(await rejection(commitChange(tenantDbFor(tenantId(), role, bad), change('no'))));
       }
       expectSeal(await rejection(purgeTenantData(tenantId(), bad)));
+      expectSeal(await rejection(purgeOrder('b', bad)));
       expectSeal(await rejection(probeIsolation({ env: bad, databaseIds: ['b'] })));
       for (const error of errors) expectClean(error);
     }
