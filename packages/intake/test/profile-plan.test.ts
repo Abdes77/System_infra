@@ -281,6 +281,48 @@ describe('planFromProfile', () => {
     expect(fieldOf(plan, 'sales', 'stage')?.transform).toMatchObject({ other: 'error' });
   });
 
+  it('plan: a blank own word that nothing overrides is no value and no issue', () => {
+    const issuesOf = (table: ReturnType<typeof sales>) => {
+      const { plan } = run(ledgerProfile(), { tables: [table] });
+      const object = objectOf(plan, 'sales');
+      return table.rows.map((row) =>
+        applyPlan(object, table.columns, row).issues.map(({ code }) => code),
+      );
+    };
+    const table = sales([
+      [null, 'no', 'no'],
+      [' ', 'no', null],
+      [null, null, null],
+      [null, 'no', 'yes'],
+      ['Offer sent', 'no', 'no'],
+    ]);
+    const { plan } = run(ledgerProfile(), { tables: [table] });
+    expect(valuesOf(plan, table, 'stage')).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      option('lost'),
+      word('Offer sent'),
+    ]);
+    expect(issuesOf(table)).toEqual([[], [], [], [], []]);
+    // Beside a combination that means two options every key without an entry stays an issue.
+    const lost = sales([
+      [null, 'no', 'no'],
+      ['New', 'yes', null],
+      ['New', null, 'yes'],
+    ]);
+    expect(issuesOf(lost)).toEqual([['unknown_option'], ['unknown_option'], ['unknown_option']]);
+    // So does one whose overriding option the workspace no longer has: it said something.
+    const targets = profileTargets();
+    const stage = targets.flatMap(({ fields }) => fields).find(({ key }) => key === 'stage');
+    if (stage?.options) stage.options = stage.options.filter(({ id }) => id !== 'won');
+    const gone = sales([[null, 'yes', null]]);
+    const object = objectOf(run(ledgerProfile(), { tables: [gone], targets }).plan, 'sales');
+    expect(applyPlan(object, gone.columns, gone.rows[0] ?? []).issues).toMatchObject([
+      { to: 'stage', code: 'unknown_option' },
+    ]);
+  });
+
   it('plan: without the deciding columns the field is alone', () => {
     const table = sales([['New', null, null]]);
     without(table, 'Is won');

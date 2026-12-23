@@ -9,9 +9,9 @@
     {
       "id": "accounts",
       "recognise": {
-        "required": [["record id"], ["account name"], ["account owner id"]],
+        "required": [["record id"], ["account name"], ["account owner"]],
         "optional": [
-          ["account owner"],
+          ["account owner id"],
           ["created by id"],
           ["created by"],
           ["modified by id"],
@@ -466,8 +466,9 @@
     {
       "id": "contacts",
       "recognise": {
-        "required": [["record id"], ["last name"], ["contact owner id"]],
+        "required": [["record id"], ["last name"], ["account name"]],
         "optional": [
+          ["contact owner id"],
           ["contact owner"],
           ["created by id"],
           ["created by"],
@@ -481,7 +482,6 @@
           ["lead source"],
           ["first name"],
           ["account name id"],
-          ["account name"],
           ["vendor name"],
           ["vendor name id"],
           ["email"],
@@ -1003,9 +1003,9 @@
     {
       "id": "leads",
       "recognise": {
-        "required": [["record id"], ["last name"], ["lead owner id"]],
+        "required": [["record id"], ["last name"], ["lead owner"]],
         "optional": [
-          ["lead owner"],
+          ["lead owner id"],
           ["created by id"],
           ["created by"],
           ["modified by id"],
@@ -1827,9 +1827,9 @@
     {
       "id": "tasks",
       "recognise": {
-        "required": [["record id"], ["subject"], ["task owner id"]],
+        "required": [["record id"], ["subject"], ["task owner"]],
         "optional": [
-          ["task owner"],
+          ["task owner id"],
           ["created by id"],
           ["created by"],
           ["modified by id"],
@@ -2261,7 +2261,7 @@
     {
       "id": "meetings",
       "recognise": {
-        "required": [["from"], ["to"], ["host"]]
+        "required": [["record id"], ["from"], ["to"], ["host"]]
       },
       "leaveOut": true,
       "reason": "Meetings: they are not taken over as records."
@@ -2277,7 +2277,7 @@
     {
       "id": "products",
       "recognise": {
-        "required": [["product name"], ["product code"]]
+        "required": [["record id"], ["product name"], ["product code"]]
       },
       "leaveOut": true,
       "reason": "A price list: the CRM template has no record type for products."
@@ -2285,7 +2285,7 @@
     {
       "id": "vendors",
       "recognise": {
-        "required": [["vendor name"], ["vendor owner id"]]
+        "required": [["record id"], ["vendor name"], ["vendor owner"]]
       },
       "leaveOut": true,
       "reason": "Suppliers: the CRM template has no record type for them."
@@ -2293,7 +2293,7 @@
     {
       "id": "campaigns",
       "recognise": {
-        "required": [["campaign name"], ["campaign owner id"]]
+        "required": [["record id"], ["campaign name"], ["campaign owner"]]
       },
       "leaveOut": true,
       "reason": "Marketing campaigns: the CRM template has no record type for them."

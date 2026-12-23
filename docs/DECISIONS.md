@@ -6147,6 +6147,9 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS06, chosen: `Related To` by name is tried among deals by `Deal Name` and accounts by `Account Name`; `Contact Name` and `Reporting To` alone link nothing, since contacts have no column with the whole name.
 - TIMPPS06, chosen: Salesforce tables are known by `SystemModstamp` and their own columns, Zoho accounts, contacts, leads and tasks by `Record Id` and the id of their owner; the headers that recognise left-out tables not in the notes (campaigns, members, quotes, the owner id of vendors and campaigns) are from memory.
 - TIMPPS06, chosen: Zoho's priorities `Highest` and `Lowest` join `high` and `low`; a task status `Completed` is done, the other fixed words are not, any further word is an issue of its row.
+- TIMPPS06, chosen in review: Salesforce accounts also need `Website`, contacts `MailingCity`, notes `IsPrivate`: without them the quotes and orders of a real backup became companies, and its users and campaign members (which may have `AccountId`) contacts.
+- TIMPPS06, chosen in review, in place of the owner ids above: Zoho accounts, leads, tasks, vendors and campaigns are known by the name column of their owner, contacts by `Account Name`; the note could not confirm the `.id` headers, and the links by name are for exports without them. Every Zoho table needs a column of Zoho's own or `Record Id`, so a price list from elsewhere is not left out.
+- TIMPPS06, chosen in review: an overridden choice whose own cell is blank, with no other column deciding, is no value and no issue (`profile-plan.ts`): its `other` is `empty` when such a row is there and no combination is lost, else `error` as before.
 
 ## Final build, track TADL
 

@@ -9,7 +9,7 @@
     {
       "id": "accounts",
       "recognise": {
-        "required": [["systemmodstamp"], ["name"], ["billingcity"]],
+        "required": [["systemmodstamp"], ["name"], ["billingcity"], ["website"]],
         "optional": [
           ["id"],
           ["type"],
@@ -17,7 +17,6 @@
           ["industry"],
           ["phone"],
           ["fax"],
-          ["website"],
           ["billingstreet"],
           ["billingstate"],
           ["billingpostalcode"],
@@ -396,7 +395,7 @@
     {
       "id": "contacts",
       "recognise": {
-        "required": [["systemmodstamp"], ["lastname"], ["accountid"]],
+        "required": [["systemmodstamp"], ["lastname"], ["accountid"], ["mailingcity"]],
         "optional": [
           ["id"],
           ["salutation"],
@@ -417,7 +416,6 @@
           ["leadsource"],
           ["description"],
           ["mailingstreet"],
-          ["mailingcity"],
           ["mailingstate"],
           ["mailingpostalcode"],
           ["mailingcountry"],
@@ -2055,10 +2053,9 @@
     {
       "id": "notes",
       "recognise": {
-        "required": [["systemmodstamp"], ["parentid"], ["title"], ["body"]],
+        "required": [["systemmodstamp"], ["parentid"], ["title"], ["body"], ["isprivate"]],
         "optional": [
           ["id"],
-          ["isprivate"],
           ["ownerid"],
           ["createddate"],
           ["createdbyid"],

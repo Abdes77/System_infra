@@ -271,13 +271,16 @@ interface Deciding {
   words: Record<string, OptionRef>;
 }
 
-/** The option of one combination of cells: the first is the field's own, the rest decide it. */
+/**
+ * The option of one combination of cells: the first is the field's own, the rest decide it. `'none'`:
+ * no option is meant, the own cell is blank and no other decides. `null`: one is meant and is lost.
+ */
 function answer(
   cells: readonly string[],
   deciding: readonly Deciding[],
   own: Record<string, OptionRef>,
   options: ReadonlySet<string>,
-): OptionRef | null {
+): OptionRef | 'none' | null {
   const word = cells[0] ?? '';
   const ownWord = word !== '' && word.length <= LIMITS.label ? { newOption: word } : null;
   for (const { at, words } of deciding) {
@@ -285,7 +288,7 @@ function answer(
     const ref = cell === '' ? null : findOption(words, cell);
     if (ref !== null) return 'optionId' in ref && options.has(ref.optionId) ? ref : ownWord;
   }
-  return word === '' ? null : (findOption(own, word) ?? ownWord);
+  return word === '' ? 'none' : (findOption(own, word) ?? ownWord);
 }
 
 /** One choice over the field's column and those that override it; null with too many of them. */
@@ -309,7 +312,7 @@ function combined(
   const positions = columns.map((header) => positionOf(entry.table, header));
   const options = new Set(field?.options?.map(({ id }) => id));
   const seen = new Set<string>();
-  const answers = new Map<string, OptionRef>();
+  const answers = new Map<string, OptionRef | 'none'>();
   const doubtful = new Set<string>();
   for (const row of entry.table.rows) {
     const cells = positions.map((at) => cellText(row, at));
@@ -325,12 +328,22 @@ function combined(
   }
   // `findOption` also finds a key by its normalized form, so no key of a doubtful form may stay.
   const forms = new Set([...doubtful].map(normalizeHeader));
-  const map = [...answers].filter(
-    ([key]) => !doubtful.has(key) && !forms.has(normalizeHeader(key)) && key !== '__proto__',
+  const blank = new Set(
+    [...answers].flatMap(([key, ref]) => (ref === 'none' ? [normalizeHeader(key)] : [])),
   );
+  const map = [...answers].flatMap(([key, ref]): [string, OptionRef][] => {
+    if (ref === 'none') return [];
+    const form = normalizeHeader(key);
+    if (blank.has(form)) doubtful.add(key);
+    const isLost = doubtful.has(key) || forms.has(form) || key === '__proto__';
+    return isLost ? [] : [[key, ref]];
+  });
+  // A row without a word is no fault, but the plan can say so only of every key without an entry:
+  // beside a lost combination an issue too many is better than one too few.
+  const other = blank.size > 0 && doubtful.size === 0 ? 'empty' : 'error';
   return {
     from: { columns, join: COMBINED },
-    transform: { kind: 'choice', map: Object.fromEntries(map), other: 'error' },
+    transform: { kind: 'choice', map: Object.fromEntries(map), other },
   };
 }
 

@@ -450,7 +450,7 @@ Limits:
 
 No real export file was available. The headers are the API names of the full backup (Data Export), the same in every language. The labels of a report export are no aliases: such a file has no ids and another form of dates, and the Swedish labels of the note (2.5) are guesses for reports.
 
-A table is known by `SystemModstamp` and columns of its own object, so a list of people from elsewhere is none of them.
+A table is known by `SystemModstamp` and columns of its own object, so a list of people from elsewhere is none of them. Three of these columns keep out tables that look alike: `MailingCity` the users and campaign members (both may have `LastName` and `AccountId`), `Website` the quotes and orders (both have `Name` and `BillingCity`), `IsPrivate` the posts of the feed (`Title`, `Body`, `ParentId`). An export made without one of them is not recognised and goes to the rules.
 
 ### accounts
 
@@ -469,17 +469,17 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `BillingState` | | `address` | `salesforce.md` 2.4 |
 | `BillingPostalCode` | | `address` | `salesforce.md` 2.4 |
 | `BillingCountry` | | `address` | `salesforce.md` 2.4 |
-| `BillingStateCode` | | none: duplicate | `salesforce.md` 2.4 |
-| `BillingCountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `BillingStateCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `BillingCountryCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
 | `ShippingStreet` | | `shipping_address` | `salesforce.md` 2.4 |
 | `ShippingCity` | | `shipping_address` | `salesforce.md` 2.4 |
 | `ShippingState` | | `shipping_address` | `salesforce.md` 2.4 |
 | `ShippingPostalCode` | | `shipping_address` | `salesforce.md` 2.4 |
 | `ShippingCountry` | | `shipping_address` | `salesforce.md` 2.4 |
-| `ShippingStateCode` | | none: duplicate | `salesforce.md` 2.4 |
-| `ShippingCountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `ShippingStateCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `ShippingCountryCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
 | `AnnualRevenue` | | `annual_revenue` | `salesforce.md` 2.4 |
-| `CurrencyIsoCode` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `salesforce.md` 2.4; the other names memory |
+| `CurrencyIsoCode` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `salesforce.md` 2.4, marked [M]; the other names memory |
 | `NumberOfEmployees` | | `employees` | `salesforce.md` 2.4 |
 | `Description` | | `description` | `salesforce.md` 2.4 |
 | `AccountSource` | | `lead_source` | `salesforce.md` 2.4 |
@@ -492,13 +492,13 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
 | `IsDeleted` | | none: system | `salesforce.md` 2.4 |
 | `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
-| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
 | `MasterRecordId` | | none: system | `salesforce.md` 2.4 |
 | `Jigsaw` | | none: system | `salesforce.md` 2.4 |
-| `IsPersonAccount` | | `is_person` | `salesforce.md` 2.4 |
-| `PersonEmail` | | `email` | `salesforce.md` 2.4 |
-| `FirstName` | | none: duplicate | `salesforce.md` 2.4 |
-| `LastName` | | none: duplicate | `salesforce.md` 2.4 |
+| `IsPersonAccount` | | `is_person` | `salesforce.md` 2.4, marked [M] |
+| `PersonEmail` | | `email` | `salesforce.md` 2.4, marked [M] |
+| `FirstName` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `LastName` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
 
 ### contacts
 
@@ -529,15 +529,15 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `MailingState` | | `address` | `salesforce.md` 2.4 |
 | `MailingPostalCode` | | `address` | `salesforce.md` 2.4 |
 | `MailingCountry` | | `address` | `salesforce.md` 2.4 |
-| `MailingStateCode` | | none: duplicate | `salesforce.md` 2.4 |
-| `MailingCountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `MailingStateCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `MailingCountryCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
 | `OtherStreet` | | `other_address` | `salesforce.md` 2.4 |
 | `OtherCity` | | `other_address` | `salesforce.md` 2.4 |
 | `OtherState` | | `other_address` | `salesforce.md` 2.4 |
 | `OtherPostalCode` | | `other_address` | `salesforce.md` 2.4 |
 | `OtherCountry` | | `other_address` | `salesforce.md` 2.4 |
-| `OtherStateCode` | | none: duplicate | `salesforce.md` 2.4 |
-| `OtherCountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `OtherStateCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `OtherCountryCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
 | `HasOptedOutOfEmail` | | `email_opt_out` | `salesforce.md` 2.4 |
 | `HasOptedOutOfFax` | | `fax_opt_out` | `salesforce.md` 2.4 |
 | `DoNotCall` | | `do_not_call` | `salesforce.md` 2.4 |
@@ -553,10 +553,10 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
 | `IsDeleted` | | none: system | `salesforce.md` 2.4 |
 | `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
-| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
 | `MasterRecordId` | | none: system | `salesforce.md` 2.4 |
 | `Jigsaw` | | none: system | `salesforce.md` 2.4 |
-| `CurrencyIsoCode` | | none: system | `salesforce.md` 2.4 |
+| `CurrencyIsoCode` | | none: system | `salesforce.md` 2.4, marked [M] |
 
 ### leads
 
@@ -574,8 +574,8 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `State` | | `address` | `salesforce.md` 2.4 |
 | `PostalCode` | | `address` | `salesforce.md` 2.4 |
 | `Country` | | `address` | `salesforce.md` 2.4 |
-| `StateCode` | | none: duplicate | `salesforce.md` 2.4 |
-| `CountryCode` | | none: duplicate | `salesforce.md` 2.4 |
+| `StateCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
+| `CountryCode` | | none: duplicate | `salesforce.md` 2.4, marked [M] |
 | `Phone` | | `phone` | `salesforce.md` 2.4 |
 | `MobilePhone` | | `mobile_phone` | `salesforce.md` 2.4, marked [M] |
 | `Fax` | | `fax` | `salesforce.md` 2.4, marked [M] |
@@ -587,7 +587,7 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `Industry` | | `industry` | `salesforce.md` 2.4 |
 | `Rating` | | `rating` | `salesforce.md` 2.4 |
 | `AnnualRevenue` | | `annual_revenue` | `salesforce.md` 2.4 |
-| `CurrencyIsoCode` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `salesforce.md` 2.4; the other names memory |
+| `CurrencyIsoCode` | `Currency`, `Currency code`, `Currency ISO code` | `currency` | `salesforce.md` 2.4, marked [M]; the other names memory |
 | `NumberOfEmployees` | | `employees` | `salesforce.md` 2.4 |
 | `HasOptedOutOfEmail` | | `email_opt_out` | `salesforce.md` 2.4, marked [M] |
 | `DoNotCall` | | `do_not_call` | `salesforce.md` 2.4, marked [M] |
@@ -605,7 +605,7 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
 | `IsDeleted` | | none: system | `salesforce.md` 2.4 |
 | `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
-| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
 | `MasterRecordId` | | none: system | `salesforce.md` 2.4 |
 | `Jigsaw` | | none: system | `salesforce.md` 2.4 |
 
@@ -645,7 +645,7 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
 | `IsDeleted` | | none: system | `salesforce.md` 2.4 |
 | `LastActivityDate` | | `last_activity` | `salesforce.md` 2.4 |
-| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
 
 ### tasks
 
@@ -691,8 +691,8 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
 | `IsDeleted` | | none: system | `salesforce.md` 2.4 |
 | `LastActivityDate` | | none: system | `salesforce.md` 2.4 |
-| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
-| `CurrencyIsoCode` | | none: system | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
+| `CurrencyIsoCode` | | none: system | `salesforce.md` 2.4, marked [M] |
 
 ### notes
 
@@ -711,7 +711,7 @@ A table is known by `SystemModstamp` and columns of its own object, so a list of
 | `SystemModstamp` | | none: system | `salesforce.md` 2.4 |
 | `IsDeleted` | | none: system | `salesforce.md` 2.4 |
 | `LastActivityDate` | | none: system | `salesforce.md` 2.4 |
-| `RecordTypeId` | | none: system | `salesforce.md` 2.4 |
+| `RecordTypeId` | | none: system | `salesforce.md` 2.4, marked [M] |
 
 | Left out | Reason |
 | --- | --- |
@@ -730,7 +730,7 @@ The headers that recognise the tables left out, and the reasons to leave them ou
 
 Limits:
 
-- mixed-ids: `WhatId` of a task and `ParentId` of a note may name records of several types; each link is tried, and the notices of those that find nothing are false alarms.
+- mixed-ids: `WhatId` of a task and `ParentId` of a note may name records of several types, and `WhoId` of a task a lead, for which a task has no field; each link is tried, and the notices of those that find nothing are false alarms.
 - split-parent: when a table that links point at comes in several files, those links are not made and stay open.
 - missing-required: a contact without a last name, a lead or account without a name, an opportunity without a name or stage, a task without a subject and a note without title and text are refused by the store.
 - row-filter: converted leads and private notes are not left out; the fields `converted` and `private` mark them.
@@ -740,7 +740,7 @@ Limits:
 
 No real export file was available. The headers are the field labels in English; a customer who renamed a field, or whose account is in another language, exports other headers, and no label was translated.
 
-A table is known by `Record Id` and columns of its own module; accounts, contacts, leads and tasks by the id of their owner.
+A table is known by `Record Id` and columns of its own module: accounts, leads and tasks by the name column of their owner, contacts by `Account Name` (HubSpot has a `Contact owner` too). No `.id` column is needed, since the note could not confirm their headers.
 
 ### accounts
 
@@ -971,10 +971,10 @@ A table is known by `Record Id` and columns of its own module; accounts, contact
 | `vendors` | Suppliers: the CRM template has no record type for them. |
 | `campaigns` | Marketing campaigns: the CRM template has no record type for them. |
 
-The headers that recognise the tables left out come from the note (2.4) or, for the id of the owner of vendors and campaigns, from memory by the pattern of the others.
+The headers that recognise the tables left out come from the note (2.4) or, for `Vendor Name` with `Vendor Owner`, from its pattern for every module.
 
 - A link is made by the `.id` column; without it by the name, where the file of the other module has a column with that name. Contacts have no column with the whole name, so a `Contact Name` alone links nothing.
-- A list view or module export without the owner id of accounts, contacts, leads or tasks is not recognised and goes to the rules.
+- An export without `Record Id`, without the owner of accounts, leads or tasks, or without the account of contacts is not recognised and goes to the rules.
 
 Limits:
 

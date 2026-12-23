@@ -18,6 +18,7 @@ import {
 import { groupHeaders } from '../../packages/intake/src/profile-match.ts';
 import { FRESH } from '../../packages/intake/test/fixtures/fresh/index.ts';
 import { FIXTURES, HELD_OUT } from '../../packages/intake/test/fixtures/index.ts';
+import { readSource } from '../../packages/intake-files/src/index.ts';
 import { EXPORTS } from '../../templates/crm/intake/fixtures/index.ts';
 import type { ExportTable, VendorExport } from '../../templates/crm/intake/fixtures/types.ts';
 import {
@@ -451,6 +452,86 @@ describe('all profiles', () => {
   });
 });
 
+// ---------- what the fixtures of a system do not show ----------
+
+/** Tables of a Salesforce backup beside or fuller than those of the fixture (salesforce.md 2.4). */
+const SALESFORCE_TABLES: [name: string, columns: string, profileTable: string | null][] = [
+  [
+    'User', // with a customer portal its users have an account and a contact
+    'Id Username LastName FirstName Name CompanyName Division Department Title Street City State PostalCode Country Email Phone Fax MobilePhone Alias IsActive UserType ManagerId ContactId AccountId CreatedDate CreatedById LastModifiedDate LastModifiedById SystemModstamp',
+    'users',
+  ],
+  [
+    'Quote',
+    'Id OwnerId IsDeleted Name CreatedDate CreatedById LastModifiedDate LastModifiedById SystemModstamp OpportunityId AccountId ContactId QuoteNumber Status ExpirationDate Description Subtotal TotalPrice BillingName BillingStreet BillingCity BillingState BillingPostalCode BillingCountry ShippingStreet ShippingCity ShippingState ShippingPostalCode ShippingCountry Email Phone Fax',
+    'quotes',
+  ],
+  [
+    'CampaignMember',
+    'Id CampaignId LeadId ContactId AccountId Status HasResponded Salutation Name FirstName LastName Title Street City State PostalCode Country Email Phone Fax MobilePhone Description LeadSource CompanyOrAccount SystemModstamp',
+    'campaign-members',
+  ],
+  [
+    'Campaign',
+    'Id Name ParentId Type Status StartDate EndDate ExpectedRevenue Description NumberOfLeads NumberOfContacts OwnerId SystemModstamp',
+    'campaigns',
+  ],
+  [
+    'Order',
+    'Id OwnerId AccountId Name Status Type OrderNumber BillingStreet BillingCity BillingState BillingPostalCode BillingCountry ShippingCity Description SystemModstamp',
+    null,
+  ],
+  ['FeedItem', 'Id ParentId Type Title Body LinkUrl CreatedById CreatedDate SystemModstamp', null],
+  [
+    'Attachment',
+    'Id ParentId Name ContentType BodyLength Body Description IsPrivate OwnerId SystemModstamp',
+    null,
+  ],
+];
+
+describe('exports the fixtures do not show', () => {
+  it.each(SALESFORCE_TABLES)('look-alike: salesforce %s', (name, columns, profileTable) => {
+    const match = matchProfile([{ name, columns: columns.split(' ') }], PROFILES);
+    expect(match?.tables[0]?.profileTable ?? null).toBe(profileTable);
+  });
+
+  it('by name: a Zoho export without the id columns is recognised and linked by name', async () => {
+    const made = EXPORTS.find(({ id }) => id === 'zoho-crm');
+    if (!made) throw new Error('no export zoho-crm');
+    const planned = await planExport(made, {
+      read: async (input) => {
+        const result = await readSource(input);
+        if (!result.ok) return result;
+        const tables = result.bundle.tables.map(({ name, columns, rows }) => {
+          const kept = columns.flatMap((column, c) => (/\.id$/.test(column) ? [] : [c]));
+          return {
+            name,
+            columns: columns.filter((_, c) => kept.includes(c)),
+            rows: rows.map((row) => kept.map((c) => row[c] ?? null)),
+          };
+        });
+        return { ...result, bundle: { ...result.bundle, tables } };
+      },
+    });
+    expect(planned.match?.tables).toEqual(
+      made.tables.flatMap(({ name, profileTable }) =>
+        profileTable === null ? [] : [{ table: name, profileTable }],
+      ),
+    );
+    const links = planned.objects.flatMap(({ target, fields }) =>
+      fields.flatMap(({ to, transform }) =>
+        transform.kind === 'reference' && 'typeKey' in target
+          ? [`${target.typeKey}.${valueKey(to)}`]
+          : [],
+      ),
+    );
+    expect(links).toEqual(
+      expect.arrayContaining(['contact.company', 'deal.company', 'task.deal', 'task.company']),
+    );
+    expect(linkFaults(planned).filter((fault) => !fault.startsWith('Notes'))).toEqual([]);
+  });
+});
+
 // ---------- tables of no known system ----------
 
 /** What the profiles take of tables that are none of theirs: each alone, then all together. */
@@ -599,6 +680,15 @@ describe('tables of no known system', () => {
       taken([
         { says: 'a bare list', columns: ['Name', 'Email', 'Phone', 'City', 'Company'] },
         { says: 'a bare Swedish list', columns: ['Namn', 'E-post', 'Telefon', 'Ort', 'Företag'] },
+      ]),
+    ).toEqual([]);
+  });
+
+  it('none: no profile takes a bare price list or list of messages', () => {
+    expect(
+      taken([
+        { says: 'a price list', columns: ['Product name', 'Product code', 'Unit price'] },
+        { says: 'a list of messages', columns: ['From', 'To', 'Host', 'Subject', 'Date'] },
       ]),
     ).toEqual([]);
   });
