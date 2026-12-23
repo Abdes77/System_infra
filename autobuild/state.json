@@ -4,8 +4,100 @@
   "started_at": "2026-12-23T20:58:07Z",
   "runner": "01Mqro97SAawujznrhY568RP",
   "lean": false,
-  "current": null,
-  "steps": {},
+  "current": {
+    "id": "TUI08S01",
+    "phase": "build",
+    "attempt": 1,
+    "base": "83ba4e9671b5e0973e177c8551d1e2ea68177eea",
+    "issued": true,
+    "issued_at": "2026-12-23T20:58:09Z"
+  },
+  "steps": {
+    "TUI08S01": {
+      "status": "todo",
+      "attempts": 1
+    },
+    "TUI08S02": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S03": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S04": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S05": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S06": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S07a": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S07b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S08": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S09": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S10": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S11": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S12": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S13": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S14": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S15": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16b": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S16c": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S17": {
+      "status": "todo",
+      "attempts": 0
+    },
+    "TUI08S18": {
+      "status": "todo",
+      "attempts": 0
+    }
+  },
   "known": [
     "TUI08S01",
     "TUI08S02",
@@ -29,5 +121,6 @@
     "TUI08S17",
     "TUI08S18"
   ],
-  "watchdog": null
+  "watchdog": "trig_016bCzExRg5NnwdC7NeyZj1W",
+  "runner_started_at": "2026-12-23T20:58:24Z"
 }
