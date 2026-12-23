@@ -40,6 +40,19 @@ import {
   UUID,
 } from './get.ts';
 
+/**
+ * The cause of a write that put a record back from a restored copy (write-back.ts), as stored:
+ * the copy, the request, the moment of the copy, and whether the record was brought back from
+ * deleted.
+ */
+export interface CopyCause {
+  kind: 'copy';
+  copyId: string;
+  requestId: string;
+  at: string;
+  restored: boolean;
+}
+
 /** One version of a record as the store writes it; the optional members are `null` when absent. */
 export interface VersionRow {
   typeId: string;
@@ -51,8 +64,8 @@ export interface VersionRow {
   changes: FieldChanges;
   /** Set when a save was merged: the `expectedVersion` it came with. */
   baseVersion?: number | null;
-  /** Set for system writes. */
-  cause?: HistoryCause | null;
+  /** Set for system writes and for a write back from a copy. */
+  cause?: HistoryCause | CopyCause | null;
   actorUserId?: string | null;
   actorStaffId?: string | null;
   /** The `commandId` of the save, if any. */

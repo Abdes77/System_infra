@@ -31,6 +31,9 @@ export type WriteChanges = Record<string, [FieldValue | null, FieldValue | null]
  * branch through a `multiReference` field sees them (design part 12, 2.9), and before the unique
  * keys and the files, which are refused only after the permission checks (records.md §6.8): a
  * caller who may not save this row learns nothing about the values or files of other records.
+ *
+ * `filesBack` (a write back from a copy): an added file id is one the record held before, taken
+ * back by `claimFiles` instead of claimed.
  */
 export async function afterSave(
   tx: TenantWriteTx,
@@ -40,13 +43,15 @@ export async function afterSave(
   changes: WriteChanges,
   version: VersionRow,
   newRowAllowed?: () => Promise<void>,
+  options: { filesBack?: boolean } = {},
 ): Promise<void> {
   await syncSearchIndex(tx, type, id, raw.vals ?? {});
   await maintainIndex(tx, type, id);
   await syncLinks(tx, type, id, changes);
   if (newRowAllowed) await newRowAllowed();
   await syncUniqueKeys(tx, type, id, changes);
-  await claimFiles(tx, type, id, { userId: version.actorUserId ?? null }, changes);
+  const actor = { userId: version.actorUserId ?? null, back: options.filesBack === true };
+  await claimFiles(tx, type, id, actor, changes);
   await writeVersion(tx, version);
 }
 

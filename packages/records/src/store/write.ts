@@ -133,10 +133,50 @@ function splitValues(type: RecordTypeDef, values: ValuesPatch, split: boolean) {
   return { cols, json, long, cleared, jsonColumn: type.storage === 'json' ? 'data' : 'extra' };
 }
 
-const asJson = (changes: Changes): Json => changes as unknown as Json;
+/**
+ * The `SET` items that write `patch` over a stored row of `type` (alias `r`; a `null` clears the
+ * value), their parameters pushed to `params`. `split`: as `splitValues`.
+ */
+export function patchSets(
+  type: RecordTypeDef,
+  patch: ValuesPatch,
+  split: boolean,
+  params: unknown[],
+): string[] {
+  const { cols, json, long, cleared, jsonColumn } = splitValues(type, patch, split);
+  const sets: string[] = [];
+  for (const c of cols) {
+    params.push(c.value);
+    sets.push(`${c.column} = $${params.length}::${c.cast}`);
+  }
+  // A long-text value that is set or cleared leaves `data` too, where a value saved before the
+  // split may still sit: the read takes `data_long` first, then `data` (2.20).
+  const moved = [...Object.keys(long), ...cleared];
+  let from = `r.${jsonColumn}`;
+  if (moved.length > 0) {
+    params.push(JSON.stringify(moved));
+    from = `(r.data - array(select jsonb_array_elements_text($${params.length}::jsonb)))`;
+    const keep =
+      cleared.length > 0
+        ? `(r.data_long - array(select jsonb_array_elements_text($${params.length + 1}::jsonb)))`
+        : 'r.data_long';
+    if (cleared.length > 0) params.push(JSON.stringify(cleared));
+    params.push(JSON.stringify(long));
+    sets.push(`data_long = ${keep} || $${params.length}::jsonb`);
+  }
+  if (Object.keys(json).length > 0) {
+    params.push(JSON.stringify(json));
+    sets.push(`${jsonColumn} = jsonb_strip_nulls(${from} || $${params.length}::jsonb)`);
+  } else if (moved.length > 0) {
+    sets.push(`data = ${from}`);
+  }
+  return sets;
+}
+
+export const asJson = (changes: Changes): Json => changes as unknown as Json;
 
 /** The stored values `stored` with `patch` over them: a `null` removes the value. */
-function storedOf(stored: Values, patch: ValuesPatch): Values {
+export function storedOf(stored: Values, patch: ValuesPatch): Values {
   const out: Values = { ...stored };
   for (const [field, value] of Object.entries(patch)) {
     if (value === null || value === undefined) Reflect.deleteProperty(out, field);
@@ -525,38 +565,13 @@ export async function update(
         // did not send included; one that does not refuses the update, the row unchanged.
         if (ruled) await checkRules(ctx, tx, type, merged(patch));
       }
-      const { cols, json, long, cleared, jsonColumn } = splitValues(
-        type,
-        patch,
-        tx.storage.records === 'split',
-      );
       const params: unknown[] = [ctx.actor.userId];
-      const sets = ['updated_at = now()', 'updated_by = $1::uuid', 'version = r.version + 1'];
-      for (const c of cols) {
-        params.push(c.value);
-        sets.push(`${c.column} = $${params.length}::${c.cast}`);
-      }
-      // A long-text value that is set or cleared leaves `data` too, where a value saved before the
-      // split may still sit: the read takes `data_long` first, then `data` (2.20).
-      const moved = [...Object.keys(long), ...cleared];
-      let from = `r.${jsonColumn}`;
-      if (moved.length > 0) {
-        params.push(JSON.stringify(moved));
-        from = `(r.data - array(select jsonb_array_elements_text($${params.length}::jsonb)))`;
-        const keep =
-          cleared.length > 0
-            ? `(r.data_long - array(select jsonb_array_elements_text($${params.length + 1}::jsonb)))`
-            : 'r.data_long';
-        if (cleared.length > 0) params.push(JSON.stringify(cleared));
-        params.push(JSON.stringify(long));
-        sets.push(`data_long = ${keep} || $${params.length}::jsonb`);
-      }
-      if (Object.keys(json).length > 0) {
-        params.push(JSON.stringify(json));
-        sets.push(`${jsonColumn} = jsonb_strip_nulls(${from} || $${params.length}::jsonb)`);
-      } else if (moved.length > 0) {
-        sets.push(`data = ${from}`);
-      }
+      const sets = [
+        'updated_at = now()',
+        'updated_by = $1::uuid',
+        'version = r.version + 1',
+        ...patchSets(type, patch, tx.storage.records === 'split', params),
+      ];
       const raw = await step.write(tx, cur, sets, params);
       const old: Values = before.vals ?? {};
       const changes: Changes = {};

@@ -51,12 +51,16 @@ function idsOf(value: FieldValue | null | undefined): string[] {
  * (null for a system write, which may add no file). An added id that cannot be claimed is
  * `ValidationError` with `{ path: <field id>, code: 'unknown_file' }` for each such field, raised
  * after every field was tried; the caller's transaction then rolls every claim back.
+ *
+ * `actor.back` (a write back from a copy, write-back.ts): nothing is claimed. An added id is taken
+ * back, `detached_at` cleared, when its row is held by exactly this field of this record and its
+ * bytes are kept; any other is `unknown_file`.
  */
 export async function claimFiles(
   tx: TenantWriteTx,
   type: RecordTypeDef,
   id: string,
-  actor: { userId: string | null },
+  actor: { userId: string | null; back?: boolean },
   changes: Changes,
 ): Promise<void> {
   const issues: ValidationIssue[] = [];
@@ -76,6 +80,17 @@ export async function claimFiles(
       );
     }
     if (added.length === 0) continue;
+    if (actor.back === true) {
+      const taken = await tx.query(
+        `update tenant.file_objects set detached_at = null
+         where tenant_id = $1::uuid and id = any($2::uuid[]) and type_id = $3::uuid
+           and record_id = $4::uuid and field_id = $5::uuid and deleted_at is null
+         returning 1`,
+        [tx.tenantId, added, type.id, id, field.id],
+      );
+      if (taken.length !== added.length) issues.push({ path: field.id, code: 'unknown_file' });
+      continue;
+    }
     // A write without a user (a system write) never adds a file.
     if (actor.userId === null) {
       issues.push({ path: field.id, code: 'unknown_file' });
@@ -113,9 +128,33 @@ export async function detachFiles(
   );
 }
 
-// ---------- reading a file through its record ----------
-
 const FILE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Those of `ids` that field `fieldId` of record `id` of `type` can hold again: their row belongs
+ * to exactly that type, record and field and their bytes are kept. The rows are locked until the
+ * transaction ends, so the daily sweep cannot remove one of them meanwhile.
+ */
+export async function filesKept(
+  tx: TenantWriteTx,
+  type: RecordTypeDef,
+  id: string,
+  fieldId: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  const asked = ids.filter((f) => FILE_ID.test(f));
+  if (asked.length === 0) return new Set();
+  const rows = await tx.query<{ id: string }>(
+    `select id::text as id from tenant.file_objects
+     where tenant_id = $1::uuid and id = any($2::uuid[]) and type_id = $3::uuid
+       and record_id = $4::uuid and field_id = $5::uuid and deleted_at is null
+     order by id for update`,
+    [tx.tenantId, asked, type.id, id, fieldId],
+  );
+  return new Set(rows.map((r) => r.id));
+}
+
+// ---------- reading a file through its record ----------
 
 /** What a file read through its record needs: the caller's store, schema and policy, the tenant. */
 export interface AttachmentAccess {

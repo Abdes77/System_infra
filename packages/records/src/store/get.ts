@@ -5,13 +5,16 @@
 // The seam (docs/design/part-02.md 2.15): `tableOf`, `indexTableOf` and `jsonRecordTable` are the
 // only way to name a record table. They read the storage state of the running tenant transaction
 // (`currentTenantStorage`) and throw outside one, so every statement that names a record table is
-// built inside the transaction that runs it, and no such text is kept for another transaction.
+// built inside the transaction that runs it, and no such text is kept for another transaction. Only
+// a read of another database (a restored copy, write-back.ts) names its layout itself: `tableOf`
+// and `rowColumns` take it as their last argument, and then ask no running transaction.
 import {
   type Actor,
   currentTenantStorage,
   ForbiddenError,
   type TenantDb,
   type TenantReadTx,
+  type TenantStorage,
   ValidationError,
 } from '@erp/db';
 import {
@@ -52,18 +55,24 @@ export function typeOf(ctx: StoreContext, typeId: unknown): RecordTypeDef {
   return type;
 }
 
-/** True when the running tenant transaction's records are in the split tables; throws outside one. */
-function splitLayout(): boolean {
-  return currentTenantStorage().records === 'split';
+/** Where the records of a tenant are stored (`tx.storage.records`). */
+export type RecordLayout = TenantStorage['records'];
+
+/**
+ * True when the records are in the split tables: those of `layout`, by default the layout of the
+ * running tenant transaction, which throws outside one.
+ */
+function splitLayout(layout: RecordLayout = currentTenantStorage().records): boolean {
+  return layout === 'split';
 }
 
 /**
  * The table of the records of every `json` type for the running tenant transaction (§1.1):
  * `tenant.records_v2` in the `split` layout, `tenant.records` in `legacy` and `copying`. For code
- * that has no type at hand. Throws outside a tenant transaction.
+ * that has no type at hand. Throws outside a tenant transaction, unless `layout` is given.
  */
-export function jsonRecordTable(): string {
-  return splitLayout() ? 'tenant.records_v2' : 'tenant.records';
+export function jsonRecordTable(layout?: RecordLayout): string {
+  return splitLayout(layout) ? 'tenant.records_v2' : 'tenant.records';
 }
 
 /**
@@ -77,10 +86,11 @@ export function indexTableOf(): string {
 /**
  * The table of a type, for SQL text (§1.1, §1.5): for a `json` type the table of the running
  * tenant transaction's layout, for a typed type its own table. Throws outside a tenant
- * transaction, for a typed type too, so a call site outside its transaction shows itself.
+ * transaction, for a typed type too, so a call site outside its transaction shows itself; with
+ * `layout`, the table in that layout and no running transaction is asked.
  */
-export function tableOf(type: RecordTypeDef): string {
-  const json = jsonRecordTable();
+export function tableOf(type: RecordTypeDef, layout?: RecordLayout): string {
+  const json = jsonRecordTable(layout);
   if (type.storage === 'json') return json;
   if (!type.table || !IDENT.test(type.table)) {
     throw new Error(`record type ${type.key} names no valid table`);
@@ -107,11 +117,11 @@ function storedJson(f: FieldSql): string {
 }
 
 /** The custom values of a row as one jsonb object keyed by field id (§1.4, §1.5). */
-function valuesSql(type: RecordTypeDef): string {
+function valuesSql(type: RecordTypeDef, layout?: RecordLayout): string {
   if (type.storage === 'json') {
     // In the split layout a long-text value is in `data_long` (a key there wins over one still in
     // `data`); a type the caller sees without a long-text field names no `data_long` (2.20).
-    return splitLayout() && hasLongText(type) ? '(r.data || r.data_long)' : 'r.data';
+    return splitLayout(layout) && hasLongText(type) ? '(r.data || r.data_long)' : 'r.data';
   }
   const parts = ['r.extra'];
   for (const field of type.fields) {
@@ -127,9 +137,9 @@ function valuesSql(type: RecordTypeDef): string {
 
 /**
  * The select list of a `RecordRow` over the row alias `r`. A read passes the type as the caller
- * sees it (`ReadAccess.visible`), a write the whole type.
+ * sees it (`ReadAccess.visible`), a write the whole type. `layout`: as `tableOf`.
  */
-export function rowColumns(type: RecordTypeDef): string {
+export function rowColumns(type: RecordTypeDef, layout?: RecordLayout): string {
   return [
     'r.id::text as id',
     'r.owner_id::text as owner_id',
@@ -138,7 +148,7 @@ export function rowColumns(type: RecordTypeDef): string {
     `${utcText('r.updated_at')} as updated_at`,
     'r.updated_by::text as updated_by',
     'r.version',
-    `${valuesSql(type)} as vals`,
+    `${valuesSql(type, layout)} as vals`,
   ].join(', ');
 }
 
