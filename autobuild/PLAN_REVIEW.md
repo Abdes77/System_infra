@@ -119,3 +119,7 @@ that is newer than the last such commit.
 
 ## Lines the session adds
 
+
+"--only check" (103 s, one core) runs beside the step's own tests in the gates of T13BS02A to T13BS07, since
+the gate of T13BS01 took 700 to 860 s one after another. Both must exit 0; no check left out, no limit changed. The
+KPI runs stay alone, because they measure time.
