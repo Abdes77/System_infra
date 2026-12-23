@@ -399,3 +399,4 @@ build moved from the owner's conversation to a session of its own on Opus.
 - 2026-12-23 23:48 UTC: bundle 4: MUST of the review repaired (b68ab8f1b: sender_proven, tenant migration 3618; 'automated' stops the turn; re-check when a tool runs); second look asked; database tests wait for K1's agent.
 - 2026-12-23 23:21 UTC: second look at bundle 4's repair: OK to merge with the keys off; six smaller points (A to F: Microsoft's header, one From address, history, START, half-taken messages, odd header parts) are closed now as well.
 - 2026-12-23 23:23 UTC: K1 on the final repair code, main alone, fresh databases: 191.2 s (met), 0 leaks of 3,018, full coverage. The database goes to bundle 4.
+- 2026-12-23 23:26 UTC: TAB1 16 of 18: S11 (attacks held on Fable, three small faults repaired), S12: KTB 3 met, KTB 4 missed (25.87 ms of 10), one repair step runs; 854f2429d passed to TAB2 and TAB3.
