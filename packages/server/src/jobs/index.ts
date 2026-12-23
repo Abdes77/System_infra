@@ -12,6 +12,7 @@ import { reportError } from '../middleware/report.ts';
 import { registerScheduleJobs } from '../schedule/jobs.ts';
 import { registerWebhookJobs } from '../webhooks/jobs.ts';
 import { registerWorkflowJobs } from '../workflows/index.ts';
+import { registerAiConversationsExpireJob } from './ai-conversations-expire.ts';
 import { registerBillingNoticeJob } from './billing-notice.ts';
 import { registerCommentsNotifyJob } from './comments-notify.ts';
 import { registerConnectionsOAuthRefreshJob } from './connections-oauth-refresh.ts';
@@ -19,6 +20,8 @@ import { registerFileJobs } from './file-jobs.ts';
 import { registerFormulaRecalcJob } from './formula-recalc.ts';
 import { registerFormulaRecomputeJob } from './formula-recompute.ts';
 import { registerFormulaReconcileJob } from './formula-reconcile.ts';
+import { registerImportSchedulesArmJob } from './import-schedules-arm.ts';
+import { registerImportSchedulesFireJob } from './import-schedules-fire.ts';
 import { registerInvitationEmailJob } from './invitation-email.ts';
 import { registerLifecycleSweepJob } from './lifecycle-sweep.ts';
 import { registerLimitsMeasureJob } from './limits-measure.ts';
@@ -73,6 +76,8 @@ export function registerServerJobs(): void {
   registerRecordJobs();
   registerRecordsImportJob();
   registerRecordsImportSweepJob();
+  registerImportSchedulesFireJob();
+  registerImportSchedulesArmJob();
   registerFileJobs();
   registerNotificationsDeliverJob();
   registerNotificationsDigestJob();
@@ -90,6 +95,7 @@ export function registerServerJobs(): void {
   registerReportsExportJobs();
   registerConnectionsOAuthRefreshJob();
   registerLifecycleSweepJob();
+  registerAiConversationsExpireJob();
   registerWebhookJobs();
   registerOutboxHandlers(outboxHandlers);
 }

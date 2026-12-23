@@ -28,6 +28,7 @@ import {
   commitChange,
   getTenantDb,
   type JsonObject,
+  RESTORE_SWAP_SQL,
   restoreStagePut,
   TENANT_TABLES,
   type TenantTableInfo,
@@ -75,6 +76,7 @@ import {
   snapshotRows,
   stagePages,
   stateDiff,
+  targetOf,
   tenantState,
 } from './swap-support.ts';
 
@@ -1150,6 +1152,101 @@ describe('a record layout change between the check and the swap', () => {
     },
     RUN_CASE_MS,
   );
+});
+
+describe('TS10A: a placement and its column rows (design part-33 3.2)', () => {
+  it('restore_swap puts back a placement in created with its table and a live column row, exactly', async () => {
+    const tenantId = t.tenantId;
+    const typeId = newId();
+    const fieldId = newId();
+    const table = `rt_m_${newId().replaceAll('-', '')}${'0'.repeat(8)}`;
+    const PLACEMENTS = 'record_type_placements';
+    const COLUMNS = 'record_type_columns';
+    const rowsOf = (qq: (text: string, params?: unknown[]) => Promise<unknown[]>, name: string) =>
+      qq(
+        `select to_jsonb(x) as row from tenant.${name} x
+          where x.tenant_id = $1::uuid order by x.type_id, to_jsonb(x)::text`,
+        [tenantId],
+      ) as Promise<{ row: JsonObject }[]>;
+    const columnsOf = (row: JsonObject | undefined) => Object.keys(row ?? {});
+    // The snapshot's rows, written as the generated-migrations phase leaves them (the migrator).
+    const snapshot = await onTenant(tenantId, async (qt) => {
+      await qt(
+        `insert into tenant.record_type_placements
+           (tenant_id, type_id, state, table_name, plan, progress, flagged_at, planned_at,
+            table_created_at)
+         values ($1::uuid, $2::uuid, 'created', $3, '{"columns":1}', '{"cursor":null}',
+           now() - interval '2 hours', now() - interval '1 hour', now())`,
+        [tenantId, typeId, table],
+      );
+      await qt(
+        `insert into tenant.record_type_columns
+           (tenant_id, type_id, field_id, kind, text_class, state, index_state, index_attempts)
+         values ($1::uuid, $2::uuid, $3::uuid, 'text', true, 'live', 'ready', 1)`,
+        [tenantId, typeId, fieldId],
+      );
+      return { placements: await rowsOf(qt, PLACEMENTS), columns: await rowsOf(qt, COLUMNS) };
+    });
+    expect(snapshot.placements.map((x) => [x.row.state, x.row.rev])).toEqual([['created', 2]]);
+    expect(snapshot.columns.map((x) => x.row.state)).toEqual(['live']);
+    // Live since: the placement cancelled without its table, its column row gone, another type
+    // flagged with a requested column row.
+    await onTenant(tenantId, async (qt) => {
+      await qt(`delete from tenant.record_type_columns where tenant_id = $1::uuid`, [tenantId]);
+      await qt(
+        `update tenant.record_type_placements set state = 'cancelled', table_name = null
+          where tenant_id = $1::uuid and type_id = $2::uuid`,
+        [tenantId, typeId],
+      );
+      const other = newId();
+      await qt(
+        `insert into tenant.record_type_placements (tenant_id, type_id, state)
+         values ($1::uuid, $2::uuid, 'flagged')`,
+        [tenantId, other],
+      );
+      await qt(
+        `insert into tenant.record_type_columns (tenant_id, type_id, field_id, kind, state)
+         values ($1::uuid, $2::uuid, $3::uuid, 'numeric', 'requested')`,
+        [tenantId, other, newId()],
+      );
+    });
+    // Staged as the engine stages them, swapped in its order (the manifest's names, sorted).
+    const runId = newId();
+    for (const [name, rows] of [
+      [COLUMNS, snapshot.columns],
+      [PLACEMENTS, snapshot.placements],
+    ] as const) {
+      const cols = columnsOf(rows[0]?.row);
+      await restoreStagePut(tenantId, runId, name, 0, cols, JSON.stringify(rows.map((x) => x.row)));
+    }
+    const result = await withConn('admin', await targetOf(tenantId), async (conn) => {
+      await conn.query('begin');
+      const [row] = await conn.query(RESTORE_SWAP_SQL, [
+        tenantId,
+        runId,
+        [COLUMNS, PLACEMENTS].sort(),
+        '{}',
+      ]);
+      await conn.query('commit');
+      return row?.result;
+    });
+    expect(result).toEqual({
+      [COLUMNS]: { deleted: 1, inserted: 1 },
+      [PLACEMENTS]: { deleted: 2, inserted: 1 },
+    });
+    // Every value as it was, `rev` and `updated_at` included; the stage is gone.
+    const after = await onTenant(tenantId, async (qt) => ({
+      placements: await rowsOf(qt, PLACEMENTS),
+      columns: await rowsOf(qt, COLUMNS),
+    }));
+    expect(after).toEqual(snapshot);
+    expect(await stagePages(tenantId, runId)).toBe(0);
+    // Test cleanup: the rows go again (the migrator may delete a placement in any state).
+    await onTenant(tenantId, async (qt) => {
+      await qt(`delete from tenant.record_type_columns where tenant_id = $1::uuid`, [tenantId]);
+      await qt(`delete from tenant.record_type_placements where tenant_id = $1::uuid`, [tenantId]);
+    });
+  });
 });
 
 describe('B, never run', () => {

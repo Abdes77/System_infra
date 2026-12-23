@@ -98,11 +98,13 @@ describe('limits.status', () => {
       ['records.count', 'now'],
       ['storage.bytes', 'now'],
       ['ai.tokens_month', 'month'],
+      ['datasources.calls_month', 'month'],
       ['webhooks.deliveries_month', 'month'],
     ]);
     expect(itemOf(status, 'rate.tenant')?.limit).toBe(6000);
     expect(itemOf(status, 'rate.user')?.limit).toBe(50);
     expect(itemOf(status, 'db.concurrent')?.limit).toBe(4);
+    expect(itemOf(status, 'datasources.calls_month')?.limit).toBe(20_000);
   });
 
   it('gives used and limit of the quotas as usage_now and the limits say, null without a value', async () => {

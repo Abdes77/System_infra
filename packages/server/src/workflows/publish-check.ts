@@ -23,6 +23,9 @@ import {
   type EffectiveConfig,
   effectiveConfig,
   type LiveObject,
+  liveRoleDef,
+  type RoleSchemas,
+  roleDefChanged,
   rolesOf,
   toSchemaView,
   workflowFormulaIssues,
@@ -253,12 +256,12 @@ export function conditionIssues(holder: PublishHolder, role: RoleDef): CoverIssu
   return issues;
 }
 
-/** The definition (`RoleDef`) of a live role: its id, grants and rules. */
-export const roleDefOf = (role: LiveRole): RoleDef => ({
-  id: role.id,
-  grants: role.body.grants,
-  rules: role.body.rules,
-});
+/**
+ * The definition (`RoleDef`) of a live role: its id, grants and rules, its tag rules expanded with
+ * `schema`, the schema (`toSchemaView`) of the stack the role is live in (design part 12, 2.12).
+ */
+export const roleDefOf = (role: LiveRole, schema: SchemaView): RoleDef =>
+  liveRoleDef(role, () => schema);
 
 /**
  * Why `holder` may not have something act as `role`, on `schema`: what the role allows beyond
@@ -275,12 +278,21 @@ export function serviceRoleIssues(
   return [...coverIssues(holder, role), ...conditionIssues(seen, role)];
 }
 
-/** Whether a role's definition (its grants and rules) differs between two versions. */
-export const roleDiffers = (before: LiveRole | undefined, after: LiveRole | undefined): boolean =>
-  before === undefined ||
-  after === undefined ||
-  !isDeepStrictEqual(before.body.grants, after.body.grants) ||
-  !isDeepStrictEqual(before.body.rules, after.body.rules);
+/**
+ * Whether the role `roleId` gives something else in `next` than in `prev`: it is not live in one
+ * of them, or its definitions, each with its tag rules expanded with the schema of its own side,
+ * differ (`roleDefChanged` of `@erp/config`), so a tag rule or a field's tags that widen or narrow
+ * the role count as a change. `schemas` gives the schemas of the two sides when the caller has them.
+ */
+export function roleDiffers(
+  prev: EffectiveConfig,
+  next: EffectiveConfig,
+  roleId: string,
+  schemas: RoleSchemas = {},
+): boolean {
+  const live = (e: EffectiveConfig) => e.objects.some((o) => o.kind === 'role' && o.id === roleId);
+  return !live(prev) || !live(next) || roleDefChanged(prev, next, roleId, schemas);
+}
 
 /** What a `runAs: trigger` workflow would write beyond its holder: a step's action or field. */
 export type TriggerWriteIssue =
@@ -674,7 +686,6 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
   if (!staff) {
     const own = entryIds(after.doc);
     const prevWorkflows = byId(prev, 'workflow');
-    const prevRoles = byId(prev, 'role');
     const nextRoles = byId(next, 'role');
     const schema = toSchemaView(next);
     const prevSchema = toSchemaView(prev);
@@ -746,7 +757,8 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
       const changed =
         was === undefined ||
         !isDeepStrictEqual(was.body, w.body) ||
-        (roleId !== undefined && roleDiffers(prevRoles.get(roleId), role));
+        (roleId !== undefined &&
+          roleDiffers(prev, next, roleId, { before: () => prevSchema, after: () => schema }));
       const path = `objects.${w.id}`;
       if (!changed) {
         if (schemaChanged) {
@@ -759,7 +771,7 @@ export function workflowPublishIssues(input: WorkflowPublishInput): ConfigIssue[
         continue;
       }
       if (role !== undefined) {
-        const exceeds = serviceRoleIssues(holder, schema, roleDefOf(role));
+        const exceeds = serviceRoleIssues(holder, schema, roleDefOf(role, schema));
         if (exceeds.length > 0) {
           issues.push({ path, code: 'run_as_exceeds', message: JSON.stringify(exceeds) });
         }

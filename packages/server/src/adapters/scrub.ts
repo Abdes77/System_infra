@@ -3,11 +3,13 @@
 // `bearer`/`basic`/`token` credentials, `key=value` credentials and long opaque keys.
 // Each pattern starts only where a run of its characters starts (the look-behinds), so a long
 // text without a match is scanned once and not once per position: the scrubbing of an error
-// message that holds a request's input stays linear in its length.
+// message that holds a request's input stays linear in its length. The URL-credential pattern is
+// the one of @erp/db (packages/db/src/url-scrub.ts), shared with the database error scrubbing.
+import { URL_CREDENTIALS } from '@erp/db';
+
 const EMAIL =
   /(?<![A-Za-z0-9._%+-])[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/g;
 const TOKEN = /(?<![0-9A-Fa-f])[0-9A-Fa-f]{64}(?![0-9A-Fa-f])/g;
-const URL_CREDENTIALS = /(?<![A-Za-z0-9+.-])([A-Za-z0-9+.-]+:\/\/)[^\s/@:]*:[^\s/@]*@/g;
 // A `whsec_` signing secret is standard base64, so it holds `+`, `/` and ends in `=`; the whole
 // value goes.
 const SECRET = /\b(?:(?:sk|rk)_(?:live|test)_[A-Za-z0-9_]+|whsec_[A-Za-z0-9_+/]+={0,2})/g;

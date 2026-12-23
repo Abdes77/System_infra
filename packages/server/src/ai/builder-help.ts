@@ -17,8 +17,10 @@
 // `invalid_id` (ids come from `newId()` only, so no id the model writes can take the place of an
 // object it was not shown); the rest is applied to a copy with `applyOps` exactly as the
 // store applies it (`base` the published document, `patches`, the plan's limits), then checked
-// with the stack's issues the draft did not have, `changeIssues`, `featureIssue` and every touched
-// block node's settings against the block catalogue (`block_settings`). With issues the first
+// with the stack's issues the draft did not have, `changeIssues`, `featureIssue`, every touched
+// block node's settings against the block catalogue (`block_settings`) and the tags a touched
+// field lost (`tags_removed`: a role hides or locks a field by its tags, design part 12, 2.12, so a
+// body written without them would show the field; the person sees the issue when it stays). With issues the first
 // proposal goes back to the model once for a repair; the next proposal, or a first one without
 // issues, is final and ends the run.
 //
@@ -57,6 +59,7 @@ import {
   runModelSteps,
 } from '../adapters/model.ts';
 import {
+  DATA_SOURCES_FEATURE,
   featureIssue,
   grantOfKind,
   opKinds,
@@ -85,6 +88,7 @@ const KIND_GATES: Partial<Record<ObjectKind, string>> = {
   theme: THEME_FEATURE,
   view: VIEWS_FEATURE,
   workflow: WORKFLOWS_FEATURE,
+  data_source: DATA_SOURCES_FEATURE,
 };
 
 /**
@@ -319,6 +323,7 @@ const SYSTEM = (kinds: readonly ObjectKind[], keyPrefix: string): string =>
     ...(kinds.includes('field')
       ? [
           'A field of type "reference" or "multiReference" always names the record type it points at in "targetTypeId".',
+          'The "tags" of a field decide for which people it is hidden or read-only. An update of a field keeps every tag the field has, unless the person asks to remove that tag; then say so in the summary.',
         ]
       : []),
     `Call propose_ops once, with at most ${PROPOSAL_OPS_MAX} operations and a short summary for the person. When it answers accepted false with issues, call it once more with the repaired operations; after that, or when it answers accepted true, stop and write one short sentence.`,
@@ -412,6 +417,13 @@ const judgedStack = (
       }
     : { layers, doc };
 
+/** The tags a field live on both sides had before and has no longer. */
+function lostTags(was: LiveObject | undefined, now: LiveObject | undefined): string[] {
+  if (was?.kind !== 'field' || now?.kind !== 'field') return [];
+  const kept = new Set(now.body.tags ?? []);
+  return (was.body.tags ?? []).filter((tag) => !kept.has(tag));
+}
+
 /** The checks of one proposal, with what they read once per run. */
 function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>) {
   const { owner, layers, base, doc, patches, limits, features } = input;
@@ -467,11 +479,17 @@ function proposalJudge(input: ProposeDraftOpsInput, allowed: ReadonlySet<string>
     issues.push(...changeIssues(draftStack, afterStack));
     const off = featureIssue(target, keptOps, features);
     if (off !== null) issues.push({ path: `ops.${kept[off]}`, code: 'feature_off' });
-    // Every page an operation touched: its block nodes against the catalogue, issues it had
-    // before the operations left out.
+    // Every field an operation touched: the tags it lost. Every page: its block nodes against the
+    // catalogue, issues it had before the operations left out.
     const live = new Map(effectiveConfig(afterStack).objects.map((o) => [o.id, o]));
     const touched = new Set(keptOps.map((op) => (op.op === 'add' ? op.object.id : op.id)));
     for (const id of touched) {
+      const lost = lostTags(liveDraft.get(id), live.get(id));
+      if (lost.length > 0) {
+        const at = keptOps.findLastIndex((op) => (op.op === 'add' ? op.object.id : op.id) === id);
+        const message = `the field loses ${lost.join(', ')}; a role that hides or locks a tag no longer does so for this field`;
+        issues.push({ path: `ops.${kept[at]}`, code: 'tags_removed', message });
+      }
       const page = live.get(id);
       if (page?.kind !== 'page') continue;
       const was = liveDraft.get(id);

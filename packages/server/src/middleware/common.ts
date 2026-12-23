@@ -65,14 +65,17 @@ export function foreignOrigin(origin: string, hostname: string): boolean {
 
 /**
  * State-changing calls started from another hostname are refused before anything runs (F-08); a
- * request without `origin` (Stripe, cron, tests) passes. Ports are ignored.
+ * request without `origin` (Stripe, cron, tests) passes. Ports are ignored. `exempt` names the
+ * calls that check the origin themselves, each an exact `<METHOD> <path>` (the website chat's,
+ * `app.ts`); none by default.
  */
-export function originStage(): MiddlewareHandler<AppEnv> {
+export function originStage(exempt: ReadonlySet<string> = new Set()): MiddlewareHandler<AppEnv> {
   return async (c, next) => {
     const origin = c.req.header('origin');
     if (
       origin !== undefined &&
       !SAFE_METHODS.has(c.req.method) &&
+      !exempt.has(`${c.req.method} ${c.req.path}`) &&
       foreignOrigin(origin, hostnameOf(c.req.raw))
     ) {
       return errorResponse('FORBIDDEN', undefined, c.get('requestId'));

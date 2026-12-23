@@ -1,8 +1,8 @@
 # Design of part 1: launch
 
 Three tracks build this part side by side: **T01A**, **T01B** and **T01C**. The requirements
-(Q1.1 to Q1.14) are in `autobuild/specs/T01A/SPEC.md`, `autobuild/specs/T01B/SPEC.md` and
-`autobuild/specs/T01C/SPEC.md`.
+(Q1.1 to Q1.14) are in `autobuild/archive/T01A/SPEC.md`, `autobuild/archive/T01B/SPEC.md` and
+`autobuild/archive/T01C/SPEC.md`.
 
 | Track | Needs | Builds | Requirements | Sections here | Steps | Migrations, online steps |
 | --- | --- | --- | --- | --- | --- | --- |

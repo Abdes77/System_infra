@@ -420,6 +420,11 @@ describe('every caller chooses (T09CS13, design 2.23)', () => {
     'packages/server/src/email/daily.ts': ['platform:domainFailedMessage'],
     'packages/server/src/email/reputation.ts': ['platform:sendingPausedMessage'],
     'packages/server/src/email/settings.ts': ['tenant:member'],
+    // TINB2S16's mailbox proof: the platform's own verification message (catalog text and a
+    // token) to the one address an email channel claims, sent as platform mail as the brief
+    // decides (`docs/HOWTO.md` "Send email"), within three daily limits and the tenant's
+    // suppression list.
+    'packages/server/src/inbox/channels/store.ts': ['platform:mailboxProofMessage'],
     // T06BS09's billing reminders: the owner's billing mail to the person responsible for
     // payment or the admins (docs/HOWTO.md "Send email"), platform mail counted for the tenant.
     'packages/server/src/jobs/billing-notice.ts': ['platform:billingNoticeMessage'],
