@@ -29,7 +29,7 @@ packages/db/src/tenant-db.ts (`markInTransaction` stands in TS6A's `transactionO
 packages/server/src/app.ts, routes/handoff.ts and procedures/signup.ts (`founderAtRedeem` runs inside `afterSpent`, so a connection lost there is a 500: the token is spent), .env.example, package.json.
 middleware/host.ts, portal/host.ts, regions/, tools/dev/**, tools/rehearse/proxy.mjs and docs/contracts/** were not changed by TS7A.
 tools/standby/tables.mjs reads its list from the database: 172 tables here, with `platform.regions`, `platform.databases`, `platform.database_credentials`, `hosting.settings` and `hosting.tenants`, and `checkPublishable` finds no problem.
-`region-sweeps` passes; TS7A's code has no loop over tenants of its own.
+`region-sweeps` passes with TS7A's code, so nothing of TS7BS04's kind had to be done.
 
 ## Repairs
 None: no check or test failed because of the merge.
@@ -53,8 +53,7 @@ The red file, packages/db/test/isolation-probe.test.ts, could not drop its scrat
 ## Seen in passing
 - The stage `after` of a switch-over runs `pnpm jobs:rebuild`, which on this track visits the tenants of one region, the one `APP_REGION` of the operator's shell names (unset: `eu`). Both targets of tools/standby/targets.json are `eu`, so it is right today; with TS7BS14's `client-na` or TS7C's registry pairs each region needs its own run.
 - `platform.database_credentials` is copied to the standby, and its sealed URLs name the old primaries after a switch. That is TS7C's (design 2.14); today every database comes from the environment.
-- TS7BS13 names `assertSafeDbRoleAt` of packages/db/src/role-safety.ts. TS7A's function there is `unsafeRoleReason(sql, role, kind)`; `assertSafeDbRoleAt` is not in the tree and has to come with TS6B, which meets TS7A's rewrite of that file.
-- Still missing, from TS6B: packages/db/src/{registry-write,migrate-targets}.ts, packages/db/src/hosts/, tools/db/create.mjs.
+- TS7BS13 names `assertSafeDbRoleAt` of packages/db/src/role-safety.ts. TS7A's function there is `unsafeRoleReason(sql, role, kind)`; `assertSafeDbRoleAt` is not in the tree and has to come with TS6B, which meets TS7A's rewrite of that file. Still missing, from TS6B: packages/db/src/{registry-write,migrate-targets}.ts, packages/db/src/hosts/, tools/db/create.mjs.
 - docs/ARCHITECTURE.md still says `retryAfterOfBusy` in one line; it is `retryAfterOf` since TS7A.
 
 ## Not checked
