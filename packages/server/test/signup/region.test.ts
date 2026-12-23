@@ -1,8 +1,10 @@
 // Signing up in a region (docs/design/part-31.md 2.16 and 4.4, Q31.45): `signup.regions` names the
 // regions this deployment can offer, `signup.start` refuses any other before a signup exists and
 // stores the chosen one before a code or a Checkout does. The file has a database of its own
-// (`regionScratch`), so `na` can be open and every signup counted is one made here. Where a
-// workspace is placed is TS7BS09's; here only the stored region counts.
+// (`regionScratch`), so `na` can be open and every signup counted is one made here. `na` has an
+// accepting database, a registry row nothing can connect to: where a tenant lands is
+// packages/db/test/regions/placement.test.ts's, and a finished workspace there TS7BS12's; here
+// only the stored region counts.
 import { randomInt } from 'node:crypto';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,11 +82,27 @@ beforeEach(async () => {
     vi.stubEnv(name, undefined);
   }
   await open('eu');
+  await databaseOfNa({ state: 'active', acceptsNew: true });
 });
 
 /** Exactly these regions are open. */
 const open = (...ids: string[]) =>
   db.sql('update platform.regions set open = (id = any($1::text[]))', [`{${ids.join(',')}}`]);
+
+/** The one database of `na` is there with this state and acceptance, or not at all (null). */
+async function databaseOfNa(as: { state: string; acceptsNew: boolean } | null): Promise<void> {
+  if (!as) {
+    // A row with tenants cannot be deleted, so those of earlier cases are moved away first.
+    await db.sql(`update platform.tenants set database_id = 'main' where database_id = 'na1'`);
+    await db.sql(`delete from platform.databases where id = 'na1'`);
+    return;
+  }
+  await db.sql(
+    `insert into platform.databases (id, region, state, accepts_new) values ('na1', 'na', $1, $2)
+     on conflict (id) do update set state = excluded.state, accepts_new = excluded.accepts_new`,
+    [as.state, as.acceptsNew],
+  );
+}
 
 async function visitor(): Promise<{ email: string; session: TestSession }> {
   const email = `${unique('region')}@example.test`;
@@ -173,6 +191,45 @@ describe('an open region without a hosting project', () => {
       expect((await regions()).data).toMatchObject({ regions: [{ id: 'eu' }, { id: 'na' }] });
       expect((await started({ region: 'na' })).row?.region).toBe('na');
     } finally {
+      warn.mockRestore();
+    }
+  });
+});
+
+describe('an open region without a database that takes new tenants', () => {
+  it('none, closed, draining or an unreadable registry: closed in both calls and logged once; eu stays; with one it is back', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const readable = (yes: boolean) =>
+      db.sql(
+        `${yes ? 'grant' : 'revoke'} execute on function platform_api.databases_list()
+         ${yes ? 'to' : 'from'} erp_client`,
+      );
+    const left = async () => {
+      expect((await regions()).data).toEqual({ regions: [{ id: 'eu', default: true }] });
+      await refused({ region: 'na' });
+      expect((await started({ region: 'eu' })).row?.region).toBe('eu');
+    };
+    try {
+      await open('eu', 'na');
+      for (const as of [
+        null,
+        { state: 'active', acceptsNew: false },
+        { state: 'draining', acceptsNew: true },
+      ]) {
+        await databaseOfNa(as);
+        await left();
+      }
+      await databaseOfNa({ state: 'active', acceptsNew: true });
+      await readable(false);
+      await left();
+      const lines = warn.mock.calls.map(String).filter((l) => l.startsWith('regions.'));
+      expect(lines).toEqual(['regions.no_database {"region":"na"}']);
+
+      await readable(true);
+      expect((await regions()).data).toMatchObject({ regions: [{ id: 'eu' }, { id: 'na' }] });
+      expect((await started({ region: 'na' })).row?.region).toBe('na');
+    } finally {
+      await readable(true);
       warn.mockRestore();
     }
   });

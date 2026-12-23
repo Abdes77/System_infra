@@ -1,7 +1,8 @@
 // Staff create a workspace in a region (docs/design/part-31.md 2.16, Q31.45): `tenants.create`
 // stores the region on the signup before it is provisioned; a region that is not offered is
 // refused and leaves no signup and no user. The file has a database of its own (`regionScratch`),
-// so `na` can be open. Where the workspace is placed is TS7BS09's and not asserted here.
+// so `na` can be open. `na` has an accepting database, a registry row nothing can connect to: a
+// workspace finished there is packages/server/test/regions/provision.test.ts's (TS7BS12).
 import { join } from 'node:path';
 import { withConn } from '@erp/db/testing';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -49,11 +50,27 @@ beforeEach(async () => {
     vi.stubEnv(name, undefined);
   }
   await open('eu');
+  await databaseOfNa({ state: 'active', acceptsNew: true });
 });
 
 /** Exactly these regions are open. */
 const open = (...ids: string[]) =>
   db.sql('update platform.regions set open = (id = any($1::text[]))', [`{${ids.join(',')}}`]);
+
+/** The one database of `na` is there with this state and acceptance, or not at all (null). */
+async function databaseOfNa(as: { state: string; acceptsNew: boolean } | null): Promise<void> {
+  if (!as) {
+    // A row with tenants cannot be deleted, so those of earlier cases are moved away first.
+    await db.sql(`update platform.tenants set database_id = 'main' where database_id = 'na1'`);
+    await db.sql(`delete from platform.databases where id = 'na1'`);
+    return;
+  }
+  await db.sql(
+    `insert into platform.databases (id, region, state, accepts_new) values ('na1', 'na', $1, $2)
+     on conflict (id) do update set state = excluded.state, accepts_new = excluded.accepts_new`,
+    [as.state, as.acceptsNew],
+  );
+}
 
 /** `tenants.create` for an owner no user exists for yet; the answer and what it left behind. */
 async function create(extra: Record<string, unknown> = {}) {
@@ -68,7 +85,9 @@ async function create(extra: Record<string, unknown> = {}) {
     res,
     signups: await db.sql('select region, status from platform.signups where email = $1', [email]),
     users: await db.sql('select 1 from auth."user" where email = $1', [email]),
-    tenants: await db.sql('select 1 from platform.tenants where subdomain = $1', [subdomain]),
+    tenants: await db.sql('select region, database_id from platform.tenants where subdomain = $1', [
+      subdomain,
+    ]),
   };
 }
 
@@ -82,15 +101,28 @@ async function refused(extra: Record<string, unknown>) {
 describe('tenants.create with a region', () => {
   it('stores an open region on the signup it provisions, whatever its case', async () => {
     await open('eu', 'na');
-    for (const [region, stored] of [
-      ['na', 'na'],
-      [' NA ', 'na'],
-      ['eu', 'eu'],
-    ] as const) {
+    for (const region of ['eu', ' EU ']) {
       const made = await create({ region });
       expect(made.res.status, JSON.stringify(made.res.data)).toBe(200);
-      expect(made.signups).toEqual([{ region: stored, status: 'provisioned' }]);
+      expect(made.signups).toEqual([{ region: 'eu', status: 'provisioned' }]);
       expect(made.tenants).toHaveLength(1);
+    }
+  });
+
+  it('takes na while a database there accepts tenants: stored on the signup, the tenant placed there', async () => {
+    // Nothing can connect to `na1`, so the call ends after the placement; the whole workspace, and
+    // the answer, are TS7BS12's. Here: the region is not refused, and reaches the tenant.
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      await open('eu', 'na');
+      for (const region of ['na', ' NA ']) {
+        const made = await create({ region });
+        expect(made.res.status, JSON.stringify(made.res.data)).not.toBe(422);
+        expect(made.signups).toEqual([{ region: 'na', status: 'provisioned' }]);
+        expect(made.tenants).toEqual([{ region: 'na', database_id: 'na1' }]);
+      }
+    } finally {
+      error.mockRestore();
     }
   });
 
@@ -116,6 +148,25 @@ describe('tenants.create with a region', () => {
       await refused({ region: 'na' });
       const lines = warn.mock.calls.map(String).filter((l) => l.startsWith('regions.'));
       expect(lines).toEqual(['regions.hosting_missing {"region":"na"}']);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('refuses an open region whose database is missing, closed or draining, logged once', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      await open('eu', 'na');
+      for (const as of [
+        null,
+        { state: 'active', acceptsNew: false },
+        { state: 'draining', acceptsNew: true },
+      ]) {
+        await databaseOfNa(as);
+        await refused({ region: 'na' });
+      }
+      const lines = warn.mock.calls.map(String).filter((l) => l.startsWith('regions.'));
+      expect(lines).toEqual(['regions.no_database {"region":"na"}']);
     } finally {
       warn.mockRestore();
     }
