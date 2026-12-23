@@ -22,7 +22,7 @@ step **and** its `<id>: review`.
 
 | Step | Waits for |
 | --- | --- |
-| T15US01, 02, 03, 10, 13, 14 | nothing outside this track, once T15P (6af45bae0) and T14K (491485be2) are in the branch |
+| T15US01, 02, 03, 04a, 04b, 04c, 10, 13, 14 | nothing outside this track, once T15P (6af45bae0) and T14K (491485be2) are in the branch |
 | T15US04 | T15K: T15KS03, T15KS06 (in the branch) |
 | T15US05 | T15D: T15DS01, 02, 04 (registry, 1514), 06, 08, 09; T15I: T15IS01a (built), T15IS01b |
 | T15US06 | T15I: T15IS04a, 05a (built), 05b, 06a (built) and T15IS04, the last of them |
@@ -38,6 +38,8 @@ step **and** its `<id>: review`.
 `T15IS04: review` T15US06, at `T15IS13: review` T15US07 to T15US12 (T15IS12 comes before 13 in its plan). Fewer merges cost less: post.ts changes in T15IS06 and again in T15IS09, so do not merge between those two.
 
 The proofs in `waits_for` look for the names the needs' briefs promise. When a need is merged and its proof still fails, compare the name first: the need may have chosen another one, and then the proof is corrected.
+
+T15US04a, 04b and 04c were split off from T15US06 to 10 on 23 December 2026, so that the track builds while T15I works. They share no file except docs/DECISIONS.md.
 
 T15US01 to T15US03 can be built at once. The runner goes in plan order, one step at a time. Only T15US02 may be
 worked on ahead: its builder may use a second git worktree while T15US01 runs, because its own tests need no database.
@@ -58,7 +60,7 @@ and the suite still has to run to its end with 0 leaks.
   `For T15W's spec:` to `autobuild/specs/T15W/SPEC.md`.
 - **`autobuild/UI_DEFERRED.md`:** after T15US16, bring the two T15U rows to the text under `For autobuild/UI_DEFERRED.md:`.
 - **`autobuild/FABLE_OWED.md`:** at closing, one line with the commits for each step on tenant isolation or permissions,
-  reviewed on opus at high: **T15US01, T15US03, T15US04, T15US07, T15US08, T15US12, T15US13**, and no other step.
+  reviewed on opus at high: **T15US01, T15US03, T15US04, T15US04b, T15US07, T15US08, T15US12, T15US13**, and no other step.
   `autobuild/COORDINATION.md` section 13 says when such a line is worked off.
 
 ## Known risks
@@ -69,6 +71,8 @@ and the suite still has to run to its end with 0 leaks.
   T15I's side work, and with the briefs of both for the rest. Their corrections still to come are listed in `autobuild/side/side-PLAN-NOTES.handback.md` and `side-T15IS16a.handback.md` on T15I's branch.
 - T15I's `computeInvoice` calls the tax engine inside the posting change, more than once and without the address, and its rows are one per category and rate. T15US06 therefore asks the provider beside it, before the change
   (`askTaxProvider`), and computes from the kept answer inside it (`computeProviderInvoice`). If T15I changes that function, look at T15US06 again.
+- What T15I answered on 23 December 2026 is in the briefs, but not yet in its code: `preparePosting` and `writePosting` with room between, `tax_engine_missing` for any engine but `pack`, the command claimed only inside the change, `taxRowKey` and `basesOf` in a new rows.ts (its place is assumed to be
+  packages/server/src/invoicing/), one caller of `creditAmounts` in compute.ts, buyer fields of a credit note from the invoice, `credit_mismatch`, `hidden_field`, locks in ascending id order. The proofs of T15US07 and T15US09 test these names. Compare them at the merge.
 
 ## Points only the owner could settle, with the default that is built
 

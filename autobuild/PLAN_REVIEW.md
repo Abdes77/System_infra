@@ -52,8 +52,15 @@ below are the new ones. None of the 45 findings is rejected; where the correctio
 | C14 | SHOULD | Applied: the outline in SPEC.md points to plan.json. |
 | C15 | SHOULD | Applied: T15US02, 05, 06 and 09 are not in the list for Fable, nor are 10, 11 and 14. |
 
+## Steps split off on 23 December 2026: why each is not filler
+
+- **T15US04a** (money rules): T15US06 computes every provider invoice with `providerAmounts`, `balanceProblem` and `shipToOf`, T15US07 reads row keys back with `jurisdictionKeys`, T15US09 computes every credit note with `creditProviderInvoice`. Those briefs no longer hold the rules.
+- **T15US04b** (run over due waits): the job of T15US08 is `runDueWaits` with an attempt; the order, limits and `skipWaits` left that brief.
+- **T15US04c** (provider transactions): the job of T15US10 is `followTransaction` between a read and a write; the calls, failures and delays left that brief.
+
 ## Warnings of the validator that stay
 
 - "the last step should be kind accept": the documents come after the acceptance because they quote its readings; the task asks for this order.
-- "milestone M1 has 4 steps but no integrate step": its parts first meet in the engine (T15US06); there is nothing to walk through before.
+- "T15US04a: brief is over 140 lines": the brief must leave no money decision open, so its rules and worked figures are written out; the code is four small pure files.
+- "milestone M1 has 7 steps but no integrate step": its parts first meet in the engine (T15US06); there is nothing to walk through before.
 - "milestone M2 has 7 steps but no integrate step": T15US14 is the walk through the whole track, after the isolation cases and hardening, so it runs on the final code.
