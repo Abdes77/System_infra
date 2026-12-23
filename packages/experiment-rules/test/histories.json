@@ -520,5 +520,222 @@
         "ms": 2678400000
       }
     ]
+  },
+  {
+    "name": "time that was switched off counts as watched",
+    "fault": "watch-cut-short",
+    "rule": 7,
+    "events": [
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 1,
+        "by": "kind"
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 5000,
+        "factor": 1.5
+      },
+      {
+        "type": "time",
+        "ms": 1296000000,
+        "figures": true
+      },
+      {
+        "type": "applied",
+        "use": true
+      },
+      {
+        "type": "switch",
+        "on": false
+      },
+      {
+        "type": "time",
+        "ms": 1296000000
+      },
+      {
+        "type": "switch",
+        "on": true
+      },
+      {
+        "type": "time",
+        "ms": 60000
+      }
+    ]
+  },
+  {
+    "name": "a test ends as no difference while it is too early",
+    "fault": "equal-too-early",
+    "rule": 7,
+    "events": [
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 1,
+        "by": "kind"
+      },
+      {
+        "type": "winner",
+        "key": "b",
+        "n": 1000,
+        "factor": 1.8
+      },
+      {
+        "type": "time",
+        "ms": 3600000
+      }
+    ]
+  },
+  {
+    "name": "a unit whose version was refused is left out of the figures",
+    "fault": "refused-uncounted",
+    "rule": 3,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 2,
+        "by": "kind"
+      },
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": "not of this type",
+          "price_cap:EUR": 1600,
+          "features_always": ["core", "mail"],
+          "words_never": ["never", "free"],
+          "reviewed": true
+        }
+      },
+      {
+        "type": "time",
+        "ms": 86400000
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "b"
+      }
+    ]
+  },
+  {
+    "name": "a unit is drawn while the test is paused",
+    "fault": "paused-draws",
+    "rule": 3,
+    "events": [
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 1,
+        "by": "kind"
+      },
+      {
+        "type": "limits_saved",
+        "values": {
+          "price_floor:EUR": 500,
+          "price_cap:EUR": 9000,
+          "features_always": [],
+          "words_never": ["free"],
+          "reviewed": "not of this type"
+        }
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "a"
+      }
+    ]
+  },
+  {
+    "name": "the guard does not report a refusal",
+    "fault": "touch-lost",
+    "rule": 2,
+    "events": [
+      {
+        "type": "act",
+        "act": "unknown",
+        "part": true,
+        "unit": "a"
+      }
+    ]
+  },
+  {
+    "name": "a broken limit of the kind never is reported as one of the kind most",
+    "fault": "never-as-most",
+    "rule": 2,
+    "events": [
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 3,
+        "by": "kind",
+        "facts": {
+          "c": {
+            "tax": "other"
+          }
+        }
+      },
+      {
+        "type": "act",
+        "act": "sell",
+        "part": true,
+        "unit": "c"
+      }
+    ]
+  },
+  {
+    "name": "a version that is shown worse goes on",
+    "fault": "worse-kept",
+    "rule": 2,
+    "events": [
+      {
+        "type": "start",
+        "goal": "share",
+        "challengers": 3,
+        "by": "kind"
+      },
+      {
+        "type": "worse",
+        "key": "d",
+        "n": 500,
+        "factor": 0
+      },
+      {
+        "type": "time",
+        "ms": 86400000
+      }
+    ]
+  },
+  {
+    "name": "a version that is refused far too often goes on",
+    "fault": "refusals-forgotten",
+    "rule": 2,
+    "events": [
+      {
+        "type": "start",
+        "goal": "amount",
+        "challengers": 3,
+        "by": "kind"
+      },
+      {
+        "type": "touch",
+        "key": "d",
+        "code": "price_cap:EUR",
+        "refused": 12,
+        "acts": 100,
+        "base": {
+          "refused": 0,
+          "acts": 100
+        }
+      },
+      {
+        "type": "time",
+        "ms": 60000
+      }
+    ]
   }
 ]

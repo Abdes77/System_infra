@@ -1,6 +1,7 @@
-// The 16 planted faults of KTB6. Each wraps one part of the engine (`PARTS` of histories.mjs) and makes one mistake;
+// The 24 planted faults of KTB6. Each wraps one part of the engine (`PARTS` of histories.mjs) and makes one mistake;
 // the judge must name the rule that this mistake breaks. A fault that is not found means that the histories, or the
-// judge, would not see that mistake in the real code either.
+// judge, would not see that mistake in the real code either. The last eight were added by the review (TAB7S07): until
+// then the judge saw none of them.
 
 import { playRandom } from './histories.mjs';
 import { LIMITS } from './judge.mjs';
@@ -148,6 +149,74 @@ export const FAULTS = {
     plant: asking('nextMove', ({ verdict, dropped }) => ({
       dropped: dropped.filter((key) => key !== verdict?.winner),
     })),
+  },
+  'watch-cut-short': {
+    says: 'time that was switched off counts as watched',
+    rule: 7,
+    plant: asking('nextMove', ({ state, offMs }) => ({ offMs: state === 'watching' ? 0 : offMs })),
+  },
+  'equal-too-early': {
+    says: 'a test ends as no difference while it is too early',
+    rule: 7,
+    plant: (parts) => ({
+      ...parts,
+      verdictOf: (input) => {
+        const verdict = parts.verdictOf(input);
+        return verdict.state === 'too_early' ? { ...verdict, state: 'no_difference' } : verdict;
+      },
+    }),
+  },
+  'refused-uncounted': {
+    says: 'a unit whose version was refused is left out of the figures',
+    rule: 3,
+    plant: (parts) => ({
+      ...parts,
+      chooseVersion: (input) => {
+        const answer = parts.chooseVersion(input);
+        return answer.why === 'refused' ? { ...answer, counts: null } : answer;
+      },
+    }),
+  },
+  'paused-draws': {
+    says: 'a unit is drawn while the test is paused',
+    rule: 3,
+    plant: (parts) => ({
+      ...parts,
+      chooseVersion: (input) => {
+        const answer = parts.chooseVersion(input);
+        if (answer.why === 'paused') input.draw();
+        return answer;
+      },
+    }),
+  },
+  'touch-lost': {
+    says: 'the guard does not report a refusal',
+    rule: 2,
+    plant: (parts) => ({
+      ...parts,
+      chooseVersion: (input) => ({ ...parts.chooseVersion(input), touch: null }),
+    }),
+  },
+  'never-as-most': {
+    says: 'a broken limit of the kind never is reported as one of the kind most',
+    rule: 2,
+    plant: (parts) => ({
+      ...parts,
+      checkFacts: (...asked) => {
+        const said = parts.checkFacts(...asked);
+        return said.kind === 'never' ? { ...said, kind: 'most' } : said;
+      },
+    }),
+  },
+  'worse-kept': {
+    says: 'a version that is shown worse goes on',
+    rule: 2,
+    plant: asking('nextMove', ({ verdict }) => ({ verdict: verdict && { ...verdict, drop: [] } })),
+  },
+  'refusals-forgotten': {
+    says: 'a version that is refused far too often goes on',
+    rule: 2,
+    plant: asking('nextMove', () => ({ refusals: [] })),
   },
 };
 

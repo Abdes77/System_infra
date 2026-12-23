@@ -3,7 +3,7 @@ import { fail, isAmount, isCount, ofKey } from './check.ts';
 import { BOUND_UNITS, MIN_AMOUNT_HITS, MIN_SHARE_HITS, MIN_UNITS } from './constants.ts';
 import type { GoalRules, Key, Lead, StageTotals, Total } from './contract.ts';
 
-/** How far n · squares may stay below sum², as a part of it: more is no rounding. */
+/** How far n · squares may stay below sum², or the expected hits below 15, as a part of it: more is no rounding. */
 const ROUNDING = 1e-9;
 
 /**
@@ -108,7 +108,10 @@ function isEnough(sums: Sums, isShare: boolean, baseline: number): boolean {
   const units = Math.min(sums.unitsA, sums.unitsKey);
   if (units < MIN_UNITS) return false;
   // Expected hits, not the real ones: a version without any hit must be able to show that it is worse.
-  if (isShare) return units * Math.min(baseline, 1 - baseline) >= MIN_SHARE_HITS;
+  if (isShare) {
+    // 1 − 0.8 is a hair below 0.2: without the rounding 75 units would be too few at 80 % and enough at 20 %.
+    return units * Math.min(baseline, 1 - baseline) >= MIN_SHARE_HITS * (1 - ROUNDING);
+  }
   return Math.min(sums.hitsA, sums.hitsKey) >= MIN_AMOUNT_HITS;
 }
 

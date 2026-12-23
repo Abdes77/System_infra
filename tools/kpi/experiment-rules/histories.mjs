@@ -261,6 +261,7 @@ function act(world, event, parts, log) {
   const isInUse = (key) =>
     key === 'a' || (test?.open.state === 'watching' && test.open.winner === key);
   const asked = [];
+  let draws = 0;
   const answer = parts.chooseVersion(
     frozen({
       open: test?.open ?? null,
@@ -269,7 +270,10 @@ function act(world, event, parts, log) {
       off,
       takesPart: event.part,
       limitsRev: limits.rev,
-      draw: () => (test.versions[event.unit] ? event.unit : null),
+      draw: () => {
+        draws += 1;
+        return test.versions[event.unit] ? event.unit : null;
+      },
       check: (key) => {
         const facts = factsOf(test?.versions[key] ?? inUse, event, key);
         const missing = isInUse(key) ? 'skip' : { waived: test.waived };
@@ -279,14 +283,17 @@ function act(world, event, parts, log) {
       },
     }),
   );
-  log.push({ did: 'act', answer });
+  log.push({ did: 'act', answer, draws });
   // The test may have ended since it was read.
   if (!world.test || world.test.no !== test?.no) return;
   for (const { key, said } of asked) {
     world.test.acts[key] += 1;
     if (said.kind === 'most') countRefusal(world.test, said.code, key);
-    else if (said.kind === 'never') touched(world, key, said.code, log);
   }
+  // What the guard reports, not what was asked: a touch that it loses must show.
+  const { touch } = answer;
+  const kind = asked.find(({ key }) => key === touch?.key)?.said.kind;
+  if (kind === 'never') touched(world, touch.key, touch.code, log);
 }
 
 function askForMove(world, parts, log) {

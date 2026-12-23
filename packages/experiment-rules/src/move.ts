@@ -102,10 +102,12 @@ function whileRunning(input: MoveInput): Move {
 
 /** Line 5 d. */
 function withWinner(input: MoveInput, { winner, leadsDiffer }: Verdict): Move {
-  if (winner === null) return fail('nextMove', 'verdict.winner');
+  if (winner === null || !CHALLENGERS.includes(winner)) return fail('nextMove', 'verdict.winner');
   // The verdict is older than the drop [S23].
   if (input.dropped.includes(winner)) return { do: 'stay' };
-  const mayApply = input.mode === 'ai_applies' && input.limitsComplete && !leadsDiffer;
+  // Each said as what must hold: a stored verdict that lacks `leadsDiffer` goes to staff.
+  const mayApply =
+    input.mode === 'ai_applies' && input.limitsComplete === true && leadsDiffer === false;
   return { do: mayApply ? 'apply' : 'wait_for_staff', winner };
 }
 
@@ -115,9 +117,10 @@ export function nextMove(input: MoveInput): Move {
   if (input.returnCode !== null) return { do: 'return', code: input.returnCode };
   const elapsed = elapsedMs(input);
   checkRefusals(input.refusals);
-  if (input.off) return { do: 'stay' };
+  if (input.off !== false) return { do: 'stay' };
   if (input.state === 'watching') return whileWatching(input, elapsed);
   if (input.state === 'running') return whileRunning(input);
+  if (input.state !== 'waits') return fail('nextMove', 'state');
   // It waits for staff: nothing but time moves it, also not a changed mode.
   return elapsed >= WAIT_DAYS * DAY_MS ? { do: 'end', as: 'declined' } : { do: 'stay' };
 }

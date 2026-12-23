@@ -14,6 +14,10 @@ export const isAmount = (value: unknown): value is number =>
 export const isCount = (value: unknown): value is number =>
   Number.isInteger(value) && (value as number) >= 0;
 
+/** One of the four versions; a store or a caller may hand over anything. */
+export const isKey = (value: unknown): value is Key =>
+  value === 'a' || value === 'b' || value === 'c' || value === 'd';
+
 /**
  * `values[key]`. Named members are read several times as fast as one looked up by a changing name, and `verdictOf`
  * does little else.

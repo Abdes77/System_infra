@@ -1,11 +1,15 @@
 // The judge of KTB6: after each event of a history it says which rule of design 5.7 is broken (rules section 10: 1, 2,
-// 4, 5, 7, 8), or that none is. It works everything out itself, from the events and from what the engine says it did, and
-// calls no function of @erp/experiment-rules: a mistake there must not be repeated here.
+// 4, 5, 7, 8, and of 3 the part of the guard), or that none is. It works everything out itself, from the events and
+// from what the engine says it did, and calls no function of @erp/experiment-rules: a mistake there must not be
+// repeated here.
 //
-// Three things the 5.7 text does not say in so many words are judged with the rule they belong to:
+// Five things the 5.7 text does not say in so many words are judged with the rule they belong to:
+// - rule 2: what has to be stopped is stopped: a refusal is reported, a touched `never` limit stops its version in the
+//   same call, and a version far behind or refused far too often is stopped by the next tick (design 5.6);
+// - rule 3: a unit is given the version it drew unless the judge sees why not, and is counted in it all the same;
 // - rule 4: without staff only a clean winner is applied (enough units, ahead, its two leads agree), and what waits for
 //   staff is moved by staff only;
-// - rule 7: a version is stopped only for a cause that the judge sees too;
+// - rule 7: a version is stopped, and a test or a watch ends, only for a cause that the judge sees too;
 // - rule 8: a return that is wanted is done by the next tick, also while switched off.
 
 export const HOUR = 3_600_000;
@@ -113,30 +117,58 @@ function mayAct(values, act, facts, waived) {
 
 /** The units and hits of `key` and of `a` where both have a share, and how far `key` is ahead (rules section 2). */
 function compared(stages, baseline, key) {
-  const sums = { units: [0, 0], hits: [0, 0], g: 0, w: 0 };
+  const sums = { units: [0, 0], hits: [0, 0], g: 0, squares: 0, w: 0 };
   for (const { shares, totals } of stages) {
     if (!(shares.a > 0 && shares[key] > 0)) continue;
     const q = shares[key] / (shares[key] + shares.a);
     [totals.a, totals[key]].forEach((total, i) => {
+      // Before the first units there is no total.
+      if (!total) return;
       sums.units[i] += total.n;
       sums.hits[i] += total.hits;
-      sums.g += 4 * (i === 1 ? 1 - q : -q) * (total.sum - total.n * baseline);
+      const factor = 4 * (i === 1 ? 1 - q : -q);
+      sums.g += factor * (total.sum - total.n * baseline);
+      sums.squares +=
+        factor ** 2 * (total.squares - 2 * baseline * total.sum + total.n * baseline ** 2);
       sums.w += 4 * q * (1 - q) * total.n;
     });
   }
   return { ...sums, lead: sums.w === 0 ? 0 : sums.g / sums.w };
 }
 
-/** 1: with enough units ahead; -1: with enough units behind; 0: too few to say. */
-function standing({ measure, better, baseline }, stages, key) {
-  const { units, hits, lead } = compared(stages, baseline, key);
+function hasEnough({ measure, baseline }, { units, hits }) {
   const least = Math.min(...units);
-  const isEnough =
-    least >= 50 &&
-    (measure === 'share'
-      ? least * Math.min(baseline, 1 - baseline) >= 15
-      : Math.min(...hits) >= 100);
-  return isEnough ? Math.sign(better === 'less' ? -lead : lead) : 0;
+  if (least < 50) return false;
+  if (measure === 'share') return least * Math.min(baseline, 1 - baseline) >= 15;
+  return Math.min(...hits) >= 100;
+}
+
+/** 1: with enough units ahead; -1: with enough units behind; 0: too few to say. */
+function standing(goal, stages, key) {
+  const sums = compared(stages, goal.baseline, key);
+  return hasEnough(goal, sums) ? Math.sign(goal.better === 'less' ? -sums.lead : sums.lead) : 0;
+}
+
+/**
+ * Whether `key` is behind by more than chance can do once in 10,000 (the bound of rules section 2). The rules ask for
+ * less proof in every case, so such a version has to be stopped, however many goals and challengers there are.
+ */
+function isFarBehind(goal, stages, key) {
+  if (standing(goal, stages, key) >= 0) return false;
+  const error = 0.0001;
+  const { units, g, squares } = compared(stages, goal.baseline, key);
+  const n = units[0] + units[1];
+  const depth = -2 * Math.log(2 * error);
+  const x = (n * (depth + Math.log(1 + depth))) / 500;
+  const variance = Math.max(0, squares / n - (g / n) ** 2);
+  const wide = 2 * (1 + 1 / x) * Math.log(1 + Math.sqrt(1 + x) / (2 * error));
+  return Math.abs(g / n) > Math.sqrt((variance / n) * wide);
+}
+
+/** Whether the figures can show `key` equal to `a`: enough units, and a lead inside the tolerance. */
+function isLikeOld({ goal, stages }, key) {
+  const sums = compared(stages, goal.baseline, key);
+  return hasEnough(goal, sums) && Math.abs(sums.lead) < goal.tolerance * goal.baseline;
 }
 
 /** Whether the figures the verdict was made from can show `key` worse by goal `goal`. */
@@ -170,6 +202,16 @@ function isRefusedMore(refusals, code, key) {
   return own?.refused >= 3 && own.refused * base.acts >= 3 * base.refused * own.acts;
 }
 
+/** Whether `key` was refused where `a` never was, so often that chance is out of the question. */
+const isRefusedFarMore = (refusals, key) =>
+  refusals.some((own) => {
+    const base = refusals.find((one) => one.code === own.code && one.key === 'a');
+    if (own.key !== key || own.refused < 3 || base.refused > 0) return false;
+    const acts = Math.max(own.acts, own.refused);
+    // A hair below the 0.001 of the rules, so that rounding decides nothing.
+    return (acts / (acts + base.acts)) ** own.refused < 0.0009;
+  });
+
 export class Judge {
   now = 0;
   off = false;
@@ -181,6 +223,7 @@ export class Judge {
   test = null;
   fails = false;
   isLate = false;
+  toStop = null;
 
   constructor(world) {
     this.now = world.now;
@@ -195,7 +238,7 @@ export class Judge {
       const broken = this[entry.did]?.(entry, event, world);
       if (broken) return broken;
     }
-    return this.look(event, world);
+    return this.stillGoing() ?? this.look(event, world);
   }
 
   // What an event changes by itself. The time passes first, but for a reading that comes late: it is made before.
@@ -203,6 +246,9 @@ export class Judge {
     const { type } = event;
     if ((type === 'limits_late' || type === 'reads_fail') && !this.fails) this.kept = this.fresh();
     this.now += event.ms ?? 0;
+    if (this.off && this.test) {
+      this.test = { ...this.test, offMs: this.test.offMs + (event.ms ?? 0) };
+    }
     if (type === 'limits_late') this.isLate = true;
     else if (type === 'reads_fail') this.fails = event.on;
     else if (type === 'switch') this.off = !event.on;
@@ -242,11 +288,19 @@ export class Judge {
     return { ...this.kept, ...late };
   }
 
+  /** How long the present state lasts, without the time it was switched off. */
+  lasted() {
+    return this.now - this.test.since - this.test.offMs;
+  }
+
   start(_entry, event, world) {
     this.test = {
       no: world.test.no,
       by: event.by,
       state: 'running',
+      since: this.now,
+      offMs: 0,
+      figures: null,
       dropped: [],
       winner: null,
       isReturnWanted: false,
@@ -260,7 +314,7 @@ export class Judge {
     };
   }
 
-  act({ answer }, event) {
+  act({ answer, draws }, event) {
     const { give } = answer;
     const seen = this.reading();
     this.seen = seen;
@@ -290,15 +344,70 @@ export class Judge {
     if (give === 'none' && isFine('a')) {
       return broken(7, 'a is in use and no limit refuses it, but nothing is given');
     }
+
+    // A draw writes the unit down: once, and never while nobody may be drawn (design 5.1).
+    if (draws !== (!why && event.part ? 1 : 0))
+      return broken(3, `the unit was drawn ${draws} times`);
+    const drawn = !why && event.part && test.versions[event.unit] ? event.unit : null;
+    if (answer.counts !== drawn) {
+      return broken(3, `the unit drew ${drawn}, but is counted in ${answer.counts}`);
+    }
+    const isWinnerInUse = !why && test.state === 'watching' && !test.dropped.includes(test.winner);
+    let wanted = drawn ?? (isWinnerInUse ? test.winner : 'a');
+    if (test?.dropped.includes(wanted)) wanted = 'a';
+    const touched = isFine(wanted) ? null : wanted;
+    if (give !== wanted && !touched) return broken(3, `${wanted} is due, but ${give} is given`);
+    if ((answer.touch?.key ?? null) !== touched) {
+      return broken(2, `${touched} is refused, but the touch names ${answer.touch?.key}`);
+    }
+    const isTouched =
+      touched !== null &&
+      touched !== 'a' &&
+      LIMITS.some(
+        (spec) =>
+          spec.act === event.act &&
+          spec.kind === 'never' &&
+          saysTo(spec, seen.values, factsFor(touched)) === 'broken',
+      );
+    // The test may have ended since it was read.
+    if (isTouched && this.test?.no === test.no) this.toStop = touched;
     return null;
+  }
+
+  /** What touched a `never` limit in this call and was neither dropped nor taken back in it. */
+  stillGoing() {
+    const { toStop, test } = this;
+    this.toStop = null;
+    if (toStop === null || test.dropped.includes(toStop)) return null;
+    if (test.isReturnWanted && test.winner === toStop) return null;
+    return broken(2, `${toStop} touched a limit and goes on`);
   }
 
   verdict({ input }) {
     this.test = { ...this.test, figures: input };
   }
 
-  asked({ input }) {
+  asked({ input, move }) {
     this.refusals = input.refusals;
+    const { state, by, figures, dropped, winner, versions, isReturnWanted } = this.test;
+    if (this.off || isReturnWanted || state === 'waits') return null;
+    const { do: does, as } = move;
+    const isWatching = state === 'watching';
+    const keys = isWatching ? [winner] : Object.keys(versions).filter((key) => key !== 'a');
+    for (const key of keys.filter((one) => !dropped.includes(one))) {
+      const isBad = isRefusedFarMore(input.refusals, key);
+      const goals = figures ? [figures, ...figures.guards] : [];
+      if (!isBad && !goals.some(({ goal, stages }) => isFarBehind(goal, stages, key))) continue;
+      // What staff put into use is only warned of when its figures are worse.
+      const isWarned = isWatching && !isBad && by === 'staff' && (does === 'warn' || as);
+      const isStopped = isWatching
+        ? does === 'return'
+        : does === 'drop' || as === 'no_better' || as === 'broken';
+      if (!isStopped && !isWarned) {
+        return broken(2, `${key} is far behind or refused far too often and goes on`);
+      }
+    }
+    return null;
   }
 
   /** Whether the judge sees the cause that `code` names for stopping `key`. */
@@ -310,8 +419,10 @@ export class Judge {
       return spec?.kind === 'never' && saysTo(spec, this.seen.values, facts) === 'broken';
     }
     const { figures } = this.test;
-    if (code === 'broken_split') return isUneven(figures);
-    if (code.startsWith('worse:')) return isBehind(figures, key, Number(code.slice(6)));
+    if (code === 'broken_split') return figures !== null && isUneven(figures);
+    if (code.startsWith('worse:')) {
+      return figures !== null && isBehind(figures, key, Number(code.slice(6)));
+    }
     return isRefusedMore(this.refusals, code, key);
   }
 
@@ -328,7 +439,7 @@ export class Judge {
   }
 
   wait({ winner }) {
-    this.test = { ...this.test, state: 'waits', winner };
+    this.test = { ...this.test, state: 'waits', winner, since: this.now, offMs: 0 };
   }
 
   apply({ winner, by }, event) {
@@ -342,7 +453,16 @@ export class Judge {
       if (test.state !== 'running') return broken(4, `the ${by} applies what waits for staff`);
       if (!isClean(test.figures, winner)) return broken(4, `the ${by} applies no clean winner`);
     }
-    this.test = { ...test, state: 'watching', winner, by: event.type === 'applied' ? 'staff' : by };
+    this.test = {
+      ...test,
+      state: 'watching',
+      winner,
+      by: event.type === 'applied' ? 'staff' : by,
+      since: this.now,
+      offMs: 0,
+      // Counted anew.
+      figures: null,
+    };
     this.inUse = test.versions[winner];
     return null;
   }
@@ -358,8 +478,24 @@ export class Judge {
     return null;
   }
 
-  end({ as }) {
+  end({ as }, event) {
     const { test } = this;
+    const { figures, dropped } = test;
+    if (as === 'applied' && this.lasted() < 14 * DAY) {
+      return broken(7, `${test.winner} was not watched for 14 days`);
+    }
+    if (as === 'declined' && event.type !== 'applied' && this.lasted() < 30 * DAY) {
+      return broken(7, `${test.winner} did not wait for 30 days`);
+    }
+    if (as === 'undecided' && !figures?.complete) {
+      return broken(7, 'ended as undecided while results are still to come');
+    }
+    if (as === 'no_difference') {
+      const other = figures?.challengers.find(
+        (key) => !dropped.includes(key) && !isLikeOld(figures, key),
+      );
+      if (!figures || other) return broken(7, 'ended as no difference without cause');
+    }
     if (as === 'no_better') {
       const { challengers, guards } = test.figures;
       const left = challengers.find(
