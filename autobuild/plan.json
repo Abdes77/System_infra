@@ -350,7 +350,8 @@
     "connections": "TAB3-common.md, \"Connections, and `rev`\": authDb and platformApi of one role share a pool of 4 without a time limit, so a platform transaction that asks a kind over a second connection hangs for ever when three others wait for its lock. TAB3S03c makes platformApiIn(tx), and every helper takes its connection.",
     "failed_attempts": {
       "TAB3S03b": "Attempt 1 failed because the track session itself committed a change of a brief while the step was issued, which the gate counted as the builder's; the builder made no fault. TAB3-session.md says how to avoid it."
-    }
+    },
+    "rules_open": "TAB3S05, S06a and S06b may add a missing rule in packages/experiment-rules (src/policy.ts, src/index.ts and their two tests), as TAB3-common.md and Q43 ask; every other file of the package stays protected one by one, and the gate runs its tests, KTB6 and the planted faults. Attempt 1 of TAB3S05 failed because the plan protected the whole folder: a fault of the plan. The session put the builder's own edits back from its transcript."
   },
   "requirements": {
     "Q43.301": "Tables of modes, limits with history, applies and touches, return_wanted on both experiments tables; the client role reads only through experiment_policy and reports through experiment_touch",
@@ -1143,6 +1144,18 @@
           "timeout_s": 60
         },
         {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
         },
@@ -1187,7 +1200,41 @@
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
         "packages/server-admin/test/experiments/stories.test.ts",
-        "packages/experiment-rules"
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
       ],
       "skip_verify": true
     },
@@ -1236,6 +1283,18 @@
           "timeout_s": 60
         },
         {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
         },
@@ -1280,7 +1339,41 @@
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
         "packages/server-admin/test/experiments/stories.test.ts",
-        "packages/experiment-rules"
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
       ],
       "skip_verify": true
     },
@@ -1337,6 +1430,18 @@
           "timeout_s": 60
         },
         {
+          "cmd": "pnpm test packages/experiment-rules",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --only KTB6 --gate",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "node tools/kpi/experiment-rules.mjs --plant all --gate",
+          "timeout_s": 600
+        },
+        {
           "cmd": "node tools/verify.mjs --only typecheck",
           "timeout_s": 900
         },
@@ -1381,7 +1486,41 @@
         "packages/server-admin/test/experiments/stories",
         "packages/server-admin/test/experiments/memory-home.ts",
         "packages/server-admin/test/experiments/stories.test.ts",
-        "packages/experiment-rules"
+        "packages/experiment-rules/package.json",
+        "packages/experiment-rules/src/binomial.ts",
+        "packages/experiment-rules/src/check.ts",
+        "packages/experiment-rules/src/constants.ts",
+        "packages/experiment-rules/src/contract.ts",
+        "packages/experiment-rules/src/forecast.ts",
+        "packages/experiment-rules/src/guard.ts",
+        "packages/experiment-rules/src/lead.ts",
+        "packages/experiment-rules/src/limits.ts",
+        "packages/experiment-rules/src/move.ts",
+        "packages/experiment-rules/src/rates.ts",
+        "packages/experiment-rules/src/split.ts",
+        "packages/experiment-rules/src/verdict.ts",
+        "packages/experiment-rules/test/binomial.test.ts",
+        "packages/experiment-rules/test/cases-run.ts",
+        "packages/experiment-rules/test/cases.test.ts",
+        "packages/experiment-rules/test/cases",
+        "packages/experiment-rules/test/forecast.test.ts",
+        "packages/experiment-rules/test/generate.ts",
+        "packages/experiment-rules/test/guard.test.ts",
+        "packages/experiment-rules/test/histories.json",
+        "packages/experiment-rules/test/histories.test.ts",
+        "packages/experiment-rules/test/imports.test.ts",
+        "packages/experiment-rules/test/lead.test.ts",
+        "packages/experiment-rules/test/limits.test.ts",
+        "packages/experiment-rules/test/move.test.ts",
+        "packages/experiment-rules/test/pure.test.ts",
+        "packages/experiment-rules/test/rates.test.ts",
+        "packages/experiment-rules/test/reference.ts",
+        "packages/experiment-rules/test/review-f.test.ts",
+        "packages/experiment-rules/test/review.test.ts",
+        "packages/experiment-rules/test/run-cases.mjs",
+        "packages/experiment-rules/test/split.test.ts",
+        "packages/experiment-rules/test/verdict.test.ts",
+        "packages/experiment-rules/tsconfig.json"
       ],
       "skip_verify": true
     },
