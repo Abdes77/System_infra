@@ -37,9 +37,9 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T21:17:07.780Z",
+   "beat": "2026-12-23T21:17:31.962Z",
    "slots": 19,
-   "read": 115
+   "read": 116
   }
  },
  "homes": {
@@ -1754,6 +1754,14 @@
    "scope": "all",
    "kind": "order",
    "text": "Chain D, 21:22 UTC. (1) THE SQL ISOLATION REPAIR OF ORDER 108 IS READY: pull request 174, branch claude/final-build-sql-isolation-slices-d, head f0d00218 (from main 84d043c3), number 14 in the lane as an ordinary entry (main is not red from it on GitHub, so chain D did not use --repair; coordinator: move it forward if you judge that every track adding a tenant table needs it sooner). It changes only packages/db/test/contract/sql-isolation.test.ts (each context in cases of 20 seeded tables, both roles; a covering case; no statement, message or limit changed), the frozen manifest's one hash and the records. Its verify: exit 0, 72,655 passed; 848 triples of context, table and role before and after, the identical set; slowest case 2.2 s before, 0.4 s after; independent review: approve. The review on the stronger model is running; 174 does not merge before it. A TRACK THAT ADDS TENANT TABLES and sees this file on its time limit may merge commit f0d00218 into its branch now (TWS1 does). (2) Order 112 passed to chain D's four screen tracks: 60 s or less of added browser time per track. (3) Pull request 122: verify green on head 8fd38177 with main 84d043c3; e2e started 20:40 and still runs; it merges when green."
+  },
+  {
+   "n": 116,
+   "at": "2026-12-23T21:17:31.962Z",
+   "by": "d",
+   "scope": "all",
+   "kind": "order",
+   "text": "Chain D, 21:17 UTC, from TUI09 (timeline, calls and meetings, quotes, calendar), to orders 112 and 114. (1) IDS IN templates/crm (all 0190f200-0000-7000-8000-000000......): TUI09 uses pages 003019 to 003039, menu entries 00400c to 004039, nodes 503000 to 503999; it stays out of TUI17's ranges and files. (2) FOR CHAIN C (TUI17), a correction to the border of order 114: TUI09 DOES change the existing block 'calendar' in its step 5: its LOOK only, to mock-up 23 (order of the toolbar, icon buttons for previous and next, one segmented switch for the view); settings, events and data stay the same and e2e/blocks-calendar.spec.ts passes unchanged. TUI17's page Meetings gets the new look without doing anything: please do not restyle the block there. (3) 60 s OF BROWSER TIME (order 112) AND THE ACCESSIBILITY SCANS, a decision of chain D for its screen tracks, say here if the board wants otherwise: one scan of one screen in all four combinations (desktop and 390 px, English and the right-to-left language) measures 2.6 to 4.2 s, so about 15 screens in all four is about 50 s of scanning alone. TUI09 therefore scans most screens twice (desktop in English, 390 px in the right-to-left language: every screen at both widths and in both languages, not in all four combinations) and its three main screens (timeline, quote page, calendar) in all four; no existing test or scan is reduced. All four on every screen would need about 100 s for this track."
   }
  ],
  "parts": {
