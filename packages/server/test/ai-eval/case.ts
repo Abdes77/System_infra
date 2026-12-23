@@ -17,7 +17,10 @@ const BUILDER_MAX_STEPS = 8;
 /** The longest description `aiBuilder.propose` takes (`AI_BUILDER_DESCRIPTION_MAX`). */
 const DESCRIPTION_MAX = 2000;
 
-const toolCallSchema = z.strictObject({ name: z.string().min(1), input: z.unknown() });
+const toolCallSchema = z.strictObject({
+  name: z.string().min(1),
+  input: z.unknown(),
+});
 /** One scripted model turn of the stand-in (`MockStep` of the model adapter). */
 const standInStepSchema = z.strictObject({
   text: z.string().optional(),
@@ -176,6 +179,7 @@ export type StepKind = StepCase['kind'];
 /** The folder under `cases/` of an AI task: its name, and `workflow-step` for `workflow.step`. */
 export function caseFolder(task: string): string {
   if (task === 'workflow.step') return 'workflow-step';
+  if (task === 'intake.extract') return 'intake-extract';
   if (task === 'builder.propose') return task;
   if (!/^[a-z0-9-]+$/.test(task)) throw new Error(`loadCases: bad task name "${task}"`);
   return task;
@@ -186,7 +190,7 @@ export function caseFolder(task: string): string {
  * does not match, names another task, repeats an id or repeats its matched text (`key`, compared
  * case-insensitively, as the stand-in matches) throws naming the file.
  */
-function readCases<T extends { id: string; task: string }>(
+export function readCases<T extends { id: string; task: string }>(
   task: string,
   schema: z.ZodType<T, unknown>,
   key: (c: T) => string,
@@ -230,6 +234,9 @@ export function loadCases(task: string): EvalCase[];
 export function loadCases(task: string): EvalCase[] {
   if (task === 'workflow.step') {
     throw new Error('loadCases: workflow.step cases are read with loadStepCases');
+  }
+  if (task === 'intake.extract') {
+    throw new Error('loadCases: intake.extract cases are read with loadExtractCases');
   }
   return readCases(
     task,
