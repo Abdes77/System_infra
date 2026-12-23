@@ -1,0 +1,1177 @@
+diff --git a/packages/db/migrations/tenant/3811_restore_rule.sql b/packages/db/migrations/tenant/3811_restore_rule.sql
+new file mode 100644
+index 000000000..b59d57685
+--- /dev/null
++++ b/packages/db/migrations/tenant/3811_restore_rule.sql
+@@ -0,0 +1,399 @@
++-- The rule of the restore functions (docs/design/part-38.md §2.5; docs/contracts/tenancy.md §1.4,
++-- §1.7, §2.5; track TS10B). The functions of 3810 run as erp_migrator and took every table but
++-- seven names, so erp_admin could write through them what it may not write itself: the record
++-- layout of a tenant (tenant.storage_state), its sign-in policy, its change log. From here on one
++-- small function decides for every table, and the two functions ask it. An error is SQLSTATE P0001
++-- with the code as the whole message, as in 3810.
++
++-- What a restore does with a table of schema tenant, its name compared as text:
++--   `refuse`   the functions answer `invalid_table`;
++--   `replace`  the tenant's rows are replaced by the staged ones (or merged);
++--   `compare`  never written; the staged rows must equal the live ones, else the swap raises
++--              `changed_since:<table>` before it deletes anything;
++--   `leave`    never written and not compared (no table yet).
++-- For a new table a restore must replace although erp_admin may not both insert into it and delete
++-- from it, re-create this function, whole, in a later migration;
++-- packages/db/test/restore/rule.test.ts tells which tables need that.
++create function tenant_fn.rule_of_restore(p_table pg_catalog.text) returns pg_catalog.text
++language plpgsql
++stable
++set search_path = pg_catalog, pg_temp
++as $fn$
++declare
++  v_relid pg_catalog.oid;
++begin
++  -- 1. What is never rewound.
++  if p_table is null
++     or p_table in ('audit_log', 'outbox', 'jobs_done', 'staff_access', 'restore_stage')
++     or pg_catalog.left(p_table, 6) = 'audit_'
++     or pg_catalog.left(p_table, 7) = 'outbox_' then
++    return 'refuse';
++  end if;
++  select c.oid into v_relid
++    from pg_catalog.pg_class c
++    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
++   where n.nspname = 'tenant'
++     and c.relname::pg_catalog.text = p_table
++     and c.relkind in ('r', 'p')
++     and not c.relispartition;
++  if v_relid is null then
++    return 'refuse';
++  end if;
++  -- 2. The record layout: every restore stages it, and only the migrator may change it.
++  if p_table = 'storage_state' then
++    return 'compare';
++  end if;
++  -- 3. What a restore must replace although erp_admin may not insert or delete there: histories,
++  -- indexes the database keeps itself, and rows that are archived, never deleted.
++  if p_table in ('config_versions', 'config_object_revs', 'record_versions', 'record_index',
++                 'record_index_fields', 'record_index_v2', 'activity', 'file_objects',
++                 'print_outputs', 'legal_entities') then
++    return 'replace';
++  end if;
++  -- 4. Every other table: only what erp_admin may write itself.
++  if pg_catalog.has_table_privilege('erp_admin', v_relid, 'INSERT')
++     and pg_catalog.has_table_privilege('erp_admin', v_relid, 'DELETE') then
++    return 'replace';
++  end if;
++  return 'refuse';
++end
++$fn$;
++revoke all on function tenant_fn.rule_of_restore(pg_catalog.text) from public;
++
++-- As in 3810, but for the table: the rule decides, and an answer it does not know refuses.
++create or replace function tenant_fn.restore_stage_put(
++  p_tenant_id pg_catalog.uuid,
++  p_run_id pg_catalog.uuid,
++  p_table pg_catalog.text,
++  p_seq pg_catalog.int4,
++  p_columns pg_catalog.text[],
++  p_rows pg_catalog.jsonb
++) returns pg_catalog.int4
++language plpgsql
++security definer
++set search_path = pg_catalog, pg_temp
++as $fn$
++declare
++  v_prior pg_catalog.text := coalesce(pg_catalog.current_setting('app.tenant_id', true), '');
++  v_relid pg_catalog.oid;
++  v_column pg_catalog.text;
++  v_count pg_catalog.int4;
++begin
++  if p_tenant_id is null or p_run_id is null or p_seq is null or p_seq < 0
++     or p_columns is null or p_rows is null then
++    raise exception 'invalid_argument';
++  end if;
++  -- The table (design 2.5): never one the rule refuses, and only a table of schema tenant from
++  -- the catalog, its name compared as text.
++  if coalesce(tenant_fn.rule_of_restore(p_table), 'refuse')
++     not in ('replace', 'compare', 'leave') then
++    raise exception 'invalid_table';
++  end if;
++  select c.oid into v_relid
++    from pg_catalog.pg_class c
++    join pg_catalog.pg_namespace n on n.oid = c.relnamespace
++   where n.nspname = 'tenant'
++     and c.relname::pg_catalog.text = p_table
++     and c.relkind in ('r', 'p')
++     and not c.relispartition;
++  if v_relid is null then
++    raise exception 'invalid_table';
++  end if;
++  -- The columns: each once, each a column of the live table, `tenant_id` among them.
++  if pg_catalog.cardinality(p_columns) = 0
++     or not ('tenant_id' = any (p_columns))
++     or (select pg_catalog.count(distinct c) from pg_catalog.unnest(p_columns) c)
++        <> pg_catalog.cardinality(p_columns) then
++    raise exception 'invalid_column';
++  end if;
++  foreach v_column in array p_columns loop
++    if v_column is null or not exists (
++      select 1 from pg_catalog.pg_attribute a
++       where a.attrelid = v_relid and a.attnum > 0 and not a.attisdropped
++         and a.attname::pg_catalog.text = v_column
++    ) then
++      raise exception 'invalid_column';
++    end if;
++  end loop;
++  -- The rows: a JSON array of objects, each of the call's tenant.
++  if pg_catalog.jsonb_typeof(p_rows) is distinct from 'array' then
++    raise exception 'invalid_argument';
++  end if;
++  if exists (
++    select 1 from pg_catalog.jsonb_array_elements(p_rows) e
++     where pg_catalog.jsonb_typeof(e) is distinct from 'object'
++        or (e ->> 'tenant_id') is distinct from p_tenant_id::pg_catalog.text
++  ) then
++    raise exception 'wrong_tenant';
++  end if;
++  perform pg_catalog.set_config('app.tenant_id', p_tenant_id::pg_catalog.text, true);
++  insert into tenant.restore_stage (tenant_id, run_id, table_name, seq, columns, rows)
++  values (p_tenant_id, p_run_id, p_table, p_seq, p_columns, p_rows)
++  on conflict (tenant_id, run_id, table_name, seq) do update
++    set columns = excluded.columns, rows = excluded.rows, created_at = pg_catalog.now();
++  v_count := pg_catalog.jsonb_array_length(p_rows);
++  perform pg_catalog.set_config('app.tenant_id', v_prior, true);
++  return v_count;
++end
++$fn$;
++
++-- As in 3810, but for two things: the rule decides which tables are taken, and a table it says to
++-- compare or to leave is never written (`{ "deleted": 0, "inserted": 0 }`, its pages deleted with
++-- the others). The comparison runs after every other check and before the first delete.
++create or replace function tenant_fn.restore_swap(
++  p_tenant_id pg_catalog.uuid,
++  p_run_id pg_catalog.uuid,
++  p_replace pg_catalog.text[],
++  p_merge_max pg_catalog.jsonb
++) returns pg_catalog.jsonb
++language plpgsql
++security definer
++set search_path = pg_catalog, pg_temp
++as $fn$
++declare
++  v_prior pg_catalog.text := coalesce(pg_catalog.current_setting('app.tenant_id', true), '');
++  v_merge pg_catalog.text[];
++  v_all pg_catalog.text[];
++  v_rule pg_catalog.text;
++  v_compare pg_catalog.text[] := '{}';
++  v_left pg_catalog.text[] := '{}';
++  v_table pg_catalog.text;
++  v_relid pg_catalog.oid;
++  v_column pg_catalog.jsonb;
++  v_bad pg_catalog.bool;
++  v_seq pg_catalog.int4;
++  v_page_columns pg_catalog.text[];
++  v_pending pg_catalog.text[];
++  v_later pg_catalog.text[];
++  v_n pg_catalog.int8;
++  v_total pg_catalog.int8;
++  v_cols pg_catalog.text;
++  v_vals pg_catalog.text;
++  v_key pg_catalog.text;
++  v_conflict pg_catalog.text;
++  v_deleted pg_catalog.jsonb := '{}';
++  v_inserted pg_catalog.jsonb := '{}';
++  v_result pg_catalog.jsonb := '{}';
++begin
++  if p_tenant_id is null or p_run_id is null or p_replace is null or p_merge_max is null
++     or pg_catalog.jsonb_typeof(p_merge_max) is distinct from 'object' then
++    raise exception 'invalid_argument';
++  end if;
++  select coalesce(pg_catalog.array_agg(k order by k), '{}') into v_merge
++    from pg_catalog.jsonb_object_keys(p_merge_max) k;
++  v_all := p_replace || v_merge;
++  -- The tables (design 2.5), each named once, and what the rule says of each: the ones in
++  -- v_left (`compare` and `leave`) are never written below.
++  foreach v_table in array v_all loop
++    v_rule := coalesce(tenant_fn.rule_of_restore(v_table), 'refuse');
++    if v_rule not in ('replace', 'compare', 'leave')
++       or not exists (
++         select 1 from pg_catalog.pg_class c
++           join pg_catalog.pg_namespace n on n.oid = c.relnamespace
++          where n.nspname = 'tenant'
++            and c.relname::pg_catalog.text = v_table
++            and c.relkind in ('r', 'p')
++            and not c.relispartition
++       ) then
++      raise exception 'invalid_table';
++    end if;
++    if v_rule = 'compare' then
++      v_compare := v_compare || v_table;
++    end if;
++    if v_rule <> 'replace' then
++      v_left := v_left || v_table;
++    end if;
++  end loop;
++  if (select pg_catalog.count(distinct t) from pg_catalog.unnest(v_all) t)
++     <> pg_catalog.cardinality(v_all) then
++    raise exception 'invalid_argument';
++  end if;
++  -- The merged columns: a list of columns of the live table, none generated.
++  foreach v_table in array v_merge loop
++    if pg_catalog.jsonb_typeof(p_merge_max -> v_table) is distinct from 'array' then
++      raise exception 'invalid_argument';
++    end if;
++    for v_column in select e from pg_catalog.jsonb_array_elements(p_merge_max -> v_table) e loop
++      if pg_catalog.jsonb_typeof(v_column) is distinct from 'string' or not exists (
++        select 1 from pg_catalog.pg_attribute a
++          join pg_catalog.pg_class c on c.oid = a.attrelid
++          join pg_catalog.pg_namespace n on n.oid = c.relnamespace
++         where n.nspname = 'tenant' and c.relname::pg_catalog.text = v_table
++           and a.attnum > 0 and not a.attisdropped and a.attgenerated = ''
++           and a.attname::pg_catalog.text = (v_column #>> '{}')
++      ) then
++        raise exception 'invalid_column';
++      end if;
++    end loop;
++  end loop;
++  perform pg_catalog.set_config('app.tenant_id', p_tenant_id::pg_catalog.text, true);
++  -- The staged pages: present for every table named, their columns all live, their rows all of
++  -- this tenant. Checked before anything is deleted.
++  foreach v_table in array v_all loop
++    if not exists (
++      select 1 from tenant.restore_stage s
++       where s.tenant_id = p_tenant_id and s.run_id = p_run_id and s.table_name = v_table
++    ) then
++      raise exception 'stage_missing';
++    end if;
++    select c.oid into v_relid
++      from pg_catalog.pg_class c
++      join pg_catalog.pg_namespace n on n.oid = c.relnamespace
++     where n.nspname = 'tenant' and c.relname::pg_catalog.text = v_table;
++    if exists (
++      select 1 from tenant.restore_stage s
++       where s.tenant_id = p_tenant_id and s.run_id = p_run_id and s.table_name = v_table
++         and exists (
++           select 1 from pg_catalog.unnest(s.columns) u
++            where not exists (
++              select 1 from pg_catalog.pg_attribute a
++               where a.attrelid = v_relid and a.attnum > 0 and not a.attisdropped
++                 and a.attname::pg_catalog.text = u
++            )
++         )
++    ) then
++      raise exception 'invalid_column';
++    end if;
++    execute pg_catalog.format(
++      'select exists (select 1 from tenant.restore_stage s'
++      || ' cross join lateral pg_catalog.jsonb_populate_recordset(null::tenant."%s", s.rows) r'
++      || ' where s.tenant_id = $1 and s.run_id = $2 and s.table_name = $3'
++      || ' and r.tenant_id is distinct from $1)',
++      pg_catalog.replace(v_table, '"', '""'))
++      into v_bad
++      using p_tenant_id, p_run_id, v_table;
++    if v_bad then
++      raise exception 'wrong_tenant';
++    end if;
++  end loop;
++  -- A compared table: its staged rows equal the live ones, over the columns its pages name (a
++  -- column the snapshot did not know is not compared). Both sides are read through the live row
++  -- type, so a time written in another time zone is the same time.
++  foreach v_table in array v_compare loop
++    select coalesce(pg_catalog.array_agg(distinct u), '{}') into v_page_columns
++      from tenant.restore_stage s cross join lateral pg_catalog.unnest(s.columns) u
++     where s.tenant_id = p_tenant_id and s.run_id = p_run_id and s.table_name = v_table;
++    execute pg_catalog.format(
++      'with staged as ('
++      || ' select (select pg_catalog.jsonb_object_agg(x.key, x.value)'
++      || ' from pg_catalog.jsonb_each(pg_catalog.to_jsonb(r)) x where x.key = any ($4)) as j'
++      || ' from tenant.restore_stage s'
++      || ' cross join lateral pg_catalog.jsonb_populate_recordset(null::tenant."%s", s.rows) r'
++      || ' where s.tenant_id = $1 and s.run_id = $2 and s.table_name = $3'
++      || '), live as ('
++      || ' select (select pg_catalog.jsonb_object_agg(x.key, x.value)'
++      || ' from pg_catalog.jsonb_each(pg_catalog.to_jsonb(t)) x where x.key = any ($4)) as j'
++      || ' from tenant.%I t where t.tenant_id = $1'
++      || ') select exists (select j from staged except all select j from live)'
++      || ' or exists (select j from live except all select j from staged)',
++      pg_catalog.replace(v_table, '"', '""'), v_table)
++      into v_bad
++      using p_tenant_id, p_run_id, v_table, v_page_columns;
++    if v_bad then
++      raise exception 'changed_since:%', v_table;
++    end if;
++  end loop;
++  -- Delete the tenant's rows of the replaced tables, in passes.
++  v_pending := array(
++    select u.t from pg_catalog.unnest(p_replace) with ordinality u(t, n)
++     where not (u.t = any (v_left)) order by u.n);
++  while pg_catalog.cardinality(v_pending) > 0 loop
++    v_later := '{}';
++    foreach v_table in array v_pending loop
++      begin
++        execute pg_catalog.format('delete from tenant.%I t where t.tenant_id = $1', v_table)
++          using p_tenant_id;
++        get diagnostics v_n = row_count;
++        v_deleted := v_deleted || pg_catalog.jsonb_build_object(v_table, v_n);
++      exception when foreign_key_violation then
++        v_later := v_later || v_table;
++      end;
++    end loop;
++    if pg_catalog.cardinality(v_later) = pg_catalog.cardinality(v_pending) then
++      raise exception 'foreign_key_blocked';
++    end if;
++    v_pending := v_later;
++  end loop;
++  -- Insert the staged rows of every table, page by page, in passes. The staged columns minus
++  -- generated ones; for a merged table, the named columns take the greater value on a conflict
++  -- of the primary key.
++  -- (Never of a table in v_left.)
++  v_pending := array(
++    select u.t from pg_catalog.unnest(v_all) with ordinality u(t, n)
++     where not (u.t = any (v_left)) order by u.n);
++  while pg_catalog.cardinality(v_pending) > 0 loop
++    v_later := '{}';
++    foreach v_table in array v_pending loop
++      select c.oid into v_relid
++        from pg_catalog.pg_class c
++        join pg_catalog.pg_namespace n on n.oid = c.relnamespace
++       where n.nspname = 'tenant' and c.relname::pg_catalog.text = v_table;
++      v_conflict := '';
++      if v_table = any (v_merge) then
++        select pg_catalog.string_agg(pg_catalog.format('%I', a.attname), ', '
++                                     order by pg_catalog.array_position(i.indkey::pg_catalog.int2[], a.attnum))
++          into v_key
++          from pg_catalog.pg_index i
++          join pg_catalog.pg_attribute a on a.attrelid = i.indrelid and a.attnum = any (i.indkey)
++         where i.indrelid = v_relid and i.indisprimary;
++        select coalesce(pg_catalog.string_agg(
++                 pg_catalog.format('%1$I = greatest(t.%1$I, excluded.%1$I)', e #>> '{}'), ', '), '')
++          into v_conflict
++          from pg_catalog.jsonb_array_elements(p_merge_max -> v_table) e;
++        v_conflict := ' on conflict (' || v_key || ') do '
++          || case when v_conflict = '' then 'nothing' else 'update set ' || v_conflict end;
++      end if;
++      begin
++        v_total := 0;
++        for v_seq, v_page_columns in
++          select s.seq, s.columns from tenant.restore_stage s
++           where s.tenant_id = p_tenant_id and s.run_id = p_run_id and s.table_name = v_table
++           order by s.seq
++        loop
++          select pg_catalog.string_agg(pg_catalog.format('%I', a.attname), ', '
++                                       order by a.attnum),
++                 pg_catalog.string_agg(pg_catalog.format('r.%I', a.attname), ', '
++                                       order by a.attnum)
++            into v_cols, v_vals
++            from pg_catalog.pg_attribute a
++           where a.attrelid = v_relid and a.attnum > 0 and not a.attisdropped
++             and a.attgenerated = '' and a.attname::pg_catalog.text = any (v_page_columns);
++          execute pg_catalog.format(
++            'insert into tenant.%I as t (%s) overriding system value select %s'
++            || ' from tenant.restore_stage s'
++            || ' cross join lateral pg_catalog.jsonb_populate_recordset(null::tenant."%s", s.rows) r'
++            || ' where s.tenant_id = $1 and s.run_id = $2 and s.table_name = $3 and s.seq = $4%s',
++            v_table, v_cols, v_vals, pg_catalog.replace(v_table, '"', '""'), v_conflict)
++            using p_tenant_id, p_run_id, v_table, v_seq;
++          get diagnostics v_n = row_count;
++          v_total := v_total + v_n;
++        end loop;
++        v_inserted := v_inserted || pg_catalog.jsonb_build_object(v_table, v_total);
++      exception when foreign_key_violation then
++        v_later := v_later || v_table;
++      end;
++    end loop;
++    if pg_catalog.cardinality(v_later) = pg_catalog.cardinality(v_pending) then
++      raise exception 'foreign_key_blocked';
++    end if;
++    v_pending := v_later;
++  end loop;
++  delete from tenant.restore_stage s where s.tenant_id = p_tenant_id and s.run_id = p_run_id;
++  foreach v_table in array v_all loop
++    v_result := v_result || pg_catalog.jsonb_build_object(v_table, pg_catalog.jsonb_build_object(
++      'deleted', coalesce((v_deleted ->> v_table)::pg_catalog.int8, 0),
++      'inserted', coalesce((v_inserted ->> v_table)::pg_catalog.int8, 0)));
++  end loop;
++  perform pg_catalog.set_config('app.tenant_id', v_prior, true);
++  return v_result;
++end
++$fn$;
++
++revoke all on function tenant_fn.restore_stage_put(pg_catalog.uuid, pg_catalog.uuid,
++  pg_catalog.text, pg_catalog.int4, pg_catalog.text[], pg_catalog.jsonb) from public;
++revoke all on function tenant_fn.restore_swap(pg_catalog.uuid, pg_catalog.uuid,
++  pg_catalog.text[], pg_catalog.jsonb) from public;
++grant execute on function tenant_fn.restore_stage_put(pg_catalog.uuid, pg_catalog.uuid,
++  pg_catalog.text, pg_catalog.int4, pg_catalog.text[], pg_catalog.jsonb) to erp_admin;
++grant execute on function tenant_fn.restore_swap(pg_catalog.uuid, pg_catalog.uuid,
++  pg_catalog.text[], pg_catalog.jsonb) to erp_admin;
+diff --git a/packages/db/src/restore.ts b/packages/db/src/restore.ts
+index 128899ae4..1eab9017f 100644
+--- a/packages/db/src/restore.ts
++++ b/packages/db/src/restore.ts
+@@ -18,8 +18,9 @@ function assertUuid(fn: string, name: string, value: unknown): asserts value is
+  * `rowsJson` is the JSON text of an array of rows (`to_jsonb` of each), `columns` the snapshot's
+  * columns of the table in order. A page put again (same run, table and `seq`) replaces itself.
+  * Answers the number of rows of the page. Refusals are errors with SQLSTATE `P0001` and the
+- * code as the whole message: `invalid_table`, `invalid_column`, `wrong_tenant`,
+- * `invalid_argument`.
++ * code as the whole message: `invalid_table` (also a table the rule `tenant_fn.rule_of_restore`
++ * refuses: one erp_admin may not write itself and no restore needs), `invalid_column`,
++ * `wrong_tenant`, `invalid_argument`.
+  */
+ export async function restoreStagePut(
+   tenantId: string,
+@@ -66,9 +67,11 @@ export async function restoreStageClear(tenantId: string, runId: string): Promis
+  * The swap, run inside the swap's `commitChange` (TRST1S06) on the tenant's transaction:
+  * `$1` the tenant id, `$2` the run id, `$3` the tables to replace (`text[]`), `$4` the merged
+  * tables as JSON text (`{ "<table>": ["<column>", ...] }`). Its one row's `result` is
+- * `{ "<table>": { "deleted": n, "inserted": n } }`. Refusals as `restoreStagePut`, and
+- * `stage_missing` (a table without a staged page of the run, checked before anything is
+- * deleted) and `foreign_key_blocked`.
++ * `{ "<table>": { "deleted": n, "inserted": n } }`. A table the rule only compares
++ * (`storage_state`) or leaves alone is never written and answers zero for both. Refusals as
++ * `restoreStagePut`, and `stage_missing` (a table without a staged page of the run) and
++ * `changed_since:<table>` (the staged rows of a compared table are not the live ones), both before
++ * anything is deleted, and `foreign_key_blocked`.
+  */
+ export const RESTORE_SWAP_SQL =
+   'select tenant_fn.restore_swap($1::uuid, $2::uuid, $3::text[], $4::text::jsonb) as result';
+diff --git a/packages/db/test/restore/functions.test.ts b/packages/db/test/restore/functions.test.ts
+index 5234e56c9..ce0936154 100644
+--- a/packages/db/test/restore/functions.test.ts
++++ b/packages/db/test/restore/functions.test.ts
+@@ -79,6 +79,25 @@ const COLUMNS = `
+ 
+ const ident = (name: string): string => `"${name.replaceAll('"', '""')}"`;
+ 
++/**
++ * What the rule of migration 3811 says of every table of schema tenant, read as its owner
++ * (`rule.test.ts` holds it against the manifest and the privileges).
++ */
++const rulesOf = async (target: DbTarget): Promise<Record<string, string>> => {
++  const rows = await withConn('migrator', target, (c) =>
++    c.query<{ name: string; rule: string }>(
++      `select t.name, tenant_fn.rule_of_restore(t.name) as rule from (${TABLES}) t`,
++    ),
++  );
++  return Object.fromEntries(rows.map((r) => [r.name, r.rule]));
++};
++/** `BAD_TABLES` and every table the rule refuses. */
++const refusedNames = async (target: DbTarget): Promise<string[]> => {
++  const rules = await rulesOf(target);
++  const refused = Object.keys(rules).filter((t) => rules[t] === 'refuse');
++  return [...new Set([...BAD_TABLES, ...refused])];
++};
++
+ /** The code a statement failed with (the message for P0001, else the SQLSTATE), or 'accepted'. */
+ const codeOf = (p: Promise<unknown>): Promise<string> =>
+   p.then(
+@@ -260,9 +279,10 @@ describe('tenant_fn.restore_stage_put and restore_stage_clear', () => {
+     for (const db of DBS) {
+       const run = newId();
+       const rows = JSON.stringify([rowOf(a)]);
++      const badTables = await refusedNames(db.target);
+       const codes = await withConn('admin', db.target, async (c) => {
+         const out: Record<string, string> = {};
+-        for (const name of [...BAD_TABLES, null]) {
++        for (const name of [...badTables, null]) {
+           out[String(name)] = await codeOf(c.query(PUT, [a, run, name, 0, RECORD_COLUMNS, rows]));
+         }
+         return out;
+@@ -463,9 +483,10 @@ describe('tenant_fn.restore_swap', () => {
+   it('refuses every name that is no table of schema tenant, or one never rewound (invalid_table)', async () => {
+     for (const db of DBS) {
+       const run = newId();
++      const badTables = await refusedNames(db.target);
+       const codes = await withConn('admin', db.target, async (c) => {
+         const out: string[] = [];
+-        for (const name of BAD_TABLES) {
++        for (const name of badTables) {
+           const replace = await codeOf(c.query(SWAP, [a, run, [name], '{}']));
+           const merge = await codeOf(
+             c.query(SWAP, [a, run, [], JSON.stringify({ [name]: ['next_value'] })]),
+@@ -477,7 +498,7 @@ describe('tenant_fn.restore_swap', () => {
+         return out;
+       });
+       expect(codes, db.id).toEqual([
+-        ...BAD_TABLES.map((n) => `${JSON.stringify(n)} invalid_table invalid_table invalid_table`),
++        ...badTables.map((n) => `${JSON.stringify(n)} invalid_table invalid_table invalid_table`),
+         'null invalid_table',
+       ]);
+     }
+@@ -634,8 +655,9 @@ describe('tenant_fn.restore_swap', () => {
+       const run = newId();
+       const mineBefore = await fingerprint(db.target, a);
+       const theirsBefore = await fingerprint(db.target, b);
++      const rules = await rulesOf(db.target);
+       const restorable = Object.keys(mineBefore).filter(
+-        (t) => !NEVER.includes(t) && t !== 'record_counters',
++        (t) => rules[t] === 'replace' && t !== 'record_counters',
+       );
+       expect(restorable, db.id).toEqual(expect.arrayContaining(['records', 'files', 'user_roles']));
+       const pages = await inTenant('migrator', db.target, a, async (c) => {
+diff --git a/packages/db/test/restore/rule.test.ts b/packages/db/test/restore/rule.test.ts
+new file mode 100644
+index 000000000..3309854ec
+--- /dev/null
++++ b/packages/db/test/restore/rule.test.ts
+@@ -0,0 +1,526 @@
++// The rule of the restore functions (migration 3811, tenant_fn.rule_of_restore), in every tenant
++// database of the run: `erp_admin` cannot use restore_stage_put and restore_swap to write a table
++// it may not write itself, unless a restore needs that table; the record layout of a tenant
++// (`tenant.storage_state`) is compared and never written. What a table should get is worked out
++// here from TENANT_TABLES and the real privileges of the catalog, never from the function.
++//
++// The calls are made as erp_admin. Only the cases that need a function of their own (made in a
++// transaction that is rolled back, which no other session sees) run as the owner, erp_migrator:
++// the two functions are SECURITY DEFINER, so they do the same whoever calls them.
++import { afterAll, beforeAll, describe, expect, it } from 'vitest';
++import type { DbTarget, SqlRunner } from '../../src/contract.ts';
++import { newId } from '../../src/id.ts';
++import { RESTORE_SWAP_SQL as SWAP } from '../../src/restore.ts';
++import { TENANT_TABLES } from '../../src/tenant-tables.ts';
++import { newTenantId, purgeTenant, tenantDatabases, withConn } from '../../src/testing.ts';
++import { DENIED, insertSql, inTenant, tbl } from '../contract/support.ts';
++import { tenantRows } from '../tenant-rows.ts';
++
++const DBS = tenantDatabases();
++const PUT = `select tenant_fn.restore_stage_put($1::uuid, $2::uuid, $3::text, $4::int4,
++  $5::text[], $6::text::jsonb) as n`;
++const LAYOUT_CHANGED = 'changed_since:storage_state';
++/** The tables 3811 closed: erp_admin may not write them, and no restore needs them. */
++const REFUSED = [
++  'signin_policy',
++  'design_settings',
++  'device_settings',
++  'offline_settings',
++  'offline_working_sets',
++  'offline_devices',
++  'change_log',
++  'change_feed_epoch',
++  'records_copy_dirty',
++];
++/** The tables a restore replaces although erp_admin may not insert or delete there. */
++const NEEDED = [
++  'config_versions',
++  'config_object_revs',
++  'record_versions',
++  'record_index',
++  'record_index_fields',
++  'record_index_v2',
++  'activity',
++  'file_objects',
++  'print_outputs',
++  'legal_entities',
++];
++/** Said with every finding of the manifest case. */
++const WHAT_TO_DO =
++  'The rule of the restore functions is tenant_fn.rule_of_restore (3811_restore_rule.sql). For a' +
++  ' new table: re-create that function (create or replace, whole) in a migration after 3811 so that' +
++  ' it answers `replace` for a table of kind `restore` or `counter` that erp_admin may not both' +
++  ' insert into and delete from, and `compare` for one of kind `guard`; a table of kind `keep` or' +
++  ' `transient` needs nothing.';
++
++interface CatalogTable extends Record<string, unknown> {
++  name: string;
++  columns: string[];
++  /** Whether erp_admin may insert into the table and delete from it. */
++  writes: boolean;
++}
++const catalogOf = (target: DbTarget): Promise<CatalogTable[]> =>
++  withConn('migrator', target, (c) =>
++    c.query<CatalogTable>(
++      `select c.relname::text as name,
++              (select array_agg(a.attname::text order by a.attnum) from pg_attribute a
++                where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped) as columns,
++              has_table_privilege('erp_admin', c.oid, 'INSERT')
++                and has_table_privilege('erp_admin', c.oid, 'DELETE') as writes
++         from pg_class c join pg_namespace n on n.oid = c.relnamespace
++        where n.nspname = 'tenant' and c.relkind in ('r', 'p') and not c.relispartition
++        order by c.relname`,
++    ),
++  );
++
++/** What a statement answered: 'accepted', the message of a P0001, else the SQLSTATE. */
++const codeOf = (p: Promise<unknown>): Promise<string> =>
++  p.then(
++    () => 'accepted',
++    (e: { code?: string; message?: string }) =>
++      e.code === 'P0001' ? String(e.message) : String(e.code),
++  );
++
++/** One statement in a savepoint of the open transaction: its code, as `codeOf`. */
++async function attempt(c: SqlRunner, text: string, params: readonly unknown[]): Promise<string> {
++  await c.query('savepoint attempt');
++  const code = await codeOf(c.query(text, params));
++  await c.query(
++    code === 'accepted' ? 'release savepoint attempt' : 'rollback to savepoint attempt',
++  );
++  return code;
++}
++
++async function insertRow(c: SqlRunner, table: string, row: Record<string, unknown>) {
++  const { text, params } = insertSql(table, row as Parameters<typeof insertSql>[1]);
++  await c.query(text, params);
++}
++
++/** The rows of the open transaction's tenant in one table, as JSON text and as a number. */
++async function pageOf(c: SqlRunner, table: string): Promise<{ rows: string; n: number }> {
++  const [row] = await c.query<{ rows: string; n: number }>(
++    `select coalesce(jsonb_agg(to_jsonb(t)), '[]')::text as rows, count(*)::int as n
++       from ${tbl(table)} t`,
++  );
++  return { rows: row?.rows ?? '[]', n: row?.n ?? 0 };
++}
++
++/** The very row versions of the tenant in one table: place, writer and content. */
++const versionsOf = async (c: SqlRunner, table: string): Promise<string[]> =>
++  (
++    await c.query<{ r: string }>(
++      `select t.ctid::text || '|' || t.xmin::text || '|' || t::text as r from ${tbl(table)} t
++        order by 1`,
++    )
++  ).map((r) => r.r);
++
++const stagedPages = async (c: SqlRunner): Promise<number> =>
++  (await c.query<{ n: number }>('select count(*)::int as n from tenant.restore_stage'))[0]?.n ?? -1;
++
++describe('the record layout of a tenant (tenant.storage_state)', () => {
++  const a = newTenantId();
++  /** A tenant without a row: it follows the default of its database. */
++  const bare = newTenantId();
++  const COLUMNS = ['tenant_id', 'key', 'value', 'updated_at'];
++  const layout = (tenant: string, value: string, updated = '2026-03-04T05:06:07.123456+00:00') => ({
++    tenant_id: tenant,
++    key: 'records',
++    value,
++    updated_at: updated,
++  });
++  beforeAll(async () => {
++    for (const db of DBS) {
++      await inTenant(
++        'migrator',
++        db.target,
++        a,
++        async (c) => {
++          await insertRow(c, 'storage_state', layout(a, 'legacy'));
++          for (let i = 0; i < 2; i++) {
++            await insertRow(c, 'user_groups', tenantRows.user_groups?.(a).row ?? {});
++          }
++        },
++        true,
++      );
++    }
++  });
++  afterAll(async () => {
++    for (const t of [a, bare]) await purgeTenant(t);
++  });
++
++  it('the restore functions cannot change the record layout of a tenant', async () => {
++    const other = { ...layout(a, 'x'), key: 'another' };
++    const attempts: [string, string, Record<string, unknown>[], string[], string[], object][] = [
++      ['another value', a, [layout(a, 'split')], COLUMNS, ['storage_state'], {}],
++      ['no row before', bare, [layout(bare, 'split')], COLUMNS, ['storage_state'], {}],
++      ['an empty page', a, [], COLUMNS, ['storage_state'], {}],
++      ['one row more', a, [layout(a, 'legacy'), other], COLUMNS, ['storage_state'], {}],
++      ['a column left out', a, [layout(a, 'split')], ['tenant_id', 'value'], ['storage_state'], {}],
++      ['the merge argument', a, [layout(a, 'split')], COLUMNS, [], { storage_state: ['value'] }],
++      ['a merge of no column', bare, [layout(bare, 'split')], COLUMNS, [], { storage_state: [] }],
++      // The compared columns are equal, the value beside them is not: let through, not written.
++      ['a value not named', a, [layout(a, 'split')], ['tenant_id', 'key'], ['storage_state'], {}],
++    ];
++    for (const db of DBS) {
++      for (const [label, tenant, rows, columns, replace, merge] of attempts) {
++        const run = newId();
++        const seen = await inTenant('admin', db.target, tenant, async (c) => {
++          const before = await versionsOf(c, 'storage_state');
++          const put = await attempt(c, PUT, [
++            tenant,
++            run,
++            'storage_state',
++            0,
++            columns,
++            JSON.stringify(rows),
++          ]);
++          const swap = await attempt(c, SWAP, [tenant, run, replace, JSON.stringify(merge)]);
++          return { put, swap, before, after: await versionsOf(c, 'storage_state') };
++        });
++        expect(seen.before, `${db.id}: ${label}`).toHaveLength(tenant === bare ? 0 : 1);
++        expect(seen.after, `${db.id}: ${label}: the row stays`).toEqual(seen.before);
++        expect([seen.put, seen.swap], `${db.id}: ${label}`).toEqual([
++          'accepted',
++          label === 'a value not named' ? 'accepted' : LAYOUT_CHANGED,
++        ]);
++      }
++    }
++  });
++
++  it('a layout that differs is refused before another table is touched', async () => {
++    for (const db of DBS) {
++      const run = newId();
++      const seen = await inTenant('admin', db.target, a, async (c) => {
++        const before = await versionsOf(c, 'user_groups');
++        await c.query(PUT, [a, run, 'user_groups', 0, ['tenant_id', 'id'], '[]']);
++        await c.query(PUT, [a, run, 'storage_state', 0, COLUMNS, '[]']);
++        const swap = await attempt(c, SWAP, [a, run, ['user_groups', 'storage_state'], '{}']);
++        return { swap, before, after: await versionsOf(c, 'user_groups') };
++      });
++      expect(seen.swap, db.id).toBe(LAYOUT_CHANGED);
++      expect(seen.before, db.id).toHaveLength(2);
++      expect(seen.after, db.id).toEqual(seen.before);
++    }
++  });
++
++  it('equal rows of the layout let the swap go on', async () => {
++    const groupColumns = async (target: DbTarget) =>
++      (await catalogOf(target)).find((t) => t.name === 'user_groups')?.columns ?? [];
++    for (const db of DBS) {
++      const columns = await groupColumns(db.target);
++      // The same moment, as a snapshot read in another time zone writes it; and the page of a
++      // snapshot from before a column was there.
++      const pages: [string, string[], unknown[]][] = [
++        [a, COLUMNS, [layout(a, 'legacy', '2026-03-04T14:06:07.123456+09:00')]],
++        [a, ['tenant_id', 'key', 'value'], [{ tenant_id: a, key: 'records', value: 'legacy' }]],
++        [bare, COLUMNS, []],
++      ];
++      for (const [tenant, stateColumns, rows] of pages) {
++        const run = newId();
++        const seen = await inTenant('admin', db.target, tenant, async (c) => {
++          const state = await versionsOf(c, 'storage_state');
++          const groups = await versionsOf(c, 'user_groups');
++          const live = await pageOf(c, 'user_groups');
++          await c.query(PUT, [tenant, run, 'user_groups', 0, columns, live.rows]);
++          await c.query(PUT, [tenant, run, 'storage_state', 0, stateColumns, JSON.stringify(rows)]);
++          const result = (
++            await c.query(SWAP, [tenant, run, ['storage_state', 'user_groups'], '{}'])
++          )[0]?.result;
++          return {
++            result,
++            state,
++            groups,
++            stateAfter: await versionsOf(c, 'storage_state'),
++            groupsAfter: await versionsOf(c, 'user_groups'),
++            again: await attempt(c, SWAP, [tenant, run, ['storage_state'], '{}']),
++          };
++        });
++        const n = tenant === a ? 2 : 0;
++        expect(seen.result, db.id).toEqual({
++          storage_state: { deleted: 0, inserted: 0 },
++          user_groups: { deleted: n, inserted: n },
++        });
++        expect(seen.stateAfter, db.id).toEqual(seen.state);
++        // Control: the swap wrote the table beside it anew.
++        if (n > 0) expect(seen.groupsAfter, db.id).not.toEqual(seen.groups);
++        // The pages of the compared table are gone with the others.
++        expect(seen.again, db.id).toBe('stage_missing');
++      }
++    }
++  });
++});
++
++describe('the rule of the restore functions (tenant_fn.rule_of_restore)', () => {
++  const tenant = newTenantId();
++  beforeAll(async () => {
++    for (const db of DBS) {
++      await inTenant(
++        'migrator',
++        db.target,
++        tenant,
++        async (c) => {
++          for (const [table, factory] of Object.entries(tenantRows)) {
++            const made = factory(tenant);
++            for (const p of [...(made.parents ?? []), { table, row: made.row }]) {
++              await insertRow(c, p.table, p.row);
++            }
++          }
++        },
++        true,
++      );
++    }
++  });
++  afterAll(() => purgeTenant(tenant));
++
++  it('a table erp_admin may not write is refused unless a restore needs it', async () => {
++    for (const db of DBS) {
++      const tables = await catalogOf(db.target);
++      const closed = tables.filter((t) => !t.writes).map((t) => t.name);
++      expect(closed, db.id).toEqual(expect.arrayContaining([...REFUSED, ...NEEDED]));
++      const answers = await inTenant('admin', db.target, tenant, async (c) => {
++        const out: Record<string, string[]> = {};
++        for (const { name, columns } of tables.filter((t) => closed.includes(t.name))) {
++          const run = newId();
++          out[name] = [await attempt(c, PUT, [tenant, run, name, 0, columns, '[]'])];
++          if (NEEDED.includes(name) || name === 'storage_state') continue;
++          out[name].push(
++            await attempt(c, SWAP, [tenant, run, [name], '{}']),
++            await attempt(c, SWAP, [tenant, newId(), [], JSON.stringify({ [name]: [] })]),
++            // Before anything else about the table: no page, no column of it is looked at.
++            await attempt(c, PUT, [tenant, run, name, 0, ['nope'], '{}']),
++            await attempt(c, SWAP, [tenant, run, [], JSON.stringify({ [name]: ['nope'] })]),
++          );
++        }
++        return out;
++      });
++      const accepted = [...NEEDED, 'storage_state'];
++      expect(answers, db.id).toEqual(
++        Object.fromEntries(
++          closed.map((name) => [
++            name,
++            accepted.includes(name) ? ['accepted'] : Array(5).fill('invalid_table'),
++          ]),
++        ),
++      );
++    }
++  });
++
++  it('every table of the manifest has the treatment its kind asks for', async () => {
++    const findings: string[] = [];
++    for (const db of DBS) {
++      const tables = await catalogOf(db.target);
++      const pages = await inTenant('migrator', db.target, tenant, async (c) => {
++        const out: Record<string, { rows: string; n: number }> = {};
++        for (const { name } of tables) out[name] = await pageOf(c, name);
++        return out;
++      });
++      const isCounter = (name: string) => TENANT_TABLES[name]?.restore === 'counter';
++      // What the functions do with each table, seen from outside: whether a page is taken, and
++      // the counts of one swap of every table taken, with the live rows as its pages.
++      const { taken, counts } = await inTenant('admin', db.target, tenant, async (c) => {
++        const run = newId();
++        const ok: string[] = [];
++        for (const { name, columns } of tables) {
++          const code = await attempt(c, PUT, [tenant, run, name, 0, columns, pages[name]?.rows]);
++          if (code === 'accepted') ok.push(name);
++          else if (code !== 'invalid_table') findings.push(`${db.id} ${name}: put: ${code}`);
++        }
++        const merge = Object.fromEntries(
++          ok.filter(isCounter).map((name) => [name, TENANT_TABLES[name]?.columns ?? []]),
++        );
++        const [row] = await c.query(SWAP, [
++          tenant,
++          run,
++          ok.filter((name) => !isCounter(name)),
++          JSON.stringify(merge),
++        ]);
++        return {
++          taken: new Set(ok),
++          counts: row?.result as Record<string, { deleted: number; inserted: number }>,
++        };
++      });
++      for (const { name, writes } of tables) {
++        const kind = TENANT_TABLES[name]?.restore;
++        const n = pages[name]?.n ?? 0;
++        if (n === 0) findings.push(`${db.id} ${name}: no row in packages/db/test/tenant-rows.ts`);
++        const { deleted, inserted } = counts[name] ?? { deleted: -1, inserted: -1 };
++        let treatment = `deleted ${deleted} and inserted ${inserted} of ${n}`;
++        if (!taken.has(name)) treatment = 'refused';
++        else if (deleted === n && inserted === n) treatment = 'replaced';
++        else if (deleted === 0 && inserted === n) treatment = 'merged';
++        else if (deleted === 0 && inserted === 0) treatment = 'left alone';
++        let asked: string | null = null;
++        if (kind === 'restore') asked = 'replaced';
++        else if (kind === 'counter') asked = 'merged';
++        else if (kind === 'guard') asked = writes ? 'replaced' : 'left alone';
++        else if (!writes) asked = 'refused';
++        if (asked !== null && treatment !== asked) {
++          findings.push(
++            `${db.id} ${name} (kind ${kind}, erp_admin ${writes ? 'may' : 'may not'} write it):` +
++              ` ${treatment}, must be ${asked}`,
++          );
++        }
++      }
++    }
++    expect(findings, WHAT_TO_DO).toEqual([]);
++  });
++
++  it('no table is named in the rule without need', async () => {
++    // The rule asked for a role that may write no table of the schema: what it still replaces is
++    // named in it. Each such name is one a restore needs, because erp_admin lacks a right there.
++    for (const db of DBS) {
++      const tables = await catalogOf(db.target);
++      const named = await inTenant('migrator', db.target, null, async (c) => {
++        const [rule] = await c.query<{ def: string }>(
++          `select pg_get_functiondef('tenant_fn.rule_of_restore(text)'::regprocedure) as def`,
++        );
++        const probe = String(rule?.def)
++          .replace('tenant_fn.rule_of_restore(', 'tenant_fn.k1_rule_probe(')
++          .replaceAll("'erp_admin'", "'erp_dispatch'");
++        expect(probe).toContain('tenant_fn.k1_rule_probe(');
++        expect(probe).toContain("'erp_dispatch'");
++        await c.query(probe);
++        const rows = await c.query<{ name: string; rule: string; writes: boolean }>(
++          `select t.name, tenant_fn.k1_rule_probe(t.name) as rule,
++                  has_table_privilege('erp_dispatch', format('tenant.%I', t.name), 'INSERT')
++                    and has_table_privilege('erp_dispatch', format('tenant.%I', t.name), 'DELETE')
++                    as writes
++             from unnest($1::text[]) as t(name) order by 1`,
++          [tables.map((t) => t.name)],
++        );
++        expect(rows.filter((r) => r.writes)).toEqual([]);
++        return rows.filter((r) => r.rule === 'replace').map((r) => r.name);
++      });
++      expect(named, db.id).toEqual(expect.arrayContaining(NEEDED));
++      const needless = named.filter((name) => {
++        const kind = TENANT_TABLES[name]?.restore;
++        const writes = tables.find((t) => t.name === name)?.writes;
++        return writes || (kind !== 'restore' && kind !== 'counter');
++      });
++      expect(needless, `${db.id}: ${WHAT_TO_DO}`).toEqual([]);
++    }
++  });
++
++  it('a table that is left alone keeps its rows', async () => {
++    // `leave` has no table yet, so the rule is replaced here, in a transaction rolled back.
++    for (const db of DBS) {
++      const t = newTenantId();
++      const seen = await inTenant('migrator', db.target, t, async (c) => {
++        for (const name of ['k1left', 'k1other']) {
++          await c.query(
++            `create table tenant.${name} (tenant_id uuid not null, id uuid not null, v integer,
++               primary key (tenant_id, id))`,
++          );
++          await c.query('select tenant_fn.protect($1::regclass)', [`tenant.${name}`]);
++        }
++        await c.query(
++          `create or replace function tenant_fn.rule_of_restore(p_table pg_catalog.text)
++             returns pg_catalog.text language sql stable set search_path = pg_catalog, pg_temp
++             as $$ select case p_table when 'k1left' then 'leave' when 'k1other' then 'replace'
++                                       else 'refuse' end $$`,
++        );
++        const id = newId();
++        const cells = ['tenant_id', 'id', 'v'];
++        for (const name of ['k1left', 'k1other']) {
++          await c.query(`insert into tenant.${name} values ($1::uuid, $2::uuid, 1)`, [t, id]);
++        }
++        const before = await versionsOf(c, 'k1left');
++        const staged = JSON.stringify([
++          { tenant_id: t, id, v: 2 },
++          { tenant_id: t, id: newId(), v: 3 },
++        ]);
++        const swap = async (replace: string[], merge: object) => {
++          const run = newId();
++          for (const name of [...replace, ...Object.keys(merge)]) {
++            await c.query(PUT, [t, run, name, 0, cells, staged]);
++          }
++          return (await c.query(SWAP, [t, run, replace, JSON.stringify(merge)]))[0]?.result;
++        };
++        return {
++          replaced: await swap(['k1left', 'k1other'], {}),
++          merged: await swap(['k1other'], { k1left: ['v'] }),
++          before,
++          after: await versionsOf(c, 'k1left'),
++          pages: await stagedPages(c),
++          // A page is asked for as for every table, and another tenant's row is refused.
++          missing: await attempt(c, SWAP, [t, newId(), ['k1left'], '{}']),
++          foreign: await attempt(c, PUT, [
++            t,
++            newId(),
++            'k1left',
++            0,
++            cells,
++            JSON.stringify([{ tenant_id: newTenantId(), id, v: 2 }]),
++          ]),
++        };
++      });
++      expect(seen, db.id).toEqual({
++        replaced: {
++          k1left: { deleted: 0, inserted: 0 },
++          k1other: { deleted: 1, inserted: 2 },
++        },
++        merged: {
++          k1left: { deleted: 0, inserted: 0 },
++          k1other: { deleted: 2, inserted: 2 },
++        },
++        before: seen.before,
++        after: seen.before,
++        pages: 0,
++        missing: 'stage_missing',
++        foreign: 'wrong_tenant',
++      });
++      expect(seen.before, db.id).toHaveLength(1);
++    }
++  });
++
++  it('a rule that answers nothing or an unknown word refuses the table', async () => {
++    for (const db of DBS) {
++      const codes = await inTenant('migrator', db.target, tenant, async (c) => {
++        const out: string[] = [];
++        for (const answer of ['null::pg_catalog.text', `'other'::pg_catalog.text`]) {
++          await c.query(
++            `create or replace function tenant_fn.rule_of_restore(p_table pg_catalog.text)
++               returns pg_catalog.text language sql stable set search_path = pg_catalog, pg_temp
++               as $$ select ${answer} $$`,
++          );
++          out.push(
++            await attempt(c, PUT, [tenant, newId(), 'records', 0, ['tenant_id'], '[]']),
++            await attempt(c, SWAP, [tenant, newId(), ['records'], '{}']),
++          );
++        }
++        return out;
++      });
++      expect(codes, db.id).toEqual(Array(4).fill('invalid_table'));
++    }
++  });
++
++  it('no app role may run the rule', async () => {
++    for (const db of DBS) {
++      const [rule] = await withConn('migrator', db.target, (c) =>
++        c.query(
++          `select p.prosecdef as definer, p.provolatile::text as volatility,
++                  pg_get_userbyid(p.proowner)::text as owner,
++                  array(select r.rolname::text from pg_roles r
++                         where not r.rolsuper and r.rolname not like 'pg\\_%'
++                           and has_function_privilege(r.oid, p.oid, 'EXECUTE') order by 1) as may_run,
++                  has_function_privilege('public', p.oid, 'EXECUTE') as public_runs
++             from pg_proc p join pg_namespace n on n.oid = p.pronamespace
++            where n.nspname = 'tenant_fn' and p.proname = 'rule_of_restore'`,
++        ),
++      );
++      expect(rule, db.id).toEqual({
++        definer: false,
++        volatility: 's',
++        owner: 'erp_migrator',
++        may_run: ['erp_migrator'],
++        public_runs: false,
++      });
++      for (const role of ['client', 'admin'] as const) {
++        const code = await withConn(role, db.target, (c) =>
++          codeOf(c.query(`select tenant_fn.rule_of_restore('records')`)),
++        );
++        expect(code, `${db.id} ${role}`).toBe(DENIED);
++      }
++    }
++  });
++});
+diff --git a/packages/server-admin/src/restore/errors.ts b/packages/server-admin/src/restore/errors.ts
+index 39838f755..6553569b3 100644
+--- a/packages/server-admin/src/restore/errors.ts
++++ b/packages/server-admin/src/restore/errors.ts
+@@ -53,6 +53,12 @@ const KNOWN_CODES: ReadonlySet<string> = new Set([
+   'internal',
+ ]);
+ 
++/**
++ * The one code of the swap function that names a table (@erp/db, migration 3811): the rows of a
++ * table it compares and never writes are not the snapshot's any more.
++ */
++const CHANGED_SINCE = /^changed_since:[a-z_][a-z0-9_]{0,62}$/;
++
+ /**
+  * The code a failure ends a run with: a refusal's own code, a known code of a source, a snapshot
+  * read or an owner function, else `internal`. Never the error's message.
+@@ -70,8 +76,8 @@ export function failureCode(error: unknown): string {
+   }
+   // An owner function refuses with SQLSTATE P0001 and the code as the whole message.
+   const e = error as { code?: unknown; message?: unknown } | null;
+-  if (e?.code === 'P0001' && typeof e.message === 'string' && KNOWN_CODES.has(e.message)) {
+-    return e.message;
++  if (e?.code === 'P0001' && typeof e.message === 'string') {
++    if (KNOWN_CODES.has(e.message) || CHANGED_SINCE.test(e.message)) return e.message;
+   }
+   return 'internal';
+ }
+diff --git a/packages/server-admin/src/restore/swap.ts b/packages/server-admin/src/restore/swap.ts
+index d8d87ed90..19372d2b2 100644
+--- a/packages/server-admin/src/restore/swap.ts
++++ b/packages/server-admin/src/restore/swap.ts
+@@ -6,13 +6,16 @@
+ //    run goes on from that entry (a swap never runs twice);
+ // 2. reads the greatest live configuration version (and the draft's revision);
+ // 3. calls the owner function `tenant_fn.restore_swap` (`RESTORE_SWAP_SQL`): the tenant's rows of
+-//    every `restore` and `guard` table that exists live are replaced by the staged rows, the
+-//    staged `counter` rows are merged to the greater value of each named column, the stage is
+-//    deleted. The record layout (design part-02 2.15) is checked around it, under the shared
+-//    tenant lock every write holds, so the copy engine cannot begin or flip meanwhile: refused
+-//    `records_copying` when the tenant's records are being moved, and `changed_since:
+-//    storage_state` when the layout after the rows were replaced is not the one before (the
+-//    check phase's guard could not see a change made after it);
++//    every `restore` table that exists live are replaced by the staged rows, the staged `counter`
++//    rows are merged to the greater value of each named column, the stage is deleted. The function
++//    takes only the tables its rule lets through (`tenant_fn.rule_of_restore`, migration 3811) and
++//    never writes the `guard` table `storage_state`: it compares the staged rows with the live ones
++//    and raises `changed_since:storage_state` before it deletes anything when they differ (the
++//    check phase's guard could not see a change made after it). The record layout (design part-02
++//    2.15) is also checked around it, under the shared tenant lock every write holds, so the copy
++//    engine cannot begin or flip meanwhile: refused `records_copying` when the tenant's records are
++//    being moved, and `changed_since:storage_state` when the layout after the rows were replaced is
++//    not the one before;
+ // 4. the built-in replay step `config.republish`: the restored published configuration becomes a
+ //    new version above the greatest live one, so a version number a cache keys on never comes
+ //    back with another document (the loader caches by version);
+@@ -330,8 +333,9 @@ function swapChange(ctx: PhaseContext): Change<SwapOutcome> {
+         JSON.stringify(merge),
+       ]);
+       const counts = asObject(swapped?.result);
+-      // The layout the replaced rows give the tenant is the one it had: the tenant's state row,
+-      // else the default of its database, as every transaction reads it (tenancy §4.1).
++      // The layout after the swap is the one the tenant had: its state row, else the default of its
++      // database, as every transaction reads it (tenancy §4.1). The function left the row alone, so
++      // this holds unless the database is one from before migration 3811.
+       const [layout] = await q(
+         `select coalesce(
+            (select s.value from tenant.storage_state s
+diff --git a/packages/server/test/isolation/tenant-restore.test.ts b/packages/server/test/isolation/tenant-restore.test.ts
+index ad761b9cb..c9ca1da64 100644
+--- a/packages/server/test/isolation/tenant-restore.test.ts
++++ b/packages/server/test/isolation/tenant-restore.test.ts
+@@ -101,6 +101,8 @@ interface Place {
+   a: string;
+   b: string;
+   tables: Table[];
++  /** What `tenant_fn.rule_of_restore` (migration 3811) says of each table. */
++  rules: Record<string, string>;
+ }
+ 
+ const ident = (name: string): string => {
+@@ -179,12 +181,15 @@ const pageOf = (p: Place, table: string, from: string, as: string) =>
+     return String(row?.rows ?? '[]');
+   });
+ 
+-/** The tables `restore_swap` accepts, split as the engine splits them: replaced and merged. */
++/** Whether the owner functions refuse the table: never rewound, or by the rule of 3811. */
++const refused = (p: Place, name: string) => neverRewound(name) || p.rules[name] === 'refuse';
++
++/** The tables `restore_swap` writes, split as the engine splits them: replaced and merged. */
+ function swapSets(p: Place): { replace: string[]; merge: Record<string, string[]> } {
+   const replace: string[] = [];
+   const merge: Record<string, string[]> = {};
+   for (const t of p.tables) {
+-    if (neverRewound(t.name)) continue;
++    if (refused(p, t.name) || p.rules[t.name] !== 'replace') continue;
+     const info = TENANT_TABLES[t.name];
+     if (info?.restore === 'counter') merge[t.name] = [...(info.columns ?? [])];
+     else replace.push(t.name);
+@@ -330,9 +335,16 @@ beforeAll(async () => {
+       key: String(r.key).split(','),
+       columns: (r.columns as string[]).map(String),
+     }));
++    const ruled = await withConn('migrator', target, (c) =>
++      c.query(
++        `select t.name, tenant_fn.rule_of_restore(t.name) as rule from unnest($1::text[]) t(name)`,
++        [tables.map((t) => t.name)],
++      ),
++    );
++    const rules = Object.fromEntries(ruled.map((r) => [String(r.name), String(r.rule)]));
+     const a = (await createTestTenant({ database: id })).tenantId;
+     const b = (await createTestTenant({ database: id })).tenantId;
+-    const p: Place = { id, target, a, b, tables };
++    const p: Place = { id, target, a, b, tables, rules };
+     // A's and B's rows of a table side by side (each in a transaction of its own).
+     for (const t of tables) await Promise.all([seedRow(p, t.name, a), seedRow(p, t.name, b)]);
+     // B's own pages of the run ids A uses: never used or removed by A's calls.
+@@ -610,7 +622,7 @@ describe('the tenant restore, attacked from tenant A', () => {
+         const beforeB = await rowsOf(p, p.b);
+         const beforeA = await rowsOf(p, p.a);
+         for (const t of p.tables) {
+-          if (neverRewound(t.name)) continue;
++          if (refused(p, t.name)) continue;
+           // B's own rows, unchanged, offered as A's page.
+           const theirs = await pageOf(p, t.name, p.b, p.b);
+           const put = await outcome('admin', p.target, PUT, [
+@@ -689,7 +701,7 @@ describe('the tenant restore, attacked from tenant A', () => {
+         const beforeB = await rowsOf(p, p.b);
+         const names = [
+           ...NEVER,
+-          ...p.tables.map((t) => t.name).filter(neverRewound),
++          ...p.tables.map((t) => t.name).filter((name) => refused(p, name)),
+           ...OUTSIDE,
+           ...TRICKS,
+         ];

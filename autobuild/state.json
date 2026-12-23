@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T00:09:29Z",
   "runner": "016VpDmkVzyDBEM6K7ZZEBwp",
   "lean": true,
@@ -53,7 +53,8 @@
     },
     "TS10BS07": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2,
+      "rescued": true
     },
     "TS10BS08": {
       "status": "todo",
@@ -179,6 +180,31 @@
       "model": "sonnet",
       "effort": "medium",
       "review": "applied"
+    },
+    "TS10BS07a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TS10BS09a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TS10BS16a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TS10BS28a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
+    },
+    "TS10BS33a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -188,9 +214,10 @@
     "TS10BS04",
     "TS10BS05",
     "TS10BS06a",
-    "TS10BS07",
+    "TS10BS07a",
     "TS10BS08",
     "TS10BS09",
+    "TS10BS09a",
     "TS10BS10",
     "TS10BS11",
     "TS10BS12",
@@ -198,6 +225,7 @@
     "TS10BS14",
     "TS10BS15",
     "TS10BS16",
+    "TS10BS16a",
     "TS10BS17",
     "TS10BS18",
     "TS10BS19",
@@ -207,14 +235,16 @@
     "TS10BS23",
     "TS10BS24",
     "TS10BS25",
+    "TS10BS28",
     "TS10BS26",
     "TS10BS27",
-    "TS10BS28",
+    "TS10BS28a",
     "TS10BS29",
     "TS10BS30",
     "TS10BS31",
     "TS10BS32",
     "TS10BS33",
+    "TS10BS33a",
     "TS10BS34",
     "TS10BS35",
     "TS10BS36"
@@ -222,11 +252,12 @@
   "watchdog": "trig_01XGAMALkeciT2pgLJJo4RUY",
   "runner_started_at": "2026-12-23T00:09:32Z",
   "last_failure": {
-    "id": "TS10BS06",
+    "id": "TS10BS07",
     "phase": "build",
     "attempt": 2,
-    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS10BS06.md) says:\nThe code of the step is complete and every \"Done when\" item of the brief holds. It is BLOCKED because the first check\nof TS10BS06 in `autobuild/plan.json` cannot pass with any change a builder may make. It needs a fix by the\norchestrator, not another build attempt.\n\n## What is wrong with the check\n\nThe check runs `packages/records packages/permissions/test/contract packages/server/test/record-jobs\npackages/server/test/background` and fails on every test whose status is not `passed`, skipped ones included. Run here\nfrom the same command line: vitest exit 0, 3821 tests, 3817 passed, 4 skipped, 0 failed, and all five required titles\npassed. The four skipped tests are conditional skips in existing files, all older than this step:\n\n1. `orgUnit values and the default on json storage the unit check keeps the value in its typed uuid column`\n   (`packages/records/test/org-unit-field/writes.test.ts:271`, `it.runIf(storage === 'table')` inside a loop over both\n   storages). It is always skipped for `json`; no environment or source change can make it run.\n2. `totals statement texts on json storage sends without moneyCounts the texts of main's totals (TOTALS_AT_PLAN=1)`\n3. `totals statement tex",
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TS10BS07.md) says:\nThe code of the step is complete. One existing test, in a folder protected for this step, contradicts the brief, so\nthe first check of the gate cannot pass. It needs a decision of the orchestrator, not another build attempt.\n\n## What is wrong with the protected file\n\n`packages/server-admin/test/restore/swap.test.ts`, case \"KR2: replaces A's restore tables by the snapshot's in one\nswap, the kept rows stay\", lines 582 to 593, expects for every table of `[...RESTORE_TABLES, ...GUARD_TABLES]`\n`{ deleted: <live rows>, inserted: <snapshot rows> }`. `storage_state` is a guard table with one row, so the case asks\nfor `{ deleted: 1, inserted: 1 }`. The brief (\"Interfaces\") says `restore_swap` answers a compared table with\n`{ \"deleted\": 0, \"inserted\": 0 }`. Both cannot hold:\n\n    AssertionError: expected [ 'storage_state', ... ] to deeply equal [ 'storage_state', ... ]\n    -     \"deleted\": 1,  \"inserted\": 1,\n    +     \"deleted\": 0,  \"inserted\": 0,\n     packages/server-admin/test/restore/swap.test.ts:589\n\nThe brief says of TRST1's tests \"No other expectation changes\" and does not name this one; it was missed.\n\nThe only way to pass it unchanged is to let `swap.ts` put the counts of the check p",
     "log": null,
-    "at": "2026-12-23T06:42:04Z"
-  }
+    "at": "2026-12-23T09:58:23Z"
+  },
+  "reason": "the plan of TS10BS07 is corrected"
 }

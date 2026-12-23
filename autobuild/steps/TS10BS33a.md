@@ -1,0 +1,121 @@
+# TS10BS33a · staff prepare, confirm, cancel and retry a move through their procedures, and the jobs answer
+
+**When: after TS10S is merged too** (the second hold of `autobuild/PLAN_REVIEW.md`; the merge is the orchestrator's,
+not a step). If `packages/server-admin/src/procedures/record-type-moves.ts` is missing, the step was started too
+early: change nothing and report `STATUS: BLOCKED`. Migrations 3300, 3301 and 3310 never change.
+
+## Outcome
+
+What the steps before proved with requests written by SQL holds with the real staff procedures of TS10S: a click is
+answered by the tenant's jobs, and the staff list shows every state of a move, also of one that was refused or taken
+back before it began. What the merge brought is checked against this track's rules.
+
+## Gate note (CHAIN_C.md, difference 8)
+
+The gate runs this step's own checks and `node tools/verify.mjs --only typecheck`, `lint` and `check`, not the full
+`pnpm verify` (longer than its 1,000 s limit here); it asks for proof that you ran it. Last, when all else under "Done
+when" passes, run `pnpm verify` once to its end (in the background, then wait; 15 to 30 minutes). Only when it exits
+0, write a line of its own in the report, exactly:
+
+    Verify: exit 0
+
+A failing test is not `exit 0`: fix the cause when it is yours; run one you did not touch alone, and when it passes
+alone, name it in the report and run `pnpm verify` again. Change nothing after the green run. `pg_ctlcluster 16 main
+start` before any database command; leave no process of yours running. **A reviewer** who changed something runs this
+step's tests and the three `--only` commands instead.
+
+## Read
+
+- `packages/server-admin/src/procedures/record-type-moves.ts`,
+  `packages/server-admin/src/record-type-moves/{rules,store}.ts`; in `docs/DECISIONS.md` the line starting `-
+  TS10SS04, interface for TS10B:` and the section of track TS10S
+- `packages/server-admin/test/record-type-moves/procedures.test.ts`, `packages/server-admin/src/testing.ts` (a staff
+  app with a session)
+- `packages/server/src/jobs/record-type-moves-{watch,run}.ts`;
+  `packages/server/test/background/record-type-moves-{support,e2e.test}.ts` (`staffRequest`, the form of the whole
+  move)
+- `packages/records/src/move/{decide,clean}.ts`; `packages/db/src/generated/mirror.ts` (`reportPlacements`)
+- `autobuild/reports/TS10BS33.md`, "Plan changes needed:"; `autobuild/PLAN_REVIEW.md`, "The second hold"
+
+## Owns
+
+- `packages/server-admin/test/record-type-moves/moves-e2e.test.ts`, `moves-support.ts` (new)
+- the source files of this track (`packages/records/src/move/**`, `packages/server/src/jobs/record-type-moves-*.ts`,
+  `packages/db/src/generated/mirror.ts`) for a seam that does not fit, each named in the report with the case that
+  shows it: TS10BS34 reads them
+- `tools/accept/suites.json`: time limits only, by the rule of TS10BS32, when the merge took a cap over its bound
+- `docs/DECISIONS.md`: lines `- TS10BSnn: ...` at the end of the section of track TS10B
+
+## Do not change
+
+- The code, contract and tests of TS10S: a defect there is a line in the report and in `autobuild/FINDINGS.md` only if
+  the orchestrator says so
+- Migrations; `docs/contracts/**`; frozen test files; `packages/server` never imports `packages/server-admin`
+
+## Interfaces
+
+**First: what the merge brought** (as TS10BS08 did for TS10A). `ls packages/db/migrations/*/33*` shows 3300, 3301,
+3302 and 3310; `pnpm install`, `pnpm db:migrate`, `--target test` and `--target moved --no-generated` exit 0. Then
+look in the difference the merge brought for: a new caller that writes records or names a record table in SQL without
+`tableOf` or `refuseWhileMoving`; a new table of schema `tenant` that `rule_of_restore` must know
+(`packages/db/test/restore/rule.test.ts`); a skipped test that `KNOWN_SKIPS` of `autobuild/steps/ts10b-tests.mjs` does
+not have, in a folder the checks of the steps to come run; a clause of a frozen document both sides changed without a
+merge record line; the sums of `tools/accept/suites.json` over 12,600 s or 16,200 s. Repair what is this track's; the
+rest goes under `Plan changes needed:`.
+
+**The test**, on `moved`, in `packages/server-admin`, which may use `@erp/server`, `@erp/jobs` and `@erp/records`. A
+tenant with a json type of 30,000 records seeded with one `insert ... select`; `TYPE_MOVE_FLAG_AT=1000000`, so that
+only staff start a move; the other cases use small types with `TYPE_MOVE_STAFF_MIN` lowered; the file stays under 120
+s. The procedures are called through the staff app as `owner`, but for the case about `support`. The jobs run as
+`TS10BS29` runs them; a function its support file has and this one needs is used the same way, not changed.
+
+**The database of these tests.** A test that plans, makes or moves a generated table runs on the local target `moved`,
+never on `test`: the frozen catalog tests read every table there, and a row with `ddl_pending` left in `erp_test`
+would make the next `pnpm db:migrate --target test` create its table. Use the helpers of
+`packages/db/test/generated/support.ts` (`ensureMoved`, `movedEnv`, `movedTenant`, `asMovedTenant`, `seedPlanned`,
+`dropGeneratedTables`, `deleteMovedRows`, `deleteMovedTenants`); pass your own `tenantIds` to
+`applyGeneratedMigrations`; purge what you made in `afterAll`. These helpers open raw connections. `getTenantDb`,
+`commitChange`, `createRecordStore` and the queue read only the process environment, so a test that uses them imports
+a support file that sets `process.env` from `localDbEnv('moved')` at import (`packages/records/test/move/support.ts`,
+made by TS10BS14); such a file never also uses `test`.
+
+Titles starting as written:
+
+- "staff prepare, confirm and the type moves, and the list shows every state": `prepare`; the watch;
+  `applyGeneratedMigrations`; the mover; `confirm`; `moved`. After each stage `recordTypeMoves.list` gives the state,
+  the counts and no label of the tenant;
+- "a request taken back before the job looked leaves the row cancelled, with and without a placement": the row must
+  not stay `requested` for ever, also in a tenant that is not `split`;
+- "a request for an unknown or a small type is refused with its code, and may be made again";
+- "a cancel during the copy ends cancelled, and prepare starts it anew": the second `prepare` is newer than the answer
+  and is planned, the kept table is used again;
+- "a retry of a failed move ends moved": a value that does not fit is repaired between the two;
+- "a click that comes too late changes nothing": `cancel` in `switching` and `moved`, by TS10S's rules a refusal, and
+  the job, given the same request by SQL, does nothing either;
+- "support sees it and changes nothing";
+- "the settings stop new tables and the automatic switch": `settingsSet` with a cap of 1 and `autoSwitch` off while
+  two types wait.
+
+A test that fails for a reason in the product is a finding: repair it at its cause in this track's files, with the
+smallest case in the step's own test file. The report has `Plan changes needed:`.
+
+## Done when
+
+- `pnpm test packages/server-admin/test/record-type-moves packages/server/test/background packages/records/test/move`
+  passes with every title above
+- `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` and `pnpm test:moved` exit 0 on the merged tree
+- the report has the sections `What the merge brought:` and `Plan changes needed:`
+- `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0, and the report has the line `Verify:
+  exit 0`
+
+## Out of scope
+
+- The staff page and any screen (`autobuild/UI_DEFERRED.md`).
+- No screen, no new browser test, no change under `apps/` or `e2e/` (builder rule 16); no limit raised, no test or
+  check made weaker or skipped.
+
+## For the reviewer
+
+Go through each pair of a staff procedure and a state of the move: which row does staff see afterwards, and can it
+stay as it is for ever? Check that the search in the merged code really looked at every new writer of records since
+the merge, and that a repair in the engine did not weaken a case of an earlier step.
