@@ -56,7 +56,7 @@
       "3_merge_points": {
         "rule": "TAB1 and TAB7 are merged only at a commit the chain session names, never at another one.",
         "M1": "before TAB2S06c: merge TAB7 at 198232f0c9e8d54d1135cdcb3fc31b53bf00ca93, then TAB1 at b8be7dfb (its steps to S08c, reviewed; named by the chain session on 23 December 2026, 12:25 UTC; its run files stay out: autobuild/plan.json, state.json, SPEC.md, steps/, reports/). Must pass: tree TAB1S04b TAB1S06 TAB1S07 TAB1S08 TAB7. This serves every step up to TAB2S07b.",
-        "M2": "before TAB2S08: when the reviewer of TAB2S07b has ended: pause \"M2: waiting for TAB1S09\", gate. Passed: merge the commit the chain session named for TAB1S09 (and TAB1S10 if named). Must pass: tree TAB1S09. Not named: stay paused, push, tell the chain session once, end the turn. The same before TAB2S10c for TAB1S10 and before TAB2S11 for TAB1S12.",
+        "M2": "done on 23 December 2026: TAB1 at 09d8a15a6 (its steps to S10) is merged; it serves every step up to TAB2S09. Left: before TAB2S11 the commit the chain session names for TAB1S12 (tree TAB1S12), at the pause after the review of TAB2S09. Not named: stay paused, push, tell the chain session once, end the turn.",
         "how": [
           "The run is paused and no step is in progress (`current` in autobuild/state.json is null).",
           "git fetch -q origin claude/final-build-tab7 (or TAB1's branch); git cat-file -e <head>^{commit} must succeed. This clone is shallow: git fetch --unshallow origin once before the first merge, so that the merge finds its common base and `frozen.mjs --reviewed` can look merges up later.",
