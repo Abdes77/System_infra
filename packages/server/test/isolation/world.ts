@@ -731,6 +731,7 @@ async function buildTenant(
   const { sentinel } = plan;
   const email = (who: string) => `${who}.${sentinel}@example.test`;
   const ownerEmail = email('owner');
+  const siteHost = `site.${sentinel}.example.test`;
   const seeded = await seedTenant({
     subdomain: sentinel,
     plan: PLAN,
@@ -1036,6 +1037,12 @@ async function buildTenant(
       `insert into platform.schedule_hook_routes (kind, external_id, tenant_id, connection_id)
        values ('test', $1, $2::uuid, $3::uuid)`,
       [`k1-sroute-${seeded.tenantId}`, seeded.tenantId, recordId],
+    );
+    // A website name of the tenant (TWS1S01): active, a domain of its own, named after the tenant.
+    await c.query(
+      `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status, verified_at)
+       values ($1, $2::uuid, $3::uuid, 'custom', 'active', now())`,
+      [siteHost, seeded.tenantId, newId()],
     );
     return String(row?.id);
   });
@@ -1391,6 +1398,7 @@ async function buildTenant(
     tenantId: seeded.tenantId,
     host: seeded.host,
     subdomain: sentinel,
+    siteHost,
     ownerId: user(ownerEmail),
     memberId: user(email('member')),
     spareId: user(email('spare')),
@@ -2014,6 +2022,7 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       'x::text',
       'platform.portal_domains x where x.tenant_id = $1::uuid',
     ],
+    'platform.site_domains': ['x::text', 'platform.site_domains x where x.tenant_id = $1::uuid'],
     'platform.schedule_hook_routes': [
       'x::text',
       'platform.schedule_hook_routes x where x.tenant_id = $1::uuid',

@@ -351,6 +351,18 @@ export const FEATURES = [
     description:
       'Scheduled imports: rows of an outside system written as records on a schedule; off unless granted',
   },
+  {
+    key: 'sites.core',
+    description: 'Websites: a public website of the workspace; off unless granted',
+  },
+  {
+    key: 'sites.domains',
+    description: 'Own domains of a website, besides its free address; off unless granted',
+  },
+  {
+    key: 'sites.edit',
+    description: 'Saving a version of a website by hand; off unless granted',
+  },
 ] as const satisfies readonly FeatureInfo[];
 
 export type FeatureKey = (typeof FEATURES)[number]['key'];

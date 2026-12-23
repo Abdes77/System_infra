@@ -10,6 +10,8 @@ export interface TenantIds {
   /** `<subdomain>.<APP_DOMAIN>`. */
   host: string;
   subdomain: string;
+  /** An active custom name of a website of the tenant (`platform.site_domains`); it holds the sentinel. */
+  siteHost: string;
   /** The owner: holds every grant and every right on both record types. */
   ownerId: string;
   /** A member (user id) besides the owner. */

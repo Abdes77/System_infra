@@ -15,6 +15,7 @@ import {
   jsonb,
   pgSchema,
   primaryKey,
+  smallint,
   text,
   timestamp,
   unique,
@@ -567,4 +568,52 @@ export const scheduleHookRoutes = platformSchema.table(
     ),
     index('schedule_hook_routes_tenant_idx').on(t.tenantId),
   ],
+);
+
+/**
+ * The names of the tenants' websites (track TWS1, migration 4500): a hostname is a workspace
+ * (`tenant_domains`), a portal (`platform.portal_domains`) or a website, never two of them. Reached
+ * by erp_client only through `platform_api.site_domain_*` and `platform_api.site_host`.
+ */
+export const siteDomains = platformSchema.table(
+  'site_domains',
+  {
+    hostname: text('hostname').primaryKey(),
+    tenantId: uuid('tenant_id')
+      .notNull()
+      .references(() => tenants.id),
+    /** The site in `tenant.sites` of the tenant's database. */
+    siteId: uuid('site_id').notNull(),
+    kind: text('kind', { enum: ['subdomain', 'custom'] }).notNull(),
+    status: text('status', { enum: ['pending', 'active'] }).notNull(),
+    requestedAt: at('requested_at').notNull().defaultNow(),
+    verifiedAt: at('verified_at'),
+    checkedAt: at('checked_at'),
+    failingSince: at('failing_since'),
+  },
+  (t) => [
+    check('site_domains_hostname_check', sql`${t.hostname} = lower(${t.hostname})`),
+    check('site_domains_kind_check', sql`${t.kind} in ('subdomain', 'custom')`),
+    check('site_domains_status_check', sql`${t.status} in ('pending', 'active')`),
+    index('site_domains_tenant_idx').on(t.tenantId),
+    uniqueIndex('site_domains_subdomain_key')
+      .on(t.tenantId, t.siteId)
+      .where(sql`${t.kind} = 'subdomain'`),
+  ],
+);
+
+/**
+ * The one switch of every website (track TWS1, migration 4501), a single row: staff change it,
+ * erp_client reads it only through `platform_api.site_switch`.
+ */
+export const siteSwitch = platformSchema.table(
+  'site_switch',
+  {
+    id: smallint('id').primaryKey().default(1),
+    on: boolean('on').notNull(),
+    changedAt: at('changed_at').notNull().defaultNow(),
+    /** The staff user of the last change; null at first. */
+    changedBy: uuid('changed_by'),
+  },
+  (t) => [check('site_switch_one_row', sql`${t.id} = 1`)],
 );

@@ -39,6 +39,8 @@ import type {
   SigninSession,
   Signup,
   SignupInput,
+  SiteDomain,
+  SiteHostRow,
   SqlRunner,
   TemplateVersion,
   TenantRef,
@@ -135,8 +137,8 @@ const HOST_CHANGES_KEY = Symbol.for('erp.db.hostChanges');
 
 /**
  * How many times this process changed which tenant a hostname belongs to (a tenant provisioned, a
- * custom domain requested, activated, checked or ended): a cache of hostname to tenant compares it
- * with the count it saw and starts afresh when it moved (`workspaceResolver` of `@erp/server`).
+ * custom domain requested, activated, checked or ended, a website's name requested, activated or
+ * ended): a cache of hostname to tenant compares it with the count it saw and starts afresh when it moved (`workspaceResolver` of `@erp/server`).
  * On `globalThis`, so a second copy of this package in the process (an online step) counts too.
  */
 export function hostChanges(): number {
@@ -311,6 +313,23 @@ const dueDomainOf = (r: Row): DueDomain => ({
 const listedDomainOf = (r: Row): ListedDomain => ({
   ...dueDomainOf(r),
   verifiedAt: r.verified_at as Date | null,
+});
+
+/** A row of `site_domain_list`, `site_domain_request` or `site_domain_activate`. */
+const siteDomainOf = (r: Row): SiteDomain => ({
+  ...listedDomainOf(r),
+  siteId: r.site_id as string,
+  kind: r.kind as SiteDomain['kind'],
+});
+
+/** A row of `site_host`. */
+const siteHostOf = (r: Row): SiteHostRow => ({
+  tenantId: r.tenant_id as string,
+  siteId: r.site_id as string,
+  tenantStatus: r.tenant_status as SiteHostRow['tenantStatus'],
+  kind: r.kind as SiteHostRow['kind'],
+  mainHostname: r.main_hostname as string,
+  freeHostname: r.free_hostname as string | null,
 });
 
 /** A row of `resolve_host` or `portal_domain_resolve`. */
@@ -1103,6 +1122,73 @@ export function platformApi(role?: DbRole, env?: Env): PlatformApi {
         tenantId,
       ]);
       return result.map(dueDomainOf);
+    },
+    async site_domain_list(tenantId) {
+      const result = await rows('select * from platform_api.site_domain_list($1::uuid)', [
+        tenantId,
+      ]);
+      return result.map(siteDomainOf);
+    },
+    async site_domain_request(tenantId, siteId, hostname, kind) {
+      return changingHosts(async () => {
+        try {
+          const result = await rows(
+            'select * from platform_api.site_domain_request($1::uuid, $2::uuid, $3::text, $4::text)',
+            [tenantId, siteId, hostname, kind],
+          );
+          return result.map(siteDomainOf);
+        } catch (error) {
+          // The keys refuse a second row for one name, and a second free address of one site,
+          // should the locks ever be bypassed.
+          const { code, constraint_name: key } = (error ?? {}) as Record<string, unknown>;
+          if (code === '23505') {
+            throw new PlatformApiError(
+              key === 'site_domains_subdomain_key' ? 'TOO_MANY_DOMAINS' : 'HOSTNAME_TAKEN',
+            );
+          }
+          throw error;
+        }
+      });
+    },
+    async site_domain_activate(tenantId, hostname) {
+      return changingHosts(async () => {
+        const result = await rows(
+          'select * from platform_api.site_domain_activate($1::uuid, $2::text)',
+          [tenantId, hostname],
+        );
+        return result.map(siteDomainOf);
+      });
+    },
+    async site_domain_check_record(tenantId, hostname, ok) {
+      const r = await first(
+        'select platform_api.site_domain_check_record($1::uuid, $2::text, $3::boolean) as failing_since',
+        [tenantId, hostname, ok],
+      );
+      return ((r as Row).failing_since as Date | null) ?? null;
+    },
+    async site_domain_deactivate(tenantId, hostname) {
+      await changingHosts(() =>
+        rows('select platform_api.site_domain_deactivate($1::uuid, $2::text)', [
+          tenantId,
+          hostname,
+        ]),
+      );
+    },
+    async site_domain_due(tenantId) {
+      const result = await rows('select * from platform_api.site_domain_due($1::uuid)', [tenantId]);
+      return result.map(dueDomainOf);
+    },
+    async site_host(hostname) {
+      const r = await first('select * from platform_api.site_host($1::text)', [hostname]);
+      return r ? siteHostOf(r) : null;
+    },
+    async site_switch() {
+      const r = await first('select * from platform_api.site_switch()', []);
+      // Off as well when nothing is answered: no website is served on a doubt.
+      return {
+        on: r?.is_on === true,
+        changedAt: (r?.changed_at as Date | undefined) ?? new Date(0),
+      };
     },
     async fx_rates_put(provider, batch: FxRateItem[]) {
       const r = await first(

@@ -839,6 +839,59 @@ describe('tenant export and deletion', () => {
     expect(await namesOfB()).toEqual(before);
   });
 
+  it('exports and deletes the website names of the tenant (TWS1S01) and keeps those of B', async () => {
+    const subdomain = unique('xw');
+    const { tenantId } = await seedTenant({
+      subdomain,
+      plan: 'standard',
+      users: [`${unique('w')}@example.test`],
+    });
+    const siteName = (
+      owner: string,
+      label: string,
+      kind: 'subdomain' | 'custom',
+      status: 'pending' | 'active',
+    ) =>
+      withConn('migrator', 'platform', async (c) => {
+        const hostname = `${label}.${unique('sd')}.example.test`;
+        await c.query(
+          `insert into platform.site_domains (hostname, tenant_id, site_id, kind, status, verified_at)
+           values ($1, $2::uuid, $3::uuid, $4, $5, case when $5 = 'active' then now() end)`,
+          [hostname, owner, newId(), kind, status],
+        );
+        return hostname;
+      });
+    const ofA = [
+      await siteName(tenantId, 'shop', 'subdomain', 'active'),
+      await siteName(tenantId, 'help', 'custom', 'pending'),
+    ].sort();
+    await siteName(b.tenantId, 'b', 'custom', 'active');
+    const namesOfB = () =>
+      withConn('migrator', 'platform', (c) =>
+        c.query('select x::text as r from platform.site_domains x where x.tenant_id = $1::uuid', [
+          b.tenantId,
+        ]),
+      );
+    const before = await namesOfB();
+    expect(before.length).toBeGreaterThan(0);
+
+    const entries = untar(await exportBytes(tenantId));
+    const manifest = JSON.parse(entries.get('manifest.json')?.toString('utf8') ?? '{}') as {
+      counts: Record<string, number>;
+    };
+    expect(manifest.counts['platform.site_domains']).toBe(2);
+    const exported = lines(entries.get('platform/site_domains.jsonl'));
+    expect(exported.map((r) => r.hostname)).toEqual(ofA);
+    expect(exported.map((r) => r.tenant_id)).toEqual([tenantId, tenantId]);
+
+    await deleteTenant(tenantId);
+    expect(await platformCount('platform.site_domains where tenant_id = $1::uuid', tenantId)).toBe(
+      0,
+    );
+    expect(await platformCount('platform.tenants where id = $1::uuid', tenantId)).toBe(0);
+    expect(await namesOfB()).toEqual(before);
+  });
+
   it('deletes the Calendly routes of the tenant (TSCHS03b) and keeps those of B', async () => {
     const subdomain = unique('xs');
     const { tenantId } = await seedTenant({
