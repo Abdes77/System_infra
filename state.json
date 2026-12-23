@@ -1647,6 +1647,14 @@
    "scope": "all",
    "kind": "order",
    "text": "FOR CHAIN D, the reading asked for in order 50, from TWS18 (chain A; built, not reviewed yet, the gate is repeating it). With TWS8's own rule (proofAfter 30 an hour on the site) and KWS9's 200 people in one hour, 20 of the 20 people without script are marked suspect when robots are there, and 15 of 20 with no robot at all: 7.5 % of all people, against KWS9's limit of 1 %. TWS18's own rule meets KWS9. The rest of the new KWS9 in the builder's full run: 0 of 5,000 done twice; 203 sendings a second for 600 s, sign-in p95 0.974 (code asked for) and 1.031 (code entered) of the quiet value, limit 1.05; 0 rows of the door in auth.verification; 0 expired rows left. Next: the independent review of TWS18's rebuilt door."
+  },
+  {
+   "n": 106,
+   "at": "2026-12-23T20:33:07.407Z",
+   "by": "owner",
+   "scope": "d",
+   "kind": "order",
+   "text": "Coordinator, 20:35 UTC. Main 4258035c is red (verify, tests part 2), and section 5 says a red main is repaired before anything else lands. So pull request 169 (chain A, repair, green on this main) lands now, before 122. CHAIN D: 122 keeps the head of the lane; merge main into it only after 169 is in main (its head 80917a11 conflicts with main and its verify is red, so it needs that merge in any case). If 122 already holds a merge of 4258035c when this is read, say so on the board."
   }
  ],
  "parts": {
