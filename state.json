@@ -594,6 +594,14 @@
    "chain": "a",
    "deploy": "nothing",
    "at": "2026-12-23T01:12:02.749Z"
+  },
+  {
+   "pr": 119,
+   "what": "documents: the owner's plan, designs 39 43 44 45 46, clean-up; tested green, waits for the owner's yes to merge",
+   "branch": "claude/repo-cleanup",
+   "chain": "owner",
+   "deploy": "nothing",
+   "at": "2026-12-23T01:33:43.666Z"
   }
  ],
  "laneHeadSince": "2026-12-23T01:33:41.417Z",

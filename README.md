@@ -42,6 +42,7 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 10. Pull request 130, part 39, lead finding with advertising: redesign and specs (documents only); after 121, chain e. Deploy: nothing
 11. Pull request 132, TADB, chain e. Deploy: nothing
 12. Pull request 134, T12D, chain a. Deploy: nothing
+13. Pull request 119, documents: the owner's plan, designs 39 43 44 45 46, clean-up; tested green, waits for the owner's yes to merge, chain owner. Deploy: nothing
 
 ## Who builds what
 
