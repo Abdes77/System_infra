@@ -5408,3 +5408,74 @@ Track TIMPCB (branch `claude/final-build-timpcb`, Q40.507 to Q40.515) built the 
 Closing (23 December 2026, main 869ea4c4d merged): `pnpm verify` exit 0 in 1,810.2 s, 62,575 tests passed, 48 skipped; `pnpm test:e2e` exit 0, 190 passed in 35.4 min (over the suite's 2,100 s limit in `pnpm accept:run`; the track adds no browser test and nothing a screen uses).
 
 Not verified: GitHub's checks, which run on the pull request. Nothing uses the code yet, so no path from a real import to a published draft has been run. The first run of `frozen:reviewed` on 23 December failed on a shallow clone, which lacks the merge commits that record lines of other tracks name; after `git fetch --unshallow` it passed with no file changed.
+
+## Final build, track T14F
+
+Track T14F built the field type `legalEntity`: a record can name one of the workspace's companies. The store checks it
+(`unknown_entity`, `archived_entity`), fills the default entity into an empty required field on create, prints the company's
+name on paper and in workflow texts, and moves it through CSV as the entity's code (section "The field type `legalEntity`
+(track T14F)" of `docs/ARCHITECTURE.md`; threat model row TE-6). It adds no table, migration, procedure, job or feature key.
+Nothing changes for people using the app until a published configuration holds a field of this type (no template does), with
+one exception in every workspace: the dry run of a CSV import now answers `forbidden`, as the real import does, for a new row
+when a required, not numbered field of any type is locked for the importer (T14FS05).
+
+| Step | What | State |
+| --- | --- | --- |
+| T14FS01 | The type, its contract rows | done |
+| T14FS02 | The save checks entities and fills the default, K1 case 10 | done |
+| T14FS03 | The company's name on paper, in workflow texts and emails | done |
+| T14FS04 | CSV export and import, K1 case 11 | done |
+| T14FS05 | Harden: K2 cases 3 to 5, two repairs of the CSV dry run, threat model | done |
+| T14FS06 | Acceptance run | done |
+| T14FS07 | Documents | done |
+
+**Acceptance.** Full `pnpm verify` by the T14FS06 builder, outside `accept:run`: exit 0 in 1756 s (59,401 tests passed, 48
+skipped, on the tree merged with main 7cdb25467). `node tools/accept/run.mjs --check` exits 1 on four suites of other tracks,
+as it did at the start; this track adds no name. The end readings are the last T14FS06 rows of `docs/KPI_LOG.md`,
+`autobuild/kpi.json` and `docs/acceptance/suites.json`.
+
+| KPI | Start (plan commit 309b865ba) | End (T14FS06) | Verdict |
+| --- | --- | --- | --- |
+| K1 isolation | 0 leaks, 2,504 cases | 0 leaks, 2514 cases, 0 failed | not worse |
+| K2 permissions | 13,003 of 13,003 | 13014 of 13014 | not worse |
+| K3 speed | list p95 63.5 ms, grouped 843.2 ms | list p95 53.5 ms, grouped 774.8 ms | not worse (`compare T14FS06 K3`); see below |
+| K5 signup | 6.11 s, provisioning 1.3 s | 7.86 s, provisioning 1.38 s | target met; higher than at the start and no room is set for K5, so "not worse" is not claimed |
+| K6 feel | navigation p95 96.5 ms, shell 319.02 kB | navigation p95 81.5 ms, shell 319.91 kB | not worse (`compare T14FS06 K6`) |
+| K7 saved configuration | 69 of 69 | 69 of 69 | not worse |
+| KA browser suites | no reading at the start | `test:e2e` 190 passed, 0 failed (2089.5 s); `test:a11y` 29 passed, 0 failed (376.8 s) | all passed; no start reading to compare with |
+
+K3's grouped total against its 1,000 ms target is unsteady on this container: of ten absolute readings at T14FS06 (774.8 to
+1,056.6 ms) four missed, and one more run gave no reading. The T14FS06 report, written before the last of these readings, says:
+
+> K3 over the start: the grouped total was up to 213 ms over the start in readings of today, and this track is not the cause. No statement of the read path changed: under `packages/records/src/store` the track changes only the write path (`write.ts`, `entity-values.ts`, `entities.ts`) and one entry in the type maps of `index-entries.ts`; `packages/db/src` and `packages/permissions/src` do not differ from main, and main's merge changed nothing in these packages or `tools/perf`. `k3-compare.mjs`, which times both trees in turn on the same database, gave: against main 7cdb25467, 3 rounds, 1,039.3 to 1,016.5 ms (ratio 1.022, not worse); against the start 88abd6c86, 3 rounds, 992.5 to 938.6 ms (ratio 1.057, "worse" by the 5 % rule); because that verdict contradicted the unchanged code, once more with 6 rounds, 998.8 to 1,006.6 ms (ratio 0.992, not worse). The start's own code, 843.2 ms on 22 December, exceeded 1,000 ms today in 5 of its 9 runs, main's in all 3, this tree in 6 of 12. So something outside the code is slower than on 22 December. The likely reason is the machine: the container restarted at 07:04 today. That is an inference; the hardware was not compared. The parts of the data set were freshly vacuumed and fully visible, with no dead rows, and the record index was ready.
+
+**Frozen clauses changed** (record lines in `docs/DECISIONS.md`): `docs/contracts/records.md` §2.1, §2.2 and the Deviations line
+on §2.4 (review `autobuild/reports/T14FS01.review.md`), §6.8 and §6.9 (review `autobuild/reports/T14FS02.review.md`);
+`docs/contracts/configuration.md` §2.3 and one row of `packages/records/test/contract/field-types.test.ts` (review
+`autobuild/reports/T14FS01.review.md`). `tools/contract-frozen.json` is rebuilt with them.
+
+**Reviews on Opus instead of Fable** (`autobuild/FABLE_OWED.md`): the critic of the plan and the independent reviews of T14FS02,
+T14FS03, T14FS04 and T14FS05, each on Opus at high.
+
+**Screens deferred** (`autobuild/UI_DEFERRED.md`, three T14F rows, named there by the plan's old step numbers): the input and
+value widgets, filter editor, group labels and money currency of the chosen entity (T14FS03 part); the schema editor's option,
+only with `money.entities` (T14FS04 part); the browser test `e2e/money-entity-field.spec.ts` (old T14FS05).
+
+Deploy: nothing
+
+Not verified: the suites `signin:takeover`, `signin:routes`, `signin:existing-sessions` and `signin:library-facts` have no
+recorded run here, and none on `main` either.
+
+**Closing** (23 December 2026, merged with main 869ea4c4d, all seven steps done). Full `pnpm verify` exit 0 in 1661 s (62,443 tests
+passed, 48 skipped); `pnpm test:e2e` exit 0 in 2063 s (190 passed). K1 0 leaks over 2,516 cases in 205 s; K2 13,014 of 13,014;
+K3 list p95 57.2 ms, grouped total 906.5 ms; K6 navigation p95 70.3 ms, shell 319.91 kB. K5, K7 and `test:a11y` were not
+repeated after this merge.
+
+**After the merge of main b97228fc** (23 December 2026, reviewed in `autobuild/archive/T14F/reports/T14FmergeMain.review.md`): typecheck, lint, check and
+both `--reviewed` checks exit 0; the tests of the touched packages pass, but for one older time-of-day failure of K1's "TSCH attack 10"
+that passed alone; K1 0 leaks over 2,782 cases in 204 s; K2 19,007 of 19,007. The full `pnpm verify`, `pnpm test:e2e`, K3 and K6 were not run
+again on this tree; GitHub's checks on the pull request are the full run.
+
+**After the merge of main 7e4746361** (track T14K; reviewed in `autobuild/archive/T14F/reports/T14FmergeMain2.review.md`): typecheck, lint, check and both
+`--reviewed` checks exit 0; the tests of the touched packages pass; K1 0 leaks over 2,804 cases; K2 19,019 of 19,019. The full
+`pnpm verify`, `pnpm test:e2e`, K3 and K6 were not run again on this tree.
