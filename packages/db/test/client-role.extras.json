@@ -140,5 +140,9 @@
   "EXECUTE on feed.expire",
   "SELECT, INSERT, UPDATE on tenant.legal_entities",
   "SELECT, INSERT, UPDATE, DELETE on tenant.currencies",
-  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates"
+  "SELECT, INSERT, UPDATE, DELETE on tenant.exchange_rates",
+  "SELECT, INSERT, UPDATE on tenant.inventory_warehouses",
+  "SELECT, INSERT on tenant.rt_stock_entry",
+  "SELECT, INSERT, UPDATE on tenant.rt_stock_balance",
+  "SELECT, INSERT, UPDATE, DELETE on tenant.rt_stock_reorder"
 ]

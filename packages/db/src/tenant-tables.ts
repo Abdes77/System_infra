@@ -92,6 +92,11 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   legal_entities: { restore: 'restore' },
   currencies: { restore: 'restore' },
   exchange_rates: { restore: 'restore' },
+  // T16C: the warehouses' stock settings, the balances kept from the ledger and the reorder rules
+  // go back with the records they name (the ledger itself is a guard table, below).
+  inventory_warehouses: { restore: 'restore' },
+  rt_stock_balance: { restore: 'restore' },
+  rt_stock_reorder: { restore: 'restore' },
   // keep: records of what was done outside, evidence, idempotency keys, credentials, devices and
   // security settings.
   audit_log: { restore: 'keep' },
@@ -155,6 +160,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   record_counter_scopes: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
   storage_state: { restore: 'guard' },
+  // T16C: the stock ledger, legally fixed: a posted entry is never changed, deleted or rewound.
+  rt_stock_entry: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content.
   restore_stage: { restore: 'transient' },

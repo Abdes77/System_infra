@@ -2127,3 +2127,167 @@ export const exchangeRates = tenantSchema.table(
     check('exchange_rates_note_length', sql`char_length(${t.note}) <= 200`),
   ],
 );
+
+/** Stock settings per unit of kind `warehouse` (part 16, migration 1600); no delete. */
+export const inventoryWarehouses = tenantSchema.table(
+  'inventory_warehouses',
+  {
+    tenantId: uuid('tenant_id').notNull(),
+    orgUnitId: uuid('org_unit_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    allowNegative: boolean('allow_negative').notNull().default(false),
+    address: text('address').notNull().default(''),
+    version: integer('version').notNull().default(1),
+    createdAt: at('created_at').notNull().defaultNow(),
+    updatedAt: at('updated_at').notNull().defaultNow(),
+    updatedBy: uuid('updated_by'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.orgUnitId] }),
+    check('inventory_warehouses_address_length', sql`length(${t.address}) <= 1000`),
+    index('inventory_warehouses_entity_idx').on(t.tenantId, t.legalEntityId),
+  ],
+);
+
+// numeric(15,6), the quantities of part 16, spelled as PostgreSQL prints it (see `rate`).
+const quantity = customType<{ data: string; driverData: string }>({
+  dataType: () => 'numeric(15,6)',
+});
+
+/** The stock ledger (part 16, migration 1602): system rows; no update, no delete. */
+export const rtStockEntry = tenantSchema.table(
+  'rt_stock_entry',
+  {
+    ...systemColumns,
+    moveId: uuid('move_id').notNull(),
+    lineId: uuid('line_id'),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    warehouseId: uuid('warehouse_id').notNull(),
+    productId: uuid('product_id').notNull(),
+    entryDate: date('entry_date').notNull(),
+    kind: text('kind').notNull(),
+    entryType: text('entry_type').notNull().default('move'),
+    reason: text('reason'),
+    quantity: quantity('quantity').notNull(),
+    value: bigint('value', { mode: 'number' }).notNull(),
+    valueCurrency: text('value_currency').notNull(),
+    quantityAfter: quantity('quantity_after').notNull(),
+    valueAfter: bigint('value_after', { mode: 'number' }).notNull(),
+    valueAfterCurrency: text('value_after_currency').notNull(),
+    sourceTypeId: text('source_type_id'),
+    sourceId: text('source_id'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_stock_entry_version_min', sql`${t.version} >= 1`),
+    check('rt_stock_entry_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check(
+      'rt_stock_entry_kind_check',
+      sql`${t.kind} in ('receipt', 'issue', 'transfer', 'adjustment', 'count')`,
+    ),
+    check('rt_stock_entry_type_check', sql`${t.entryType} in ('move', 'revaluation')`),
+    check(
+      'rt_stock_entry_reason_check',
+      sql`${t.reason} in ('purchase', 'sale', 'return', 'production', 'scrap', 'internal_use', 'correction', 'count', 'other')`,
+    ),
+    check('rt_stock_entry_value_pair', sql`(${t.value} is null) = (${t.valueCurrency} is null)`),
+    check(
+      'rt_stock_entry_value_after_pair',
+      sql`(${t.valueAfter} is null) = (${t.valueAfterCurrency} is null)`,
+    ),
+    index('rt_stock_entry_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_entry_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_entry_card_idx')
+      .on(
+        t.tenantId,
+        t.productId,
+        t.warehouseId,
+        t.entryDate.desc().nullsLast(),
+        t.id.desc().nullsLast(),
+      )
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_entry_move_idx').on(t.tenantId, t.moveId),
+    index('rt_stock_entry_entity_idx')
+      .on(t.tenantId, t.legalEntityId, t.entryDate)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);
+
+/** Stock on hand per warehouse and product (part 16, migration 1602): system rows; no delete. */
+export const rtStockBalance = tenantSchema.table(
+  'rt_stock_balance',
+  {
+    ...systemColumns,
+    warehouseId: uuid('warehouse_id').notNull(),
+    legalEntityId: uuid('legal_entity_id').notNull(),
+    productId: uuid('product_id').notNull(),
+    onHand: quantity('on_hand').notNull().default('0'),
+    value: bigint('value', { mode: 'number' }).notNull().default(0),
+    valueCurrency: text('value_currency').notNull(),
+    averageCost: bigint('average_cost', { mode: 'number' }),
+    averageCostCurrency: text('average_cost_currency'),
+    costRate: text('cost_rate'),
+    minQuantity: quantity('min_quantity'),
+    belowMinimum: boolean('below_minimum').notNull().default(false),
+    lastEntryAt: at('last_entry_at'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_stock_balance_version_min', sql`${t.version} >= 1`),
+    check('rt_stock_balance_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_stock_balance_value_pair', sql`(${t.value} is null) = (${t.valueCurrency} is null)`),
+    check(
+      'rt_stock_balance_average_cost_pair',
+      sql`(${t.averageCost} is null) = (${t.averageCostCurrency} is null)`,
+    ),
+    check('rt_stock_balance_cost_rate_check', sql`${t.costRate} ~ '^-?[0-9]{1,20}\\.[0-9]{12}$'`),
+    index('rt_stock_balance_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_balance_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    uniqueIndex('rt_stock_balance_key')
+      .on(t.tenantId, t.warehouseId, t.productId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_balance_low_idx')
+      .on(t.tenantId, t.warehouseId)
+      .where(sql`${t.belowMinimum} and ${t.deletedAt} is null`),
+  ],
+);
+
+/** Reorder rules (part 16, migration 1603): user rows; two rules for one pair are allowed. */
+export const rtStockReorder = tenantSchema.table(
+  'rt_stock_reorder',
+  {
+    ...systemColumns,
+    warehouseId: uuid('warehouse_id'),
+    productId: uuid('product_id'),
+    minQuantity: quantity('min_quantity'),
+    reorderQuantity: quantity('reorder_quantity'),
+    note: text('note'),
+    extra: jsonb('extra').notNull().default({}),
+  },
+  (t) => [
+    primaryKey({ columns: [t.tenantId, t.id] }),
+    check('rt_stock_reorder_version_min', sql`${t.version} >= 1`),
+    check('rt_stock_reorder_extra_object', sql`jsonb_typeof(${t.extra}) = 'object'`),
+    check('rt_stock_reorder_min_quantity_check', sql`${t.minQuantity} >= 0`),
+    check('rt_stock_reorder_reorder_quantity_check', sql`${t.reorderQuantity} >= 0`),
+    index('rt_stock_reorder_type_idx')
+      .on(t.tenantId, t.typeId, t.id)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_reorder_owner_idx')
+      .on(t.tenantId, t.typeId, t.ownerId)
+      .where(sql`${t.deletedAt} is null`),
+    index('rt_stock_reorder_pair_idx')
+      .on(t.tenantId, t.warehouseId, t.productId)
+      .where(sql`${t.deletedAt} is null`),
+  ],
+);

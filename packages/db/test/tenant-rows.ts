@@ -676,6 +676,51 @@ export const tenantRows: Record<string, TenantRowFactory> = {
     },
   }),
   change_feed_epoch: (tenantId) => ({ row: { tenant_id: tenantId } }),
+  // Stock (T16C, migrations 1600, 1602, 1603). The ledger's ids are plain uuids, tied to no table;
+  // a balance names a fresh warehouse and product, so its unique pair is new on every call.
+  inventory_warehouses: (tenantId) => ({
+    row: { tenant_id: tenantId, org_unit_id: newId(), legal_entity_id: newId() },
+  }),
+  rt_stock_entry: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      move_id: newId(),
+      legal_entity_id: newId(),
+      warehouse_id: newId(),
+      product_id: newId(),
+      entry_date: '2026-01-15',
+      kind: 'receipt',
+      quantity: '2.5',
+      value: 1250,
+      value_currency: 'USD',
+      quantity_after: '2.5',
+      value_after: 1250,
+      value_after_currency: 'USD',
+    },
+  }),
+  rt_stock_balance: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      warehouse_id: newId(),
+      legal_entity_id: newId(),
+      product_id: newId(),
+      value_currency: 'USD',
+    },
+  }),
+  rt_stock_reorder: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      id: newId(),
+      type_id: newId(),
+      warehouse_id: newId(),
+      product_id: newId(),
+      min_quantity: '5',
+    },
+  }),
   // One staged page of a restore run (part 38, migration 3810). Neither app role holds any
   // privilege on it: the client's cases answer 42501, the migrator's reach the rows.
   restore_stage: (tenantId) => ({
