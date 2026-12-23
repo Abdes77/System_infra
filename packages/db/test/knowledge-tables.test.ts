@@ -1,11 +1,12 @@
 // The tables of the knowledge base (TKNWS03, docs/design/part-37.md section 3 and M3): the three
-// tenant tables of migrations 3700 to 3702, written as erp_client inside a tenant context. Each
-// table takes its factory row, each check refuses a bad value, each unique index holds per tenant
-// and not across tenants, and the generated `search` of a fact follows its title and content.
+// tenant tables of migrations 3700 to 3702 and what 4540 and 4543 changed on the facts, written as
+// erp_client inside a tenant context. Each table takes its factory row, each check refuses a bad
+// value, each unique index holds per tenant and not across tenants, and the generated `search` of a
+// fact follows its title and content.
 import { describe, expect, it } from 'vitest';
 import type { JsonObject } from '../src/contract.ts';
 import { newId } from '../src/id.ts';
-import { newTenantId, tenantDatabases } from '../src/testing.ts';
+import { newTenantId, tenantDatabases, withConn } from '../src/testing.ts';
 import { countOrCode, insertSql, inTenant } from './contract/support.ts';
 import { tenantRows } from './tenant-rows.ts';
 
@@ -81,7 +82,8 @@ describe('the knowledge tables', () => {
                     last_error_code from tenant.knowledge_sources`,
           ),
           item: await one(
-            `select source_id, pinned, archived_at, edited_by, position, version, quote, key
+            `select source_id, pinned, archived_at, edited_by, position, version, quote, key,
+                    audience, taken_at
                from tenant.knowledge_items`,
           ),
           page: await one(
@@ -108,6 +110,9 @@ describe('the knowledge tables', () => {
           version: 1,
           quote: null,
           key: null,
+          // The factory row names neither column, as app code older than 4540 does.
+          audience: 'public',
+          taken_at: null,
         },
         page: { state: 'queued', depth: 0, fetched_at: null, content_hash: null, error_code: null },
       });
@@ -131,6 +136,8 @@ describe('the checks of the knowledge tables', () => {
     ],
     ['knowledge_sources', 'pages_found below 0', { pages_found: -1 }],
     ['knowledge_items', 'an unknown origin', { origin: 'crawl' }],
+    ['knowledge_items', 'an unknown audience', { audience: 'members' }],
+    ['knowledge_items', 'an empty audience', { audience: '' }],
     ['knowledge_items', 'an unknown category', { category: 'prices' }],
     ['knowledge_items', 'an empty title', { title: '' }],
     ['knowledge_items', 'a title of 201 characters', { title: 't'.repeat(201) }],
@@ -181,13 +188,14 @@ describe('the checks of the knowledge tables', () => {
       const got = await inTenant('client', target, tenant, async (c) => [
         await code(c, 'knowledge_sources', rowOf('knowledge_sources', tenant, { url: null })),
         await code(c, 'knowledge_items', rowOf('knowledge_items', tenant, { origin: null })),
+        await code(c, 'knowledge_items', rowOf('knowledge_items', tenant, { audience: null })),
         await code(
           c,
           'knowledge_crawl_pages',
           rowOf('knowledge_crawl_pages', tenant, { url: null }),
         ),
       ]);
-      expect(got, id).toEqual([NOT_NULL, NOT_NULL, NOT_NULL]);
+      expect(got, id).toEqual([NOT_NULL, NOT_NULL, NOT_NULL, NOT_NULL]);
     }
   });
 
@@ -214,7 +222,12 @@ describe('the checks of the knowledge tables', () => {
         await ok('knowledge_sources', source({ host: 'é.example.test' }));
         const item = (over: JsonObject) => rowOf('knowledge_items', tenant, over);
         for (const category of CATEGORIES) await ok('knowledge_items', item({ category }));
-        await ok('knowledge_items', item({ origin: 'import' }));
+        for (const origin of ['import', 'file', 'public', 'answer']) {
+          await ok('knowledge_items', item({ origin }));
+        }
+        for (const audience of ['public', 'internal']) {
+          await ok('knowledge_items', item({ audience, taken_at: '2026-12-23T08:00:00Z' }));
+        }
         await ok('knowledge_items', websiteFact(tenant));
         await ok(
           'knowledge_items',
@@ -240,7 +253,26 @@ describe('the checks of the knowledge tables', () => {
         return out;
       });
       expect(done, id).toEqual(done.map(() => 1));
-      expect(done.length, id).toBe(7 + CATEGORIES.length + 4 + 6 + 2 + 2);
+      expect(done.length, id).toBe(7 + CATEGORIES.length + 9 + 6 + 2 + 2);
+    }
+  });
+});
+
+describe('the checks 4540 added without a scan', () => {
+  it('are validated by 4543', async () => {
+    for (const { id, target } of tenantDatabases()) {
+      const rows = await withConn('migrator', target, (c) =>
+        c.query(
+          `select conname, convalidated from pg_constraint
+            where conrelid = 'tenant.knowledge_items'::regclass
+              and conname in ('knowledge_items_audience_check', 'knowledge_items_origin_check')
+            order by conname`,
+        ),
+      );
+      expect(rows, id).toEqual([
+        { conname: 'knowledge_items_audience_check', convalidated: true },
+        { conname: 'knowledge_items_origin_check', convalidated: true },
+      ]);
     }
   });
 });

@@ -24,7 +24,14 @@ export const knowledgeSourceStatusSchema = z.enum([
   'ready',
   'failed',
 ]);
-export const knowledgeOriginSchema = z.enum(['manual', 'website', 'import']);
+export const knowledgeOriginSchema = z.enum([
+  'manual',
+  'website',
+  'import',
+  'file',
+  'public',
+  'answer',
+]);
 
 /** The most facts `knowledge.search` answers, and the longest query it reads. */
 export const KNOWLEDGE_SEARCH_LIMIT_MAX = 20;

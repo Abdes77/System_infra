@@ -2994,7 +2994,10 @@
     "origin": {
       "manual": "Written by a person",
       "website": "From the website",
-      "import": "Imported"
+      "import": "Imported",
+      "file": "From a file",
+      "public": "From a public page",
+      "answer": "Answered by the business"
     },
     "sourceStatus": {
       "idle": "Not read yet",
@@ -3027,6 +3030,7 @@
       "knowledge_invalid_content": "A fact needs 1 to 4000 characters of text.",
       "knowledge_invalid_position": "The position must be a whole number from 0 to 100000.",
       "knowledge_invalid_flag": "Choose yes or no.",
+      "knowledge_invalid_audience": "Choose who may know this fact: everyone or members only.",
       "robots_unavailable": "The website's robots.txt could not be read.",
       "http_error": "The website answered with an error.",
       "not_html": "The page is not a web page.",

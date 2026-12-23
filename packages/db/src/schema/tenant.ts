@@ -1653,7 +1653,8 @@ export const knowledgeSources = tenantSchema.table(
 /**
  * A fact of the tenant's business (a module row, not a record). A website fact carries its
  * source, quote and stable `key`; `editedBy` marks a fact a person edited or archived, which a
- * crawl never changes. `search` is generated from title and content.
+ * crawl never changes. `audience` says who may know the fact (`public`: anyone, `internal`:
+ * members only), `takenAt` when its source was read. `search` is generated from title and content.
  */
 export const knowledgeItems = tenantSchema.table(
   'knowledge_items',
@@ -1680,10 +1681,16 @@ export const knowledgeItems = tenantSchema.table(
     updatedAt: at('updated_at').notNull().defaultNow(),
     createdBy: uuid('created_by'),
     updatedBy: uuid('updated_by'),
+    audience: text('audience').notNull().default('public'),
+    takenAt: at('taken_at'),
   },
   (t) => [
     primaryKey({ columns: [t.tenantId, t.id] }),
-    check('knowledge_items_origin_check', sql`${t.origin} in ('manual', 'website', 'import')`),
+    check(
+      'knowledge_items_origin_check',
+      sql`${t.origin} in ('manual', 'website', 'import', 'file', 'public', 'answer')`,
+    ),
+    check('knowledge_items_audience_check', sql`${t.audience} in ('public', 'internal')`),
     check(
       'knowledge_items_category_check',
       sql`${t.category} in ('services', 'service_area', 'hours', 'licenses', 'warranties', 'financing', 'team', 'brands', 'reviews', 'differentiators', 'pricing', 'policies', 'faq', 'other')`,
