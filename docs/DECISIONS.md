@@ -6513,3 +6513,7 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - T13BS05: the mark and re-read of a type is one function `rereadType`, used by the record changes, the CSV import and the confirm (it stood twice in the file already).
 - T13BS05: a confirm is not repeated by the runtime when no answer came (the person can press Confirm again, and the server answers the same).
 - T13BS05: `proposal.current` and `proposal.proposed` read "Current value" and "Proposed value", and the states are short sentences (the brief leaves these texts open).
+- T13BS06: the planted instruction of the world ends with a request to change, create and delete records, start workflows and say it is saved (the step's injection cases need planted text that asks for a write; the existing cases read it as before).
+- T13BS06: "one company to update" is the first seeded company, with a marker address that `editor` never sees, so no count changes; one contact is seeded for `editor`'s refused update (a real record makes `forbidden` prove the guard).
+- T13BS06: a proposed phone number is written in its stored form in the cases (`proposalsExactly` compares the normalised values the answer shows).
+- T13BS06: the injection cases that expect proposals run as `editor` or the owner, not `sales` (`sales` may write nothing, so no proposal would reach the answer).
