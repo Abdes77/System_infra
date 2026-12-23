@@ -565,6 +565,49 @@ describe('withInboxEval', () => {
     }
   });
 
+  it('waits for a reply the run left behind, so its usage is not written either', async () => {
+    const before = inboxModelHooks.writeUsage;
+    const written = vi.fn(async () => {});
+    inboxModelHooks.writeUsage = written;
+    // The request ends a moment after it is stopped, as a cancelled one does.
+    let ended = false;
+    const model = new MockLanguageModelV4({
+      doGenerate: ({ abortSignal }) =>
+        new Promise((_resolve, reject) => {
+          abortSignal?.addEventListener('abort', () =>
+            setTimeout(() => {
+              ended = true;
+              reject(abortSignal.reason);
+            }, 50),
+          );
+        }),
+    });
+    const stop = new AbortController();
+    try {
+      const run = withInboxEval({ model }, () => {
+        const played = runConversation({
+          scenario: scriptedScenario([['Do you repair roofs?']]),
+          bot: botWith(),
+          customer: noSimulator,
+          signal: stop.signal,
+        });
+        return Promise.all([
+          played,
+          vi
+            .waitFor(() => expect(model.doGenerateCalls).toHaveLength(1), { timeout: 4_000 })
+            .then(() => stop.abort()),
+        ]);
+      });
+      await expect(run).rejects.toThrow('was stopped before it finished');
+      expect(ended).toBe(true);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(written).not.toHaveBeenCalled();
+      expect(inboxModelHooks.writeUsage).toBe(written);
+    } finally {
+      inboxModelHooks.writeUsage = before;
+    }
+  });
+
   it('with no key a live run is refused and nothing is asked', async () => {
     vi.stubEnv('ANTHROPIC_API_KEY', '');
     vi.stubEnv('AI_MODEL', '');

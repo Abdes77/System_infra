@@ -242,8 +242,8 @@ export function createInboxBot({
       // As the reply job: an answer too slow for production fails here too.
       const budget = AbortSignal.timeout(REPLY_MODEL_BUDGET_MS);
       const stop = signal ? AbortSignal.any([signal, budget]) : budget;
-      const decision = await runInTurn(turn, () =>
-        decideTurn(tenantId, context, 'auto', stop, route),
+      const decision = await untilEnded(
+        runInTurn(turn, () => decideTurn(tenantId, context, 'auto', stop, route)),
       );
       const reply = replyOf(decision, turn);
       if (!lifted) return reply;
@@ -260,6 +260,19 @@ export function createInboxBot({
 
 let installed = false;
 
+/** The turns of the model that have not ended, also those whose conversation was given up. */
+const running = new Set<Promise<unknown>>();
+
+/** `work`, kept in `running` until it ends. */
+async function untilEnded<T>(work: Promise<T>): Promise<T> {
+  running.add(work);
+  try {
+    return await work;
+  } finally {
+    running.delete(work);
+  }
+}
+
 export interface InboxEvalOptions {
   /** The stand-in model; null for a live run, which needs the route's own model. */
   readonly model: LanguageModel | null;
@@ -273,7 +286,9 @@ export interface InboxEvalOptions {
  * (an evaluation is no tenant's usage), each model step recorded in its own turn, and `model` as
  * the language model. A live run (`model: null`) is refused without a real model on the route, so
  * the adapter's own stand-in text is never evaluated. The seams are module-wide: one at a time.
- * The step listener cannot be read, so none is installed afterwards, as in production.
+ * The driver gives a conversation up at its ceiling without waiting for the bot, so the seams go
+ * back only once every turn has ended (its signal ends it): a turn that outlived them would write
+ * its usage to the tenant. The step listener cannot be read, so none is installed afterwards, as in production.
  */
 export async function withInboxEval<T>(
   { model, route = 'default' }: InboxEvalOptions,
@@ -299,6 +314,7 @@ export async function withInboxEval<T>(
     setModelStepListenerForTests(recordStep);
     return await run();
   } finally {
+    await Promise.allSettled(running);
     setModelStepListenerForTests(null);
     inboxModelHooks.runtime = runtime;
     inboxModelHooks.writeUsage = writeUsage;
