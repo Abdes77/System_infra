@@ -5,3 +5,6 @@ Written by the orchestrator from each closed step's report and review; read by T
 - T18LS01: T18LS02 must show that the real posting trigger passes `ledger_balances_guard`; so far only a temporary trigger shows it.
 - T18LS01: the guard's trigger-depth condition holds only while the app roles have no `TEMP` privilege (migration 0095, `packages/db/test/security/temp-privilege.test.ts`).
 - T18LS01: decision and CONTRACT lines go under the last heading of `docs/DECISIONS.md` ("Final build, track T18L (steps)"): `frozen.mjs` counts the last record line of a file.
+- T18LS05: `entries.check` answers plain numbers, not safe integers, so that unsafe sums can answer `out_of_range`; no test of a handler shows it yet (T18LS09, T18LS14).
+- T18LS05: a NUL character or lone surrogate in `description`, and `constructor` as a role key, pass the contract: refused in T18LS10 and T18LS13 (added to their briefs).
+- T18LS05: `__proto__` in `accounts` is dropped by zod, not refused; harmless, held by a test.
