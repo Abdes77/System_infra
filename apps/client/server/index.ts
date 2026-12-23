@@ -11,7 +11,7 @@ import {
 } from '@erp/server';
 import { assertEgressConfig } from '@erp/server/adapters';
 import { assertSigninConfig } from '@erp/server/auth';
-import { shutdown } from '@erp/server/shutdown';
+import { stopOnSignals } from '@erp/server/shutdown';
 import { serve } from '@hono/node-server';
 
 /**
@@ -85,11 +85,7 @@ export async function start(port: number): Promise<void> {
   }
   const server = serve({ fetch: app.fetch, port }) as Server;
   console.log(`client API listening on ${port}`);
-  for (const signal of ['SIGTERM', 'SIGINT'] as const) {
-    process.once(signal, () => {
-      void shutdown(server).then(() => process.exit(0));
-    });
-  }
+  stopOnSignals(server);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
