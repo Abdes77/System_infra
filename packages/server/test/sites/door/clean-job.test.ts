@@ -3,7 +3,7 @@
 // until one deletes fewer, and it stops at its time so that the next minute goes on. Every case
 // but the last has a memory, a clock and a table of its own.
 import { randomUUID } from 'node:crypto';
-import { withConn } from '@erp/db/testing';
+import { pollUntil, withConn } from '@erp/db/testing';
 import { describe, expect, it } from 'vitest';
 import { type Budget, jobs } from '../../../src/cron.ts';
 import { FX_FETCH_JOB } from '../../../src/money/fx-fetch.ts';
@@ -161,11 +161,17 @@ describe('doorCleanJob', () => {
       ),
     );
     const lines: string[] = [];
-    const job = doorCleanJob({ memory: doorCleanMemory(), log: (l) => lines.push(l) });
-    await job.run(randomUUID(), { remainingMs: () => 50_000, expired: () => false });
-    const left = await withConn('migrator', 'platform', (c) =>
-      c.query('select key from platform.door_marks where key = any($1::text[])', [[old, live]]),
-    );
+    // The table is shared by the run: a clean of a test beside this one (the door's CF-8 case of
+    // isolation/client-functions.test.ts, a cron call) may hold `old` for a moment, and the job
+    // then skips it by design. So a next run, with a fresh memory, takes it.
+    const left = await pollUntil(async () => {
+      const job = doorCleanJob({ memory: doorCleanMemory(), log: (l) => lines.push(l) });
+      await job.run(randomUUID(), { remainingMs: () => 50_000, expired: () => false });
+      const rows = await withConn('migrator', 'platform', (c) =>
+        c.query('select key from platform.door_marks where key = any($1::text[])', [[old, live]]),
+      );
+      return rows.some((r) => r.key === old) ? null : rows;
+    });
     expect(left).toEqual([{ key: live }]);
     expect(lines).toEqual([]);
   });
