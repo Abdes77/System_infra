@@ -6,11 +6,11 @@
 ## Outcome
 
 The documents describe what TSCH2 built, as added sections and lines only (`autobuild/CHAIN.md` rule 4; `autobuild/SPEC.md`
-Q37.56, Q37.58). Where TSCH2S09's report is missing or BLOCKED, write the readings it lacks as "not run" (or the failing reading
+Q37.56, Q37.58). Where TSCH2S09b's report is missing or BLOCKED, write the readings it lacks as "not run" (or the failing reading
 as it stands); never invent one.
 
 - `docs/ARCHITECTURE.md`: complete the section `## Booking from the inbox AI and connected calendars (track TSCH2)` by **adding**
-  lines (no line removed): the restore lock (`lockBeforeSwap`, why), the repairs of TSCH2S07a–S08b, the KPI readings of TSCH2S09,
+  lines (no line removed): the restore lock (`lockBeforeSwap`, why), the repairs of TSCH2S07a–S08b, the KPI readings of TSCH2S09b,
   what is not built (moving a meeting, reminders, rooms, per-member calendars, automatic cleanup of left-behind events, screens).
 - `docs/HOWTO.md`: `## Connect a Google or Microsoft calendar`: the feature keys (`schedule.core`, `schedule.calendars`,
   `connectors.core`, `connectors.oauth`, all off), the grants (`customize`, and `config.edit.workflows` for `connect`), the
@@ -56,7 +56,7 @@ as it stands); never invent one.
   scripted models only; before `inbox.ai.reply` and `schedule.core` go on together for a tenant, run one conversation with the
   real model: ask for a time, pick one in a later message (the model must call `offer_times` again before `book_meeting`), cancel.
 - `docs/BUILD_REPORT.md`: `## Final build, track TSCH2`: what was built; what was reused instead of ported (the `TSCH2…: reuse
-  existing` lines); the readings of TSCH2S09 (or "not run"); what is not verified (live Google and Microsoft, a real model); the
+  existing` lines); the readings of TSCH2S09b (or "not run"); what is not verified (live Google and Microsoft, a real model); the
   independent reviews TSCH2S08a and TSCH2S08b, on which model they ran and what is owed; the restore repair. `node
   tools/checks/report.mjs --extras` fails on main for a reason outside this track (`no row for suite kpi:ai`, recorded by T13E).
   While it does, add under your section one row per suite it names, as `docs/acceptance/suites.json` holds it, e.g. `| kpi:ai |
@@ -111,7 +111,7 @@ as it stands); never invent one.
 
 - `autobuild/steps/TSCH2-common.md` (the full verify, what may run at the same time, ids, no merge of main)
 - `autobuild/SPEC.md` Q37.56; `autobuild/plan.json` `requirements`; `grep -n 'TSCH2' docs/DECISIONS.md`
-- `grep -n -A8 -E '^(Deviations|Skipped|For the chain session|Plan changes needed):' autobuild/reports/TSCH2S*.md`; `autobuild/reports/TSCH2S09.md` (whole, if it exists)
+- `grep -n -A8 -E '^(Deviations|Skipped|For the chain session|Plan changes needed):' autobuild/reports/TSCH2S*.md`; `autobuild/reports/TSCH2S09b.md` (whole, if it exists)
 - `docs/ARCHITECTURE.md` (the TSCH2 section), `docs/HOWTO.md`, `docs/RUNBOOK.md`, `docs/BUILD_REPORT.md`: their headings (`grep -n '^## '`) and the TSCH sections as the model; `autobuild/UI_DEFERRED.md` lines 298–306; `autobuild/designs/modules-cs.md` "Shared files"
 
 ## Owns
@@ -125,7 +125,7 @@ as it stands); never invent one.
 ## Done when
 
 - `node tools/verify.mjs --only check` and `pnpm test packages/api-contract/test/contract.test.ts` exit 0 (documents only: no full `pnpm verify`
-  here; TSCH2S09 ran it on the same code and the closing runs it again)
+  here; TSCH2S09b ran it on the same code and the closing runs it again)
 - your report has the lines `Deploy: …` and `For the closing (orchestrator):`; the headings above exist, `newVisitorToken` in the HOWTO (`grep -q` of each, as the step's checks do); both `test:live` commands are in `docs/HUMAN_TODO.md`; `### Track TSCH2` with `schedule.calendars.connect` in `autobuild/UI_DEFERRED.md`; the four ported calendar files in `THIRD_PARTY.md`; the lead-merge line in `autobuild/designs/modules-cs.md`; at least 10 `TSCH2…reuse existing` and 12 `TSCH2 (plan):` lines in `docs/DECISIONS.md`
 - `node tools/checks/report.mjs --extras`, `owner-docs.mjs`, `findings.mjs --report` and `pnpm check:licences` exit 0; `git diff --numstat HEAD` of the edited documents shows 0 deleted lines
 

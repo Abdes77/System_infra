@@ -76,7 +76,7 @@ lacks is ported. Port source (rule 15): `packages/scheduling/src/calendars/*`, t
 
 Gates (T12G arrangement, `autobuild/COORDINATION.md` section 7): a build, integrate or harden step's gate runs the step's own
 checks, `node tools/verify.mjs --only typecheck`, `--only lint` and `--only check`, and reads the builder's line `Verify: exit 0
-in <s> s` from one full run; the full `pnpm verify` stays in TSCH2S09 and at the closing. Nothing the track adds stops a
+in <s> s` from one full run; the full `pnpm verify` stays in TSCH2S09b and at the closing. Nothing the track adds stops a
 hosted app from starting when a variable is missing. Ids carry the track (`autobuild/steps/TSCH2-common.md`).
 
 ## What changes for people using the app
@@ -130,9 +130,10 @@ limits (TWS2), the assistant (part 46), any other caller.
 | TSCH2S07c | Hardening: attack cases of the booking callers, website visitor, signed-in user and lead (TSCH2 attack 15 to 24) | harden | opus, high | opus, high | TSCH2S07a | Q37.58, Q37.55 |
 | TSCH2S08a | Independent review A: the booking callers, the AI tools' reach, the caller rule and lock, busy spans | harden | opus, high | opus, high | TSCH2S07a, TSCH2S07b, TSCH2S07c | Q37.53, Q37.55, Q37.58 |
 | TSCH2S08b | Independent review B: tokens, connectors, calendar writes, procedures, tables, restore lock | harden | opus, high | opus, high | TSCH2S08a | Q37.50, Q37.51, Q37.54, Q37.55, Q37.57 |
-| TSCH2S09 | Acceptance: one full verify, one accept:run of the track, K1, K2, K4, TSCH2-KS3, TSCH2-KS4, TSCH2-KS5, no browser test, no screen | accept | sonnet, medium | opus, high | TSCH2S08b | Q37.50, Q37.51, Q37.52, Q37.53, Q37.54, Q37.55, Q37.56, Q37.57, Q37.58 |
+| TSCH2S09a | The staff page Connectors keeps its keyboard access with the two calendar rows | build | sonnet, medium | opus, high | TSCH2S08b | Q37.56 |
+| TSCH2S09b | Acceptance: one full verify, one accept:run of the track, K1, K2, K4, TSCH2-KS3, TSCH2-KS4, TSCH2-KS5, no browser test, no screen | accept | sonnet, medium | opus, high | TSCH2S08b | Q37.50, Q37.51, Q37.52, Q37.53, Q37.54, Q37.55, Q37.56, Q37.57, Q37.58 |
 | TSCH2S10 | Documents: architecture, how-to (calendars; booking for a caller), runbook, human to-do, build report, UI_DEFERRED rows, THIRD_PARTY, reuse and plan lines | accept | sonnet, medium | opus, high | TSCH2S08b | Q37.56, Q37.58 |
 
-Steps run in this order. TSCH2S07b needs nothing of the track; TSCH2S10 runs after TSCH2S09 and writes "not run" for a
-reading TSCH2S09 lacks. The orchestrator may switch TSCH2S08a and TSCH2S08b to fable, high just before they start
+Steps run in this order. TSCH2S07b needs nothing of the track; TSCH2S10 runs after TSCH2S09b and writes "not run" for a
+reading TSCH2S09b lacks. The orchestrator may switch TSCH2S08a and TSCH2S08b to fable, high just before they start
 (`autobuild/PLAN_REVIEW.md`, "Order 14").

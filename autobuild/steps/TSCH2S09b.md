@@ -1,4 +1,4 @@
-# TSCH2S09 · Acceptance run of the track
+# TSCH2S09b · Acceptance run of the track
 
 > **Reviewer, before your first command:** the step's commit holds the builder's report. Read the diff with `-- . ':!autobuild'` and open
 > nothing in `autobuild/reports/` until your own findings are written down.
@@ -10,7 +10,7 @@ measured once on this branch and recorded. This step repairs nothing: every code
 fails, your report starts `STATUS: BLOCKED` and names the failing command and its output; a security cause (isolation,
 permission, token, migration) also becomes an open finding in `docs/security/findings.json` with its `docs/HUMAN_TODO.md`
 item (ids from the next free one after `F-3732`, at most `F-3739`, and `12.37xx` alike, `autobuild/steps/TSCH2-common.md`), and a flake outside the track a line in
-`autobuild/FINDINGS.md` (id `TSCH2-09-<n>`). Never raise a limit, drop a suite or loosen a
+`autobuild/FINDINGS.md` (id `TSCH2-09b-<n>`). Never raise a limit, drop a suite or loosen a
 test (`autobuild/CHAIN.md`, "Room in the acceptance time budget", "Keep going").
 
 First make the history whole: `git fetch -q origin main`, and if `git rev-parse --is-shallow-repository` says `true`, `git
@@ -21,7 +21,7 @@ fetch -q --unshallow origin` (a shallow clone makes `frozen.mjs --reviewed` and 
    `Verify: exit 0 in <s> s` and the number of files and tests. It is run directly and not as the suite `verify` of
    `accept:run`: that suite is stopped at 1,000 s, which this machine passes by time alone; the limit stays as it is, the wall
    time is recorded against it and a run over it is a line in `autobuild/FINDINGS.md`. A red run is not a pass.
-2. `K4_STEP=TSCH2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4
+2. `K4_STEP=TSCH2S09b pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4
    --strict` in the background (the browser suite alone takes about 35 minutes). It writes `docs/acceptance/suites.json`; the gate
    reads those entries (each `pass`, recorded after the last commit that changed code or a test) and does not run it again, so run
    it exactly once and after your last change of anything but documents. A suite that was stopped by its time limit alone is run
@@ -33,7 +33,8 @@ fetch -q --unshallow origin` (a shallow clone makes `frozen.mjs --reviewed` and 
    packages/server/test/schedule/calendars.test.ts` and TSCH2-KS5 `pnpm test
    packages/server/test/schedule/booking-callers.test.ts` (one after the other).
 4. `git diff --quiet origin/main...HEAD -- e2e` (no browser test added) and `git diff --quiet origin/main...HEAD -- apps
-   packages/blocks packages/blocks-staff packages/ui packages/builder` (no screen).
+   ':!apps/admin/src/routes/connectors.tsx' packages/blocks packages/blocks-staff packages/ui packages/builder` (no new screen; the one file
+   is main's own repair, taken over by TSCH2S09a).
 5. The latest GitHub `e2e` run: `gh api "repos/Abdes77/System_infra/actions/runs?branch=main&per_page=5"` and its jobs;
    write what it says (or that GitHub started no jobs).
 6. `node tools/checks/frozen.mjs --reviewed` and `node tools/checks/findings.mjs --schema`; no finding of the track open at
@@ -84,3 +85,9 @@ once and its entries are the ones the gate reads, that no protected path changed
 than hidden, and that the requirement lines name tests that exist and prove what they claim. A duplicate implementation of
 existing code noticed on the way (owner, 15 December 2026) is a MUST finding: record it in your review report for the chain
 session, since this step may not change code.
+
+## Second run (23 December 2026)
+
+The first run (`autobuild/logs/TSCH2S09.attempt1.md`) had every reading at target except `test:e2e`: one accessibility failure on the staff
+page Connectors, repaired by TSCH2S09a. This is a complete new run: the gate reads only entries recorded after the last code change.
+Add new rows to `docs/KPI_LOG.md`; keep the rows of the first run, the failed one too.

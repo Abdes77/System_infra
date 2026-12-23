@@ -1730,3 +1730,10 @@ fails unless this table has a row for that KPI.
 | 2026-12-22 | TADFS15 | KAD14 | 31 of 31 operations (100 %) | target met; `packages/ads-wire-meta/test/conformance.test.ts`, fixtures only: Meta was not called |
 | 2026-12-22 | TSCH2S01 | K4 | 0 failed of 5108; old session worked; jobs 1533 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 2440 ms, p95 6494 ms; queue empty after 7 s | target met; pnpm rehearse:upgrade |
 | 2026-12-22 | TSCH2S01 | K4 | 0 failed of 5107; old session worked; jobs 1532 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 94 ms, p95 3871 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TSCH2S09 | K4 | 0 failed of 5113; old session worked; jobs 1534 events, 0 lost, 0 twice; 0300_record_versions 270 rows, 0301_record_links 398 rows; latency p50 14 ms, p95 170 ms; queue empty after 2 s | target met; pnpm rehearse:upgrade |
+| 2026-12-23 | TSCH2S09 | K1 | 0 leaks (2564 cases, 0 failed; tenant tables 98 of 98, procedures 229 of 229, jobs 50 of 50) | target met; pnpm kpi:k1; TSCH2 attack 1 to 26 pass in the full verify of the step; 149.4 s of 240 s |
+| 2026-12-23 | TSCH2S09 | K2 | 100 % (13003 of 13003 matrix cases) | target met; pnpm kpi:k2; 41.2 s of 100 s |
+| 2026-12-23 | TSCH2S09 | TSCH2-KS3 | 20 of 20 tests pass | target met; packages/server/test/schedule/ai-tools.test.ts, scripted model and fakes |
+| 2026-12-23 | TSCH2S09 | TSCH2-KS4 | 44 of 44 tests pass | target met; packages/server/test/schedule/calendars.test.ts, fake Google and Microsoft, no live call |
+| 2026-12-23 | TSCH2S09 | TSCH2-KS5 | 50 of 50 tests pass | target met; packages/server/test/schedule/booking-callers.test.ts |
+| 2026-12-23 | TSCH2S09 | Browser suite | 0 new tests, no screen (both diffs against origin/main empty); `pnpm test:e2e` 189 passed, 1 failed, 2007.6 s of 2400 s | target missed: the suite is not green, e2e/admin/connectors.spec.ts fails on an accessibility finding (autobuild/FINDINGS.md TSCH2-09-2) |

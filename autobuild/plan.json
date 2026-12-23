@@ -28,21 +28,21 @@
       "name": "Isolation",
       "target": "0 leaks; tenant tables schedule_calendars and schedule_offers, the four schedule.calendars procedures and the job schedule.calendars.sync covered",
       "how": "pnpm kpi:k1 --gate",
-      "step": "TSCH2S09"
+      "step": "TSCH2S09b"
     },
     {
       "id": "K2",
       "name": "Permission matrix",
       "target": "100 %",
       "how": "pnpm kpi:k2 --gate",
-      "step": "TSCH2S09"
+      "step": "TSCH2S09b"
     },
     {
       "id": "K4",
       "name": "Upgrade",
       "target": "passes with tenant 3730 to 3733",
       "how": "pnpm kpi:k4 --gate",
-      "step": "TSCH2S09"
+      "step": "TSCH2S09b"
     },
     {
       "id": "TSCH2-KS3",
@@ -70,7 +70,7 @@
       "name": "Browser suite and screens",
       "target": "0 new browser tests; no change under apps or the UI packages",
       "how": "git diff origin/main...HEAD -- e2e (and -- apps packages/blocks packages/blocks-staff packages/ui packages/builder) is empty",
-      "step": "TSCH2S09"
+      "step": "TSCH2S09b"
     }
   ],
   "milestones": [
@@ -1399,7 +1399,76 @@
       ]
     },
     {
-      "id": "TSCH2S09",
+      "id": "TSCH2S09a",
+      "title": "The staff page Connectors keeps its keyboard access with the two calendar rows",
+      "milestone": "M4",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "One file, main's own repair taken over unchanged, proven by the browser test that found it; sonnet at medium, an opus review at high.",
+      "depends_on": [
+        "TSCH2S08b"
+      ],
+      "covers": [
+        "Q37.56"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node tools/verify.mjs --only typecheck",
+        "node tools/verify.mjs --only lint",
+        "node tools/verify.mjs --only check",
+        {
+          "cmd": "pnpm exec playwright test --trace off e2e/admin/connectors.spec.ts",
+          "timeout_s": 600
+        },
+        "grep -q 'TSCH2S09a.*reuse existing' docs/DECISIONS.md"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "protect": [
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/db/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "tools/contract-baseline.json",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "e2e",
+        "playwright.config.ts",
+        "playwright.perf.config.ts",
+        "playwright.pwa.config.ts",
+        "tools/accept",
+        "tools/kpi",
+        "tools/checks",
+        "packages/server/src",
+        "packages/server-admin/src",
+        "packages/server/test/schedule",
+        "packages/server/test/procedures/schedule-calendars.test.ts",
+        "packages/server/test/isolation/schedule.test.ts",
+        "packages/server/test/inbox",
+        "packages/server-admin/test/restore",
+        "packages/scheduling",
+        "packages/db/migrations",
+        "packages/db/test/schedule-calendars.test.ts",
+        "packages/egress/src",
+        "templates"
+      ]
+    },
+    {
+      "id": "TSCH2S09b",
       "title": "Acceptance: one full verify, one accept:run of the track, K1, K2, K4, TSCH2-KS3, TSCH2-KS4, TSCH2-KS5, no browser test, no screen",
       "milestone": "M4",
       "kind": "accept",
@@ -1407,7 +1476,7 @@
       "effort": "medium",
       "why": "Runs fixed commands once and records readings with every code and test path protected, so a failing reading is reported BLOCKED, not repaired; sonnet at medium; the full verify runs here to its end (it passes 1,000 s by time alone, so not as a gate or suite) and the gate reads the recorded run instead of repeating it; an opus review at high confirms the readings are honest.",
       "depends_on": [
-        "TSCH2S08b"
+        "TSCH2S09a"
       ],
       "covers": [
         "Q37.50",
@@ -1422,11 +1491,11 @@
       ],
       "skip_verify": true,
       "checks": [
-        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S09.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/TSCH2S09b.md || { echo 'the report line \"Verify: exit 0 in <s> s\" from one full pnpm verify run to its end is missing'; exit 1; }",
         "node -e \"const s=require('./docs/acceptance/suites.json');const since=Date.parse(require('child_process').execSync('git log -1 --format=%cI HEAD -- packages apps tools templates e2e package.json pnpm-lock.yaml').toString().trim());let bad=0;for(const id of ['test:e2e','check:selftest','frozen:reviewed','e2e-gate:reviewed','kpi:k1','kpi:k2','kpi:k4']){const e=s.find(x=>x.id===id);if(!e||e.result!=='pass'||!(Date.parse(e.at)>=since)){console.error('suite',id,e?e.result:'missing',e?e.at:'');bad=1}}process.exit(bad)\"",
         "pnpm test packages/server/test/schedule/ai-tools.test.ts packages/server/test/schedule/calendars.test.ts packages/server/test/schedule/booking-callers.test.ts",
         "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && git diff --quiet origin/main...HEAD -- e2e",
-        "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && git diff --quiet origin/main...HEAD -- apps packages/blocks packages/blocks-staff packages/ui packages/builder",
+        "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && git diff --quiet origin/main...HEAD -- apps ':!apps/admin/src/routes/connectors.tsx' packages/blocks packages/blocks-staff packages/ui packages/builder",
         "git fetch -q origin main && { [ \"$(git rev-parse --is-shallow-repository)\" = false ] || git fetch -q --unshallow origin; } && git merge-base origin/main HEAD >/dev/null && node tools/checks/frozen.mjs --reviewed",
         "node tools/checks/findings.mjs --schema"
       ],

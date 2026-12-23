@@ -6,11 +6,12 @@
   "lean": true,
   "current": {
     "id": "TSCH2S09",
-    "phase": "build",
+    "phase": "rescue",
     "attempt": 1,
     "base": "91bf71f7ba21f2456d6aa84c300bc6ca664d119b",
     "issued": false,
-    "issued_at": "2026-12-23T19:09:33Z"
+    "issued_at": "2026-12-23T19:09:52Z",
+    "rescue_reason": "blocked_report"
   },
   "steps": {
     "TSCH2S01": {
@@ -123,7 +124,8 @@
     },
     "TSCH2S09": {
       "status": "todo",
-      "attempts": 1
+      "attempts": 1,
+      "rescued": true
     },
     "TSCH2S10": {
       "status": "todo",
@@ -165,7 +167,15 @@
     "TSCH2S09",
     "TSCH2S10"
   ],
-  "watchdog": null,
+  "watchdog": "trig_01QToSrHSZi6FBr9f5aNJdMd",
   "runner_started_at": "2026-12-18T19:24:00Z",
-  "taken_over_at": "2026-12-23T19:09:49Z"
+  "taken_over_at": "2026-12-23T19:09:49Z",
+  "last_failure": {
+    "id": "TSCH2S09",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TSCH2S09.md) says:\nModel: Sonnet 5.6\n\nOne reading fails: `pnpm test:e2e` is red (189 passed, 1 failed). The failure is reproducible and, by reading, caused by this track. Every other reading is at target. This step repairs nothing.\n\n## The failing command\n\n`K4_STEP=TSCH2S09 pnpm accept:run --only test:e2e,check:selftest,frozen:reviewed,e2e-gate:reviewed,kpi:k1,kpi:k2,kpi:k4 --strict` (run once), exit 1 after 2,411 s:\n\n```\nfail       2007.6 s  test:e2e\naccept: not passed: test:e2e\n[chromium] › e2e/admin/connectors.spec.ts:9:1 › the owner reads the connector types from the navigation\n1 failed, 189 passed (33.3m)\nconnectors (en): accessibility findings   (and the same for ar-XB)\n[serious] scrollable-region-focusable: Scrollable region must have keyboard access\n  <div data-slot=\"table-container\" class=\"relative w-full overflow-x-auto\">\n```\n\n- Not a timeout (2,007.6 s of 2,400 s), so no second run of the suite under \"Keep going\".\n- Run again alone (`pnpm exec playwright test --trace off e2e/admin/connectors.spec.ts`, not through `accept:run`, so `suites.json` is untouched): same two findings, exit 1.\n- `main` is green on GitHub with the same test.\n- Likely cause (read, not proven by a change): the table o",
+    "log": null,
+    "at": "2026-12-23T20:12:14Z"
+  }
 }
