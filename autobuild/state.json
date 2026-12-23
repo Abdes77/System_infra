@@ -91,8 +91,15 @@
       "attempts": 0
     },
     "TS7AS12": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 2,
+      "flaky_checks": [
+        "bash -c 'pnpm kpi:k3 --gate && pnpm kpi:k3:compare --base 4a3dfb7efe96a48ff64eeee22e377e744e3d1ea5'"
+      ],
+      "done_at": "2026-12-23T06:14:02Z",
+      "model": "sonnet",
+      "effort": "high",
+      "review": "none"
     },
     "TS7AS13": {
       "status": "todo",
