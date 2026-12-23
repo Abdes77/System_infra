@@ -152,7 +152,8 @@ const escaped = (value: string) =>
 
 const MODES = ['plain', 'escaped', 'status500', 'status401', 'large', 'broken'] as const;
 
-it('F3-17 the planted secrets go out and are in nothing that is left behind', async () => {
+/** Sends back the secret it was given, in the way the path names. */
+function echo(): void {
   out.answer((req) => {
     const authorization = req.headers.authorization ?? '';
     const key = req.headers['x-api-key'] ?? '';
@@ -178,24 +179,29 @@ it('F3-17 the planted secrets go out and are in nothing that is left behind', as
     if (mode === 'broken') return { status: 200, headers, body: `${body.slice(0, -1)},` };
     return { status: 200, headers, body };
   });
+}
 
-  const codes: Record<string, string> = {
-    status500: 'upstream_status',
-    status401: 'upstream_status',
-    large: 'too_large',
-    broken: 'upstream_invalid',
-  };
-  const ask = async (id: string, mode: string) => {
-    const reply = await app.rows(w.ws.members.sales, id, { mode, q: PARAM });
-    sinks.push({ where: 'answer', text: reply.text }, { where: 'headers', text: reply.headers });
-    if (reply.status !== 200) {
-      sinks.push({ where: 'refusal', text: `${reply.headers}\n${reply.text}` });
-    }
-    return reply;
-  };
-  for (const id of [S.bearer, S.basic, S.header]) {
+const codes: Record<string, string> = {
+  status500: 'upstream_status',
+  status401: 'upstream_status',
+  large: 'too_large',
+  broken: 'upstream_invalid',
+};
+const ask = async (id: string, mode: string) => {
+  const reply = await app.rows(w.ws.members.sales, id, { mode, q: PARAM });
+  sinks.push({ where: 'answer', text: reply.text }, { where: 'headers', text: reply.headers });
+  if (reply.status !== 200) {
+    sinks.push({ where: 'refusal', text: `${reply.headers}\n${reply.text}` });
+  }
+  return reply;
+};
+
+// The cases build on each other: these three fill the sinks, the last one searches them.
+for (const kind of ['bearer', 'basic', 'header'] as const) {
+  it(`F3-17 the planted ${kind} secret goes out and each answer is cleaned`, async () => {
+    echo();
     for (const mode of MODES) {
-      const reply = await ask(id, mode);
+      const reply = await ask(S[kind], mode);
       const code = codes[mode];
       if (code !== undefined) {
         expect(reply.status, `${mode} ${reply.text.slice(0, 300)}`).toBe(422);
@@ -208,9 +214,12 @@ it('F3-17 the planted secrets go out and are in nothing that is left behind', as
         '[secret]',
       );
       // From memory too.
-      expect((await ask(id, mode)).data.cached, mode).toBe(true);
+      expect((await ask(S[kind], mode)).data.cached, mode).toBe(true);
     }
-  }
+  });
+}
+
+it('F3-17 the planted secrets went out and are in nothing that is left behind', async () => {
   const down = await ask(S.down, 'plain');
   expect(down.text).toContain('"code":"connect_failed"');
 

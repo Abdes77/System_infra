@@ -1,10 +1,12 @@
 // What the migrator does with an index an interrupted `create index concurrently` left invalid,
 // looked at again (T09FS09): every way a file may write its names, a unique index, two runners, an
 // index another session is still building, a lock timeout during the drop, and files that build no
-// such index. The first cases (T09FS05) are in `migrate.test.ts`.
+// such index. The first cases (T09FS05) are in `migrate.test.ts`. The race with a session that ends
+// its build of the same index while the migrator drops it is played step by step at the end.
 import postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { migrate } from '../../src/migrate.ts';
+import { LOCAL_SUPERUSER } from '../../src/local-superuser.ts';
+import { IndexNotValidError, isTransient, migrate } from '../../src/migrate.ts';
 import { holdTableLock, scratch, url } from './support.ts';
 
 let s: ReturnType<typeof scratch>;
@@ -192,5 +194,140 @@ describe('what is left alone', () => {
     file('create index concurrently if not exists u_a on $S.u (a)', '0004_none.sql');
     await expect(migrate(options())).rejects.toMatchObject({ code: '42P01' });
     expect(await recorded()).toHaveLength(3);
+  });
+});
+
+describe('another session ends its build of the index while the migrator works', () => {
+  /** A connection of its own, as the migrator or as the local superuser (who may write pg_index). */
+  async function session(superuser = false): Promise<{ sql: postgres.Sql; pid: number }> {
+    const u = new URL(url);
+    if (superuser) {
+      u.username = LOCAL_SUPERUSER.name;
+      u.password = LOCAL_SUPERUSER.password;
+    }
+    const sql = postgres(u.toString(), { max: 1, onnotice: () => {} });
+    const [row] = await sql.unsafe('select pg_backend_pid() as pid');
+    return { sql, pid: Number(row?.pid) };
+  }
+  /**
+   * Resolves when `count` sessions wait for session `pid`, directly or behind one another; an
+   * error after 4 s, so that the transaction that holds them up ends before the case does.
+   */
+  async function waiting(pid: number, count: number): Promise<void> {
+    const start = performance.now();
+    while (performance.now() - start < 4000) {
+      const [row] = await s.sql.unsafe(
+        `with recursive w(pid) as (
+           select $1::int union
+           select a.pid from pg_stat_activity a join w on w.pid = any(pg_blocking_pids(a.pid)))
+         select count(*)::int as n from w`,
+        [pid],
+      );
+      if (Number(row?.n) > count) return;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    throw new Error(`no ${count} session(s) wait for session ${pid}`);
+  }
+
+  // `create index concurrently` gives its table lock back and only then commits `indisvalid`. Here
+  // the last transaction of such a build is held open until the migrator's drop waits for it.
+  for (const [what, becomesValid] of [
+    ['now valid: kept', true],
+    ['still not valid: dropped and built again', false],
+  ] as const) {
+    it(`at the drop, the index is ${what}`, async () => {
+      await s.sql
+        .unsafe(
+          `create table ${s.schema}.t (a text); insert into ${s.schema}.t values ('x');
+           create index t_a on ${s.schema}.t (a)`,
+        )
+        .simple();
+      file('create index concurrently if not exists t_a on $S.t (a)');
+      const builder = await session(true);
+      const setValid = (valid: boolean) =>
+        `update pg_index set indisvalid = ${valid} where indexrelid = '${s.schema}.t_a'::regclass`;
+      try {
+        await builder.sql.unsafe(setValid(false));
+        const [before] = await indexes();
+        const lines: string[] = [];
+        let run: ReturnType<typeof migrate> | undefined;
+        await builder.sql.begin(async (tx) => {
+          await tx.unsafe(setValid(becomesValid));
+          run = migrate(options({ log: (l: string) => lines.push(l) }));
+          run.catch(() => {});
+          await waiting(builder.pid, 1);
+        });
+        expect((await run)?.retries).toBe(1);
+        expect(lines.join('\n')).toContain('failed (tuple concurrently updated); retrying');
+        expect(await states()).toEqual([['t_a', true]]);
+        expect((await indexes())[0]?.oid === before?.oid).toBe(becomesValid);
+        expect(await recorded()).toEqual(['0001_index.sql']);
+      } finally {
+        await builder.sql.end({ timeout: 5 });
+      }
+    });
+  }
+
+  it('between the drop and the build, and fails: its invalid index is not taken for the built one', async () => {
+    await s.sql
+      .unsafe(`create table ${s.schema}.t (a text); insert into ${s.schema}.t values ('x'), ('x')`)
+      .simple();
+    const statement = 'create unique index concurrently if not exists t_u on $S.t (a)';
+    file(statement);
+    const holder = await session();
+    const other = await session();
+    const build = () => other.sql.unsafe(statement.replace('$S', s.schema)).simple();
+    try {
+      await expect(build()).rejects.toMatchObject({ code: '23505' });
+      const lines: string[] = [];
+      let run: Promise<unknown> = Promise.resolve();
+      let building: Promise<unknown> = Promise.resolve();
+      // The queue for the table: the migrator's drop, the other's build, then the migrator's build.
+      await holder.sql.begin(async (tx) => {
+        await tx.unsafe(`lock table ${s.schema}.t in share update exclusive mode`).simple();
+        run = migrate(options({ log: (l: string) => lines.push(l) })).catch((e) => e);
+        await waiting(holder.pid, 1);
+        building = build().then(
+          () => null,
+          (e: unknown) => e,
+        );
+        await waiting(holder.pid, 2);
+      });
+      expect(await building).toMatchObject({ code: '23505' });
+      // Tried again, and then refused for the reason the build itself has.
+      expect(await run).toMatchObject({ code: '23505' });
+      expect(lines.join('\n')).toMatch(/failed \(the index \S+\.t_u .* is not valid\); retrying/);
+      expect(await recorded()).toEqual([]);
+    } finally {
+      await holder.sql.end({ timeout: 5 });
+      await other.sql.end({ timeout: 5 });
+    }
+  });
+
+  it('any other internal error ends the run at once', async () => {
+    const internal = (routine: string, message: string) =>
+      isTransient({ code: 'XX000', routine, message });
+    for (const routine of ['simple_heap_update', 'simple_heap_delete']) {
+      expect(internal(routine, 'tuple concurrently updated')).toBe(true);
+      expect(internal(routine, 'tuple concurrently deleted')).toBe(true);
+      expect(internal(routine, 'tuple already updated by self')).toBe(false);
+    }
+    expect(internal('relation_open', 'could not open relation with OID 1')).toBe(false);
+    expect(internal('exec_stmt_raise', 'tuple concurrently updated')).toBe(false);
+    expect(isTransient({ code: 'XX000' })).toBe(false);
+    expect(isTransient({ code: 'XX001', routine: 'simple_heap_update' })).toBe(false);
+    expect(isTransient(new IndexNotValidError('t.i'))).toBe(true);
+    // From the server itself: the same code and the same words, raised by something else.
+    s.write(
+      'tenant',
+      '0001_raise.sql',
+      "do $$ begin raise exception using errcode = 'XX000', message = 'tuple concurrently updated'; end $$;",
+    );
+    const lines: string[] = [];
+    await expect(migrate(options({ log: (l: string) => lines.push(l) }))).rejects.toMatchObject({
+      code: 'XX000',
+    });
+    expect(lines.join('\n')).not.toContain('retrying');
+    expect(await recorded()).toEqual([]);
   });
 });

@@ -198,15 +198,18 @@ async function counts(): Promise<Record<string, number>> {
        join pg_attribute a on a.attrelid = c.oid and a.attname = 'tenant_id'
       where n.nspname = 'tenant' and c.relkind in ('r', 'p') and $1::uuid is not null`,
   );
-  const found: Record<string, number> = {};
-  for (const { name } of tables) {
-    const [row] = await onRows(
-      w.ws.tenantId,
-      `select count(*)::int as n from ${name} where tenant_id = $1::uuid`,
-    );
-    found[String(name)] = Number(row?.n);
-  }
-  return found;
+  // One statement for all of them: a session for each table took most of the case's time.
+  const rows = await onRows(
+    w.ws.tenantId,
+    tables
+      .map(
+        ({ name }) =>
+          `select '${name}' as name, count(*)::int as n from ${name} where tenant_id = $1::uuid`,
+      )
+      .join(' union all '),
+  );
+  expect(rows).toHaveLength(tables.length);
+  return Object.fromEntries(rows.map((r) => [String(r.name), Number(r.n)]));
 }
 
 describe('the rows', () => {
