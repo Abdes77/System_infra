@@ -1,0 +1,437 @@
+// The `grounds` of every `read` row, proven on data (TAS8S07ar; docs/design/part-46.md 4.1). Each
+// row runs as the owner of tenant A of the isolation world with the input of the isolation
+// registry, and once more for a page of one where it takes a `limit`. Every id of a record in the
+// answer (inside a longer text, a key or a page's cursor too) must be named under its own type,
+// every id named must be a record, and a text only a record holds asks for that record too. What the
+// world leaves empty is filled here (`seed`): an empty answer proves nothing.
+//
+// The known case (docs/DECISIONS.md, TAS8S03): the value of a link field is the id of another
+// record whose type the output does not say. Such an id may stay unnamed only there, in a record
+// that is named itself; the last case prints how many it found.
+import { applyDraftOps, publish } from '@erp/config/server';
+import type { JsonObject } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { withConn } from '@erp/db/testing';
+import type { SchemaView } from '@erp/records';
+import { recordTablesOf } from '@erp/records/testing';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { fixture, startStripeMock } from '../../../../tools/stripe-mock/server.mjs';
+import { insertSql } from '../../../db/test/contract/support.ts';
+import { type ActionResult, runAction } from '../../src/assistant/index.ts';
+import { allRules } from '../../src/assistant/rules/index.ts';
+import type { ActionRule, Grounds } from '../../src/assistant/rules/types.ts';
+import { offeredAction } from '../../src/assistant/run.ts';
+import { publishedSchema } from '../../src/inbox/binding.ts';
+import { testApp } from '../../src/testing.ts';
+import { ensureStandardPlan, testPlan } from '../billing/support.ts';
+import { callAs } from '../isolation/api.ts';
+import { entryOf, tenantProcedures, tenantRows } from '../isolation/registry.ts';
+import { asTableOwner, createWorld, refresh, type World } from '../isolation/world.ts';
+import { contextOf } from './support.ts';
+
+/** Calls that run side by side. */
+const GROUP = 8;
+const actor = { userId: null, staffId: null, requestId: 'grounds-seed' };
+
+/**
+ * The lists that stay empty in an answer that is right, by row, with the reason. A list that is
+ * filled after all fails the row's case, so nothing stays here longer than it is true.
+ */
+const EMPTY: Record<string, { lists: string[]; why: string }> = {
+  'formulas.check': { lists: ['issues'], why: 'the formula is right; an issue is a code' },
+  'inbox.ai.settings.get': { lists: ['issues'], why: 'the stored settings are valid' },
+  'inbox.settings.get': { lists: ['issues'], why: 'the binding fits the record types' },
+  'print.preview': {
+    lists: ['notices', 'strictProblems'],
+    why: 'the template draws without a problem; the page is there, and the row is `overflow`',
+  },
+  'settings.module.get': { lists: ['issues'], why: 'the stored settings are valid' },
+  'workflows.check': {
+    lists: ['issues', 'features'],
+    why: 'the workflow is right and needs no further feature; both lists hold codes and keys',
+  },
+};
+
+/** Inputs besides the registry's: answers that hold ids or values of records in another place. */
+const MORE: Record<string, (w: World) => unknown[]> = {
+  'records.totals': ({ shared }) =>
+    [shared.refFieldId, shared.nameFieldId].map((field) => ({
+      typeId: shared.sharedTypeId,
+      groupBy: { field },
+      measures: [{ fn: 'count' }],
+    })),
+};
+
+/** The plan the seed sells: the registry's plan of `billing.preview` is not for sale here. */
+let planKey = '';
+/** The first input of a row where the registry's is refused in this world. */
+const INSTEAD: Record<string, () => unknown> = {
+  'billing.preview': () => ({ planKey, seats: 100 }),
+};
+const inputOf = (path: string): unknown =>
+  INSTEAD[path] ? INSTEAD[path]() : entryOf(path)?.input(w.a.ids);
+
+type ReadRule = Extract<ActionRule, { class: 'read' }>;
+const isRead = (rule: ActionRule | undefined): rule is ReadRule => rule?.class === 'read';
+const READS = [...allRules()].flatMap(([path, rule]) => (isRead(rule) ? [{ path, rule }] : []));
+
+/** One call and its answer; the first of a row has the input of `inputOf`. */
+interface Run {
+  input: unknown;
+  result: ActionResult;
+}
+interface RecordOfA {
+  typeId: string;
+  /** Its texts that carry the tenant's name: no other text of the tenant is the same. */
+  texts: string[];
+}
+
+const app = testApp();
+let w: World;
+let stripe: Awaited<ReturnType<typeof startStripeMock>> | undefined;
+let schema: SchemaView;
+const runs = new Map<string, Run[]>();
+/** Every record of A by its id, removed ones too, read from the record tables. */
+const records = new Map<string, RecordOfA>();
+/** Unnamed values of link fields: the known case. */
+const linked: string[] = [];
+
+/** A call of A's owner; without an input that of the registry. Throws when it is refused. */
+async function call(path: string, ...given: [unknown?]): Promise<unknown> {
+  const input = given.length > 0 ? given[0] : entryOf(path)?.input(w.a.ids);
+  const place = { host: w.a.ids.host, cookie: w.a.owner.cookie };
+  const { status, data } = await callAs(app, place, path, input);
+  if (status !== 200) throw new Error(`seed: ${path} answered ${status} ${JSON.stringify(data)}`);
+  return data;
+}
+
+/** A row of `tenant.<table>` of A: the one of its row factory with `values`. */
+async function row(table: string, values: JsonObject = {}): Promise<void> {
+  const { tenantId } = w.a.ids;
+  const made = tenantRows[table]?.(tenantId);
+  if (!made) throw new Error(`seed: no row factory of tenant.${table}`);
+  const { text, params } = insertSql(table, { ...made.row, ...values });
+  await asTableOwner(tenantId, text, params);
+}
+
+/** A subscription of A at the Stripe stand-in, which `billing.preview` changes. */
+async function subscribe(mock: Awaited<ReturnType<typeof startStripeMock>>): Promise<void> {
+  const { tenantId, subscriptionId } = w.a.ids;
+  const customer = `cus_${newId()}`;
+  const id = `sub_${newId()}`;
+  planKey = await testPlan({ mock }, 'grounds', { unitAmount: 3000 });
+  const made = structuredClone(fixture('customer.subscription.created').data.object);
+  mock.state.customers.set(customer, { id: customer, object: 'customer', balance: 0 });
+  // In the middle of its period, for a change is charged from now to the period's end.
+  const now = Math.floor(Date.now() / 1000);
+  const period = { current_period_start: now - 86_400, current_period_end: now + 86_400 };
+  const items = { ...made.items, data: [{ ...made.items.data[0], ...period }] };
+  mock.state.subscriptions.set(id, { ...made, id, customer, status: 'active', items });
+  await withConn('migrator', 'platform', async (c) => {
+    await c.query('update auth.organization set stripe_customer_id = $2 where id = $1::uuid', [
+      tenantId,
+      customer,
+    ]);
+    await c.query('update auth.subscription set stripe_subscription_id = $2 where id = $1::uuid', [
+      subscriptionId,
+      id,
+    ]);
+  });
+}
+
+/** Links between records, one of them to a record removed since: its removal is in the history. */
+async function seedLinks(): Promise<void> {
+  const { shared } = w;
+  const { sharedTypeId: typeId, nameFieldId, recordId, spareRecordId } = w.a.ids;
+  // `records.search` of the registry asks for words that begin with "a".
+  const name = `${w.a.sentinel} another record`;
+  const gone = (await call('records.create', { typeId, values: { [nameFieldId]: name } })) as {
+    id: string;
+    version: number;
+  };
+  const link = async (values: Record<string, unknown>) => {
+    await refresh(w.a);
+    const expectedVersion = w.a.ids.recordVersion;
+    await call('records.update', { typeId, id: recordId, expectedVersion, values });
+  };
+  await link({ [shared.refFieldId]: gone.id });
+  await call('records.remove', { typeId, id: gone.id, expectedVersion: gone.version });
+  await link({ [shared.refFieldId]: spareRecordId, [shared.multiRefFieldId]: [spareRecordId] });
+  await call('records.create', {
+    typeId,
+    values: { [nameFieldId]: `${w.a.sentinel} asked for`, [shared.refFieldId]: recordId },
+  });
+}
+
+/** What the world has none of, so that no list of an answer is empty. */
+async function seed(): Promise<void> {
+  const { ids } = w.a;
+  await seedLinks();
+
+  // A field of the shared type computed on read, and the state row of a stored one.
+  await refresh(w.a);
+  const view = await applyDraftOps(w.a.db, actor, {
+    expectedRev: ids.draftRev,
+    ops: [
+      {
+        op: 'add',
+        object: {
+          id: newId(),
+          kind: 'field',
+          key: 'x_g_length',
+          body: {
+            typeId: ids.sharedTypeId,
+            type: 'number',
+            name: { en: 'Length' },
+            order: 90,
+            computed: { formula: 'LEN(x_name) + 0 * YEAR(TODAY())' },
+          },
+        },
+      },
+    ],
+  });
+  await publish(w.a.db, actor, { baseVersion: ids.latestVersion, expectedRev: view.rev });
+
+  await row('computed_fields', { field_id: ids.fieldId, type_id: ids.typeId });
+
+  await call('domains.request');
+  await call('portalDomains.request');
+  // A working set, a call's path and a mail's reference can each hold the id of a record.
+  await call('offline.workingSetSet', {
+    typeId: ids.sharedTypeId,
+    filter: {
+      v: 1,
+      root: { op: 'eq', left: { field: w.shared.refFieldId }, right: { value: ids.recordId } },
+    },
+    maxRows: 100,
+  });
+  // A currency with the world's manual rate and one that has no rate anywhere.
+  await call('money.currencies.set', { codes: ['SEK', 'KWD'] });
+  await asTableOwner(
+    ids.tenantId,
+    `update tenant.portal_users set record_type_id = $2::uuid, record_id = $3::uuid
+      where id = $1::uuid`,
+    [ids.portalUserId, ids.sharedTypeId, ids.recordId],
+  );
+  await row('connector_calls', { connection_id: ids.connectionId, path: `/items/${ids.recordId}` });
+  await row('integration_oauth', { connection_id: ids.oauthConnectionId, scopes: ['read'] });
+  await row('email_messages', { ref_kind: 'record', ref_id: ids.recordId });
+  await row('email_senders');
+  // Older than the one the registry's cursor names.
+  await row('staff_access');
+  await row('record_unique_fields', {
+    field_id: ids.uniqueFieldId,
+    type_id: ids.sharedTypeId,
+    state: 'failed',
+    duplicates: 2,
+    sample: [ids.recordId, ids.spareRecordId],
+  });
+  await asTableOwner(
+    ids.tenantId,
+    `update tenant.imports set failed = 1, errors = $2::jsonb where id = $1::uuid`,
+    [ids.importId, JSON.stringify([{ row: 2, field: 'x_name', message: 'invalid_type' }])],
+  );
+  await asTableOwner(
+    ids.tenantId,
+    `update tenant.print_outputs set notices = $2::jsonb where id = $1::uuid`,
+    [ids.printOutputId, JSON.stringify([{ key: 'rows_cut', count: 1 }])],
+  );
+}
+
+/** Reads the published types and every record of A as the owner of the tables. */
+async function readRecords(): Promise<void> {
+  const { tenantId } = w.a.ids;
+  schema = await publishedSchema(tenantId);
+  // Every type of the world and of the CRM template keeps its records in the one record table.
+  expect(schema.types.filter((t) => t.storage !== 'json').map((t) => t.key)).toEqual([]);
+  const { records: table } = await recordTablesOf(w.a.db);
+  const rows = await asTableOwner(
+    tenantId,
+    `select id::text as id, type_id::text as type_id, data from ${table}`,
+  );
+  for (const r of rows) {
+    const texts = [...strings(r.data)].filter((s) => s.includes(w.a.sentinel));
+    records.set(r.id as string, { typeId: r.type_id as string, texts });
+  }
+}
+
+/** Every text of a value, the keys of its objects included. */
+function* strings(value: unknown): Generator<string> {
+  if (typeof value === 'string') yield value;
+  else if (typeof value === 'object' && value !== null) {
+    for (const [key, v] of Object.entries(value)) {
+      if (!Array.isArray(value)) yield key;
+      yield* strings(v);
+    }
+  }
+}
+
+const UUIDS = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+/** The records whose id stands in a text, as it is or inside a cursor (base64url). */
+function recordsIn(text: string): string[] {
+  const inside = /^[A-Za-z0-9_-]{24,}$/.test(text)
+    ? Buffer.from(text, 'base64url').toString('utf8')
+    : '';
+  const ids = `${text} ${inside}`.match(UUIDS) ?? [];
+  return ids.map((id) => id.toLowerCase()).filter((id) => records.has(id));
+}
+
+interface Found {
+  id: string;
+  /** Set for the value of a link field: the record it stands in. */
+  holder?: { typeId: string; id: string };
+}
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/** The ids of records in an answer, and which of them are values of a link field. */
+function idsIn(path: string, output: unknown, input: unknown): Found[] {
+  const found: Found[] = [];
+  /** The values by field of one record: a row's `values`, or the `changes` of its history. */
+  const valuesOf = (values: Obj, holder: { typeId: string; id: string }) => {
+    const fields = schema.types.find((t) => t.id === holder.typeId)?.fields ?? [];
+    for (const [fieldId, value] of Object.entries(values)) {
+      walk(fieldId);
+      const def = fields.find((f) => f.id === fieldId);
+      const link = def?.type === 'reference' || def?.type === 'multiReference';
+      for (const text of strings(value)) {
+        for (const id of recordsIn(text)) {
+          const known = link && text === id && records.get(id)?.typeId === def.targetTypeId;
+          found.push(known ? { id, holder } : { id });
+        }
+      }
+    }
+  };
+  const walk = (value: unknown): void => {
+    if (typeof value === 'string') found.push(...recordsIn(value).map((id) => ({ id })));
+    else if (Array.isArray(value)) value.forEach(walk);
+    else if (isObj(value)) {
+      const { typeId, id, values, changes } = value;
+      for (const [key, v] of Object.entries(value)) {
+        walk(key);
+        if (key === 'values' && isObj(values) && typeof typeId === 'string') {
+          valuesOf(values, { typeId, id: String(id) });
+        } else if (key === 'changes' && isObj(changes) && path === 'records.history') {
+          valuesOf(changes, input as { typeId: string; id: string });
+        } else walk(v);
+      }
+    }
+  };
+  walk(output);
+  return found;
+}
+
+const names = (grounds: Grounds, typeId: string | undefined, id: string): boolean =>
+  typeId !== undefined && (grounds[typeId] ?? []).includes(id);
+
+/** What is wrong with the grounds of one answer; the known case goes into `linked`. */
+function wrongWith(path: string, { input, result }: Run): string[] {
+  if (!result.ok) return [`refused: ${JSON.stringify(result)}`];
+  const { output, grounds } = result;
+  if (grounds === 'overflow') return [];
+  const wrong: string[] = [];
+  for (const [typeId, ids] of Object.entries(grounds)) {
+    for (const id of ids) {
+      if (records.get(id)?.typeId !== typeId) wrong.push(`names ${id}, no record of ${typeId}`);
+    }
+  }
+  for (const { id, holder } of idsIn(path, output, input)) {
+    if (names(grounds, records.get(id)?.typeId, id)) continue;
+    if (holder && names(grounds, holder.typeId, holder.id)) linked.push(`${path} ${id}`);
+    else wrong.push(`holds the record ${id}, which it does not name`);
+  }
+  for (const text of strings(output)) {
+    const owners = [...records].filter(([, r]) => r.texts.some((t) => text.includes(t)));
+    if (owners.length > 0 && !owners.some(([id, r]) => names(grounds, r.typeId, id))) {
+      wrong.push(`holds the value "${text}" of a record it does not name`);
+    }
+  }
+  return wrong;
+}
+
+/** The lists of an answer that hold nothing; `output` for an answer that is nothing itself. */
+function emptyIn(output: unknown): string[] {
+  const nothing = (v: unknown) =>
+    typeof v === 'object' && v !== null && Object.keys(v).length === 0;
+  if (output === null || output === undefined || nothing(output)) return ['output'];
+  return Object.entries(output as Obj)
+    .filter(([, v]) => nothing(v))
+    .map(([key]) => key);
+}
+
+const takesLimit = (path: string): boolean => {
+  const input = offeredAction(path)?.input as { properties?: Obj } | null | undefined;
+  return input?.properties?.limit !== undefined;
+};
+
+beforeAll(async () => {
+  stripe = await startStripeMock({ port: 0, deliver: async () => ({ status: 200 }) });
+  vi.stubEnv('STRIPE_SECRET_KEY', '');
+  vi.stubEnv('STRIPE_MOCK_URL', stripe.url);
+  await ensureStandardPlan();
+  w = await createWorld(app);
+  await subscribe(stripe);
+  await seed();
+  // `prepare` changes the tenant, so each runs alone and before every call.
+  for (const { path } of READS) {
+    await entryOf(path)?.prepare?.(
+      (p, input) => callAs(app, { host: w.a.ids.host, cookie: w.a.owner.cookie }, p, input),
+      w.a.ids,
+    );
+  }
+  await refresh(w.a);
+  await readRecords();
+
+  const ctx = await contextOf(w.a.owner, w.a.ids.host);
+  const calls = READS.flatMap(({ path }) => {
+    const input = inputOf(path);
+    const one = takesLimit(path) ? [{ ...(input as Obj | undefined), limit: 1 }] : [];
+    const inputs = [input, ...one, ...(MORE[path]?.(w) ?? [])];
+    const answers: Run[] = [];
+    runs.set(path, answers);
+    return inputs.map((given, at) => async () => {
+      answers[at] = { input: given, result: await runAction(ctx, path, given, 'none') };
+    });
+  });
+  for (let at = 0; at < calls.length; at += GROUP) {
+    await Promise.all(calls.slice(at, at + GROUP).map((run) => run()));
+  }
+}, 180_000);
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await stripe?.close();
+});
+
+describe('the grounds of every read row', () => {
+  it('ran every read row of the registry', () => {
+    const offered = tenantProcedures.filter(({ path }) => isRead(allRules().get(path)));
+    expect([...runs.keys()].sort()).toEqual(offered.map((p) => p.path).sort());
+    expect(READS.filter(({ path }) => !entryOf(path)).map((r) => r.path)).toEqual([]);
+    const answered = [...runs].filter(([, answers]) => answers.every((run) => run.result.ok));
+    expect(answered).toHaveLength(READS.length);
+    const reads = new Set(READS.map((r) => r.path));
+    for (const listed of [EMPTY, MORE, INSTEAD]) {
+      expect(Object.keys(listed).filter((path) => !reads.has(path))).toEqual([]);
+    }
+  });
+
+  for (const { path, rule } of READS) {
+    it(`${path} answers something and names every record in it`, () => {
+      const answers = runs.get(path) ?? [];
+      expect(answers.flatMap((run) => wrongWith(path, run))).toEqual([]);
+      const first = answers[0]?.result;
+      if (!first?.ok) throw new Error('refused');
+      expect(emptyIn(first.output), 'its empty lists').toEqual(EMPTY[path]?.lists ?? []);
+      // A row that names records proves it on one at least.
+      if (typeof rule.grounds === 'function') expect(first.grounds).not.toEqual({});
+    });
+  }
+
+  it('leaves a linked record unnamed only as the value of a link field of a named one', () => {
+    const rows = new Set(linked.map((l) => l.split(' ')[0]));
+    process.stdout.write(
+      `grounds: ${READS.length} read rows; ${linked.length} linked ids unnamed, in ${[...rows].join(', ')}\n`,
+    );
+    expect(linked.length).toBeGreaterThan(0);
+  });
+});
