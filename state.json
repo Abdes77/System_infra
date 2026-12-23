@@ -3,7 +3,7 @@
  "chains": {
   "e": {
    "joined": "2026-12-22T14:06:09.213Z",
-   "beat": "2026-12-23T01:55:23.867Z",
+   "beat": "2026-12-23T01:55:26.546Z",
    "slots": 20,
    "read": 24
   },
@@ -546,14 +546,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-22T22:29:14.225Z"
-  },
-  {
-   "pr": 128,
-   "what": "chain E: CHAIN_E.md tidied by order 13, five specs of part 41, two design reviews (documents only)",
-   "branch": "claude/friendly-knuth-ssi1kl",
-   "chain": "e",
-   "deploy": "nothing",
-   "at": "2026-12-22T22:37:27.297Z"
   },
   {
    "pr": 129,

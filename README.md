@@ -37,12 +37,11 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 4. Pull request 124, TADG, chain e. Deploy: nothing
 5. Pull request 125, part 43, tests of everything: design and specs (documents only); after 121, chain a. Deploy: nothing
 6. Pull request 127, TIMPD1, chain d. Deploy: nothing
-7. Pull request 128, chain E: CHAIN_E.md tidied by order 13, five specs of part 41, two design reviews (documents only), chain e. Deploy: nothing
-8. Pull request 129, part 45, websites and the shared knowledge base: design and specs (documents only); after 121, chain d. Deploy: nothing
-9. Pull request 130, part 39, lead finding with advertising: redesign and specs (documents only); after 121, chain e. Deploy: nothing
-10. Pull request 132, TADB, chain e. Deploy: nothing
-11. Pull request 134, T12D, chain a. Deploy: nothing
-12. Pull request 119, documents: the owner's plan, designs 39 43 44 45 46, clean-up; tested green, waits for the owner's yes to merge, chain owner. Deploy: nothing
+7. Pull request 129, part 45, websites and the shared knowledge base: design and specs (documents only); after 121, chain d. Deploy: nothing
+8. Pull request 130, part 39, lead finding with advertising: redesign and specs (documents only); after 121, chain e. Deploy: nothing
+9. Pull request 132, TADB, chain e. Deploy: nothing
+10. Pull request 134, T12D, chain a. Deploy: nothing
+11. Pull request 119, documents: the owner's plan, designs 39 43 44 45 46, clean-up; tested green, waits for the owner's yes to merge, chain owner. Deploy: nothing
 
 ## Who builds what
 
