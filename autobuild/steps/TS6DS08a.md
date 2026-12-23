@@ -2,6 +2,16 @@
 
 Group 1 (before the merge of `main`): this step needs nothing of tracks TS6A or T11F.
 
+## What the earlier steps found (added 23 December 2026; it changes no requirement)
+
+- `verify.ts` as built: `verifyTable` reads each side once, **always with 1,024 buckets** (`MANY_ROWS`, `bucketCount` only
+  decide how many are added up afterwards), so `B` of the sample is 1,024 for every table. `verifyTenant` takes the largest
+  first by bytes on disk of the smaller side. `rowHashSql` is exported for the timed sample; use it, `bucketSql`,
+  `copiedTables`, `textColumns` and `tableSql` (`bulk.ts`) instead of writing them again. They take a `CatalogTable`.
+- Statistics can be missing or older than the tenant: check that the sample's statements stay one pass over the tenant's rows
+  of a table (`autobuild/reports/TS6DS06.md`, Findings).
+- `kit.ts` has `copyPair`, `registerTenant`, `seedEveryTable`, `rowsByTable`, `withOneCatalog`.
+
 ## Outcome
 
 Before a move is announced, staff must be able to say how long the workspace will be read-only.
