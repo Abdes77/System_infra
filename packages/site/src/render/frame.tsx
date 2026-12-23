@@ -17,6 +17,8 @@ export interface FrameProps {
   script: boolean;
   /** Whether the frame writes the `h1`. */
   title: boolean;
+  /** The structured data of the page as `jsonForScript` wrote it, or null. */
+  structured: string | null;
   children: ReactNode;
 }
 
@@ -60,7 +62,8 @@ export function Frame(props: FrameProps): ReactElement {
 const hasTitle = (input: KitInput, key: string): boolean =>
   shownText(input, titleOf(input, key)) !== null;
 
-function Head({ input, addressed, description, noindex, script }: FrameProps): ReactElement {
+function Head(props: FrameProps): ReactElement {
+  const { input, addressed, description, noindex, script, structured } = props;
   const { base, language, page, site } = input;
   const own = shownText(input, titleOf(input, page.key))?.text ?? site.name;
   const [main = language] = site.languages;
@@ -82,6 +85,7 @@ function Head({ input, addressed, description, noindex, script }: FrameProps): R
       )}
       <link rel="stylesheet" href={base.style} />
       {script && <script src={base.script} defer />}
+      {structured !== null && <script type="application/ld+json">{structured}</script>}
     </head>
   );
 }

@@ -6360,3 +6360,8 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TWS7S06: `area` uses the rule of `contact` for a map link (`isWebLink`, now exported) and its catalog text `contact.map`, instead of a second copy of each.
 - TWS7S06: the grid of `gallery` has one column on a phone, because the kit's size `third` asks for a file as wide as the window there.
 - TWS7S06: in `cta` `band` the second action is an outline in `onMain`; the quiet button of the page looked the same as the first one there.
+- TWS7S07: an `Organization` gets no `openingHoursSpecification` (schema.org has it for places only), so hours are in the data only when a `contact` section has an address.
+- TWS7S07: the address of the business is that of the legal details; a newer `profile.current` address counts when a `contact` section of the page shows an address. Phone and e-mail come from the page's own `contact` first, then from the first of the site that shows one.
+- TWS7S07: the hours are those of the first `hours` section of the site, or a newer `profile.current` of an `hours` section on the page. A page with a second, different `hours` section and no newer value shows other hours than its data says.
+- TWS7S07: no breadcrumbs for a page without an address or with a trail of one step; a question without an answer (or the reverse) is not in `FAQPage`.
+- TWS7S07: `test/render/frame.test.tsx` counted every `<script>`; it now counts those that run and pins the one data block beside them.

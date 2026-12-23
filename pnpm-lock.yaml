@@ -234,6 +234,9 @@ catalogs:
     robots-parser:
       specifier: 3.1.2
       version: 3.1.2
+    schema-dts:
+      specifier: 2.1.0
+      version: 2.1.0
     simple-statistics:
       specifier: 8.0.0
       version: 8.0.0
@@ -1459,6 +1462,9 @@ importers:
       htmlparser2:
         specifier: 'catalog:'
         version: 12.0.0
+      schema-dts:
+        specifier: 'catalog:'
+        version: 2.1.0
       typescript:
         specifier: 'catalog:'
         version: 7.0.2
@@ -5934,6 +5940,13 @@ packages:
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
+
+  schema-dts-lib@1.1.0:
+    resolution: {integrity: sha512-Nx00FDPHDimSENMznVpADeYUJDsqlMiO9wcs2S+giggNTm5+ruNkM4m9z9qCk6xUJT+ThDM3NxxpwfHfFk1G+Q==}
+    engines: {node: '>=14.0.0'}
+
+  schema-dts@2.1.0:
+    resolution: {integrity: sha512-Y/NvOvuJUZwrm+EmNqJF3M+bRufERJs1h5GJPLilUuK5D5b53ttU+XZgIjEFaAVRToh+ib+cQawFmxKC5Jt9ow==}
 
   selderee@0.12.0:
     resolution: {integrity: sha512-b1YMh3+DHZp59DLna3qVwQ5iOla/nrI6mLBNW02XxU77M3046Df6VLkoaJyFz20VsGIG5kkp+FK0kg4K4HnUFw==}
@@ -11056,6 +11069,12 @@ snapshots:
   scheduler@0.25.0-rc-603e6108-20241029: {}
 
   scheduler@0.28.0: {}
+
+  schema-dts-lib@1.1.0: {}
+
+  schema-dts@2.1.0:
+    dependencies:
+      schema-dts-lib: 1.1.0
 
   selderee@0.12.0:
     dependencies:

@@ -135,7 +135,13 @@ describe('the head', () => {
   });
 
   it('loads the script, deferred, only when the page names a module', () => {
-    const scripts = (dom: ReturnType<typeof read>) => all('script', dom).map((s) => s.attribs);
+    // The block of structured data is read and never run: every page has one, without a `src`.
+    const scripts = (dom: ReturnType<typeof read>) => {
+      const found = all('script', dom).map((s) => s.attribs);
+      const isData = (a: Record<string, string>) => a.type === 'application/ld+json';
+      expect(found.filter(isData)).toEqual([{ type: 'application/ld+json' }]);
+      return found.filter((a) => !isData(a));
+    };
     const bare = (d: Doc) => {
       d.nav = [];
     };

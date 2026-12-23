@@ -1,9 +1,10 @@
 // A document, a page and a language become a whole HTML page: a document and not an application, so
 // there is no React in the browser. The same input gives the same bytes.
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { SiteDoc } from '../doc.ts';
+import type { SiteDoc, SitePage } from '../doc.ts';
 import type { PartDef, SiteBase } from '../part.ts';
 import { PARTS } from '../parts/index.ts';
+import { jsonForScript, structuredData } from '../structured.ts';
 import { listOf, member, type ShownSection, sectionsOf, siteOf } from './clean.ts';
 import { Frame } from './frame.tsx';
 import { type KitInput, shownText } from './kit.tsx';
@@ -69,6 +70,14 @@ export function createRenderer(
       member(page, 'description') as SiteDoc['pages'][0]['description'],
     );
 
+    const graph = structuredData({
+      doc,
+      page: page as SitePage,
+      language: input.language,
+      data,
+      base,
+    });
+
     return `<!DOCTYPE html>${renderToStaticMarkup(
       <Frame
         input={input}
@@ -78,6 +87,7 @@ export function createRenderer(
         noindex={member(page, 'noindex') === true}
         script={sections.some((section) => section.part.script !== null)}
         title={!heroFirst}
+        structured={graph['@graph'].length === 0 ? null : jsonForScript(graph)}
       >
         {sections.map((section) => {
           const { id, part, variant } = section;
