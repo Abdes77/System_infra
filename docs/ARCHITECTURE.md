@@ -561,6 +561,8 @@ the daily sweep). Migration `platform/1205_fleet_staff_permissions.sql` adds the
 `fleet.read` and `alerts.manage` to the `owner` and `support` rows of `staff.roles` (idempotent,
 bumps `version`). Details in the section "The fleet tick, health and alerts (track T11D)" at the end.
 
+Track T11F (data lifecycle; section 13, "Data lifecycle") adds five platform tables (migration `1130_lifecycle_ops.sql`; nothing for `erp_client`, `select, insert, update` restated for `erp_admin`): `platform.tenant_operations` (one row per deletion or export of a tenant; at most one open row per tenant and kind), `platform.tenant_retention` (staff's `closed_keep_days`, at least 30, and `audit_keep_years`, at least 7; goes with its tenant), `platform.retained_archives` (one row per retained file; outlives the tenant), `platform.deletion_certificates` (one row per deleted tenant) and `platform.archive_runs` (one row per archived month part of one tenant database). The migration `1135_purge_batch.sql` adds two `SECURITY DEFINER` functions owned by `erp_migrator`, `execute` for `erp_admin` only (`docs/contracts/tenancy.md` §1.7, §2.5): `tenant_fn.purge_order()` lists the tables of schema `tenant` in an order that empties a table before the one it references, and `tenant_fn.purge_tenant_batch(tenant, table, limit)` deletes at most `limit` (1 to 10,000) rows of one tenant from one such table. `tenant_fn.purge_tenant` is unchanged.
+
 ## 4. Tenant context and request path
 
 ```ts
@@ -2881,6 +2883,36 @@ keep their meaning) and each summary gets the optional field `health: { state, r
 calls `runIsolationCheck` and answers `isolation_running` while another check holds the lease. The
 screens that call these are deferred (`autobuild/UI_DEFERRED.md`).
 
+### Data lifecycle (track T11F)
+
+What one tenant's deletion, export, audit archive and retention are built of (code: `packages/server-admin/src/lifecycle/`). The deletion itself is described in "## Deleting a tenant as an operation (track T11F)" at the end of this file, the export above in this section (`tenants.export`, operation of kind `export`); neither is repeated here.
+
+**The operations.** `platform.tenant_operations` holds one row per deletion or export. States: `queued` (due from `not_before`), `running` (held by a lease of 60 s), `done`, `failed` (with `error_code`), `cancelled`. A runner keeps its position in `cursor` and its counts in `progress`; every write of a holder matches only its own lease, so a staff cancel or a lease taken over stops the holder at its next checkpoint. A slice that throws keeps its lease and is tried again after it ended, from the last checkpoint; after 5 attempts the operation ends `failed`. A runner's `cleanup` (partial files, uploads, branches) runs when an operation ends `failed` or `cancelled`, also when nobody saw it end. Only a `queued` operation, or a `running` export, can be cancelled. Runners and parts are explicit lists in `lifecycle/index.ts`.
+
+**The tick** (`runLifecycleTick`, `lifecycle/tick.ts`) never throws and starts no unit with less than 2 s left. In this order: it runs the cleanup one ended operation still owes; one slice of the due operation whose last checkpoint is oldest; each hourly part whose own hour slot it claims (`autoDeletions`, `exportExpiry`, `exportBranches`, `archiveRuns`, `retainedExpiry`); then the part of every tick, `archiveSlice`. An operation's slice leaves a quarter of the tick, at most 5 s, to the parts. It runs from the admin cron route (after the rollout tick, with what is left of the cron budget) and from the staff worker every 30 s with a 20 s budget (`LIFECYCLE_TICKS=off` keeps a process from running it). `runOperationInline` runs the slices of one operation inside a request: `tenants.delete` and `tenants.export` give it 8 s, so a small tenant is finished at once and the tick goes on with a larger one.
+
+**Deletion phases and the certificate:** `check`, `retain`, `objects`, `purge`, `platform` (see the section at the end). The certificate, `platform.deletion_certificates`, holds the workspace's name and subdomain, `closed_at`, `deleted_at`, the rows purged per table, the number of files removed, the retained files (key, rows, bytes, SHA-256) and the Stripe ids. A subscription Stripe does not cancel ends the operation before anything is removed.
+
+**Retained data.** `writeRetainedFile` (`lifecycle/retained.ts`) is the one writer: gzip JSON lines under `retained/<tenant>/<kind>/`, registered in `platform.retained_archives` with rows, bytes, SHA-256 and `expires_at` (end of the period plus `audit_keep_years`). The audit log is always kept; `RETAINED_ON_DELETION` there names further tables a deletion keeps (empty today; `docs/HOWTO.md`, "Keep a table after deletion").
+
+**Export.** Phases `source`, `tables`, `files`, `platform`, `manifest`, `finish`; the archive is `format: 2` and its `manifest.json` says whether the tenant rows were read from a branch of the database (`snapshot: 'branch'`) or live in pages (`'live'`, each page its own read transaction, so not one consistent moment). Platform and sign-in rows are always read live. The branch source (`lifecycle/branch.ts`) reuses TRST1's `neonSource` (branch prefix `erp-export-`) and `snapshotTenantDb`; it is used when `NEON_API_KEY` and the Neon project of the tenant's database and of the platform database are set. The hourly `exportBranches` removes `erp-export-*` branches older than 24 hours.
+
+**The ops store** (`opsStore`, `lifecycle/ops-store.ts`) holds retained files and exports, apart from the files of records: an S3 bucket when `OPS_S3_BUCKET` is set, else outside production a folder (`OPS_DIR`), else none (operations then fail `no_store`). Only the keys `retained/...` and `exports/<tenant>/<operation>.tar.gz` exist. A download link lasts 15 minutes: a presigned `GET` for S3, a signed token of `/api/ops/local/<token>` on the admin host for the folder. An export file is removed 7 days after it finished; a retained file when its `expires_at` passed.
+
+**Archive runs of old audit months.** `archiveRuns` makes a `queued` run for every month part of the audit log that ended more than 13 months ago; `archiveSlice` copies it, tenant by tenant, to `retained/<tenant>/audit/<YYYY-MM>-archive.jsonl.gz` and notes the rows per tenant (`expected`); the run ends `copied`. The copy rests after each tenant and page as long as that took (at most 1 s), and before it writes to the store after a read or a rest it renews its lease if half of it or more is over (T11FS15ac). The drop is the owner's: `pnpm db:parts` calls `finishArchiveRuns` (`packages/db/src/archive-drop.ts`), which drops the part through `dropArchivedPartOn` only when it holds exactly the expected rows per tenant (else `unexpected_rows`, the part staying attached). It is not a function an app role may execute, because `docs/contracts/tenancy.md` §1.7 lets only `erp_migrator` make, attach and drop parts of `tenant_time`. The drop counts under a lock on the part, then asks for the parent's lock for at most 150 ms; a refused lock is tried again, and after three the run stays `copied` for the next owner run. `pnpm rehearse:archive` rehearses it under load.
+
+**Automatic deletion.** Only a tenant in status `closed` is deleted by itself (non-payment never is): `closed_keep_days` (30) after `closed_at`. The hourly `autoDeletions` makes a `queued` operation 7 days before (never due sooner than 7 days after its notice) and mails the notice to the billing user once; without a billing user or a usable address the operation notes `no_billing_user` and goes on without a mail. A staff cancel holds until the tenant is closed again; `lifecycle.setRetention` lengthens the time.
+
+**Staff procedures** (eleven; `adminContract`, each with the feature `admin.core`):
+
+| Procedures | Permission |
+| --- | --- |
+| `lifecycle.retention`, `operations`, `certificate`, `archiveRuns` | `tenants.read` |
+| `lifecycle.archives` | `audit.read` |
+| `lifecycle.setRetention`, `cancel`, `exportLink`, `archiveLink`; `tenants.export`, `tenants.delete` | `tenants.write` |
+
+The writes and the two links are audited. **Alerts** (`lifecycle/alert-rules.ts`, evaluated by the fleet tick's `rules` part): `lifecycle_failed` (warning, a failed operation of the last 7 days with no later done one), `archive_refused` (critical, a drop refused `unexpected_rows`), `partitions_short` and `default_rows` (warning, the thresholds of the dated parts report) and `deletion_due` (info, an automatic deletion within 7 days).
+
 ## 14. Client platform
 
 - **Installable app.** (Since part 4 the server answers the manifest per hostname and the build
@@ -3115,6 +3147,8 @@ runs at a host yet: the bucket and the job are created by Claude Code from the f
   (`tools/backup/args.mjs`).
 
 Track T02B adds the migrations `0250_records_storage_state.sql` to `0254_record_counts.sql` and the online step `0250_records_split` (tenant by tenant, can be stopped and run again), rehearsed by `pnpm rehearse:split`; see section "Record storage and large lists (track T02B)", sub-sections 1 to 4, 7 and 11.
+
+Track T11F adds the migrations `1130_lifecycle_ops.sql` (platform) and `1135_purge_batch.sql` (tenant databases), both additive with no online step, and the rehearsal `pnpm rehearse:archive`: it archives and drops one month of 1,000 tenants under load and checks that no request fails and no save waits long (`docs/KPI_LOG.md`, KPI `T11F-KL5`); `pnpm kpi:lifecycle` measures `T11F-KL3` (deletion beside a large tenant), `KL4` (export) and `KL5`, with `--only <id>` for one.
 
 ## 16. Commands
 
@@ -4504,6 +4538,8 @@ store; `FILES_SCAN` (`guardduty` or empty for the EICAR stand-in); `FILES_DIR` (
 the stand-in off). Each is explained in `.env.example`. The two live checks run with
 `pnpm test:live files` (`packages/server/test/live/files.live.test.ts`, skipped without the bucket
 variables).
+
+Track T11F adds: `OPS_S3_BUCKET` and `OPS_S3_REGION` (default `eu-central-1`) select the S3 bucket of retained data and exports, with the owner's AWS key `VANYRE_AWS_ACCESS_KEY_ID` and `VANYRE_AWS_SECRET_ACCESS_KEY` (secret; empty uses the host's own credentials); `OPS_DIR` (default `.tmp/ops`) and `OPS_SIGNING_SECRET` serve the local stand-in; `LIFECYCLE_TICKS=off` stops a staff worker running the lifecycle tick. Exports from a branch read `NEON_API_KEY` (secret), `NEON_PROJECT_ID` (or `NEON_PROJECT_ID_<DATABASE ID>` for another tenant database) and `NEON_API_URL` (empty: Neon's API). Each is explained in `.env.example`.
 
 ### 24.14 Online steps
 

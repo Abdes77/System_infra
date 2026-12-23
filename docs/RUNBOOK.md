@@ -2246,3 +2246,50 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Delete a tenant (track T11F)
+
+Staff delete a closed tenant with `tenants.delete { tenantId, confirmSubdomain }` (permission `tenants.write`; the existing button on the tenant's Overview tab calls it). It refuses a tenant that is not `closed`, a wrong subdomain, an open restore run (`restore_open`: end the run first) and a running deletion (`operation_open`); a queued automatic deletion is taken over and made due now. A small tenant is deleted within the request (`deleted: true`); otherwise the answer is `deleted: false` with `operationId`, and the lifecycle tick (cron route and staff worker) finishes it.
+
+**What each phase does** (`progress.phase` of the operation):
+
+1. `check`: the tenant is still closed, no restore is open, an export that is running is waited for (one minute at a time), and the Stripe subscriptions are cancelled. Nothing has been removed yet.
+2. `retain`: the audit log is written to files in the ops store, one per month, and registered.
+3. `objects`: the tenant's uploaded files and its export files are removed.
+4. `purge`: the rows are deleted table by table, in small batches, the audit tables last (after a `-tail` file with the rows written since step 2).
+5. `platform`: the platform and sign-in rows go, and in the same transaction the certificate is written and the operation ends `done`.
+
+**Following it.** `lifecycle.operations { tenantId }` lists the operations, newest first, with `state`, `progress` (phase, rows, tables done of tables) and `errorCode`. A slice that fails is retried from where it stopped, up to 5 times.
+
+**A failed deletion** (`state` `failed`; also the alert `lifecycle_failed`). Read `errorCode`: `restore_open` (end the restore run), `stripe_cancel_failed` (`progress.stripeSubscriptionId` names it: cancel it in Stripe; nothing was deleted), `no_store` (set `OPS_S3_BUCKET` in the admin project and the staff worker), `tenant_gone`, anything else: read the error report (`lifecycle tick: operation.delete:<code>`) and fix the cause. Then run `tenants.delete` again: it makes a new operation, which deletes what is left; running it again is safe. Retained files of the failed run stay registered (`lifecycle.archives` lists them), but the new certificate names only the files of the run that finished. An automatic deletion that failed is made again after 24 hours.
+
+**The certificate.** `lifecycle.certificate { tenantId }` answers the name, subdomain, dates, rows per table, files removed, the retained files and the Stripe ids. It is the proof of the deletion and stays after the tenant is gone.
+
+## Automatic deletion of closed tenants, and how to hold it
+
+A closed tenant is deleted by itself 30 days after it was closed (`tenants.close` sets the date). The hourly part makes the deletion 7 days before and emails the person responsible for payment; the deletion is never earlier than 7 days after that email. A closed tenant without a billing user or a usable address gets no email and is still deleted (`progress.notice: no_billing_user`). Only status `closed` leads to deletion; non-payment never deletes data. After the release of this track, tenants that were closed long ago get their notice first and are deleted 7 days later or later.
+
+- See it: `lifecycle.retention { tenantId }` answers `deleteAt` and the waiting operation; the alert `deletion_due` names each deletion within 7 days.
+- Give more time: `lifecycle.setRetention { tenantId, closedKeepDays, reason }` (at least 30 days; also `auditKeepYears`, at least 7). A deletion more than 7 days away again is cancelled and made anew later, with a new email.
+- Stop it: `lifecycle.cancel { operationId, reason }` while it is `queued`. The hold lasts until the tenant is closed again. A deletion that is `running` cannot be cancelled.
+
+## Export a tenant (track T11F)
+
+`tenants.export { tenantId }` (the Export button on the Overview tab) starts an operation and answers `{ operationId }`. When it is `done`, `lifecycle.exportLink { operationId }` gives a download link of 15 minutes, the size and the file name; before that it answers `not_ready`, after a failure `export_failed` with the code. The file is removed 7 days after it finished (`export_expired`): export again. The archive is a `.tar.gz` of format 2; its `manifest.json` says `snapshot: branch` (read from a temporary copy of the database, one moment) or `live` (the live database in pages, so changes made meanwhile may be in part). One export per tenant at a time, and none while the tenant is being deleted. A running export can be cancelled with `lifecycle.cancel`. A download link opens record data; it is audited.
+
+## Archive runs of old audit months
+
+Audit months that ended more than 13 months ago are archived. The lifecycle tick finds them hourly and copies them into files a slice per tick (a run goes `queued`, `running`, `copied`), and the daily `pnpm db:parts` of "Dated logs: the switch after a release and the daily parts (track T11A)" drops the copied part (`done`). Without that daily run the months stay in the database. `lifecycle.archiveRuns` lists the runs. The command prints `database <id>: archive <part>: dropped <n> rows`, or `waits for a deletion`, `waits for a lock`, `waits for another run` (nothing to do: the next run tries again), or `refused <code>` and exits 1.
+
+**A refused drop `unexpected_rows`** (also the critical alert `archive_refused`) means the part does not hold exactly the rows that were copied; the detail names each tenant with `expected <n>, found <m>`. The part stays attached, whole and protected; nothing is lost. Investigate:
+
+1. Download that tenant's archived month: `lifecycle.archives { tenantId }`, then `lifecycle.archiveLink { archiveId }`.
+2. Read the tenant's rows of the month (as `erp_admin`, with `app.tenant_id` set, through `tenant.audit_log_v2` with `id` between `tenant_fn.uuid7_floor` of the month's start and end) and compare the ids with the file.
+3. Find why they differ: a row written into an old month after the copy (a late or mis-dated write, a restore, a change by hand), or rows removed.
+4. Once the cause is fixed, run `pnpm db:parts --retry-archive <database id>:<part>` with the same variables (the part is `tenant_time.<name>`, as printed). It only puts the run back to `queued`; the next ticks copy the month again over the same files and the next `pnpm db:parts` drops it.
+
+**Saves can wait while a month is dropped.** The drop holds a lock on the audit table briefly. The target is that no save waits more than 500 ms (KPI `T11F-KL5`), and it is **missed**: up to 882 ms was measured on the final code. Nothing is lost. How long it takes on the hosting has not been measured.
+
+## Retained data
+
+The audit log of a deleted tenant and archived audit months are files of the ops store, `retained/<tenant>/audit/<YYYY-MM>-deletion-<operation>.jsonl.gz` (with `-tail`) or `<YYYY-MM>-archive.jsonl.gz`: gzip files with one JSON row per line. They are kept 7 years from the end of the month (`audit_keep_years`; longer with `lifecycle.setRetention` while the tenant exists), then removed by the hourly `retainedExpiry`. To read an archived month, staff with `audit.read` list the files with `lifecycle.archives { tenantId }` (it works for a deleted tenant too), then staff with `tenants.write` call `lifecycle.archiveLink { archiveId }` for a link of 15 minutes (audited).

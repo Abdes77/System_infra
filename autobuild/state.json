@@ -128,8 +128,12 @@
       "rescued": true
     },
     "T11FS17": {
-      "status": "todo",
-      "attempts": 0
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T21:53:49Z",
+      "model": "sonnet",
+      "effort": "medium",
+      "review": "none"
     },
     "T11FS02a": {
       "status": "done",
