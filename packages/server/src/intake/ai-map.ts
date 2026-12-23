@@ -342,6 +342,15 @@ const fallbackModel = (route: AiRoute): string | undefined =>
 const isAbort = (error: unknown): error is Error =>
   error instanceof Error && ['AbortError', 'TimeoutError', 'ResponseAborted'].includes(error.name);
 
+/**
+ * An error of the SDK that the adapter passes on as it came. Without a status no answer came: the
+ * SDK wraps a lost connection so. With one of success the answer could not be read.
+ */
+function callFailure({ statusCode }: APICallError): Failure {
+  if (statusCode === undefined) return 'unavailable';
+  return statusCode >= 400 ? 'refused_request' : 'unexpected';
+}
+
 /** What went wrong and what it cost: the usage of the error, or an estimate where it has none. */
 function failureOf(
   error: unknown,
@@ -367,8 +376,10 @@ function failureOf(
   }
   if (signal?.aborted) return { kind: 'aborted', usage: input };
   if (isAbort(error)) return { kind: 'timeout', usage: input };
-  const isRefused = APICallError.isInstance(error) && error.statusCode !== undefined;
-  return { kind: isRefused ? 'refused_request' : 'unexpected', usage: NO_USAGE };
+  return {
+    kind: APICallError.isInstance(error) ? callFailure(error) : 'unexpected',
+    usage: NO_USAGE,
+  };
 }
 
 // ---- the turn

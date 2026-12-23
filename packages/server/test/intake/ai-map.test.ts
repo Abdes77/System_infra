@@ -1360,6 +1360,23 @@ describe('the live path, on a stubbed fetch', () => {
     expect(result.dropped).toEqual([{ table: 'People', column: null, code: 'not_asked' }]);
   });
 
+  it('live: a lost connection and an answer nobody can read are told apart in the log', async () => {
+    const lost = new TypeError('fetch failed', { cause: new Error('Glazier ECONNREFUSED') });
+    const endings: [() => Promise<Response>, string][] = [
+      [() => Promise.reject(lost), 'unavailable'],
+      [async () => new Response('<html>Glazier</html>', { status: 200 }), 'unexpected'],
+    ];
+    for (const [reply, kind] of endings) {
+      warned.mockClear();
+      const fetched = vi.fn(reply);
+      vi.stubGlobal('fetch', fetched);
+      const result = await propose();
+      expect(fetched).toHaveBeenCalledTimes(1);
+      expect(result.dropped).toEqual([{ table: 'People', column: null, code: 'not_asked' }]);
+      expect(warned.mock.calls).toEqual([[JSON.stringify({ msg: 'intake.map.failed', kind })]]);
+    }
+  });
+
   it('live: the time limit reaches the request', async () => {
     let signal: AbortSignal | null | undefined;
     vi.stubGlobal(
