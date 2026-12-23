@@ -17,7 +17,7 @@ import type {
 } from './types.ts';
 
 /** The largest size of each part of a plan; `bytes` is the whole plan as JSON in UTF-8. */
-const LIMITS = {
+export const LIMITS = {
   objects: 50,
   fields: 200,
   columns: 20,
@@ -29,7 +29,7 @@ const LIMITS = {
   bytes: 524_288,
 } as const;
 
-const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
+export const jsonBytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).length;
 
 // ---- the shape
 
@@ -145,7 +145,11 @@ const planObject = z.strictObject({
   fields: z.array(planField).max(LIMITS.fields),
 });
 
-/** The shape of `IntakePlan`: an unknown member is refused at every depth. */
+/**
+ * The shape of `IntakePlan`: an unknown member is refused at every depth. The `path` of its errors
+ * holds the keys of option maps, which are texts of cells: whoever logs an error leaves `path` out.
+ * The paths of `planIssues` hold none.
+ */
 export const planSchema = z
   .strictObject({ version: z.literal(1), objects: z.array(planObject).max(LIMITS.objects) })
   .refine((plan) => jsonBytes(plan) <= LIMITS.bytes, `the plan is over ${LIMITS.bytes} bytes`);
@@ -253,7 +257,7 @@ const FILLS: Record<Transform['kind'], readonly FieldType[]> = {
   user: ['user'],
 };
 
-const THOUSANDS: ReadonlySet<string> = new Set([' ', '.', ',', "'"]);
+export const THOUSANDS: ReadonlySet<string> = new Set([' ', '.', ',', "'"]);
 
 const targetKey = ({ target }: PlanObject) =>
   'typeKey' in target ? target.typeKey : target.newType.key;
@@ -418,13 +422,14 @@ function checkTransform(
       const entries = Object.entries(transform.map);
       if (entries.length > LIMITS.map) error(`${path}.map`, 'too_large');
       const options = new Set(field?.options?.map((option) => option.id));
-      for (const [value, ref] of entries) {
+      // An entry is named by its number: its key is the text of a cell, and issues are logged.
+      for (const [n, [, ref]] of entries.entries()) {
         if ('newOption' in ref) {
           if (ref.newOption.length > LIMITS.label) {
-            error(`${path}.map.${value}.newOption`, 'too_large');
+            error(`${path}.map.${n}.newOption`, 'too_large');
           }
         } else if (fits && !options.has(ref.optionId)) {
-          error(`${path}.map.${value}.optionId`, 'unknown_option');
+          error(`${path}.map.${n}.optionId`, 'unknown_option');
         }
       }
       break;
