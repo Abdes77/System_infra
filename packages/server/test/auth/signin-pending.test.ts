@@ -394,7 +394,7 @@ describe('the enrolment-only session through the routes and the API', () => {
   it.each(slices)(
     'an enrolment-only session gets SIGNIN_REQUIRED with the reason from every procedure (part $part)',
     async ({ paths }) => {
-      const { app, t, jar, userId } = await invitedAndPending();
+      const { app, t, invited, jar, userId, opened } = await invitedAndPending();
       const client = app.as({ cookie: jar.header() }, t.host);
       for (const path of paths) {
         const answer = await client.call(path);
@@ -405,7 +405,12 @@ describe('the enrolment-only session through the routes and the API', () => {
         });
       }
       // The walk changed nothing: the session still waits for the second factor.
-      expect((await sessionRows(userId))[0]?.pending).toBe('second-factor');
+      // It is the same one session, and the invitation is still open.
+      const rows = await sessionRows(userId);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.pending).toBe('second-factor');
+      expect(rows[0]?.authenticated_at?.getTime()).toBe(opened?.authenticated_at?.getTime());
+      expect(await invitationStatus(invited)).toBe('pending');
     },
   );
 
