@@ -1,0 +1,229 @@
+// The stand-in for Stripe, the whole client app and a test purpose together (track TWS9, from step
+// TWS9S05 on): payments that are started, opened and paid as a payer does it, and the events of
+// Stripe, which arrive only when a test sends them, in the order and as often as it likes. An
+// effect of the purpose is an event `test.effect` in the outbox, written in the transaction of the
+// state, so what is counted is what was committed.
+import { commitChange, type Json, type TenantWriteTx, writeEvent } from '@erp/db';
+import { newId } from '@erp/db/id';
+import { signature } from '../../../../tools/stripe-mock/server.mjs';
+import type { AppDeps } from '../../src/app.ts';
+import { PAYMENTS_HOOK_PATH } from '../../src/routes/payments-hook.ts';
+import { preparePayment } from '../../src/tenant-payments/prepare.ts';
+import { definePaymentPurpose } from '../../src/tenant-payments/purposes.ts';
+import type { PaymentRow, PreparePaymentInput } from '../../src/tenant-payments/types.ts';
+import { testApp } from '../../src/testing.ts';
+import { asMigrator } from '../schedule/support.ts';
+import { type Delivered, type PayingTenant, paymentInput, startRig } from './support.ts';
+
+// ---- the purpose ----
+
+export const TEST_PURPOSE = 'test.effect';
+export type EffectKind = 'paid' | 'expired' | 'refunded';
+type InHandler = (tx: TenantWriteTx, p: PaymentRow, kind: EffectKind) => Promise<void> | void;
+
+let inHandler: InHandler | null = null;
+/** Runs inside each handler after its effect was written, until it is given null. */
+export function onEffect(fn: InHandler | null): void {
+  inHandler = fn;
+}
+
+async function effect(tx: TenantWriteTx, p: PaymentRow, kind: EffectKind, extra: Json = null) {
+  await writeEvent(tx, {
+    topic: 'test.effect',
+    payload: { paymentId: p.id, kind, state: p.state, extra },
+  });
+  await inHandler?.(tx, p, kind);
+}
+definePaymentPurpose({
+  key: TEST_PURPOSE,
+  paid: (tx, p) => effect(tx, p, 'paid'),
+  expired: (tx, p) => effect(tx, p, 'expired'),
+  refunded: (tx, p, amountMinor) => effect(tx, p, 'refunded', { amountMinor }),
+});
+
+// ---- what is stored ----
+
+/** A payment that was started, and its pay address. */
+export interface Started {
+  t: PayingTenant;
+  paymentId: string;
+  payUrl: string;
+  input: PreparePaymentInput;
+}
+
+export interface StoredPaymentRow {
+  state: string;
+  session_id: string | null;
+  intent_id: string | null;
+  email: string | null;
+  paid_at: Date | null;
+  expired_at: Date | null;
+  dispute_count: number;
+  dispute_state: string | null;
+  alarm_code: string | null;
+  looked_at: Date | null;
+}
+
+export async function storedPayment(p: Started): Promise<StoredPaymentRow> {
+  const [row] = await asMigrator<StoredPaymentRow>(
+    p.t.tenantId,
+    `select state, session_id, intent_id, email, paid_at, expired_at, dispute_count,
+            dispute_state, alarm_code, looked_at
+       from tenant.payments where tenant_id = $1::uuid and id = $2::uuid`,
+    [p.t.tenantId, p.paymentId],
+  );
+  return row as StoredPaymentRow;
+}
+
+/** Changes the row as its owner, past the guard: what the clock or an earlier crash would do. */
+export const setStored = (p: Started, change: string) =>
+  asMigrator(
+    p.t.tenantId,
+    `update tenant.payments set ${change} where tenant_id = $1::uuid and id = $2::uuid`,
+    [p.t.tenantId, p.paymentId],
+  );
+
+/** The ids of the events worked off for a payment, with their outcome, by id. */
+export const eventsOf = async (p: Started): Promise<Record<string, string>> => {
+  const rows = await asMigrator<{ event_id: string; outcome: string }>(
+    p.t.tenantId,
+    `select event_id, outcome from tenant.payment_events
+      where tenant_id = $1::uuid and payment_id = $2::uuid`,
+    [p.t.tenantId, p.paymentId],
+  );
+  return Object.fromEntries(rows.map((row) => [row.event_id, row.outcome]));
+};
+
+export interface OutboxEvent {
+  topic: string;
+  payload: Record<string, unknown>;
+}
+/** What the payment left in the outbox after it was opened, in order of its ids. */
+export const outboxOf = (p: Started): Promise<OutboxEvent[]> =>
+  asMigrator<OutboxEvent>(
+    p.t.tenantId,
+    `select topic, payload from (
+       select id, topic, payload from tenant.outbox where tenant_id = $1::uuid
+       union all
+       select id, topic, payload from tenant.outbox_v2 where tenant_id = $1::uuid) o
+      where payload->>'paymentId' = $2 and topic not in ('payments.started', 'payments.opened')
+      order by id`,
+    [p.t.tenantId, p.paymentId],
+  );
+export const topicsOf = async (p: Started) => (await outboxOf(p)).map((e) => e.topic);
+/** The effects of the purpose that were committed: `[kind, state the handler saw]`. */
+export const effectsOf = async (p: Started) =>
+  (await outboxOf(p))
+    .filter((e) => e.topic === 'test.effect')
+    .map((e) => [e.payload.kind, e.payload.state]);
+
+/** The audit details of the events of a payment, in order. */
+export const auditOf = async (p: Started) => {
+  const rows = await asMigrator<{ detail: Record<string, unknown> }>(
+    p.t.tenantId,
+    `select detail from (
+       select id, action, object_id, detail from tenant.audit_log where tenant_id = $1::uuid
+       union all
+       select id, action, object_id, detail from tenant.audit_log_v2 where tenant_id = $1::uuid) a
+      where action = 'payments.event' and object_id = $2
+      order by id`,
+    [p.t.tenantId, p.paymentId],
+  );
+  return rows.map((row) => row.detail);
+};
+
+// ---- the rig ----
+
+/** Starts the stand-in and the app; `deps`: those of the app. */
+export async function startPaymentsRig(client: 'gate' | 'standin' = 'gate', deps: AppDeps = {}) {
+  const rig = await startRig(client);
+  const app = testApp(deps);
+  const { connect } = rig.mock;
+
+  /** What the stand-in delivered since the last call. */
+  const taken = (): Delivered[] => rig.delivered.splice(0);
+
+  /** The events a step at Stripe causes, not yet sent to the app. */
+  async function during(step: () => Promise<unknown>): Promise<Delivered[]> {
+    await connect.idle();
+    rig.delivered.length = 0;
+    await step();
+    await connect.idle();
+    return taken();
+  }
+
+  /** Starts a payment of the test purpose. */
+  async function start(
+    t: PayingTenant,
+    extra: Partial<PreparePaymentInput> = {},
+    purpose = TEST_PURPOSE,
+  ): Promise<Started> {
+    const input = paymentInput(purpose, extra);
+    const { paymentId, payUrl } = await commitChange(t.db, {
+      actor: { userId: null, staffId: null, requestId: newId() },
+      action: 'test.order',
+      object: { kind: 'test', id: newId() },
+      authorize: async () => {},
+      validate: async () => {},
+      apply: (tx) => preparePayment(tx, input),
+      audit: () => ({}),
+      events: () => [{ topic: 'test.ordered', payload: {} }],
+    });
+    return { t, paymentId, payUrl, input };
+  }
+
+  /** The payer opens the address; answers the session. */
+  async function open(p: Started): Promise<string> {
+    const res = await app.fetch(new Request(p.payUrl));
+    const page = res.headers.get('location') ?? '';
+    const { session_id: sessionId } = await storedPayment(p);
+    if (res.status !== 303 || sessionId === null || !page.endsWith(sessionId)) {
+      throw new Error(`the page did not open: ${res.status}`);
+    }
+    return sessionId;
+  }
+
+  async function opened(t: PayingTenant, extra: Partial<PreparePaymentInput> = {}) {
+    const p = await start(t, extra);
+    return { ...p, sessionId: await open(p) };
+  }
+
+  /** The intent of a session that was paid. */
+  const intentOf = (sessionId: string) =>
+    connect.state.sessions.get(sessionId)?.object.payment_intent as string;
+
+  /** Posts a body to the hook as Stripe does. */
+  const post = (body: BodyInit, headers: Record<string, string> = {}) =>
+    app.fetch(
+      new Request(`https://app.erp.test${PAYMENTS_HOOK_PATH}`, { method: 'POST', headers, body }),
+    );
+
+  /** Sends one event to the app; every answer of the hook has to be empty. */
+  async function send(event: Delivered): Promise<number> {
+    const res = await post(event.payload, event.headers);
+    const text = await res.text();
+    if (text !== '') throw new Error(`the hook answered ${res.status} with a body`);
+    return res.status;
+  }
+
+  /** The event with changes of its envelope and object, and an id of its own, signed rightly. */
+  function forged(
+    event: Delivered,
+    change: Record<string, unknown>,
+    object: Record<string, unknown> = {},
+    secret = connect.secret,
+  ): Delivered {
+    const body = JSON.parse(event.payload);
+    const id = `evt_forged${newId().replaceAll('-', '')}`;
+    const changed = { ...body, id, ...change };
+    changed.data = { object: { ...body.data.object, ...object } };
+    const payload = JSON.stringify(changed);
+    const headers = { ...event.headers, 'stripe-signature': signature(payload, secret) };
+    return { payload, headers, type: changed.type };
+  }
+
+  return { ...rig, app, connect, taken, during, start, open, opened, intentOf, post, send, forged };
+}
+export type AppRig = Awaited<ReturnType<typeof startPaymentsRig>>;
+
+export const idOf = (event: Delivered): string => JSON.parse(event.payload).id;
