@@ -6,29 +6,62 @@
 // thing is answered exactly as one that never existed. `trimScreen`: a screen cut to what another
 // person may see, one test for each rule. `generated screens`: 5,000 screens made from a seed, in
 // which nothing hidden is left; `the judge notices`: that proof fails for a wrong cut.
+// `probeScreen`: the calls of each block, the limits and what each error of the store becomes, on a
+// recording store and on the real one. `screen tools`: what a language model is told and answered.
+// `time of check and probe`: a reading on 200 deals, judged only with `SCREENS_KPI=1`.
+import { performance } from 'node:perf_hooks';
 import {
   SCREEN_BLOCKS,
   type ScreenBlockType,
   type ScreenDoc,
   screenSchema,
 } from '@erp/api-contract/screen';
-import { conditionFields, type ResolvedRecordType, stackIssues } from '@erp/config';
+import {
+  type ConfigObject,
+  conditionFields,
+  type ResolvedRecordType,
+  stackIssues,
+} from '@erp/config';
+import { resetLoaderCaches } from '@erp/config/server';
+import { ForbiddenError, TenantBusyError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { GET_MANY_IDS_MAX, NotFoundError, ValidationError } from '@erp/records';
+import { setUserRoles } from '@erp/permissions/server';
+import {
+  ExprError,
+  GET_MANY_IDS_MAX,
+  NotFoundError,
+  QueryLimitError,
+  ValidationError,
+} from '@erp/records';
 import { type Expr, type ExprNode, type Operand, parseExpr } from '@erp/records/expr';
 import { FIELD_TYPE_KEYS, type FieldTypeKey, SYSTEM_FIELDS } from '@erp/records/model';
-import { describe, expect, it } from 'vitest';
+import { asSchema, tool } from 'ai';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { deepFreeze } from '../../../config/test/gen.ts';
 import catalogue from '../../src/ai/block-catalogue.json' with { type: 'json' };
 import { type CatalogueEntry, settingsSchema } from '../../src/ai/builder-help.ts';
 import { filterLiterals, SCREEN_REFS, type ScreenRef } from '../../src/assistant/screen-refs.ts';
+import { blocksAnswer, newScreenRun, screenTools } from '../../src/assistant/screen-tools.ts';
 import {
   checkScreen,
   checkScreenWith,
+  probeScreen,
   type ScreenBlocks,
+  type ScreenContext,
   screenBlocks,
   trimScreen,
 } from '../../src/assistant/screens.ts';
+import {
+  AMOUNT,
+  COMPANY,
+  crmWorkspace,
+  DEAL,
+  NAME,
+  objectOf,
+  PROBABILITY,
+  STAGE,
+  type Workspace,
+} from '../procedures/support.ts';
 import everyBlock from './fixtures/screens/every-block.json' with { type: 'json' };
 import settingsRules from './fixtures/screens/settings-rules.json' with { type: 'json' };
 import {
@@ -40,12 +73,16 @@ import {
   withoutMade,
 } from './screens-gen.ts';
 import {
+  type AskedCall,
   BIKE,
   contextOf,
   JOB,
+  memberContext,
   OPTION,
   OWN_JOBS,
   PART,
+  p95,
+  probeContext,
   READABLE,
   RECORD,
   RIDER,
@@ -2031,4 +2068,806 @@ describe('the judge notices', () => {
     };
     expect((await judged(telling, screensOf('hidden'))).differences).toBeGreaterThan(0);
   });
+});
+
+/** A screen of these blocks under a text, with ids; `probeScreen` is given it unchecked. */
+const screenOf = (...children: object[]): ScreenDoc =>
+  ({
+    format: 1,
+    title: 'x',
+    root: {
+      ...note(),
+      id: newId(),
+      v: 1,
+      children: children.map((node) => ({ id: newId(), v: 1, ...node })),
+    },
+  }) as unknown as ScreenDoc;
+const block = (type: string, settings: Settings) => ({ type, settings });
+const COUNT = { fn: 'count' };
+const OPEN_JOBS = {
+  v: 1,
+  root: {
+    op: 'and',
+    args: [
+      { op: 'eq', left: { field: JOB.mechanic }, right: { var: 'user.id' } },
+      { op: 'gte', left: { field: JOB.due }, right: { var: 'today' } },
+    ],
+  },
+};
+const jobFigure = (settings: Settings = {}) =>
+  block('figure', { typeId: TYPE.job, measure: COUNT, ...settings });
+const jobList = (settings: Settings = {}) =>
+  block('list', { typeId: TYPE.job, columns: [{ field: JOB.title }], ...settings });
+const jobDetail = (id: string) =>
+  block('detail', {
+    typeId: TYPE.job,
+    recordId: { value: id },
+    sections: [{ fields: [JOB.title] }],
+  });
+const calendarOf = (...typeIds: string[]) =>
+  block('calendar', { sources: typeIds.map((typeId) => ({ typeId, startFieldId: JOB.due })) });
+
+/** A promise that answers when the test says so. */
+function gate() {
+  let open = () => {};
+  let fail = (_: unknown) => {};
+  const wait = new Promise<void>((resolve, reject) => {
+    open = resolve;
+    fail = reject;
+  });
+  return { wait, open, fail };
+}
+const never = () => new Promise<void>(() => {});
+/** After everything that could go on has gone on. */
+const settled = () => new Promise((resolve) => setImmediate(resolve));
+
+describe('probeScreen', () => {
+  afterEach(() => vi.useRealTimers());
+
+  /** The calls a block makes, on a store that refuses nothing. */
+  const callsOf = async (node: object): Promise<AskedCall[]> => {
+    const ctx = probeContext();
+    expect(await probeScreen(ctx, screenOf(node))).toEqual({ issues: [] });
+    return ctx.store.asked;
+  };
+
+  it('a figure and a chart ask one total, with the filter as it is', async () => {
+    const filter = OPEN_JOBS;
+    expect(await callsOf(jobFigure({ filter, label: { en: 'Open' }, format: 'compact' }))).toEqual([
+      { totals: { typeId: TYPE.job, filter, measures: [COUNT] } },
+    ]);
+    const measure = { fn: 'avg', field: JOB.hours };
+    expect(await callsOf(jobFigure({ measure }))).toEqual([
+      { totals: { typeId: TYPE.job, measures: [measure] } },
+    ]);
+    // As the block sends it: a count has no field.
+    expect(await callsOf(jobFigure({ measure: { fn: 'count', field: JOB.hours } }))).toEqual([
+      { totals: { typeId: TYPE.job, measures: [COUNT] } },
+    ]);
+    const groupBy = { field: JOB.due, period: 'month' };
+    expect(await callsOf(block('chart', { typeId: TYPE.job, filter, groupBy, measure }))).toEqual([
+      { totals: { typeId: TYPE.job, filter, groupBy, measures: [measure] } },
+    ]);
+  });
+
+  it('a list asks one row, and one total for all its columns with a total', async () => {
+    const sort = [{ field: JOB.due, dir: 'desc' }];
+    const list = { typeId: TYPE.job, filter: OPEN_JOBS, sort, limit: 1 };
+    const columns = [
+      { field: JOB.title, total: 'count' },
+      { field: JOB.note },
+      { field: JOB.hours, total: 'sum' },
+      { field: JOB.price, total: 'avg' },
+    ];
+    const settings = { filter: OPEN_JOBS, sort, pageSize: 200 };
+    expect(await callsOf(jobList(settings))).toEqual([{ list }]);
+    const measures = [COUNT, { fn: 'sum', field: JOB.hours }, { fn: 'avg', field: JOB.price }];
+    expect(await callsOf(jobList({ ...settings, columns }))).toEqual([
+      { list },
+      { totals: { typeId: TYPE.job, filter: OPEN_JOBS, measures } },
+    ]);
+    expect(await callsOf(jobList())).toEqual([{ list: { typeId: TYPE.job, limit: 1 } }]);
+  });
+
+  it('a board asks one row, and the sum of each column when it shows one', async () => {
+    const board = { typeId: TYPE.job, columnFieldId: JOB.state, titleFieldId: JOB.title };
+    const list = { typeId: TYPE.job, limit: 1 };
+    expect(await callsOf(block('board', board))).toEqual([{ list }]);
+    expect(await callsOf(block('board', { ...board, sumFieldId: JOB.price }))).toEqual([
+      { list },
+      {
+        totals: {
+          typeId: TYPE.job,
+          groupBy: { field: JOB.state },
+          measures: [{ fn: 'sum', field: JOB.price }],
+        },
+      },
+    ]);
+  });
+
+  it('a calendar asks one row a source, a detail its record, a text and tabs nothing', async () => {
+    const sources = [
+      { typeId: TYPE.job, startFieldId: JOB.due, filter: OPEN_JOBS },
+      { typeId: TYPE.job, startFieldId: JOB.startsAt, endFieldId: JOB.endsAt },
+    ];
+    const by = (field: string) => ({ sort: [{ field, dir: 'asc' }], limit: 1 });
+    expect(await callsOf(block('calendar', { sources }))).toEqual([
+      { list: { typeId: TYPE.job, filter: OPEN_JOBS, ...by(JOB.due) } },
+      { list: { typeId: TYPE.job, ...by(JOB.startsAt) } },
+    ]);
+    expect(await callsOf(jobDetail(RECORD.jobOwn))).toEqual([
+      { getMany: { typeId: TYPE.job, ids: [RECORD.jobOwn] } },
+    ]);
+    const tabs = [{ id: 'tab1', label: { en: 'One' } }];
+    expect(await callsOf(note())).toEqual([]);
+    expect(await callsOf(block('tabs', { tabs, variable: 't' }))).toEqual([]);
+  });
+
+  it('knows every block a screen may hold: the checked example of each makes its calls', async () => {
+    const ctx = probeContext();
+    const screen = accepted(checkScreen(ctx, whole()));
+    expect(await probeScreen(ctx, screen)).toEqual({ issues: [] });
+    const kinds = new Set(ctx.store.asked.map((call) => Object.keys(call)[0]));
+    expect(kinds).toEqual(new Set(['list', 'totals', 'getMany']));
+  });
+
+  it('12 blocks with calendars make 12 calls, the first of every block first', async () => {
+    const calendars = Array.from({ length: 10 }, () => calendarOf(TYPE.job, TYPE.bike, TYPE.part));
+    const ctx = probeContext();
+    const screen = screenOf(...calendars, jobDetail(RECORD.jobOwn));
+    // The text at the top becomes a block with a call of its own: 12 blocks that all ask.
+    Object.assign(screen.root, jobFigure());
+    expect(await probeScreen(ctx, screen)).toEqual({ issues: [] });
+    const asked = ctx.store.asked.map((call) => {
+      if ('list' in call) return call.list.typeId;
+      return 'totals' in call ? 'figure' : 'detail';
+    });
+    expect(asked).toEqual(['figure', ...Array(10).fill(TYPE.job), 'detail']);
+
+    // With room left the others follow, in document order.
+    const fewer = probeContext();
+    await probeScreen(fewer, screenOf(...calendars.slice(0, 5)));
+    const types = fewer.store.asked.map((call) => 'list' in call && call.list.typeId);
+    const rest = [TYPE.bike, TYPE.part, TYPE.bike, TYPE.part, TYPE.bike, TYPE.part, TYPE.bike];
+    expect(types).toEqual([...Array(5).fill(TYPE.job), ...rest]);
+  });
+
+  it('has never more than 4 calls open, and starts the next when one is done', async () => {
+    const gates = Array.from({ length: 9 }, gate);
+    const ctx = probeContext((_, i) => gates[i]?.wait);
+    const probe = probeScreen(ctx, screenOf(...gates.map(() => jobFigure())));
+    await settled();
+    expect(ctx.store.open).toBe(4);
+    gates[2]?.open();
+    await settled();
+    expect(ctx.store.asked).toHaveLength(5);
+    expect(ctx.store.open).toBe(4);
+    for (const { open } of gates) open();
+    expect(await probe).toEqual({ issues: [] });
+    expect(ctx.store.asked).toHaveLength(9);
+    expect(ctx.store.mostOpen).toBe(4);
+  });
+
+  it('at the deadline what is open is too slow, what was not tried is no issue', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      const end = gate();
+      const gates = Array.from({ length: 8 }, gate);
+      const ctx = probeContext((_, i) => gates[i]?.wait);
+      const probe = probeScreen(ctx, screenOf(...gates.map(() => jobFigure())), {
+        deadline: () => end.wait,
+      });
+      gates[1]?.open();
+      gates[3]?.fail(new ValidationError([{ path: 'filter', code: 'x' }]));
+      await settled();
+      end.open();
+      const answer = await probe;
+      const expected = [
+        { path: 'root.children.0', code: 'too_slow' },
+        { path: 'root.children.2', code: 'too_slow' },
+        { path: 'root.children.3', code: 'query_refused' },
+        { path: 'root.children.4', code: 'too_slow' },
+        { path: 'root.children.5', code: 'too_slow' },
+      ];
+      expect(answer).toEqual({ issues: expected });
+
+      // What comes later changes nothing, is quiet and starts no other call.
+      gates[0]?.fail(new Error('the database is gone'));
+      gates[2]?.fail(new TenantBusyError());
+      gates[4]?.fail(new ValidationError());
+      gates[5]?.open();
+      await settled();
+      await settled();
+      expect(ctx.store.open).toBe(0);
+      expect(ctx.store.asked).toHaveLength(6);
+      expect(answer).toEqual({ issues: expected });
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+
+  it('gives all calls 3 seconds together and leaves no timer behind', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    expect(await probeScreen(probeContext(), screenOf(jobFigure()))).toEqual({ issues: [] });
+    expect(vi.getTimerCount()).toBe(0);
+
+    const answered = vi.fn();
+    const probe = probeScreen(probeContext(never), screenOf(jobFigure())).then(answered);
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(answered).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    await probe;
+    expect(answered).toHaveBeenCalledWith({
+      issues: [{ path: 'root.children.0', code: 'too_slow' }],
+    });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([
+    ['ValidationError', new ValidationError([{ path: 'secret', code: 'secret' }]), 'query_refused'],
+    ['ExprError', new ExprError('unknown_field', 'secret'), 'query_refused'],
+    ['ForbiddenError', new ForbiddenError('secret'), 'query_refused'],
+    ['NotFoundError', new NotFoundError('secret'), 'query_refused'],
+    [
+      'a missing index',
+      new QueryLimitError('FILTER_NOT_INDEXED', TYPE.job, 'secret'),
+      'query_refused',
+    ],
+    [
+      'an index that fills',
+      new QueryLimitError('FILTER_INDEX_FILLING', TYPE.job, 'secret'),
+      'query_refused',
+    ],
+    ['the time limit', new QueryLimitError('QUERY_TOO_SLOW', TYPE.job, 'secret'), 'too_slow'],
+  ])('%s is the fault of the block, and nothing of it is told', async (_, error, code) => {
+    const ctx = probeContext((__, i) => {
+      if (i > 0) throw error;
+    });
+    const answer = await probeScreen(
+      ctx,
+      screenOf(jobFigure(), jobList(), jobDetail(RECORD.jobOwn)),
+    );
+    expect(answer).toEqual({
+      issues: [
+        { path: 'root.children.1', code },
+        { path: 'root.children.2', code },
+      ],
+    });
+  });
+
+  it('the total of a list that takes too long is too slow, and a block has one issue', async () => {
+    const columns = [{ field: JOB.hours, total: 'sum' }];
+    const slow = new QueryLimitError('QUERY_TOO_SLOW', TYPE.job);
+    const ctx = probeContext((call) => {
+      if ('totals' in call) throw slow;
+    });
+    const screen = screenOf(jobList({ columns }));
+    expect(await probeScreen(ctx, screen)).toEqual({
+      issues: [{ path: 'root.children.0', code: 'too_slow' }],
+    });
+    expect(ctx.store.asked).toHaveLength(2);
+
+    // Both calls fail, the second one first: the first call of the block decides.
+    const first = gate();
+    const both = probeContext((call) => {
+      if ('totals' in call) throw slow;
+      return first.wait;
+    });
+    const probe = probeScreen(both, screen);
+    await settled();
+    first.fail(new ValidationError());
+    expect(await probe).toEqual({ issues: [{ path: 'root.children.0', code: 'query_refused' }] });
+  });
+
+  it('names a block in a tab by the place of its tab', async () => {
+    const tabs = [
+      { id: 'first', label: { en: 'One' } },
+      { id: 'secret', label: { en: 'Two' } },
+    ];
+    const slots = { first: [note()], secret: [note(), jobFigure()] };
+    const ctx = probeContext(() => {
+      throw new ValidationError();
+    });
+    const screen = accepted(checkScreen(ctx, draft('tabs', { tabs }, { slots })));
+    expect(await probeScreen(ctx, screen)).toEqual({
+      issues: [{ path: 'root.slots.tab2.1', code: 'query_refused' }],
+    });
+  });
+
+  it.each([
+    ['TenantBusyError', new TenantBusyError()],
+    ['a lost database', new Error('connection terminated')],
+  ])('%s is thrown on, and no further call is made', async (_, error) => {
+    const others = gate();
+    const ctx = probeContext((__, i) => (i === 1 ? Promise.reject(error) : others.wait));
+    const probe = probeScreen(ctx, screenOf(...Array.from({ length: 8 }, () => jobFigure())));
+    await expect(probe).rejects.toBe(error);
+    others.open();
+    await settled();
+    expect(ctx.store.asked).toHaveLength(4);
+  });
+
+  describe('on the real record store', () => {
+    const OWN_ROLE = newId();
+    /** Reads only the deals the member owns, which are those the member made. */
+    const ownRole = {
+      id: OWN_ROLE,
+      kind: 'role',
+      key: 'x_own_deals',
+      rev: 1,
+      body: {
+        name: { en: 'Own deals' },
+        grants: {},
+        rules: { [DEAL]: { read: { allow: true, when: OWN_JOBS }, create: { allow: true } } },
+      },
+    } as unknown as ConfigObject;
+    let ws: Workspace;
+    let admin: ScreenContext;
+    let mover: ScreenContext;
+
+    beforeAll(async () => {
+      ws = await crmWorkspace('standard', [ownRole]);
+      const actor = { userId: null, staffId: null, requestId: 'screens-test-seed' };
+      await setUserRoles(ws.db, actor, ws.mover.userId, [OWN_ROLE]);
+      resetLoaderCaches();
+      admin = await memberContext(ws, ws.members.admin.userId);
+      mover = await memberContext(ws, ws.mover.userId);
+    }, 60_000);
+
+    const deal = (by: ScreenContext) =>
+      by.store.create(DEAL, { values: { [NAME]: 'Probe deal', [STAGE]: 'lead' } });
+    const detail = (typeId: string, id: string, field: string) =>
+      block('detail', { typeId, recordId: { value: id }, sections: [{ fields: [field] }] });
+
+    it('a detail answers alike for an unreadable, a deleted and an invented record', async () => {
+      const own = await deal(mover);
+      const other = await deal(admin);
+      const deleted = await deal(mover);
+      await admin.store.remove(DEAL, deleted.id, { expectedVersion: deleted.version });
+      const probe = (ctx: ScreenContext, typeId: string, id: string) =>
+        probeScreen(ctx, screenOf(detail(typeId, id, NAME)));
+      expect(await probe(mover, DEAL, own.id)).toEqual({ issues: [] });
+      const gone = {
+        issues: [{ path: 'root.children.0.settings.recordId', code: 'not_available' }],
+      };
+      for (const id of [other.id, deleted.id, newId()]) {
+        expect(await probe(mover, DEAL, id)).toEqual(gone);
+      }
+
+      // The same as `limited`, who reads no company at all but every deal that is not deleted.
+      const limited = await memberContext(ws, ws.members.limited.userId);
+      const company = await admin.store.create(COMPANY, {
+        values: { [objectOf('field', 'name', COMPANY).id]: 'Probe company' },
+      });
+      expect(await probe(limited, DEAL, other.id)).toEqual({ issues: [] });
+      expect(await probe(limited, DEAL, deleted.id)).toEqual(gone);
+      expect(await probe(limited, DEAL, newId())).toEqual(gone);
+      expect(await probe(limited, COMPANY, company.id)).toEqual(gone);
+      expect(await probe(limited, COMPANY, newId())).toEqual(gone);
+    });
+
+    it('refuses what the store refuses, and lets what it can run pass', async () => {
+      const viewer = await memberContext(ws, ws.members.viewer.userId);
+      const figure = (settings: Settings) =>
+        block('figure', { typeId: DEAL, measure: COUNT, ...settings });
+      const filter = (field: string, right: Settings) => ({
+        v: 1,
+        root: { op: 'lte', left: { field }, right },
+      });
+      const answer = await probeScreen(
+        viewer,
+        screenOf(
+          figure({ measure: { fn: 'sum', field: NAME } }),
+          figure({ measure: { fn: 'sum', field: PROBABILITY } }),
+          // The viewer does not see the amount.
+          figure({ measure: { fn: 'sum', field: AMOUNT } }),
+          figure({ filter: filter(newId(), { value: 1 }) }),
+          figure({ filter: filter('createdAt', { var: 'now' }) }),
+          figure({ filter: OWN_JOBS }),
+          figure({
+            filter: filter(objectOf('field', 'expected_close', DEAL).id, { var: 'today' }),
+          }),
+          figure({ typeId: newId() }),
+        ),
+      );
+      expect(answer).toEqual({
+        issues: [0, 2, 3, 7].map((i) => ({ path: `root.children.${i}`, code: 'query_refused' })),
+      });
+    });
+  });
+});
+
+describe('screen tools', () => {
+  const { get_blocks, show_screen } = screenTools;
+  type Told = ReturnType<typeof blocksAnswer>;
+  const at = (ctx: ScreenContext = probeContext()) => ({ ctx, run: newScreenRun() });
+  const told = async (types?: string[], ctx?: ScreenContext) =>
+    (await get_blocks.execute({ types }, at(ctx))) as Told;
+  const typesOf = ({ blocks }: Told) => blocks.map((b) => b.type);
+  const size = (answer: unknown) => JSON.stringify(answer).length;
+
+  it('tells every block whole in at most 12,000 characters', async () => {
+    const answer = await told();
+    expect(typesOf(answer)).toEqual(SCREEN_BLOCKS);
+    expect(answer).not.toHaveProperty('more');
+    expect(size(answer)).toBeLessThanOrEqual(12_000);
+    expect(await told([])).toEqual(answer);
+    expect(answer.limits).toEqual({ blocks: 12, depth: 4, bytes: 32_768, titleCharacters: 120 });
+    expect(answer.filter).toHaveLength(3);
+    const holding = answer.blocks.filter((b) => b.holds !== undefined);
+    expect(holding.map((b) => [b.type, b.holds?.split(':')[0]])).toEqual([
+      ['figure', 'children'],
+      ['text', 'children'],
+      ['tabs', 'slots'],
+    ]);
+  });
+
+  it('tells the settings without what the model does not need, and all the others', async () => {
+    const { blocks } = await told();
+    for (const { type, settings } of blocks) {
+      const names = new Set<string>();
+      JSON.stringify(settings, (key, value) => {
+        names.add(key);
+        return value;
+      });
+      const noise = [...names].filter((n) => n.startsWith('x-') || n === '$schema');
+      expect(noise, type).toEqual([]);
+      const left = leavesOf(settings as Schema).map((l) => l.path);
+      const untold = ['variable', 'recordId.var'];
+      const wanted = Object.keys(SCREEN_REFS[type]).filter((path) => !untold.includes(path));
+      expect(new Set(left), type).toEqual(new Set(wanted));
+    }
+    const of = (type: string) => blocks.find((b) => b.type === type)?.settings as Schema;
+    expect(of('tabs')).toMatchObject({ required: ['tabs'] });
+    expect(of('list')).toMatchObject({ required: ['typeId', 'columns'] });
+    expect(of('detail').properties?.recordId?.anyOf).toHaveLength(1);
+    // A title that only repeats the name goes; the setting named `title` and a telling one stay.
+    expect(of('list').properties?.columns).not.toHaveProperty('title');
+    expect(of('board').properties?.columnFieldId).toMatchObject({
+      title: 'Column field (single choice)',
+    });
+    expect(of('detail').properties?.sections?.items?.properties).toHaveProperty('title');
+  });
+
+  it('names the last blocks only when the catalogue grows', () => {
+    const grown = (type: string, by: number): ScreenBlocks =>
+      new Map(
+        [...screenBlocks(WORLD.features)].map(([key, { entry, refs }]) => {
+          const settings = key === type ? { ...entry.settings, note: 'a'.repeat(by) } : null;
+          return [key, { entry: settings ? { ...entry, settings } : entry, refs }];
+        }),
+      );
+    const answer = blocksAnswer(grown('calendar', 9000));
+    expect(size(answer)).toBeLessThanOrEqual(12_000);
+    expect(typesOf(answer)).toEqual(['figure', 'chart', 'list', 'board']);
+    expect(answer.more?.types).toEqual(['calendar', 'detail', 'text', 'tabs']);
+    expect(answer.more?.note).toContain('types');
+    // Asked for alone each of them is told whole.
+    expect(typesOf(blocksAnswer(grown('calendar', 9000), ['tabs']))).toEqual(['tabs']);
+    expect(typesOf(blocksAnswer(grown('calendar', 9000), ['calendar']))).toEqual(['calendar']);
+    // The limit holds for a block that alone is too long, and at every size around it.
+    for (let by = 0; by < 14_000; by += 97) {
+      for (const types of [[], ['figure'], ['figure', 'text']]) {
+        expect(size(blocksAnswer(grown('figure', by), types))).toBeLessThanOrEqual(12_000);
+      }
+    }
+    expect(blocksAnswer(grown('figure', 13_000), ['figure'])).toMatchObject({
+      blocks: [],
+      more: { types: ['figure'] },
+    });
+  });
+
+  it('leaves out a block whose feature is off, one not offered and an invented one', async () => {
+    const ctx = probeContext();
+    const without = { ...ctx, features: ctx.features.filter((f) => f !== 'calendar.view') };
+    const others = SCREEN_BLOCKS.filter((type) => type !== 'calendar');
+    expect(typesOf(await told(undefined, without))).toEqual(others);
+    const asked = ['form', 'calendar', 'invented', 'chat', '__proto__', 'chart'];
+    const answer = await told(asked, without);
+    expect(typesOf(answer)).toEqual(['chart']);
+    expect(answer).not.toHaveProperty('more');
+    expect(JSON.stringify(answer)).not.toMatch(/form"|calendar|invented|chat"/);
+    // Nothing tells one that is switched off from one that never was.
+    expect(await told(['calendar'], without)).toEqual(await told(['invented'], without));
+    expect(typesOf(await told(['calendar']))).toEqual(['calendar']);
+  });
+
+  it('explains a filter with the ops and variables the store knows', async () => {
+    const [form = '', ops = '', operands = ''] = (await told()).filter;
+    const named = ops.match(/\b(eq|ne|lte?|gte?|contains|startsWith|in|hasAny|hasAll)\b/g) ?? [];
+    expect(new Set(named).size).toBe(11);
+    for (const op of new Set(named)) {
+      const value = { value: 'a' };
+      const right = ['in', 'hasAny', 'hasAll'].includes(op) ? [value] : value;
+      expect(() => parseExpr({ v: 1, root: { op, left: { field: 'a' }, right } })).not.toThrow();
+    }
+    for (const op of ['and', 'or', 'not', 'empty']) expect(form).toContain(`"${op}"`);
+    for (const name of ['user.id', 'now', 'today']) expect(operands).toContain(`"${name}"`);
+  });
+
+  it('are taken by the AI SDK as they are, and refuse no screen before the check', async () => {
+    const execute = async () => null;
+    const input = (t: typeof get_blocks | typeof show_screen) =>
+      asSchema(
+        tool({ description: t.description, inputSchema: t.inputSchema as never, execute })
+          .inputSchema,
+      );
+    expect(await input(get_blocks).jsonSchema).toMatchObject({
+      type: 'object',
+      properties: { types: { type: 'array', maxItems: 8 } },
+    });
+    const shown = (await input(show_screen).jsonSchema) as Schema;
+    expect(shown).toMatchObject({
+      type: 'object',
+      required: ['title', 'root'],
+      properties: {
+        title: { minLength: 1, maxLength: 120 },
+        root: { type: 'object', required: ['type', 'settings'] },
+      },
+    });
+    for (const wrong of [{}, { title: 1 }, { root: [] }, null, 'text', { title: 'x', extra: 1 }]) {
+      expect(show_screen.inputSchema.safeParse(wrong)).toMatchObject({ success: true });
+      const answer = await show_screen.execute(wrong, at());
+      expect(answer).toMatchObject({ shown: false, triesLeft: 1 });
+      expect((answer as { issues: unknown[] }).issues.length).toBeGreaterThan(0);
+    }
+  });
+
+  /** A screen as a model writes it: no ids of blocks, no `v`, no `variable`. */
+  const written = () => ({
+    title: 'My week',
+    root: {
+      type: 'text',
+      settings: { text: { en: 'Your open jobs' } },
+      children: [
+        jobFigure({ filter: OPEN_JOBS, label: { en: 'Open' } }),
+        {
+          type: 'tabs',
+          settings: {
+            tabs: [
+              { id: 'jobs', label: { en: 'Jobs' } },
+              { id: 'days', label: { en: 'Days' } },
+            ],
+          },
+          slots: { jobs: [jobList({ filter: OPEN_JOBS })], days: [calendarOf(TYPE.job)] },
+        },
+      ],
+    },
+  });
+
+  it('accept the screen a model would write, tried once', async () => {
+    const ctx = probeContext();
+    const run = newScreenRun();
+    expect(await show_screen.execute(written(), { ctx, run })).toEqual({ shown: true });
+    expect(run.tries).toBe(1);
+    expect(screenSchema.safeParse(run.screen).success).toBe(true);
+    expect(run.screen?.title).toBe('My week');
+    expect(ctx.store.asked).toHaveLength(3);
+  });
+
+  it('give a failed screen back once: a repaired second try is shown', async () => {
+    const ctx = probeContext();
+    const run = newScreenRun();
+    const wrong = { ...written(), root: jobFigure({ measure: { fn: 'sum', field: JOB.title } }) };
+    expect(await show_screen.execute(wrong, { ctx, run })).toEqual({
+      shown: false,
+      issues: [{ path: 'root.settings.measure.field', code: 'field_type' }],
+      triesLeft: 1,
+    });
+    expect(run.screen).toBeNull();
+    // Nothing is tried of a screen the check refuses.
+    expect(ctx.store.asked).toHaveLength(0);
+    expect(await show_screen.execute(written(), { ctx, run })).toEqual({ shown: true });
+    expect(run.screen?.title).toBe('My week');
+  });
+
+  it('say to answer in text after a second failure, and check nothing after it', async () => {
+    const ctx = probeContext(() => {
+      throw new QueryLimitError('QUERY_TOO_SLOW', TYPE.job, JOB.due);
+    });
+    const run = newScreenRun();
+    const slow = { title: 'x', root: jobFigure() };
+    const issues = [{ path: 'root', code: 'too_slow' }];
+    expect(await show_screen.execute(slow, { ctx, run })).toEqual({
+      shown: false,
+      issues,
+      triesLeft: 1,
+    });
+    const second = await show_screen.execute(slow, { ctx, run });
+    const note = expect.stringContaining('Answer in text');
+    expect(second).toEqual({ shown: false, issues, triesLeft: 0, note });
+    expect(ctx.store.asked).toHaveLength(2);
+    const third = await show_screen.execute(written(), { ctx, run });
+    expect(third).toEqual({ ...(second as object), issues: [] });
+    expect(ctx.store.asked).toHaveLength(2);
+    expect(run).toEqual({ tries: 2, screen: null });
+  });
+
+  it('replace a screen by a later clean one, and keep it when a later one fails', async () => {
+    const replaced = at();
+    await show_screen.execute(written(), replaced);
+    const other = { ...written(), title: 'Another' };
+    expect(await show_screen.execute(other, replaced)).toEqual({ shown: true });
+    expect(replaced.run.screen?.title).toBe('Another');
+
+    const kept = at();
+    await show_screen.execute(written(), kept);
+    const answer = await show_screen.execute({ title: 'x', root: {} }, kept);
+    expect(answer).toMatchObject({ shown: false, triesLeft: 0 });
+    expect((answer as { note: string }).note).toContain('shown before');
+    expect(kept.run.screen?.title).toBe('My week');
+  });
+
+  it('count the calls of one model step that run at the same time', async () => {
+    const both = at();
+    const answers = await Promise.all([1, 2, 3].map(() => show_screen.execute(written(), both)));
+    expect(answers).toEqual([
+      { shown: true },
+      { shown: true },
+      expect.objectContaining({ shown: false, triesLeft: 0 }),
+    ]);
+    expect(both.run.tries).toBe(2);
+  });
+
+  it('refuse a screen without a title or with too long a one', async () => {
+    const titled = async (title: string, root: object = jobFigure()) => {
+      const ctx = probeContext();
+      const answer = await show_screen.execute({ title, root }, at(ctx));
+      return { answer, asked: ctx.store.asked.length };
+    };
+    const refused = (...issues: object[]) => ({
+      answer: { shown: false, issues, triesLeft: 1 },
+      asked: 0,
+    });
+    const title = { path: 'title', code: 'shape' };
+    expect(await titled('')).toEqual(refused(title));
+    expect(await titled('a'.repeat(121))).toEqual(refused(title));
+    expect(await titled('', { type: 'form', settings: {} })).toEqual(
+      refused(title, { path: 'root', code: 'block' }),
+    );
+    expect(await titled('a'.repeat(120))).toEqual({ answer: { shown: true }, asked: 1 });
+  });
+
+  it('answer with a path and a code only: no id, name or value of the screen', async () => {
+    const ctx = probeContext(undefined, 'hidden');
+    const secret = 'Zebra';
+    const screen = {
+      title: secret,
+      root: {
+        type: 'text',
+        settings: { text: { en: secret } },
+        children: [
+          jobFigure({ measure: { fn: 'sum', field: JOB.price }, label: { [secret]: secret } }),
+          jobList({ filter: { v: 1, root: is(JOB.state, secret) }, [secret]: secret }),
+          { type: secret.toLowerCase(), settings: {} },
+        ],
+      },
+    };
+    const hidden = await show_screen.execute(screen, at(ctx));
+    const { issues } = hidden as { issues: object[] };
+    expect(issues.length).toBeGreaterThanOrEqual(4);
+    for (const issue of issues) expect(Object.keys(issue)).toEqual(['path', 'code']);
+    expect(JSON.stringify(hidden)).not.toMatch(/zebra|[0-9a-f]{8}-[0-9a-f]{4}/i);
+    // The same screen over things that never existed.
+    const invented = JSON.parse(
+      JSON.stringify(screen).replaceAll(JOB.price, newId()).replaceAll(JOB.state, newId()),
+    );
+    expect(await show_screen.execute(invented, at(ctx))).toEqual(hidden);
+  });
+
+  it('throw on what is no fault of the screen', async () => {
+    const busy = new TenantBusyError();
+    const ctx = probeContext(() => Promise.reject(busy));
+    const run = newScreenRun();
+    await expect(show_screen.execute(written(), { ctx, run })).rejects.toBe(busy);
+    expect(run).toEqual({ tries: 1, screen: null });
+  });
+});
+
+describe('time of check and probe', () => {
+  const JUDGED = process.env.SCREENS_KPI === '1';
+  const DEALS = 200;
+  const WARMUP = 5;
+  let viewer: ScreenContext;
+  let input: object;
+
+  beforeAll(async () => {
+    const ws = await crmWorkspace();
+    const admin = await memberContext(ws, ws.members.admin.userId);
+    const stages = (objectOf('field', 'stage', DEAL).body as { options: { id: string }[] }).options;
+    const close = objectOf('field', 'expected_close', DEAL).id;
+    let last = '';
+    for (let i = 0; i < DEALS; i++) {
+      const row = await admin.store.create(DEAL, {
+        values: {
+          [NAME]: `Deal ${i}`,
+          [STAGE]: stages[i % stages.length]?.id as string,
+          [PROBABILITY]: i % 100,
+          [close]: `2026-${String((i % 12) + 1).padStart(2, '0')}-15`,
+        },
+      });
+      last = row.id;
+    }
+    viewer = await memberContext(ws, ws.members.viewer.userId);
+
+    // Not the amount, which the viewer does not see.
+    const sum = { fn: 'sum', field: PROBABILITY };
+    const filter = {
+      v: 1,
+      root: {
+        op: 'and',
+        args: [
+          { op: 'gte', left: { field: close }, right: { value: '2026-03-01' } },
+          { op: 'lte', left: { field: 'createdAt' }, right: { var: 'now' } },
+        ],
+      },
+    };
+    const figureOf = (more: Settings) => block('figure', { typeId: DEAL, measure: COUNT, ...more });
+    const chartOf = (groupBy: Settings, measure: Settings) =>
+      block('chart', { typeId: DEAL, groupBy, measure });
+    const columns = [
+      { field: NAME, total: 'count' },
+      { field: PROBABILITY, total: 'sum' },
+    ];
+    input = {
+      title: 'Deals',
+      root: {
+        ...figureOf({}),
+        children: [
+          figureOf({ measure: sum }),
+          figureOf({ filter }),
+          figureOf({ filter, measure: { fn: 'avg', field: PROBABILITY } }),
+          chartOf({ field: STAGE }, COUNT),
+          chartOf({ field: STAGE }, sum),
+          chartOf({ field: close, period: 'month' }, COUNT),
+          chartOf({ field: close, period: 'quarter' }, sum),
+          block('list', { typeId: DEAL, columns, filter, sort: [{ field: close, dir: 'desc' }] }),
+          block('list', { typeId: DEAL, columns, sort: [{ field: NAME, dir: 'asc' }] }),
+          block('board', {
+            typeId: DEAL,
+            columnFieldId: STAGE,
+            titleFieldId: NAME,
+          }),
+          block('detail', {
+            typeId: DEAL,
+            recordId: { value: last },
+            sections: [{ fields: [NAME, PROBABILITY, STAGE] }],
+          }),
+        ],
+      },
+    };
+  }, 120_000);
+
+  it('the measured screen has 12 blocks and is clean for the viewer, who may read it', async () => {
+    const screen = accepted(checkScreen(viewer, input));
+    expect(screen.root.children).toHaveLength(11);
+    expect(await probeScreen(viewer, screen)).toEqual({ issues: [] });
+    const { groups } = await viewer.store.totals({ typeId: DEAL, measures: [{ fn: 'count' }] });
+    expect(groups[0]?.values).toEqual([DEALS]);
+  });
+
+  it('prints its reading, judged only when it runs alone', async () => {
+    const readings = async (calls: number, run: () => unknown): Promise<number> => {
+      const samples: number[] = [];
+      for (let i = 0; i < WARMUP + calls; i++) {
+        const start = performance.now();
+        await run();
+        if (i >= WARMUP) samples.push(performance.now() - start);
+      }
+      expect(samples).toHaveLength(calls);
+      return p95(samples);
+    };
+    const screen = accepted(checkScreen(viewer, input));
+    const check = await readings(200, () => checkScreen(viewer, input));
+    const probe = await readings(40, () => probeScreen(viewer, screen));
+    process.stdout.write(
+      `TAS10 KPI time: check_p95=${check.toFixed(1)}ms probe_p95=${probe.toFixed(1)}ms blocks=12\n`,
+    );
+    if (JUDGED) {
+      expect(check, 'checkScreen over its target').toBeLessThanOrEqual(20);
+      expect(probe, 'probeScreen over its target').toBeLessThanOrEqual(300);
+    }
+  }, 120_000);
 });

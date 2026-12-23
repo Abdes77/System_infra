@@ -1,8 +1,9 @@
 // `checkScreen`: a screen a model or a person wrote, judged for the person who asks. It answers a
 // clean `ScreenDoc` or a list of issues, and it is pure: it reads the resolved configuration, the
-// policy and the features of that person, never the database. `trimScreen`, at the end of the file:
-// a screen cut to what another person may see, by the same functions; it asks that person's record
-// store about the records the screen names.
+// policy and the features of that person, never the database. `trimScreen`: a screen cut to what
+// another person may see, by the same functions; it asks that person's record store about the
+// records the screen names. `probeScreen`, at the end of the file: the queries of a checked screen
+// tried once, small, on the person's own record store, because a screen may be allowed and not work.
 //
 // An issue never tells whether a hidden thing exists. A record type, field, view or block the
 // person may not see and one that never existed take the same way through this file, so they give
@@ -26,8 +27,21 @@ import {
   LANGUAGE_PATTERN,
   type ResolvedRecordType,
 } from '@erp/config';
+import { ForbiddenError, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { filterIssue, GET_MANY_IDS_MAX, type RecordTypeDef } from '@erp/records';
+import {
+  ExprError,
+  filterIssue,
+  GET_MANY_IDS_MAX,
+  type GroupBy,
+  type ListQuery,
+  type Measure,
+  NotFoundError,
+  QueryLimitError,
+  type RecordTypeDef,
+  type Sort,
+  type TotalsQuery,
+} from '@erp/records';
 import { type Expr, parseExpr } from '@erp/records/expr';
 import { FIELD_TYPES, type FieldTypeKey, SYSTEM_FIELDS } from '@erp/records/model';
 import type { z } from 'zod';
@@ -56,8 +70,12 @@ export type ScreenIssueCode =
   | 'filter'
   /** A field the person sees, of a type that cannot be used in this place. */
   | 'field_type'
-  /** A record type, field or view that does not exist or that the person may not see. */
-  | 'not_available';
+  /** A record type, field, view or record that does not exist or that the person may not see. */
+  | 'not_available'
+  /** Only of `probeScreen`: the record store refused a query of the block. */
+  | 'query_refused'
+  /** Only of `probeScreen`: a query of the block took too long. */
+  | 'too_slow';
 
 /** `path` like `root.children.0.settings.columns.1.field`; the document itself is `''`. */
 export interface ScreenIssue {
@@ -858,4 +876,188 @@ export async function trimScreen(
   return 'screen' in result
     ? { screen: result.screen, removed: left.removed }
     : { screen: null, removed: 1 };
+}
+
+// ---------- the probe ----------
+
+/** The most calls one probe makes, how many of them at once, and the time for all of them. */
+const PROBE_CALLS_MAX = 12;
+const PROBE_AT_ONCE = 4;
+const PROBE_MS = 3000;
+
+/** A call of the record store as a block makes it, asking for as little as it can. */
+type ProbeCall =
+  | { list: ListQuery }
+  | { totals: TotalsQuery }
+  | { record: { typeId: string; id: string } };
+
+/** What several blocks have: the record type and the filter, which goes to the store as it is. */
+interface Asked {
+  typeId: string;
+  filter?: Expr;
+}
+interface AskedMeasure {
+  fn: Measure['fn'];
+  field?: string;
+}
+
+const askedOf = ({ typeId, filter }: Asked): Asked => ({ typeId, ...(filter && { filter }) });
+const measureOf = ({ fn, field }: AskedMeasure): Measure =>
+  fn === 'count' || field === undefined ? { fn: 'count' } : { fn, field };
+
+/**
+ * The calls a block of a checked screen makes when it is drawn, in the order of its own code
+ * (`packages/blocks/src/blocks/<type>`, which the server may not import).
+ */
+function callsOf({ type, settings }: Pick<BlockNode, 'type' | 'settings'>): ProbeCall[] {
+  switch (type as ScreenBlockType) {
+    case 'figure': {
+      const s = settings as unknown as Asked & { measure: AskedMeasure };
+      return [{ totals: { ...askedOf(s), measures: [measureOf(s.measure)] } }];
+    }
+    case 'chart': {
+      const s = settings as unknown as Asked & { measure: AskedMeasure; groupBy: GroupBy };
+      return [{ totals: { ...askedOf(s), groupBy: s.groupBy, measures: [measureOf(s.measure)] } }];
+    }
+    case 'list': {
+      const s = settings as unknown as Asked & {
+        columns: { field: string; total?: Measure['fn'] }[];
+        sort?: Sort[];
+      };
+      const measures = s.columns.flatMap(({ field, total }) =>
+        total ? [measureOf({ fn: total, field })] : [],
+      );
+      return [
+        { list: { ...askedOf(s), ...(s.sort && { sort: s.sort }), limit: 1 } },
+        ...(measures.length > 0 ? [{ totals: { ...askedOf(s), measures } }] : []),
+      ];
+    }
+    case 'board': {
+      const s = settings as unknown as Asked & { columnFieldId: string; sumFieldId?: string };
+      const calls: ProbeCall[] = [{ list: { ...askedOf(s), limit: 1 } }];
+      if (s.sumFieldId !== undefined) {
+        const measures: Measure[] = [{ fn: 'sum', field: s.sumFieldId }];
+        calls.push({ totals: { ...askedOf(s), groupBy: { field: s.columnFieldId }, measures } });
+      }
+      return calls;
+    }
+    case 'calendar': {
+      const { sources } = settings as unknown as {
+        sources: (Asked & { startFieldId: string })[];
+      };
+      return sources.map((s) => ({
+        list: { ...askedOf(s), sort: [{ field: s.startFieldId, dir: 'asc' }], limit: 1 },
+      }));
+    }
+    case 'detail': {
+      const s = settings as unknown as Asked & { recordId: { value: string } };
+      return [{ record: { typeId: s.typeId, id: s.recordId.value } }];
+    }
+    default:
+      return [];
+  }
+}
+
+/** A call to try, with the place of its block in the document and the path of that block. */
+interface Probe {
+  block: number;
+  path: string;
+  call: ProbeCall;
+}
+
+/** What is tried of a screen: the first call of every block, then the others while there is room. */
+function probesOf(screen: ScreenDoc): Probe[] {
+  const blocks: Probe[][] = [];
+  const visit = (node: ScreenDraftNode, path: Path): void => {
+    const block = blocks.length;
+    blocks.push(callsOf(node).map((call) => ({ block, path: path.join('.'), call })));
+    for (const [below, at] of nodesBelow(node, path)) visit(below, at);
+  };
+  visit(screen.root, ['root']);
+  const first = blocks.flatMap((calls) => calls.slice(0, 1));
+  const others = blocks.flatMap((calls) => calls.slice(1));
+  return [...first, ...others].slice(0, PROBE_CALLS_MAX);
+}
+
+/**
+ * Makes one call and forgets what it answers; null when the block can be drawn. What the store
+ * refuses is a fault of the screen, any other error is not and is thrown on.
+ */
+async function tryCall(
+  store: ScreenContext['store'],
+  call: ProbeCall,
+): Promise<ScreenIssueCode | null> {
+  try {
+    if ('list' in call) await store.list(call.list);
+    else if ('totals' in call) await store.totals(call.totals);
+    else {
+      const { typeId, id } = call.record;
+      if ((await store.getMany(typeId, [id])).length === 0) return 'not_available';
+    }
+    return null;
+  } catch (error) {
+    if (error instanceof QueryLimitError) {
+      return error.code === 'QUERY_TOO_SLOW' ? 'too_slow' : 'query_refused';
+    }
+    const refused =
+      error instanceof ValidationError ||
+      error instanceof ExprError ||
+      error instanceof ForbiddenError ||
+      error instanceof NotFoundError;
+    if (refused) return 'query_refused';
+    throw error;
+  }
+}
+
+/**
+ * Tries the queries of a screen `checkScreen` accepted, through the record store of the person of
+ * `ctx`: at most one issue for each block, in document order. At most 12 calls are made, four at a
+ * time, in 3 seconds together: a call still open then is `too_slow`, and what was not tried is no
+ * issue. Nothing of an answer or of an error's text is returned. An error that is no refusal of
+ * the store (`TenantBusyError`, a lost database) is thrown on. `deadline` replaces the timer in
+ * tests.
+ */
+export async function probeScreen(
+  ctx: ScreenContext,
+  screen: ScreenDoc,
+  options: { deadline?: () => Promise<void> } = {},
+): Promise<{ issues: ScreenIssue[] }> {
+  const probes = probesOf(screen);
+  const codes: (ScreenIssueCode | null)[] = [];
+  const open = new Set<number>();
+  let next = 0;
+  let over = false;
+  const worker = async () => {
+    while (!over && next < probes.length) {
+      const i = next++;
+      open.add(i);
+      codes[i] = await tryCall(ctx.store, (probes[i] as Probe).call);
+      open.delete(i);
+    }
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline =
+    options.deadline?.() ??
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, PROBE_MS);
+    });
+  try {
+    // `all` and `race` listen to every worker to its end, so a late rejection is not unhandled.
+    const workers = Array.from({ length: Math.min(PROBE_AT_ONCE, probes.length) }, () => worker());
+    await Promise.race([Promise.all(workers), deadline]);
+  } finally {
+    over = true;
+    clearTimeout(timer);
+  }
+
+  const issues = new Map<number, ScreenIssue>();
+  for (const [i, { block, path }] of probes.entries()) {
+    const code = open.has(i) ? 'too_slow' : codes[i];
+    if (!code || issues.has(block)) continue;
+    issues.set(block, {
+      path: code === 'not_available' ? `${path}.settings.recordId` : path,
+      code,
+    });
+  }
+  return { issues: [...issues].sort(([a], [b]) => a - b).map(([, issue]) => issue) };
 }

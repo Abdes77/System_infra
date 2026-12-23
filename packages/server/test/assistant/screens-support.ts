@@ -3,6 +3,9 @@
 // role may see (`SEEN`, `SEEN_VIEWS`) and read (`READABLE`) is written by hand: a test that asked
 // the code what a role may see would agree with every mistake of that code. `screen world` in
 // `screens.test.ts` compares these tables with the resolved configuration and the policy.
+//
+// At the end of the file what the tests of the probe need: a store that records what it is asked
+// (`probeStore`), and the access of a member of a real tenant (`memberContext`).
 import {
   type ConfigInput,
   type ConfigObject,
@@ -11,18 +14,25 @@ import {
   rolesOf,
   toSchemaView,
 } from '@erp/config';
+import { platformApi } from '@erp/db';
+import { newId } from '@erp/db/id';
 import { buildAccessPolicy } from '@erp/permissions';
 import {
   GET_MANY_IDS_MAX,
+  type ListQuery,
   NotFoundError,
   type RecordRow,
   type RecordStore,
+  type TotalsQuery,
   ValidationError,
 } from '@erp/records';
 import type { Expr } from '@erp/records/expr';
 import { effectivePolicy, type FieldTypeKey } from '@erp/records/model';
 import { deepFreeze } from '../../../config/test/gen.ts';
+import type { ScreenContext } from '../../src/assistant/screens.ts';
+import { accessFor } from '../../src/context.ts';
 import type { TenantContext } from '../../src/middleware/context.ts';
+import type { Workspace } from '../procedures/support.ts';
 
 // ---------- ids (each made once with `newId`; the fixture files name them too) ----------
 
@@ -500,3 +510,71 @@ export const contextOf = (role: WorldRole): WorldContext => ({
   ...ACCESS[role],
   store: standInStore(role),
 });
+
+// ---------- for the tests of the probe ----------
+
+/** One call of a screen's query, as the store got it. */
+export type AskedCall =
+  | { list: ListQuery }
+  | { totals: TotalsQuery }
+  | { getMany: { typeId: string; ids: string[] } };
+
+/** A store that records the queries it is asked, in order, and answers them all. */
+export interface ProbeStore extends RecordStore {
+  readonly asked: AskedCall[];
+  /** The calls without an answer now, and the most there ever were. */
+  open: number;
+  mostOpen: number;
+}
+
+/**
+ * The context of a role over a `ProbeStore`. `before` runs in each call, with its position: what
+ * it throws or rejects with is the answer, and the call stays open as long as its promise.
+ */
+export function probeContext(
+  before: (call: AskedCall, position: number) => unknown = () => undefined,
+  role: WorldRole = 'full',
+): ScreenContext & { store: ProbeStore } {
+  const context = contextOf(role);
+  const ask = async <T>(call: AskedCall, answer: () => T | Promise<T>): Promise<T> => {
+    store.asked.push(structuredClone(call));
+    store.open += 1;
+    store.mostOpen = Math.max(store.mostOpen, store.open);
+    try {
+      await before(call, store.asked.length - 1);
+      return await answer();
+    } finally {
+      store.open -= 1;
+    }
+  };
+  const store: ProbeStore = {
+    ...context.store,
+    asked: [],
+    open: 0,
+    mostOpen: 0,
+    list: (q) => ask({ list: q }, () => ({ rows: [], nextCursor: null })),
+    totals: (q) => ask({ totals: q }, () => ({ groups: [], truncated: false })),
+    getMany: (typeId, ids) =>
+      ask({ getMany: { typeId, ids } }, () => context.store.getMany(typeId, ids)),
+  };
+  return { ...context, store };
+}
+
+/** What a screen reads of the request of the member `userId` of a real tenant. */
+export async function memberContext(ws: Workspace, userId: string): Promise<ScreenContext> {
+  const features = (await platformApi().tenant_runtime(ws.tenantId))?.features ?? [];
+  const { config, policy, schema, store } = await accessFor({
+    tenantId: ws.tenantId,
+    user: { id: userId },
+    features,
+    db: ws.db,
+    actor: { userId, staffId: null, requestId: `screens-test-${newId()}` },
+  });
+  return { config, policy, schema, features, store };
+}
+
+/** The 95th percentile of `samples` (nearest rank). */
+export function p95(samples: readonly number[]): number {
+  const sorted = [...samples].sort((a, b) => a - b);
+  return sorted[Math.ceil(sorted.length * 0.95) - 1] ?? Number.NaN;
+}
