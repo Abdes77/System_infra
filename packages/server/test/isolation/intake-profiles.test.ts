@@ -167,6 +167,18 @@ describe('one workspace never reaches the offers of another', () => {
   });
 });
 
+describe('what another workspace is named in', () => {
+  it('case 18: an offer in the name of a person of another workspace stays with the one that sent it', async () => {
+    const [a, b] = [await workspace(), await workspace()];
+    const ofA = await offered(a);
+    const before = await rowText(OFFERS, ofA.id);
+    const ofB = await offered({ tenantId: b.tenantId, userId: a.userId });
+    expect((await offersOf(a)).map((r) => r.id)).toEqual([ofA.id]);
+    expect((await offersOf(b)).map((r) => r.id)).toEqual([ofB.id]);
+    expect(await rowText(OFFERS, ofA.id)).toBe(before);
+  });
+});
+
 describe('what is no offer is refused and not repeated', () => {
   /**
    * Sends a good offer with each change: `INVALID_OFFER`, nothing stored, and the error does not
@@ -229,6 +241,33 @@ describe('what is no offer is refused and not repeated', () => {
       'a null among the unfamiliar': { unfamiliar: [word, null] },
       'unfamiliar in two dimensions': { unfamiliar: [[word], [`${word} two`]] },
     })));
+
+  it('case 20: arrays that are very long, start elsewhere or are nested', () =>
+    refusesEach(({ signature, word }) => ({
+      '300,000 signatures': { signatures: Array.from({ length: 300_000 }, () => signature) },
+      '300,000 entries': { unfamiliar: Array.from({ length: 300_000 }, () => word) },
+      'nested three deep': { signatures: `{{{${signature}}}}`, unfamiliar: `{{{${word}}}}` },
+      'a signature with a line break': { signatures: [`${signature}\n`] },
+      'two that start at 5, one of them no signature': { signatures: `[5:6]={${signature},x}` },
+    })));
+
+  it('case 20: a NUL escape is refused before the function, and the search by signature takes anything', async () => {
+    const a = await workspace();
+    const { offer, word } = draft(a);
+    const refusal = await refusalOf(
+      send({ ...offer, body: `{"version": 1, "note": "\\u0000${word}"}` }),
+    );
+    expect(refusal?.code).toBe('22P05');
+    expect(refusal?.text).not.toContain(word);
+    expect(await rowsHolding(word)).toEqual([]);
+    for (const signatures of [null, [], [null], '{{a,b},{c,d}}', [word.repeat(1000)]]) {
+      const found = asClient(
+        'select * from platform_api.intake_profiles_by_signature($1::text[])',
+        [signatures],
+      );
+      expect(await found).toEqual([]);
+    }
+  });
 
   it('case 20: unfamiliar entries that are too long, empty or too many', () =>
     refusesEach(({ word }) => ({

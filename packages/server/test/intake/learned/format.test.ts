@@ -243,16 +243,31 @@ describe('headers', () => {
     ['(www.example.org)', 'url'],
     ['Web:https://example.xyz/a', 'url'],
     ['www\u200b.example.org', 'url'],
+    // Digits that are no decimal digit to Unicode: in circles, of Ethiopic, counting rods.
+    ['Kund ➊➋➌➍➎➏➐', 'digits'],
+    ['፩፪፫፬፭፮፯', 'digits'],
+    ['𝍠𝍡𝍢𝍣𝍤', 'digits'],
+    // Letters that draw nothing: a person would read the word without them.
+    ['\u3164', 'invisible'],
+    ['company\u115f\u1160', 'invisible'],
+    ['company\uffa0name', 'invisible'],
   ])('header: %j is refused', (header, code) => {
     expect(headerIssue(header)).toBe(code);
   });
 
-  it.each(['E-post', 'Kund nr 2', 'Address 1', 'Year 2024', 'Web/URL (ex. moms)', 'a'.repeat(60)])(
-    'header: %j is accepted',
-    (header) => {
-      expect(headerIssue(header)).toBeNull();
-    },
-  );
+  it.each([
+    'E-post',
+    'Kund nr 2',
+    'Address 1',
+    'Year 2024',
+    'Web/URL (ex. moms)',
+    'Yta m²',
+    'Kund ➊',
+    '회사 이름',
+    'a'.repeat(60),
+  ])('header: %j is accepted', (header) => {
+    expect(headerIssue(header)).toBeNull();
+  });
 });
 
 describe('hostile headers', () => {
@@ -276,6 +291,16 @@ describe('hostile headers', () => {
     expect(headerIssue('\u200b')).toBe('empty');
     expect(accepts(inFrom('\u200b'))).toBe(false);
     expect(accepts(inFrom(''))).toBe(false);
+  });
+
+  it('case 38: letters that draw nothing are no part of a header', () => {
+    expect(accepts(inFrom('company'))).toBe(true);
+    for (const header of ['\u1160', 'company\u1160', 'com\u115fpany', 'company \u1160']) {
+      expect(readLearnedBody(inFrom(header)), JSON.stringify(header)).toEqual({
+        ok: false,
+        issues: [{ path: 'tables.0.fields.0.from.0', code: 'custom' }],
+      });
+    }
   });
 
   it('case 38: a Cyrillic look-alike stays as it is and is unfamiliar', () => {

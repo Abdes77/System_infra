@@ -2,7 +2,13 @@
 // function over what the offer holds, the template and what staff confirm. A refusal says where and
 // a code, never a text of the offer. Nothing gets into a profile that did not pass here.
 import type { ConfigDoc, FieldBody, LiveObject, RecordTypeBody } from '@erp/config';
-import { headerIssue, type LearnedBody, readLearnedBody, unfamiliarHeaders } from '@erp/server';
+import {
+  headerIssue,
+  headerSchema,
+  type LearnedBody,
+  readLearnedBody,
+  unfamiliarHeaders,
+} from '@erp/server';
 
 export interface PublishIssue {
   path: string;
@@ -54,6 +60,14 @@ export function templateWords(doc: ConfigDoc): string[] {
     const { name, pluralName } = body as RecordTypeBody;
     return [key, ...Object.values(name), ...Object.values(pluralName)];
   });
+}
+
+/**
+ * Why an entry of the offer's own list is neither shown nor published, or null. A good server sends
+ * the headers as the body holds them; anything else could look like another word on the screen.
+ */
+export function listedIssue(header: string): string | null {
+  return headerIssue(header) ?? (headerSchema.safeParse(header).success ? null : 'not_normalized');
 }
 
 /**
@@ -123,7 +137,7 @@ export function checkPublish({ offer, template, confirmHeaders }: PublishToCheck
   }
 
   const data = offer.unfamiliar.flatMap((header, h) => {
-    const code = headerIssue(header);
+    const code = listedIssue(header);
     return code === null ? [] : [{ path: `unfamiliar.${h}`, code }];
   });
   if (data.length > 0) return refused(data);

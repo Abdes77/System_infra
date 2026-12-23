@@ -367,6 +367,47 @@ describe('the limits', () => {
   });
 });
 
+describe('the shelf stays small and quick', () => {
+  /** Offers of a tenant that are no longer open, planted at once. */
+  const past = (tenantId: string, count: number) =>
+    asMigrator(
+      `insert into ${OFFERS} (id, tenant_id, offered_by, state, signatures)
+       select gen_random_uuid(), $1::uuid, gen_random_uuid(),
+              case when n % 2 = 0 then 'withdrawn' else 'rejected' end, array[repeat('a', 64)]
+         from generate_series(1, $2::int) as n`,
+      [tenantId, count],
+    );
+
+  it('refused: the 1,001st offer a workspace ever made, however many it took back', async () => {
+    const [tenantId, other] = [await workspace(), await workspace()];
+    await fill(tenantId, 5, 'remembered');
+    await past(tenantId, 999);
+    const last = await send(draft(tenantId));
+    await withdraw(tenantId, last.id);
+    const more = draft(tenantId);
+    expect(await sent(more)).toBe('TOO_MANY_OFFERS');
+    expect(await offerRow(more.id)).toBeUndefined();
+    // What is there is no new offer, can still be withdrawn, and another workspace is not touched.
+    expect(await sent(last)).toBe('taken');
+    expect(await sent(draft(other))).toBe('taken');
+    expect(await offersOf(tenantId)).toHaveLength(1000);
+  });
+
+  it('a withdrawal finds the offers behind a profile by an index, not by reading the table', async () => {
+    const plan = await withConn('migrator', 'platform', async (c) => {
+      await c.query('begin');
+      // The test table is small, so the planner would read it whole when it may.
+      await c.query('set local enable_seqscan = off');
+      const rows = await c.query(
+        `explain select 1 from ${OFFERS} o where o.profile_id = '${newId()}' and o.state = 'published'`,
+      );
+      await c.query('rollback');
+      return JSON.stringify(rows);
+    });
+    expect(plan).toContain('intake_profile_offers_profile_idx');
+  });
+});
+
 describe('the same offer twice', () => {
   it('same id: sent again, with another text too, it changes nothing', async () => {
     const tenantId = await workspace();

@@ -610,7 +610,7 @@ export interface PlatformApi {
    * 4030, track TIMPL1). `body` is a checked `LearnedBody` of `@erp/server`; `unfamiliar` its
    * headers no dictionary knows. The same id again does nothing. `INVALID_OFFER` for anything
    * out of its limits, `TENANT_NOT_FOUND` for an unknown or closed tenant, `TOO_MANY_OFFERS`
-   * when the tenant has 50 open ones.
+   * when the tenant has 50 open ones or made 1,000 in all.
    */
   intake_profile_offer(
     tenantId: string,

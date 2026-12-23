@@ -7,7 +7,10 @@ import { z } from 'zod';
 
 const MAX_BYTES = 65_536;
 const MAX_HEADER = 60;
-/** More digits than this, in a row or not, make a header look like a number of somebody's. */
+/**
+ * More digits than this, in a row or not, make a header look like a number of somebody's. A digit is
+ * any number sign (`\p{N}`): those in black circles or of Ethiopic are no decimal digits to Unicode.
+ */
 const MAX_DIGITS = 4;
 
 // ---- the fixed lists
@@ -62,7 +65,15 @@ export type BooleanPair = keyof typeof BOOLEAN_PAIRS;
 
 // ---- headers
 
-export type HeaderIssue = 'empty' | 'email' | 'url' | 'phone' | 'date' | 'digits' | 'too_long';
+export type HeaderIssue =
+  | 'empty'
+  | 'email'
+  | 'url'
+  | 'phone'
+  | 'date'
+  | 'digits'
+  | 'too_long'
+  | 'invisible';
 
 /** What `@erp/intake` reads a text as, held as the one cell of a column. */
 function kindOf(text: string) {
@@ -94,8 +105,11 @@ export function headerIssue(header: string): HeaderIssue | null {
   const kinds = forms.map((form) => read.get(form));
   if (kinds.includes('phone')) return 'phone';
   if (kinds.includes('date') || kinds.includes('dateTime')) return 'date';
-  if (forms.some((form) => (form.match(/\p{Nd}/gu)?.length ?? 0) > MAX_DIGITS)) return 'digits';
+  if (forms.some((form) => (form.match(/\p{N}/gu)?.length ?? 0) > MAX_DIGITS)) return 'digits';
   if (forms.some((form) => [...form].length > MAX_HEADER)) return 'too_long';
+  // The fillers of Hangul are letters that draw nothing, so normalizing keeps them: staff would
+  // confirm a word and not see what is written beside it.
+  if (/\p{Default_Ignorable_Code_Point}/u.test(normalized)) return 'invisible';
   return null;
 }
 

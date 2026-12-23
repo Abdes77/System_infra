@@ -1,7 +1,7 @@
 // `staff.intakeProfiles.*` (track TIMPL1; docs/design/part-40-changes.md L4 to L9 and section 7):
 // staff review the import profiles workspaces offer. Both tables are written by the admin role.
 //   - The text of an offer comes from a workspace's server and is not trusted: it is shown only
-//     after `readLearnedBody`, a header only after `headerIssue`. No answer and no error repeats
+//     after `readLearnedBody`, a header only after `listedIssue`. No answer and no error repeats
 //     raw text, and none says whose offer it is.
 //   - Each change runs in one transaction that takes the lock of the shelf first
 //     (`platform.intake_profiles_lock`, migration 4030), reads any state in a later statement, so
@@ -11,7 +11,12 @@ import { parseConfigDoc } from '@erp/config';
 import { authDb, type SqlRunner } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { headerIssue, type LearnedBody, readLearnedBody } from '@erp/server';
-import { checkPublish, headersToConfirm, type PublishedTemplate } from '../intake/publish-check.ts';
+import {
+  checkPublish,
+  headersToConfirm,
+  listedIssue,
+  type PublishedTemplate,
+} from '../intake/publish-check.ts';
 import { impl } from './base.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,6 +42,11 @@ const checkId = (errors: unknown, path: string, id: string): void => {
   if (!UUID.test(id)) invalid(errors, path, 'invalid_id');
 };
 
+/** Signs nobody sees: control, turning and ignorable ones, the line breaks and the blank Braille. */
+const UNSEEN = /[\p{C}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}\u2800]/u;
+/** A run of digits and the signs people write between them: `+46 70-123 45 67`. */
+const NUMBERS = /[+(]*\p{Nd}[\p{Nd}\s().+/-]*/gu;
+
 /**
  * The name of a profile, trimmed. Every workspace that uses the profile reads it, so it is one line
  * of visible signs and no address or number of anybody's.
@@ -45,11 +55,15 @@ function checkName(errors: unknown, raw: string): string {
   const name = raw.trim();
   if (name === '') return invalid(errors, 'name', 'required');
   if ([...name].length > MAX_NAME) return invalid(errors, 'name', 'too_long');
-  // Control, invisible and turning signs (\p{C}), and the two line breaks that are no \p{C}.
-  if (/[\p{C}\p{Zl}\p{Zp}]/u.test(name)) return invalid(errors, 'name', 'invalid_character');
+  if (UNSEEN.test(name)) return invalid(errors, 'name', 'invalid_character');
   const issue = headerIssue(name);
   if (issue === 'email' || issue === 'url' || issue === 'phone') {
     return invalid(errors, 'name', issue);
+  }
+  // `headerIssue` reads a phone number only when it is the whole text.
+  const numbers = name.normalize('NFKC').match(NUMBERS) ?? [];
+  if (numbers.some((run) => headerIssue(run.trim()) === 'phone')) {
+    return invalid(errors, 'name', 'phone');
   }
   return name;
 }
@@ -210,7 +224,7 @@ export const intakeProfilesOffer = impl.staff.intakeProfiles.offer.handler(
          from platform_api.intake_profiles_by_signature($1::text[])`,
       [row.signatures],
     );
-    const shown = offer.headers.filter((header) => headerIssue(header) === null);
+    const shown = offer.headers.filter((header) => listedIssue(header) === null);
     return {
       ...offer.out,
       body: offer.body,
@@ -268,9 +282,10 @@ export const intakeProfilesPublish = impl.staff.intakeProfiles.publish.handler(
     checkId(errors, 'offerId', input.offerId);
     if (input.profileId !== undefined) checkId(errors, 'profileId', input.profileId);
     else if (input.replace) invalid(errors, 'replace', 'profile_required');
-    // An offer that only joins a profile leaves its name as it is.
+    // An offer that only joins a profile leaves its name as it is and may say none; one that is
+    // given is checked all the same, because the staff audit keeps the input.
     const joinsOnly = input.profileId !== undefined && !input.replace;
-    const name = joinsOnly ? null : checkName(errors, input.name);
+    const name = joinsOnly && input.name.trim() === '' ? null : checkName(errors, input.name);
     const { staffId } = context.staff;
 
     return changeShelf(async (tx) => {

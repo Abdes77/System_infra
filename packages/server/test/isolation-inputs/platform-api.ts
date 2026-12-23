@@ -1190,7 +1190,7 @@ export const functions: PlatformInputs = {
         id: 'intakeOfferId',
         swap: ['intakeOfferId'],
       },
-      { type: 'uuid', value: (t) => t.ownerId },
+      { type: 'uuid', value: (t) => t.ownerId, id: 'ownerId', swap: ['ownerId'] },
       { type: 'text[]', value: () => `{${sha256('k1 signature')}}` },
       { type: 'jsonb', value: () => ({ version: 1 }) },
       { type: 'text[]', value: () => '{"k1 header"}' },

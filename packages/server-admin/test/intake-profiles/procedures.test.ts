@@ -550,6 +550,27 @@ describe('the name of a profile goes to every workspace', () => {
       ['+46 70 123 45 67', 'phone'],
     ]));
 
+  it('case 38: letters and signs that draw nothing', () =>
+    refusedByBoth(
+      ['\u3164', '\u1160', '\u115f', '\uffa0', '\u2800', '\u034f', '\ufe0f'].flatMap((sign) => [
+        [sign, 'invalid_character'],
+        [`Known${sign}system ${RUN}`, 'invalid_character'],
+      ]),
+    ));
+
+  it('case 38: a phone number beside other words', async () => {
+    await refusedByBoth([
+      ['Anna 070-123 45 67', 'phone'],
+      ['System (tel:+46 70 123 45 67)', 'phone'],
+      ['Known system 08-123 456 78 Stockholm', 'phone'],
+    ]);
+    // A year and a version are none.
+    const { profileId } = await published();
+    for (const name of [`${RUN} 97-2003`, `${RUN} 2019-2023`, `${RUN} 29.0.1 (2026)`]) {
+      expect(await ok('rename', { profileId, name })).toEqual({ profileId, name });
+    }
+  });
+
   it('case 38: blanks, nothing, and more than 80 signs', async () => {
     await refusedByBoth([
       ['', 'required'],

@@ -1,10 +1,19 @@
 {
   "version": 1,
-  "status": "paused",
+  "status": "running",
   "started_at": "2026-12-22T22:02:47Z",
   "runner": "01Mqro95aKfv1JPUjGiVzQk7",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TIMPL1S06",
+    "phase": "review",
+    "attempt": 1,
+    "base": "fbc2615794da38a11d345d9e841ca6d89db9ae9d",
+    "issued": false,
+    "issued_at": "2026-12-23T19:21:12Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TIMPL1S01": {
       "status": "done",
@@ -48,7 +57,7 @@
     },
     "TIMPL1S06": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1
     },
     "TIMPL1S07": {
       "status": "todo",
@@ -66,6 +75,5 @@
   ],
   "watchdog": "trig_01UxtDYdZMwonEoi8v414jDE",
   "runner_started_at": "2026-12-22T22:02:49Z",
-  "taken_over_at": "2026-12-23T16:18:34Z",
-  "reason": "step boundary: the brief of S07 follows order 79"
+  "taken_over_at": "2026-12-23T16:18:34Z"
 }

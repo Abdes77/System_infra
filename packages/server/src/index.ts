@@ -147,6 +147,7 @@ export {
   type DateTimeFormat,
   type HeaderIssue,
   headerIssue,
+  headerSchema,
   type LearnedBody,
   type LearnedField,
   type LearnedIssue,

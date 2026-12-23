@@ -66,7 +66,7 @@ export const intakeProfiles = {
       readable: z.boolean(),
       /** The headers to confirm: the offer's list joined with what the staff side finds itself. */
       unfamiliar: z.array(z.string()),
-      /** Entries of the offer's list that look like data and are therefore not shown. */
+      /** Entries of the offer's list that look like data or are no stored header: not shown. */
       hidden: z.number().int(),
       /** At most 20, those that share the most signatures first. */
       profiles: z.array(
@@ -82,8 +82,8 @@ export const intakeProfiles = {
   /**
    * Publishes an offer as a new profile, or (`profileId`) lets it stand behind a published one that
    * shares a signature; only `replace` puts the offer's text and `name` into that one. Without
-   * `replace` the `name` of a joining offer is ignored. `confirmHeaders` is exactly the list
-   * `unfamiliar` of `offer`.
+   * `replace` the `name` of a joining offer changes nothing and may be empty. `confirmHeaders` is
+   * exactly the list `unfamiliar` of `offer`.
    */
   publish: procedure
     .input(

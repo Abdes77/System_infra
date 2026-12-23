@@ -601,5 +601,8 @@ export const intakeProfileOffers = platformSchema.table(
       sql`${t.reason} in ('not_a_known_system', 'looks_like_data', 'duplicate', 'wrong_mapping')`,
     ),
     index('intake_profile_offers_tenant_idx').on(t.tenantId, t.offeredAt),
+    index('intake_profile_offers_profile_idx')
+      .on(t.profileId)
+      .where(sql`${t.profileId} is not null`),
   ],
 );
