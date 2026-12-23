@@ -2241,3 +2241,60 @@ Track T14E added the tables `tenant.legal_entities`, `tenant.currencies` and `te
 3. A tenant with no default entity (the step has not reached it, it failed, or it was closed and reopened): run the step again, or repair that one tenant with `tsx tools/money/default-entities.ts --tenant <id> [--target ...]`; it prints whether it created the entity, made `MAIN` default, or found one. Meanwhile `money.context` answers `defaultEntityId: null` with base currency `USD` and money inputs use the default currency, so nothing stops. Closed tenants have no default entity; the step skips them.
 4. Switch the features on per workspace: in the staff application open the tenant, then Overrides, and set `money.entities` (several legal entities) and `money.currencies` (currencies, manual rates, converted totals) to on (see "Turn a feature on or off for one customer"). Both are off for every plan until the owner decides (`docs/HUMAN_TODO.md`). To raise the number of entities a workspace may have (50 by default), add a limit override with the key `money.entities`; the key is typed by hand because the plan tab does not list it.
 5. There are no screens yet (`autobuild/UI_DEFERRED.md`): call `money.entities.*`, `money.currencies.*` and `money.rates.*` through the API.
+
+## Generated tables of large record types (track TS10A)
+
+### Run the generated migrations
+
+`pnpm db:migrate` runs them after the files, and the workflow `generated-migrations` runs them every
+hour. To run them by hand, with the direct (non-pooled) migrator addresses, as for any migration:
+
+```
+export MIGRATOR_PLATFORM_DATABASE_URL="<direct address, migrator role>"
+export MIGRATOR_TENANT_DATABASE_URL="<direct address, migrator role>"
+pnpm db:migrate --generated
+```
+
+It prints a line `migrate: generated applied <name>` per migration, `migrate: generated <name>
+failed: <code>` per failure, a line for each row it skips or leaves for the next run, and ends with
+`migrate: generated ok, <n> applied, <m> failed`. It exits 1 when `<m>` is not 0. Running it again is
+safe. While another migration holds the lock it waits.
+
+### See where they stand
+
+`pnpm db:typemoves status` (same two variables; locally `--target dev` and the like) only reads and
+prints no address. Per tenant database: `database <id>: <n> generated table(s), ledger <n> entries`
+(last entry, count per kind), then `table <name>: <columns> columns, <size>` per table. Then
+`pending <n>` and a line `pending <tenant> <type> <state>` per type still waiting. A database it could
+not read shows `not read: <reason>`.
+
+### An index request is `failed`
+
+Three builds ended invalid. The table works; the index is missing and nothing retries it.
+`db:typemoves status` does not list it. Find it on the platform database:
+
+```sql
+select tenant_id, type_id, last_error from platform.record_type_moves
+ where last_error ->> 'code' = 'index_failed';
+```
+
+Fix the cause first (the database log of the build names it; a text value too long for an index entry
+is one). Then, as `erp_migrator`, on the tenant's database in one transaction:
+
+```sql
+select set_config('app.tenant_id', '<tenant id>', true);
+update tenant.record_type_columns set index_state = 'requested', index_attempts = 0
+ where type_id = '<type id>' and field_id = '<field id>';
+update tenant.record_type_placements set last_error = null where type_id = '<type id>';
+```
+
+and on the platform database:
+
+```sql
+update platform.record_type_moves set ddl_pending = true, updated_at = now()
+ where tenant_id = '<tenant id>' and type_id = '<type id>';
+```
+
+then run `pnpm db:migrate --generated`. If the cause cannot be removed, leave the request `failed`.
+Other failures stay pending and are tried again by every run; `table_mismatch` means a table or a
+placement differs from what the plan renders, and a person has to compare them.

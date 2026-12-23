@@ -649,6 +649,28 @@ export const tenantRows: Record<string, TenantRowFactory> = {
       expires_at: '2030-01-01T00:00:00Z',
     },
   }),
+  // Part 33 (migration 3301): a placement as an app role may insert it (`flagged`, no table), a
+  // column row `requested`, and a noted id with its whole key (`seq` far above the identity).
+  record_type_placements: (tenantId) => ({
+    row: { tenant_id: tenantId, type_id: newId(), state: 'flagged' },
+  }),
+  record_type_columns: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      type_id: newId(),
+      field_id: newId(),
+      kind: 'text',
+      state: 'requested',
+    },
+  }),
+  record_type_move_dirty: (tenantId) => ({
+    row: {
+      tenant_id: tenantId,
+      seq: 1_000_000_000_000 + Math.floor(Math.random() * 1_000_000_000_000),
+      type_id: newId(),
+      id: newId(),
+    },
+  }),
   script_invocations: (tenantId) => ({
     row: {
       tenant_id: tenantId,

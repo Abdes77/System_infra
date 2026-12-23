@@ -35,6 +35,41 @@ export {
 } from './dated-parts.ts';
 export { currentDbRole, setDbRole } from './db-role.ts';
 export {
+  type ApplyGeneratedOptions,
+  type ApplyGeneratedResult,
+  applyGeneratedMigrations,
+  GeneratedApplyError,
+} from './generated/apply.ts';
+export {
+  COLUMN_KINDS,
+  type ColumnKind,
+  fieldColumn,
+  GENERATED_TABLE_PATTERN,
+  GeneratedPlanError,
+  type GeneratedPlanErrorCode,
+  generatedTableName,
+  parseTypeTablePlan,
+  planHash,
+  type TypeTablePlan,
+  typeTablePlanSchema,
+} from './generated/plan.ts';
+export {
+  type BaseColumn,
+  checkRenderedSql,
+  type GeneratedMigrationKind,
+  type RenderedMigration,
+  renderColumns,
+  renderCreate,
+  renderIndex,
+  renderParity,
+} from './generated/render.ts';
+export {
+  GeneratedReplayError,
+  type ReplayGeneratedOptions,
+  type ReplayGeneratedResult,
+  replayGeneratedMigrations,
+} from './generated/replay.ts';
+export {
   type IsolationDefect,
   type IsolationDefectCode,
   type IsolationProbeOptions,

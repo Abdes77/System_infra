@@ -37,7 +37,6 @@ import {
 } from '@erp/db';
 import { newId } from '@erp/db/id';
 import { jobEvent } from '@erp/jobs';
-import { pickText } from '@erp/print/blocks';
 import { NotFoundError, type RecordRow, type RecordStore } from '@erp/records';
 import { objectStore } from '../adapters/object-store.ts';
 import { pdfRendererMode } from '../adapters/pdf.ts';
@@ -65,7 +64,7 @@ import {
   readOutput,
   XLSX_CONTENT_TYPE,
 } from '../print/outputs.ts';
-import { findTemplate, listTemplates } from '../print/template.ts';
+import { findTemplate, listTemplates, titleOfPage } from '../print/template.ts';
 import { impl } from './base.ts';
 import { mapped } from './records.ts';
 
@@ -127,10 +126,8 @@ function templateOf(ctx: TenantContext, pageId: string) {
 }
 
 /** The page title of an output in the language it was asked in, from the configuration now. */
-function titleOf(config: ResolvedConfig, row: OutputRow): string {
-  const page = config.pages.find((p) => p.id === row.pageId);
-  return page ? pickText(page.title, row.lang) : '';
-}
+const titleOf = (config: ResolvedConfig, row: OutputRow): string =>
+  titleOfPage(config, row.pageId, row.lang);
 
 /** The notices of a row: catalog keys and counts only. */
 function noticesOf(value: Json): { key: string; count: number }[] {

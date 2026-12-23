@@ -167,6 +167,23 @@ describe('the setup runs once for every project of a process', () => {
   });
 });
 
+describe('the moved target in the setup', () => {
+  it('was migrated by the setup of this run, both databases, with the files of the test database', () => {
+    const applied = (db: string, kind: string) =>
+      psql(`select name from meta.schema_migrations where kind = ${literal(kind)} order by name`, {
+        db,
+      });
+    const split = process.env.ERP_TEST_ENV === 'split';
+    expect(applied('erp_moved_platform', 'platform')).toBe(
+      applied(split ? 'erp_test_platform' : 'erp_test', 'platform'),
+    );
+    expect(applied('erp_moved_tenant', 'tenant')).toBe(
+      applied(split ? 'erp_test_tenant' : 'erp_test', 'tenant'),
+    );
+    expect(applied('erp_moved_tenant', 'tenant').split('\n').length).toBeGreaterThan(20);
+  });
+});
+
 describe('lockedSql', () => {
   it('takes the transaction lock of its kind before the statement, and knows only its kinds', () => {
     expect(lockedSql('prune', 'select 1')).toBe(

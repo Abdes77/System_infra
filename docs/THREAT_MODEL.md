@@ -231,6 +231,32 @@ is named after its row.
 | CF-9 (T01AS23) | what must stay closed: a table of `auth`, `platform` or `staff`; `branding_set`, `signup_create_staff`, `tenant_fn.purge_tenant`; another role; a new function; a session token by guess; a hand-off by anything but its token's hash | grants of tenancy.md §1 (42501 for each); keyed functions return no token; `handoff_redeem` takes the hash only | none known | `client-functions.test.ts` ("CF-9" cases), `packages/db/test/contract/client-role.test.ts` |
 | CF-10 (T05S02) | the functions of the sign-in methods (migration `0501`, docs/design/part-05.md 3.2), with ids the chain of CF-2 and CF-3 gives: with a user id, its sessions listed as device descriptions (`signin_sessions_of_user`: host, browser, times, methods; never a token) and ended (`signin_sessions_end_others`, `signin_sessions_end_weak`, `signin_session_end_one` with a session id it read); with a user and a tenant id, that user's sessions of the tenant ended (`signin_sessions_end_in_tenant`); with a tenant id, that tenant's sessions deleted or shortened by any policy it names (`signin_sessions_apply_policy`); a passkey, an authenticator or a password hash inserted for a known user id (`auth_passkey_insert`, `auth_two_factor_insert`, `auth_account_insert`), and those rows read, changed or removed by their keys (`auth_passkey_*`, `auth_two_factor_*`, `auth_account_by_account_id`, `auth_account_update`); a session extended by its own token (`signin_session_touch`) or marked as passkey-proven after a fresh passkey of its user (`signin_session_add_passkey`); a self hand-off that carries any sign-in it names (`signin_handoff_create`) and the sign-in a hand-off id carries (`signin_handoff_proof`); whether a tenant holds an open invitation for an address (`signin_invitation_open`) | admitted: each is a call of a sign-in route, the policy page or the account page of design part 5, keyed by one value and trusting its caller like every `platform_api` function (tenancy.md §1.3, §3). What stays closed: no function returns a session token, an authenticator secret is returned only to a caller that names its user or row, no provider token or `scope` is ever stored (`auth_account_insert` stores null whatever the row says, and takes only `credential`, `google` and `microsoft`), a password only on a `credential` row, no patch writes a key column or one of the six new session columns, `auth_session_update` and `signin_session_touch` never extend a session past `least(now() + idle_seconds, absolute_expires_at)` nor a support session at all, `signin_sessions_apply_policy` never lengthens a session and never touches a support session, and `auth_two_factor_increment` writes only under the fixed conditions of the library's lock and one-time backup codes | ending the sessions of a known user or tenant is a nuisance, not a leak; the device descriptions of a known user are readable (as its sessions without token already were, CF-3); a planted passkey, authenticator or password hash for a known user id is no new class of risk, since CF-5 already gives a session for that user, but it outlives that session: a planted credential stays until the person or staff removes it. Recommended for later: the capability key of CF-3 on the credential inserts and on the session-ending functions | `client-functions.test.ts` ("CF-10 admitted" case and the CF-1 cases), `packages/server/test/isolation/sign-in-tables.test.ts` ("signin: 15.", "signin: 16."), `packages/server/test/isolation/platform-api.test.ts`, `packages/db/test/signin-functions.test.ts` |
 
+Row CF-8 also holds the two functions of track TS10A (migration `3300`, `pg_temp` last):
+`platform_api.record_type_move_report` and `platform_api.record_type_moves_for`, keyed by the
+tenant id the server passes (tenancy.md §3). The report checks every item before it writes
+(`INVALID_BATCH`) and never names a request or confirmation column; the read answers the settings,
+a count of generated tables per tenant database and that tenant's requests only; `erp_client`
+holds no privilege on `platform.record_type_moves` or `platform.record_type_move_settings`.
+Residual risk of the kind the row lists: SQL run as `erp_client` can, with a tenant's id, falsify
+that tenant's reported move state (never a staff request) and read its moved type ids, the times of
+its staff requests and the table count of its database. Proof: `packages/server/test/isolation/record-type-moves.test.ts`
+(K1, cases 2 and 3), `client-functions.test.ts` (both pinned under CF-8), `platform-api.test.ts`.
+
+Generated tables (track TS10A, design part 33, TS10AS09): the tables `tenant.rt_m_<40 hex>` are
+made from data, as `erp_migrator`, by the generated-migrations phase of `pnpm db:migrate`. Of the
+data only checked ids become names, and the kind enum picks a column type from a fixed map; the
+system columns copied from the json records table are checked against a name pattern and fixed
+types and defaults (`render.ts`, with a final check of the text against its templates); the table
+name derives from the tenant id of the phase's own transaction, never from a
+platform row; each table is protected by `tenant_fn.protect` (forced, one policy, `tenant_id`
+first) with the default privileges of schema `tenant` (`erp_dispatch` none), so the isolation
+probe and `tenant_fn.purge_tenant` reach it as any table of that schema; the app roles cannot set
+a table name, a column `added` or an index `ready` (the triggers of `3301`); of a placement's
+`last_error`, which the app roles may write with any json, only a code and ids in the shape of the
+report reach the platform row, so one tenant's value neither stops the phase for another tenant
+nor carries text to staff. Proof:
+`record-type-moves.test.ts` (K1, cases 1 and 4 to 8, the generated ones on the target `moved`).
+
 ## Restoring one tenant (track TRST1)
 
 Added by track TRST1 (design `docs/design/part-38.md`, section 5). What is new: three owner

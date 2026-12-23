@@ -58,6 +58,8 @@ export const RESTORE_OUTSIDE: Record<string, OutsideInfo> = {
   'platform.trial_uses': { treatment: 'keep', reason: 'records the outside world: one card-less trial per address ever, so the abuse rule must survive a restore' },
   'platform.tenant_health': { treatment: 'keep', reason: 'a snapshot of measured facts that the next health pass rewrites' },
   'platform.inbox_routes': { treatment: 'keep', reason: 'a route maps a provider account to the tenant channel holding it; channels are kept live, so their routes stay with them' },
+  'platform.record_type_moves': { treatment: 'keep', reason: 'the mirror of type moves the tenant database reports, with staff requests; generated tables are not rewound by a restore' },
+  'meta.generated_migrations': { treatment: 'keep', reason: 'the ledger of the DDL run in this database; generated tables are not rewound by a restore, so neither is the record of their making' },
   'platform.scripts': { treatment: 'keep', reason: 'staff decisions and the code they approved live outside the tenant database; restoring the tenant data must not rewind them' },
   'platform.script_versions': { treatment: 'keep', reason: 'versions and their approvals are staff decisions kept outside the tenant database; a restore must not rewind them' },
   'platform.script_tenant_policy': { treatment: 'keep', reason: 'a staff block on the tenant scripts is a staff decision a tenant moment does not change' },

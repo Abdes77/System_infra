@@ -16,7 +16,7 @@ import type {
   TestTenantOptions,
 } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
-import { commandEnv, loadDbEnv } from './env.ts';
+import { commandEnv, type Env, loadDbEnv } from './env.ts';
 import { newId } from './id.ts';
 import { LOCAL_SUPERUSER } from './local-superuser.ts';
 import { forceLogFlag, type LogFlag, setLogFlagClock } from './logs.ts';
@@ -27,13 +27,16 @@ import { tenantPool } from './tenant-db.ts';
 /** Sets the wait for a tenant's place in ms (`null`: 2000), so a test does not wait 2 seconds. */
 export { setTenantWorkWaitMs } from './tenant-work.ts';
 
-/** The connection URL of one role to one target, from the environment of the run. */
-function urlOf(role: DbRole, target: DbTarget): string {
+/**
+ * The connection URL of one role to one target, from `env` (default: the environment of the run;
+ * `localDbEnv('moved')` reaches the databases of the `moved` target).
+ */
+function urlOf(role: DbRole, target: DbTarget, env?: Env): string {
   // erp_dispatch has no platform URL and nothing to reach there (tenancy.md §1.8).
   if (role === 'dispatch' && target === 'platform') {
     throw new TypeError('withConn: the role "dispatch" has no platform connection');
   }
-  const { platformUrl, tenantUrls } = loadDbEnv(role, commandEnv(undefined));
+  const { platformUrl, tenantUrls } = loadDbEnv(role, commandEnv(undefined, env));
   if (target === 'platform') return platformUrl;
   const id = target === 'tenant' ? 'main' : target.slice('tenant:'.length).toLowerCase();
   const url = tenantUrls[id];
@@ -51,14 +54,15 @@ export function newTenantId(): string {
 /**
  * Runs `fn` on one dedicated connection as the given role. Statements are sent as they are,
  * with no implicit transaction; the connection is closed afterwards, which rolls back
- * whatever was left open.
+ * whatever was left open. `env` names the databases (default: the environment of the run).
  */
 export async function withConn<T>(
   role: DbRole,
   target: DbTarget,
   fn: (conn: SqlRunner) => Promise<T>,
+  env?: Env,
 ): Promise<T> {
-  const sql = postgres(urlOf(role, target), {
+  const sql = postgres(urlOf(role, target, env), {
     max: 1,
     max_lifetime: null,
     onnotice: () => {},

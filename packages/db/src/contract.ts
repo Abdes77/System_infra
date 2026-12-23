@@ -545,6 +545,19 @@ export interface PlatformApi {
   /** The tenant's routes, by kind and account id (the reconcile job). */
   inbox_routes_of(tenantId: string): Promise<InboxRoute[]>;
   /**
+   * Mirrors what the tenant's jobs know of its type moves into `platform.record_type_moves`
+   * (docs/design/part-33.md 2.13): per type the reported columns are inserted or replaced, with
+   * `reportedAt`; the staff requests and confirmations are never touched. At most 50 items;
+   * `INVALID_BATCH` refuses the whole batch for any other shape (nothing is written). An unknown
+   * tenant: nothing is written.
+   */
+  record_type_move_report(tenantId: string, items: RecordTypeMoveReport[]): Promise<void>;
+  /**
+   * The move settings, the generated tables counted on the tenant's database, and the staff
+   * requests of this tenant's types (by type id).
+   */
+  record_type_moves_for(tenantId: string): Promise<RecordTypeMovesFor>;
+  /**
    * The script of the tenant with id `scriptId` (when not null) or key `key`, with what a run
    * needs of its active version (docs/design/part-19.md 3.1); never its code. Another tenant's or
    * an unknown script: null. The tenant id is trusted: the server passes the host's tenant.
@@ -653,6 +666,73 @@ export interface OAuthState {
   tenantId: string;
   connectionId: string;
   codeVerifierBox: JsonObject;
+}
+
+/** The states of a type move (docs/design/part-33.md 2.7). */
+export const RECORD_TYPE_MOVE_STATES = [
+  'requested',
+  'flagged',
+  'planned',
+  'created',
+  'copying',
+  'ready',
+  'switching',
+  'moved',
+  'failed',
+  'cancelled',
+  'reverting',
+  'reverted',
+] as const;
+export type RecordTypeMoveState = (typeof RECORD_TYPE_MOVE_STATES)[number];
+
+/** Why a move stopped or waits: a code and ids only, never text of the tenant. */
+export interface RecordTypeMoveError {
+  code: string;
+  recordId?: string;
+  fieldId?: string;
+}
+
+/**
+ * One type as a tenant's job reports it. The report is the whole mirror of the type: an absent
+ * optional member is stored as null (`ddlPending` false, `copied` and `total` 0).
+ */
+export interface RecordTypeMoveReport {
+  typeId: string;
+  state: RecordTypeMoveState;
+  /** The type's short key, for staff; never a label. */
+  typeKey?: string | null;
+  ddlPending?: boolean;
+  liveCount?: number | null;
+  countedAt?: Date | null;
+  copied?: number;
+  total?: number;
+  lastError?: RecordTypeMoveError | null;
+  windowMs?: number | null;
+  movedAt?: Date | null;
+  cleanedAt?: Date | null;
+}
+
+/** The staff requests on one type of the tenant (`platform.record_type_moves`). */
+export interface RecordTypeMoveRequests {
+  typeId: string;
+  requestedAt: Date | null;
+  confirmedAt: Date | null;
+  cancelRequestedAt: Date | null;
+  retryRequestedAt: Date | null;
+}
+
+/** What `record_type_moves_for` answers. */
+export interface RecordTypeMovesFor {
+  settings: {
+    autoSwitch: boolean;
+    /** The quiet hours, in UTC (0 to 23). */
+    quietFrom: number;
+    quietTo: number;
+    maxTablesPerDatabase: number;
+  };
+  /** Rows of the tenants on the same database in a state that can hold a generated table. */
+  tablesInDatabase: number;
+  items: RecordTypeMoveRequests[];
 }
 
 /** One setting of a preset (`platform.module_setting_presets`), as `module_setting_presets_of` answers it. */

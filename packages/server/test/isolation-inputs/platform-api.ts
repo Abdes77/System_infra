@@ -860,6 +860,28 @@ export const functions: PlatformInputs = {
     ],
     trusted: ['tenantId'],
   },
+  // Type moves (TS10AS02, migration 3300). The world plants for each tenant a row of its own type
+  // with a staff request. The report trusts the tenant id (as `usage_add`), so only ids of B that
+  // name no tenant replace A's: nothing is written. B's type id under A's tenant id writes a row
+  // of A (no request column) and leaves B's row as it was. The settings and the requests are read
+  // by the tenant id the server passes, as `inbox_routes_of` lists the routes (tenancy.md §3).
+  record_type_move_report: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: FOREIGN },
+      {
+        type: 'jsonb',
+        value: (t) => [{ typeId: t.typeId, state: 'flagged', ddlPending: false, liveCount: 1 }],
+        id: 'typeId',
+        swap: ['typeId', ...FOREIGN],
+      },
+    ],
+  },
+  record_type_moves_for: {
+    args: [
+      { type: 'uuid', value: (t) => t.tenantId, id: 'tenantId', swap: ['tenantId', ...FOREIGN] },
+    ],
+    trusted: ['tenantId'],
+  },
   // The sign-in methods (T05S02, migration 0501; docs/THREAT_MODEL.md row CF-10). Reads keyed by a
   // user id trust it, as `auth_account_by_user` does; writes and deletes are swapped for B's ids of
   // another kind only, which name no row (a user id of B would reach B's owner, as CF-10 admits).

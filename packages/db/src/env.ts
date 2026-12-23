@@ -24,6 +24,7 @@ export const dbTargets = [
   'perf',
   'rehearsal',
   'jobs',
+  'moved',
   'feed',
 ] as const;
 export type MigrateTarget = (typeof dbTargets)[number];
@@ -187,6 +188,9 @@ export function localDbEnv(target: MigrateTarget): Env {
     rehearsal: { platform: 'erp_rehearsal', main: 'erp_rehearsal' },
     // `pnpm kpi:jobs` (tools/kpi/jobs.mjs) drops and rebuilds it on every run.
     jobs: { platform: 'erp_jobs_kpi', main: 'erp_jobs_kpi' },
+    // Every test that makes a generated table (`tenant.rt_m_<40 hex>`, design part 33, 2.3) runs
+    // here, never on `test`: the frozen catalog tests read every table of schema `tenant` there.
+    moved: { platform: 'erp_moved_platform', main: 'erp_moved_tenant' },
     // `pnpm kpi:feed` (tools/kpi/feed.mjs) drops and rebuilds it on every run, and drops it after.
     feed: { platform: 'erp_feed_kpi', main: 'erp_feed_kpi' },
   };

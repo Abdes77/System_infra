@@ -155,10 +155,15 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   record_counter_scopes: { restore: 'counter', columns: ['next_value'] },
   // guard: a run is refused when the tenant's live rows differ from the snapshot's.
   storage_state: { restore: 'guard' },
+  // TS10A: where a type's records live; a restore must not rewind it while generated tables keep
+  // their rows.
+  record_type_placements: { restore: 'guard' },
+  record_type_columns: { restore: 'guard' },
   // transient: the run's own working rows, and working rows of another process that are no
   // tenant content.
   restore_stage: { restore: 'transient' },
   records_copy_dirty: { restore: 'transient' },
+  record_type_move_dirty: { restore: 'transient' },
 };
 
 /** The tables of kind `transient`: neither restored nor exported. */
