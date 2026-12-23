@@ -6439,3 +6439,10 @@ After the Fable review (`autobuild/specs/part-39/DESIGN_REVIEW.md` on the branch
 - TIMPKS10: (review, O2) a date with a year of two digits is no birthday: `15/06/31` became 2031. The column stays open when it or its field has the concept `person.birthday`.
 - TIMPKS10: (review, T4) an extension or a word after a telephone number is still dropped: the number is right, the inbox reads it the same way (`normalizePhoneKey`), and an issue would lose the number too.
 - TIMPKS10: (review, H6) what stands before a known word in a word of the dictionary is a known word (`Kontraktsdatum` gives `kontrakt`), and two words that differ only by `-er`/`-or` and `-ee`, `mini-` and `maxi-` or `in-` and `ut-` are no misspellings of each other. This settles `Kontraktsnummer` against `Kontaktnummer` without a change of the dictionaries, which have no concept for a payer or a minimum.
+- TIMPKS11: (spec, default) English and Swedish dictionaries first (the first markets); a language is added as one data file.
+- TIMPKS11: (spec, default) a column that could be two things is left open, not guessed (KIMP2b's limit on wrong fields).
+- TIMPKS11: (spec, default) dates whose order cannot be told default to day first and are listed in `open`.
+- TIMPKS11: (spec, default) the fixture targets are made up, so that no CRM word enters the package (M15).
+- TIMPKS11: the acceptance run takes `pnpm accept:run --only check:selftest --strict` and, last, a full `pnpm verify` run by the builder in place of `--only verify`, which stops at 1,000 s, less than verify needs on this machine; no limit is raised.
+- TIMPKS11: the library section of docs/ARCHITECTURE.md is `6j`, because `6i` is taken by the advertising signals (TADN).
+- TIMPKS11: one row for the suite `kpi:ai` is added to the Suites table of docs/BUILD_REPORT.md (as T15VS10 did for other suites): `node tools/checks/report.mjs` failed on main without it, and the step has to pass it; the brief's rule on rows that start with another track's id is kept for this track's own section.

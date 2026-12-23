@@ -1631,3 +1631,42 @@ TikTok names no end (doc 1740578661644289, read 22 December 2026). Look there fi
 5. A point no page settles stays `confirmed: false` and gets a `TADT-5` line in `docs/HUMAN_TODO.md`.
 6. Run `pnpm test packages/ads-wire-tiktok` (add `--reporter=default --silent=false` for the KAD14 table), then
    `pnpm verify`.
+
+## Add a header to the intake dictionary
+
+A header is a word a file may carry above a column, such as `Postnr`. The package is `packages/intake`
+(`docs/ARCHITECTURE.md`, 6j).
+
+1. Open `packages/intake/dictionaries/<language>.json` (`en.json`, `sv.json`) and add the header, as people
+   write it, to the list of the one concept it means (`person.email`, `record.due_at`).
+2. The rules (TIMPKS04, D1 to D5):
+   - D1: two headers are the same after lower case, accents folded and everything but letters and digits
+     removed, so list `E-mail` once, not also `Email`. No positional names (`Field 1`).
+   - D2: a header stands under one concept of a language. A word that means several things (`Number`, `Type`,
+     `Date`) stands in none; only `Name` and `Namn` do. An open column costs a question, a wrong one a wrong
+     import.
+   - D3: general words only. A concept name carries no record type of a template.
+   - D4: usual abbreviations belong in their language's file. A header means the same in every file, unless
+     `test/language-differences.json` gives a reason.
+   - D5: every word of a listed header counts as a real word, never as a misspelling of another, so list the
+     usual headers that hold look-alike words (`contact`, `contract`).
+3. Never add a wording that only one customer uses: it would claim columns in everybody's files.
+4. A new language is a new file `dictionaries/<language>.json` and one import line with its entry in
+   `LANGUAGES` of `src/dictionary.ts`.
+5. Run `pnpm test packages/intake`.
+
+## Add a transform to the import plan
+
+A transform turns the text of one cell into one value. Stored plans of version 1 must stay valid: add a kind,
+never change or remove what an existing one accepts.
+
+1. `packages/intake/src/types.ts`: add the kind to `Transform`, and to `IntakeValue` or `RowIssue` when it
+   gives a new value or issue code.
+2. `src/plan.ts`: its strict object in the schema, its field types in `FILLS`, and in `planIssues` whatever is
+   wrong in it that the schema cannot say.
+3. `src/transforms.ts`: the reading of a text. A text that could be two things is an issue; nothing throws,
+   nothing reads a clock or a locale, the length is checked before any pattern.
+4. `src/propose.ts`, only if rules can choose it from a column's profile and the field's type.
+5. The fixed cases (`test/transforms-run.ts`, `test/plan.test.ts`), a plan sample (`test/plan-samples.ts`) and
+   the generator (`test/generate.ts`), so that the generated rows reach it.
+6. Run `pnpm test packages/intake`, then `pnpm verify`.
