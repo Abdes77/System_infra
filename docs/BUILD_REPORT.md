@@ -1485,7 +1485,7 @@ built design is `docs/ARCHITECTURE.md`, section "Part 4 (track T04): one app per
 
 ### KPIs of the track
 
-Targets from the track's spec (`autobuild/specs/T04/SPEC.md`, "KPIs of this track"); "not worse
+Targets from the track's spec (`autobuild/archive/T04/SPEC.md`, "KPIs of this track"); "not worse
 than on `main`" is read against the bounds of the plan (`docs/DECISIONS.md`, "T04 plan: K3, K5
 and K6"). K3, K5 and K6 are the readings in `autobuild/kpi.json` (the last T04S24 rows of the
 log); the others are the T04S25 rows and its report.
@@ -1832,7 +1832,7 @@ the two settings pages and the push button are not built; they are listed in
 `autobuild/UI_DEFERRED.md`. The architecture is in `docs/ARCHITECTURE.md` section 23. Steps
 T07AS10 and T07AS11 were removed by the replan of rule 16.
 
-Requirements of `autobuild/specs/T07A/SPEC.md`:
+Requirements of `autobuild/archive/T07A/SPEC.md`:
 
 | Requirement | Step | Result |
 | --- | --- | --- |
@@ -2334,7 +2334,7 @@ Commands after that merge:
 
 Track T07C added comments on records and the timeline behind the feature key `records.comments`, which is off and in no plan: two tenant tables (migrations `0720` and `0721`), the comment store with mentions and one level of replies, timeline entries (`defineActivityKind`, `logActivity`), the procedures `comments.list`, `create`, `edit` and `remove`, the job `comments.notify` with three notification kinds (`comment.mention`, `comment.reply`, `comment.on_owned`), `useTimeline` and the merge function `mergeTimeline`, and the permission and isolation proofs. Under owner rule 16 (no new UI until the owner's mockups) the block `timeline`, its composer and their browser suites are not built; they are listed in `autobuild/UI_DEFERRED.md`, and comments are reachable over the API only. The architecture is in `docs/ARCHITECTURE.md` section 25.
 
-Requirements of `autobuild/specs/T07C/SPEC.md`:
+Requirements of `autobuild/archive/T07C/SPEC.md`:
 
 | Requirement | Step | Result |
 | --- | --- | --- |
@@ -4490,6 +4490,59 @@ Gaps in the contract (`src/wire.ts`): it has no text for the open question of a 
 constant `Message`; no instant for when an `fbclid` was first seen, so a bare click id gets the time of the
 result; and `WireAccount` says what was spent only beside a cap, so `getAccount` cannot give the `spentMinor` that the
 first `setAccountCap` of an account needs.
+
+## Final build, track TADT
+
+`@erp/ads-wire-tiktok` was built: the requests and answer readers of TikTok's advertising API v1.3 for 23
+operations, 4 manager operations and the lead notification (`docs/ARCHITECTURE.md`, "The TikTok wire"), from
+TikTok's documentation (`docs/research/advertising-wire-tiktok.md`). Nothing changes for people using the app: no
+app or package imports it, and there is no table, procedure, job, feature key or screen. TADT2 is the first to use
+it. No file was copied; the four runtime packages (`@noble/hashes`, `csv-parse`, `fflate`, `libphonenumber-js`)
+are MIT.
+
+Deploy: nothing new runs until a feature key is on and the platform's variables are set (no variable, no
+start-up check, no migration).
+
+| Step | What | State | Full `pnpm verify` of the step |
+| --- | --- | --- | --- |
+| TADTS01 | Read TikTok's pages | done | not run, documents only |
+| TADTS02 | Package, contract copy, constants | done | exit 0, 1534 s |
+| TADTS03 | Requests, answers, errors, refusals, cursors, amounts | done | exit 0, 1303 s |
+| TADTS03b | The account of a request, conformance test | done | exit 0, 1326 s |
+| TADTS04 | Accounts and identities | done | exit 0, 1237 s |
+| TADTS05 | Reading campaigns, ad groups and ads; the marker | done | exit 0, 1041 s |
+| TADTS06 | Create a campaign; names, repeats, days and zones | done | exit 0, 1107 s |
+| TADTS07 | Create an ad group; targets | done | exit 0, 1079 s |
+| TADTS08 | Media and ads | done | exit 0, 1203 s |
+| TADTS09 | Status, budget, end day and bid | done | exit 0, 1160 s |
+| TADTS10 | Daily figures | done | exit 0, 1119 s |
+| TADTS11 | Lead forms and leads | done | exit 0, 1289 s |
+| TADTS11b | The lead notification and its signature | done | exit 0, 1155 s |
+| TADTS12 | Results back to TikTok, hashed | done | exit 0, 1186 s |
+| TADTS13 | Business Center: accounts and moving money | done | exit 0, 1185 s |
+| TADTS14 | Harden the whole package | done | exit 0, 1184 s |
+| TADTS15 | Licences, acceptance and documents | this section | in `autobuild/reports/TADTS15.md` |
+
+| Command (TADTS15) | Result |
+| --- | --- |
+| `pnpm check:licences` | exit 0, 810 packages |
+| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0: 203 selftest fixtures of 37 checks, 53 frozen files match and are reviewed, 0 recorded browser-test exceptions |
+| `pnpm test packages/ads-wire-tiktok` | exit 0: 3036 tests in 51 files; `KAD14 28/28 100.0 %` |
+
+| Measure | Target | Reading | Verdict |
+| --- | --- | --- | --- |
+| KAD14: operations with a build, an answer and an error fixture, each naming page and day | 100 % | 28 of 28 | target met |
+| Requests that hold a credential value, a plain e-mail or a plain phone number | 0 | 0 | target met |
+| Creations without an explicit status; part answers read as success | 0 | 0 | target met |
+| K6 bundle | not worse than at the start | start: navigation p95 76.2 ms, shell 317.25 kB gzip; end: navigation p95 63 ms, shell 319.71 kB gzip | missed as worded: the shell is 2.46 kB larger, not through this package; the limits (150 ms, 350 kB) are met |
+| K1, K2 | not moved (no table, procedure or job) | not run, main's reading stands | - |
+
+No app or package imports `@erp/ads-wire-tiktok`, so a difference in K6 from the start is the machine's or
+main's, not this package's: main, merged before this step, had its own last reading at 319.67 kB (row `TADN` of
+docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it `S081`, its default.
+
+Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
+live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
 
 ## Final build, track T14F
 
