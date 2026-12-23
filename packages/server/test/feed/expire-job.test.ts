@@ -254,7 +254,7 @@ describe('feedExpireJob', () => {
     const expired: string[] = [];
     const w = worker(store, expired, {
       databaseIds: async () => {
-        throw new Error('no answer from postgres://erp_client:made-up-word@db.example.test/p');
+        throw new Error('no answer from postgres://erp_client:marker-word@db.example.test/p');
       },
     });
     await w.at(T0);
@@ -265,7 +265,7 @@ describe('feedExpireJob', () => {
     );
     expect(w.lines).toHaveLength(1);
     expect(w.lines[0]).toMatch(/^feed\.expire_failed registry: /);
-    expect(w.lines[0]).not.toContain('made-up-word');
+    expect(w.lines[0]).not.toContain('marker-word');
   });
 
   it("expires this run's databases with the real feed.expire()", async () => {

@@ -254,7 +254,8 @@ if (probe === 'contract') {
         }
       });
   } catch {}
-  const local = /^(erp_(client|admin|migrator|dispatch)_local|local_superuser_pw|\*+|<[^>]*>|\$\{[^}]*\}|password|pass|secret|pw|x+|marker[\w-]*)$/i;
+  // `made-up-word`: the invented password expire-job.test.ts had; TS6AS13's report and state.json quote it.
+  const local = /^(erp_(client|admin|migrator|dispatch)_local|local_superuser_pw|\*+|<[^>]*>|\$\{[^}]*\}|password|pass|secret|pw|x+|marker[\w-]*|made-up-word)$/i;
   for (const line of [...tracked, ...untracked]) {
     for (const m of line.matchAll(/postgres(?:ql)?:\/\/[^:/\s'"`@]+:([^@\s'"`]+)@/gi)) {
       if (!local.test(m[1])) fail(`a database URL with a password: ${line.trim().slice(0, 120)}`);
