@@ -6114,6 +6114,10 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TIMPPS02b, review, rule 6: the rules are given the type of the table (`types` of `proposePlan`, there since the merge) instead of ranking it beside filler columns, whose names met those of the profile's fields and lost the type; they also see the currency column of the profile's amounts when no such amount is used.
 - TIMPPS02b, review, rule 4: the signs `detectColumns` found replace the profile's decimal sign only when they read more cells of the whole column, because it calls whole numbers `.` and a later `1.200` would become 1.2.
 - TIMPPS02b, review, rules 2 and 5: a parent counts as in two parts also when one of them is cut off or has no type; the columns of a reference whose field is missing, read-only or not allowed are `column_unmatched`; a blank word of a map makes no new option.
+- TIMPPS08a, chosen, a file that cannot be read stops the run with export, file and the reader's code (`runExport` rejects, the command exits 1), instead of counting as lost rows: such a figure would look like a fault of the profile. Only `unknown_format` of a `.vcf` or `.zip` is `unread`.
+- TIMPPS08a, chosen, an export that no profile recognises gets no plan and no rows: the rules of `proposePlan` are not tried in its place, because KIMP1a measures the profiles.
+- TIMPPS08a, chosen, the command shows and writes the figures in per cent with one decimal, rounded down, so that a miss never reads as 100 %; whether a target is met is decided by the scorer's own shares.
+- TIMPPS08a, chosen, `crm-exports-run.ts` also exports `readExport` and `planExport` (the first parts of `runExport`): `1a read:`, `1a plan:` and `left out:` look at the tables and the plan, which an `ExportRun` does not hold.
 ## Final build, track TADL
 
 - TADLS01: `docs/research/advertising-wire-linkedin.md` holds the exact shapes of LinkedIn's API version 202611 as read on 22 December 2026; later steps write fixtures from it. The points below are its "Settled questions" that decide code.
