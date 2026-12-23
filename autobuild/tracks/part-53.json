@@ -10,7 +10,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tfin1",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TFIN2",
@@ -21,7 +21,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tfin2",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TFIN3",
@@ -32,7 +32,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tfin3",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TFIN4",
@@ -43,7 +43,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tfin4",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TFIN5",
@@ -59,7 +59,7 @@
    ],
    "steps_estimate": 12,
    "branch": "claude/final-build-tfin5",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TFIN6",
@@ -71,7 +71,7 @@
    ],
    "steps_estimate": 10,
    "branch": "claude/final-build-tfin6",
-   "priority": 3
+   "priority": 4
   },
   {
    "id": "TFIN7",

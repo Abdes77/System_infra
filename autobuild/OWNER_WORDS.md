@@ -251,3 +251,21 @@ My reading (mine): the user can ask for a post and approve it, and there is also
 ## Message 30 (verbatim)
 "did you take into consideration the 2x current bonus usage"
 (Answer: no. The forecast used the measured unit of about 330 build steps per account per week, measured between 1 and 22 December; nothing in the repository says a doubled allowance is running or until when. Asked: until which date it runs and whether it covers all three accounts.)
+
+## Relayed by the coordinator on 23 December 2026 (not said in this conversation)
+Order 75 of the board, the owner's words in his coordinating conversation: "this is the new priority order: Missing screens / getting customers / AI / dealership and industries / money / the rest. if you think it is better not to interupt taks that are running let them finish first and only apply the new order to the parts of the build that are started not those already running, find the optimal way that doesn't create uncecessary friction". The coordinator also reported, from Anthropic's support page: the doubled allowance runs from 21 December 2026 19:00 UTC to 4 January 2027 00:00 UTC for all paid plans (usage counts half).
+What this conversation did with it: `priority` of every track set to the group (screens 1; parts 41, 45, 39, 58: 2; 46, 43, 44, 13: 3; 48 to 57: 4; 14 to 18: 5; the rest 6); COORDINATION.md section 12 rewritten; the postponed screens are being cut into a new part 59, to be posted when he says his screen questions are enough.
+
+
+## Message 31 (verbatim)
+"starts showing me the screens, so I confirm them."
+
+My reading (mine): instead of answering questions in words, he wants to see the missing screens drawn in his mock-up design and confirm or correct each. Start now, the most important first; where a screen had an open question (round 1), show the alternatives side by side.
+
+## Message 32 (verbatim) — the screens are confirmed
+Shown to him: a canvas "Vanyre missing screens" (https://claude.ai/artifact/EjyEpMS6K9nfapzbAcXVag) with seven screens in four rows of alternatives (1A/1B first screen after sign-in, 2A/2B where a screen built by the assistant appears, 3B a module not in the plan shown with a lock, 4A/4B how much a customer sees of an automation).
+
+"just confirm all the screens even the ones I didn't see and tell the coordinator it is ok to build the screens now so he can schedule them"
+
+My reading (mine): he confirms every screen, those not yet drawn included; the screens are built now, in his mock-up design, with no further asking; the coordinator schedules them. He did not choose between the alternatives, so each is settled by the planning conversation as a default, using what he said before (all seven drawn screens are built): the home page is the Today page (1B) with the Ask button, and the Assistant item of the menu opens the conversation (1A); a screen the assistant builds appears in the main area when asked from a page (2A) and as a card with "open full size" when asked inside the conversation (2B); a module not in the plan is shown with a lock (3B), and hidden or locked can be tested later; a customer sees one card per automation (4A), and the list of what the AI did with undo (4B) is the staff's view, because advertising is managed by staff only (REQUIREMENTS section 16). His earlier wish to be told from time to time how things will look stays: pictures of built screens are sent to him, without waiting for an answer.
+
