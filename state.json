@@ -37,7 +37,7 @@
   },
   "d": {
    "joined": "2026-12-22T21:18:43.892Z",
-   "beat": "2026-12-23T15:23:49.818Z",
+   "beat": "2026-12-23T15:23:53.656Z",
    "slots": 18,
    "read": 50
   }
@@ -599,14 +599,6 @@
    "chain": "d",
    "deploy": "nothing",
    "at": "2026-12-22T21:33:05.981Z"
-  },
-  {
-   "pr": 150,
-   "what": "part 45 design: repairs after the second review (documents only)",
-   "branch": "claude/part-45-design",
-   "chain": "d",
-   "deploy": "nothing",
-   "at": "2026-12-23T09:24:11.414Z"
   },
   {
    "pr": 153,
