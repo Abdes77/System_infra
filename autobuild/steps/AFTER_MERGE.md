@@ -48,3 +48,8 @@ The first check of T18AS03b asks for `autobuild/archive/<track>` of both needs: 
 - A refund is a negative payment on the credited invoice, never on the credit note, up to what the customer is owed (`refund_exceeds`).
 - Recording and voiding each write the payment row and the header's amounts in one `commitChange`.
 - Question 2 was sent to T18L's session (12:28 UTC) as a request; no answer yet.
+
+### From T15I's session, 23 December 2026, 16:06 UTC (planned there, not built yet)
+
+- Question 6 and T18AS04, T18AS09: an invoice with status `reversed` is credited in full by its total, but the tax rows of the invoice and its credit notes need not sum to zero per rate. Book each document from its own tax rows; never infer zero VAT from `reversed`. T18AS04 gets a named test and T18AS09's generator this case: 1,000.00 at 25 % and a discount of 400.00 at 12 % (total 802.00, VAT 202.00), credited by 802.00 from the 25 % line only (641.60 net, 160.40 VAT): the receivable is 0, 41.60 VAT stays.
+- Without a discount at a rate of its own, the last credit takes exactly what remains of each tax row, base amounts included, and everything sums to zero.
