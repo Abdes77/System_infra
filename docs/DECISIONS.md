@@ -5983,3 +5983,7 @@ GitHub's `verify` run 50828318755 (pull request 94, 21 December 2026, test phase
 - TADFS15: the full `pnpm verify` ran to its end in this step, twice, by the builder: run 1 exit 1 after 1933.2 s (three 5 s timeouts in two files outside the package, both pass alone, findings TADF-15-1 and TADF-15-2), run 2 exit 0 in 1735.4 s; the gate checks the record of run 2 and does not repeat it.
 - TADFS16: ARCHITECTURE "Wire: Meta" also lists what `build` refuses and the reasons a result is refused, so that TADF2 can use the package without reading it; the lines TADF-1 and TADF-2 carry no usual time, because no source says how long the check takes.
 - TADFS16 (review): ARCHITECTURE tells the binding never to take `cap: null` for "nothing spent": `getAccount` names the spending only beside a cap, so the `spentMinor` of an account's first cap comes from elsewhere (0 for a new account of ours, else the account's figures); recorded as a third gap in the contract, which stays as it is.
+
+## Final build, track TS7C
+
+- TS7CS01: platform migration 3105 also takes `insert, update, delete, truncate` on `platform.database_standbys` back from `erp_admin`, one line more than the SQL of design part 31 section 3.2: the design says "the migrator writes both", and the default privileges of schema `platform` (0001) would have let `erp_admin` write the table. `erp_admin` keeps `SELECT` there and holds nothing on `platform.standby_credentials`.
