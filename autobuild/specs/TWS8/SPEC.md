@@ -82,7 +82,7 @@ export interface PartDef<C> {
 Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
 `registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
-A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
+A part works without script, passes axe, uses logical directions and the site's colour variables only, and writes **no `style` attribute**: `style-src 'self'` drops it silently, so a look goes into a class of `siteCss`. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
 
 ## Rules that hold for every step
@@ -95,6 +95,8 @@ the example sites, which KWS1 and KWS2 measure.
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -108,13 +110,13 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.802 The part `form`** (feature `sites.forms`): name, e-mail or phone, message, up to 8 questions of the kinds text, long text, choice, yes or no, date. Not offered and refused by the check: passwords, card numbers, national identity numbers, files. Labels, errors beside the field, the privacy link, no tick box for consent to answer.
 - **Q45.803 Entries.** 4510 `tenant.site_entries`: `id`, `site_id`, `version_id`, `page_key`, `section_id`, `answers jsonb`, `kind`, `reference`, `state` (`held`, `received`, `suspect`, `done`, `failed`), `person_keys` (hashed), `visitor_id`, `landing`, `consent`, `type_id`, `record_id` (the lead), `outcome_id` (of a booking or a sale, from `releaseEntry`), `error_code`, `created_at`. `POST /_s/form` stores the entry in one `commitChange` (`storeEntry`) and answers 303 to a page that thanks. The ticket's
   own id is the command id: sent twice, stored once; two visitors never share one. `landing` comes from the `Referer` of the sending, which on the same host holds the page's whole address: with consent to *advertising* as it is, otherwise only path and `utm` values. It is emptied once the outcome is recorded; `visitor_id` when consent is taken back.
-- **Q45.804 The lead.** Job `sites.entry`: a lead with the same e-mail, else the same phone → attached, **no field changed** (of several the one changed last); none → a new lead with the id fixed in the entry. In the same change as `done`: for the kind `form` `recordSiteOutcome` (`lead`); for a booking or an order `changeSiteOutcome(tx, outcomeId, { lead })`. So every outcome gets its lead exactly once, whether the lead was made or found. Entries marked `suspect` wait 24 hours for an admin's word
-  (`sites.entries.accept|discard`), then become leads without a notice. If no record type is bound, the entry stays and the admins are told; its outcome gets its lead when one is bound.
+- **Q45.804 The lead.** Job `sites.entry`: a lead with the same e-mail, else the same phone → attached, **no field changed** (of several the one changed last); none → a new lead with the id fixed in the entry. In the same change as `done`: for the kind `form` `recordSiteOutcome` (`lead`); for a booking or an order `changeSiteOutcome(tx, outcomeId, { lead })`. So every outcome gets its lead exactly once, whether the lead was made or found. An entry marked `suspect` **stays an entry until an admin accepts it** (`sites.entries.accept|discard`); it never becomes a lead by itself. The admins hear of them at most once a day, with a number. After 30 days it is deleted. If no record type is bound, the entry stays and the admins are told; its outcome gets its lead when one is bound.
 - **Q45.805 Binding.** Setting `sites`/`binding`: `{ lead: { typeId, name, email, phone } }`; the CRM template brings it (`templates/crm`), nothing CRM-specific outside.
 - **Q45.810 In `restricted`** (TWS1, Q45.115) forms go on and entries become leads as before; `sites.entries.accept|discard` carry `lockExempt`.
 - **Q45.806 Reading.** `sites.entries.list|get` (grant `customize`) and `sites.entries.forRecord(typeId, recordId)`, which first reads the record with the caller's own store. New entries tell the person the lead is assigned to, else the admins, at most once in 5 minutes.
 - **Q45.807 No mail to the sender.** A form cannot be used to write to strangers.
 - **Q45.808 Too many.** Above `sites.entries_day` (1,000, counted by `countDoor`) senders with script solve a sum, those without are stored as `suspect`, and the admins are told; nothing is dropped after "sent".
+- **Q45.811 The rule of the form's door**: `{ name: 'form', perAddress: 10 an hour, perSite: 2,000 an hour, proofAfter: 30 an hour on the site, usedBy: 'caller' }`. The address is counted first, so one address cannot use up the site's number. Above 30 an hour on a site a sender with script solves the sum; one without script is stored as `suspect`.
 - **Q45.809 Erasing.** `eraseSitePerson(tx, typeId, recordId)` (a list other tracks extend) empties answers and keys; a deleted record empties its entries; entries without a lead are deleted after 12 months.
 
 ## KPIs of this track
@@ -156,7 +158,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
-| TWS8S01 | Entries | build | 4510, the store, the route | opus, high | opus, high | Q45.803 |
+| TWS8S01 | Entries | build | 4510, the store, the route, the door's rule | opus, high | opus, high | Q45.803, Q45.811 |
 | TWS8S02 | The part `form` | build | the part, errors, without script | sonnet, medium | opus, high | Q45.802 |
 | TWS8S03 | The lead | build | job, matching, binding, outcome | opus, high | opus, high | Q45.804, Q45.805 |
 | TWS8S04 | Reading and notices | build | procedures, notices | sonnet, medium | opus, high | Q45.806 to Q45.808, Q45.810 |

@@ -3,13 +3,13 @@
 Part 45 (`docs/design/part-45.md`, sections 8, 13). Two guards that take in what strangers and foreign websites send: the door every public endpoint of the sites uses, and the one function that turns a foreign picture into a safe one. Neither knows what a site is beyond `SiteRef = { tenantId; siteId; host }`.
 
 Step ids are `TWS18S01` and so on; requirement ids `Q45.<n>`. Migrations 4578 and 4579 (platform). No feature key. Branch `claude/final-build-tws18`.
-Needs: nothing. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+Needs: TWS7 in `main` (its `tools/kpi/sites.mjs` runs KWS9, and `ticket.ts` lies in its package). Steps S01 and S03 touch neither and may start before (`claim --early`); merge TWS7 before S02. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
 sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
 
 - No protection against robots exists. `countRequest` (`packages/server/src/auth/rate-limit.ts`) counts in `auth.verification`, the table of the sign-in library, whose expired rows only the sign-in routes delete (`auth/adapter-functions.ts`, `sweepExpiredVerifications`); `routeLimiter` counts in one process.
-- `altcha-lib` 2.10 (MIT, no dependency): a small sum the browser solves; `isbot` 5.2 (Unlicense); `@jsquash/jpeg`, `png`, `webp`, `resize` (Apache-2.0, WebAssembly). `sharp` is not taken: its binaries are LGPL.
+- `altcha-lib` 2.10 (MIT, no dependency): a small sum the browser solves; `@jsquash/jpeg`, `png`, `webp`, `resize` (Apache-2.0, WebAssembly). `sharp` is not taken: its binaries are LGPL.
 - `file-type` and `image-dimensions` are in the repository. A process may not be started and the network is reached only through `egress`.
 
 The door of every public endpoint (`packages/server/src/sites/door/`, TWS18):
@@ -38,6 +38,8 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -55,8 +57,10 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
 - **Q45.1806 The door's own table.** Platform 4578 `platform.door_marks`: `key text primary key` (a counter's hashed key, or a used ticket's id), `count int`, `expires_at timestamptz`, an index on `expires_at`; reached only through `platform_api.door_count(p_key, p_seconds) → count, expires_at`, `door_use(p_ticket, p_until) → boolean` (true the first time) and
   `door_clean(p_limit) → int` (granted to `erp_client`; tables and rights as `docs/contracts/tenancy.md` section 3 asks). `countDoor(key, rule)` is the one way to it. `countRequest` is **not** used for strangers by any track of this part: its rows lie in `auth.verification`, the table every sign-in needs, and one row per stranger would grow and churn it.
   Before the database is asked at all, `routeLimiter` (in the process) and the ticket's signature refuse most of a flood. A platform job on the cron list (as `feed-expire`) calls `door_clean` every minute, 10,000 rows a statement, until nothing is expired; no request ever cleans.
-- **Q45.1803 Without script.** The first sending has no ticket and is answered with `confirm`: the caller shows what was typed on a `no-store` page with a fresh ticket and a button. Above the threshold such a sending is let through with `suspect: true` instead of a sum; nobody is refused for having no script.
+- **Q45.1803 Without script.** The first sending has no ticket and is answered with `confirm`: the caller shows what was typed on a `no-store` page with a fresh ticket and a button. Above the threshold such a sending is let through with `suspect: true` instead of a sum; nobody is refused for having no script. What `suspect` means is the caller's: an entry waits for a person (TWS8) and is never worked off by itself.
 - **Q45.1804 Safe pictures.** `packages/server/src/images/safe.ts`: `safePicture(bytes, { widths }): Promise<{ sha256; width; height; files: { width; bytes }[] } | { error: code }>`: JPEG, PNG and WebP by content, at most 10 MB and 40 million pixels, decoded and encoded again to WebP in at most four widths, no metadata kept, 10 s a picture. SVG is refused.
+  **How the WebAssembly gets there.** `tools/build/functions.mjs` bundles every module and has no loader for `.wasm`, while `@jsquash/*` look for their file beside themselves. So the build gets a short list `FUNCTION_FILES`: the `.wasm` files of the four packages are copied into the function's folder (`wasm/<name>.wasm`), for the apps whose jobs call `safePicture`. `images/wasm.ts` reads and compiles a file **at the first call**, from beside the bundle or, unbundled, from the package, and hands
+  the compiled module to the package's `init`; nothing is read at start, and an app without the files starts and answers `picture_unavailable`. One test builds the function with `functions.mjs` and calls `safePicture` from its output for each kind.
 - **Q45.1805** Missing key: the door refuses everything with `door_closed` and says so in the health answer.
 
 ## KPIs of this track
@@ -77,12 +81,11 @@ Nothing yet.
 
 ## Frozen clauses changed
 
-None expected. If the work needs one, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and
-have it reviewed.
+No clause changes. Section 3 of `docs/contracts/tenancy.md` gets three new lines: `door_count`, `door_use`, `door_clean`. If the work needs more, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and have it reviewed.
 
 ## Owns
 
-`packages/server/src/sites/door/**`, platform migrations 4578 and 4579, the line `door-clean` in the cron list, `packages/server/src/images/**`, `packages/site/src/client/ticket.ts` (a new file; if TWS7 is not in `main` it is merged after it); `tools/kpi/sites/kws9.mjs`.
+`packages/server/src/sites/door/**`, platform migrations 4578 and 4579, the line `door-clean` in the cron list, `FUNCTION_FILES` in `tools/build/functions.mjs`, `packages/server/src/images/**`, `packages/site/src/client/ticket.ts` (a new file in the package of TWS7); `tools/kpi/sites/kws9.mjs`.
 
 ## Out of scope
 
@@ -101,7 +104,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | --- | --- | --- | --- | --- | --- | --- |
 | TWS18S01 | The door and tickets | build | 4578 and its functions, the job, order of checks, tickets, counters | opus, high | opus, high | Q45.1801, Q45.1802, Q45.1805, Q45.1806 |
 | TWS18S02 | The sum, and without script | build | `altcha-lib`, `confirm`, `suspect`, the script's part | opus, high | opus, high | Q45.1801, Q45.1803 |
-| TWS18S03 | Safe pictures | build | `safePicture`, hostile files | opus, high | opus, high | Q45.1804 |
+| TWS18S03 | Safe pictures | build | `safePicture`, its WebAssembly in the hosted function, hostile files | opus, high | opus, high | Q45.1804 |
 | TWS18S04 | Measuring | test | KWS9 | opus, high | opus, high | KPIs |
 | TWS18S05 | Independent review | review | the list above | opus, high | fable, high | all |
 | TWS18S06 | Acceptance | accept | `docs/HOWTO.md` "Add a public endpoint to sites", `THIRD_PARTY.md` | sonnet, medium | opus, high | all |

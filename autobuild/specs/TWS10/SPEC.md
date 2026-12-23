@@ -14,8 +14,8 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
   confirmation on a durable medium with content, date and time.
 
 ```ts
-export interface PaymentPurpose { key: string; paid(tx, p: PaymentRow): Promise<void>; expired(tx, p): Promise<void>; refunded(tx, p, amountMinor: number): Promise<void> }
-export function preparePayment(tx, input: { purpose; referenceId; commandId; currency; lines: { name; quantity; unitMinor }[]; email; automaticTax; successUrl; cancelUrl }): Promise<{ paymentId; payUrl }>;   // payUrl: the tenant's own workspace host, /api/pay/<token>; the client app alone holds the key
+export interface PaymentPurpose { key: string; paid(tx, p: PaymentRow): Promise<void>; expired(tx, p): Promise<void>; refunded(tx, p, amountMinor: number): Promise<void>; disputed(tx, p): Promise<void>; differs(tx, p): Promise<void> }
+export function preparePayment(tx, input: { purpose; referenceId; commandId; currency; lines: { name; quantity; unitMinor; kind: 'item' | 'delivery' }[]; email; automaticTax; successUrl; cancelUrl }): Promise<{ ok: true; paymentId; payUrl } | { ok: false; code: 'account_not_ready' | 'tenant_restricted' }>;   // payUrl: the tenant's own workspace host, /api/pay/<token>; the client app alone holds the key
 export function refundPayment(db, actor, input: { paymentId; amountMinor; commandId }): Promise<PaymentRow>;
 ```
 
@@ -88,7 +88,7 @@ export interface PartDef<C> {
 Data that is read at every showing comes from a loader (`packages/server/src/sites/loaders.ts`, TWS1):
 `registerSiteLoader(key: string, loader: { live: boolean; load(site: LiveSite, section: SiteSection, language: string): Promise<unknown> })`. A page with a `live` loader is not kept.
 
-A part works without script, passes axe, uses logical directions and the site's colour variables only. Every variant is added to
+A part works without script, passes axe, uses logical directions and the site's colour variables only, and writes **no `style` attribute**: `style-src 'self'` drops it silently, so a look goes into a class of `siteCss`. Every variant is added to
 the example sites, which KWS1 and KWS2 measure.
 
 ## Rules that hold for every step
@@ -101,6 +101,8 @@ the example sites, which KWS1 and KWS2 measure.
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -114,9 +116,9 @@ the example sites, which KWS1 and KWS2 measure.
 - **Q45.1001 Binding.** Setting `sites`/`shop`: `{ typeId, name, price, description?, imageId?, active?, soldOut? }`, one currency a site, countries served, one delivery fee or collection only, days for withdrawal (14 at least), terms page. A record is shown only if the binding's own policy may read it and `active` is true.
 - **Q45.1002 The part `shop`** (feature `sites.shop`; needs `payments.tenant`): list, product page, basket, order page. Works without script. Prices include tax and say so; the delivery fee is shown before the order.
 - **Q45.1003 The basket** is a signed cookie `__Host-vs_k` (needed for the service, no consent): product ids and quantities, at most 50 lines, 24 hours. It holds no price.
-- **Q45.1004 The order.** 4535 `tenant.site_orders`: `id`, `number` (per tenant, without gaps promised), `site_id`, `version_id`, `person jsonb`, `delivery jsonb`, `currency`, `total_minor`, `state` (`started`, `paid`, `sent`, `cancelled`, `refunded`, `withdrawn`), `payment_id`, `visitor_id`, `terms_version`, times; 4536 `site_order_lines`: name, price and quantity as
+- **Q45.1004 The order.** 4535 `tenant.site_orders`: `id`, `number` (per tenant, without gaps promised), `site_id`, `version_id`, `person jsonb`, `delivery jsonb`, `currency`, `total_minor`, `state` (`started`, `check`, `paid`, `sent`, `cancelled`, `refunded`, `withdrawn`), `disputed`, `payment_id`, `visitor_id`, `terms_version`, times; 4536 `site_order_lines`: name, price and quantity as
   they were. The server reads each price at that moment; if the sum differs from the one shown, the page shows the new one and asks again.
-- **Q45.1005 Paying.** order, entry (`order`, held) and `preparePayment` with purpose `site.order` are written in one change; the browser goes to `payUrl`. `paid` moves the order, calls `recordSiteOutcome` (`sale`, `typeId` null, the order's id, the amount), then `releaseEntry(tx, entryId, outcomeId)`, whose job writes the lead into that outcome, and sends the confirmation, all in the payment's transaction or as its jobs. `expired` cancels. `refunded` lowers the outcome's amount by `changeSiteOutcome`. `form-action` of the shop page names the tenant's workspace host and Stripe's payment page.
+- **Q45.1005 Paying.** order, entry (`order`, held) and `preparePayment` with purpose `site.order` are written in one change; the browser goes to `payUrl`. `paid` moves the order, calls `recordSiteOutcome` (`sale`, `typeId` null, the order's id, the amount), then `releaseEntry(tx, entryId, outcomeId)`, whose job writes the lead into that outcome, and sends the confirmation, all in the payment's transaction or as its jobs. `expired` cancels (money that still comes in afterwards revives the order). `refunded` lowers the outcome's amount by `changeSiteOutcome`; a lost dispute counts like a full refund, an open one only marks the order. `differs` puts the order into the state `check`: not confirmed, the admins told, to be accepted or paid back in full, and the customer reads that the company will be in touch. `form-action` of the shop page names the tenant's workspace host and Stripe's payment page.
 - **Q45.1006 The button** in every language of the catalog says that the order obliges to pay; before it stand products, total, delivery, seller, withdrawal right and terms.
 - **Q45.1007 Withdrawal.** Two ways to the same function `withdrawOrder(tx, orderId)`, which writes the state `withdrawn` with the time once. (a) On every page of a site for as long as one of its orders is within its period, also when the part `shop` or `sites.shop` has been switched off or the tenant is restricted: order number and e-mail → the same answer whether found or not → "confirm withdrawal".
   (b) **Without the site**: the order's confirmation mail carries a link to `/api/withdraw/<token>` on the tenant's own workspace host (the client app), a plain page of ours that names the company and the order, with "confirm withdrawal". It works for the whole period when the site is paused, stopped by staff, switched off for all, or the tenant is restricted or shut: the route asks neither the feature nor the stage. The host gives the tenant;
@@ -124,7 +126,7 @@ the example sites, which KWS1 and KWS2 measure.
   Both ways answer with a mail with content, date and time, and a notice to the tenant. Refunding is the tenant's press (`sites.orders.refund`), with a reminder before the 14 days end; `sites.withdrawals.list|answer` show what is open.
 - **Q45.1011 In `restricted`** (`siteMode` of TWS1, Q45.115) the shop shows its products and takes no basket and no order; `preparePayment` refuses too. A payment begun before is finished. `sites.orders.list|get|sent|cancel|refund` and `sites.withdrawals.list|answer` carry `lockExempt`, also in `shut`: the customer has paid and the law's periods run on.
 - **Q45.1008 The tenant's side**: `sites.orders.list|get|sent|cancel|refund`, `sites.withdrawals.list|answer` (grant `customize`, refund with a fresh sign-in).
-- **Q45.1009 Tax**: `automaticTax` when the tenant switched Stripe Tax on in its own account; else the price is final and the tenant's rate from the binding is shown. Posting to the books waits for T15I: event `site.order.paid`.
+- **Q45.1009 Tax**: every price and the delivery fee include tax, and are sent so (TWS9, Q45.910); the sum shown is the sum charged in every case. `automaticTax` when the tenant switched Stripe Tax on in its own account, which then only says how much of the price is tax; else the price is final and the tenant's rate from the binding is shown. Posting to the books waits for T15I: event `site.order.paid`.
 - **Q45.1010 Erasing**: personal data of an order 7 years after it (bookkeeping), then emptied; joins `eraseSitePerson`, which answers "kept by law until".
 
 ## KPIs of this track

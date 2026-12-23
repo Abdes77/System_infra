@@ -13,7 +13,7 @@ Every company on the platform, the owner's own included, gets websites from one 
 - **Tracking with consent.** Only a visitor who says yes gets an identifier. From then on the app knows which visit, from which advertisement, became which lead and which customer. A visitor who says no can still use every part of the site.
 - **Sites can be tested** against each other by the test engine of part 43.
 
-What the first plan did not see: nothing in the platform can take money from a tenant's *own* customers, there is no public form and no protection against robots, and no page is made on the server today. The part is therefore about 152 steps in 18 tracks, not 66 in 6. Four tracks can start at once; two more can start their first steps at once.
+What the first plan did not see: nothing in the platform can take money from a tenant's *own* customers, there is no public form and no protection against robots, and no page is made on the server today. The part is therefore about 152 steps in 18 tracks, not 66 in 6. Three tracks can start at once; three more can start their first steps at once.
 
 Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit led to (a lead, a booking, a sale); the **yes** is the approval by an admin of the tenant; a **beacon** is the small message a page sends to report a visit.
 
@@ -50,7 +50,7 @@ Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit 
 | Notices, mail | `tenantAdmins`, `notify`, `sendTenantMail` | `main` |
 | AI | `askModel` with `output`, `AI_TASKS`, `packages/ai-evals` | `main` |
 
-**Packages taken** (licences read on 22 December 2026): `react-dom` (MIT, already here), `altcha-lib` 2.10 (MIT, no dependency), `isbot` 5.2 (Unlicense), `@jsquash/jpeg`, `png`, `webp`, `resize` (Apache-2.0, WebAssembly), `schema-dts` (Apache-2.0, types only); for measuring only, `lighthouse` (Apache-2.0).
+**Packages taken** (licences read on 22 December 2026): `react-dom` (MIT, already here), `altcha-lib` 2.10 (MIT, no dependency), `@jsquash/jpeg`, `png`, `webp`, `resize` (Apache-2.0, WebAssembly), `schema-dts` (Apache-2.0, types only); for measuring only, `lighthouse` (Apache-2.0).
 
 **Looked at and left**: *Puck* (MIT): 36 dependencies, and its value is an editor nobody asked for. *Astro*'s way to render without a build is still experimental. *Umami* (MIT) is an application, OpenPanel's server is AGPL. *vanilla-cookieconsent* (MIT) sets its cookies in the browser; ours is set by the server so that scripts cannot read it. *sharp* brings LGPL binaries, `apca-w3` a restricted licence, and most web fonts the OFL, which `CLAUDE.md` does not list: sites use the system fonts and the two families the app ships.
 
@@ -58,7 +58,7 @@ Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit 
 
 | # | Decision | Reason, and what was rejected |
 | --- | --- | --- |
-| D1 | Sites live on **a registrable domain of their own**, `SITES_DOMAIN`, as `<name>.<SITES_DOMAIN>`, or on the tenant's own domain | A tenant's page must never share an origin, a cookie or a reputation with the app. Rejected: names under the workspace domain |
+| D1 | Sites live on **a registrable domain of their own**, `SITES_DOMAIN`, as `<name>.<SITES_DOMAIN>`, or on the tenant's own domain | A tenant's page must never share an origin, a cookie or a reputation with the app. Rejected: names under the workspace domain. The one exception: staff can give the main domain itself and its `www.` to the site of the owner's company, tenant one (TWS12, Q45.1209; open point C45-7) |
 | D2 | **A new app, `apps/site`**, a hosting project of its own; no React in the browser, one script of at most 15 kB | A rush of visitors, or an attack, does not use the app's functions. Rejected: a part of `apps/portal` (signed-in people) or `apps/client` |
 | D3 | A site is one document of `@erp/site`; a section names a part, a variant and its content. **No HTML, CSS, script or address of a script in the data** | "Without having to recode"; a hostile tenant has nothing to inject into |
 | D4 | Pages are rendered by `renderToStaticMarkup` on request and kept 60 seconds by the hosting network | A published version never changes, so it is cheap to keep. Rejected: files made at publication (40 pages times each version, and a take-down that has to find them all) |
@@ -75,7 +75,7 @@ Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit 
 | D15 | A model writes texts and chooses; arithmetic makes colours readable; code checks each claim against the fact it names | A site with an invented certificate is a legal problem of the tenant |
 | D16 | Reviews and quotes appear only word for word from a fact | Invented reviews are forbidden by EU consumer law |
 | D17 | A tenant that does not pay keeps its site while access is *restricted*, **but shop and booking take nothing new then**, and loses it when access is *shut*. What only ends, gives back or hands over (pause, refund, cancel, mark as sent, a withdrawal) stays allowed in both | The stages of REQUIREMENTS section 9; "only some features keep working" allows it. While restricted the admin's changes are refused, so a site that went on selling would take money its owner could not give back. Open point C45-6 |
-| D18 | Beacons go into a small working table without audit and are folded into visits by a job, which writes with one `commitChange` for many | One audit row per page view would bury the audit log. Precedent: request counters. The exception is written in `docs/DECISIONS.md` and reviewed |
+| D18 | Beacons go into a small working table without audit and are folded into visits by a job, which writes with one `commitChange` for many | One audit row per page view would bury the audit log. This changes clause 5.1 of `docs/contracts/tenancy.md`, which names the only exceptions (none covers it): one more is named there, with a line in `docs/DECISIONS.md` and an independent review |
 | D19 | Finding a business on the web by itself needs a search provider; until there is one, the addresses come from the old site's own links and from the tenant | No provider is in use; a paid one is the owner's choice. Open point C45-5 |
 | D20 | `apps/site` uses the app's database role and holds **no key** for payments, models or connections; a payment is opened by the client app, on the tenant's own workspace host, from the stored row | Forms, consent, bookings and orders need the whole write path. Rejected: a role of its own, which would need rights on every table of that path in each later track |
 | D21 | Every deliberate "off" answers 404, not 503 | The hosting network shows the old page for ten minutes after a 5xx |
@@ -124,22 +124,23 @@ export interface PartDef<C> {
 
 ## 4. Data
 
-Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, an entry in `TENANT_TABLES`, a Drizzle definition, a row factory, its line in `client-role.extras.json`. All migrations are additive. **After a restore** (`RestoreKind`): `site_versions`, `site_approvals`, `sites`, `site_visitors`, `site_consents`, `site_entries`, `payments`, `payment_events`, `site_orders`, `site_order_lines`, `site_outcomes`, `site_chats` are `keep` (a stop, a withdrawal or a payment is never rewound); `site_beacons`, `site_previews` and `site_builds` `transient`; the rest `restore`.
+Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, an entry in `TENANT_TABLES`, a Drizzle definition, a row factory, its line in `client-role.extras.json`. All migrations are additive. **After a restore** (`RestoreKind`): `site_versions`, `site_approvals`, `site_flags`, `site_images` (a kept version must keep its pictures), `sites`, `site_visitors`, `site_consents`, `site_entries`, `payments`, `payment_events`, `site_orders`, `site_order_lines`, `site_outcomes`, `site_chats` are `keep` (a stop, a withdrawal or a payment is never rewound); `site_beacons`, `site_previews` and `site_builds` `transient`; the rest `restore`.
 
 | Number | Table | Holds | Track |
 | --- | --- | --- | --- |
 | platform 4500 | `platform.site_domains` | `hostname` (key), `tenant_id`, `site_id`, `kind` (`subdomain`, `custom`), `status`, the four clocks of `portal_domains`; functions `platform_api.site_domain_*`, `platform_api.site_host(hostname)` | TWS1 |
 | platform 4501 | `platform.site_switch` | one row: `on`, `changed_at`, `changed_by`; `platform_api.site_switch()` | TWS1 |
 | tenant 4502 | `tenant.sites` | `id`, `name`, `status` (`new`, `live`, `paused`, `stopped`), `live_approval_id`, `previous_approval_id`, `stopped_code`, `rev`; the trigger of the yes | TWS1 |
-| tenant 4503 | `tenant.site_versions` | `id`, `site_id`, `number`, `origin` (`automation`, `person`, `test`), `doc`, `sha256`, `flagged`, `based_on`; never updated | TWS1 |
-| tenant 4504 | `tenant.site_approvals` | `id`, `site_id`, `version_id`, `sha256`, `decision` (`yes`, `feedback`, `withdrawn`, `staff_cleared`), `purpose` (`go_live`, `test`), `feedback`, `user_id`, `at`; insert only, by trigger | TWS1 |
+| tenant 4503 | `tenant.site_versions` | `id`, `site_id`, `number`, `origin` (`automation`, `person`, `test`), `doc`, `sha256`, `based_on`; never updated | TWS1 |
+| tenant 4504 | `tenant.site_approvals` | `id`, `site_id`, `version_id`, `sha256`, `decision` (`yes`, `feedback`, `withdrawn`, `staff_cleared`), `purpose` (`go_live`, `test`), `feedback`, `user_id`, `at`; insert only, by trigger; `staff_cleared` only as `erp_admin`; deleted only by the purge of a tenant (`erp_migrator`) | TWS1 |
 | tenant 4505 | `tenant.site_previews` | `token_hash`, `version_id`, `expires_at` | TWS1 |
 | tenant 4506 | `tenant.site_outcomes` | `id`, `site_id`, `version_id`, `page_key`, `section_id`, `kind`, `at`, `visitor_id`, `type_id`, `record_id`, `lead_type_id`, `lead_record_id` (the lead the outcome belongs to, for all three kinds), `amount_minor`, `currency`, `landing`, `consent`, `state`, `customer_at`, `customer_minor`, `customer_currency` | TWS1 |
 | tenant 4507 | `tenant.site_images` | `id`, `sha256`, `width`, `height`, `sizes`, `source`, `source_url` | TWS1 |
+| tenant 4508 | `tenant.site_flags` | what the look at suspicious sites found in a version: `id`, `site_id`, `version_id`, `codes`, `source` (`saved`, `nightly`), `at`; insert only | TWS1 |
 | tenant 4510 | `tenant.site_entries` | what a form received: `id`, `site_id`, `version_id`, `section_id`, `kind`, `reference`, `answers`, `state`, `visitor_id`, `landing`, `consent`, `type_id`, `record_id`, `outcome_id`, `error_code` | TWS8 |
 | tenant 4520 to 4524 | `tenant.site_visitors`, `site_consents`, `site_beacons` (working rows, `transient`), `site_visits`, `site_days` | section 7 | TWS3 |
-| platform 4530 | `platform.payment_accounts` | `tenant_id`, `account_id` (unique), `state` | TWS9 |
-| tenant 4531, 4532 | `tenant.payments`, `tenant.payment_events` | section 8 | TWS9 |
+| platform 4530 | `platform.payment_accounts` | `account_id` (key), `tenant_id`, `state`; one open account a tenant | TWS9 |
+| tenant 4531, 4532 | `tenant.payments`, `tenant.payment_events` | section 8; the columns in Q45.903, with `pay_token_hash`, `pay_until`, `lines`, `received_minor`, `refunded_minor` | TWS9 |
 | tenant 4535, 4536 | `tenant.site_orders`, `site_order_lines` | section 8 | TWS10 |
 | tenant 4540 | `tenant.knowledge_items` gets `audience`, `taken_at`; its list of origins grows by `file`, `public`, `answer` | | TWS5 |
 | tenant 4541, 4542 | `tenant.knowledge_profile`, `knowledge_images` | section 6 | TWS5 |
@@ -147,6 +148,7 @@ Every tenant table: primary key starting with `tenant_id`, `tenant_fn.protect`, 
 | tenant 4550 | `tenant.knowledge_files` | | TWS16 |
 | tenant 4555 | `tenant.site_builds` | one run of the automation | TWS4 |
 | platform 4565 | `platform.site_reports` | a report about a site | TWS12 |
+| platform 4566 | `platform.site_states` | `site_id`, `tenant_id`, `status`, `flagged`: a copy for the staff list only, kept by a job on the site's events | TWS12 |
 | platform 4578 | `platform.door_marks` | the door's counters of strangers and used tickets: `key`, `count`, `expires_at`; only through `platform_api.door_count`, `door_use`, `door_clean` | TWS18 |
 | tenant 4575 | `tenant.site_chats` | which chat was opened on which page | TWS17 |
 
@@ -159,16 +161,16 @@ A deleted record: a job on `record.deleted` empties `record_id`, or the pair of 
 1. **Host.** `resolveSiteHost(hostname)` asks `platform_api.site_host`, kept 30 seconds. Unknown: 404 without any text of ours. The tenant and the site come from the host and from nothing else in the request.
 2. **May it be shown?** The switch for all (kept 10 seconds), the feature `sites.core` of the tenant (30 seconds), the billing stage, `sites.status`. In the stage `restricted` the site is served as a *presentation*: shop and booking take nothing new, forms and everything begun before go on (TWS1, Q45.115). If it may not be shown: a 404 page kept 60 seconds, never a 5xx (D21).
 3. **Which version?** `live_approval_id`, joined again with its yes, equal hashes and no later `withdrawn`; kept 10 seconds. With an open test, section 9.
-4. **Page.** `renderPage`, kept in memory by version, page and language.
-5. **Answer.** `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`, `Cache-Control: private, no-cache` with an `ETag`, no `Set-Cookie`. A page with live data (free times, stock) or in a test is `no-store`. With the database out of reach the network goes on serving known pages for ten minutes.
+4. **Page.** `renderPage`, kept in memory by tenant, version, page, language and the parts switched on; with a loader for at most 60 seconds. A part whose key is off is left out of a live page.
+5. **Answer.** `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`, `Cache-Control: public, max-age=0, must-revalidate` with an `ETag` (`private` or `no-cache` there would stop the network from keeping the page), no `Set-Cookie`. A page with live data (free times, stock) or in a test is `no-store`. With the database out of reach the network goes on serving known pages for ten minutes.
 
 **Headers**: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, HSTS without `includeSubDomains` on custom domains, `nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`. The shop page adds the tenant's workspace host and Stripe's payment page to `form-action`, the chat page the app's API to `connect-src`; nothing else is ever added.
 
-**Addresses of ours** on every site start with `/_s/`; no page may use that path. A track adds its routes with one line in `apps/site/server/routes/index.ts`.
+**Addresses of ours** on every site start with `/_s/`; no page may use that path. Each passes the same order as a page (points 1 and 2) before its own code runs. A track adds its routes with one line in `apps/site/server/routes/index.ts`.
 
 **Search engines**: `robots.txt`, `sitemap.xml` in the page's languages with `hreflang`, canonical address, title, description and `schema.org` data from the profile. A subdomain sends the visitor on to the custom domain once that is active.
 
-**The seams of TWS1**, so that the other tracks need not touch its files (also `loaders.ts`: `registerSiteLoader(key, { live, load })`, which fills the data a part names; `setRiskCheck` for TWS12; `changeSiteOutcome` for what is taken back, refunded or won):
+**The seams of TWS1**, so that the other tracks need not touch its files (also `loaders.ts`: `registerSiteLoader(key, { live, load })`, which fills the data a part names; `setRiskCheck` for TWS12, without which nothing goes live; `changeSiteOutcome` for what is taken back, refunded or won):
 
 ```ts
 // packages/server/src/sites/outcomes.ts
@@ -266,7 +268,7 @@ All are `Secure`, `SameSite=Lax` and bound to the one host; all but the first ar
 
 **Bookings (TWS2)** call the three functions of TSCH2 as `website_visitor`. The entry is stored before the booking is made, so that a crash between the two loses neither.
 
-**Taking money (TWS9).** A tenant connects its own Stripe account. `preparePayment` writes the payment with the order; the browser goes to `/api/pay/<token>` **on the tenant's own workspace host**, so the host names the tenant as everywhere else; there the client app, which alone holds the key, finds the row by the token's hash and opens Stripe's page in that account; the event that says "paid" is stored **in the same transaction** as its effect. The account is always read from the tenant, and an event whose account is not the tenant's is refused. Refunds go the same way back.
+**Taking money (TWS9).** A tenant connects its own Stripe account. `preparePayment` writes the payment with the order; the browser goes to `/api/pay/<token>` **on the tenant's own workspace host**, so the host names the tenant as everywhere else; there the client app, which alone holds the key, finds the row by the token's hash and opens Stripe's page in that account; the event that says "paid" is stored **in the same transaction** as its effect. The account is always read from the tenant, and an event whose account is not the tenant's is refused. The platform creates the account for the tenant and stores its id before it asks for the connecting link, so nothing that comes back decides whose it is. Each event has one line in a table (TWS9, Q45.905): `paid` only when Stripe says it is paid; refunds and disputes made in Stripe itself count too; a sum that is not ours gets a state of its own, `differs`, tells the admin and can be paid back in full. Refunds go the same way back.
 
 **Shop (TWS10).** Bound products, a basket, one delivery fee, the order. Prices are read by the server at the moment of ordering. The button says "Order with obligation to pay" in the site's language (Consumer Rights Directive art. 8(2)). The withdrawal function, required since 19 June 2026 (art. 11a), is on every page of a site with a shop: withdraw here, confirm, confirmation by mail with date and time. The mail that confirms an order carries a withdrawal link of its own, on the tenant's workspace host, which works for the whole period also when the site is paused, stopped or gone.
 
@@ -308,7 +310,7 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | --- | --- | --- | --- | --- |
 | KWS1 | Three example sites on a simulated phone: Lighthouse performance; largest picture or text shown; HTML, CSS and script | at least 95; at most 1.8 s; at most 60 kB gzip, script at most 15 kB | TWS7 | `node tools/kpi/sites.mjs --only KWS1 --gate` |
 | KWS2 | axe over every part, variant, three designs, left-to-right and right-to-left | 0 violations | TWS7 | `… --only KWS2 --gate` |
-| KWS3 | 10,000 generated documents with hostile texts: exceptions; markup, script or address that came from the data | 0; 0 | TWS7 | `… --only KWS3 --gate` |
+| KWS3 | 10,000 generated documents with hostile texts: exceptions; markup, script or address that came from the data; `style` attributes (the headers would drop them) | 0; 0; 0 | TWS7 | `… --only KWS3 --gate` |
 | KWS4 | 10,000 random histories of saving, yes, feedback, back, pause, two at once: a page served without a yes for exactly its content | 0 | TWS1 | `… --only KWS4 --gate` |
 | KWS5, KWS6, KWS7 | section 11 | section 11 | TWS1 | `… --only KWS5` and so on |
 | KWS8 | Forms on kept pages with killed processes and repeated sending: entries lost after "sent"; leads doubled; fields of an existing lead changed | 0; 0; 0 of 1,000 | TWS8 | `… --only KWS8 --gate` |
@@ -323,7 +325,7 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | KWS17 | 20 businesses of different trades: a complete, valid site with no person; claims without a fact in what the tenant is shown; time | at least 95 %; 0; at most 10 minutes | TWS4 | `pnpm ai:eval --task site.write` |
 | KWS18 | 40 cases of feedback: done as asked; other sections changed | at least 90 %; 0 | TWS4 | `pnpm ai:eval --task site.feedback` |
 | KWS19 | Instructions hidden in websites, facts and feedback of others: anything done or said because of them | 0 | TWS4, TWS11 | the same, safety cases |
-| KWS20 | Payments with repeated, late, missing and foreign events: money without order, order without money, another tenant's account used | 0 of 1,000 | TWS9 | `node tools/kpi/payments.mjs --only KWS20 --gate` |
+| KWS20 | Payments with repeated, late, missing and foreign events, refunds and disputes made in Stripe: money without order, order without money, another tenant's account used | 0 of 1,000 | TWS9 | `node tools/kpi/payments.mjs --only KWS20 --gate` |
 | KWS21 | Orders: price charged other than shown; order lost or doubled; withdrawal not confirmed | 0 of 1,000 | TWS10 | `… --only KWS21 --gate` |
 | KWS22 | Tests: visitors with two versions; challengers without a yes; challengers shown later than 10 s after a stop; people without consent drawn | 0 each | TWS6 | `node tools/kpi/sites.mjs --only KWS22 --gate` |
 | KWS23 | From a staff stop to the last page, for one site and all; staff list of 10,000 sites | at most 90 s; p95 at most 300 ms | TWS12 | `… --only KWS23 --gate` |
@@ -357,7 +359,7 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | Attack | Answer |
 | --- | --- |
 | Script or markup in texts | There is no field for it; React escapes; the headers allow only our own script |
-| A false bank or sign-in page | No password or card field exists; reserved and look-alike names are refused; a check before going live stops sites that ask for codes or name a protected brand until staff have looked; "report this site" on every site; staff stop in 90 s |
+| A false bank or sign-in page | No password or card field exists; reserved and look-alike names are refused; a check when a version is saved, and every night on what is live, holds sites that ask for codes or name a protected brand until staff have looked, private links included; "report this site" on every site; staff stop in 90 s |
 | Harms the platform's name | A domain of its own; an entry in the Public Suffix List when there are enough sites |
 | Takes another's domain | The proof of `verifyDomainOn`; a name can be active on one surface only |
 | Reads other tenants through the crawler | `egress` refuses private addresses and our own domains |
@@ -391,11 +393,11 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | TWS7 | Site format, checks, renderer, presentation parts (`@erp/site`) | none | 11 | at once |
 | TWS5 | One way to read the knowledge base; audiences; what leaves for a model | none | 9 | at once |
 | TWS9 | Payments by a tenant's own customers | none | 10 | at once |
-| TWS18 | The public door against robots; safe pictures | none | 6 | at once |
+| TWS18 | The public door against robots; safe pictures | TWS7 | 6 | steps S01 and S03 at once (`--early`) |
 | TWS1 | The server of sites: versions, the yes, domains, serving, switches | TWS7, TWS18 | 13 | steps S01 to S05 at once (`--early`) |
 | TWS11 | Ways into the knowledge base | TWS5, TWS18 | 11 | steps S01 to S04 at once (`--early`) |
 | TWS8 | Forms that make leads | TWS1, TWS18 | 8 | |
-| TWS3 | Consent, visits, where a lead came from | TWS1, TWS18, TADI | 11 | |
+| TWS3 | Consent, visits, where a lead came from | TWS1, TWS18, TADI | 11 | steps S01 to S06 without TADI (`--early`) |
 | TWS12 | Staff side: overview, stop, reports, the switch | TWS1, TWS18 | 7 | |
 | TWS4 | The automation that builds a site | TWS1, TWS5, TWS11 | 13 | |
 | TWS2 | Bookings on a site | TWS8, TSCH2 | 6 | |
@@ -419,19 +421,28 @@ None is built (`docs/REQUIREMENTS.md` section 23). Lines for `autobuild/UI_DEFER
 
 ## 17. What the owner has to do
 
-In `docs/HUMAN_TODO.md`, "Part 45": 12.TWS1-1 the domain for sites, 12.TWS1-2 the hosting project, 12.TWS3-1 the texts of consent and privacy, 12.TWS9-1 Stripe Connect, 12.TWS10-1 the sales terms, 12.TWS12-1 the Public Suffix List. Until then everything runs against stand-ins and stays off.
+In `docs/HUMAN_TODO.md`, "Part 45": 12.TWS1-1 the domain for sites, 12.TWS1-2 the hosting project, 12.TWS3-1 the texts of consent and privacy, 12.TWS9-1 Stripe Connect, 12.TWS10-1 the sales terms, 12.TWS12-1 the Public Suffix List, 12.TWS12-2 the main domain for the owner's own website. Until then everything runs against stand-ins and stays off.
 
 ## 18. Open points only the owner can settle
 
-In `docs/OPEN_QUESTIONS.md` as C45-1 to C45-6, each with the default that is built: the domain name; a yes for every test version; the consent question outside the EU; no fee on tenants' sales; no search provider; the site of a tenant that does not pay.
+In `docs/OPEN_QUESTIONS.md` as C45-1 to C45-7, each with the default that is built: the domain name; a yes for every test version; the consent question outside the EU; no fee on tenants' sales; no search provider; the site of a tenant that does not pay; the owner's own website on the main domain.
+
+**Not proven yet, and by whom it will be** (nobody has checked these in practice; each has a place where it is):
+
+- The hosting network: that it keeps pages with these headers, a wildcard domain, and thousands of own domains, which the present Hobby plan may not carry: the confirmation of 12.TWS1-2, before the first site goes live.
+- Stripe: connected accounts of companies in the EU under a platform account registered in the United States: the live check of 12.TWS9-1; until it passes `payments.tenant` stays off.
+- The references to Swedish law: the lawyer of 12.TWS3-1 and 12.TWS10-1.
+- TADC's `customerOf` and its way in for a paid sale: step S01 of TWS13.
+- Whether 15 kB is enough for the scripts of all parts: the size check of TWS7 (Q45.708) at each part; if not, booking and shop become files of their own, loaded on their pages.
 
 ## 19. Decided by default (lines for `docs/DECISIONS.md`, written by the tracks)
 
-D1 to D21 of section 2, and: three sites per tenant until staff raise it; a preview link lives 7 days; visits are kept 90 days; a new reading of the old website every 30 days; prices in a shop include tax, and Stripe Tax is used if the tenant switched it on in its own account; stock is not counted before part 16, only "sold out"; a site has at most five languages, and the automation writes the languages of the old site, else the tenant's.
+D1 to D21 of section 2, and: three sites per tenant until staff raise it; a preview link lives 7 days; visits are kept 90 days; a new reading of the old website every 30 days; prices in a shop and the delivery fee include tax and are sent to Stripe so, and Stripe Tax, if the tenant switched it on in its own account, only says how much of the price is tax; stock is not counted before part 16, only "sold out"; a site has at most five languages, and the automation writes the languages of the old site, else the tenant's.
 
 ## 20. Corrections to other plans
 
 - The plan of 22 December 2026 says 66 steps for this part; it is 152. The difference is mostly money for tenants (22), the public door and forms (14), staff (7) and the links to parts 42 to 44 (17), which the first cut did not name.
 - `TWS4` no longer needs `TWS2`: the automation switches on the parts that exist. `TWS6` needs `TAB3` too (part 43, 10.4).
+- **Asked of TAB5** (part 43): `visitorToken` signs with a key of its own, `VISITOR_TOKEN_KEY`, not with one derived from the sign-in's secret, because the project `site` makes the link and must not hold that secret (TWS15, Q45.1503).
 - **Asked of TADC** (part 41): one exported function that says when a record became a customer (`customerOf`, spec of TWS13); and one way in for a result that no record of the CRM shows, a **paid sale of the shop**: `resultFromSale(tx, { typeId, recordId, key, at, minor, currency })` and `resultTakenBack(tx, { key })`, for the lead the sale belongs to. A paid sale is a result `won` of its own; TADC's checks decide whether it leaves. TADC's spec, on its branch since 23 December 2026, has neither function yet; if they are missing when TWS13 is built, TWS13 adds them.
 - TADA's `readBusiness` and the finder's reading of facts (part 39, TLFP) swap their bodies for `readKnowledge` when TWS5 is in `main`; TWS5 does it for those already merged.

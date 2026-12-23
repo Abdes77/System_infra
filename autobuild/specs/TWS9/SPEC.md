@@ -17,10 +17,12 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 The contract for callers:
 
 ```ts
-export interface PaymentPurpose { key: string; paid(tx: TenantWriteTx, p: PaymentRow): Promise<void>; expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>; refunded(tx: TenantWriteTx, p: PaymentRow, amountMinor: number): Promise<void> }
+export interface PaymentPurpose { key: string; paid(tx: TenantWriteTx, p: PaymentRow): Promise<void>; expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
+  refunded(tx: TenantWriteTx, p: PaymentRow, amountMinor: number): Promise<void>; disputed(tx: TenantWriteTx, p: PaymentRow): Promise<void>;   // p.dispute: 'open' | 'won' | 'lost'
+  differs(tx: TenantWriteTx, p: PaymentRow): Promise<void> }                                       // paid, but not our sum: p.received_minor
 export function definePaymentPurpose(p: PaymentPurpose): PaymentPurpose;
 export function preparePayment(tx: TenantWriteTx, input: { purpose: string; referenceId: string; commandId: string; currency: string;
-  lines: { name: string; quantity: number; unitMinor: number }[]; email: string | null; automaticTax: boolean; successUrl: string; cancelUrl: string }): Promise<{ paymentId: string; payUrl: string }>;
+  lines: { name: string; quantity: number; unitMinor: number; kind: 'item' | 'delivery' }[]; email: string | null; automaticTax: boolean; successUrl: string; cancelUrl: string }): Promise<{ ok: true; paymentId: string; payUrl: string } | { ok: false; code: 'account_not_ready' | 'tenant_restricted' }>;   // all prices with tax inside
 export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: string; amountMinor: number; commandId: string }): Promise<PaymentRow>;
 ```
 
@@ -34,6 +36,8 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -44,8 +48,9 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
 
 ## Requirements
 
-- **Q45.901 Accounts.** Platform 4530 `platform.payment_accounts`: `tenant_id` primary key, `provider`, `account_id` unique, `state` (`open`, `ready`, `limited`, `closed`), `updated_at`; reached through `platform_api.payment_account_*` only.
-- **Q45.902 Connecting.** `payments.account.get|connect|disconnect` (feature `payments.tenant`, grant `customize`; `connect` needs a fresh sign-in): Stripe's own pages collect everything; we store the id and what it may do. An account is never moved to another tenant.
+- **Q45.901 Accounts.** Platform 4530 `platform.payment_accounts`: `account_id` primary key, `tenant_id`, `provider`, `state` (`open`, `ready`, `limited`, `closed`), `updated_at`; at most one row a tenant that is not `closed` (a unique index); a closed one stays, so that late events and old payments still find their tenant; reached through `platform_api.payment_account_*` only.
+- **Q45.902 Connecting.** `payments.account.get|connect|disconnect` (feature `payments.tenant`, grant `customize`; `connect` needs a fresh sign-in): **the platform creates the account for the tenant first** (idempotency key from the tenant and the number of its accounts) **and stores its id, and only then asks for the link** to Stripe's pages, which collect everything. So nothing that comes back from Stripe or the browser decides whose account it is: the return address carries no id, and the state is read from Stripe for the stored id.
+  An existing account cannot be brought along by its id. `ready` only if Stripe says it may take payments and pay out. An account is never moved to another tenant.
 - **Q45.903 Payments.** Tenant 4531 `tenant.payments`: `id`, `purpose`, `reference_id`, `command_id` (unique with the tenant), `account_id`, `amount_minor`, `currency`, `lines jsonb` (name, quantity, unit price, kind), `email`, `automatic_tax`, `success_url`, `cancel_url`,
   `pay_token_hash` (unique with the tenant), `pay_until`, `state` (`started`, `waiting`, `paid`, `expired`, `differs`, `partly_refunded`, `refunded`), `dispute` (null, `open`, `won`, `lost`), `received_minor`, `refunded_minor` (default 0; a check keeps it between 0 and `received_minor`), `session_id`, `intent_id`, `created_at`, `paid_at`;
   4532 `tenant.payment_events`: primary key `(tenant_id, event_id)`, `type`, `payment_id`, `at`. `email` is emptied with the order it belongs to (`eraseSitePerson`).
@@ -53,8 +58,27 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
   request of the client app; the row is then read by `pay_token_hash` through `getTenantDb` of that tenant. A token on another tenant's host is an unknown token: a plain 404. No table of the platform knows tokens and no other tenant is looked at. The route needs no sign-in, counts by `countDoor`, opens Stripe's page **from the stored row alone** with our payment id as
   Stripe's idempotency key, stores `session_id` and sends the browser on; opened twice, it is the same page. After `pay_until` (1 hour), or in any state but `started`, it shows a sentence and the way back (`cancel_url`). `success_url` and `cancel_url` must lie on an active address of the tenant's own sites, checked when they are stored. It answers while the tenant is
   `restricted`, for a payment begun before; `preparePayment` itself refuses then. So the app of the public sites never holds the key that can act on every connected account. Amounts are whole minor units and at least Stripe's minimum.
+  `preparePayment` refuses with `account_not_ready` unless the account is `ready`, with `tenant_restricted` in `restricted` or `shut`, and the caller shows a sentence before anything is ordered.
 - **Q45.905 Events.** `POST /api/hooks/payments` on the client app: signature; `account` → tenant; the session or intent must belong to a payment **of that tenant**; then one `commitChange` that stores the event id, moves the state and calls the purpose's handler in the same transaction. A
-  failure stores nothing, so Stripe's repeat works. Late, repeated and swapped events end in the same state. Amount and currency must equal ours, else state stays and an alarm is raised.
+  failure stores nothing, so Stripe's repeat works. Late, repeated and swapped events end in the same state: a change is made only along this table, and money that came in wins over `expired`.
+
+  | Event of the connected account | State | Handler of the purpose |
+  | --- | --- | --- |
+  | `checkout.session.completed` with `payment_status` `paid`, sum and currency ours | `started`, `waiting`, `expired` → `paid` | `paid` |
+  | the same with `payment_status` `unpaid` (a method that pays later) | `started` → `waiting` | none; the customer reads "we wait for your payment" |
+  | `checkout.session.async_payment_succeeded` | as the first line | `paid` |
+  | `checkout.session.async_payment_failed` | `waiting` → `expired` | `expired` |
+  | `checkout.session.expired` | `started` → `expired` | `expired` |
+  | paid, but sum or currency is not ours | → `differs`; `received_minor` is what came in | `differs`: the admins are told at once; nothing is delivered; it can be paid back in full or accepted (`payments.accept`, then `paid`) |
+  | `charge.refunded`, whoever made it, also in Stripe's own dashboard | `refunded_minor` = Stripe's total for the charge; → `partly_refunded` or `refunded` | `refunded` with the difference to what we knew, so our own refund counts once |
+  | `refund.failed` | `refunded_minor` lowered to Stripe's total | `refunded` with a negative difference; the admins are told |
+  | `charge.dispute.created`, `charge.dispute.closed` | state unchanged; `dispute` `open`, then `won` or `lost` | `disputed`; the admins are told with the last day to answer in Stripe |
+  | `account.updated` | the account `open`, `ready` or `limited` | none |
+  | `account.application.deauthorized` | the account `closed`; open payments `expired` after a day | `expired`; a refund is then refused with `account_closed` and points to Stripe |
+  | any other | noted, nothing changes | none |
+
+  An event before the one it follows (a refund before `paid`) asks Stripe for the present state of the payment instead of guessing.
+- **Q45.910 Tax is always inside the price.** Every line and the delivery fee go to Stripe with `tax_behavior: 'inclusive'`, with Stripe Tax on or off, so Stripe's sum is our sum and tax never comes on top. A test with Stripe Tax on, in three countries, proves it against the recorded answers and in `pnpm test:live payments`.
 - **Q45.906 Looking again.** A job asks Stripe about payments `started` for over 30 minutes and once a day about yesterday's, so that a lost event is found.
 - **Q45.907 Refunds.** `refundPayment(db, actor, { paymentId, amountMinor, commandId })`: never more than `received_minor` less `refunded_minor`, read under a row lock, also with two calls at once; the grant `customize` and a fresh sign-in (the list of grants is a frozen contract; a grant of its own is not worth changing it).
 - **Q45.908 Never.** No card data, no key and no full event in logs, audit rows or answers. The platform takes no fee; the field for one (`application_fee_amount`) is not sent.
@@ -64,7 +88,7 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS20 money | 1,000 histories with repeated, late, missing, swapped and foreign events and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another tenant's account, 0 refunded beyond what was paid | `node tools/kpi/payments.mjs --only KWS20 --gate` |
+| KWS20 money | 1,000 histories with repeated, late, missing, swapped and foreign events, methods that pay later, refunds and disputes made in Stripe, sums that differ, and killed processes: 0 paid without effect, 0 effect without payment, 0 use of another tenant's account, 0 refunded beyond what was paid | `node tools/kpi/payments.mjs --only KWS20 --gate` |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
 ## What changes for people using the app
@@ -104,7 +128,7 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | TWS9S02 | Tables | build | 4530 to 4532, functions, grants | opus, high | opus, high | Q45.901, Q45.903 |
 | TWS9S03 | Connecting | build | procedures, states | opus, high | opus, high | Q45.902 |
 | TWS9S04 | Starting a payment | build | `preparePayment`, `/api/pay/:token`, crash cases | opus, high | opus, high | Q45.904 |
-| TWS9S05 | Events | build | the route, one transaction, foreign events | opus, high | fable, high | Q45.905 |
+| TWS9S05 | Events | build | the route, one transaction, each line of the table, foreign events | opus, high | fable, high | Q45.905, Q45.910 |
 | TWS9S06 | Looking again | build | the two jobs | sonnet, medium | opus, high | Q45.906, Q45.909 |
 | TWS9S07 | Refunds | build | limits under a lock | opus, high | fable, high | Q45.907 |
 | TWS9S08 | Measuring | test | KWS20 | opus, high | opus, high | KPIs |

@@ -59,6 +59,8 @@ export function setVersionPicker(pick: VersionPicker): void;
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -72,27 +74,30 @@ export function setVersionPicker(pick: VersionPicker): void;
 - **Q45.101 Platform tables.** 4500 `platform.site_domains`: `hostname` primary key, `tenant_id`, `site_id`, `kind` (`subdomain`, `custom`), `status` (`pending`, `active`),
   `requested_at`, `verified_at`, `checked_at`, `failing_since`; functions `platform_api.site_domain_list|request|activate|deactivate` and `platform_api.site_host(hostname)` →
   tenant, site, tenant status, or nothing. A name active on another surface is refused, on all three, in the functions. 4501 `platform.site_switch` (one row) and `platform_api.site_switch()`.
-- **Q45.102 Tenant tables** 4502 to 4507 as in design section 4: `sites`, `site_versions`, `site_approvals`, `site_previews`, `site_outcomes`, `site_images`. Triggers refuse every
-  update of `site_versions` and `site_approvals`, and the deletion of an approval or of a version that has one; a job deletes versions without a yes after 180 days.
+- **Q45.102 Tenant tables** 4502 to 4508 as in design section 4: `sites`, `site_versions`, `site_approvals`, `site_previews`, `site_outcomes`, `site_images`, `site_flags` (`id`, `site_id`, `version_id`, `codes`, `source` (`saved`, `nightly`), `at`; insert only). Triggers refuse every
+  update of `site_versions`, `site_approvals` and `site_flags`, and the deletion of a site, an approval, a flag, or a version that has an approval, **except when `current_user` is `erp_migrator`** (as `0250` does): `tenant_fn.purge_tenant` runs as it, and a closed account must be deleted whole. A job deletes versions without an approval after 180 days.
 - **Q45.103 The yes.** A row of `site_approvals`: `decision` (`yes`, `feedback`, `withdrawn`, `staff_cleared`), `purpose` (`go_live`, `test`), version, `sha256`, person. A trigger before insert and update on `tenant.sites` refuses a new `live_approval_id` or `previous_approval_id` unless the row is a `yes` of
-  the same tenant, site and version, its `sha256` equals the version's, no later `withdrawn` exists for that version, the site is not `stopped`, and the version is not `flagged` without `staff_cleared`. The same trigger lets a `stopped` site leave that state only by the staff path. So the database proves that a yes row exists; **that a person of the tenant
+  the same tenant, site and version, its `sha256` equals the version's, no later `withdrawn` exists for that version, the site is not `stopped`, and the version has no row in `site_flags` without a later `staff_cleared` of that version. **Who staff is, the database knows by its role**: a row `staff_cleared`, and the change of a `stopped` site to any other state, are refused unless `current_user` is `erp_admin`; the staff procedures write through `getTenantDb(tenantId, 'admin')`, which no public app holds. The trigger functions are `security invoker`, else they would see their owner. So the database proves that a yes row exists; **that a person of the tenant
   gave it is proven in code**: `sites.approve` refuses support staff, an API key, a job and a person without the grant `customize`. With purpose `go_live` it puts the version online in the same change; with `test` it only allows showing it in a test (and becoming the site if it wins). `sites.withdraw` adds `withdrawn` (not for the live version: pause instead). `back` uses the previous approval.
 - **Q45.104 Server module** `packages/server/src/sites/`: `store.ts` (`createSite`, `saveVersion({ siteId, doc, origin, basedOn })` which runs `checkSite` and hashes `canonicalSite(doc)`,
-  `approveVersion`, `giveFeedback` with event `site.feedback.given`, `pauseSite`, `resumeSite`, `goBack`, `stopSite` for staff), `preview.ts`, `images.ts`, and the seams `outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts` below. `setRiskCheck(check)`: until TWS12 sets one nothing is flagged; `saveVersion` stores its answer in `site_versions.flagged`.
+  `approveVersion`, `giveFeedback` with event `site.feedback.given`, `pauseSite`, `resumeSite`, `goBack`, `stopSite` for staff), `preview.ts`, `images.ts`, and the seams `outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts` below. `setRiskCheck(check)`: `saveVersion` asks it and writes a `site_flags` row for what it finds. **Until one is registered (TWS12) `approve` with `go_live` refuses with `site_check_missing`**, so no site goes online unlooked at; tests, the browser suite and the KPIs register a stand-in that passes everything, which a hosted production app refuses to load. `flagVersion(tx, versionId, codes, 'nightly')` is there for the job of TWS12.
+  Changes of a site's state or flags give the event `site.state.changed { siteId }`.
 - **Q45.105 Domains.** A third surface `SITE_DOMAINS`, hosting project `site`, feature `sites.domains`, at most 3 a site; a free subdomain on creation, look-alikes and reserved names refused.
   `reserved()` of all three surfaces also names `SITES_DOMAIN`.
 - **Q45.106 `apps/site`.** `GET` and `HEAD` for pages, `/_s/*` (`GET /_s/ticket` answers `makeTicket` of TWS18), `robots.txt`, `sitemap.xml`. Order: host, switch, feature, billing stage (`shut` does not serve; `restricted` serves, see Q45.115), status, version, page. Unknown host or
   page: a plain 404. **Every deliberate "off"** (switch, feature, shut, paused, stopped) is a 404 page kept 60 s, never a 5xx: the network would answer an error with the old page for the ten minutes of `stale-if-error`. The live version is read joined with its approval (`yes`, equal hash, not withdrawn). Other tracks add routes in `server/routes/index.ts`.
-- **Q45.107 What is kept.** Host 30 s, switch 10 s, live pointer 10 s, rendered pages by version. `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`; browsers `private, no-cache` with `ETag`. `no-store` for
+- **Q45.116 One order for everything.** Every `/_s/` address, reading or writing, passes the same order as a page (host, switch, feature, billing stage, status) before its own code runs, by one function in `serve.ts` that `server/routes/index.ts` puts around each route; a route cannot be added without it, and a test lists the routes and asks each one with every "off". Only the withdrawal function goes on when the shop is off (TWS10, Q45.1007).
+  **A part's own key switched off** while its page is live: the part is left out when the page is rendered, the rest stays (within 90 s, as every "off"), and its endpoint answers 404. The yes still holds: less is shown than was agreed, never more. Switched on again, the part is back.
+- **Q45.107 What is kept.** Host 30 s, switch 10 s, live pointer 10 s. Rendered pages in memory under tenant, site, version, page, language, `siteMode` and the parts switched on, for as long as the version if no loader is named, else for at most 60 s: what a loader gives (`profile.current`, TWS4) changes without a new version. `Vercel-CDN-Cache-Control: max-age=60, stale-if-error=600`; browsers `Cache-Control: public, max-age=0, must-revalidate` with `ETag` (never `private`, `no-cache` or `no-store` on a page that is to be kept: the network then keeps nothing; a page never depends on a cookie). `no-store` for
   previews, `/_s/` answers except style, script and pictures, pages with live data and pages the picker marks. Unknown query values change nothing.
 - **Q45.108 Headers** word for word: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`, `nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`, HSTS (without sub-domains on own domains). A part may add one source from a fixed list in code (Stripe's payment page, the app's API), only on its page.
-- **Q45.109 Previews.** `/_s/preview/<token>`: 7 days, `noindex`, forms and outcomes off, only that version.
+- **Q45.109 Previews.** `/_s/preview/<token>`: 7 days, `noindex`, forms and outcomes off, only that version. A flagged version gets no link (`site_waits_for_staff`), and a link made before is a 404 until staff have cleared it: a private link is enough for a false bank page.
 - **Q45.110 Pictures.** `addSiteImage(tx, siteId, picture, source)` stores what `safePicture` (TWS18) returned, under its hash; served at `/_s/i/<id>/<width>.webp`, unchangeable; an id is looked up inside the host's site only.
 - **Q45.111 Procedures** (feature `sites.core`, grant `customize`): `sites.list|get|create|rename|versions|previewLink|approve|withdraw|feedback|pause|resume|back`, `siteDomains.list|request|verify|remove`; with `sites.edit` also `sites.saveVersion` and `siteImages.add`.
   `approve` takes `{ siteId, versionId, sha256, purpose, expectedRev }`: the person says yes to exactly what was shown.
 - **Q45.112 The site app and the database.** It runs with the role `client`, as `apps/portal` does, because forms, consent, bookings and orders are written through `commitChange` with its audit, outbox and job rows. Pool of 5, statement limit 2 s. It holds no payment key, no model key and no connector key; `/api/health` fails its start-up check if one is set.
-- **Q45.114 Not our own pages.** `requestCrawl` and `crawlSlice`'s callers in `packages/server/src/knowledge/` ask `site_host(host)` first: a website that is one of ours is not read, its facts stay, the source says `own_site`. Otherwise texts written by the automation would become facts that prove themselves. `SITES_DOMAIN` joins the names `egress` refuses.
+- **Q45.114 Is this one of our sites?** `isOwnSite(hostname): Promise<boolean>` in `sites/host.ts`, by `site_host` and `SITES_DOMAIN`, for others to ask. The crawler asks it (TWS11, Q45.1114); this track changes nothing in `knowledge/` or `packages/egress`.
 - **Q45.115 A tenant in `restricted`** (from the failed payment's day 14 to 30). `middleware/stage.ts` then refuses every procedure that is not a read, so the site must not take what its owner cannot serve. `siteMode(site): 'open' | 'presentation'` (`serve.ts`) is `presentation` while the tenant is restricted; pages get it in `base`, routes ask it.
   Presentation and forms go on. **The parts shop and booking take nothing new**: the shop shows its products without a basket, the booking part shows the contact details, and their endpoints answer `site_presentation_only` with a sentence. What was begun before goes on: an order being paid, a booking being cancelled by the visitor, a withdrawal.
   These procedures stay allowed, by the existing mark `lockExempt: true`, because each only ends, gives back or hands over something: `sites.get`, `sites.pause`, `sites.withdraw` (here), `sites.entries.accept|discard` (TWS8), `sites.orders.list|get|sent|cancel|refund` and `sites.withdrawals.list|answer` (TWS10). The mark holds in `shut` too, where an order already paid can still be sent or paid back.
@@ -119,8 +124,9 @@ Nothing until staff switch `sites.core` on. Then an admin can approve and pause 
 
 ## Frozen clauses changed
 
-None expected. If the work needs one, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and
-have it reviewed.
+Section 3 of `docs/contracts/tenancy.md`: **`domain_request` and `portal_domain_request` change.** Today each refuses with `HOSTNAME_TAKEN` a name the other holds; from 4500 on both also refuse one that `platform.site_domains` holds, and
+`site_domain_request` refuses what either of them holds; all three take the same lock on the hostname first. Without it one name could lead to a workspace and to a public site. New lines there: `site_domain_*`, `site_host`, `site_switch`.
+The change gets its line in `docs/DECISIONS.md` (clause and reason, the owner's standing consent) and is part of the independent review of S12. Nothing else is expected; if more is needed, the same way.
 
 ## Owns
 
@@ -144,15 +150,15 @@ Model and effort follow `autobuild/COORDINATION.md` section 13. "Review" is an a
 | Step | Title | Kind | Produces | Build | Review | Covers |
 | --- | --- | --- | --- | --- | --- | --- |
 | TWS1S01 | Platform tables and functions | build | 4500, 4501, a name on one surface only | opus, high | opus, high | Q45.101 |
-| TWS1S02 | Tenant tables, the triggers of the yes | build | 4502 to 4507, attack cases | opus, high | opus, high | Q45.102, Q45.103 |
-| TWS1S03 | Host and switch | build | `host.ts`, `site_switch`, pool and limits, `own_site`, `siteMode` | opus, high | opus, high | Q45.106, Q45.112, Q45.114, Q45.115 |
+| TWS1S02 | Tenant tables, the triggers of the yes | build | 4502 to 4508; attack cases, among them `staff_cleared` and leaving `stopped` as `erp_client`, and a purge of a tenant with approvals | opus, high | opus, high | Q45.102, Q45.103 |
+| TWS1S03 | Host and switch | build | `host.ts`, `site_switch`, pool and limits, `isOwnSite`, `siteMode` | opus, high | opus, high | Q45.106, Q45.112, Q45.114, Q45.115 |
 | TWS1S04 | Domains | build | the third surface | sonnet, medium | opus, high | Q45.105 |
 | TWS1S05 | The seams | build | `outcomes.ts`, `visitor.ts`, `pick.ts`, `loaders.ts` with their defaults | opus, high | opus, high | Q45.104 |
 | TWS1S06 | Pictures | build | `addSiteImage`, serving | sonnet, medium | opus, high | Q45.110 |
 | TWS1S07 | The store with the check of `@erp/site` | build | `store.ts`, `preview.ts` | opus, high | opus, high | Q45.103, Q45.104, Q45.109 |
-| TWS1S08 | `apps/site` | build | the app, headers, keeping, robots and sitemap | opus, high | opus, high | Q45.106 to Q45.108 |
+| TWS1S08 | `apps/site` | build | the app, headers, keeping, robots and sitemap | opus, high | opus, high | Q45.106 to Q45.108, Q45.116 |
 | TWS1S09 | Procedures | build | the contract, its permissions, what stays allowed in `restricted` | sonnet, medium | opus, high | Q45.111, Q45.115 |
 | TWS1S10 | The skeleton end to end | integrate | the browser test; seams fixed; documents | opus, high | opus, high | Q45.113 |
 | TWS1S11 | Measuring | test | KWS4 to KWS7 | opus, high | opus, high | KPIs |
-| TWS1S12 | Independent review | review | the list above; each finding repaired with a case | opus, high | fable, high | Q45.101 to Q45.115 |
+| TWS1S12 | Independent review | review | the list above; each finding repaired with a case | opus, high | fable, high | Q45.101 to Q45.116 |
 | TWS1S13 | Acceptance | accept | documents, `docs/HOWTO.md` "Add an address to sites", `docs/HUMAN_TODO.md` | sonnet, medium | opus, high | all |

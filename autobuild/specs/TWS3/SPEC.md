@@ -3,7 +3,7 @@
 Part 45 (`docs/design/part-45.md`, sections 7, 11, 13). Asks a visitor once, clearly; keeps an identifier and visits only after a yes; and tells for each lead which visit and which advertisement brought it.
 
 Step ids are `TWS3S01` and so on; requirement ids `Q45.<n>`. Migrations 4520 to 4529. Feature key `sites.tracking`. Branch `claude/final-build-tws3`.
-Needs: TWS1, TWS18 and TADI in `main`. Steps S01 to S06 need TWS1 and TWS18 only. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+Needs: TWS1, TWS18 and TADI in `main`. Steps S01 to S06 need TWS1 and TWS18 only and may start before TADI is merged (`claim --early`); S07 needs it. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
 sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
@@ -66,6 +66,8 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
   `client-role.extras.json`, and the restore kind of design section 4. The app's role gets every right on a new table by default: what it
   must not do is refused by a trigger (pattern: `tenant_fn.records_legacy_guard`, `0250`), because `docs/contracts/tenancy.md` 1.5 forbids the
   app's role any call into `tenant_fn` and any grant on single columns. `apps/site` runs with the role `client`, like `apps/portal`. Migrations are additive and use this track's numbers only.
+- **What a stranger causes leaves only ids and codes in the audit row and in the event**: never an answer, a name, an e-mail address, a phone number, a landing or
+  referring address, a visitor's id or a token. Audit rows cannot be deleted (`docs/contracts/tenancy.md` 5.3) and are kept seven years, so what stands there cannot be erased.
 - Jobs: `defineJob`, `enqueueJob(tx, job, payload)` inside the change that causes them, `ctx.idempotencyKey`. A job may be
   killed at any point and may run twice.
 - Built-in text comes from the catalog; a missing environment variable switches the feature off and says so, it never stops an app.
@@ -95,7 +97,7 @@ Counting strangers: `countDoor(key, rule)` of the same folder, never `countReque
 
 | KPI | Target | How it is measured |
 | --- | --- | --- |
-| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows of the visitor left after withdrawal, `site_consents` apart; the question not asked again too early | `node tools/kpi/sites.mjs --only KWS11 --gate` |
+| KWS11 consent | 5,000 generated visits without, with and with withdrawn consent, with and without script: 0 cookies beyond those named, 0 rows or beacons without consent, 0 rows of the visitor left after withdrawal, `site_consents` apart; 0 answers, addresses, landing addresses or visitor ids in the audit log and the events, read as `erp_admin`; the question not asked again too early | `node tools/kpi/sites.mjs --only KWS11 --gate` |
 | KWS12 visits at scale | 10 million beacons of 5,000 tenants with killed jobs: every beacon in exactly one visit; p95 at most 5 s a tenant and tick | `… --only KWS12 --gate` (10,000 in `pnpm verify`) |
 | K1, K2 | pass, with the cases this track adds | `pnpm kpi:k1 --gate`, `pnpm kpi:k2 --gate` |
 
@@ -109,8 +111,9 @@ Visitors of a site with `sites.tracking` on see the question. With it off there 
 
 ## Frozen clauses changed
 
-None expected. If the work needs one, record the clause and the reason in `docs/DECISIONS.md` (the owner's standing consent) and
-have it reviewed.
+Clause 5.1 of `docs/contracts/tenancy.md` ("`commitChange` is the only code that opens a writable tenant transaction, besides …") **gets one more named exception**: `insertBeacon(db, rows)` of `@erp/db`, which opens a transaction of the tenant, inserts into `tenant.site_beacons` and nothing else, and writes
+no audit row and no event. Reason: a page view is no change of the tenant's data but a working row that lives at most a day; one audit row a view would be 10 million rows a day that are kept seven years. The change that makes visits of them goes through `commitChange`. The precedent of the request counters does not cover it: those are platform rows.
+The helper stands beside `runOutboxTransaction`; the test that keeps the list of exports (`packages/db/test/write-path/exports.test.ts`) and the frozen test of the clause name it. The clause, the reason and the line in `docs/DECISIONS.md` are written in S01, and the change is reviewed independently before the merge (S10), as `CLAUDE.md` asks.
 
 ## Owns
 
