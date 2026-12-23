@@ -147,15 +147,14 @@ cannot: wrong behaviour that happens to pass, and work that will hurt later step
     second copy; port only what is missing. Each dropped or shrunk step gets a DECISIONS line "reuse
     existing <thing> instead of port". A reviewer flags any duplicate implementation as a MUST.
 
-16. **Build the screens with the feature** (owner, 23 December 2026: "it is ok to build the screens
-    now"; it ends the rule of 9 December 2026, no new UI before the mock-ups). A step whose feature
-    a person uses builds its screen too, in the design of `autobuild/designs/vanyre/`, from the parts
-    of `@erp/ui`, the blocks and the design tokens; nothing is invented for one screen. The rule and the
-    defaults are `docs/REQUIREMENTS.md` section 23. Every screen has its loading, empty, error and
-    no-permission states, works at phone width, by keyboard and with a screen reader, takes its texts
-    from the catalog, and has its browser test and `pnpm test:a11y`. The shared shell (frame,
-    navigation, Today page) is changed by track TUI01 only: write what you need from it on the board.
-    Screens put off before this rule are part 59; no new row goes into `autobuild/UI_DEFERRED.md`.
+16. **No new UI until the owner's mockups** (owner, 9 December 2026). Build no new screen, page,
+    visual part of a block or layout. New features are built as data, logic, API procedures and
+    background work, proven by API-level and unit tests (no new browser test for a new screen).
+    Existing screens keep working as they are: change them only when your change would break
+    them, and keep their tests as they are (never loosened, accessibility and browser suites
+    included). Every screen or UI part your step would have built is left out and written in the
+    step report as a line for the trunk's `autobuild/UI_DEFERRED.md`: track, step, what the
+    screen must do, which API procedures it calls. It is built later from the owner's mockups.
 
 ## Environment
 

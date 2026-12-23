@@ -90,16 +90,7 @@ is the only place where the menu is put together:
 
 Icons: the names (lucide's, kebab case, as `nav_item.icon` stores them) are `NAV_ICON_NAMES` and `NavIconName` in
 `packages/config/src/nav-icons.ts`, so server and screens share one type. The pictures are `NAV_ICONS: Record<NavIconName, …>`
-in `packages/ui/src/layout/nav-icons.ts` (`lucide-react` belongs to `@erp/ui` only), each imported by name. An unknown name has no icon. The icon of a company item (`nav_item.icon`) and of an entry are drawn the same way.
-
-**Reachable on a phone.** In the bottom bar and in "More" a phone shows the entries inside a group as a list under the group's name,
-every level open, never as a menu flying out at the side. Nothing of the menu is out of reach there.
-
-**Labels from any namespace.** A label key may name a catalog namespace the app does not load at its start (`money:company.menu`).
-`useShellTexts(shell)` in `packages/runtime/src/nav/texts.ts` answers `{ t, ready(entry) }`: it loads the namespaces the answer names that
-are missing, and an entry is drawn once its text is there, never as a bare key. The catalog is one file per language that holds every
-namespace; `@erp/i18n` keeps the file it read, so this costs no request more, and nothing is added to the first load. All places that draw
-entries (menu, user menu, Settings, module page) use this hook.
+in `packages/ui/src/layout/nav-icons.ts` (`lucide-react` belongs to `@erp/ui` only), each imported by name. An unknown name has no icon.
 
 `NavItem` of `@erp/ui` gains `badge?: { count: number; text: string }` and `locked?: { text: string }`.
 
@@ -110,17 +101,9 @@ entries (menu, user menu, Settings, module page) use this hook.
 `config.homePageId` (the role's app), the page with the key `today`, the first page of the menu, none. `configuration.md` 5.9 and
 the resolver stay as they are.
 
-## 6. The head of a page and its buttons (S05)
+## 6. The main button (S05)
 
-`PageHeader` of `@erp/ui`: breadcrumb, title, badge, and at the end of the title row the page's buttons. `PageView` draws it for every
-page of the company's app; a page with an address of its own may use it too. A block or page fills the buttons without knowing the shell:
-
-- `MainAction`, the one main button: on a desktop at the end of the title row, on a phone in the bar above the bottom bar.
-- `PageAction`, a further button ("Download PDF"): in the title row before the main one, on a phone in the row under the title.
-
-Where there is no `PageHeader` (a drawer, a window, the builder's preview) both stay where they are written.
-
-A page that shows one record has the record's label as its title, the way back to its list as breadcrumb and its status as badge.
+`MainAction` of `@erp/ui`. On a phone the shell draws it in one bar above the bottom bar; elsewhere it stays where it is written.
 
 ## 7. Working rules for every step
 
