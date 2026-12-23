@@ -1,1 +1,0 @@
-job tests must have "- uses: pnpm/action-setup@v4" where it has "ref: main"

@@ -3536,10 +3536,10 @@ that together they are the whole run). Job `verify`, the name pull requests, `mi
 `migrate` (pushes to `main` only, when the migrator secret is set) and `e2e` (PostgreSQL 16,
 `E2E_BROWSER=bundled`, `pnpm test:e2e`; no secret, no retry, one run per pull request, and one on `main`, at a time).
 The workflow starts on pull requests and on pushes to `main` only: a push to any other branch
-starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds the
-text of these three jobs line by line, the exact condition of `migrate` and `deploy`, and refuses
-a `push` trigger that is not limited to `main` alone (`docs/DECISIONS.md`, "Final build, track
-TCI").
+starts nothing, so a track sees GitHub's result on its pull request. Check `ci-workflow` holds
+every workflow file to its reviewed copy in `tools/checks/ci-workflow/`, byte for byte, and refuses
+any other; its tests hold the rules the copies must meet, the `push` trigger limited to `main`
+alone (`docs/DECISIONS.md`, "Final build, track TCI") among them.
 `pnpm verify` starts no browser, so check `e2e-gate` keeps the suite whole by reading files: no
 skipped, `fixme`, `fail` or `only` test under `e2e/`, `retries: 0`, no `grep` or changed
 `testIgnore`, no retry or filter flag in a script, no axe scan that leaves something out. An
@@ -3555,7 +3555,7 @@ commit to both Vercel projects with the Vercel command line (`vercel@68.9.0`: `p
 `deploy --prebuilt`). It skips itself while the secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`,
 `VERCEL_CLIENT_PROJECT_ID` and `VERCEL_ADMIN_PROJECT_ID` are missing. Vercel's own Git deployment of
 `main` is off (`git.deploymentEnabled.main` false in both `vercel.json` files); checks
-`ci-workflow` and `deploy-config` hold both rules. The job runs no online step.
+`ci-workflow` (with the tests of its copies) and `deploy-config` hold both rules. The job runs no online step.
 
 Local data for browser tests comes from `pnpm seed`: tenants `acme` and `globex` (CRM, users
 `admin@`, `sales@`, `viewer@<name>.test`), `gallery` (a record type `item` with every field
