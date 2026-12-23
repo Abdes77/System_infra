@@ -342,7 +342,8 @@ describe('a run of receipts, reversals and closings', () => {
         expect(q.received + q.cancelled <= q.ordered).toBe(true);
       }
     };
-    for (let step = 0; step < 200; step++) {
+    // A step that cannot be done is skipped, so what counts is the 200 changes made.
+    for (let step = 0; done.receipt + done.reversal + done.close < 200; step++) {
       // A fresh order now and then, so that closings do not end the receipts.
       if (step % 25 === 0) {
         lines = lines.map((l) => ({ ...l, received: null, cancelled: null }));
