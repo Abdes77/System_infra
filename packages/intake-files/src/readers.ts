@@ -39,7 +39,7 @@ export async function readFound(
       return [readVcard(bytes, found.text, budget, notices, place.vcard)];
     case 'json':
       if (!found.json) throw new ReadStop('corrupt');
-      return readJson(found.json.value, place.name, found.text, budget, notices, place.prefix);
+      return readJson(found.json, place.name, found.text, budget, notices, place.prefix);
     case 'xlsx':
       return readWorkbook(found.archive, budget, notices, place.prefix);
   }

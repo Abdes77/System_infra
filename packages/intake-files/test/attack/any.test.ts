@@ -204,8 +204,8 @@ describe('an archive in a zip', () => {
 });
 
 describe('text files in a zip', () => {
-  // 0.6 MB of zip with one CSV cell of 500 MB took 9.6 s and raised the peak by 3.8 GB; held once as
-  // bytes and once as text it is 200 MB at most.
+  // 0.6 MB of zip with one CSV cell of 500 MB took 9.6 s and raised the peak by 3.8 GB; and 200 MB of
+  // short quoted fields or of vCard in 0.7 MB took 14 to 19 s. Now no more than the largest plain file.
   const zipOf = (megabytes: number, head = 'a\n') =>
     archive([
       { name: 'a.csv', data: utf8('a\n1\n') },
@@ -216,7 +216,7 @@ describe('text files in a zip', () => {
     return result.ok ? result.notices.map(({ code }) => code).join() : `${result.detail}`;
   };
 
-  it('are read up to 200,000,000 bytes in all', async () => {
+  it('are read up to 52,428,800 bytes in all', async () => {
     const zip = zipOf(1);
     const readAfter = async (taken: number) => {
       const budget = new Budget(effectiveLimits());
@@ -225,15 +225,15 @@ describe('text files in a zip', () => {
       return budget.left.text;
     };
     const size = 4 + 2 + 1_000_000;
-    expect(await readAfter(200_000_000 - size)).toBe(0);
-    await expect(readAfter(200_000_000 - size + 1)).rejects.toMatchObject({
+    expect(await readAfter(52_428_800 - size)).toBe(0);
+    await expect(readAfter(52_428_800 - size + 1)).rejects.toMatchObject({
       code: 'unpacked_too_large',
       detail: 'text',
     });
   });
 
   it('are refused by the size they declare, and skipped when they are a document', async () => {
-    expect(await endOf(zipOf(201))).toBe('text');
-    expect(await endOf(zipOf(201, '%PDF-1.7\n'))).toBe('encoding_guessed,entry_skipped');
+    expect(await endOf(zipOf(53))).toBe('text');
+    expect(await endOf(zipOf(53, '%PDF-1.7\n'))).toBe('encoding_guessed,entry_skipped');
   });
 });

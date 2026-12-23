@@ -9,6 +9,7 @@ import iconv from 'iconv-lite';
 import { cutText, ownText } from './cells.ts';
 import { type Budget, ReadStop } from './limits.ts';
 import type { Notices } from './notices.ts';
+import { Pieces } from './pieces.ts';
 import type { Cell, SourceTable } from './table.ts';
 import { type Decoded, decodeText } from './text.ts';
 
@@ -218,33 +219,6 @@ function softBreakAt(line: string): number {
   let end = line.length;
   while (end > 0 && (line.charCodeAt(end - 1) === SPACE || line.charCodeAt(end - 1) === TAB)) end--;
   return line.charCodeAt(end - 1) === EQUALS ? end - 1 : -1;
-}
-
-/** So many pieces are held before they are joined: a value folded 10 million times is one string. */
-const CHUNK = 4_096;
-
-/** A text that comes in pieces. Most come in one, and a file may have millions, so it is light. */
-class Pieces {
-  #first: string | undefined;
-  #chunks: string[] | undefined;
-  #last: string[] | undefined;
-
-  push(piece: string): void {
-    if (this.#first === undefined) {
-      this.#first = piece;
-      return;
-    }
-    this.#last ??= [];
-    if (this.#last.push(piece) < CHUNK) return;
-    this.#chunks ??= [];
-    this.#chunks.push(this.#last.join(''));
-    this.#last = [];
-  }
-
-  text(): string {
-    const first = this.#first ?? '';
-    return this.#last ? first + (this.#chunks?.join('') ?? '') + this.#last.join('') : first;
-  }
 }
 
 /**

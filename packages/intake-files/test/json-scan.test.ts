@@ -8,7 +8,7 @@ import { random } from './random.ts';
 const scan = (text: string, limits: Partial<ReadLimits> = {}) => {
   try {
     const found = scanJson(text, new Budget(effectiveLimits(limits)));
-    return typeof found === 'string' ? found : found.longIntegers ? 'long' : 'ok';
+    return typeof found === 'string' ? found : found.longIntegers.length ? 'long' : 'ok';
   } catch (error) {
     if (error instanceof ReadStop) return `${error.code} (${error.detail})`;
     throw error;
@@ -104,6 +104,25 @@ describe('scanJson', () => {
   ])('says whether an integer has more than 15 digits: %s', (value, answer) => {
     expect(scan(`[{"a":${value}}]`)).toBe(answer);
     expect(scan(value)).toBe(answer);
+  });
+
+  it('says where each long integer begins', () => {
+    const text = ' [ {"a" : -1234567890123456,"12345678901234567":[1,12345678901234567 ]}]';
+    const found = scanJson(text, new Budget(effectiveLimits()));
+    expect(found).toEqual({ longIntegers: [text.indexOf('-'), text.lastIndexOf('1234567890')] });
+  });
+
+  it('notes no more long integers than the values it may count', () => {
+    const list = (n: number) => `[{"a":[${Array(n).fill('1234567890123456').join()}]}]`;
+    expect(scan(list(9), { maxCells: 10 })).toBe('long');
+    expect(scan(list(10), { maxCells: 10 })).toBe('too_many_cells (maxCells)');
+  });
+
+  it('leaves an integer that begins with a zero to JSON.parse, which refuses it', () => {
+    for (const text of ['01234567890123456789', '-01234567890123456789']) {
+      expect(parses(text)).toBe(false);
+      expect(scan(text)).toBe('ok');
+    }
   });
 
   it.each([

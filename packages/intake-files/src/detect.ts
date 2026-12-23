@@ -4,18 +4,24 @@ import { fileTypeFromBuffer } from 'file-type';
 import { type Archive, EntryFault, openArchive } from './archive.ts';
 import { scanJson } from './json-scan.ts';
 import type { Budget } from './limits.ts';
+import { IntegerMark } from './long-integers.ts';
 import type { ReadErrorCode } from './result.ts';
 import { type Decoded, decodeText } from './text.ts';
 
 export type Detected =
   | { kind: 'csv' | 'vcard'; text: Decoded }
   /**
-   * `json` is missing when the text is meant as JSON and cannot be read: the file is `corrupt`. An
-   * integer a double cannot hold is in the value as `JSON.rawJSON`, which keeps its digits.
+   * `json` is missing when the text is meant as JSON and cannot be read: the file is `corrupt`.
    */
-  | { kind: 'json'; text: Decoded; json?: { value: unknown } }
+  | { kind: 'json'; text: Decoded; json?: ParsedJson }
   | { kind: 'xlsx'; archive: Archive }
   | { kind: 'zip'; archive: Archive };
+
+export interface ParsedJson {
+  value: unknown;
+  /** There when an integer a double cannot hold is in the value, as a string with this mark. */
+  mark?: IntegerMark;
+}
 
 /** The part every workbook has; what it says is the kind of the archive. */
 export const CONTENT_TYPES = '[Content_Types].xml';
@@ -92,18 +98,14 @@ function isEncryptedPackage(bytes: Uint8Array): boolean {
 }
 
 /** The value, or why there is none: the text is no JSON, or more than 1,000 levels deep. */
-function parseJson(text: string, budget: Budget): { value: unknown } | 'invalid' | 'deep' {
+function parseJson(text: string, budget: Budget): ParsedJson | 'invalid' | 'deep' {
   const scan = scanJson(text, budget);
   if (typeof scan === 'string') return scan;
-  // Both are in Node 22 and not yet in the types of ES2023.
-  const { rawJSON } = JSON as unknown as { rawJSON(source: string): unknown };
-  const keepDigits = (_key: string, value: unknown, context?: { source?: string }): unknown => {
-    const source = context?.source;
-    const loses = typeof value === 'number' && !Number.isSafeInteger(value);
-    return loses && source && /^-?\d+$/.test(source) ? rawJSON(source) : value;
-  };
+  const { longIntegers } = scan;
   try {
-    return { value: scan.longIntegers ? JSON.parse(text, keepDigits) : JSON.parse(text) };
+    if (!longIntegers.length) return { value: JSON.parse(text) };
+    const mark = new IntegerMark(text);
+    return { value: JSON.parse(mark.put(text, longIntegers)), mark };
   } catch {
     return 'invalid';
   }

@@ -224,6 +224,9 @@ export function readCsv(
   const rows: Cell[][] = [];
   const separator = said ?? findSeparator(text);
   for (const fields of rowsOf(text, separator, maxColumns, maxCellChars, budget)) {
+    // Counted for the empty rows too that the parser was given.
+    if (header && fields.length > header.length)
+      budget.takeSurplusFields(fields.length - header.length);
     if (!fields.some(Boolean)) continue;
     if (header && fields.length !== header.length) ragged++;
     const used = fields.slice(0, header?.length).findLastIndex(Boolean) + 1;

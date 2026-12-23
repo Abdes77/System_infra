@@ -9,6 +9,9 @@ The run of the track is closed and archived: this step has no `autobuild/plan.js
 
 ## Build
 
+- **MUST 2, what TIMPRS13a left.** A zip of 34 CSV files with 8.5 million rows `,"a"b` (51 MB of text) still takes 8 to 10 s: rows whose values all lie behind the header take a row of their table and no cell. Count data rows over the whole read too:
+  more than 5,000,000 are `too_many_rows`, fixed, as G8 does for a workbook. Every row that is kept has a cell, so `maxCells` holds a valid file first and none is lost. Test at the number and one above it by the count, and the time of that zip before and after in the report.
+  Look whether the same trick works with vCard or JSON in a zip.
 - **3.** The CSV and vCard readers give way (an awaited `setImmediate` from `node:timers/promises` or the like) every 10,000 rows or lines. Test: while a large file of each is read, a timer of the test keeps firing; red without the repair. The names, types and results of 14.2 stay.
 - **5.** A CSV row is `new Array<Cell>(width)` assigned by index. Test: the zip of 39 one-column CSV files of the finding holds a peak bound in a process of its own.
 - **6.** A test of its own, red when the protection alone is taken out, for: `budget.checkText(entry.declared)` in `src/zip.ts`; one of the two refusals of a DOCTYPE in `src/xml.ts` (or remove none and test the one that has no test of its own, by an input only it stops); `maxColumns` in the cutter of `src/csv.ts`, in a process of its own with a time limit, so that it fails and does not hang.
@@ -34,7 +37,7 @@ The run of the track is closed and archived: this step has no `autobuild/plan.js
 ## Done when
 
 - The report has one row for each of SHOULD 3 to 9: repaired or documented, where, its test, and that the test was seen red without the repair.
-- `pnpm test packages/intake-files --reporter=default` passes within 30 s alone, with KIMP10 at 144 of 144, 200 of 200 and 2,000 damaged with 0 failures.
+- `pnpm test packages/intake-files --reporter=default` passes, at most 3 s slower than before this step on the same machine (some 41 s here; the 30 s of earlier briefs was read on a faster one and cannot be met here), with KIMP10 at 144 of 144, 200 of 200 and 2,000 damaged with 0 failures.
 - `node tools/verify.mjs --only typecheck`, `--only lint`, `--only check` exit 0.
 - No full `pnpm verify` is asked: the closing runs it.
 

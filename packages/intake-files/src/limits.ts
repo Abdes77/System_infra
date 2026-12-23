@@ -59,9 +59,11 @@ const COUNTED = {
   longKeys: [50, 'too_many_cells', 'keys'],
   // Lines of vCard and CSV files, empty ones too.
   lines: [10_000_000, 'too_many_rows', 'lines'],
-  // Bytes of text files. The bytes and the text of one are held together, up to 3 bytes for each, and
-  // 5 million cells of 40 characters are no more; a sheet is read in pieces and needs no such bound.
-  text: [200_000_000, 'unpacked_too_large', 'text'],
+  // Fields of CSV rows behind the last column of the header: they are parsed and become no cell.
+  surplusFields: [10_000_000, 'too_many_cells', 'fields'],
+  // Bytes of text files: those of a zip together are no more than the largest plain file has, since
+  // the slowest are read at 6 to 15 MB a second. A sheet is read in pieces and needs no such bound.
+  text: [52_428_800, 'unpacked_too_large', 'text'],
   // Values of vCard files that are no plain ASCII; 217,000 full cards have 3 million at most.
   decoded: [4_000_000, 'too_many_cells', 'values'],
   // Characters of the names of columns and sheets. A small file may repeat a long one: 5 kB gave 450 million.
@@ -209,6 +211,11 @@ export class Budget {
   /** The next line of a text, whatever it holds. */
   takeLine(): void {
     this.#take('lines', 1);
+  }
+
+  /** Fields of a CSV row behind the last column of its header. */
+  takeSurplusFields(n: number): void {
+    this.#take('surplusFields', n);
   }
 
   /** Bytes before they are decoded to text. */

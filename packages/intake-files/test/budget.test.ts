@@ -126,6 +126,7 @@ describe('Budget', () => {
     budget.takeLine();
     budget.takeDecoded();
     budget.takeText(4);
+    budget.takeSurplusFields(3);
     budget.takeNames(['ab', 'c'.repeat(200_000)]);
     budget.takeRowElement();
     budget.takeCellElement();
@@ -139,7 +140,8 @@ describe('Budget', () => {
         longKeys: 49,
         lines: 9_999_999,
         decoded: 3_999_999,
-        text: 199_999_996,
+        text: 52_428_796,
+        surplusFields: 9_999_997,
       },
       ...{ elements: 39_999_999, steps: 79_999_997 },
       // Of a name only what is kept.
