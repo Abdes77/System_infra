@@ -21,7 +21,9 @@ import {
   listStandbyRows,
   openCredentials,
   openStandbyCredential,
+  recordStandbyStatus,
   resealStandbyCredentials,
+  retireStandby,
   StandbyRegistryError,
   saveStandby,
   setStandbyCredential,
@@ -251,6 +253,69 @@ describe('the row of a standby', () => {
     expect(await rowOf()).toMatchObject({ state: 'streaming', providerRef, error: 'late' });
     await saveStandby(sql, { id: b, host: 'neon', region: 'na', error: null });
     expect(await rowOf()).toMatchObject({ state: 'streaming', providerRef, error: null });
+  });
+});
+
+describe('what a check and a retirement write', () => {
+  const rowOf = async (b: string) => (await listStandbyRows(sql)).find((r) => r.id === b);
+
+  it('recordStandbyStatus writes all pairs at once, keeps a state it does not know and adds no row', async () => {
+    const [b, c, none] = [id(), id(), id()];
+    await saveStandby(sql, { id: b, ...local, state: 'copying', error: 'broken' });
+    await saveStandby(sql, { id: c, ...local, state: 'disabled' });
+    const written = await recordStandbyStatus(sql, [
+      { id: b, state: 'streaming', lagSeconds: 3, error: null },
+      { id: c, state: null, lagSeconds: null, error: "it's gone" },
+      { id: none, state: 'streaming', lagSeconds: 0, error: null },
+    ]);
+    expect(written.sort()).toEqual([b, c].sort());
+    const first = await rowOf(b);
+    expect(first).toMatchObject({ state: 'streaming', lagSeconds: 3, error: null });
+    expect(first?.checkedAt).toBeInstanceOf(Date);
+    expect(await rowOf(c)).toMatchObject({
+      state: 'disabled',
+      lagSeconds: null,
+      error: "it's gone",
+    });
+    expect(await rowOf(none)).toBeUndefined();
+    expect(await recordStandbyStatus(sql, [])).toEqual([]);
+  });
+
+  it('recordStandbyStatus leaves a row that says preparing, switched or retired as it is', async () => {
+    for (const state of ['preparing', 'switched', 'retired'] as const) {
+      const b = id();
+      await saveStandby(sql, { id: b, ...local, state });
+      const before = await rowOf(b);
+      expect(
+        await recordStandbyStatus(sql, [{ id: b, state: 'streaming', lagSeconds: 0, error: null }]),
+      ).toEqual([]);
+      expect(await rowOf(b)).toEqual(before);
+    }
+  });
+
+  it('retireStandby deletes the credentials after the work, and nothing when that is refused', async () => {
+    const b = id();
+    const providerRef = { project: 'p1' };
+    await saveStandby(sql, { id: b, ...local, state: 'streaming', providerRef, error: 'late' });
+    await setStandbyCredential(sql, { id: b, role: 'client' }, url('client'), K1);
+    const count = async () => (await openCredentials(sql, b, K1, 'standby_credentials')).size;
+    await expect(
+      retireStandby(sql, b, async () => {
+        throw new Error('the primary refuses');
+      }),
+    ).rejects.toThrow('the primary refuses');
+    expect([await count(), (await rowOf(b))?.state]).toEqual([1, 'streaming']);
+
+    const seen: string[] = [];
+    const work = async (state: string) => {
+      seen.push(state);
+    };
+    expect(await retireStandby(sql, b, work)).toEqual({ was: 'streaming', credentials: 1 });
+    expect(await rowOf(b)).toMatchObject({ state: 'retired', providerRef, error: null });
+    expect(await count()).toBe(0);
+    expect(await retireStandby(sql, b, work)).toEqual({ was: 'retired', credentials: 0 });
+    expect(seen).toEqual(['streaming', 'retired']);
+    expect(await refusal(retireStandby(sql, id(), work))).toContain('has no standby');
   });
 });
 

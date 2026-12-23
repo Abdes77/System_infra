@@ -1,8 +1,15 @@
 // Vitest glue for the standby tests: a private cluster or a migrated pair (tools/standby/pg-local.mjs)
 // started in `beforeAll` and stopped, with every other cluster of the file, in `afterAll`; and what the
-// two KSB5 tests share: everything a command prints, and the secrets in a text.
+// two KSB5 tests share: everything a command prints, and the secrets in a text; and a database of the
+// registry on such a pair (`addRegistryPair`).
+import { randomBytes } from 'node:crypto';
 import { format } from 'node:util';
 import { afterAll, beforeAll, vi } from 'vitest';
+import { migrate } from '../../../packages/db/src/migrate.ts';
+import { loadSecretKeys } from '../../../packages/db/src/seal.ts';
+import { saveStandby, setStandbyCredential } from '../../../packages/db/src/standby-registry.ts';
+import { addDatabase, setCredential, setDatabase } from '../../db/databases.mjs';
+import { closeDb, connectDb } from '../connect.mjs';
 import { startCluster, startPair, stopAll } from '../pg-local.mjs';
 
 type Cluster = Awaited<ReturnType<typeof startCluster>>;
@@ -76,4 +83,57 @@ export function leaksOf(text: string, marker: string): string[] {
   return text
     .split('\n')
     .filter((line) => line.includes(marker.slice(0, 8)) || /postgres(ql)?:\/\//i.test(line));
+}
+
+/** Runs `run` on a connection of its own to `url`. */
+export async function onDatabase<T>(
+  url: string,
+  run: (sql: ReturnType<typeof connectDb>) => Promise<T>,
+): Promise<T> {
+  const sql = connectDb(url, 'standby-test');
+  try {
+    return await run(sql);
+  } finally {
+    await closeDb(sql);
+  }
+}
+
+const SEALED_ROLES = ['migrator', 'replicator', 'client', 'admin'] as const;
+
+/**
+ * Makes `erp_<id>` on both clusters of `pair` a database of the registry with a standby, as an
+ * operator would: migrated under an environment that names it, so that it holds its own id; from
+ * then on only its row and its sealed credentials lead to it. The rows stand on the platform of `a`:
+ * the database active, its standby `copying` (nothing copies yet: `standby:init` is the caller's).
+ * Returns the key ring and the environment of the pair with it, which does not name the database.
+ */
+export async function addRegistryPair(pair: Pair, id: string) {
+  const db = `erp_${id}`;
+  const named = `MIGRATOR_TENANT_DATABASE_URL_${id.toUpperCase()}`;
+  await Promise.all(
+    [
+      { cluster: pair.a, env: pair.primaryEnv },
+      { cluster: pair.b, env: pair.standbyEnv },
+    ].map(async ({ cluster, env }) => {
+      await cluster.createDatabase(db);
+      await migrate({ env: { ...env, [named]: cluster.url(db, 'migrator') }, log: () => {} });
+    }),
+  );
+  const DATABASE_SECRET_KEYS = `k1:${randomBytes(32).toString('base64')}`;
+  const keys = loadSecretKeys({ DATABASE_SECRET_KEYS });
+  const env: Record<string, string | undefined> = {
+    ...pair.primaryEnv,
+    ...pair.standbyVars,
+    DATABASE_SECRET_KEYS,
+  };
+  await onDatabase(pair.a.url('erp', 'migrator'), async (sql) => {
+    await addDatabase(sql, { id, kind: 'shared', region: 'eu', host: 'local' });
+    await saveStandby(sql, { id, host: 'local', region: 'eu-second', state: 'copying' });
+    for (const role of SEALED_ROLES) {
+      await setCredential(sql, { id, role }, pair.a.url(db, role), keys);
+      await setStandbyCredential(sql, { id, role }, pair.b.url(db, role), keys);
+    }
+    await setDatabase(sql, { id, state: 'active' }, { vars: env, keys, secrets: [] });
+  });
+  return { env, keys, db };
 }

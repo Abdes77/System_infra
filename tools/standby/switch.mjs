@@ -570,22 +570,32 @@ export function cleanupDecision(name, own, other) {
 /**
  * Drops the slot `erp_standby_<name>` of the database of `replicator` (erp_replicator, which has
  * REPLICATION) when it is there, waiting at most `timeoutMs` for a sender to let go of it; only that
- * slot, and only in this database. `'dropped'` or `'none'`.
+ * slot, and only in this database. `'dropped'` or `'none'`. With `givenUp` (the retirement of a
+ * standby) nobody is waited for: a sender still reading is ended, and the slots PostgreSQL made for
+ * a first copy that never finished (`pg_<subscription>_sync_<table>_<system>`) go as well; a
+ * database has one standby, so they are that standby's.
  */
-async function dropOldSlot(replicator, name, label, timeoutMs) {
+export async function dropOldSlot(replicator, name, label, timeoutMs, { givenUp = false } = {}) {
   const slot = subscriptionName(name);
   let dropped = false;
   try {
     await waitFor(
       async () => {
         const rows = await replicator`
-          select active from pg_catalog.pg_replication_slots
-           where slot_name = ${slot} and database = pg_catalog.current_database()`;
-        if (rows.length === 0) return true;
-        if (rows[0].active) return false;
-        await replicator`select pg_catalog.pg_drop_replication_slot(${slot})`;
-        dropped = true;
-        return true;
+          select slot_name as "slotName", active, active_pid as pid
+            from pg_catalog.pg_replication_slots
+           where database = pg_catalog.current_database()
+             and (slot_name = ${slot}
+                  or (${givenUp} and slot_name ~ '^pg_[0-9]+_sync_[0-9]+_[0-9]+$'))`;
+        for (const r of rows) {
+          if (!r.active) {
+            await replicator`select pg_catalog.pg_drop_replication_slot(${r.slotName})`;
+            dropped = true;
+          } else if (givenUp) {
+            await replicator`select pg_catalog.pg_terminate_backend(${r.pid})`;
+          }
+        }
+        return rows.every((r) => !r.active);
       },
       { timeoutMs, intervalMs: 200, label: `the slot ${slot} of ${label} to be free` },
     );

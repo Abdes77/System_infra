@@ -5,13 +5,18 @@
 // (tools/standby/pg-local.mjs), at a host the owner's admin role does. `pnpm standby:check` prints
 // every missing item and exits 1, or prints `standby:check ok <pair>` for each pair. Like the
 // backup's role check (`assertCanReadAll` of tools/backup/run.mjs) every message goes through the
-// cleaner of the standby's environment, so no URL or password is printed (KSB5).
+// cleaner of the loaded configuration, so no URL or password is printed (KSB5).
+//
+// With `--registry` (or `--region`) the pairs of the registry are checked as well, and for each of
+// them the sealed `client` and `admin` of its standby are proven by a login (`checkStandbyLogins`).
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import postgres from 'postgres';
 import { checkOptions } from '../backup/args.mjs';
-import { loadStandbyConfig } from './config.mjs';
+import { closeDb, connectDb, withDeadline } from './connect.mjs';
+import { commandConfig, noStandby, takeRegistryArgs } from './registry.mjs';
 import { cleanError, StandbyError, shownArg, standbyCleaner } from './secrets.mjs';
+
+export { closeDb, connectDb, withDeadline };
 
 /**
  * What each side needs, by role. A membership counts when the role has the privileges of the
@@ -65,43 +70,6 @@ export function missingItems(pair, side, rows) {
     if (need.createOnDatabase && !row.createOnDatabase) item('CREATE on the database');
   }
   return out;
-}
-
-/**
- * A connection of the standby commands: one at a time, no prepared statements (a host's pooler
- * is refused by the configuration, but the statements here are mostly one-off), no notices.
- * The connect timeout is the URL's `connect_timeout` when it has one.
- */
-export function connectDb(url, application = 'erp-standby') {
-  return postgres(url, {
-    max: 1,
-    max_lifetime: null,
-    idle_timeout: 0,
-    prepare: false,
-    onnotice: () => {},
-    connection: { application_name: application },
-  });
-}
-
-/** Ends a connection without waiting long and without letting an error of the end escape. */
-export async function closeDb(sql) {
-  await sql.end({ timeout: 1 }).catch(() => {});
-}
-
-/** Runs `run()`; after `ms` it calls `abort()` and rejects. */
-export async function withDeadline(ms, label, run, abort) {
-  let timer;
-  const deadline = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      Promise.resolve(abort?.()).catch(() => {});
-      reject(new StandbyError('TIMEOUT', `${label} did not finish within ${ms / 1000} s`));
-    }, ms);
-  });
-  try {
-    return await Promise.race([run(), deadline]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 /** The rows `missingItems` reads, for the roles of `side`, from the database of `sql`. */
@@ -173,22 +141,90 @@ export async function checkRoles(config) {
   return out;
 }
 
-export const CHECK_USAGE =
-  'pnpm standby:check (no options: it reads STANDBY_URLS and the migrator database variables)';
+const NO_TENANT = '00000000-0000-0000-0000-000000000000';
 
-/** `pnpm standby:check`: 0 when every pair has its roles, 1 otherwise, 2 for an unknown option. */
-export async function runCheck({ argv = [], env = process.env, log = console.log } = {}) {
-  const clean = standbyCleaner(env);
-  if (!checkOptions(argv.map(shownArg), [], CHECK_USAGE, log)) return 2;
+/**
+ * The own id of the database of `sql` for an application role, which may not read `hosting.settings`:
+ * `hosting.enter`, asked for a read under an id no database has, names the own one in its refusal.
+ * Null when the database holds none.
+ */
+async function ownIdOf(sql) {
   try {
-    const config = loadStandbyConfig(env);
+    await sql`select hosting.enter(${NO_TENANT}::pg_catalog.uuid, '', false)`;
+    return null;
+  } catch (e) {
+    if (e?.message === 'DATABASE_MISMATCH' && typeof e.detail === 'string') return e.detail;
+    throw e;
+  }
+}
+
+/** Why the sealed URL of `login` is wrong for the standby of `pair`, or null. */
+async function loginProblem(pair, { role, url, problem }, clean) {
+  if (problem !== undefined) return problem;
+  const sql = connectDb(url, 'erp-standby-check');
+  try {
+    const [{ user }] = await sql`select current_user::pg_catalog.text as user`;
+    if (user !== `erp_${role}`) return 'its credential logs in as another role';
+    const own = await ownIdOf(sql);
+    if (own === pair.databaseId) return null;
+    return own === null
+      ? 'its credential reaches a database that holds no id of its own'
+      : `its credential reaches the database ${own}`;
+  } catch (e) {
+    // The server checks the password before the right to connect, which a closed standby gives to
+    // no application role: this refusal proves the host, the database and the password.
+    if (e?.code === '42501' && e.severity === 'FATAL') return null;
+    return `its credential does not log in (${cleanError(e, clean).message})`;
+  } finally {
+    await closeDb(sql);
+  }
+}
+
+/**
+ * Proves by a login the sealed credentials of the application roles of a registered standby, which
+ * nobody uses before a switch: `pair.logins` (`loadRegistryConfig` with `logins`) holds `{ role, url }`,
+ * or `{ role, problem }` for one that is missing or does not open. Returns the wrong ones as items
+ * like those of `checkPairRoles`; none for a pair of the environment, which has no sealed credential.
+ */
+export async function checkStandbyLogins(pair, clean = standbyCleaner()) {
+  const problems = await Promise.all(
+    (pair.logins ?? []).map(async (login) => {
+      const problem = await loginProblem(pair, login, clean);
+      return problem === null ? [] : [`${pair.name} standby erp_${login.role}: ${problem}`];
+    }),
+  );
+  return problems.flat();
+}
+
+export const CHECK_USAGE =
+  'pnpm standby:check [--registry] [--region <region>] (without them it reads STANDBY_URLS and the migrator database variables)';
+
+/**
+ * `pnpm standby:check`: 0 when every pair has its roles (and, of the registry, its logins), 1
+ * otherwise, 2 for an unknown option. `load` replaces `commandConfig` in tests.
+ */
+export async function runCheck({
+  argv = [],
+  env = process.env,
+  log = console.log,
+  load = commandConfig,
+} = {}) {
+  let clean = standbyCleaner(env);
+  const from = takeRegistryArgs(argv, CHECK_USAGE, log);
+  if (!from) return 2;
+  if (!checkOptions(from.rest.map(shownArg), [], CHECK_USAGE, log)) return 2;
+  try {
+    const config = await load(env, { ...from.selection, logins: true });
+    clean = config.clean;
     if (config.pairs.length === 0) {
-      log('standby:check: no standby is configured (STANDBY_URLS is empty)');
+      log(`standby:check: ${noStandby(config)}`);
       return 1;
     }
     let failed = false;
     for (const pair of config.pairs) {
-      const items = await checkPairRoles(pair, config.clean);
+      const items = (
+        await Promise.all([checkPairRoles(pair, clean), checkStandbyLogins(pair, clean)])
+      ).flat();
       if (items.length === 0) {
         log(`standby:check ok ${pair.name}`);
         continue;

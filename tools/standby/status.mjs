@@ -10,12 +10,14 @@
 //   - the standby, as erp_replicator: the subscription (`pg_subscription.subenabled`, the tables of
 //     `pg_subscription_rel` and how many are `r`), the newest `standby.heartbeat.beat_at` with the
 //     standby's clock, the applied migrations.
+// With `--registry` or `--region <region>` the pairs of the registry are read too, and every database
+// that nothing protects is named (`<id>: no standby`).
 // Either side that cannot be read makes the pair `unreachable`, with the clean reason in `error`.
 // The classification (`classifyStatus`) and the heartbeat decision (`heartbeatDue`) are pure.
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkOptions } from '../backup/args.mjs';
-import { loadStandbyConfig } from './config.mjs';
+import { commandConfig, REGISTRY_USAGE, takeRegistryArgs } from './registry.mjs';
 import { closeDb, connectDb } from './roles.mjs';
 import { cleanError, shownArg, standbyCleaner } from './secrets.mjs';
 import { selectPairs } from './setup.mjs';
@@ -246,31 +248,45 @@ export function parseStandbyArgs(argv, { flags = [], values = [], usage, log = c
   return out;
 }
 
-export const STATUS_USAGE = 'pnpm standby:status [--names <pair>,<pair>] [--json]';
+export const STATUS_USAGE = `pnpm standby:status [--names <pair>,<pair>] [--json] ${REGISTRY_USAGE}`;
 
 /**
  * `pnpm standby:status`: one line per pair (one JSON line with `--json`); 0 when every pair streams
- * within the lag limit, 1 otherwise or on a refused configuration, 2 for a bad option.
+ * within the lag limit and, with the registry, no database is without a standby; 1 otherwise or on a
+ * refused configuration, 2 for a bad option. `load` and `statusFn` replace the database work in tests.
  */
-export async function runStatus({ argv = [], env = process.env, log = console.log } = {}) {
-  const clean = standbyCleaner(env);
+export async function runStatus({
+  argv = [],
+  env = process.env,
+  log = console.log,
+  load = commandConfig,
+  statusFn = standbyStatus,
+} = {}) {
+  let clean = standbyCleaner(env);
   const say = (line) => log(clean(String(line)));
-  const options = parseStandbyArgs(argv, { flags: ['--json'], usage: STATUS_USAGE, log: say });
+  const from = takeRegistryArgs(argv, STATUS_USAGE, say);
+  const options =
+    from && parseStandbyArgs(from.rest, { flags: ['--json'], usage: STATUS_USAGE, log: say });
   if (!options) return 2;
   try {
-    const config = loadStandbyConfig(env);
-    const pairs = selectPairs(config, options.names);
-    const statuses = await Promise.all(pairs.map((p) => standbyStatus(p, { clean })));
-    const healthy = heartbeatDue(statuses, config.lagLimitSeconds);
+    const config = await load(env, from.selection);
+    clean = config.clean;
+    const { lagLimitSeconds, unprotected = [] } = config;
+    // Databases and not one standby: that is said below, one line each.
+    const none = config.pairs.length === 0 && unprotected.length > 0 && !options.names;
+    const pairs = none ? [] : selectPairs(config, options.names);
+    const statuses = await Promise.all(pairs.map((p) => statusFn(p, { clean })));
+    const streams = heartbeatDue(statuses, lagLimitSeconds);
+    const healthy = streams && unprotected.length === 0;
     if (options.flags.has('--json')) {
-      say(JSON.stringify({ healthy, lagLimitSeconds: config.lagLimitSeconds, pairs: statuses }));
+      const more = from.selection.registry ? { unprotected } : {};
+      say(JSON.stringify({ healthy, lagLimitSeconds, pairs: statuses, ...more }));
     } else {
       for (const s of statuses) say(formatStatus(s));
-      say(
-        healthy
-          ? `standby:status: every pair streams within ${config.lagLimitSeconds} s`
-          : `standby:status: not every pair streams within ${config.lagLimitSeconds} s`,
-      );
+      for (const id of unprotected) say(`${id}: no standby`);
+      const every = `${streams ? 'every' : 'not every'} pair streams within ${lagLimitSeconds} s`;
+      const without = unprotected.length > 0 ? `; ${unprotected.length} without a standby` : '';
+      say(`standby:status: ${every}${without}`);
     }
     return healthy ? 0 : 1;
   } catch (e) {

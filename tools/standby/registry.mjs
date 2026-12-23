@@ -9,6 +9,11 @@
 // The registry is read on the side of the platform database that is the primary now
 // (`choosePlatformSide`), so it is right after a switch as well, and in a disaster on the copy.
 //
+// Every standby command loads through `commandConfig`: the environment alone, or with `--registry` or
+// `--region` (`takeRegistryArgs`) this configuration. What the commands learn is written to the rows
+// of `platform.database_standbys` by `recordStatuses` (the watcher) and `recordStreaming` (init), on
+// the side of the platform database that was read.
+//
 // No message holds a URL, a password, a key or a sealed value. An opened URL is unknown to the
 // cleaner of the environment, so whoever loads this configuration prints through its `clean`.
 //
@@ -19,12 +24,14 @@ import { loadSecretKeys } from '../../packages/db/src/seal.ts';
 import {
   listStandbyRows,
   openCredentials,
+  recordStandbyStatus,
   StandbyRegistryError,
+  saveStandby,
 } from '../../packages/db/src/standby-registry.ts';
-import { secretsOf } from '../backup/restore.mjs';
+import { placeOf, secretsOf } from '../backup/restore.mjs';
 import { cleaner } from '../backup/run.mjs';
 import { direct, loadStandbyConfig, pairNameOf, primariesOf, samePlaces } from './config.mjs';
-import { closeDb, connectDb, withDeadline } from './roles.mjs';
+import { closeDb, connectDb, withDeadline } from './connect.mjs';
 import { cleanError, StandbyConfigError, StandbyError, standbySecrets } from './secrets.mjs';
 
 /** The region of the platform database and of every database the environment names. */
@@ -43,14 +50,19 @@ const SERVING = ['active', 'draining'];
 const USABLE = ['copying', 'streaming', 'disabled'];
 /** The roles a pair works with, on both sides. */
 const PAIR_ROLES = ['migrator', 'replicator'];
+/** The roles the apps log in with after a switch: proven beforehand (`logins`, `standby:check`). */
+const LOGIN_ROLES = ['client', 'admin'];
 
 const databaseIdOf = (pairName) => pairName.replaceAll('-', '_');
 
 /**
  * @typedef {'use' | 'rebuild'} Purpose `rebuild` also loads the pairs whose standby is `switched`
- * @typedef {{ region?: string, disaster?: boolean, purpose?: Purpose }} Selection
+ * @typedef {{ region?: string, disaster?: boolean, purpose?: Purpose, logins?: boolean }} Selection
+ *   `logins` also opens the standby's `client` and `admin`, for `checkStandbyLogins`
+ * @typedef {{ role: string, url?: string, problem?: string }} StandbyLogin
  * @typedef {{ name: string, databaseId: string, registered: boolean, state: string | null,
- *   primaryUrl: string, standbyUrl: string, replicatorUrl: string, sourceUrl?: string }} RegistryPair
+ *   primaryUrl: string, standbyUrl: string, replicatorUrl: string, sourceUrl?: string,
+ *   logins?: StandbyLogin[] }} RegistryPair
  * @typedef {{ silent: string } | { role: string, pair: string | null, changedAt: Date | null }} SideState
  */
 
@@ -215,6 +227,25 @@ async function openPair(id, open, remember) {
   };
 }
 
+/**
+ * The sealed URLs of LOGIN_ROLES of the standby of `id`, each `{ role, url }`. One that is missing or
+ * does not open is `{ role, problem }`, not a refusal: the copy runs without it.
+ */
+async function openLogins(id, open, remember) {
+  const out = [];
+  for (const role of LOGIN_ROLES) {
+    try {
+      const url = (await open(id, 'standby_credentials', [role])).get(role);
+      if (url !== undefined) remember(url);
+      out.push(url === undefined ? { role, problem: 'its credential is missing' } : { role, url });
+    } catch (e) {
+      if (!(e instanceof StandbyRegistryError)) throw e;
+      out.push({ role, problem: e.message });
+    }
+  }
+  return out;
+}
+
 /** The pair name of a registry id; an id that does not come back from its name would mix up two. */
 function registryNameOf(id) {
   const name = pairNameOf(id, `the registry row "${id}"`);
@@ -226,21 +257,22 @@ function registryNameOf(id) {
 
 /**
  * The configuration of `loadRegistryConfig` from the rows: `databases` (`{ id, kind, region, state }`
- * of `platform.databases`), `standbys` (`listStandbyRows`) and `open(id, table)`, which gives a
- * `Map(role -> url)` of the opened credentials. Reaches no database itself.
+ * of `platform.databases`), `standbys` (`listStandbyRows`) and `open(id, table, roles?)`, which gives
+ * a `Map(role -> url)` of the opened credentials (PAIR_ROLES unless told otherwise). Reaches no
+ * database itself.
  *
  * With `disaster` a registry database that cannot be a pair goes to `lost` with its reason, because
  * one bad database must not stop the switch of its region; an error that is not about one database
  * (the platform's connection) is thrown all the same.
  *
  * @param {Record<string, string | undefined>} env
- * @param {{ databases: any[], standbys: any[], open: (id: string, table: any) => Promise<Map<string, string>> }} rows
+ * @param {{ databases: any[], standbys: any[], open: (id: string, table: any, roles?: string[]) => Promise<Map<string, string>> }} rows
  * @param {Selection} [selection]
  */
 export async function registryConfigOf(
   env,
   { databases, standbys, open },
-  { region, disaster = false, purpose = 'use' } = {},
+  { region, disaster = false, purpose = 'use', logins = false } = {},
 ) {
   const { pairs: configured, ...base } = loadStandbyConfig(env);
   const { primaries } = primariesOf(env);
@@ -257,22 +289,32 @@ export async function registryConfigOf(
   const inRegion = (r) => region === undefined || region === r;
   const here = inRegion(CONTROL_PLANE_REGION) ? environment : [];
 
-  const served = databases
-    .filter((d) => KINDS.includes(d.kind) && SERVING.includes(d.state))
-    .filter((d) => inRegion(named.has(d.id) ? CONTROL_PLANE_REGION : servingRegion(d.region)))
+  const everywhere = databases.filter((d) => KINDS.includes(d.kind) && SERVING.includes(d.state));
+  const regionOf = (d) => (named.has(d.id) ? CONTROL_PLANE_REGION : servingRegion(d.region));
+  const served = everywhere
+    .filter((d) => inRegion(regionOf(d)))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const isPair = (id) => {
+    const state = stateOf.get(id);
+    return !named.has(id) && (USABLE.includes(state) || (state === 'switched' && loads(state)));
+  };
+  // Whatever `region` is: what a refused region is answered with (`commandConfig`).
+  const regions = new Set(everywhere.filter((d) => isPair(d.id)).map(regionOf));
+  if (environment.some((p) => loads(p.state))) regions.add(CONTROL_PLANE_REGION);
 
   /** @type {Map<string, string>} */
   const lost = new Map();
   const registered = [];
   for (const { id } of served) {
+    if (!isPair(id)) continue;
     const state = stateOf.get(id);
-    const isPair = USABLE.includes(state) || (state === 'switched' && loads(state));
-    if (named.has(id) || !isPair) continue;
+    const remember = (url) => secrets.push(...secretsOf(url));
     try {
       const name = registryNameOf(id);
-      const urls = await openPair(id, open, (url) => secrets.push(...secretsOf(url)));
-      registered.push({ name, databaseId: id, registered: true, state, ...urls });
+      const pair = { name, databaseId: id, registered: true, state };
+      Object.assign(pair, await openPair(id, open, remember));
+      if (logins) Object.assign(pair, { logins: await openLogins(id, open, remember) });
+      registered.push(pair);
     } catch (e) {
       if (!(e instanceof StandbyConfigError || e instanceof StandbyRegistryError)) throw e;
       if (!disaster) throw new StandbyConfigError(e.message);
@@ -321,6 +363,7 @@ export async function registryConfigOf(
       ...registered.filter((p) => !lost.has(p.databaseId)),
     ]),
     clean: cleaner(secrets),
+    regions: [...regions].sort(),
     unprotected,
     lost: [...lost].map(([databaseId, reason]) => ({ databaseId, reason })),
   };
@@ -342,8 +385,8 @@ async function readRows(tx) {
 /**
  * The standby configuration of the environment and the registry: the shape of `loadStandbyConfig`
  * (`pairs`, `lagLimitSeconds`, `sequenceMargin`, `heartbeatUrl`, `hostingRegion`, `clean`) with
- * `unprotected` (ids of served registry databases without a usable standby), `lost` (`{ databaseId,
- * reason }`, in a disaster) and `platform` (`{ name, side, url, warning }`: the pair of the platform
+ * `regions` (the serving regions that have a pair, whatever `region` is), `unprotected` (ids of served
+ * registry databases without a usable standby), `lost` (`{ databaseId, reason }`, in a disaster) and `platform` (`{ name, side, url, warning }`: the pair of the platform
  * database, and which side of it was read). The environment's pairs come first, then the registry's
  * by id. `region` is a serving region; without it every pair. A warning is one line to `log`.
  *
@@ -355,8 +398,26 @@ async function readRows(tx) {
  */
 export async function loadRegistryConfig(
   env = process.env,
-  { region, disaster = false, purpose = 'use', connect = connectDb, log = console.error } = {},
+  { connect = connectDb, log = console.error, ...selection } = {},
 ) {
+  const { value, platform } = await readRegistry(
+    env,
+    { disaster: selection.disaster ?? false, connect, log },
+    (rows) => registryConfigOf(env, rows, selection),
+  );
+  return { ...value, platform };
+}
+
+/**
+ * `{ value, platform }`: what `make({ databases, standbys, open })` (as in `registryConfigOf`) makes
+ * of the rows of the registry, and which side of the platform database they were read on.
+ *
+ * @template T
+ * @param {Record<string, string | undefined>} env
+ * @param {{ disaster: boolean, connect: typeof connectDb, log: (line: string) => void }} options
+ * @param {(rows: Parameters<typeof registryConfigOf>[1]) => Promise<T>} make
+ */
+async function readRegistry(env, { disaster, connect, log }, make) {
   const clean = cleaner(environmentSecrets(env));
   let sql;
   // The closed connection ends the transaction with an error of its own; this one says why.
@@ -377,25 +438,24 @@ export async function loadRegistryConfig(
     // here would show a standby on its own primary. Its begin has the limit of a read, and its end,
     // which changes nothing, is not waited for beyond `closeDb`: neither may hang on a lost region.
     let begun = () => {};
-    let done = (_config) => {};
+    let done = (_value) => {};
     const started = new Promise((resolve) => {
       begun = () => resolve(undefined);
     });
-    /** @type {Promise<Awaited<ReturnType<typeof registryConfigOf>>>} */
+    /** @type {Promise<T>} */
     const loaded = new Promise((resolve) => {
       done = resolve;
     });
     const transaction = sql.begin('isolation level repeatable read read only', async (tx) => {
       begun();
       const rows = await read(() => readRows(tx));
-      const open = (id, table) =>
-        read(() => openCredentials(tx, id, () => loadSecretKeys(env), table, PAIR_ROLES));
-      done(await registryConfigOf(env, { ...rows, open }, { region, disaster, purpose }));
+      const open = (id, table, roles = PAIR_ROLES) =>
+        read(() => openCredentials(tx, id, () => loadSecretKeys(env), table, roles));
+      done(await make({ ...rows, open }));
     });
     // `transaction` settles first only when it failed: `loaded` is resolved before its end.
     await read(() => Promise.race([started, transaction]));
-    const config = await Promise.race([loaded, transaction.then(() => loaded)]);
-    return { ...config, platform };
+    return { value: await Promise.race([loaded, transaction.then(() => loaded)]), platform };
   } catch (e) {
     throw cleanError(late ?? e, clean);
   } finally {
@@ -410,4 +470,203 @@ export async function loadRegistryConfig(
  */
 export async function registryPairs({ env = process.env, ...options } = {}) {
   return (await loadRegistryConfig(env, options)).pairs;
+}
+
+// ---------- the options of the commands ----------
+
+const REGION = /^[a-z][a-z0-9-]{1,15}$/;
+/** What every standby command adds to its usage. */
+export const REGISTRY_USAGE = '[--registry] [--region <region>]';
+
+/**
+ * Takes `--registry` and `--region <serving region>` (which means `--registry` too) out of `argv`:
+ * `{ selection: { registry, region }, rest }`, `rest` for the command's own parser; undefined after
+ * printing the usage. The value given is never repeated.
+ */
+export function takeRegistryArgs(argv, usage, log = console.error) {
+  const rest = [];
+  let registry = false;
+  let region;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--registry') {
+      registry = true;
+    } else if (arg === '--region' || arg.startsWith('--region=')) {
+      region = arg === '--region' ? argv[++i] : arg.slice('--region='.length);
+      if (!REGION.test(region ?? '')) {
+        log('--region needs the name of a serving region');
+        log(`usage: ${usage}`);
+        return undefined;
+      }
+      registry = true;
+    } else {
+      rest.push(arg);
+    }
+  }
+  return { selection: { registry, region }, rest };
+}
+
+/**
+ * The configuration of a standby command: `loadStandbyConfig(env)` without the options, else
+ * `loadRegistryConfig`. A region without a pair is refused, naming those that have one, unless
+ * `emptyRegion` (the watcher, whose region may lose its last pair). The command prints through the
+ * `clean` of what it gets: an opened URL is unknown to the cleaner of the environment.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {{ registry?: boolean, emptyRegion?: boolean } & NonNullable<Parameters<typeof loadRegistryConfig>[1]>} [options]
+ * @returns {Promise<any>}
+ */
+export async function commandConfig(
+  env,
+  { registry = false, emptyRegion = false, ...selection } = {},
+) {
+  const { region } = selection;
+  if (!registry && region === undefined) return loadStandbyConfig(env);
+  const config = await loadRegistryConfig(env, selection);
+  if (region !== undefined && !emptyRegion && !config.regions.includes(region)) {
+    const known = config.regions.length > 0 ? `these have one: ${config.regions.join(', ')}` : '';
+    throw new StandbyConfigError(
+      `no database of the region given with --region has a standby (${known || 'no region has one'})`,
+    );
+  }
+  return config;
+}
+
+/** Why a configuration has no pair at all. */
+export const noStandby = (config) =>
+  config.platform === undefined
+    ? 'no standby is configured (STANDBY_URLS is empty)'
+    : 'no standby is configured (neither in STANDBY_URLS nor in the registry)';
+
+/**
+ * What the retirement of the standby `name` needs (`standby:cleanup --retire`): `{ name, databaseId,
+ * primaryUrl, sourceUrl, platform, clean }`. Only the primary's credentials are opened, and of no
+ * other database: a standby that is lost, or whose own credentials no longer open, can be given up.
+ *
+ * @param {Record<string, string | undefined>} env
+ * @param {string} name
+ * @param {{ region?: string, connect?: typeof connectDb, log?: (line: string) => void }} [options]
+ */
+export async function loadRetirement(
+  env,
+  name,
+  { region, connect = connectDb, log = console.error } = {},
+) {
+  const id = databaseIdOf(name);
+  const refuse = (message) => new StandbyConfigError(`${message}; nothing was changed`);
+  const { value, platform } = await readRegistry(
+    env,
+    { disaster: false, connect, log },
+    async ({ databases, standbys, open }) => {
+      if (primariesOf(env).primaries.has(name)) {
+        throw refuse(
+          `the standby of "${name}" comes from STANDBY_URLS, not from the registry: it is given up by taking it out of the STANDBY variables`,
+        );
+      }
+      const standby = standbys.find((s) => s.id === id);
+      const database = databases.find((d) => d.id === id);
+      if (!standby || !database) {
+        const known = standbys
+          .filter((s) => databases.some((d) => d.id === s.id) && s.state !== 'retired')
+          .map((s) => pairNameOf(s.id, `the registry row "${s.id}"`));
+        throw refuse(
+          `--retire names no standby of the registry (${known.length > 0 ? `they are ${known.join(', ')}` : 'it has none'})`,
+        );
+      }
+      if (region !== undefined && servingRegion(database.region) !== region) {
+        throw refuse(`"${name}" is not served by the region given with --region`);
+      }
+      if (standby.state === 'switched') throw refuse(oldPrimaryRefusal(name));
+      const urls = await open(id, 'database_credentials');
+      for (const role of PAIR_ROLES) {
+        const what = `the registry credential of ${id} for role ${role}`;
+        if (!urls.has(role)) throw refuse(`${what} is missing`);
+        direct(urls.get(role), what);
+      }
+      const secrets = [
+        ...environmentSecrets(env),
+        ...[...urls.values()].flatMap((u) => secretsOf(u)),
+      ];
+      return {
+        name,
+        databaseId: id,
+        primaryUrl: urls.get('migrator'),
+        sourceUrl: urls.get('replicator'),
+        clean: cleaner(secrets),
+      };
+    },
+  );
+  return { ...value, platform };
+}
+
+/** Why a `switched` side is not retired: it is the old primary, with everything written before. */
+export const oldPrimaryRefusal = (name) =>
+  `the standby of "${name}" is its old primary since a switch: clean it up first (pnpm standby:cleanup --registry --old-primary ${name}), then rebuild it (pnpm standby:init --registry --names ${name} --rebuild)`;
+
+// ---------- the rows of platform.database_standbys ----------
+
+/** At most this much of an error is kept in a row. */
+const ERROR_MAX = 500;
+
+/**
+ * What a status of `standbyStatus` says in the row of `id`. The table has no `broken` and no
+ * `unreachable`: a broken copy is `disabled` with the error `broken`; a side that did not answer says
+ * nothing about the copy, so the state stays (`null` here) and the lag is unknown. A lag over the
+ * limit is still `streaming`: `lag_seconds` tells it, rounded up. Pure.
+ */
+export function statusRow(id, status, clean) {
+  const { state, lagSeconds } = status;
+  if (state === 'unreachable') {
+    const error = clean(`unreachable: ${status.error ?? 'no answer'}`).slice(0, ERROR_MAX);
+    return { id, state: null, lagSeconds: null, error };
+  }
+  return {
+    id,
+    state: state === 'broken' ? 'disabled' : state,
+    lagSeconds: lagSeconds === null ? null : Math.ceil(lagSeconds),
+    error: state === 'broken' ? 'broken' : null,
+  };
+}
+
+/** Runs `run(sql)` as the migrator on the side of the platform database that `config` was read on. */
+async function onPlatform(config, connect, run) {
+  const sql = connect(config.platform.url, APP);
+  try {
+    return await withDeadline(
+      SIDE_TIMEOUT_MS,
+      'writing to platform.database_standbys',
+      () => run(sql),
+      () => closeDb(sql),
+    );
+  } finally {
+    await closeDb(sql);
+  }
+}
+
+/** The watcher's write: the statuses of the pairs of `config`, in one statement. */
+export async function recordStatuses(config, statuses, { connect = connectDb } = {}) {
+  const idOf = new Map(config.pairs.map((p) => [p.name, p.databaseId]));
+  const rows = statuses.map((s) => statusRow(idOf.get(s.name), s, config.clean));
+  await onPlatform(config, connect, (sql) => recordStandbyStatus(sql, rows));
+}
+
+/**
+ * The row of `pair` once `standby:init` saw it stream. A pair of the environment has no row before
+ * its first one: it gets `region` `environment`, and `host` `local` on this machine, else `postgres`.
+ */
+export async function recordStreaming(config, pair, { connect = connectDb } = {}) {
+  const id = pair.databaseId;
+  await onPlatform(config, connect, (sql) =>
+    sql.begin(async (tx) => {
+      const row = (await listStandbyRows(tx)).find((r) => r.id === id);
+      const local = placeOf(pair.standbyUrl)?.startsWith('localhost:');
+      await saveStandby(tx, {
+        id,
+        host: row?.host ?? (local ? 'local' : 'postgres'),
+        region: row?.region ?? 'environment',
+        state: 'streaming',
+      });
+      await recordStandbyStatus(tx, [{ id, state: 'streaming', lagSeconds: 0, error: null }]);
+    }),
+  );
 }

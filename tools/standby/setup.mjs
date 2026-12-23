@@ -24,13 +24,23 @@
 //      STANDBY_SOURCE_URLS[name]), enabled once its slot is seen in the primary's database; then a
 //      wait, printing progress, until every table is copied
 //      (`pg_subscription_rel.srsubstate = 'r'`); then the sequences (`syncSequences`).
-// Every message goes through the cleaner of the standby's environment (KSB5).
+// With `--registry` or `--region <region>` the pairs of the registry are set up too, and the row of each
+// in `platform.database_standbys` says `streaming` once it does; `--rebuild` then also takes the side
+// that a switch left (`switched`).
+// Every message goes through the cleaner of the loaded configuration (KSB5).
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { checkOptions } from '../backup/args.mjs';
-import { loadStandbyConfig, requireSource, StandbyConfigError } from './config.mjs';
+import { requireSource, StandbyConfigError } from './config.mjs';
 import { endApplicationBackends, fenceDatabase, stopBeats } from './fence.mjs';
 import { waitFor } from './pg-local.mjs';
+import {
+  commandConfig,
+  noStandby,
+  REGISTRY_USAGE,
+  recordStreaming,
+  takeRegistryArgs,
+} from './registry.mjs';
 import { checkPairRoles, closeDb, connectDb, StandbyRoleError } from './roles.mjs';
 import { cleanError, StandbyError, shownArg, standbyCleaner } from './secrets.mjs';
 import {
@@ -54,7 +64,7 @@ const DROP_TIMEOUT_MS = 30_000;
 /** The pairs of `config` named by `names` (all when none), in the configuration's order. */
 export function selectPairs(config, names) {
   if (config.pairs.length === 0) {
-    throw new StandbyConfigError('no standby is configured (STANDBY_URLS is empty)');
+    throw new StandbyConfigError(noStandby(config));
   }
   if (!names || names.length === 0) return config.pairs;
   const known = new Set(config.pairs.map((p) => p.name));
@@ -67,6 +77,10 @@ export function selectPairs(config, names) {
   }
   return config.pairs.filter((p) => names.includes(p.name));
 }
+
+/** The command that sets up `pair`, as a message names it. */
+const initCommand = (pair) =>
+  `pnpm standby:init ${pair.registered ? '--registry ' : ''}--names ${pair.name}`;
 
 // ---------- checks before any change ----------
 
@@ -299,8 +313,8 @@ async function endOpenConnections(pair, standby, tables) {
     throw new StandbyError(
       'FENCE',
       `${e.message}; ${label} is fenced and empty but does not copy yet: end those connections there ` +
-        '(or grant pg_signal_backend to erp_migrator there), then run pnpm standby:init --names ' +
-        `${pair.name} --rebuild`,
+        '(or grant pg_signal_backend to erp_migrator there), then run ' +
+        `${initCommand(pair)} --rebuild`,
     );
   }
   if (ended > 0) await fenceAndEmpty(pair, standby, tables, 'standby');
@@ -327,12 +341,15 @@ async function markPrimary(pair, primary) {
  */
 async function createSubscription(pair, primary, replicator, clean) {
   const name = subscriptionName(pair.name);
+  const source = pair.registered
+    ? `the registry credential of ${pair.databaseId} for role replicator`
+    : `the entry "${pair.name}" of STANDBY_SOURCE_URLS`;
   const wrongSource = (why) =>
     new StandbyError(
       'GUARD',
-      `the entry "${pair.name}" of STANDBY_SOURCE_URLS does not reach the primary's ${why}, so nothing ` +
-        'was copied; correct it, then run pnpm standby:init --names ' +
-        `${pair.name} --rebuild (the standby is fenced and empty)`,
+      `${source} does not reach the primary's ${why}, so nothing ` +
+        'was copied; correct it, then run ' +
+        `${initCommand(pair)} --rebuild (the standby is fenced and empty)`,
     );
   const leftover = await primary`
     select 1 from pg_catalog.pg_replication_slots where slot_name = ${name}`;
@@ -388,7 +405,7 @@ export async function waitUntilCopied(pair, replicator, { log, timeoutMs }) {
   ).catch((e) => {
     throw new StandbyError(
       'TIMEOUT',
-      `${e.message}; the copy goes on, run pnpm standby:init --names ${pair.name} again to wait for it`,
+      `${e.message}; the copy goes on, run ${initCommand(pair)} again to wait for it`,
     );
   });
   if (outcome.missing) {
@@ -398,8 +415,8 @@ export async function waitUntilCopied(pair, replicator, { log, timeoutMs }) {
     throw new StandbyError(
       'SUBSCRIPTION',
       `the subscription ${name} of "${pair.name}" was disabled by an error (see the standby's log); ` +
-        'fix the cause, then run pnpm standby:init --names ' +
-        `${pair.name} --rebuild`,
+        'fix the cause, then run ' +
+        `${initCommand(pair)} --rebuild`,
     );
   }
 }
@@ -475,13 +492,20 @@ async function initPair(pair, { rebuild, log, timeoutMs, clean }) {
 
 /**
  * Sets up the standbys of `config` (all pairs, or those of `names`) in design 2.9's order. Roles,
- * sources and publishable tables are checked for every pair before any pair changes. Returns
+ * sources and publishable tables are checked for every pair before any pair changes. `onStreaming(pair)`
+ * is called for each pair once it streams, before the next one is touched. Returns
  * `[{ name, outcome }]`, outcome `created`, `rebuilt` or `unchanged`. Throws a StandbyError with a
  * clean message.
  */
 export async function standbyInit(
   config,
-  { names, rebuild = false, log = console.log, timeoutMs = DEFAULT_INIT_TIMEOUT_MS } = {},
+  {
+    names,
+    rebuild = false,
+    log = console.log,
+    timeoutMs = DEFAULT_INIT_TIMEOUT_MS,
+    onStreaming = async (_pair) => {},
+  } = {},
 ) {
   const clean = config.clean ?? standbyCleaner();
   try {
@@ -502,6 +526,7 @@ export async function standbyInit(
     for (const pair of pairs) {
       const log2 = (line) => log(clean(line));
       out.push(await initPair(pair, { rebuild, log: log2, timeoutMs, clean }));
+      await onStreaming(pair);
     }
     return out;
   } catch (e) {
@@ -514,7 +539,7 @@ export async function standbyInit(
   }
 }
 
-export const INIT_USAGE = 'pnpm standby:init [--names <pair>,<pair>] [--rebuild]';
+export const INIT_USAGE = `pnpm standby:init [--names <pair>,<pair>] [--rebuild] ${REGISTRY_USAGE}`;
 
 /** The options of `standby:init`: `{ names, rebuild }`, or undefined after printing the usage. */
 export function parseInitArgs(argv, log = console.error) {
@@ -541,14 +566,44 @@ export function parseInitArgs(argv, log = console.error) {
   return { names, rebuild: flags.includes('--rebuild') };
 }
 
-/** `pnpm standby:init`: 0 when every pair streams, 1 on a refusal or failure, 2 for a bad option. */
-export async function runInit({ argv = [], env = process.env, log = console.log, timeoutMs } = {}) {
-  const clean = standbyCleaner(env);
-  const options = parseInitArgs(argv, (line) => log(clean(line)));
+/**
+ * `pnpm standby:init`: 0 when every pair streams, 1 on a refusal or failure, 2 for a bad option.
+ * `load` replaces `commandConfig` in tests.
+ */
+export async function runInit({
+  argv = [],
+  env = process.env,
+  log = console.log,
+  timeoutMs,
+  load = commandConfig,
+} = {}) {
+  let clean = standbyCleaner(env);
+  const say = (line) => log(clean(line));
+  const from = takeRegistryArgs(argv, INIT_USAGE, say);
+  const options = from && parseInitArgs(from.rest, say);
   if (!options) return 2;
   try {
-    const config = loadStandbyConfig(env);
-    await standbyInit(config, { ...options, log, timeoutMs });
+    const config = await load(env, {
+      ...from.selection,
+      purpose: options.rebuild ? 'rebuild' : 'use',
+    });
+    clean = config.clean;
+    const onStreaming = async (pair) => {
+      try {
+        await recordStreaming(config, pair);
+      } catch (e) {
+        throw new StandbyError(
+          'RECORD',
+          `the standby of "${pair.name}" streams, but its row in platform.database_standbys could not be written (${cleanError(e, clean).message}); run the same command again`,
+        );
+      }
+    };
+    await standbyInit(config, {
+      ...options,
+      log,
+      timeoutMs,
+      ...(from.selection.registry && { onStreaming }),
+    });
     return 0;
   } catch (e) {
     const message = e instanceof StandbyRoleError ? e.message : cleanError(e, clean).message;

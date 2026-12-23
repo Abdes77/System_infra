@@ -15,6 +15,13 @@
 // the lag limit, at most 30 s, has passed), the heartbeat decision; exit 0 when healthy and the
 // heartbeat (when set) answered, else 1. SIGTERM and SIGINT stop the loop after the current task.
 //
+// With `--registry` or `--region <region>` it watches the pairs of the registry too (so it needs
+// DATABASE_SECRET_KEYS), and besides: each check is written to the rows of `platform.database_standbys`
+// (`recordStatuses`; a failed write is a line `standby.record_failed`, nothing more); the list of pairs
+// is read again before each hourly sync, so a new standby is watched without a restart
+// (`standby.registry_failed` keeps the known list); and the heartbeat is withheld while a database of
+// the registry has no standby at all.
+//
 // `pnpm standby:resume [--names a,b]` (the same file, first argument `resume`) restarts copies that
 // an error stopped (design 2.9): per pair `standbySync`, then `alter subscription … enable` as the
 // subscription's owner, then a refresh of the subscription (tables the publication gained while the
@@ -22,7 +29,8 @@
 // `pnpm standby:migrate` when a migration run on the standby stopped half-way (seeds.mjs).
 import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { loadStandbyConfig, requireSource } from './config.mjs';
+import { requireSource } from './config.mjs';
+import { commandConfig, REGISTRY_USAGE, recordStatuses, takeRegistryArgs } from './registry.mjs';
 import { closeDb, connectDb } from './roles.mjs';
 import { cleanError, standbyCleaner } from './secrets.mjs';
 import { pendingSeeds } from './seeds.mjs';
@@ -95,8 +103,9 @@ async function beatAll(pairs, connections, emit, clean) {
  * Watches the pairs of `config` (all pairs, or `names`). Options: `intervalSeconds` (the check, 60),
  * `once`, `clock` ({ now, sleep }), `fetch`, `log` (one JSON line per call), `signal` (stops the
  * loop), `heartbeatTimeoutMs` (15 s), `syncEveryMs` (1 hour); `beatFn(pairs)`, `statusFn(pair,
- * options)` and `syncFn(pair, options)` replace the database work in tests. Resolves to the exit
- * code: the loop 0 after `signal` aborts; `--once` 0 when healthy, else 1. A refused configuration
+ * options)` and `syncFn(pair, options)` replace the database work in tests. With the registry,
+ * `reloadFn()` reads the configuration again and `recordFn(config, statuses)` writes a check. Resolves
+ * to the exit code: the loop 0 after `signal` aborts; `--once` 0 when healthy, else 1. A refused configuration
  * is 1 with a clean `standby.config_failed` line.
  */
 export async function standbyWatch(config, options = {}) {
@@ -112,8 +121,13 @@ export async function standbyWatch(config, options = {}) {
     syncEveryMs = SYNC_EVERY_MS,
     statusFn = standbyStatus,
     syncFn = standbySync,
+    reloadFn,
+    recordFn,
   } = options;
-  const clean = config.clean ?? standbyCleaner();
+  let current = config;
+  const ownClean = standbyCleaner();
+  // Always the cleaner of the list in use: one read later holds other URLs.
+  const clean = (text) => (current.clean ?? ownClean)(text);
   const emit = (event) => log(clean(JSON.stringify(event)));
   let pairs;
   try {
@@ -152,9 +166,11 @@ export async function standbyWatch(config, options = {}) {
   /** One check: the status lines, the heartbeat decision; true when healthy and the beat (if set) went. */
   const check = async (statuses) => {
     const list = statuses ?? (await statusAll());
-    const healthy = heartbeatDue(list, limit);
+    const { unprotected } = current;
+    const healthy = heartbeatDue(list, limit) && !unprotected?.length;
     const outcome = healthy ? await heartbeat() : { heartbeat: 'withheld' };
-    emit({ event: 'standby.status', healthy, lagLimitSeconds: limit, ...outcome, pairs: list });
+    const event = { event: 'standby.status', healthy, lagLimitSeconds: limit, ...outcome };
+    emit({ ...event, pairs: list, ...(unprotected && { unprotected }) });
     for (const s of list) {
       if (s.state === 'streaming' && (s.lagSeconds === null || s.lagSeconds > limit)) {
         emit({
@@ -171,7 +187,37 @@ export async function standbyWatch(config, options = {}) {
         emit(line);
       }
     }
+    if (recordFn) {
+      try {
+        await recordFn(current, list);
+      } catch (e) {
+        emit({ event: 'standby.record_failed', error: cleanError(e, clean).message });
+      }
+    }
     return healthy && outcome.heartbeat !== 'failed';
+  };
+
+  /**
+   * Reads the list of pairs again. A pair that is gone (retired, switched) is dropped, also one that
+   * `names` names and also the last one: then no heartbeat goes. Any failure keeps the known list.
+   */
+  const reload = async () => {
+    try {
+      const next = await reloadFn();
+      const list = next.pairs.filter((p) => !names?.length || names.includes(p.name));
+      for (const pair of list) requireSource(pair);
+      const source = new Map(list.map((p) => [p.name, p.sourceUrl]));
+      const changed = pairs.filter((p) => source.get(p.name) !== p.sourceUrl).map((p) => p.name);
+      pairs = list;
+      current = next;
+      for (const name of changed) {
+        const sql = connections.get(name);
+        connections.delete(name);
+        if (sql) await closeDb(sql);
+      }
+    } catch (e) {
+      emit({ event: 'standby.registry_failed', error: cleanError(e, clean).message });
+    }
   };
 
   const syncAll = async () => {
@@ -227,6 +273,8 @@ export async function standbyWatch(config, options = {}) {
       }
       if (signal?.aborted) break;
       if (now >= syncAt) {
+        // The first sync works on the list that was just read.
+        if (reloadFn && syncAt !== start) await reload();
         await syncAll();
         syncAt = nextDue(syncAt, syncEveryMs, clock.now());
       }
@@ -244,18 +292,30 @@ export async function standbyWatch(config, options = {}) {
   }
 }
 
-export const WATCH_USAGE = 'pnpm standby:watch [--once] [--interval <seconds>]';
+export const WATCH_USAGE = `pnpm standby:watch [--once] [--interval <seconds>] ${REGISTRY_USAGE}`;
 
-/** `pnpm standby:watch`: see `standbyWatch`; 2 for a bad option. */
-export async function runWatch({ argv = [], env = process.env, log = console.log, ...rest } = {}) {
+/**
+ * `pnpm standby:watch`: see `standbyWatch`, whose options `rest` may set; 2 for a bad option. `load`
+ * replaces `commandConfig` in tests.
+ */
+export async function runWatch({
+  argv = [],
+  env = process.env,
+  log = console.log,
+  load = commandConfig,
+  ...rest
+} = {}) {
   const clean = standbyCleaner(env);
   const say = (line) => log(clean(String(line)));
-  const options = parseStandbyArgs(argv, {
-    flags: ['--once'],
-    values: ['--interval'],
-    usage: WATCH_USAGE,
-    log: say,
-  });
+  const from = takeRegistryArgs(argv, WATCH_USAGE, say);
+  const options =
+    from &&
+    parseStandbyArgs(from.rest, {
+      flags: ['--once'],
+      values: ['--interval'],
+      usage: WATCH_USAGE,
+      log: say,
+    });
   if (!options) return 2;
   let intervalSeconds = DEFAULT_INTERVAL_SECONDS;
   const raw = options.values['--interval'];
@@ -269,12 +329,21 @@ export async function runWatch({ argv = [], env = process.env, log = console.log
   }
   let config;
   try {
-    config = loadStandbyConfig(env);
+    config = await load(env, from.selection);
   } catch (e) {
     say(JSON.stringify({ event: 'standby.config_failed', error: cleanError(e, clean).message }));
     return 1;
   }
-  return standbyWatch(config, { intervalSeconds, once: options.flags.has('--once'), log, ...rest });
+  return standbyWatch(config, {
+    intervalSeconds,
+    once: options.flags.has('--once'),
+    log,
+    ...(from.selection.registry && {
+      reloadFn: () => load(env, { ...from.selection, emptyRegion: true }),
+      recordFn: recordStatuses,
+    }),
+    ...rest,
+  });
 }
 
 // ---------- resume ----------
@@ -317,16 +386,23 @@ export async function standbyResume(config, { names, log = console.log } = {}) {
   }
 }
 
-export const RESUME_USAGE = 'pnpm standby:resume [--names <pair>,<pair>]';
+export const RESUME_USAGE = `pnpm standby:resume [--names <pair>,<pair>] ${REGISTRY_USAGE}`;
 
 /** `pnpm standby:resume`: 0 when every named pair was resumed, 1 on a failure, 2 for a bad option. */
-export async function runResume({ argv = [], env = process.env, log = console.log } = {}) {
-  const clean = standbyCleaner(env);
+export async function runResume({
+  argv = [],
+  env = process.env,
+  log = console.log,
+  load = commandConfig,
+} = {}) {
+  let clean = standbyCleaner(env);
   const say = (line) => log(clean(String(line)));
-  const options = parseStandbyArgs(argv, { usage: RESUME_USAGE, log: say });
+  const from = takeRegistryArgs(argv, RESUME_USAGE, say);
+  const options = from && parseStandbyArgs(from.rest, { usage: RESUME_USAGE, log: say });
   if (!options) return 2;
   try {
-    const config = loadStandbyConfig(env);
+    const config = await load(env, from.selection);
+    clean = config.clean;
     await standbyResume(config, { names: options.names, log });
     return 0;
   } catch (e) {

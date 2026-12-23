@@ -3,7 +3,9 @@
 # Where it runs is the owner's choice (design section 8): a small always-on container in the
 # standby's region, with the STANDBY_* variables (STANDBY_URLS, STANDBY_REPLICATOR_URLS,
 # STANDBY_SOURCE_URLS, STANDBY_HEARTBEAT_URL, STANDBY_LAG_LIMIT_SECONDS) and the migrator's
-# database variables of the primaries. It needs no PostgreSQL client tools: every statement goes
+# database variables of the primaries. To watch the databases of the registry as well, its command is
+# `pnpm standby:watch --registry` (or `--region <serving region>`) and it also needs
+# DATABASE_SECRET_KEYS, which opens their sealed URLs. It needs no PostgreSQL client tools: every statement goes
 # through the Node driver.
 #
 # Build from a fresh clone, at the repository root:

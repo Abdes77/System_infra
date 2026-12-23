@@ -108,6 +108,69 @@ export async function saveStandby(sql: Queryable, standby: SaveStandby): Promise
   );
 }
 
+/** What a check of a standby found; `state: null` keeps the state (a side that did not answer). */
+export interface StandbyStatusRow {
+  id: string;
+  state: 'copying' | 'streaming' | 'disabled' | null;
+  lagSeconds: number | null;
+  error: string | null;
+}
+
+/**
+ * Writes what the watcher found, one statement for all standbys. It adds no row and leaves one that
+ * says `preparing`, `switched` or `retired` as it is: those states are decided by a command, and a
+ * watcher that still holds the list of before must not undo them. Returns the ids it wrote.
+ */
+export async function recordStandbyStatus(
+  sql: Queryable,
+  rows: readonly StandbyStatusRow[],
+): Promise<string[]> {
+  if (rows.length === 0) return [];
+  const written = await sql.unsafe(
+    `update platform.database_standbys s
+        set state = coalesce(r.state, s.state), lag_seconds = r."lagSeconds", error = r.error,
+            checked_at = now(), updated_at = now()
+       from jsonb_to_recordset($1::text::jsonb)
+              as r(id text, state text, "lagSeconds" int, error text)
+      where s.database_id = r.id and s.state in ('copying', 'streaming', 'disabled')
+     returning s.database_id as id`,
+    [JSON.stringify(rows)],
+  );
+  return written.map((r) => String(r.id));
+}
+
+/**
+ * Retires the standby of `id` in one transaction that holds its row: `work(state)` first (what is
+ * left of the copy on the primary; its refusal changes nothing here), then its sealed credentials are
+ * deleted and the row says `retired`. `provider_ref` stays: it names the database at its host.
+ * Returns the state before and how many credentials there were.
+ */
+export async function retireStandby(
+  sql: postgres.Sql,
+  id: string,
+  work: (state: StandbyState) => Promise<void>,
+): Promise<{ was: StandbyState; credentials: number }> {
+  return (await sql.begin(async (tx) => {
+    const [row] = await tx.unsafe<{ state: StandbyState }[]>(
+      `select state from platform.database_standbys where database_id = $1 for update`,
+      [id],
+    );
+    if (!row) throw new StandbyRegistryError(`database ${id} has no standby in the registry`);
+    await work(row.state);
+    const gone = await tx.unsafe(
+      `delete from platform.standby_credentials where database_id = $1`,
+      [id],
+    );
+    await tx.unsafe(
+      `update platform.database_standbys
+          set state = 'retired', lag_seconds = null, error = null, updated_at = now()
+        where database_id = $1 and state <> 'retired'`,
+      [id],
+    );
+    return { was: row.state, credentials: gone.count };
+  })) as { was: StandbyState; credentials: number };
+}
+
 /**
  * Seals `url` (already checked by the caller) under the first key and stores it for `(id, role)`.
  * Returns the key id used. The standby must have its row.
