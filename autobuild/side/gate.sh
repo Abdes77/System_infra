@@ -8,7 +8,8 @@ require("fs").writeFileSync(".tmp/next.txt",n?`${n.action} ${n.id} ${n.attempt||
 if [ -n "$1" ] && [ "$(cat .tmp/next.txt)" = "build $1 1" ]; then
   o=$(git status --porcelain | grep -v autobuild/state.json); [ -n "$o" ] && { echo "NOT CLEAN: $o"; exit 1; }
   # keep what side agents wrote safe on the branch (order 35)
-  mkdir -p autobuild/side && rm -f autobuild/side/* && cp $S/t15i-side-T15IS*.patch $S/side-*.lines $S/side-*.handback.md $S/gate.sh autobuild/side/ 2>/dev/null; cp $S/side-tools/{env.sh,port.cjs} autobuild/side/
+  mkdir -p autobuild/side && rm -rf autobuild/side/* && cp $S/t15i-side-T15IS*.patch $S/side-*.lines $S/side-*.handback.md $S/gate.sh autobuild/side/ 2>/dev/null; cp $S/side-tools/port.cjs autobuild/side/; sed "s,$S/side-tools/,\$(git rev-parse --show-toplevel)/autobuild/side/," $S/side-tools/env.sh > autobuild/side/env.sh
+  cp $S/merge1/repeat.sh $S/merge1/resolve.py $S/plan-corrections-merge1.patch autobuild/side/ 2>/dev/null
   git add autobuild/side && { git diff --cached --quiet || git commit -qm "T15I: work of side agents waiting for its turn (removed at closing)
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>

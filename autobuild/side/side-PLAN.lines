@@ -1,0 +1,7 @@
+- T15I plan: a credited invoice becomes `reversed` when `creditAmounts` says complete, or when its `credited_amount` equals its total (an invoice of total 0 only by complete). With a discount row, partial credits can reach the total while rows are left that sum to 0. Their tax and base amounts are not corrected: each document's own tax rows are the truth for VAT and ledger, so whoever reports adds up documents and never infers zero from `reversed`.
+- T15I plan: T12D comes at merge 2b with main, through T15K's reviewed merge 24adf691b (or origin/main once T15K is in it), not from T12D's branch or 49bf32549.
+- T15I plan: a customer's VAT number without a country prefix is completed with the buyer's country and posted in full form; one typed on the invoice counts as it stands.
+- T15I plan: audit rows of posting, credit, payment and job have kind `record` with amounts only in `changes`, because main's `audit.list` masks only that form.
+- T15I plan: an invoice field hidden from the poster never blocks posting: the system computes from the stored rows, and a refusal that rests on them is the one issue `hidden_field`.
+- T15I plan: a credit note's buyer is the buyer as issued: empty buyer fields come from the credited invoice, and buyer country and VAT number must equal its own.
+- T15I plan: only the engine `pack` posts until T15U; a finished computation is not taken into the change unless it is bound to the locked rows.
