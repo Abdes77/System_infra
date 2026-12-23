@@ -4,16 +4,7 @@
   "started_at": "2026-12-23T08:18:28Z",
   "runner": "016VpDmo65Pg571vPSkojFDs",
   "lean": true,
-  "current": {
-    "id": "TAS5S04",
-    "phase": "review",
-    "attempt": 1,
-    "base": "38f9c988a65f1dc9fc9e7dd679660653ce8dcd2c",
-    "issued": false,
-    "issued_at": "2026-12-23T11:02:41Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "TAS5S01": {
       "status": "done",
@@ -38,8 +29,12 @@
       "reason": "depends on TAS5S02, which was not built"
     },
     "TAS5S04": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T12:23:16Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "TAS5S05": {
       "status": "todo",
@@ -133,5 +128,5 @@
     "log": null,
     "at": "2026-12-23T11:02:38Z"
   },
-  "reason": "replan after TAS5S04: TAS5S02 was blocked by a wrong protect list, not by its work"
+  "reason": "replan after the review of TAS5S04: TAS5S02 was blocked by a wrong protect list, not by its work"
 }

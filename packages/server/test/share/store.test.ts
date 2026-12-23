@@ -323,6 +323,24 @@ describe('a repeated command', () => {
     expect(await sharesBy(bob.userId)).toEqual([]);
   });
 
+  it('tells a mailed link from a copy, with the log and without it', async () => {
+    const actor = personActor();
+    const link = newShare({ permissionsVersion: 7, addresses: ['a@mail.test'] });
+    const copy = newCopy();
+    const [mailed, sent] = [await create(actor, link), await create(actor, copy)];
+    const others: NewShare[] = [
+      { ...link, kind: 'copy' },
+      { ...copy, kind: 'link' },
+    ];
+    for (const other of others) expect(await issuesOf(create(actor, other))).toEqual(REUSED);
+    await forgetCommand(ws.tenantId, link.commandId);
+    await forgetCommand(ws.tenantId, copy.commandId);
+    // Both were mailed, so only the kind of the row tells them apart.
+    for (const other of others) expect(await issuesOf(create(actor, other))).toEqual(REUSED);
+    expect([await create(actor, link), await create(actor, copy)]).toEqual([mailed, sent]);
+    expect(await sharesBy(actor.userId)).toHaveLength(2);
+  });
+
   it('answers all of ten at once when the log has forgotten it', async () => {
     const actor = personActor();
     const share = newShare();
