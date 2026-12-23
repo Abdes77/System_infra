@@ -1,0 +1,89 @@
+{
+ "about": "The tracks of part 53, financing and money around a sale (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain C. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-53.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TFIN1",
+   "part": 53,
+   "name": "Financing calculator for cash, loan and lease, the same on an offer and on a website, with rules for which financing fits which unit (B: 11.01, 11.02, 22.03)",
+   "needs": [
+    "TIP2"
+   ],
+   "steps_estimate": 10,
+   "branch": "claude/final-build-tfin1",
+   "priority": 3
+  },
+  {
+   "id": "TFIN2",
+   "part": 53,
+   "name": "Financing applications to lenders behind an adapter with a stand-in, followed to decision and expiry, and the income from them, hidden from the customer (B: 11.03, 11.04)",
+   "needs": [
+    "TSAL2"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tfin2",
+   "priority": 3
+  },
+  {
+   "id": "TFIN3",
+   "part": 53,
+   "name": "Insurance and guarantee products matched to the unit, compared, accepted and registered through suppliers behind an adapter with a stand-in (B: 11.05, 11.06, 22.04)",
+   "needs": [
+    "TSAL2"
+   ],
+   "steps_estimate": 11,
+   "branch": "claude/final-build-tfin3",
+   "priority": 3
+  },
+  {
+   "id": "TFIN4",
+   "part": 53,
+   "name": "Manufacturers' price lists with versions, a configurator that refuses options that do not fit together, and orders to the manufacturer whose milestones the customer can follow (B: 11.07, 11.08, 11.09, 21.09)",
+   "needs": [
+    "TSAL4",
+    "TSAL2",
+    "T17O",
+    "T20B"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-tfin4",
+   "priority": 3
+  },
+  {
+   "id": "TFIN5",
+   "part": 53,
+   "name": "Tax on the margin for second-hand goods per unit, as part of the country packs, beside normal tax and never a typed rate (B: 12.02)",
+   "needs": [
+    "TIP3",
+    "T15K",
+    "T15I"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tfin5",
+   "priority": 3
+  },
+  {
+   "id": "TFIN6",
+   "part": 53,
+   "name": "Deposits and advances used on the final bill, one invoice for several jobs, many invoices at once, and paying an invoice by link or code through local providers behind an adapter, with refunds and payouts (B: 12.05, 12.06, 14.08, 21.05)",
+   "needs": [
+    "T15I",
+    "T15S",
+    "TWS9"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tfin6",
+   "priority": 3
+  },
+  {
+   "id": "TFIN7",
+   "part": 53,
+   "name": "Links to outside accounting systems behind an adapter, beside the platform's own accounting, and bank statements matched to payments and entries (B: 12.08, 12.09)",
+   "needs": [
+    "T18A"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tfin7",
+   "priority": 3
+  }
+ ]
+}

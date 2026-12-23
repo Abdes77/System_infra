@@ -1,0 +1,77 @@
+{
+ "about": "The tracks of part 54, service, work orders and staff time (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-54.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TWRK1",
+   "part": 54,
+   "name": "Work orders for a customer or for the company itself, with or without a unit: tasks, photos, readings, types, priorities and states, in a service module that works without the sales modules (B: 13.01, 13.02, 13.03)",
+   "needs": [
+    "TIP2"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-twrk1",
+   "priority": 3
+  },
+  {
+   "id": "TWRK2",
+   "part": 54,
+   "name": "Estimates and job templates with rates and fixed prices, approved by the customer and never billed with unpriced work, and a signed, locked service report (B: 13.04, 14.05)",
+   "needs": [
+    "TWRK1",
+    "TPREP1",
+    "TSAL4",
+    "T15I"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-twrk2",
+   "priority": 3
+  },
+  {
+   "id": "TWRK3",
+   "part": 54,
+   "name": "Planning calendar per person with capacity, overlap and absence, the worker's day on a phone with start and stop of time, and clocking in, leave and its approval (B: 13.05, 13.06, 13.07)",
+   "needs": [
+    "TWRK1"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-twrk3",
+   "priority": 3
+  },
+  {
+   "id": "TWRK4",
+   "part": 54,
+   "name": "Parts on a job: stock with places and reservations, taking and returning, prices with alerts below cost, and parts catalogues and technical data services per trade behind an adapter with a stand-in (B: 14.01, 14.02, 14.03, 14.04, 14.07)",
+   "needs": [
+    "TWRK2",
+    "TRNT4",
+    "T16C",
+    "T17S"
+   ],
+   "steps_estimate": 15,
+   "branch": "claude/final-build-twrk4",
+   "priority": 3
+  },
+  {
+   "id": "TWRK5",
+   "part": 54,
+   "name": "Jobs on own units: costs booked on the unit and the right preparation stage moved, units lent during a job, and one service reminder per visit from the job history (B: 06.06, 13.08, 13.09, 14.06)",
+   "needs": [
+    "TWRK4",
+    "TPREP2",
+    "TSAL1"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-twrk5",
+   "priority": 3
+  },
+  {
+   "id": "TWRK6",
+   "part": 54,
+   "name": "Direct and group messages between staff with files, mentions and links to records that respect the reader's rights (B: 02.08)",
+   "needs": [],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-twrk6",
+   "priority": 3
+  }
+ ]
+}

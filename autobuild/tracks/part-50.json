@@ -1,0 +1,63 @@
+{
+ "about": "The tracks of part 50, inspection and preparation (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain D. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-50.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TPREP1",
+   "part": 50,
+   "name": "Checklists and condition reports by section with readings, photos and drafts, before or after purchase, also filled in and photographed without a connection (B: 02.05, 06.01)",
+   "needs": [
+    "TIP2",
+    "T21C"
+   ],
+   "steps_estimate": 12,
+   "branch": "claude/final-build-tprep1",
+   "priority": 3
+  },
+  {
+   "id": "TPREP2",
+   "part": 50,
+   "name": "Process templates per site with required, optional and parallel steps, owners and times, and a board with one card per unit created at intake (B: 06.02, 06.03)",
+   "needs": [
+    "TPREP1"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tprep2",
+   "priority": 3
+  },
+  {
+   "id": "TPREP3",
+   "part": 50,
+   "name": "Queues, capacity, delays, time in stage and idle units, and a draft listing that starts when the required work is done (B: 06.08, 06.09)",
+   "needs": [
+    "TPREP2",
+    "TLST5"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tprep3",
+   "priority": 3
+  },
+  {
+   "id": "TPREP4",
+   "part": 50,
+   "name": "Links with an end date on which an outside partner confirms, uploads and finishes steps for one or several units without an account and without seeing anything else (B: 06.07)",
+   "needs": [
+    "TPREP2",
+    "T20D"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tprep4",
+   "priority": 3
+  },
+  {
+   "id": "TPREP5",
+   "part": 50,
+   "name": "Transport orders behind an adapter with a stand-in, with booking number and cost on the unit (B: 06.05)",
+   "needs": [
+    "TIP3"
+   ],
+   "steps_estimate": 7,
+   "branch": "claude/final-build-tprep5",
+   "priority": 3
+  }
+ ]
+}

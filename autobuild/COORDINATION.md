@@ -71,7 +71,9 @@ alone what to start, and their decisions never collide.
 - Every track has a **home** chain: chain B the tracks the owner gave it on 17 December 2026,
   chain C accounting (parts 14 to 18), chain D part 40, chain E part 41, chain A the rest. Of the
   owner's plan of 22 December 2026 (`docs/plan/OWNER_PLAN_2026-12-22.md`): parts 42 and 47 chain B,
-  parts 43 and 46 chain A, parts 39 and 44 chain E, part 45 chain D. A new part's home is the chain that
+  parts 43 and 46 chain A, parts 39 and 44 chain E, part 45 chain D. Of the plan of 23 December 2026
+  (`docs/plan/OWNER_PLAN_2026-12-23.md`): parts 48, 52 and 56 chain A, parts 49, 53, 55 and 57
+  chain C, parts 50, 51 and 54 chain D. A new part's home is the chain that
   designs it. The home says who builds a track first, not who builds it at all.
 - **What to start** is what `node autobuild/coord.mjs next --chain <c>` prints, from the top:
   what another chain waits for; work an away chain left at least half done; the chain's own free

@@ -1,0 +1,83 @@
+{
+ "about": "The tracks of part 48, industry packs and the unit record (docs/REQUIREMENTS.md section 24; the owner's plan of 23 December 2026, docs/plan/OWNER_PLAN_2026-12-23.md). Home: chain A. These tracks are the first cut, with estimates, so that the part is on the board and in the progress report; the chain that designs the part (docs/design/part-48.md) corrects them in the pull request of its design. Source: docs/research/dealership/ (inventory.md lists every feature with what the platform already has). The numbers after \"B:\" are the requirements of the build report there. Same fields as autobuild/tracks.json. Kept by the chain that builds the part (autobuild/COORDINATION.md, section 1).",
+ "tracks": [
+  {
+   "id": "TIP1",
+   "part": 48,
+   "name": "Industry pack format and registry: versioned, validated data like the country packs, holding the terms used in built-in texts and AI prompts, the fields and classes of the unit type, and which modules are on; staff make and change packs in the admin app (B: 04.02)",
+   "needs": [],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tip1",
+   "priority": 3
+  },
+  {
+   "id": "TIP2",
+   "part": 48,
+   "name": "The neutral unit record type with classes: intake by identifier or template, several identifiers, ownership periods, life cycle and moves between branches, links to deals, jobs and files, and a list with picture cards (B: 03.02, 04.01, 04.05, 04.06, 04.07)",
+   "needs": [
+    "TIP1"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tip2",
+   "priority": 3
+  },
+  {
+   "id": "TIP3",
+   "part": 48,
+   "name": "Costs and prices of one unit with its margin, and its list of equipment and options by paste, template or source (B: 04.08, 04.09)",
+   "needs": [
+    "TIP2"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tip3",
+   "priority": 3
+  },
+  {
+   "id": "TIP4",
+   "part": 48,
+   "name": "Choosing a company's industry and changing it later with existing data kept, a preview of what changes and a way back, proven with the first packs (among them cars, boats, machines and a company without units)",
+   "needs": [
+    "TIP2"
+   ],
+   "steps_estimate": 13,
+   "branch": "claude/final-build-tip4",
+   "priority": 3
+  },
+  {
+   "id": "TIP5",
+   "part": 48,
+   "name": "Staff create a signup link for one template: whoever signs up through it gets a workspace with industry, modules, settings, plan and offer already configured",
+   "needs": [
+    "TIP4",
+    "TOF3"
+   ],
+   "steps_estimate": 8,
+   "branch": "claude/final-build-tip5",
+   "priority": 3
+  },
+  {
+   "id": "TIP6",
+   "part": 48,
+   "name": "Working with units on a phone: scanning a code or identifier, reading labels and identity papers by camera into the fields of the class with a person's check, and ordering pictures (B: 04.10, 17.06)",
+   "needs": [
+    "TIP2",
+    "TAS2",
+    "TIMPU3"
+   ],
+   "steps_estimate": 9,
+   "branch": "claude/final-build-tip6",
+   "priority": 3
+  },
+  {
+   "id": "TIP7",
+   "part": 48,
+   "name": "Adapters chosen by the industry pack, each with a stand-in: official registers and data suppliers, risk checks that hold a unit until a decision, the trade's own systems, and a connection per branch (B: 03.04, 03.05, 03.08, 04.03, 04.04)",
+   "needs": [
+    "TIP2"
+   ],
+   "steps_estimate": 14,
+   "branch": "claude/final-build-tip7",
+   "priority": 3
+  }
+ ]
+}

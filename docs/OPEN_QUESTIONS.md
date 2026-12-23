@@ -39,9 +39,9 @@ The platform keeps the stack the MVP was built on (`docs/plan/STACK.md`). These 
 
 Recorded for when the owner is back; each has the default that is built until he answers.
 
-- **C15. Who keeps an old price when a plan's price changes?** Default: a company that already pays keeps its price until staff move it.
-- **C16. Does the export to other systems (TINT, TINT2, paused by the owner on 21 December 2026) resume?** Default: it stays paused until he says so; the tracks that need it (TCH) wait.
-- **C17. Which company provides voice for the assistant** (speech to text and back)? Default: chosen by the design of part 46 among providers with an EU region, behind a replaceable adapter; its key is asked for in `docs/HUMAN_TODO.md`.
+- **C15. Who keeps an old price when a plan's price changes?** Answered 22 December 2026: "existing customers keep theirs". Was the default: a company that already pays keeps its price until staff move it.
+- **C16. Does the export to other systems (TINT, TINT2, paused by the owner on 21 December 2026) resume?** Answered 22 December 2026: "stay paused". Was the default: it stays paused until he says so; the tracks that need it (TCH) wait.
+- **C17. Which company provides voice for the assistant** (speech to text and back)? Answered 22 December 2026: "Choose who you think is the best provider"; chosen: Microsoft Azure Speech to start with, measured against others from the first day (`docs/DECISIONS.md`). Was the default: chosen by the design of part 46 among providers with an EU region, behind a replaceable adapter; its key is asked for in `docs/HUMAN_TODO.md`.
 - **C18. May a plain working screen be built before the mock-ups, where a part cannot be tried without one** (the assistant's button and panel, the staff pages for offers and plans)? Default: yes, from the existing design system, replaced when the mock-up comes (`docs/REQUIREMENTS.md` section 23).
 
 ### Part 44, automations that improve themselves
