@@ -3,7 +3,7 @@
 Part 45 (`docs/design/part-45.md`, sections 2 (D13), 4, 8, 13). A tenant takes money from its own customers through its own Stripe account, connected to the platform's. The tenant is the seller; no money and no card number passes the owner's company. Nothing of this exists in the repository or on another chain's board.
 
 Step ids are `TWS9S01` and so on; requirement ids `Q45.<n>`. Migrations 4530 to 4534. Feature key `payments.tenant`. Branch `claude/final-build-tws9`.
-Needs: nothing. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
+Needs: TWS18 and TWS1 in `main` (`countDoor`; the addresses of the tenant's sites). Steps S01 to S03 touch neither and may start before (`claim --early`); S04 on needs both. This page quotes what the track needs from other documents; read besides it `CLAUDE.md`, the named
 sections of the design and the files a step names (`autobuild/COORDINATION.md` section 14).
 
 ## Where the track starts
@@ -17,12 +17,13 @@ sections of the design and the files a step names (`autobuild/COORDINATION.md` s
 The contract for callers:
 
 ```ts
-export interface PaymentPurpose { key: string; paid(tx: TenantWriteTx, p: PaymentRow): Promise<void>; expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
+export interface PaymentPurpose { key: string; paid(tx: TenantWriteTx, p: PaymentRow): Promise<void>; waiting(tx: TenantWriteTx, p: PaymentRow): Promise<void>;   // a method that pays later
+  expired(tx: TenantWriteTx, p: PaymentRow): Promise<void>;
   refunded(tx: TenantWriteTx, p: PaymentRow, amountMinor: number): Promise<void>; disputed(tx: TenantWriteTx, p: PaymentRow): Promise<void>;   // p.dispute: 'open' | 'won' | 'lost'
   differs(tx: TenantWriteTx, p: PaymentRow): Promise<void> }                                       // paid, but not our sum: p.received_minor
 export function definePaymentPurpose(p: PaymentPurpose): PaymentPurpose;
 export function preparePayment(tx: TenantWriteTx, input: { purpose: string; referenceId: string; commandId: string; currency: string;
-  lines: { name: string; quantity: number; unitMinor: number; kind: 'item' | 'delivery' }[]; email: string | null; automaticTax: boolean; successUrl: string; cancelUrl: string }): Promise<{ ok: true; paymentId: string; payUrl: string } | { ok: false; code: 'account_not_ready' | 'tenant_restricted' }>;   // all prices with tax inside
+  lines: { name: string; quantity: number; unitMinor: number; kind: 'item' | 'delivery' }[]; email: string | null; automaticTax: boolean; successUrl: string; cancelUrl: string }): Promise<{ ok: true; paymentId: string; payUrl: string } | { ok: false; code: 'account_not_ready' | 'tenant_restricted' | 'pay_key_missing' }>;   // all prices with tax inside
 export function acceptPayment(db: TenantDb, actor: Actor, input: { paymentId: string; commandId: string }): Promise<PaymentRow>;   // from differs to paid
 export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: string; amountMinor: number; commandId: string }): Promise<PaymentRow>;
 ```
@@ -55,7 +56,7 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
 - **Q45.903 Payments.** Tenant 4531 `tenant.payments`: `id`, `purpose`, `reference_id`, `command_id` (unique with the tenant), `account_id`, `amount_minor`, `currency`, `lines jsonb` (name, quantity, unit price, kind), `email`, `automatic_tax`, `success_url`, `cancel_url`,
   `pay_token_hash` (unique with the tenant), `pay_until`, `state` (`started`, `waiting`, `paid`, `expired`, `differs`, `partly_refunded`, `refunded`), `dispute` (null, `open`, `won`, `lost`), `received_minor`, `refunded_minor` (default 0; a check keeps it between 0 and `received_minor`), `session_id`, `intent_id`, `created_at`, `paid_at`;
   4532 `tenant.payment_events`: primary key `(tenant_id, event_id)`, `type`, `payment_id`, `at`. `email` is emptied with the order it belongs to (`eraseSitePerson`).
-- **Q45.904 Starting.** `preparePayment(tx, input)` (below) writes the row inside the caller's own change and calls nobody. It answers with an address on **the tenant's own workspace host** of the client app, `https://<subdomain>.<tenant domain>/api/pay/<token>` (made as `tenantOrigin(tenantId)` in `packages/server/src/domain.ts` does). **The token** is an HMAC over the word `pay`, the tenant and the payment's id with `SITES_SIGNING_KEY`, which the site app holds; only its hash is stored, and the client app needs no key, since it compares hashes. So a repeated call with the same `commandId` finds the row and answers with the **same** `payUrl`: a buyer whose first answer was lost goes on with the same order. The host names the tenant, as for every other
+- **Q45.904 Starting.** `preparePayment(tx, input)` (below) writes the row inside the caller's own change and calls nobody. It answers with an address on **the tenant's own workspace host** of the client app, `https://<subdomain>.<tenant domain>/api/pay/<token>` (made as `tenantOrigin(tenantId)` in `packages/server/src/domain.ts` does). **The token** is an HMAC over the tenant and the payment's id with a key derived (HKDF) from `SITES_SIGNING_KEY` under the label `erp.site_pay/v1`, the pattern of `KEY_INFO` in `auth/signin-step.ts`; tickets and the basket have labels of their own, so none passes for another. Only its hash is stored, and the client app needs no key, since it compares hashes. So a repeated call with the same `commandId` finds the row and answers with the **same** `payUrl`: a buyer whose first answer was lost goes on with the same order. That repeat is answered **before** the account, the billing stage or anything else is looked at. Only the project `site` has the key: another caller gets `pay_key_missing` and cannot start a payment yet; a later part that needs it (invoices) gives its project a key and says which it used. The host names the tenant, as for every other
   request of the client app; the row is then read by `pay_token_hash` through `getTenantDb` of that tenant. A token on another tenant's host is an unknown token: a plain 404. No table of the platform knows tokens and no other tenant is looked at. The route needs no sign-in, counts by `countDoor`, opens Stripe's page **from the stored row alone** with our payment id as
   Stripe's idempotency key, stores `session_id` and sends the browser on; opened twice, it is the same page. After `pay_until` (1 hour), or in any state but `started`, it shows a sentence and the way back (`cancel_url`). `success_url` and `cancel_url` must lie on an active address of the tenant's own sites, checked when they are stored. It answers while the tenant is
   `restricted`, for a payment begun before; `preparePayment` itself refuses then. So the app of the public sites never holds the key that can act on every connected account. Amounts are whole minor units and at least Stripe's minimum.
@@ -66,7 +67,7 @@ export function refundPayment(db: TenantDb, actor: Actor, input: { paymentId: st
   | Event of the connected account | State | Handler of the purpose |
   | --- | --- | --- |
   | `checkout.session.completed` with `payment_status` `paid`, sum and currency ours | `started`, `waiting`, `expired` → `paid` | `paid` |
-  | the same with `payment_status` `unpaid` (a method that pays later) | `started` → `waiting` | none; the customer reads "we wait for your payment" |
+  | the same with `payment_status` `unpaid` (a method that pays later) | `started` → `waiting` | `waiting`; the customer reads "we wait for your payment" |
   | `checkout.session.async_payment_succeeded` | as the first line | `paid` |
   | `checkout.session.async_payment_failed` | `waiting` → `expired` | `expired` |
   | `checkout.session.expired` | `started` → `expired` | `expired` |

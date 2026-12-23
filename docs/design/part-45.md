@@ -13,7 +13,7 @@ Every company on the platform, the owner's own included, gets websites from one 
 - **Tracking with consent.** Only a visitor who says yes gets an identifier. From then on the app knows which visit, from which advertisement, became which lead and which customer. A visitor who says no can still use every part of the site.
 - **Sites can be tested** against each other by the test engine of part 43.
 
-What the first plan did not see: nothing in the platform can take money from a tenant's *own* customers, there is no public form and no protection against robots, and no page is made on the server today. The part is therefore about 152 steps in 18 tracks, not 66 in 6. Three tracks can start at once; three more can start their first steps at once.
+What the first plan did not see: nothing in the platform can take money from a tenant's *own* customers, there is no public form and no protection against robots, and no page is made on the server today. The part is therefore about 152 steps in 18 tracks, not 66 in 6. Two tracks can start at once; four more can start their first steps at once.
 
 Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit led to (a lead, a booking, a sale); the **yes** is the approval by an admin of the tenant; a **beacon** is the small message a page sends to report a visit.
 
@@ -77,7 +77,7 @@ Terms: a **visitor** is anyone who opens a site; an **outcome** is what a visit 
 | D17 | A tenant that does not pay keeps its site while access is *restricted*, **but shop and booking take nothing new then**, and loses it when access is *shut*. What only ends, gives back or hands over (pause, refund, cancel an order or a booking, mark as sent, a withdrawal) stays allowed in both | The stages of REQUIREMENTS section 9; "only some features keep working" allows it. While restricted the admin's changes are refused, so a site that went on selling would take money its owner could not give back. Open point C45-6 |
 | D18 | Beacons go into a small working table without audit and are folded into visits by a job, which writes with one `commitChange` for many | One audit row per page view would bury the audit log. This changes clause 5.1 of `docs/contracts/tenancy.md`, which names the only exceptions (none covers it): one more is named there, with a line in `docs/DECISIONS.md` and an independent review |
 | D19 | Finding a business on the web by itself needs a search provider; until there is one, the addresses come from the old site's own links and from the tenant | No provider is in use; a paid one is the owner's choice. Open point C45-5 |
-| D20 | `apps/site` uses the app's database role and holds **no key** for payments, models or connections; a payment is opened by the client app, on the tenant's own workspace host, from the stored row | Forms, consent, bookings and orders need the whole write path. Rejected: a role of its own, which would need rights on every table of that path in each later track |
+| D20 | `apps/site` uses the app's database role and holds **no key** of a payment provider, a model, a connection or the sign-in, only the one that signs its own tickets, baskets and pay addresses, each under a label of its own; a payment is opened by the client app, on the tenant's own workspace host, from the stored row | Forms, consent, bookings and orders need the whole write path. Rejected: a role of its own, which would need rights on every table of that path in each later track |
 | D21 | Every deliberate "off" answers 404, not 503 | The hosting network shows the old page for ten minutes after a 5xx |
 
 ## 3. A site as data (`@erp/site`, TWS7)
@@ -273,7 +273,7 @@ All are `Secure`, `SameSite=Lax` and bound to the one host; all but the first ar
 
 **Taking money (TWS9).** A tenant connects its own Stripe account. `preparePayment` writes the payment with the order; the browser goes to `/api/pay/<token>` **on the tenant's own workspace host**, so the host names the tenant as everywhere else; there the client app, which alone holds the key, finds the row by the token's hash and opens Stripe's page in that account; the event that says "paid" is stored **in the same transaction** as its effect. The account is always read from the tenant, and an event whose account is not the tenant's is refused. The platform creates the account for the tenant and stores its id before it asks for the connecting link, so nothing that comes back decides whose it is. Each event has one line in a table (TWS9, Q45.905): `paid` only when Stripe says it is paid; refunds and disputes made in Stripe itself count too; a sum that is not ours gets a state of its own, `differs`, tells the admin and can be paid back in full. Refunds go the same way back.
 
-**Shop (TWS10).** Bound products, a basket, one delivery fee, the order. Prices are read by the server at the moment of ordering. The button says "Order with obligation to pay" in the site's language (Consumer Rights Directive art. 8(2)). The withdrawal function, required since 19 June 2026 (art. 11a), is on every page of a site with a shop: withdraw here, confirm, confirmation by mail with date and time. The mail that confirms an order carries a withdrawal link of its own, on the tenant's workspace host, which works for the whole period also when the site is paused, stopped or the company's access is shut; it ends only with the company's account. An order withdrawn before its payment arrives stays withdrawn: the money is noted, no sale is recorded, and it is listed as to be paid back. As long as the platform may not send the company's mail to outsiders (a trial), the shop takes no orders.
+**Shop (TWS10).** Bound products, a basket, one delivery fee, the order. Prices are read by the server at the moment of ordering. The button says "Order with obligation to pay" in the site's language (Consumer Rights Directive art. 8(2)). The withdrawal function, required since 19 June 2026 (art. 11a), is on every page of a site with a shop: withdraw here, confirm, confirmation by mail with date and time. The mail that confirms an order carries a withdrawal link of its own, on the tenant's workspace host, which works for the whole period also when the site is paused, stopped or the company's access is shut; it ends only with the company's account. An order withdrawn before its payment arrives stays withdrawn: the money is noted, no sale is recorded, and it is listed as to be paid back. As long as the platform may not send the company's mail to outsiders (a trial), the shop takes no orders; a booking is taken and its confirmation shown on the page (open point C45-8).
 
 **Chat (TWS17)** puts the client of TWEM on a page. Nothing is stored in the browser before the visitor opens it.
 
@@ -305,7 +305,7 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | Cost to the app's normal pages | Another hosting project, at most 5 database connections per instance, 2 s statement limit; no import of `@erp/site` in `apps/client` | KWS7: `records.list` and the home page p95 at most 1.05 times as slow under full load on sites; 0 bytes more at first load |
 | Switched off without a deployment | One tenant: feature `sites.core`, or one site by staff. All: `platform.site_switch`. Each part and the automation have a key of their own | KWS6: 0 pages later than 90 s, for one and for all |
 
-**The app's data under attack from outside.** The site app has the same database rights as the portal's (D20): row security per tenant, no key of ours, a fixed list of loaders and routes. The review of TWS1 reads that list.
+**The app's data under attack from outside.** The site app has the same database rights as the portal's (D20): row security per tenant, one key of ours that signs only the sites' own tickets, baskets and pay addresses, a fixed list of loaders and routes. The review of TWS1 reads that list.
 
 ## 12. KPIs
 
@@ -347,9 +347,9 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 
 | Attack | Answer |
 | --- | --- |
-| Reads another tenant through `Host`, an id or a token | The tenant comes from the host table only; ids in a request are looked up inside that tenant and site; tokens are 32 random bytes, stored as hashes |
+| Reads another tenant through `Host`, an id or a token | The tenant comes from the host table only; ids in a request are looked up inside that tenant and site; tokens are 32 random bytes or an HMAC under a label of their own, and only hashes are stored; a token used on the host of another tenant is unknown there |
 | Opens a version that has no yes | Only the preview token opens it; `noindex`, `no-store`, 7 days |
-| Fills the CRM with rubbish, or uses a form to send mail to others | The door; no mail to the visitor from a form; at most one confirmation per booking or order and three a day per address |
+| Fills the CRM with rubbish, or uses a form to send mail to others | The door; no mail to the visitor from a form; one confirmation per booking, at most two mails per order (binding, paid), those before a payment at most three a day per address |
 | Learns who is a customer | The same answer whether a lead existed or not |
 | Changes price, product or amount | The server reads them; the basket is signed |
 | Poisons kept pages | Kept answers depend on host, path and nothing else; unknown query values are ignored; no answer with a cookie is kept |
@@ -395,7 +395,7 @@ Gather (`readKnowledge`) → ask what is missing (legal details first) → plan 
 | --- | --- | --- | ---: | --- |
 | TWS7 | Site format, checks, renderer, presentation parts (`@erp/site`) | none | 11 | at once |
 | TWS5 | One way to read the knowledge base; audiences; what leaves for a model | none | 9 | at once |
-| TWS9 | Payments by a tenant's own customers | none | 10 | at once |
+| TWS9 | Payments by a tenant's own customers | TWS1, TWS18 | 10 | steps S01 to S03 at once (`--early`) |
 | TWS18 | The public door against robots; safe pictures | TWS7 | 6 | steps S01 and S03 at once (`--early`) |
 | TWS1 | The server of sites: versions, the yes, domains, serving, switches | TWS7, TWS18 | 13 | steps S01 to S05 at once (`--early`) |
 | TWS11 | Ways into the knowledge base | TWS5, TWS18 | 11 | steps S01 to S04 at once (`--early`) |
@@ -428,7 +428,7 @@ In `docs/HUMAN_TODO.md`, "Part 45": 12.TWS1-1 the domain for sites, 12.TWS1-2 th
 
 ## 18. Open points only the owner can settle
 
-In `docs/OPEN_QUESTIONS.md` as C45-1 to C45-7, each with the default that is built: the domain name; a yes for every test version; the consent question outside the EU; no fee on tenants' sales; no search provider; the site of a tenant that does not pay; the owner's own website on the main domain.
+In `docs/OPEN_QUESTIONS.md` as C45-1 to C45-8, each with the default that is built: the domain name; a yes for every test version; the consent question outside the EU; no fee on tenants' sales; no search provider; the site of a tenant that does not pay; the owner's own website on the main domain; no selling during a free trial.
 
 **Not proven yet, and by whom it will be** (nobody has checked these in practice; each has a place where it is):
 
@@ -440,7 +440,7 @@ In `docs/OPEN_QUESTIONS.md` as C45-1 to C45-7, each with the default that is bui
 
 ## 19. Decided by default (lines for `docs/DECISIONS.md`, written by the tracks)
 
-D1 to D21 of section 2, and: three sites per tenant until staff raise it; a preview link lives 7 days; visits are kept 90 days; a new reading of the old website every 30 days; prices in a shop and the delivery fee include tax and are sent to Stripe so, and Stripe Tax, if the tenant switched it on in its own account, only says how much of the price is tax; stock is not counted before part 16, only "sold out"; a site has at most five languages, and the automation writes the languages of the old site, else the tenant's.
+D1 to D21 of section 2, and: three sites per tenant until staff raise it; a preview link lives 7 days; visits are kept 90 days; a new reading of the old website every 30 days; prices in a shop and the delivery fee include tax and are sent to Stripe so, and Stripe Tax, if the tenant switched it on in its own account, only says how much of the price is tax; stock is not counted before part 16, only "sold out"; a company in a free trial cannot sell on its site and its visitors' bookings are confirmed on the page only, because no mail goes to outsiders then; a site has at most five languages, and the automation writes the languages of the old site, else the tenant's.
 
 ## 20. Corrections to other plans
 
