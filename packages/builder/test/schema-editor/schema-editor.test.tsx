@@ -141,6 +141,15 @@ describe('fields', () => {
     await setValue(byName(f, 'Label of option 1'), 'First step');
     expect((byName(f, 'Id of option 1') as HTMLInputElement).value).toBe('first-step');
     expect(submit.disabled).toBe(false);
+    // The id field marks what the rule refuses, and takes dots between characters.
+    const idOf = () => byName(f, 'Id of option 1') as HTMLInputElement;
+    await setValue(idOf(), 'first.');
+    expect(idOf().getAttribute('aria-invalid')).toBe('true');
+    expect(submit.disabled).toBe(true);
+    await setValue(idOf(), 'first.step');
+    expect(idOf().getAttribute('aria-invalid')).toBeNull();
+    expect(submit.disabled).toBe(false);
+    await setValue(idOf(), 'first-step');
     await click(buttonText(f, 'Add field'));
     await settle();
     expect(source.state().doc.objects[0]).toMatchObject({

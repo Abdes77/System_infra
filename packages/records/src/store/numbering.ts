@@ -108,7 +108,7 @@ export interface PatternRow {
 }
 
 const DAY = /^\d{4}-\d{2}-\d{2}/;
-const SCOPE_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const SCOPE_ID = /^(?=.{1,64}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 
 /** The day (`YYYY-MM-DD`, UTC) a pattern number of `row` is dated: `dateFieldId`, or creation. */
 async function patternDay(tx: TenantWriteTx, field: FieldDef, row: PatternRow): Promise<string> {

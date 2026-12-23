@@ -8,6 +8,7 @@ import {
   type LiveObject,
   stackIssues,
 } from '@erp/config';
+import { schemaIssues } from '@erp/records/model';
 import { describe, expect, it } from 'vitest';
 import {
   addOps,
@@ -216,6 +217,29 @@ describe('record types and fields', () => {
       fieldIssues({ ...choice, options: [{ id: 'a b', label: { en: '' } }] }, 'add', taken).sort(),
     ).toEqual(['optionId', 'optionLabel']);
     expect(fieldIssues({ ...base, type: 'reference' }, 'add', taken)).toEqual(['target']);
+  });
+
+  it('takes the option ids the record model takes, dots between characters included', () => {
+    const TYPE = id(702);
+    const issuesOf = (option: string) => {
+      const options = [{ id: option, label: { en: 'A' } }];
+      const draft = { ...emptyDraft('choice'), shortKey: 'x', name: { en: 'X' }, options };
+      const fields = [{ id: id(703), key: 'x_x', type: 'choice' as const, options }];
+      const type = { id: TYPE, key: 'x_t', storage: 'json' as const, fields };
+      return {
+        editor: fieldIssues(draft, 'add', new Set()),
+        model: schemaIssues({ types: [type] }).map((i) => i.code),
+      };
+    };
+    const good = ['a', 'a_b-C1', 'x'.repeat(64), 'a.b', 'bs.assets.cash', `a.${'b'.repeat(62)}`];
+    for (const option of good) {
+      expect([option, issuesOf(option)]).toEqual([option, { editor: [], model: [] }]);
+    }
+    const bad = ['', '.', '.a', 'a.', 'a..b', 'a b', 'a/b', 'x'.repeat(65), `a.${'b'.repeat(63)}`];
+    for (const option of bad) {
+      const refused = { editor: ['optionId'], model: ['invalid_options'] };
+      expect([option, issuesOf(option)]).toEqual([option, refused]);
+    }
   });
 
   it('changes a field whole (label, options) and removes it, clearing the label field', () => {

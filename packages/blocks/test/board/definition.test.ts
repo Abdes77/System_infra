@@ -12,6 +12,7 @@ import { boardBlock } from '../../src/blocks/board/definition.ts';
 import {
   boardColumns,
   boardNeeds,
+  columnDropId,
   columnField,
   dropTarget,
   NO_VALUE,
@@ -129,6 +130,21 @@ describe('board helpers', () => {
     expect(dropTarget('column:gone', field)).toBeUndefined();
     expect(dropTarget('card', field)).toBeUndefined();
     expect(dropTarget(undefined, field)).toBeUndefined();
+  });
+
+  it('a drop on a column whose option id has dots gives the whole id', () => {
+    const field = columnField(type, parse(minimal));
+    if (!field) throw new Error('no column field');
+    const options = ['a', 'a.b', 'a.c'].map((id) => ({ id, label: { en: id } }));
+    const dotted = { ...field, options };
+    for (const { id } of options) expect(dropTarget(columnDropId(id), dotted)).toBe(id);
+    expect(dropTarget(columnDropId('a.d'), dotted)).toBeUndefined();
+    const card = { ...row(1), values: { ...row(1).values, [STATUS]: 'a.c' } };
+    expect(boardColumns(dotted, [card]).map((c) => [c.id, c.rows.length])).toEqual([
+      ['a', 0],
+      ['a.b', 0],
+      ['a.c', 1],
+    ]);
   });
 
   it('sends an arrow key to the next column centre on that side', () => {

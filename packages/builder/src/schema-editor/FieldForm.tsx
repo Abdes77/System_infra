@@ -13,6 +13,7 @@ import {
   type FieldDraft,
   fieldIssues,
   fullKey,
+  OPTION_ID,
   OPTION_TYPES,
   slug,
   textValid,
@@ -171,7 +172,7 @@ export function FieldForm({ mode, initial, taken, targets, onSubmit, onCancel }:
                 value={o.id}
                 readOnly={existing.has(o.id)}
                 className="w-40"
-                aria-invalid={!/^[A-Za-z0-9_-]{1,64}$/.test(o.id) || undefined}
+                aria-invalid={!OPTION_ID.test(o.id) || undefined}
                 onChange={(e) =>
                   set({
                     options: draft.options.map((x, j) =>

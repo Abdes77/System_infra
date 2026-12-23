@@ -15,7 +15,7 @@ import {
 } from '@erp/config';
 import type { FieldTypeKey } from '@erp/records/model';
 
-export const OPTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+export const OPTION_ID = /^(?=.{1,64}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 export const TEXT_MAX = 200;
 export const OPTIONS_MAX = 200;
 /** Types that may label a record (records.md §3.2). */

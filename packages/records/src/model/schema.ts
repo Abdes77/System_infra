@@ -7,7 +7,7 @@ import { parsePattern } from './pattern.ts';
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const KEY_RE = /^[a-z][a-z0-9_]{0,39}$/;
 const NAME_RE = /^[a-z][a-z0-9_]{0,62}$/;
-const OPTION_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const OPTION_RE = /^(?=.{1,64}$)[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*$/;
 const LABEL_TYPES = new Set(['text', 'email', 'phone', 'url']);
 /** The types that may carry `unique`. */
 const UNIQUE_TYPES = new Set(['text', 'number', 'date', 'email', 'phone', 'url', 'reference']);

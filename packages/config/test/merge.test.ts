@@ -192,6 +192,32 @@ describe('diffBody and applyPatch: each row of the unit table', () => {
     );
   });
 
+  it('field: an option id with dots is one key of the patch and one name of a unit', () => {
+    const options = (...list: [string, string][]) =>
+      changed(bodyOf(V1, STATUS, 'field'), (b) => {
+        b.options = list.map(([key, en]) => ({ id: key, label: { en } }));
+      });
+    const base = options(['a', 'A'], ['a.b', 'AB'], ['a.c', 'AC']);
+    const edited = options(['a', 'A'], ['a.b', 'Mine'], ['a.b.d', 'ABD']);
+    const patch: ObjectPatch = {
+      options: {
+        'a.b': { label: { en: 'Mine' } },
+        'a.b.d': { add: true, label: { en: 'ABD' }, place: { after: 'a.b' } },
+        'a.c': null,
+      },
+    };
+    roundTrip('field', base, edited, patch);
+    // The template relabels the same option: that unit alone is changed on both sides.
+    const to = options(['a', 'A2'], ['a.b', 'Theirs'], ['a.c', 'AC']);
+    const { patch: kept, units } = rebasePatch('field', base, to, patch);
+    expect(units.filter((u) => u.status === 'both').map((u) => u.unit)).toEqual([
+      'option:a.b/label/en',
+    ]);
+    expect(applyPatch('field', to, kept).body).toEqual(
+      options(['a', 'A2'], ['a.b', 'Mine'], ['a.b.d', 'ABD']),
+    );
+  });
+
   it('field: only a moved option carries a place', () => {
     const base = bodyOf(V1, STATUS, 'field');
     const edited = changed(base, (b) => b.options?.reverse());
