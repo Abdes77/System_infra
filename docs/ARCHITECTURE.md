@@ -7850,6 +7850,10 @@ rerun (below).
   a promoted standby, a branch or a clone is refused: it no longer follows the database.
 
 The answer of the proof is kept for the process.
+This is so for the first three points only, and also for a refusal: a server that was corrected under
+the same URL is accepted after a restart (a check that ended in an error is not kept). The last point
+is asked again at every check of the state, so a standby that is promoted while the process runs is
+refused within 10 s.
 
 ### Lag, fallback and rerun
 
@@ -7878,6 +7882,8 @@ unit), so hidden fields and the read condition apply as on the database itself. 
 the earliest `tx.asOf` of its transactions; the file is unchanged. An export that the copy refuses as
 "still being prepared" (`field_not_ready`, `FILTER_INDEX_FILLING`) is read again from the database
 itself. The audit `records.exported` is written with the request's own handle.
+`storeDeps` is optional: a context made without it (by hand, not by `withAccess`) exports with the
+request's own store from the database itself.
 
 A record store on a reporting handle neither uses nor fills the process's kept readiness of computed
 fields, nor the totals memory, and reads the states of the fields in the transaction that reads the

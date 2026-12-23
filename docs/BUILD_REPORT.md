@@ -4551,9 +4551,12 @@ proven; a copy reached at the database's own address shared what is kept per dat
 Reviews: TS9AS01, S02, S03 (built as TS9AS03a), S05 and the whole-track review S07 were done on Opus
 at high by agents that did not see the work, and then on Fable at high after the merge
 (`autobuild/FABLE_OWED.md`, the `TS9A` rows). The plan review is final on Opus.
+That the review after the merge ran on Fable is taken from the brief of TS9AS09; neither its report nor
+its commit (`d2bd47b12`) proves the model.
 
 Deferred UI (owner rule 16, `autobuild/UI_DEFERRED.md`): TS9AS03, the CSV export dialog may show
 "Data as of <asOf>" from the `asOf` of `records.exportCsv`.
+That file has no TS9A row yet; the line to add is in `autobuild/reports/TS9AS03a.md`.
 
 Reuse instead of port (`docs/DECISIONS.md`): TS9AS01 reused `inTenantTransaction`, `poolOfUrl`,
 `urlsNamed`, `poolProbe` and the role-safety check; TS9AS02 the command shape of
@@ -4563,3 +4566,7 @@ opt-in exclusion of `vitest.config.ts` and `tools/db/lib.mjs`; TS9AS06 the harne
 
 Not verified: no hosted read replica exists (`docs/HUMAN_TODO.md`, the TS9A items); whether `erp_client`
 can run `pg_control_system()` there is for the first hosted run.
+After the merge `pnpm test:split` and `pnpm test:legacy` were not run as a whole, only their reporting,
+export and store tests (`autobuild/reports/TS9A-MERGE.md`). Before it `pnpm test:split` failed 3 tests
+of `packages/server/test/health/ready-route.test.ts`, a file from main that this track did not change;
+that file still fails the same number under split (review of TS9AS09).

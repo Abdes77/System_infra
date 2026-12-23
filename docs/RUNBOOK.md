@@ -2284,6 +2284,8 @@ development database for the database's own side.
 - `reason=error` (`lag=unknown`): the copy cannot be reached or is too slow (over 2 s), a query on it
   failed, or it is not proven to be this database as `erp_client`: another user or database name,
   another cluster, or a server that is not in recovery and is not the database itself. Check the URL.
+  A refusal for the role, user, database name or cluster is kept until the process restarts: after
+  correcting the server under the same URL, restart or redeploy.
 
 **After a standby was promoted** (or a branch or clone took its place), change the variable: such a
 server is never used.
