@@ -1,19 +1,10 @@
 {
   "version": 1,
-  "status": "running",
+  "status": "paused",
   "started_at": "2026-12-23T07:24:08Z",
   "runner": "01Mqro99H7SBeK21dTdaVkFZ",
   "lean": true,
-  "current": {
-    "id": "T18LS03",
-    "phase": "review",
-    "attempt": 1,
-    "base": "28956e305066ee8dd7a08b5b7cc54567994905b4",
-    "issued": false,
-    "issued_at": "2026-12-23T17:38:04Z",
-    "idle": 0,
-    "review_try": 1
-  },
+  "current": null,
   "steps": {
     "T18LS01": {
       "status": "done",
@@ -72,8 +63,12 @@
       "review": "applied"
     },
     "T18LS03": {
-      "status": "todo",
-      "attempts": 1
+      "status": "done",
+      "attempts": 1,
+      "done_at": "2026-12-23T19:21:10Z",
+      "model": "opus",
+      "effort": "high",
+      "review": "applied"
     },
     "T18LS04": {
       "status": "todo",
@@ -182,5 +177,6 @@
     "T18LS26"
   ],
   "watchdog": "trig_01FSZpaTYVT8u2FtZeSdp4rj",
-  "runner_started_at": "2026-12-23T07:24:11Z"
+  "runner_started_at": "2026-12-23T07:24:11Z",
+  "reason": "merge T15D (documents.store) before T18LS04"
 }

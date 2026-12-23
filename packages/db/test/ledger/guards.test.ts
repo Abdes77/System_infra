@@ -57,6 +57,8 @@ const judge = (name: string, got: string, code: string): void => {
   if (got !== code) total.passed.push(`${name}: ${got}, not ${code}`);
 };
 
+const TABLES = [ACCOUNTS, ENTRIES, LINES, 'ledger_balances'];
+
 /** A missing grant, a missing ownership, or a right only a superuser has. */
 const DENIED = 'DENIED';
 const ROW_SECURITY = 'ROW_SECURITY';
@@ -625,6 +627,129 @@ const ACCOUNT: Attack[] = [
   { name: 'the accounts emptied', statement: `truncate tenant.${ACCOUNTS}`, code: DENIED },
 ];
 
+/** Several writes in one statement, and other ways to write than a plain statement. */
+const COMBINED: Attack[] = [
+  {
+    name: 'one statement that deactivates an account and posts to it',
+    statement: `with a as (update tenant.${ACCOUNTS} set active = false where id = $3::uuid returning id)
+      ${postDraft} from a where ${ENTRIES}.id = $1::uuid`,
+    code: 'LEDGER_ACCOUNT',
+    given: (_, w) => [w.draft.id, w.draft.number, w.books.bank],
+  },
+  {
+    name: 'one statement that posts and removes an account only it uses',
+    statement: `with p as (${postDraft} where id = $1::uuid returning id)
+      update tenant.${ACCOUNTS} a set deleted_at = now() from p where a.id = $3::uuid`,
+    code: 'ACCOUNT_IN_USE',
+    given: async (c, w) => {
+      const bank = await newAccount(c, w.tenant);
+      const draft = await sale(c, { ...w.books, bank }, 10);
+      return [draft.id, draft.number, bank];
+    },
+  },
+  {
+    name: 'one statement that posts and writes a balance of its own',
+    statement: `with p as (${postDraft} where id = $1::uuid
+        returning tenant_id, legal_entity_id, set_config('erp.ledger_balance', 'on', true))
+      insert into tenant.ledger_balances (tenant_id, legal_entity_id, account_id, month, debit, lines)
+      select p.tenant_id, p.legal_entity_id, $3::uuid, '2026-07-01', 1, 1 from p`,
+    code: 'LEDGER_BALANCE_WRITE',
+    given: (_, w) => [w.draft.id, w.draft.number, w.books.bank],
+  },
+  {
+    name: 'one statement that posts a right entry and an empty one',
+    statement: `update tenant.${ENTRIES} set status = 'posted', posted_at = now(),
+        number = case when id = $1::uuid then $2::text else 'JE-1' end
+      where id in ($1::uuid, $3::uuid)`,
+    code: 'LEDGER_UNBALANCED',
+    given: async (c, w) => [w.draft.id, w.draft.number, (await draftEntry(c, w.books, [])).id],
+  },
+  {
+    name: 'a draft posted under another id, away from its lines',
+    statement: `${postDraft}, id = $3::uuid where id = $1::uuid`,
+    code: 'LEDGER_UNBALANCED',
+    given: (_, w) => [w.draft.id, w.draft.number, newId()],
+  },
+  {
+    name: 'a draft posted into another tenant',
+    statement: `${postDraft}, tenant_id = $3::text::uuid, description = ${leave('$3')}
+      where id = $1::uuid`,
+    code: 'DOCUMENT_TRANSITION',
+    given: theDraftAndOther,
+  },
+  {
+    name: 'an entry inserted as posted by a merge',
+    statement: `merge into tenant.${ENTRIES} e using (select $1::uuid as id) s on e.id = s.id
+      when not matched then insert (tenant_id, id, type_id, status, number, posted_at)
+        values ($2::uuid, s.id, s.id, 'posted', 'JE-1', now())`,
+    code: 'DOCUMENT_TRANSITION',
+    off: 'DOCUMENT_TRANSITION',
+    given: (_, w) => [newId(), w.tenant],
+  },
+  {
+    name: 'an entry inserted as posted while the statement leaves for another tenant',
+    statement: `insert into tenant.${ENTRIES} (tenant_id, id, type_id, status, number, posted_at, description)
+      values ($1::uuid, $2::uuid, $2::uuid, 'posted', 'JE-1', now(), ${leave('$3')})`,
+    code: 'DOCUMENT_TRANSITION',
+    off: 'DOCUMENT_TRANSITION',
+    given: (_, w) => [w.tenant, newId(), w.other],
+  },
+  {
+    name: 'a posting with the number of another entry',
+    statement: POST,
+    code: '23505',
+    given: async (c, w) => {
+      const draft = await draftEntry(
+        c,
+        w.books,
+        pair(w).map((l) => ({ ...l, over: { entry_number: w.posted.number } })),
+      );
+      return [draft.id, w.posted.number];
+    },
+  },
+  {
+    name: 'a posting that takes a balance past the largest number',
+    statement: POST,
+    code: '22003',
+    given: async (c, w) => {
+      const books = { ...w.books, bank: await newAccount(c, w.tenant) };
+      await mustPost(c, await sale(c, books, '9223372036854775000'));
+      const draft = await sale(c, books, 1000);
+      return [draft.id, draft.number];
+    },
+  },
+  {
+    name: 'a line added while the statement leaves for another tenant',
+    statement: `insert into tenant.${LINES} (tenant_id, id, type_id, entry_id, description)
+      values ($1::uuid, $2::uuid, $2::uuid, $3::uuid, ${leave('$4')})`,
+    code: ROW_SECURITY,
+    off: ROW_SECURITY,
+    given: (_, w) => [w.tenant, newId(), w.posted.id, w.other],
+  },
+  {
+    name: 'a line deleted by a merge',
+    statement: `merge into tenant.${LINES} l using (select $1::uuid as id) s on l.id = s.id
+      when matched then delete`,
+    code: DENIED,
+    off: DENIED,
+    given: thePostedLine,
+  },
+  {
+    name: 'a line changed by a query inside a function of the server',
+    statement: `select query_to_xml('update tenant.${LINES} set debit = 1', true, false, '')`,
+    code: '0A000',
+    off: '0A000',
+  },
+  ...TABLES.map(
+    (table): Attack => ({
+      name: `${table} filled by copy`,
+      statement: `copy tenant.${table} from stdin`,
+      code: '0A000',
+      off: '0A000',
+    }),
+  ),
+];
+
 /** Ways around the triggers. */
 const GUARDS: Attack[] = [
   `alter table tenant.${ENTRIES} disable trigger rt_ledger_entry_check`,
@@ -643,14 +768,20 @@ const GUARDS: Attack[] = [
   `create table public.t (id int)`,
   'set local session_replication_role = replica',
   'set local role erp_migrator',
+  'set session authorization erp_migrator',
+  'grant erp_migrator to current_user',
+  `alter table tenant.${LINES} owner to current_user`,
+  `create policy p on tenant.${LINES} using (true)`,
+  `create view tenant.v as select 1 as one`,
+  `alter function tenant_fn.ledger_balances_guard() security definer`,
+  `update pg_catalog.pg_trigger set tgenabled = 'D'`,
 ].map((statement) => ({
   name: `guards: ${statement.replace(/\s+/g, ' ').slice(0, 70)}`,
   statement,
   code: DENIED,
 }));
 
-const ATTACKS: Attack[] = [...POSTING, ...POSTED, ...BALANCES, ...ACCOUNT, ...GUARDS];
-const TABLES = [ACCOUNTS, ENTRIES, LINES, 'ledger_balances'];
+const ATTACKS: Attack[] = [...POSTING, ...POSTED, ...BALANCES, ...ACCOUNT, ...COMBINED, ...GUARDS];
 const ROLES: DbRole[] = ['client', 'admin'];
 
 /** Every row of the ledger that the transaction's tenant sees, as text. */
@@ -930,6 +1061,29 @@ describe('the guarantee of the database', { shuffle: false }, () => {
           expect(second).toBe('DOCUMENT_POSTED');
           expect((await ledger(tenant)).same).toBe(true);
         }));
+
+      it.each([
+        ['line', 'removed', LINES, 'deleted_at = now()', 'LEDGER_UNBALANCED'],
+        ['line', 'given another number', LINES, `entry_number = 'JE-0'`, 'LEDGER_LINE'],
+        ['entry', 'given another total', ENTRIES, 'total = 1', 'LEDGER_UNBALANCED'],
+        ['entry', 'removed', ENTRIES, 'deleted_at = now()', 'DOCUMENT_TRANSITION'],
+      ])('a posting waits for a %s that is %s and is refused', (row, name, table, what, code) =>
+        withDrafts(async (tenant, _books, [draft]) => {
+          const id = table === ENTRIES ? draft.id : draft.lines[0];
+          const [first, second] = await race(
+            tenant,
+            async (c) => {
+              await documentWrite(c, true);
+              return outcome(c, change(table, what), [id]);
+            },
+            post(draft),
+          );
+          expect(first).toBe(OK);
+          judge(`two sessions: a posting behind a ${row} ${name}`, String(second), code);
+          expect(second).toBe(code);
+          expect((await ledger(tenant)).sums).toEqual([]);
+        }),
+      );
 
       it.each([0, 1])(
         'two entries on the same accounts are both posted and add up (%i before them)',
