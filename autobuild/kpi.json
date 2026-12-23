@@ -63,19 +63,19 @@
     },
     "target": "0 lost, 0 effects twice: 2000 events x 2 jobs, worker killed 5 times",
     "pass": true,
-    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 28771 (25 effects), 28820 (38 effects), 28860 (32 effects), 28900 (96 effects), 28945 (60 effects); 0 lost, 0 database effects twice; all in after 155 s"
+    "detail": "2000 events over 20 tenants, 4000 runs (2 probe jobs each); 5 kills with SIGKILL while jobs ran, each of a worker that had written effects: 15702 (36 effects), 15751 (85 effects), 15796 (41 effects), 15836 (30 effects), 15878 (84 effects); 0 lost, 0 database effects twice; all in after 156 s"
   },
   "KJ2": {
     "value": 2.8,
     "target": "p95 commit to handler start <= 3 s over 500 events",
     "pass": true,
-    "detail": "p95 2.8 s, p50 0.84 s, max 5.1 s from commit to handler start over 500 events (100 ms apart, one worker)"
+    "detail": "p95 2.8 s, p50 0.85 s, max 5.07 s from commit to handler start over 500 events (100 ms apart, one worker)"
   },
   "KJ3": {
-    "value": 1.45,
+    "value": 1.29,
     "target": "p95 wait <= 5 s for another tenant's 100 events beside 2000 queued automation jobs",
     "pass": true,
-    "detail": "p95 1.45 s, p50 1.04 s, max 2.82 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1428 not yet started at the end)"
+    "detail": "p95 1.29 s, p50 0.77 s, max 3.07 s wait of 100 automation jobs of one tenant (committed 1000 ms apart) while another tenant had 2000 automation jobs queued (1423 not yet started at the end)"
   },
   "KI1": {
     "value": 385,

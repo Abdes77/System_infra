@@ -29,6 +29,8 @@ const seen = vi.hoisted(() => ({
   afterAsk: null as (() => Promise<void>) | null,
   /** What happens while a note about a sleeping database is written. */
   withNote: null as (() => Promise<void>) | null,
+  /** So many clearings of a note the platform refuses from now on. */
+  refuseClears: 0,
   /** When set, `openQueue` answers this queue instead of a real one. */
   queueOf: null as ((databaseId: string) => unknown) | null,
 }));
@@ -56,6 +58,10 @@ vi.mock('@erp/db', async (importOriginal) => {
         ...api,
         job_cursor_get: (name: string) => counted(api.job_cursor_get(name)),
         async job_cursor_set(name: string, cursor: string) {
+          if (name.startsWith('jobs.sleep:') && cursor === '' && seen.refuseClears > 0) {
+            seen.refuseClears--;
+            throw new Error('refused by the test');
+          }
           await counted(api.job_cursor_set(name, cursor));
           if (name.startsWith('jobs.sleep:') && cursor !== '') await seen.withNote?.();
         },
@@ -308,6 +314,7 @@ afterEach(async () => {
   vi.useRealTimers();
   await Promise.all(workers.splice(0).map((w) => w.stop()));
   Object.assign(seen, { queueOf: null, beforeAsk: null, afterAsk: null, withNote: null });
+  seen.refuseClears = 0;
   touch.resetTouches();
   await at.inY('delete from jobs.due; delete from jobs.schedules; delete from pgboss.job');
   await onPlatform(`delete from platform.job_cursors where name like 'jobs.s%'`);
@@ -817,6 +824,24 @@ describe('the rule on a queue without work', () => {
     expect(linesOf('db.wake', 'd1').map((l) => l.text)).toEqual(
       Object.keys(wakes).map((reason) => `db.wake {"databaseId":"d1","reason":"${reason}"}`),
     );
+  });
+
+  it('a note whose clearing fails is cleared at a later look, and the database can sleep again', async () => {
+    await start();
+    await bothOpen();
+    await looked();
+    clock += 10 * MINUTE;
+    await until('d1 sleeps', () => closed('d1') === 1);
+    expect(await noteOf('d1')).not.toBeNull();
+    seen.refuseClears = 2;
+    await touchFromAfar('d1');
+    await until('it is open again', () => opened('d1') === 2);
+    await until('the note is cleared', async () => (await noteOf('d1')) === null);
+    expect(seen.refuseClears).toBe(0);
+    await looked();
+    clock += 10 * MINUTE;
+    await until('d1 sleeps again', () => closed('d1') === 2);
+    expect(await noteOf('d1')).toMatchObject({ since: clock });
   });
 
   it('a sleeping database that leaves the registry stays closed; one whose worker serves a part gets no note', async () => {

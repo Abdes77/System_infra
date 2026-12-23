@@ -451,11 +451,10 @@ export async function startWorker(options: StartWorkerOptions): Promise<WorkerHa
       const touchedAt = touches.get(lane.databaseId);
       if (!served.has(lane.databaseId) || touchedAt === undefined) continue;
       lane.touched(touchedAt);
-      void fallAsleep(lane);
-    }
-    for (const databaseId of noted) {
-      if (dozing.has(databaseId) || asleep.has(databaseId)) continue;
-      if (lanes.get(databaseId)?.isOpen()) void clearNote(databaseId);
+      // One whose note could not be cleared yet is not asked: a new note comes after the clearing.
+      if (noted.has(lane.databaseId) && !dozing.has(lane.databaseId)) {
+        if (lane.isOpen()) void clearNote(lane.databaseId);
+      } else void fallAsleep(lane);
     }
   };
 
