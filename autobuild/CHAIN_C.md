@@ -863,5 +863,24 @@ check-in it created itself).
   78 are on the board (order 89). Pull request 158: verify red on 3fc225fc on three 5 s limits
   outside the track (request-path 402 repaired in main, KINB5, tiktok); one comment, no re-run,
   it merges main at its turn.
+- 23 December 2026, 19:15 UTC: **main is 507155d4f** (pull request 159 as one squashed commit:
+  the owner's plan, parts 48 to 59, the screens' catalog). "159 is in main" written to every
+  running track at 19:12: rows already in UI_DEFERRED.md are part 59's and nothing changes in a
+  track's order; only a step that would add a NEW row builds its screen, after merging main and
+  taking commit 4af85186c (pull request 168: the corrected rule 16). **Chain C's screen tracks
+  TUI06, TUI17 and TUI18 are free on the board and take chain C's next free places** (order 80
+  point 3, before group 2); later TUI11 to TUI15 with the money tracks (TUI12 waits for T15I,
+  T15S, T15W, T15Q, T15U, TUI04, TUI09). **TADM** taken on `claude/final-build-tadm-c` at
+  18:36 in TADI's place (session_01Mqro98WbH94BCXNfuhB56L; 4 of 61 steps, 15 buildable, 42
+  wait for TADH, TADK and TADS in main). **TADI** parked at 13 of 40 (head a36c5e17, verify
+  exit 0), archived with nothing unpushed; woken on a head TADS names. **TADS**: 6 of 68, 11
+  buildable; 51 steps wait for TADH and TADK in origin/main by its protected gate, which is not
+  changed: TADH (20 of 24) and TADK (20 of 27) landing is what frees advertising. **TADK**: the
+  review of TADKS15 found the guard's worst case below what a platform may spend; mended the
+  stricter way in a new step TADKS15B; five worked numbers of its check script go UP by the
+  track's written procedure, allowed on three conditions (independent re-derivation, DECISIONS,
+  named in the ready report). **Design session**: 49, 55 and 57 reviewed and pushed, 53 in its
+  last repair; it adds one section each to the specs of T17I (supplier payment in a change,
+  with an origin) and T15Q (createDraftInChange), decided yes.
 - `main` still has the first version of this file through the tracks' branches; the last track
   to close merges `claude/keen-brahmagupta-qnntx5` so that `main` gets the current one.
