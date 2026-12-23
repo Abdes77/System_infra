@@ -1610,6 +1610,8 @@ fails unless this table has a row for that KPI.
 | 2026-12-21 | T16VS07 | KV1 | 93 fixed plan cases in happy-dom and in node, 5000 of 5000 generated sequences (seed 160705), 5526 tests | target met |
 | 2026-12-21 | S081 | K6 | navigation p95 63.8 ms; shell 317.25 kB gzip | target met; visited p95 63.8 ms, hovered p95 36.4 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 51.2 ms; shell 317.24 kB gzip | target met; visited p95 51.2 ms, hovered p95 38.6 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-21 | T15PS07 | KTP1 | 100 % of the shared cases on both drivers: fake 17 cases, stripe_tax 17 cases, 113 driver tests, 0 failed; 0 secrets or addresses in logs (leak test passed) | target met; pnpm test packages/server/test/adapters/tax-provider.test.ts packages/server/test/adapters/tax-provider-stripe.test.ts, node autobuild/steps/t15p-cases.mjs ktp1; leak: the key nowhere, the address only in the request body, the account only in its header |
+| 2026-12-21 | T15PS07 | K1 | 0 leaks (2296 cases, 0 failed; tenant tables covered 91 of 91; tenant procedures covered 204 of 204; tenant jobs covered 46 of 46) | target met; pnpm kpi:k1 |
 | 2026-12-21 | T15J-merge | K6 | navigation p95 58.5 ms; shell 317.24 kB gzip | target met; visited p95 58.5 ms, hovered p95 39.3 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | S081 | K6 | navigation p95 72.4 ms; shell 317.25 kB gzip | target met; visited p95 72.4 ms, hovered p95 53 ms; browser test e2e/perf/navigation.spec.ts |
 | 2026-12-21 | T14SS08 | KC2 | 510 tests of test/packs/se.test.ts passed; 48 hand-computed return cases; eu and se sound | target met |
@@ -2050,3 +2052,5 @@ fails unless this table has a row for that KPI.
 | 2026-12-23 | T14FS06 | K3 | list p95 53.5 ms; total 774.8 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | T14F-close | K3 | list p95 57.2 ms; total 906.5 ms | target met; with the read condition; 2,000,000 records, split layout, page 50 |
 | 2026-12-23 | T14F-close | K6 | navigation p95 70.3 ms; shell 319.91 kB gzip | target met; visited p95 70.3 ms, hovered p95 36.2 ms; browser test e2e/perf/navigation.spec.ts |
+| 2026-12-23 | T15P-merge | KTP1 | 100 % of the shared cases on both drivers: fake 17 cases, stripe_tax 17 cases, 113 driver tests, 0 failed | target met; node autobuild/archive/T15P/steps/t15p-cases.mjs ktp1 |
+| 2026-12-23 | T15P-merge | K1 | 0 leaks (2776 cases, 0 failed; tenant tables covered 105 of 105; tenant procedures covered 246 of 246; tenant jobs covered 54 of 54) | target met; pnpm kpi:k1 --gate, 222 s; the suite kpi:k1 stopped at its 240 s limit twice before |
