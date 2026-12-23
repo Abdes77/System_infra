@@ -95,8 +95,9 @@ export const STREET_WORDS: ReadonlySet<string> = new Set(
 /**
  * The five-digit ZIP code in a location the customer gave ("1200 Elm St, Austin, TX 78704"):
  * the last one, which is where a US address puts it. A five-digit house number at the start of an
- * address ("12345 Main St, Austin") is not a ZIP code (the rule of the owner's Customer-Support
- * repository, `packages/leads/src/assess/service-area.ts`, `zipIn`, commit 5e75fe36).
+ * address ("12345 Main St, Austin") is not a ZIP code, nor are digits after a number and a hyphen
+ * ("Unit 5-12345"): the rules of the owner's Customer-Support repository,
+ * `packages/leads/src/assess/service-area.ts`, `zipIn`, commit 5e75fe36.
  */
 export function zipCodeOf(location: string | null | undefined): string | null {
   if (location === null || location === undefined) return null;
@@ -109,7 +110,7 @@ export function zipCodeOf(location: string | null | undefined): string | null {
       .split(/[^a-z0-9]+/)
       .slice(1, 6)
       .some((word) => STREET_WORDS.has(word));
-  const matches = [...trimmed.matchAll(/(?<!\d)\d{5}(?:-\d{4})?(?!\d)/g)].filter(
+  const matches = [...trimmed.matchAll(/(?<!\d-?)\d{5}(?:-\d{4})?(?!\d)/g)].filter(
     (match) => !(houseNumber && match.index === 0),
   );
   return matches.at(-1)?.[0].slice(0, 5) ?? null;

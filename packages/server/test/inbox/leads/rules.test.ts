@@ -149,6 +149,24 @@ describe('assessment rules', () => {
     expect(assessment.missing).toEqual(['urgency']);
   });
 
+  it('qualifies from the qualifying score on, not below it', () => {
+    // The budget is unknown (half): 55 of 60 = 92.
+    const at = (qualifyingScore: number) =>
+      assessLead({ settings: values({ qualifyingScore }), facts: complete });
+    expect(at(92)).toMatchObject({ score: 92, qualified: true, status: 'qualified' });
+    expect(at(93)).toMatchObject({ score: 92, qualified: false, status: null, missing: [] });
+    expect(at(93).reasons).toEqual(['The score is below the qualifying score.']);
+  });
+
+  it('does not turn a lead away for digits that are no ZIP code', () => {
+    const settings = values({ serviceArea: { mode: 'postal_codes', postalCodes: ['78704'] } });
+    const facts = [...without('address'), fact('address', '10 Main St Unit 5-12345, Austin')];
+    expect(assessLead({ settings, facts })).toMatchObject({
+      disqualifyCode: null,
+      area: { verdict: 'unverified', zip: null },
+    });
+  });
+
   it('applies the fit rule of a not-a-fit judgement even when the fact was not recorded', () => {
     const facts = without('address');
     const notAFit = 'outside_service_area';

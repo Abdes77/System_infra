@@ -125,3 +125,5 @@ the lead writes (system store writes, member edits) done on Opus at high; Fable 
 git log --oneline --grep '^TINB4S07a' |`.
 
 **From the build of TINB4S05:** `LeadAssessment.facts` holds only the facts the rules used (quoted, firm, with a value); a declined answer is not in it. A lead can be `qualified` while a finding is only `unverified` or `contact_later` (it adds a reason): write both.
+
+**From the review of TINB4S05 (decided by the orchestrator, 23 December):** a lead whose `not_a_fit_code` is `other` (the AI judged it not a fit for a reason no rule covers) can still meet the three conditions and come out `qualified`. Two opposite answers on one record mislead a member. For such an assessment write `qualified` false and leave the status as it is; score, facts and missing are written as usual, and `reasons` says that the AI judged it not a fit and a person should look (a catalog text; no customer text). A member's own values are kept as always. One test case, one line in `docs/DECISIONS.md`.

@@ -12,6 +12,9 @@
 //   emergencies and the signals that adjust a score are not facts here, so the weights are
 //   service 20, address 15, urgency 15, budget 10 (60 in all) and every score below is that
 //   arithmetic, written out; an unknown answer earns half in both settings (no setting here);
+// - a budget the source gives only as a band is an amount inside that band (cases 8 and 15; the
+//   source scores both the same); the fit of a band is no setting, so case 4's $800 earns the full
+//   weight under the defaults, where the source's "acceptable" band earned half (79, not 88);
 // - the third routing configuration (always contact later), the bands, the routing outcomes and
 //   the report are not ported; "hot" is `qualifyingScore`, and status is qualified (every required
 //   fact known, score reached, nothing disqualifies), not_a_fit (disqualified) or null.
@@ -172,11 +175,16 @@ const CASES: readonly Case[] = [
   {
     name: '8 panel upgrade for an existing customer who was referred',
     segment: 'electrical',
-    facts: facts({ service: 'Panel upgrade', address: '78701', urgency: 'normal' }),
+    facts: facts({
+      service: 'Panel upgrade',
+      address: '78701',
+      urgency: 'normal',
+      budget: usd(4000),
+    }),
     expect: {
-      // A budget band without an amount is no budget: 55 of 60 = 92.
-      defaults: { score: 92, status: 'qualified' },
-      strict: { score: 92, status: 'qualified' },
+      // Everything known: 60 of 60.
+      defaults: { score: 100, status: 'qualified' },
+      strict: { score: 100, status: 'qualified' },
     },
   },
   {
@@ -270,15 +278,16 @@ const CASES: readonly Case[] = [
       service: 'Whole-house rewiring',
       address: 'Pflugerville, TX 78660',
       urgency: 'normal',
+      budget: usd(12_000),
     }),
     expect: {
-      // Address unverified (half): 20 + 7.5 + 15 + 5 = 47.5 of 60 = 79.
+      // Address unverified (half): 20 + 7.5 + 15 + 10 = 52.5 of 60 = 87.5 → 88.
       defaults: {
-        score: 79,
+        score: 88,
         status: 'qualified',
         reasons: ['The location could not be checked against the 48 km service radius.'],
       },
-      strict: { score: 79, status: null },
+      strict: { score: 88, status: 'qualified' },
     },
   },
 ];

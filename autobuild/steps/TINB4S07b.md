@@ -109,7 +109,7 @@ leads to one fresh assessment of the lead, at most once a minute (`autobuild/SPE
   `ai.route_eu` tenant when only the default route is configured): no model call, no write, no turn;
   the limit: turn `limit`, nothing written; conversation keys stored and a `conversation_key`
   suggestion written; the reply commit queues the job for `leadFactsNoted` and for `mark_not_a_fit`,
-  and the latter ends with status `not_a_fit`; a merge queues one assessment of the kept lead; the
+  and the latter ends with status `not_a_fit` (for the category `other` see the end of TINB4S07a: `qualified` false, status as it was); a merge queues one assessment of the kept lead; the
   turn row holds no text; the ported cases pass
 - in the same test, with a real website visitor who typed the address of V, whom the email channel
   proved: the visitor's message, their `leadFactsNoted` turn and their `mark_not_a_fit` turn start no
