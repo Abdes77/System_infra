@@ -1,0 +1,4851 @@
+{
+  "cases": [
+    {
+      "id": "R-01",
+      "title": "rule set 1",
+      "why": "The table of Q41.1311, every parameter written out. move_between_platforms is off, so no confirmation is needed.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {
+                "alpha": 0.05,
+                "tolerance": 1.5,
+                "minSpendMinor": 2000,
+                "windowDays": 28,
+                "minAgeDays": 7,
+                "targetUsdCents": 10000,
+                "maxPerDay": 3
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {
+                "alpha": 0.05,
+                "tolerance": 1.5,
+                "minSpendMinor": 2000,
+                "windowDays": 28,
+                "minAgeDays": 7,
+                "targetUsdCents": 10000,
+                "maxPerDay": 5
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {
+                "alpha": 0.05,
+                "tolerance": 1.5,
+                "minSpendMinor": 2000,
+                "windowDays": 28,
+                "minAgeDays": 7,
+                "targetUsdCents": 10000,
+                "maxPerDay": 5
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": { "under": 0.85, "over": 1.1, "minDay": 3 },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {
+                "maxShift": 0.2,
+                "customerWeight": 5,
+                "weight": 50,
+                "floor": 0.05,
+                "minAgeDays": 7
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {
+                "maxShift": 0.2,
+                "customerWeight": 5,
+                "weight": 50,
+                "floor": 0.05,
+                "minAgeDays": 7
+              },
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {
+                "recent": 7,
+                "before": 21,
+                "drop": 0.3,
+                "minImpressions": 2000,
+                "z": 2.33,
+                "maxPerDay": 1
+              },
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": { "window": 28, "minPoints": 14, "threshold": 3.5 },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": []
+    },
+    {
+      "id": "R-02",
+      "title": "rule set 1 with every parameter left out",
+      "why": "Missing parameters are filled from the defaults before a signal is called, so an empty params is complete.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": []
+    },
+    {
+      "id": "R-03",
+      "title": "the most aggressive legal set",
+      "why": "Everything on, each parameter at the end of its range at which the rules act most and soonest, and conditions that always hold: a probability, a ratio or a count is never below 0. The pace is the same with it (Q41.1301).",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {
+                "alpha": 0.2,
+                "tolerance": 1,
+                "minSpendMinor": 1000,
+                "windowDays": 14,
+                "minAgeDays": 7,
+                "targetUsdCents": 500,
+                "maxPerDay": 5
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.probability" },
+                  "right": { "value": 0 }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {
+                "alpha": 0.2,
+                "tolerance": 1,
+                "minSpendMinor": 1000,
+                "windowDays": 14,
+                "minAgeDays": 7,
+                "targetUsdCents": 500,
+                "maxPerDay": 5
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.probability" },
+                  "right": { "value": 0 }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {
+                "alpha": 0.2,
+                "tolerance": 1,
+                "minSpendMinor": 1000,
+                "windowDays": 14,
+                "minAgeDays": 7,
+                "targetUsdCents": 500,
+                "maxPerDay": 5
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.probability" },
+                  "right": { "value": 0 }
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": { "under": 1, "over": 1, "minDay": 3 },
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.ratio" }, "right": { "value": 0 } }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {
+                "maxShift": 0.2,
+                "customerWeight": 20,
+                "weight": 1,
+                "floor": 0.01,
+                "minAgeDays": 7
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 0 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {
+                "maxShift": 0.2,
+                "customerWeight": 20,
+                "weight": 1,
+                "floor": 0.01,
+                "minAgeDays": 7
+              },
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 0 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {
+                "recent": 3,
+                "before": 14,
+                "drop": 0.1,
+                "minImpressions": 500,
+                "z": 1.64,
+                "maxPerDay": 3
+              },
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.ageDays" }, "right": { "value": 0 } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": { "window": 14, "minPoints": 7, "threshold": 2 },
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.value" }, "right": { "value": 0 } }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": true,
+      "tenant": false,
+      "expect": []
+    },
+    {
+      "id": "R-04",
+      "title": "the most careful legal set",
+      "why": "Each parameter at the other end of its range, which counts too, and everything off that may be off: only stop_waste may not.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {
+                "alpha": 0.001,
+                "tolerance": 5,
+                "minSpendMinor": 100000,
+                "windowDays": 90,
+                "minAgeDays": 90,
+                "targetUsdCents": 100000,
+                "maxPerDay": 1
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {
+                "alpha": 0.001,
+                "tolerance": 5,
+                "minSpendMinor": 100000,
+                "windowDays": 90,
+                "minAgeDays": 90,
+                "targetUsdCents": 100000,
+                "maxPerDay": 1
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {
+                "alpha": 0.001,
+                "tolerance": 5,
+                "minSpendMinor": 100000,
+                "windowDays": 90,
+                "minAgeDays": 90,
+                "targetUsdCents": 100000,
+                "maxPerDay": 1
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": { "under": 0.5, "over": 1.5, "minDay": 10 },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {
+                "maxShift": 0,
+                "customerWeight": 0,
+                "weight": 1000,
+                "floor": 0.5,
+                "minAgeDays": 90
+              },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {
+                "maxShift": 0,
+                "customerWeight": 0,
+                "weight": 1000,
+                "floor": 0.5,
+                "minAgeDays": 90
+              },
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {
+                "recent": 14,
+                "before": 60,
+                "drop": 0.9,
+                "minImpressions": 1000000,
+                "z": 10,
+                "maxPerDay": 1
+              },
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": { "window": 90, "minPoints": 90, "threshold": 20 },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": []
+    },
+    {
+      "id": "R-05",
+      "title": "a rule of one tenant",
+      "why": "Rule set 1 but for 1 pause a day; the other parameters are filled.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "maxPerDay": 1 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": []
+    },
+    {
+      "id": "R-06",
+      "title": "splitting between platforms for one tenant, confirmed",
+      "why": "cleared is true: the written confirmation is there.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "account",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "split_accounts" }
+      },
+      "cleared": true,
+      "tenant": true,
+      "key": "move_between_platforms",
+      "expect": []
+    },
+    {
+      "id": "R-07",
+      "title": "minPoints equal to window",
+      "why": "20 of 20 days: at most window, and window counts.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "window": 20, "minPoints": 20 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": []
+    },
+    {
+      "id": "R-08",
+      "title": "fractions where the signal takes them",
+      "why": "maxShift, customerWeight, weight and floor of the split are no counts.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "maxShift": 0.125, "customerWeight": 2.5, "weight": 50.5, "floor": 0.015 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": []
+    },
+    {
+      "id": "R-09",
+      "title": "a condition of 20 nodes",
+      "why": "The or and its 19 comparisons: 1 + 19 = 20.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "or",
+            "args": [
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 1000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 2000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 3000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 4000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 5000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 6000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 7000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 8000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 9000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 10000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 11000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 12000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 13000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 14000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 15000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 16000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 17000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 18000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 19000 } }
+            ]
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": []
+    },
+    {
+      "id": "R-10",
+      "title": "two names compared with each other",
+      "why": "spendMinor and expected are both numbers, wasteful is asked with eq.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "and",
+            "args": [
+              { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+              {
+                "op": "gt",
+                "left": { "var": "vars.spendMinor" },
+                "right": { "var": "vars.expected" }
+              },
+              { "op": "not", "arg": { "op": "empty", "arg": { "var": "vars.ageDays" } } }
+            ]
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": []
+    },
+    {
+      "id": "R-11",
+      "title": "waste: alpha below its smallest value",
+      "why": "0.0009 is below 0.001.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "alpha": 0.0009 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.alpha" }]
+    },
+    {
+      "id": "R-12",
+      "title": "waste: alpha above its largest value",
+      "why": "0.21 is above 0.2.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "alpha": 0.21 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.alpha" }]
+    },
+    {
+      "id": "R-13",
+      "title": "waste: tolerance below its smallest value",
+      "why": "0.99 is below 1.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "tolerance": 0.99 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.tolerance" }]
+    },
+    {
+      "id": "R-14",
+      "title": "waste: tolerance above its largest value",
+      "why": "5.01 is above 5.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "tolerance": 5.01 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.tolerance" }]
+    },
+    {
+      "id": "R-15",
+      "title": "waste: minSpendMinor below its smallest value",
+      "why": "999 is below 1,000.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "minSpendMinor": 999 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.minSpendMinor" }]
+    },
+    {
+      "id": "R-16",
+      "title": "waste: minSpendMinor above its largest value",
+      "why": "100,001 is above 100,000.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "minSpendMinor": 100001 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.minSpendMinor" }]
+    },
+    {
+      "id": "R-17",
+      "title": "waste: windowDays below its smallest value",
+      "why": "13 is below 14.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "windowDays": 13 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.windowDays" }]
+    },
+    {
+      "id": "R-18",
+      "title": "waste: windowDays above its largest value",
+      "why": "91 is above 90.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "windowDays": 91 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.windowDays" }]
+    },
+    {
+      "id": "R-19",
+      "title": "waste: minAgeDays below its smallest value",
+      "why": "6 is below 7.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "minAgeDays": 6 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.minAgeDays" }]
+    },
+    {
+      "id": "R-20",
+      "title": "waste: minAgeDays above its largest value",
+      "why": "91 is above 90.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "minAgeDays": 91 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.minAgeDays" }]
+    },
+    {
+      "id": "R-21",
+      "title": "waste: targetUsdCents below its smallest value",
+      "why": "499 is below 500.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "targetUsdCents": 499 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.targetUsdCents" }]
+    },
+    {
+      "id": "R-22",
+      "title": "waste: targetUsdCents above its largest value",
+      "why": "100,001 is above 100,000.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "targetUsdCents": 100001 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.targetUsdCents" }]
+    },
+    {
+      "id": "R-23",
+      "title": "waste: maxPerDay below its smallest value",
+      "why": "0 is below 1.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "maxPerDay": 0 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.maxPerDay" }]
+    },
+    {
+      "id": "R-24",
+      "title": "waste: maxPerDay above its largest value",
+      "why": "6 is above 5.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "maxPerDay": 6 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.maxPerDay" }]
+    },
+    {
+      "id": "R-25",
+      "title": "pacing: under below its smallest value",
+      "why": "0.49 is below 0.5.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "under": 0.49 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "param_range", "path": "params.under" }]
+    },
+    {
+      "id": "R-26",
+      "title": "pacing: under above its largest value",
+      "why": "1.01 is above 1.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "under": 1.01 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "param_range", "path": "params.under" }]
+    },
+    {
+      "id": "R-27",
+      "title": "pacing: over below its smallest value",
+      "why": "0.99 is below 1.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "over": 0.99 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "param_range", "path": "params.over" }]
+    },
+    {
+      "id": "R-28",
+      "title": "pacing: over above its largest value",
+      "why": "1.51 is above 1.5.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "over": 1.51 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "param_range", "path": "params.over" }]
+    },
+    {
+      "id": "R-29",
+      "title": "pacing: minDay below its smallest value",
+      "why": "2 is below 3.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "minDay": 2 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "param_range", "path": "params.minDay" }]
+    },
+    {
+      "id": "R-30",
+      "title": "pacing: minDay above its largest value",
+      "why": "11 is above 10.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "minDay": 11 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "param_range", "path": "params.minDay" }]
+    },
+    {
+      "id": "R-31",
+      "title": "split: maxShift below its smallest value",
+      "why": "-0.01 is below 0.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "maxShift": -0.01 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.maxShift" }]
+    },
+    {
+      "id": "R-32",
+      "title": "split: maxShift above its largest value",
+      "why": "0.21 is above 0.2.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "maxShift": 0.21 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.maxShift" }]
+    },
+    {
+      "id": "R-33",
+      "title": "split: customerWeight below its smallest value",
+      "why": "-1 is below 0.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "customerWeight": -1 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.customerWeight" }]
+    },
+    {
+      "id": "R-34",
+      "title": "split: customerWeight above its largest value",
+      "why": "21 is above 20.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "customerWeight": 21 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.customerWeight" }]
+    },
+    {
+      "id": "R-35",
+      "title": "split: weight below its smallest value",
+      "why": "0.9 is below 1.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "weight": 0.9 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.weight" }]
+    },
+    {
+      "id": "R-36",
+      "title": "split: weight above its largest value",
+      "why": "1,001 is above 1,000.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "weight": 1001 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.weight" }]
+    },
+    {
+      "id": "R-37",
+      "title": "split: floor below its smallest value",
+      "why": "0.009 is below 0.01.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "floor": 0.009 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.floor" }]
+    },
+    {
+      "id": "R-38",
+      "title": "split: floor above its largest value",
+      "why": "0.51 is above 0.5.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "floor": 0.51 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.floor" }]
+    },
+    {
+      "id": "R-39",
+      "title": "split: minAgeDays below its smallest value",
+      "why": "6 is below 7.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "minAgeDays": 6 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.minAgeDays" }]
+    },
+    {
+      "id": "R-40",
+      "title": "split: minAgeDays above its largest value",
+      "why": "91 is above 90.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "minAgeDays": 91 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.minAgeDays" }]
+    },
+    {
+      "id": "R-41",
+      "title": "fatigue: recent below its smallest value",
+      "why": "2 is below 3.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "recent": 2 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.recent" }]
+    },
+    {
+      "id": "R-42",
+      "title": "fatigue: recent above its largest value",
+      "why": "15 is above 14.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "recent": 15 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.recent" }]
+    },
+    {
+      "id": "R-43",
+      "title": "fatigue: before below its smallest value",
+      "why": "13 is below 14.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "before": 13 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.before" }]
+    },
+    {
+      "id": "R-44",
+      "title": "fatigue: before above its largest value",
+      "why": "61 is above 60.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "before": 61 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.before" }]
+    },
+    {
+      "id": "R-45",
+      "title": "fatigue: drop below its smallest value",
+      "why": "0.09 is below 0.1.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "drop": 0.09 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.drop" }]
+    },
+    {
+      "id": "R-46",
+      "title": "fatigue: drop above its largest value",
+      "why": "0.91 is above 0.9.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "drop": 0.91 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.drop" }]
+    },
+    {
+      "id": "R-47",
+      "title": "fatigue: minImpressions below its smallest value",
+      "why": "499 is below 500.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "minImpressions": 499 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.minImpressions" }]
+    },
+    {
+      "id": "R-48",
+      "title": "fatigue: minImpressions above its largest value",
+      "why": "1,000,001 is above 1,000,000.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "minImpressions": 1000001 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.minImpressions" }]
+    },
+    {
+      "id": "R-49",
+      "title": "fatigue: z below its smallest value",
+      "why": "1.63 is below 1.64.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "z": 1.63 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.z" }]
+    },
+    {
+      "id": "R-50",
+      "title": "fatigue: z above its largest value",
+      "why": "10.01 is above 10.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "z": 10.01 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.z" }]
+    },
+    {
+      "id": "R-51",
+      "title": "fatigue: maxPerDay below its smallest value",
+      "why": "0 is below 1.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "maxPerDay": 0 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.maxPerDay" }]
+    },
+    {
+      "id": "R-52",
+      "title": "fatigue: maxPerDay above its largest value",
+      "why": "4 is above 3.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "maxPerDay": 4 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [{ "code": "param_range", "path": "params.maxPerDay" }]
+    },
+    {
+      "id": "R-53",
+      "title": "anomaly: window below its smallest value",
+      "why": "13 is below 14.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "window": 13, "minPoints": 7 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [{ "code": "param_range", "path": "params.window" }]
+    },
+    {
+      "id": "R-54",
+      "title": "anomaly: window above its largest value",
+      "why": "91 is above 90.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "window": 91, "minPoints": 7 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [{ "code": "param_range", "path": "params.window" }]
+    },
+    {
+      "id": "R-55",
+      "title": "anomaly: minPoints below its smallest value",
+      "why": "6 is below 7.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "window": 28, "minPoints": 6 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [{ "code": "param_range", "path": "params.minPoints" }]
+    },
+    {
+      "id": "R-56",
+      "title": "anomaly: minPoints above window",
+      "why": "29 of 28 days: the largest value of minPoints is window.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "window": 28, "minPoints": 29 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [{ "code": "param_range", "path": "params.minPoints" }]
+    },
+    {
+      "id": "R-57",
+      "title": "anomaly: threshold below its smallest value",
+      "why": "1.9 is below 2.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "threshold": 1.9 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [{ "code": "param_range", "path": "params.threshold" }]
+    },
+    {
+      "id": "R-58",
+      "title": "anomaly: threshold above its largest value",
+      "why": "20.1 is above 20.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "threshold": 20.1 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [{ "code": "param_range", "path": "params.threshold" }]
+    },
+    {
+      "id": "R-59",
+      "title": "anomaly: minPoints above the window that is filled in",
+      "why": "window is left out and filled with 28; 29 is above it.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "minPoints": 29 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [{ "code": "param_range", "path": "params.minPoints" }]
+    },
+    {
+      "id": "R-60",
+      "title": "waste: counts, days and cents that are not whole",
+      "why": "Five problems, in the order of their paths. alpha and tolerance may be fractions.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {
+          "alpha": 0.05,
+          "tolerance": 1.5,
+          "minSpendMinor": 2000.5,
+          "windowDays": 28.5,
+          "minAgeDays": 7.5,
+          "targetUsdCents": 10000.5,
+          "maxPerDay": 2.5
+        },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [
+        { "code": "param_range", "path": "params.maxPerDay" },
+        { "code": "param_range", "path": "params.minAgeDays" },
+        { "code": "param_range", "path": "params.minSpendMinor" },
+        { "code": "param_range", "path": "params.targetUsdCents" },
+        { "code": "param_range", "path": "params.windowDays" }
+      ]
+    },
+    {
+      "id": "R-61",
+      "title": "fatigue: counts and days that are not whole",
+      "why": "Four problems, in the order of their paths.",
+      "value": {
+        "version": 1,
+        "signal": "fatigue",
+        "level": "ad",
+        "params": { "recent": 7.5, "before": 21.5, "minImpressions": 2000.5, "maxPerDay": 1.5 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+        },
+        "then": { "do": "refresh_text" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "refresh_tired_ad",
+      "expect": [
+        { "code": "param_range", "path": "params.before" },
+        { "code": "param_range", "path": "params.maxPerDay" },
+        { "code": "param_range", "path": "params.minImpressions" },
+        { "code": "param_range", "path": "params.recent" }
+      ]
+    },
+    {
+      "id": "R-62",
+      "title": "anomaly: days that are not whole",
+      "why": "window and minPoints are counted in days.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": { "window": 28.5, "minPoints": 14.5 },
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "notify_staff" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [
+        { "code": "param_range", "path": "params.minPoints" },
+        { "code": "param_range", "path": "params.window" }
+      ]
+    },
+    {
+      "id": "R-63",
+      "title": "pacing: half a day",
+      "why": "minDay is a day of the month.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "minDay": 3.5 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "param_range", "path": "params.minDay" }]
+    },
+    {
+      "id": "R-64",
+      "title": "split: half a day",
+      "why": "minAgeDays is counted in days.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "minAgeDays": 7.5 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_range", "path": "params.minAgeDays" }]
+    },
+    {
+      "id": "R-65",
+      "title": "a number that is too large for a number",
+      "why": "1e999 is read from JSON as infinity: a number, and above 5.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "tolerance": 1e999 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_range", "path": "params.tolerance" }]
+    },
+    {
+      "id": "R-66",
+      "title": "the pace as a parameter",
+      "why": "The four constants of the pace are no parameters of any rule (Q41.1301).",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": {
+          "raisePerMille": 900,
+          "raiseGapHours": 1,
+          "slowStartDays": 0,
+          "slowStartPerMille": 1000
+        },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [
+        { "code": "param_unknown", "path": "params.raiseGapHours" },
+        { "code": "param_unknown", "path": "params.raisePerMille" },
+        { "code": "param_unknown", "path": "params.slowStartDays" },
+        { "code": "param_unknown", "path": "params.slowStartPerMille" }
+      ]
+    },
+    {
+      "id": "R-67",
+      "title": "the step of the pace as a parameter of keep_course",
+      "why": "raisePerMille is no parameter, also with a value stricter than the pace.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "raisePerMille": 100 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "param_unknown", "path": "params.raisePerMille" }]
+    },
+    {
+      "id": "R-68",
+      "title": "an amount as a parameter",
+      "why": "A rule that raises money knows no amount: amounts come from the signals.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "dailyMinor": 5000, "toMinor": 5000 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [
+        { "code": "param_unknown", "path": "params.dailyMinor" },
+        { "code": "param_unknown", "path": "params.toMinor" }
+      ]
+    },
+    {
+      "id": "R-69",
+      "title": "a parameter of another signal",
+      "why": "alpha belongs to waste, minPoints to anomaly.",
+      "value": {
+        "version": 1,
+        "signal": "pacing",
+        "level": "account",
+        "params": { "alpha": 0.05, "minPoints": 14 },
+        "when": {
+          "v": 1,
+          "root": { "op": "ne", "left": { "var": "vars.state" }, "right": { "value": "on_course" } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [
+        { "code": "param_unknown", "path": "params.alpha" },
+        { "code": "param_unknown", "path": "params.minPoints" }
+      ]
+    },
+    {
+      "id": "R-70",
+      "title": "a parameter that only another rule has",
+      "why": "maxPerDay is a value of waste and fatigue; a split has none.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": { "maxPerDay": 5 },
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "param_unknown", "path": "params.maxPerDay" }]
+    },
+    {
+      "id": "R-71",
+      "title": "a parameter in another case",
+      "why": "Alpha is not alpha.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "Alpha": 0.05 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_unknown", "path": "params.Alpha" }]
+    },
+    {
+      "id": "R-72",
+      "title": "names of the prototype as parameters",
+      "why": "Every object has a constructor and a toString; neither is a parameter. Only own members count.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "constructor": 1, "toString": 1 },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [
+        { "code": "param_unknown", "path": "params.constructor" },
+        { "code": "param_unknown", "path": "params.toString" }
+      ]
+    },
+    {
+      "id": "R-73",
+      "title": "a prototype as a parameter",
+      "why": "JSON gives an own member __proto__: it is unknown, and the alpha in it is not read.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "__proto__": { "alpha": 0.05 } },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "param_unknown", "path": "params.__proto__" }]
+    },
+    {
+      "id": "R-74",
+      "title": "a number as text",
+      "why": "\"0.05\" is text, and nothing is converted.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "alpha": "0.05" },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "params.alpha" }]
+    },
+    {
+      "id": "R-75",
+      "title": "null for a number",
+      "why": "null is not \"left out\": a parameter that is there has a number.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "alpha": null },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "params.alpha" }]
+    },
+    {
+      "id": "R-76",
+      "title": "a list for a number",
+      "why": "A list with one number is no number.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "alpha": [0.05] },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "params.alpha" }]
+    },
+    {
+      "id": "R-77",
+      "title": "true for a number",
+      "why": "true is not 1.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": { "alpha": true },
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "params.alpha" }]
+    },
+    {
+      "id": "R-78",
+      "title": "null for a rule",
+      "why": "A rule is an object.",
+      "value": null,
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "" }]
+    },
+    {
+      "id": "R-79",
+      "title": "a list for a rule",
+      "why": "A list is no rule, whatever it holds.",
+      "value": [
+        {
+          "version": 1,
+          "signal": "waste",
+          "level": "ad_group",
+          "params": {},
+          "when": {
+            "v": 1,
+            "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+          },
+          "then": { "do": "pause" }
+        }
+      ],
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "" }]
+    },
+    {
+      "id": "R-80",
+      "title": "text for a rule",
+      "why": "The JSON of a rule as text is text.",
+      "value": "{\"version\":1,\"signal\":\"waste\",\"level\":\"ad_group\",\"params\":{},\"when\":{\"v\":1,\"root\":{\"op\":\"eq\",\"left\":{\"var\":\"vars.wasteful\"},\"right\":{\"value\":true}}},\"then\":{\"do\":\"pause\"}}",
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "" }]
+    },
+    {
+      "id": "R-81",
+      "title": "a rule without a version",
+      "why": "version is missing; a problem of a missing member has the path it would have.",
+      "value": {
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "version" }]
+    },
+    {
+      "id": "R-82",
+      "title": "a rule of version 2",
+      "why": "Only version 1 exists.",
+      "value": {
+        "version": 2,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "version" }]
+    },
+    {
+      "id": "R-83",
+      "title": "a signal nobody knows",
+      "why": "profit is no signal. Without a signal neither the parameters nor the condition can be judged, and no pair either.",
+      "value": {
+        "version": 1,
+        "signal": "profit",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "signal" }]
+    },
+    {
+      "id": "R-84",
+      "title": "a name of the prototype as signal",
+      "why": "constructor is no signal.",
+      "value": {
+        "version": 1,
+        "signal": "constructor",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "signal" }]
+    },
+    {
+      "id": "R-85",
+      "title": "a level nobody knows",
+      "why": "creative is no level; a level that is no word of the list is not also a wrong pair.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "creative",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "level" }]
+    },
+    {
+      "id": "R-86",
+      "title": "an action nobody knows",
+      "why": "delete is no action.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "delete" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "then.do" }]
+    },
+    {
+      "id": "R-87",
+      "title": "an action that is text",
+      "why": "then is an object with do.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": "pause"
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "then" }]
+    },
+    {
+      "id": "R-88",
+      "title": "an action without its word",
+      "why": "do is missing.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": {}
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "then.do" }]
+    },
+    {
+      "id": "R-89",
+      "title": "no parameters at all",
+      "why": "params may be empty, not missing.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "params" }]
+    },
+    {
+      "id": "R-90",
+      "title": "null for the parameters",
+      "why": "params is an object.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": null,
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "params" }]
+    },
+    {
+      "id": "R-91",
+      "title": "a list for the parameters",
+      "why": "params is an object.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": [0.05],
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "params" }]
+    },
+    {
+      "id": "R-92",
+      "title": "no condition",
+      "why": "when is missing, and nothing is assumed for it.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "when" }]
+    },
+    {
+      "id": "R-93",
+      "title": "the pace beside the parameters",
+      "why": "A rule has six members; pace is none of them.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" },
+        "pace": { "raisePerMille": 900 }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "shape", "path": "pace" }]
+    },
+    {
+      "id": "R-94",
+      "title": "an amount in the action",
+      "why": "then has one member, do. How much is not a word of a rule.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget", "toMinor": 5000 }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "shape", "path": "then.toMinor" }]
+    },
+    {
+      "id": "R-95",
+      "title": "waste judged on a whole campaign",
+      "why": "stop_waste is waste, ad_group, pause. A pause of a campaign is no row of the table.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "campaign",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "pair", "path": "" }]
+    },
+    {
+      "id": "R-96",
+      "title": "waste answered with a budget",
+      "why": "waste, ad_group, set_budget is no row of the table.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "pair", "path": "" }]
+    },
+    {
+      "id": "R-97",
+      "title": "the row of another key",
+      "why": "waste, keyword, pause is a row, but that of stop_wasteful_keywords.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "keyword",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "pair", "path": "" }]
+    },
+    {
+      "id": "R-98",
+      "title": "an anomaly that pauses",
+      "why": "notify_anomaly tells staff and does nothing else.",
+      "value": {
+        "version": 1,
+        "signal": "anomaly",
+        "level": "account",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "in",
+            "left": { "var": "vars.state" },
+            "right": [{ "value": "high" }, { "value": "low" }]
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "notify_anomaly",
+      "expect": [{ "code": "pair", "path": "" }]
+    },
+    {
+      "id": "R-99",
+      "title": "another signal under a key",
+      "why": "keep_course is pacing. The parameters and the condition are judged by the signal the rule names, and fit it: only the pair is wrong.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.campaigns" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "keep_course",
+      "expect": [{ "code": "pair", "path": "" }]
+    },
+    {
+      "id": "R-100",
+      "title": "a condition of 21 nodes",
+      "why": "The or and its 20 comparisons: 1 + 20 = 21.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "or",
+            "args": [
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 1000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 2000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 3000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 4000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 5000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 6000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 7000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 8000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 9000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 10000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 11000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 12000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 13000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 14000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 15000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 16000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 17000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 18000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 19000 } },
+              { "op": "gt", "left": { "var": "vars.spendMinor" }, "right": { "value": 20000 } }
+            ]
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-101",
+      "title": "a condition that is too deep",
+      "why": "Ten times not around one comparison: 11 deep, and an expression may be 10 deep. 11 nodes would be allowed.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "not",
+            "arg": {
+              "op": "not",
+              "arg": {
+                "op": "not",
+                "arg": {
+                  "op": "not",
+                  "arg": {
+                    "op": "not",
+                    "arg": {
+                      "op": "not",
+                      "arg": {
+                        "op": "not",
+                        "arg": {
+                          "op": "not",
+                          "arg": {
+                            "op": "not",
+                            "arg": {
+                              "op": "not",
+                              "arg": {
+                                "op": "eq",
+                                "left": { "var": "vars.wasteful" },
+                                "right": { "value": true }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-102",
+      "title": "a name nobody gives",
+      "why": "waste gives leads, not customers.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.customers" }, "right": { "value": 0 } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-103",
+      "title": "a name of another signal",
+      "why": "state belongs to pacing and anomaly.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.state" }, "right": { "value": "over" } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-104",
+      "title": "a name of the other level",
+      "why": "A split of campaigns gives campaigns; accounts is of level account.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "campaign",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "set_budget" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_budget",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-105",
+      "title": "a name of the prototype in a condition",
+      "why": "vars.constructor is a name an expression may have, but no name of waste.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "vars.constructor" }, "right": { "value": 1 } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-106",
+      "title": "gt on true and false",
+      "why": "wasteful is true or false, which knows only eq and ne: evaluate throws.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "gt", "left": { "var": "vars.wasteful" }, "right": { "value": false } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-107",
+      "title": "gt on true and false behind a part that holds",
+      "why": "The first part holds for every value, and the whole condition is checked all the same.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "or",
+            "args": [
+              { "op": "gte", "left": { "var": "vars.spendMinor" }, "right": { "value": 0 } },
+              { "op": "gt", "left": { "var": "vars.wasteful" }, "right": { "value": false } }
+            ]
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-108",
+      "title": "a number asked with contains",
+      "why": "contains is for text; spendMinor is a number.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "contains",
+            "left": { "var": "vars.spendMinor" },
+            "right": { "value": 5 }
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-109",
+      "title": "a field of a record",
+      "why": "A finding is no record: there is no field.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "field": "ownerId" }, "right": { "value": "x" } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-110",
+      "title": "the time in a condition",
+      "why": "now would make a decision depend on when it is asked. Only vars are read.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "lt",
+            "left": { "var": "now" },
+            "right": { "value": "2027-01-01T00:00:00.000Z" }
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-111",
+      "title": "the user in a condition",
+      "why": "user.id is no name of a signal.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": { "v": 1, "root": { "op": "empty", "arg": { "var": "user.id" } } },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-112",
+      "title": "a page in a condition",
+      "why": "page.wasteful is not vars.wasteful.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "eq", "left": { "var": "page.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-113",
+      "title": "null for a condition",
+      "why": "A condition that is there and is none has the code when.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": null,
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-114",
+      "title": "code for a condition",
+      "why": "A condition is JSON, never code.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": "vars.wasteful === true",
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-115",
+      "title": "a condition without its version",
+      "why": "An expression is { v: 1, root }.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-116",
+      "title": "a condition of version 2",
+      "why": "Expressions have version 1.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 2,
+          "root": { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-117",
+      "title": "an operator nobody knows",
+      "why": "matches is no operator.",
+      "value": {
+        "version": 1,
+        "signal": "waste",
+        "level": "ad_group",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": {
+            "op": "matches",
+            "left": { "var": "vars.wasteful" },
+            "right": { "value": true }
+          }
+        },
+        "then": { "do": "pause" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "stop_waste",
+      "expect": [{ "code": "when", "path": "when" }]
+    },
+    {
+      "id": "R-118",
+      "title": "splitting between platforms for one tenant, not confirmed",
+      "why": "The written confirmation is missing, for a tenant as for all.",
+      "value": {
+        "version": 1,
+        "signal": "split",
+        "level": "account",
+        "params": {},
+        "when": {
+          "v": 1,
+          "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+        },
+        "then": { "do": "split_accounts" }
+      },
+      "cleared": false,
+      "tenant": true,
+      "key": "move_between_platforms",
+      "expect": [{ "code": "not_cleared", "path": "" }]
+    },
+    {
+      "id": "R-119",
+      "title": "splitting between platforms on, not confirmed",
+      "why": "enabled is true and cleared is false.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "not_cleared", "path": "rules.move_between_platforms.enabled" }]
+    },
+    {
+      "id": "R-120",
+      "title": "splitting between platforms under the key of another rule",
+      "why": "move_budget is on in every set. With the rule of move_between_platforms in it nobody would ask for the confirmation; the key fixes the row.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "pair", "path": "rules.move_budget.rule" }]
+    },
+    {
+      "id": "R-121",
+      "title": "null for a set",
+      "why": "A set is an object.",
+      "value": null,
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "shape", "path": "" }]
+    },
+    {
+      "id": "R-122",
+      "title": "a list for a set",
+      "why": "A list is no set.",
+      "value": [],
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "shape", "path": "" }]
+    },
+    {
+      "id": "R-123",
+      "title": "text for a set",
+      "why": "Text is no set.",
+      "value": "rule set 1",
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "shape", "path": "" }]
+    },
+    {
+      "id": "R-124",
+      "title": "an empty object",
+      "why": "Both members are missing.",
+      "value": {},
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "shape", "path": "rules" }, { "code": "shape", "path": "version" }]
+    },
+    {
+      "id": "R-125",
+      "title": "a list for the rules",
+      "why": "rules is an object by key.",
+      "value": { "version": 1, "rules": [] },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "shape", "path": "rules" }]
+    },
+    {
+      "id": "R-126",
+      "title": "a set whose version is text",
+      "why": "\"1\" is not 1.",
+      "value": {
+        "version": "1",
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "shape", "path": "version" }]
+    },
+    {
+      "id": "R-127",
+      "title": "the pace beside the rules",
+      "why": "A set has two members, version and rules; an entry has two, enabled and rule.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            },
+            "raisePerMille": 900
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        },
+        "raisePerMille": 900
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [
+        { "code": "shape", "path": "raisePerMille" },
+        { "code": "shape", "path": "rules.move_budget.raisePerMille" }
+      ]
+    },
+    {
+      "id": "R-128",
+      "title": "a rule nobody knows",
+      "why": "raise_everything is no key of Q41.1311; what stands in it is not judged.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          },
+          "raise_everything": { "enabled": true }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "key", "path": "rules.raise_everything" }]
+    },
+    {
+      "id": "R-129",
+      "title": "a name of the prototype as key",
+      "why": "constructor is no key.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          },
+          "constructor": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "key", "path": "rules.constructor" }]
+    },
+    {
+      "id": "R-130",
+      "title": "stop_waste left out",
+      "why": "Each of the eight keys is there. Leaving it out would switch off what may not be switched off.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "key", "path": "rules.stop_waste" }]
+    },
+    {
+      "id": "R-131",
+      "title": "stop_waste switched off",
+      "why": "In a set it is always on; for one tenant it can be switched off.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "always_on", "path": "rules.stop_waste.enabled" }]
+    },
+    {
+      "id": "R-132",
+      "title": "stop_waste neither on nor off",
+      "why": "null, text and a missing switch are no switch: the shape is wrong, whatever the key.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": null,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": "false",
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [
+        { "code": "shape", "path": "rules.keep_course.enabled" },
+        { "code": "shape", "path": "rules.move_budget.enabled" },
+        { "code": "shape", "path": "rules.stop_waste.enabled" }
+      ]
+    },
+    {
+      "id": "R-133",
+      "title": "a rule that is off and wrong",
+      "why": "A rule that is off can be switched on for a tenant, so it is checked as if it were on.",
+      "value": {
+        "version": 1,
+        "rules": {
+          "stop_waste": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "stop_wasteful_keywords": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "keyword",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "fatigue",
+              "level": "ad",
+              "params": { "maxPerDay": 50 },
+              "when": {
+                "v": 1,
+                "root": { "op": "eq", "left": { "var": "vars.tired" }, "right": { "value": true } }
+              },
+              "then": { "do": "refresh_text" }
+            }
+          },
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "in",
+                  "left": { "var": "vars.state" },
+                  "right": [{ "value": "high" }, { "value": "low" }]
+                }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          }
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [{ "code": "param_range", "path": "rules.refresh_tired_ad.rule.params.maxPerDay" }]
+    },
+    {
+      "id": "R-134",
+      "title": "everything at once",
+      "why": "All problems are named, in the order of the code units of their paths: \".\" comes before a letter, so stop_waste.enabled before stop_wasteful_keywords.",
+      "value": {
+        "version": 2,
+        "rules": {
+          "stop_waste": {
+            "enabled": false,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "ad_group",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "eq",
+                  "left": { "var": "vars.wasteful" },
+                  "right": { "value": true }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "block_wasteful_terms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "waste",
+              "level": "search_term",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "and",
+                  "args": [
+                    { "op": "eq", "left": { "var": "vars.wasteful" }, "right": { "value": true } },
+                    { "op": "eq", "left": { "var": "vars.leads" }, "right": { "value": 0 } }
+                  ]
+                }
+              },
+              "then": { "do": "negative_keyword" }
+            }
+          },
+          "keep_course": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "pacing",
+              "level": "account",
+              "params": { "raisePerMille": 900, "over": 9 },
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "ne",
+                  "left": { "var": "vars.state" },
+                  "right": { "value": "on_course" }
+                }
+              },
+              "then": { "do": "set_budget" }
+            }
+          },
+          "move_budget": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "campaign",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": {
+                  "op": "gte",
+                  "left": { "var": "vars.campaigns" },
+                  "right": { "value": 2 }
+                }
+              },
+              "then": { "do": "pause" }
+            }
+          },
+          "move_between_platforms": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "split",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gte", "left": { "var": "vars.accounts" }, "right": { "value": 2 } }
+              },
+              "then": { "do": "split_accounts" }
+            }
+          },
+          "refresh_tired_ad": null,
+          "notify_anomaly": {
+            "enabled": true,
+            "rule": {
+              "version": 1,
+              "signal": "anomaly",
+              "level": "account",
+              "params": {},
+              "when": {
+                "v": 1,
+                "root": { "op": "gt", "left": { "var": "vars.missing" }, "right": { "value": 1 } }
+              },
+              "then": { "do": "notify_staff" }
+            }
+          },
+          "win_back": null
+        }
+      },
+      "cleared": false,
+      "tenant": false,
+      "expect": [
+        { "code": "param_range", "path": "rules.keep_course.rule.params.over" },
+        { "code": "param_unknown", "path": "rules.keep_course.rule.params.raisePerMille" },
+        { "code": "not_cleared", "path": "rules.move_between_platforms.enabled" },
+        { "code": "pair", "path": "rules.move_budget.rule" },
+        { "code": "when", "path": "rules.notify_anomaly.rule.when" },
+        { "code": "shape", "path": "rules.refresh_tired_ad" },
+        { "code": "always_on", "path": "rules.stop_waste.enabled" },
+        { "code": "key", "path": "rules.stop_wasteful_keywords" },
+        { "code": "key", "path": "rules.win_back" },
+        { "code": "shape", "path": "version" }
+      ]
+    }
+  ]
+}

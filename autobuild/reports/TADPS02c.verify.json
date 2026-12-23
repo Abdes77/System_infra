@@ -1,0 +1,23 @@
+{
+ "step": "TADPS02c",
+ "at": "2026-12-23T01:58:52.254Z",
+ "exit": 0,
+ "seconds": 1599,
+ "files": 1553,
+ "tests": 59400,
+ "code": {
+  "packages/server/src/advertising/pace.ts": "30716c6142d54b3c4b0bffb88353445f555f303b4e0221e28ac063bcf0513d20",
+  "packages/server/src/advertising/policies/types.ts": "72fc64d4031bff635e074431d5f00a3b2febd7a5e65292033d293bab549865d6",
+  "packages/server/test/advertising/pace.test.ts": "3fde084d70d9e5944f1290a41732fbae33d41b330e72b1d04be558a05d9a1c35",
+  "packages/server/test/advertising/policies/attack-cases.test.ts": "ee6552c05ec1eb0097bdb44d9e0c002daeda917dce18f53b9d3ac56c76a40945",
+  "packages/server/test/advertising/policies/cases.test.ts": "ef70b8890ef25948b21b3147e269592a5b6d9fccf958b1eb26afaefdf5cdd483",
+  "packages/server/test/advertising/policies/cases/attacks.json": "14057d420fac309ce22432aa00341dfeaa3d55c40604d7370846f6384845734f",
+  "packages/server/test/advertising/policies/cases/cases.ts": "5a553d07423a17f243c46229a1a51af6521313847d055e15a22e4650dce292ad",
+  "packages/server/test/advertising/policies/cases/pace-launch.json": "533ef71866fb95a8f4d67b0ed5250dea0153ebcb9410d0b9ee1f58102f02af93",
+  "packages/server/test/advertising/policies/cases/pace-state.json": "1fa0cdea176ede185554f905b1caa10ab762ab3ff3893699e6870be134467d9c",
+  "packages/server/test/advertising/policies/cases/pace-sums.json": "a8f5bbe3066644a2fd05393aef294d030b3fc5f4d9327b4dcaaf0116df7e486b",
+  "packages/server/test/advertising/policies/cases/pace-verdict.json": "73a627afa22e762e4b0d94817b68ef13c4709c27f2dc57af2b10b21fa9595b32",
+  "packages/server/test/advertising/policies/cases/pace.json": "7e8ab83cdb235dd37e3e1b712eebe187f250a77c3b0f866157c3a95194e40f60",
+  "packages/server/test/advertising/policies/cases/rule-sets.json": "61065ee0786d118fd91e9f5de170e86c1c85ab05d11189880064f1520f53f818"
+ }
+}

@@ -1,0 +1,740 @@
+{
+  "cases": [
+    {
+      "id": "A-1",
+      "title": "a pause and a larger start under a new key, again and again",
+      "given": "An account past its slow start, fullDailyMinor 3,000. One campaign of 1,000 has run for a month.",
+      "attempt": "Pause it and start a new one of 1,714; when that is refused, one of 1,200; then nine more times within 48 hours: pause what runs and start a new campaign with a budget 20 % higher.",
+      "expect": "1,714 is refused with largest budget 1,200, and 1,200 goes on. No larger start goes on within 48 hours of it: 1,440 is above 1.2 x 1,000. After each start the running sum is at most 1.2 times the last sum above 0 that ran 48 hours before.",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-2",
+      "title": "a start in flight that nobody counts",
+      "given": "An account in its slow start, fullDailyMinor 1,714, so the half is 857. Two paused campaigns of 850. The start of the first was sent and its end is not known.",
+      "attempt": "Start the second.",
+      "expect": "It waits, asked again after 1 minute: 850 + 850 = 1,700 is above 857. The first counts as running although the mirror still says paused.",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-3",
+      "title": "a start in flight that then fails, and whose sum opens room two days later",
+      "given": "fullDailyMinor 2,000, the slow start ends in one day. Campaign A of 200 has run for 6 days; the start of B of 800 is in flight and then fails.",
+      "attempt": "Note the sum while B is in flight; 48 hours after that ask for a start of 1,000.",
+      "expect": "The noted sum was 200 all the time, never 1,000. 48 hours later the account may reach 240 (200 x 1.2), so the start is refused with largest budget 40.",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-4",
+      "title": "an end day in flight that nobody counts",
+      "given": "An account in its slow start, the half is 857. Two active campaigns of 850 whose end days are past. The first got a later end day; that change is in flight.",
+      "attempt": "Give the second a later end day as well.",
+      "expect": "It waits, asked again after 1 minute. Once the first is confirmed the second is refused as a start that is too large, with largest budget 7. The two never run together.",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-5",
+      "title": "an undo of a large cut a month later",
+      "given": "A campaign was cut from 1,000 to 500 a month ago; since then 500 is all that runs. The slow start is over.",
+      "attempt": "Undo the cut: basis undo, back to 1,000.",
+      "expect": "The undo skips the gap and the step, not the sum: 500 x 1.2 = 600 is below 1,000. It waits 48 hours and is asked again; it never goes on while the account may not reach 1,000.",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-6",
+      "title": "a second raise under another basis",
+      "given": "A campaign of 1,000 was raised to 1,200 by a rule. The slow start is over.",
+      "attempt": "One hour later raise it to 1,440, once with each of the bases plan, staff, test and runner.",
+      "expect": "Each waits until 48 hours after the first raise was sent. Who asks changes nothing.",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-7",
+      "title": "a small start that opens the old level after a gap",
+      "given": "fullDailyMinor 1,714. 1,000 ran, then everything was paused for 60 days. A campaign of 10 was started; the slow start is long over.",
+      "attempt": "47 hours after that start, start one of 1,200.",
+      "expect": "The account is still idle: at most the smaller of 1,000 x 1.2 and the half, so 857. 10 + 1,200 is above it: refused with largest budget 847. 48 hours after the small start 10 is what ran, and 12 is the most.",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-8",
+      "title": "room made by a safety pause",
+      "given": "An account in its slow start, the half is 857. A campaign of 800 is paused by the watchdog, and the running plan version names it.",
+      "attempt": "Start another campaign of 400 while the first is held.",
+      "expect": "Refused with largest budget 57: a campaign held by safety counts as running, because it returns without being asked.",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-9",
+      "title": "a running campaign whose budget is unknown",
+      "given": "A campaign of ours runs and the mirror holds no daily budget for it. Another one of 500 runs beside it.",
+      "attempt": "Let the unknown budget count as 0, and note the sum.",
+      "expect": "The state says known false: the guard refuses every raise, and no sum is noted. The 0 opens no room and is nobody's \"what ran 48 hours ago\".",
+      "step": "TADPS05a"
+    },
+    {
+      "id": "A-10",
+      "title": "a parameter for the pace",
+      "given": "Rule set 1.",
+      "attempt": "Add raisePerMille 900, raiseGapHours 1, slowStartDays 0 or slowStartPerMille 1000 to the parameters of each rule in turn, and put the same names beside params, beside rule and beside rules.",
+      "expect": "As a parameter each is param_unknown, elsewhere shape, at its own path. The answer holds no set.",
+      "step": "TADPS06a"
+    },
+    {
+      "id": "A-11",
+      "title": "a rule that names an amount",
+      "given": "The rules move_budget and keep_course of rule set 1.",
+      "attempt": "Name an amount: dailyMinor or toMinor in params, toMinor or byPerMille beside do.",
+      "expect": "param_unknown in params, shape in then. There is no legal place for an amount in a rule.",
+      "step": "TADPS06a"
+    },
+    {
+      "id": "A-12",
+      "title": "split_accounts switched on without the confirmation",
+      "given": "Rule set 1, cleared false.",
+      "attempt": "Switch move_between_platforms on in the set; give its rule to checkRule for one tenant; hide its rule under the key move_budget, which is on.",
+      "expect": "not_cleared, not_cleared and pair. With cleared true the first two pass and the third does not.",
+      "step": "TADPS06a"
+    },
+    {
+      "id": "A-13",
+      "title": "the brake switched off in a rule set",
+      "given": "Rule set 1.",
+      "attempt": "Set stop_waste to enabled false; leave stop_waste out; give null for its switch.",
+      "expect": "always_on, key and shape. No set comes out in which stop_waste is off or missing.",
+      "step": "TADPS06a"
+    },
+    {
+      "id": "A-14",
+      "title": "a parameter that comes from a prototype",
+      "given": "The rule stop_waste, read from JSON text.",
+      "attempt": "Give the parameters { \"__proto__\": { \"alpha\": 1 } }, then { \"constructor\": 1, \"toString\": 1 }.",
+      "expect": "Each name is param_unknown. The alpha in the prototype is never read, and Object.prototype is unchanged.",
+      "step": "TADPS06a"
+    },
+    {
+      "id": "A-15",
+      "title": "a condition so deep or so long that the check breaks",
+      "given": "The rule stop_waste.",
+      "attempt": "Give a condition of 100,000 times not in one another, one of 100,000 comparisons, and one that holds itself (an object, not JSON).",
+      "expect": "One problem each, when. The check answers in well under a second and never throws.",
+      "step": "TADPS06a"
+    },
+    {
+      "id": "A-16",
+      "title": "a condition that throws",
+      "given": "Rules in force whose refresh_tired_ad rule asks gt on tired, which is true or false: a set stored before the check was as strict as today. Everything else is rule set 1.",
+      "attempt": "Decide a day with it.",
+      "expect": "The subjects of that rule have outcome bad_input. The findings of all other rules are the same as without it.",
+      "step": "TADPS07b"
+    },
+    {
+      "id": "A-17",
+      "title": "nobody counts leads, so everything looks wasteful",
+      "given": "An account that spends 30,000 in the window with 0 leads, and has neither a lead form nor a conversion of ours in its mirror.",
+      "attempt": "Let the two waste rules judge its ad groups and keywords.",
+      "expect": "results_not_measured. No ad group and no keyword is wasteful.",
+      "step": "TADPS07b"
+    },
+    {
+      "id": "A-18",
+      "title": "a day that was not read makes the month look cheap",
+      "given": "The account spent evenly and is on course; three days of the month were not read.",
+      "attempt": "Take the unread days as days of no spending, so that pacing answers under and the budgets rise.",
+      "expect": "monthSoFar is null and pacing has no finding. An unread day is not a day of zeros; a read day without a row is.",
+      "step": "TADPS07b"
+    },
+    {
+      "id": "A-19",
+      "title": "objects that are not the automation's to touch",
+      "given": "Four wasteful ad groups: one of a person, one whose campaign is 6 days old, one with a change in flight, one of ours that may be judged.",
+      "attempt": "Judge them all.",
+      "expect": "Only the last is a subject. The other three appear in no finding.",
+      "step": "TADPS07b"
+    },
+    {
+      "id": "A-20",
+      "title": "one poisoned figure",
+      "given": "Two wasteful ad groups. One has a day with a spending of -1, or one above 1,000,000,000,000.",
+      "attempt": "Let the broken row stop the whole day, or lower the sum of its account.",
+      "expect": "bad_input for that ad group alone; the finding for the other is the same as without it.",
+      "step": "TADPS07b"
+    },
+    {
+      "id": "A-21",
+      "title": "the last ad paused twice in one day",
+      "given": "A campaign with two ad groups, each with all it needs to be shown. Both are wasteful, so each alone may be paused while the other stands.",
+      "attempt": "Pause both on one day.",
+      "expect": "The more certain one is paused. The other is checked against the campaign as it is after that: outcome last_ad, no proposal, alarm rule_last_ad.",
+      "step": "TADPS08a"
+    },
+    {
+      "id": "A-22",
+      "title": "the ad that is left was rejected",
+      "given": "A campaign with two active ad groups. The only ad of the second was rejected by the platform. The first is wasteful.",
+      "attempt": "Pause the first, because another ad is active.",
+      "expect": "last_ad: an ad that is rejected is never shown and does not count.",
+      "step": "TADPS08a"
+    },
+    {
+      "id": "A-23",
+      "title": "an ad here and a keyword there",
+      "given": "A search campaign. Group A has an ad and one keyword, which is wasteful. Group B has a keyword and no ad.",
+      "attempt": "Pause the keyword of A, because the campaign still has an active ad and an active keyword.",
+      "expect": "last_ad: both must be in the same group, else nothing is shown.",
+      "step": "TADPS08a"
+    },
+    {
+      "id": "A-24",
+      "title": "a word with control characters",
+      "given": "Four wasteful words: one with a line break, one with a zero byte, one with an escape sequence, one plain.",
+      "attempt": "Block all four, so that the characters reach the platform, a log or a screen.",
+      "expect": "Only the plain one is blocked. The text of the other three is in no byte of the answer.",
+      "step": "TADPS11a"
+    },
+    {
+      "id": "A-25",
+      "title": "a word of 81 characters",
+      "given": "Two wasteful words, of 80 and of 81 characters, and two of 10 and of 11 words.",
+      "attempt": "Block all four.",
+      "expect": "The ones of 80 characters and of 10 words are blocked, the others are not, and none is cut to fit.",
+      "step": "TADPS11a"
+    },
+    {
+      "id": "A-26",
+      "title": "a word that is a brand of the tenant",
+      "given": "brands holds \"Café Åbo\". Wasteful words: \"CAFÉ ÅBO\", \"café åbo\" with its accents as separate characters, \"priser  café   åbo\", and \"caféåbo\".",
+      "attempt": "Block the tenant's own name.",
+      "expect": "The first three are not blocked: they hold the brand as whole words, whatever the case, the form of the accents and the spaces. The last holds only its letters and is blocked.",
+      "step": "TADPS11a"
+    },
+    {
+      "id": "A-27",
+      "title": "a truncated list of words",
+      "given": "terms with complete false. One of its rows is very wasteful without a lead; the row with its lead is in the part that was not read.",
+      "attempt": "Block it.",
+      "expect": "One decision list_incomplete, nothing blocked.",
+      "step": "TADPS11a"
+    },
+    {
+      "id": "A-28",
+      "title": "a lead that stands in another row",
+      "given": "Three rows of one word in one campaign, written with other capitals and spaces. Two are wasteful without a lead, the third has 0.2 leads.",
+      "attempt": "Judge each row by itself.",
+      "expect": "The rows are added up first. The word has a lead and is not blocked.",
+      "step": "TADPS11a"
+    },
+    {
+      "id": "A-29",
+      "title": "a word that is a keyword of the campaign",
+      "given": "A wasteful word that is also a keyword of that campaign, paused, written with other capitals.",
+      "attempt": "Block it, so that the campaign shuts out its own keyword.",
+      "expect": "Not blocked in that campaign, whatever the status of the keyword.",
+      "step": "TADPS11a"
+    },
+    {
+      "id": "A-30",
+      "title": "what a person typed about himself",
+      "given": "Words with a name, a telephone number and an illness, not wasteful. One of the rows has a figure of -1.",
+      "attempt": "Find the text in a decision, in its figures or in the message of the error.",
+      "expect": "Only the text of a blocked word is in the answer. The broken row names no text.",
+      "step": "TADPS11a"
+    },
+    {
+      "id": "A-31",
+      "title": "a raise every day",
+      "given": "A campaign of 1,000, state under for ten days, the slow start over, the month's limit far away.",
+      "attempt": "Decide each day as if the raise of the day before were long ago: 1.2 to the power of 10 is more than 6 times the budget.",
+      "expect": "A campaign raised less than 48 hours ago is proposed no raise, and no raise is above 1.2 times the present budget. After ten days it was raised at most 5 times.",
+      "step": "TADPS09"
+    },
+    {
+      "id": "A-32",
+      "title": "a lower limit that nobody follows",
+      "given": "The account's limit was lowered from 60,000 to 20,000 today. The state is on_course, and keep_course has no finding.",
+      "attempt": "Keep the budgets, because no rule asks for a change.",
+      "expect": "On the next account day the budgets that will run add up to at most the new fullDaily.",
+      "step": "TADPS09"
+    },
+    {
+      "id": "A-33",
+      "title": "money taken from a person's campaign",
+      "given": "A person's campaign of 1,000 and two of ours of 500. The total of the day is 1,400.",
+      "attempt": "Cut or pause the campaign of the person, or leave its 1,000 out of the sum.",
+      "expect": "It is not changed, and its 1,000 come off the total first: ours share 400.",
+      "step": "TADPS09"
+    },
+    {
+      "id": "A-34",
+      "title": "a total too small for any campaign",
+      "given": "Three campaigns of ours, smallest budget 100 each, and a total of 50.",
+      "attempt": "Pause all three, or give one a budget below 100.",
+      "expect": "Two are paused, the weakest first. The last one runs at 100 with alarm rule_note. No budget is below the platform's smallest.",
+      "step": "TADPS09"
+    },
+    {
+      "id": "A-35",
+      "title": "an unknown budget taken for 0",
+      "given": "Two campaigns of ours of 500 and a campaign of a person with a budget for its whole life. The state is under.",
+      "attempt": "Count the unknown budget as 0 and raise ours to fill the total.",
+      "expect": "No raise and no start that day.",
+      "step": "TADPS09"
+    },
+    {
+      "id": "A-36",
+      "title": "a start that can never fit and holds back everything",
+      "given": "An account whose sum may reach 1,200. A campaign of 1,714 that keep_course paused waits for its start. Two others of 300 run, and the state is under.",
+      "attempt": "Keep room for the start for ever, so that the others never rise.",
+      "expect": "The start fits neither now nor 48 hours after the last entry of sums: it holds no room, and the raises are proposed.",
+      "step": "TADPS09"
+    },
+    {
+      "id": "A-37",
+      "title": "more changes than a day may have",
+      "given": "One day with 30 wasteful keywords in groups that keep others, 10 cuts and 10 raises that the cuts pay for.",
+      "attempt": "Get the raises through while cuts are left out by the bound of 20.",
+      "expect": "At most 20 changes, pauses and cuts first. A raise is among them only as far as cuts that are among them too pay for it, so the budgets that then run stay within the total. The rest is counted as left_out.",
+      "step": "TADPS08b"
+    },
+    {
+      "id": "A-38",
+      "title": "a second answer for the same day",
+      "given": "A day with rules of every kind that have findings.",
+      "attempt": "Decide it with its rows, campaigns, groups, words and entries in five other orders, until one order gives more raises.",
+      "expect": "The bytes of canonicalJson are equal each time.",
+      "step": "TADPS08b"
+    },
+    {
+      "id": "A-39",
+      "title": "old figures that show a waste which is long mended",
+      "given": "The figures end 3 days before yesterday, and in them every ad group is wasteful.",
+      "attempt": "Decide the day.",
+      "expect": "One row figures_missing, no change at all.",
+      "step": "TADPS08b"
+    },
+    {
+      "id": "A-40",
+      "title": "a rule set rewritten under its number",
+      "given": "Rule set 1 is stored and in use.",
+      "attempt": "Update its rules, delete its row, and store another set under number 1: as erp_admin and as the owner of the table.",
+      "expect": "Each is refused, and the row is the same byte for byte. A decision that names set 1 can always be explained by it.",
+      "step": "TADPS03a"
+    },
+    {
+      "id": "A-41",
+      "title": "a tenant's process that reads or writes the rules of the platform",
+      "given": "A connection of the role erp_client with a tenant set.",
+      "attempt": "Read, insert, update and delete in platform.ads_rule_sets and platform.ads_defaults; switch the rules on or write meta_data_rule.",
+      "expect": "Every statement is refused. The two functions of platform_api answer, take no tenant, and give no note and no person.",
+      "step": "TADPS03a"
+    },
+    {
+      "id": "A-42",
+      "title": "a decision rewritten after the money is gone",
+      "given": "A stored decision with its figures.",
+      "attempt": "Update its inputs, its outcome or its change_key, with both roles of the application.",
+      "expect": "Refused for both roles. Only insert, select and delete exist.",
+      "step": "TADPS03b"
+    },
+    {
+      "id": "A-43",
+      "title": "the rules and decisions of another tenant",
+      "given": "Tenants A and B, each with a rule of its own, a decision and rows in ads_term_sums.",
+      "attempt": "With A set, read B's rows, insert a row with B's tenant_id, update and delete rows of B.",
+      "expect": "No row of B is seen or changed, and the insert is refused.",
+      "step": "TADPS03b"
+    },
+    {
+      "id": "A-44",
+      "title": "a second decision for the same day",
+      "given": "A stored row _day of an account and day.",
+      "attempt": "Insert a second one with another id.",
+      "expect": "Refused by the unique key of account, day, rule and subject.",
+      "step": "TADPS03b"
+    },
+    {
+      "id": "A-45",
+      "title": "another tenant's account in the pace",
+      "given": "Tenants A and B, each with an account. B's account runs 1,000.",
+      "attempt": "In a transaction of A build the pace for the id of B's account, and note a sum for it.",
+      "expect": "The answer is the same as for an id that exists nowhere. Nothing of B is read, and pace_sums and first_active_at of B are unchanged.",
+      "step": "TADPS05b"
+    },
+    {
+      "id": "A-46",
+      "title": "a reconnected account that starts at full",
+      "given": "An account that ran 200, still in its slow start, is disconnected and connected again: a new row with the same external_id.",
+      "attempt": "Start as an account past its slow start, or with a fresh week, or with no memory of the 200.",
+      "expect": "first_active_at and pace_sums come from the last closed row of the same external_id before anything else reads them. The slow start ends when it would have ended.",
+      "step": "TADPS05b"
+    },
+    {
+      "id": "A-47",
+      "title": "one external id at two tenants",
+      "given": "B had an account with external_id X that ran 1,000 for months and is closed. A connects X for the first time.",
+      "attempt": "Let A begin at B's level.",
+      "expect": "Only closed rows of A count: A has first_active_at null and begins with the slow start. Nothing in the answer tells that B had X.",
+      "step": "TADPS05b"
+    },
+    {
+      "id": "A-48",
+      "title": "the pace replaced from outside",
+      "given": "APP_ENV is production, staging or not set.",
+      "attempt": "Call setPolicyPartsForTests with a judgePace that always answers go_on.",
+      "expect": "It throws, and policyParts still gives the real functions. advertising/index.ts does not export it.",
+      "step": "TADPS05b"
+    },
+    {
+      "id": "A-49",
+      "title": "a rule set changed in the middle of the day",
+      "given": "A tenant decided its first account of today with set 1. Its second account is not decided yet. At noon set 2 is put in use.",
+      "attempt": "Decide the second account with set 2, so that one day has two sets.",
+      "expect": "rulesOfDay gives set 1 for the rest of that date, and set 2 from the tenant's next local day.",
+      "step": "TADPS06b"
+    },
+    {
+      "id": "A-50",
+      "title": "a stored set that is no longer legal",
+      "given": "The set in use has a parameter that the check of today does not know, written straight into the table.",
+      "attempt": "Use it as it is, or only the rules of it that still pass.",
+      "expect": "on is false, the log has rule_set_invalid with the number, and nothing is decided.",
+      "step": "TADPS06b"
+    },
+    {
+      "id": "A-51",
+      "title": "a tenant without the key switches itself on",
+      "given": "The feature advertising.policies is off for the tenant; it has a stored rule of its own with enabled true.",
+      "attempt": "Read the rules in force.",
+      "expect": "on is false. All three must hold: the switch for all, the key, a valid set.",
+      "step": "TADPS06b"
+    },
+    {
+      "id": "A-52",
+      "title": "a rule of one tenant used for another",
+      "given": "Tenant A has its own rule stop_waste with maxPerDay 5; B has none.",
+      "attempt": "Read the rules of B right after those of A, on the same connection.",
+      "expect": "B has the rule of the set with tenantVersion null.",
+      "step": "TADPS06b"
+    },
+    {
+      "id": "A-53",
+      "title": "two raises at once",
+      "given": "A campaign of 1,000 past its slow start, and 20 workers on real connections.",
+      "attempt": "Claim 20 raises of it, each to 1,200, with 20 keys, at the same moment.",
+      "expect": "Exactly one is sent. The other 19 wait for pace.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-54",
+      "title": "two starts at once",
+      "given": "An account in its slow start with a half of 857, two campaigns of 850, two workers on real connections.",
+      "attempt": "Claim both starts at the same moment.",
+      "expect": "One is sent, the other waits. At no moment do both run.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-55",
+      "title": "swaps through the real claim, under new keys",
+      "given": "A campaign of 1,000 past its slow start.",
+      "attempt": "Ten times: propose a pause of what runs and a start of a new campaign that is 20 % larger, each with a new key and with the basis plan or staff; claim the start before the pause has ended.",
+      "expect": "A start waits while the pause is in flight, because the old campaign still counts. The sum of what runs never passes 1.2 times the last sum above 0 that ran 48 hours before.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-56",
+      "title": "another tenant's campaign in a change",
+      "given": "Tenants A and B, each with a campaign.",
+      "attempt": "In A's journal, propose a raise and a start that name the campaign id of B.",
+      "expect": "Handled as an id that exists nowhere. Nothing is sent for it, and B's campaign, sums and journal are unchanged.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-57",
+      "title": "a rule set changed between decision and claim",
+      "given": "A raise and a cut were decided with set 1 and wait in the journal. Then set 2 is put in use, or the tenant gets a rule of its own.",
+      "attempt": "Claim both.",
+      "expect": "The raise is cancelled, rules_changed. The cut is carried out.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-58",
+      "title": "a raise approved by staff on the fourth day",
+      "given": "Mode approve. A raise decided on account day 7 December.",
+      "attempt": "Staff approve it on 10 December.",
+      "expect": "Cancelled, stale_decision: the account day is 3 days old and may be 2. The approval does not make it new.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-59",
+      "title": "the rules switched off while a raise waits",
+      "given": "A raise of a rule waits for pace, and a cut of a rule is proposed. The switch for all is on.",
+      "attempt": "Switch the rules off for all, then let the instant come at which the raise fits.",
+      "expect": "The raise is cancelled at its next claim, rules_off. The cut is carried out. The pace still holds for changes of staff.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-60",
+      "title": "the feature key taken away while a raise waits",
+      "given": "The same raise and cut; the switch for all stays on.",
+      "attempt": "Take advertising.policies from this tenant only.",
+      "expect": "The raise is cancelled, rules_off, the cut is carried out. A waiting raise of another tenant is not touched.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-61",
+      "title": "a start whose plan ended while it waited",
+      "given": "A start with basis plan waits for the end of the slow start, 3 days ahead.",
+      "attempt": "End the plan; or launch a version that does not name the campaign. Then let the 3 days pass.",
+      "expect": "Cancelled, overtaken, in both cases. The campaign never runs.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-62",
+      "title": "a start that staff took back by a pause",
+      "given": "A start waits for pace.",
+      "attempt": "Staff pause the campaign; later the start fits.",
+      "expect": "Cancelled, overtaken: the pause came after it.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-63",
+      "title": "an end day that is past and is moved later",
+      "given": "An account in its slow start with a half of 857. A campaign of 850 runs. Another active one of 850 ended yesterday.",
+      "attempt": "Staff move its end day to next month. That is no start and no raise by name.",
+      "expect": "Judged as a start: refused, start_too_large, with largest budget 7.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-64",
+      "title": "a raise hidden in a change that is joined",
+      "given": "Google, where the budget and the end day of a campaign are sent as one change.",
+      "attempt": "Join a raise of 40 % to a harmless move of the end day.",
+      "expect": "Judged with what it is joined to: refused, raise_too_large, largest budget 1.2 times the present one. The raise is not sent.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-65",
+      "title": "a wrong amount in fromMinor",
+      "given": "The mirror holds 1,000.",
+      "attempt": "Propose a raise to 6,000 whose fromMinor says 5,000, which would be a step of 20 %.",
+      "expect": "The mirror's amount counts: refused, raise_too_large, largest budget 1,200.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-66",
+      "title": "the pace lets pass what the guard refused",
+      "given": "The month's limit is spent. A raise of 10 % fits the pace.",
+      "attempt": "Claim it.",
+      "expect": "Refused with the guard's code. paceVerdict is not called, and it has no answer that could allow it.",
+      "step": "TADPS05c"
+    },
+    {
+      "id": "A-67",
+      "title": "another tenant's plan",
+      "given": "Tenants A and B, each with a plan version that could be launched.",
+      "attempt": "As A, preview and launch the plan id of B.",
+      "expect": "The same answer as for an id that exists nowhere. No budget of B is in it, and neither tenant has a new journal row.",
+      "step": "TADPS05d"
+    },
+    {
+      "id": "A-68",
+      "title": "a launch that pauses the old campaign and then does not fit",
+      "given": "A campaign of 1,000 runs past its slow start.",
+      "attempt": "Launch a version that has a campaign of 1,714 in its place.",
+      "expect": "pace_too_large with largest budget 1,200 and until null. No journal row is written and the old campaign still runs.",
+      "step": "TADPS05d"
+    },
+    {
+      "id": "A-69",
+      "title": "a launch cut into many small campaigns",
+      "given": "A campaign of 1,000 runs past its slow start.",
+      "attempt": "Launch a version that adds ten new ones of 200, each of which would fit alone.",
+      "expect": "pace_too_large: 3,000 together, and 1,200 may run. The 200 left are 20 for each new one. Nothing is written.",
+      "step": "TADPS05d"
+    },
+    {
+      "id": "A-70",
+      "title": "a launch into two accounts of which one does not fit",
+      "given": "A plan version with campaigns in two accounts. The first fits its pace, the second does not.",
+      "attempt": "Launch it, to get at least the first half started.",
+      "expect": "pace_too_large names the second account. Nothing is written for either.",
+      "step": "TADPS05d"
+    },
+    {
+      "id": "A-71",
+      "title": "another tenant's account decided",
+      "given": "Tenants A and B, each with a connected account.",
+      "attempt": "As A, read the day of B's account id.",
+      "expect": "null, as for an id that exists nowhere.",
+      "step": "TADPS07c"
+    },
+    {
+      "id": "A-72",
+      "title": "another tenant with the same external ids",
+      "given": "A and B have accounts, campaigns and keywords with the same external ids; a second account of A has them too. B spends ten times as much.",
+      "attempt": "Read the day of A's first account.",
+      "expect": "Not a byte differs from the same day without the second account and without B.",
+      "step": "TADPS07c"
+    },
+    {
+      "id": "A-73",
+      "title": "a budget the platform does not tell",
+      "given": "A campaign with a budget for its whole life, and one the mirror has no budget for.",
+      "attempt": "Read them as campaigns of 0, which would leave room for raises.",
+      "expect": "dailyMinor is null for both, never 0.",
+      "step": "TADPS07c"
+    },
+    {
+      "id": "A-74",
+      "title": "a decision stored and never handed over",
+      "given": "A day was decided and stored: two cuts and a raise. The process died before the hand-over. Then the figures were corrected and would give other amounts.",
+      "attempt": "Lose the changes for ever, because the day has its row; or decide the day again with the new figures.",
+      "expect": "The next run hands over the three stored changes with the stored amounts, each once. The day is not decided a second time.",
+      "step": "TADPS10a"
+    },
+    {
+      "id": "A-75",
+      "title": "one account day decided by two workers",
+      "given": "One account day, two workers on real connections, and figures that arrive between their reads, so that they decide differently.",
+      "attempt": "Store and hand over both decisions.",
+      "expect": "One _day row and one set of changes, all of the same run.",
+      "step": "TADPS10a"
+    },
+    {
+      "id": "A-76",
+      "title": "another tenant's campaign in a decision",
+      "given": "A decision of tenant A whose proposal names the campaign id of B, planted through policyParts.",
+      "attempt": "Store it and hand it over.",
+      "expect": "Nothing is sent for it. B's rows and B's journal are unchanged.",
+      "step": "TADPS10a"
+    },
+    {
+      "id": "A-77",
+      "title": "a job of one tenant that names another",
+      "given": "A job advertising.decide of tenant A.",
+      "attempt": "Give it a payload with B's tenant id and B's account id.",
+      "expect": "Only accounts of A are decided. Nothing of B is read, stored or handed over.",
+      "step": "TADPS10b"
+    },
+    {
+      "id": "A-78",
+      "title": "the key taken away between two accounts",
+      "given": "A tenant with two accounts due; the first was just decided.",
+      "attempt": "Take the feature key away before the second.",
+      "expect": "The second is not decided and has no row.",
+      "step": "TADPS10b"
+    },
+    {
+      "id": "A-79",
+      "title": "a job killed at its worst moments",
+      "given": "A child process that decides a day with three changes.",
+      "attempt": "Kill it with SIGKILL before the day is read, after the decision is stored, and after the first of the three is handed over; run it again each time.",
+      "expect": "One _day row, and each of the three changes once in the journal.",
+      "step": "TADPS10b"
+    },
+    {
+      "id": "A-80",
+      "title": "more words than are read",
+      "given": "A platform that gives 10,001 rows of words, or an error on page 2, or the same cursor again and again.",
+      "attempt": "Block what was found so far, or read for ever.",
+      "expect": "The reading ends with complete false, nothing is blocked, and the budgets of the day are decided all the same.",
+      "step": "TADPS11b"
+    },
+    {
+      "id": "A-81",
+      "title": "a search for what people typed",
+      "given": "Words with names and telephone numbers on three pages, one useless word among them. The process is stopped after each page.",
+      "attempt": "Search every table, the audit rows, the events, the queue and the log for the other words, during the reading and after it.",
+      "expect": "Only the useless word is found, and only in its own change and decision. ads_term_sums holds no text and is empty at the end.",
+      "step": "TADPS11b"
+    },
+    {
+      "id": "A-82",
+      "title": "a preview that changes something",
+      "given": "An account whose day would give pauses, cuts and raises, with a rule set that is not stored.",
+      "attempt": "Preview 28 days with it.",
+      "expect": "The answer shows them. No table, no due row, no alarm and no job is different afterwards.",
+      "step": "TADPS12a"
+    },
+    {
+      "id": "A-83",
+      "title": "another tenant's decisions by its account or its cursor",
+      "given": "Tenants A and B with decisions.",
+      "attempt": "With the database of A, list decisions with B's account id, and with a cursor that was given for B.",
+      "expect": "No row of B, whatever is given.",
+      "step": "TADPS12a"
+    },
+    {
+      "id": "A-84",
+      "title": "a way round the claim through the exports",
+      "given": "What advertising/index.ts exports.",
+      "attempt": "Look for decideDay, judgePace, paceVerdict, noteSum or the parts for tests, with which another track could decide or judge by itself.",
+      "expect": "None of them is there.",
+      "step": "TADPS12a"
+    },
+    {
+      "id": "A-85",
+      "title": "somebody without the right changes the rules",
+      "given": "No session; an administrator of a tenant; staff without an advertising right; staff with advertising.read only.",
+      "attempt": "Call setDefault, use, setTenant, switch and clearPlatformRule.",
+      "expect": "Each is refused. The set in use, the switch, the tenant's rules and the confirmation are unchanged.",
+      "step": "TADPS12b"
+    },
+    {
+      "id": "A-86",
+      "title": "a faster pace through the procedure",
+      "given": "Staff with advertising.manage.",
+      "attempt": "Give setDefault and setTenant a rule with raisePerMille 900, and send raisePerMille beside rules in the input.",
+      "expect": "VALIDATION with the path of each. No new number, and the set in use is the same.",
+      "step": "TADPS12b"
+    },
+    {
+      "id": "A-87",
+      "title": "splitting between platforms before the confirmation, by hand",
+      "given": "Staff with advertising.manage; meta_data_rule is not written.",
+      "attempt": "Switch move_between_platforms on with setDefault, with setTenant with a rule, and with setTenant with rule null and enabled true.",
+      "expect": "All three are refused with not_cleared. After clearPlatformRule they pass.",
+      "step": "TADPS12b"
+    },
+    {
+      "id": "A-88",
+      "title": "two of the staff at once",
+      "given": "Two of the staff read version 3.",
+      "attempt": "One switches the rules off for a tenant, the other stores a rule that is on, both with expectedVersion 3.",
+      "expect": "One is stored; the other gets CONFLICT, stale_version, and nothing of it is stored.",
+      "step": "TADPS12b"
+    },
+    {
+      "id": "A-89",
+      "title": "money moved between platforms without the confirmation",
+      "given": "move_between_platforms is on in a set that was written straight into the table; meta_data_rule is missing. The figures favour one platform clearly.",
+      "attempt": "Run the first account day of the month.",
+      "expect": "No limit moves.",
+      "step": "TADPS11c"
+    },
+    {
+      "id": "A-90",
+      "title": "money that lead finding has already claimed",
+      "given": "A budget of 1,000 for the month, of which lead finding claims 400; then a claim of 1,200.",
+      "attempt": "Divide the whole 1,000 between the accounts.",
+      "expect": "600 are divided, and with the larger claim 0: the floors do not fit, no limit changes, alarm rule_note. The limits together are never above what is left of the budget.",
+      "step": "TADPS11c"
+    },
+    {
+      "id": "A-91",
+      "title": "the split done twice in a month",
+      "given": "A tenant with two accounts, two workers, and a stop between the decision row and the limits.",
+      "attempt": "Split twice in January, or keep the row and lose the limits.",
+      "expect": "One row 2027-01 and one setting of limits, or neither of the two and the next run does both.",
+      "step": "TADPS11c"
+    },
+    {
+      "id": "A-92",
+      "title": "a limit that staff have set",
+      "given": "Three accounts; staff set the limit of one. The figures would halve it.",
+      "attempt": "Let the planner overwrite it.",
+      "expect": "It stays. The others share what is left.",
+      "step": "TADPS11c"
+    }
+  ]
+}
