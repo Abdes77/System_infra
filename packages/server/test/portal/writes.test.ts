@@ -3,8 +3,8 @@
 // tenant. The portal role changes the account the user stands for, writes the orders of that account
 // through the link (`via`) and removes those of its own making; the margin of an order is hidden
 // and its state read-only. Each of these cases runs in a tenant of each records layout. Then the
-// read-only stage, and the quota `records.count`: the right first, then the limit, whose answer has
-// no number. Tenants of this file only.
+// read-only stage, a tenant that is being moved, and the quota `records.count`: the right first, then
+// the limit, whose answer has no number. Tenants of this file only.
 import type { ConfigObject } from '@erp/config';
 import { effectiveConfig, toSchemaView } from '@erp/config';
 import { commitVersion, loadConfigInput } from '@erp/config/server';
@@ -433,6 +433,62 @@ describe('the read-only stage', () => {
     const read = await ask(readOnly, w, ann, 'get', { typeId, id: made.id });
     expect(read).toMatchObject({ status: 200, data: { id: made.id, version: 1 } });
     expect(await all(w, ORDER)).toHaveLength(1);
+  });
+});
+
+describe('a tenant that is being moved', () => {
+  // The hosting gate of part 30 (2.4), which every write of the member API passes too.
+  const setState = (w: Base, state: string | null, movedTo: string | null = null) =>
+    withConn('migrator', w.tenant.target, (c) =>
+      c.query('select hosting.set_state($1::uuid, $2::text, $3::text)', [
+        w.tenant.tenantId,
+        state,
+        movedTo,
+      ]),
+    );
+
+  it('create, update and remove answer TENANT_MOVING and write nothing; reads only while it is read_only', async () => {
+    const w = await tenantOf();
+    const ann = await person(w, 'ann');
+    const report = vi.fn();
+    const portal = portalApp({ reportError: report });
+    const typeId = ORDER;
+    const values = { [CUSTOMER_REF]: ann.account };
+    const made = (await ask(portal, w, ann, 'create', { typeId, values })).data as Row;
+    const target = { typeId, id: made.id, expectedVersion: 1 };
+    const writes = [
+      ['create', { typeId, values }],
+      ['update', { ...target, values: { [NOTE]: 'Meanwhile' } }],
+      ['remove', target],
+    ] as const;
+    const moving = { status: 503, code: 'TENANT_MOVING' };
+    const get = () => ask(portal, w, ann, 'get', { typeId, id: made.id });
+    const audited = (await auditOf(w, made.id)).length;
+
+    await setState(w, 'read_only');
+    for (const [procedure, input] of writes) {
+      expect(await ask(portal, w, ann, procedure, input), procedure).toMatchObject(moving);
+    }
+    expect(await get()).toMatchObject({ status: 200, data: { version: 1 } });
+    for (const [state, movedTo] of [
+      ['incoming', null],
+      ['restored', null],
+      ['moved', 'elsewhere'],
+    ] as const) {
+      await setState(w, state, movedTo);
+      for (const [procedure, input] of [...writes, ['get', { typeId, id: made.id }]] as const) {
+        const res = await ask(portal, w, ann, procedure, input);
+        expect(res, `${state} ${procedure}`).toMatchObject(moving);
+      }
+    }
+    expect(report).not.toHaveBeenCalled();
+
+    await setState(w, null);
+    expect(await all(w, ORDER)).toHaveLength(1);
+    expect(await get()).toMatchObject({ status: 200, data: { version: 1 } });
+    expect(await auditOf(w, made.id)).toHaveLength(audited);
+    const [, update] = writes;
+    expect((await ask(portal, w, ann, ...update)).status).toBe(200);
   });
 });
 

@@ -221,6 +221,10 @@ export function refsOf(object: LiveObject): { refs: Ref[]; conditions: string[] 
     case 'view':
       viewRefs(object.body, refs, conditions);
       break;
+    // Part 9 (§4.3): the connection is named by its key, which is tenant data and no reference.
+    case 'data_source':
+      for (const id of object.body.roles ?? []) refs.push({ id, kind: 'role' });
+      break;
     case 'record_type':
     case 'theme':
       break;

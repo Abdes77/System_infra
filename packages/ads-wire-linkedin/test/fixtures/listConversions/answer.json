@@ -1,0 +1,91 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page: keep the rules whose `conversionMethod` is `CONVERSIONS_API` and whose `enabled` is true. The second rule is one of the website tag, the third is disabled.",
+  "ctx": {},
+  "input": {
+    "cursor": null
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "elements": [
+        {
+          "postClickAttributionWindowSize": 90,
+          "viewThroughAttributionWindowSize": 30,
+          "created": 1797500000000,
+          "type": "QUALIFIED_LEAD",
+          "enabled": true,
+          "name": "Qualified [ij90]",
+          "lastModified": 1797500000000,
+          "id": 104012,
+          "attributionType": "LAST_TOUCH_BY_CAMPAIGN",
+          "conversionMethod": "CONVERSIONS_API",
+          "ownershipType": "OWNED",
+          "account": "urn:li:sponsoredAccount:510000001"
+        },
+        {
+          "postClickAttributionWindowSize": 90,
+          "viewThroughAttributionWindowSize": 30,
+          "created": 1797500000000,
+          "type": "LEAD",
+          "enabled": true,
+          "name": "Thank-you page",
+          "lastModified": 1797500000000,
+          "id": 104013,
+          "attributionType": "LAST_TOUCH_BY_CAMPAIGN",
+          "ownershipType": "OWNED",
+          "account": "urn:li:sponsoredAccount:510000001"
+        },
+        {
+          "postClickAttributionWindowSize": 90,
+          "viewThroughAttributionWindowSize": 30,
+          "created": 1797500000000,
+          "type": "QUALIFIED_LEAD",
+          "enabled": false,
+          "name": "Old rule",
+          "lastModified": 1797500000000,
+          "id": 104014,
+          "attributionType": "LAST_TOUCH_BY_CAMPAIGN",
+          "conversionMethod": "CONVERSIONS_API",
+          "ownershipType": "OWNED",
+          "account": "urn:li:sponsoredAccount:510000001"
+        },
+        {
+          "postClickAttributionWindowSize": 90,
+          "viewThroughAttributionWindowSize": 30,
+          "created": 1797500000000,
+          "type": "PURCHASE",
+          "enabled": true,
+          "name": "Won [kl12]",
+          "lastModified": 1797500000000,
+          "id": 104004,
+          "attributionType": "LAST_TOUCH_BY_CAMPAIGN",
+          "conversionMethod": "CONVERSIONS_API",
+          "ownershipType": "OWNED",
+          "account": "urn:li:sponsoredAccount:510000001"
+        }
+      ]
+    }
+  },
+  "expected": {
+    "ok": true,
+    "value": {
+      "items": [
+        {
+          "id": "104012",
+          "name": "Qualified [ij90]"
+        },
+        {
+          "id": "104004",
+          "name": "Won [kl12]"
+        }
+      ],
+      "nextCursor": null
+    }
+  }
+}

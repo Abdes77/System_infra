@@ -1,4 +1,4 @@
-// The audience of a role (configuration.md §2.8, §5.12; design part 20, 2.9, 2.10, 2.15): a portal
+// The audience of a role (configuration.md §2.8, §5.13; design part 20, 2.9, 2.10, 2.15): a portal
 // role is held only by people of a tenant's customer portal, every other role only by its members.
 // Every place that turns role ids into rights asks `rolesOf` with an audience; these are the two
 // questions it asks of a body. Pure and browser-safe.

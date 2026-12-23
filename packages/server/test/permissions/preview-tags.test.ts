@@ -127,8 +127,18 @@ describe.each([1, 2] as const)('tags in a preview over configuration storage %s'
       ['records.list', { typeId: COMPANY }],
     ];
     const out: { call: string; status: number; data: unknown }[] = [];
-    for (const [call, input] of calls)
-      out.push({ call, ...(await g.call(m, call, input, headers)) });
+    for (const [call, input] of calls) {
+      const answer = await g.call(m, call, input, headers);
+      if (call !== 'records.exportCsv' || answer.status !== 200) {
+        out.push({ call, ...answer });
+        continue;
+      }
+      // An export says up to when its data reaches (`asOf`, track TS9A), a moment of its own call:
+      // it is there in every answer and is compared by its form.
+      const { asOf, ...data } = answer.data as { asOf?: unknown };
+      expect(asOf).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
+      out.push({ call, ...answer, data });
+    }
     return out;
   }
 

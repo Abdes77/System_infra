@@ -1,4 +1,4 @@
-// T20BS01 (design part 20, 2.12; Q20.21; configuration.md §5.12): `resolveConfig` for the customer
+// T20BS01 (design part 20, 2.12; Q20.21; configuration.md §5.13): `resolveConfig` for the customer
 // portal. What each person sees is written out by hand, never computed by the code under test:
 // nothing shows unless it names a held portal role, and no role of a member is held or listed. The
 // default audience is `members`, and for every fixture and every case of `resolve-cases.json` the
@@ -271,6 +271,61 @@ describe('the portal audience, rule by rule', () => {
     expect(JSON.stringify(ask([CUSTOMER]))).not.toContain(MARGIN);
   });
 
+  it('a page of the portal names no field hidden from the portal roles held (§5.9)', () => {
+    const names = page(
+      106,
+      'names_margin',
+      box(1060, [
+        text(1061, undefined, { columns: [NUMBER, MARGIN] }),
+        text(1062, undefined, { fieldId: MARGIN }),
+      ]),
+      [CUSTOMER, CLERK],
+    );
+    const input = inputOf([...OBJECTS, names]);
+    const rootFor = (r: ResolvedConfig) => r.pages.find((p) => p.id === id(106))?.root as BlockNode;
+    const customer = ask([CUSTOMER], input);
+    expect(JSON.stringify(customer)).not.toContain(MARGIN);
+    expect(nodesOf(rootFor(customer))).toEqual([1060, 1061].map(id));
+    expect(rootFor(customer).children?.[0]?.settings).toEqual({ columns: [NUMBER] });
+    // Whether a role that is not of the portal reads the field changes nothing there.
+    expect(ask([CUSTOMER, CLERK], input)).toStrictEqual(customer);
+    // A member who sees the field has the page as stored.
+    const clerk = resolveConfig(input, [CLERK], { id: USER });
+    expect(nodesOf(rootFor(clerk))).toEqual([1060, 1061, 1062].map(id));
+  });
+
+  it('no data source is given, whatever its roles name and whatever is on (§5.13)', () => {
+    const source = (n: number, key: string, roles?: string[]) =>
+      object('data_source', id(n), key, {
+        name: en(key),
+        kind: 'connector',
+        connectionKey: 'books',
+        operation: 'get',
+        input: {},
+        params: [],
+        rows: { format: 'csv' },
+        columns: [{ key: 'number', name: en('Number'), type: 'text', from: 'number' }],
+        ...withRoles(roles),
+      });
+    const objects = [
+      ...OBJECTS,
+      source(400, 'free'),
+      source(401, 'for_customer', [CUSTOMER]),
+      source(402, 'for_both', [CUSTOMER, CLERK]),
+    ];
+    const input = inputOf(objects, [...FEATURES, 'datasources.core']);
+    expect(stackIssues({ layers: [], doc: input.doc })).toEqual([]);
+    for (const roles of [[], [CUSTOMER], [CUSTOMER, CLERK]]) {
+      expect('dataSources' in ask(roles, input)).toBe(false);
+      expect(ask(roles, input)).toStrictEqual(ask(roles));
+    }
+    // A member has those that name no role or one of theirs, a portal role assigned to them or not.
+    const keys = (roles: string[]) =>
+      (resolveConfig(input, roles, { id: USER }).dataSources ?? []).map((s) => s.key);
+    expect(keys([CLERK, CUSTOMER])).toEqual(['x_for_both', 'x_free']);
+    expect(keys([CUSTOMER])).toEqual(['x_free']);
+  });
+
   it('the home page: a role whose page the person does not see is passed over', () => {
     expect(ask([UNUSED]).homePageId).toBeUndefined();
     expect('homePageId' in ask([UNUSED])).toBe(false);
@@ -333,7 +388,7 @@ describe('a member', () => {
   });
 });
 
-describe('the two effects of leaving views out (§5.12)', () => {
+describe('the two effects of leaving views out (§5.13)', () => {
   const viewKeys = (r: ResolvedConfig) => (r.views ?? []).map((v) => v.key);
 
   it('a block of a portal page that names a view without a portal role finds no view', () => {

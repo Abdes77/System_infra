@@ -1,4 +1,4 @@
-// The rules of a configuration edit (design part 4, 4.5; part 8, 2.29; part 9, 4.5; part 7, 4.6;
+// The rules of a configuration edit (design part 4, 4.5; part 8, 2.29; part 9, 4.5, 4.6; part 7, 4.6;
 // part 12, 4.1): the grant each object kind needs (`grantOfKind`), the kinds a list of draft
 // operations touches, read from the draft and the layers below and never from what the request
 // states (`opKinds`, `forbiddenOp`), the features an operation needs (`featureIssue`), and the
@@ -41,6 +41,8 @@ export function grantOfKind(kind: string): GrantKey | null {
       return 'config.edit.roles';
     // Part 8 (configuration.md §7.3); its features are judged by `featureIssue`.
     case 'workflow':
+    // Part 9 (configuration.md §7.3): a data source calls a connection, so it is edited with them.
+    case 'data_source':
       return 'config.edit.workflows';
     default:
       return null;
@@ -117,6 +119,8 @@ export const THEME_FEATURE = 'builder.theme';
 export const WORKFLOWS_FEATURE = 'workflows.core';
 /** The feature a tenant needs to touch a `view` object (design part 9, 4.5). */
 export const VIEWS_FEATURE = 'views.core';
+/** The feature a tenant needs to touch a `data_source` object (design part 9, 4.6). */
+export const DATA_SOURCES_FEATURE = 'datasources.core';
 /**
  * The feature a tenant needs to add or change a formula member: `computed`, `defaultValue`,
  * `showWhen` and the number pattern of a field, the `rules` of a record type (design part 7, 4.6).
@@ -220,8 +224,8 @@ function patchedBody(
 
 /**
  * The index of the first operation the tenant's features do not allow, or null (design part 4,
- * 4.5, part 8, 2.29, part 9, 4.5, and part 7, 4.6). Six rules, each operation judged by all of
- * them in turn:
+ * 4.5, part 8, 2.29, part 9, 4.5 and 4.6, and part 7, 4.6). Seven rules, each operation judged by
+ * all of them in turn:
  *
  * Without `builder.theme` an operation may not touch a `theme` object. The kind is read as
  * `forbiddenOp` reads it, never from what the request states about an existing id: an `add`
@@ -252,6 +256,9 @@ function patchedBody(
  * is read exactly as for themes and workflows: an `add` touches a view when it adds one, or when
  * its id is a view in the draft, live below or added as one by an earlier `add` of the call; an
  * `update`, `remove` or `restore` when its id is one of those.
+ *
+ * Without `datasources.core` (design part 9, 4.6) an operation may not touch a `data_source`
+ * object, the kind read exactly as for views.
  *
  * Without `records.formulas` an `add` or `update` may not write a formula member (`addsFormula`)
  * that its object did not hold before the call: the object live in the draft over the layers
@@ -366,6 +373,7 @@ export function featureIssue(
     if (!themes && touches(op, 'theme')) return index;
     if (touches(op, 'workflow') && !workflowAllowed(op)) return index;
     if (!on(VIEWS_FEATURE) && touches(op, 'view')) return index;
+    if (!on(DATA_SOURCES_FEATURE) && touches(op, 'data_source')) return index;
     if (formulaOff(op)) return index;
     if (op.op === 'add') {
       if (changes(op.object.kind, undefined, op.object.body)) return index;

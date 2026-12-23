@@ -430,6 +430,8 @@ describe('tags, named actions, delegation and explain, through the API', () => {
   });
 
   it('6. a field added later with the tag is hidden for "Sales" as soon as it is published', async () => {
+    // With a decimal point: digits alone turn up in the random ids of the history now and then.
+    const LATER = 5678.25;
     const seen = async (m: Member) => (await dealTypeOf(m)).fields.map((f) => f.id);
     await publish(owner(), [
       add(dealField(COMMISSION, 'x_commission', 920, { tags: ['financial'] })),
@@ -439,9 +441,9 @@ describe('tags, named actions, delegation and explain, through the API', () => {
       typeId: DEAL,
       id: won.id,
       expectedVersion: won.version,
-      values: { [COMMISSION]: 5678 },
+      values: { [COMMISSION]: LATER },
     });
-    expect(won.values[COMMISSION]).toBe(5678);
+    expect(won.values[COMMISSION]).toBe(LATER);
 
     const historyOf = (m: Member) => ok(m, 'records.history', { typeId: DEAL, id: won.id });
     for (const m of [member(), lesser()]) {
@@ -451,13 +453,13 @@ describe('tags, named actions, delegation and explain, through the API', () => {
       expect(Object.keys(row?.values ?? {})).not.toContain(COMMISSION);
       const { csv } = await ok<{ csv: string }>(m, 'records.exportCsv', { typeId: DEAL });
       expect(csv).toContain('Won deal');
-      expect(csv).not.toContain('5678');
+      expect(csv).not.toContain(String(LATER));
       // The history of the record holds the change; it is not shown to them.
       const history = JSON.stringify(await historyOf(m));
       expect(history).not.toContain(COMMISSION);
-      expect(history).not.toContain('5678');
+      expect(history).not.toContain(String(LATER));
     }
-    expect(JSON.stringify(await historyOf(owner()))).toContain('5678');
+    expect(JSON.stringify(await historyOf(owner()))).toContain(String(LATER));
     const full = await explain(owner(), won.id);
     expect(full.roles[0]?.hidden).toContainEqual({
       field: COMMISSION,

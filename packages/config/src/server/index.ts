@@ -3,6 +3,8 @@
 // functions come from the dispatcher (`store.ts`), which calls the store of the tenant's form.
 
 export { portalConfigFeatures, portalFeaturesOf } from '../portal.ts';
+// Server only: the pages of a resolved configuration before §5.9 (the print path's templates).
+export { pagesAsStored } from '../resolve.ts';
 export type {
   ApplyDraftOpsInput,
   CommitVersionInput,

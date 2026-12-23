@@ -490,35 +490,47 @@ function roleSets(stack: ConfigStack): string[][] {
 /**
  * The sha256 of `JSON.stringify` of the results of `roleSets` for each fixture, for the user
  * `0190f12c-0000-7000-8000-0000000000aa` and no feature, computed by the code before T12CS06.
+ * TS10AS15 (configuration.md §5.9) changed only the pages of the results for role sets that may
+ * not read a field a page names: those pages lost the parts naming it, and every other part of
+ * every result (record types, access, roles, grants, navigation, pages naming no hidden field) is
+ * as T12CS06 left it, compared case by case with the code before TS10AS15 (step report).
+ * What the hashes pin (TS10AS18): the results of today, so that a later change of `resolveConfig`
+ * that alters any of them shows. 20 of the 22 were computed again by the code of TS10AS15 itself,
+ * so for the pages they prove nothing about the rule of §5.9: that a hidden field is named nowhere
+ * is proven by `packages/permissions/test/matrix/part-ts10a-pages.test.ts`, by
+ * `resolve-preview.test.ts` and, through the API, by
+ * `packages/server/test/isolation/config-resolved-pages.test.ts`.
  */
 const BEFORE: Record<string, string> = {
-  'v1/crm-template-v1.json': '4e09c53141fb55b7b2714c8965afeab1a545dcac625e5c379eec2a417d469497',
-  'v1/crm-template-v2.json': '87b33fcd99588d2f6f9d2e5581dbe7843fc323d8b84bdf0c619dc564d6f25075',
+  'v1/crm-template-v1.json': 'a6e0665ea6a737f14fe3e6c8a0a24825cb07ee4849a4753940afd84913aaeb1a',
+  'v1/crm-template-v2.json': '8e79b5d3e26c4f8a6c63eb31b4a49403f80ca1b744bb1ca468d0966789021786',
   'v1/nested-nav-template.json': '6371911dd2cc7ecec98cea1cd84cd8e649729c845ac2415b03ddff60c105b6f6',
   'v1/tabs-page-template.json': '0d84596492de054e7f3fee2a597397eef32226db4e7eec8c2aefe8b0c65c896b',
-  'v1/tenant-added-field.json': 'b841924800275ceb62d535ca2b9dcc7ed0ccd8ae2ee1252a13dcee75bbd6535d',
+  'v1/tenant-added-field.json': '826b423742f865528b2ee70e3ca40e645749e77b4a371ae55033259d044a4f55',
   'v1/tenant-customized-on-v2.json':
-    'b5a51fc37197307d0a227155c4db126989f4cc02e4b9de5a5755baf9c093cc36',
-  'v1/tenant-customized.json': '5b56c6f7a3f0f050e167fac475f2bbea2df1f14b1b3934c96b354ebaa179eaee',
-  'v1/tenant-drawer.json': '3329e770bf109543df7fb01a3514b3db2638715ae60c9e84337c02efb94ba562',
-  'v1/tenant-empty.json': '4e09c53141fb55b7b2714c8965afeab1a545dcac625e5c379eec2a417d469497',
+    '27e10490a82c35b818d5087339faf44db7501692aecb1e9983b92bb70095fef4',
+  'v1/tenant-customized.json': 'acbfdb9416181b973070e88dad634d92ab2cd497bd3552fa00f5a6e63ef3829a',
+  'v1/tenant-drawer.json': 'ca703b24de777e1addcfe8c4710e8d8e46d7929b6c829ab375b1f4b1dfa21e59',
+  'v1/tenant-empty.json': 'a6e0665ea6a737f14fe3e6c8a0a24825cb07ee4849a4753940afd84913aaeb1a',
   'v1/tenant-overridden-page.json':
-    'a8a544e7147fa48c0995a9b186c17e0137365090a221fc72379bdf0fa279adad',
-  'v1/tenant-removed-nav.json': '92b1bd6f791dcc7ec51c7c7adc371ddd10f5ff67e3e275725e00e029489201d1',
-  'v2/apps-template-v1.json': '8ec0eed154005cad046e5f85bdbf3ae961871c23696485ee409bceb7052fad29',
-  'v2/apps-template-v2.json': '4dae959f5d9325e2a4b65dc241b9e685f4ea083acd022ac2f3041619547b8c72',
-  'v2/tenant-block-roles.json': '068cc18c175dce1ddae3b2cf676ec8dac06bae992433fcc035c4c03f14c39938',
-  'v2/tenant-empty.json': '8ec0eed154005cad046e5f85bdbf3ae961871c23696485ee409bceb7052fad29',
+    '971155079fdb0712e38d039cafe33a3b782469465692b2d50770479549f5878f',
+  'v1/tenant-removed-nav.json': '4ddff53654917a123759ea2f7192739a13b7eb5a5b1f01a89d6a2c40ddbfc371',
+  'v2/apps-template-v1.json': '6fcaae7c5f11e2a159f341a509cc6192dea2349cc8d0ecad719e459ab59d92e7',
+  'v2/apps-template-v2.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
+  'v2/tenant-block-roles.json': '20efea3da0d208a15d2fdee714b02f265710a90ad1bf7abc5ddfddf98b5f6003',
+  'v2/tenant-empty.json': '6fcaae7c5f11e2a159f341a509cc6192dea2349cc8d0ecad719e459ab59d92e7',
   'v2/tenant-legacy-override.json':
-    'a55cb30c130ee16802c00ea26b6abf96a24d044558f08452a72bca5f163d6173',
-  'v2/tenant-many-roles.json': '199d7b0b90cfa96b7eb25c0548ab93bb9194e1dddb14430be9b10505bc253c5d',
-  'v2/tenant-page-patch.json': 'f70d449f6ec8a814fbff9c38c098ff69a87d79bfa0b2f5bd44a20b055b6f5a54',
+    '10636897d33d507b51525490d19dcecf50fa70854000042d8f70ffbc2c15b1d2',
+  'v2/tenant-many-roles.json': '42404779576e5f0d5d2597ac185ea64631afa97d5627516eef4a7dac06e05f66',
+  'v2/tenant-page-patch.json': '6787839656c5844985be550068ed95a398756a641f4ef22ef66746fe26eca377',
   'v2/tenant-patches-all-kinds.json':
-    'c12b30782eab915baca84310f42c189da20606f5c32399264020bd11ccff41fe',
-  'v2/tenant-theme-modal.json': 'cde27ebff6135ce29cb1a38a1c2996ee0cf01d6f204f7f3ebc5c8e892b3d7e49',
-  'v2/tenant-workflows.json': '4dae959f5d9325e2a4b65dc241b9e685f4ea083acd022ac2f3041619547b8c72',
+    '8d9e71adf1944fba111b6ab0cc4789e4c368f2a0950a87e2e0243bcbda56675b',
+  'v2/tenant-theme-modal.json': '6f042d00e1e158dea54922ea32bbc282a36fe0479e52830ed5f8c75fe4ae45a7',
+  'v2/tenant-workflows.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
   // Part 9: views only, and no feature is on, so it resolves as its template.
-  'v2/tenant-views.json': '4dae959f5d9325e2a4b65dc241b9e685f4ea083acd022ac2f3041619547b8c72',
+  'v2/tenant-views.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
+  // The same for data sources (T09FS01).
+  'v2/tenant-data-sources.json': '55691739a15865666d68679d7f03752cef403a29809ce78774ad447e5ee759b1',
 };
 const BEFORE_USER = '0190f12c-0000-7000-8000-0000000000aa';
 

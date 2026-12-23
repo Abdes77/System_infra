@@ -1,4 +1,4 @@
-// `loadPortalAccess` (T20BS04a; design part 20, 2.11 to 2.13; configuration.md §5.12): the access of a
+// `loadPortalAccess` (T20BS04a; design part 20, 2.11 to 2.13; configuration.md §5.13): the access of a
 // person of the customer portal, always from the published version. The "customer" role of design
 // 2.11 for people of two companies and one of none; ids that are no portal role of the tenant give
 // nothing; the caches keep members and the portal apart and hold nothing personal; the features.

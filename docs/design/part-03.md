@@ -1,6 +1,6 @@
 # Design of part 03: records, second pass
 
-Track T03, work groups F1 and F2 of `docs/plan/ROADMAP.md`. Requirements: `autobuild/specs/T03/SPEC.md`
+Track T03, work groups F1 and F2 of `docs/plan/ROADMAP.md`. Requirements: `autobuild/archive/T03/SPEC.md`
 (Q3.1 to Q3.33). Steps are `T03S01` and so on. Migration and online-step numbers: `0300` to `0399`.
 
 ## 1. What this part delivers
@@ -31,7 +31,7 @@ Each entry: the fork, the choice, the reason, the option rejected.
 `packages/builder/src/schema-editor/FieldForm.tsx`, `packages/db/test/tenant-rows.ts`,
 `packages/db/test/client-role.extras.json`, the frozen `docs/contracts/records.md` and
 `configuration.md`, and the frozen `packages/records/test/contract/field-types.test.ts`. Two
-tracks would rewrite each other. The spec is `autobuild/specs/T03/SPEC.md`. The storage core of
+tracks would rewrite each other. The spec is `autobuild/archive/T03/SPEC.md`. The storage core of
 F2 (adapters, upload, scan) depends on no F1 step, so the planner may order it freely.
 
 **D2. No change to `tenant.records`, `tenant.rt_*` or `tenant.files`.** Part 2 (track T02B)

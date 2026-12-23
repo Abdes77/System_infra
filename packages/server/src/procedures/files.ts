@@ -3,6 +3,8 @@
 // - start: the name, size and type are checked, one `commitChange` writes the row (status
 //   `uploading`, uploaded by the caller), and the object store signs a 10-minute link for exactly
 //   this file id, size, type and hash. The key is built by the store from tenant and file id.
+// The checks of start and complete are `files/complete.ts`, which the website chat's uploads
+// (TINB2S18) share.
 // - complete: only the uploader, only while `uploading`; everything else is `NOT_FOUND`, so no
 //   id of another user or tenant can be told apart from an unknown one. Size and first bytes are
 //   read from the store outside any transaction; bytes that are not what was announced make the
@@ -11,25 +13,11 @@
 // - pending: the caller's own files that no record holds, of the ids given.
 // - info and download: a file a record holds, `../files/held.ts`.
 // Every row is read and written through the tenant's database, which is bound to the tenant.
-import {
-  type Actor,
-  commitChange,
-  type TenantDb,
-  type TenantWriteTx,
-  ValidationError,
-} from '@erp/db';
+import { commitChange, type TenantWriteTx, ValidationError } from '@erp/db';
 import { newId } from '@erp/db/id';
-import { jobEvent } from '@erp/jobs';
 import { type AttachmentAccess, NotFoundError } from '@erp/records';
-import {
-  attachmentType,
-  cleanFileName,
-  DETECT_BYTES,
-  detectType,
-  type FileStatus,
-  MAX_ATTACHMENT_BYTES,
-  nameFitsType,
-} from '../files/detect.ts';
+import { checkUploadStart, completeUpload } from '../files/complete.ts';
+import type { FileStatus } from '../files/detect.ts';
 import { heldFileDownload, heldFiles, storeOrConflict } from '../files/held.ts';
 import { tenantContext } from '../middleware/context.ts';
 import { impl } from './base.ts';
@@ -39,9 +27,9 @@ import { mapped } from './records.ts';
 export const UPLOAD_LINK_SECONDS = 10 * 60;
 /** The most unfinished uploads (status `uploading`) one user may have. */
 export const MAX_UPLOADING_PER_USER = 50;
+/** The job that scans a completed upload (T03S16 defines it; `files/complete.ts` queues it). */
+export { FILES_SCAN_JOB } from '../files/complete.ts';
 export { DOWNLOAD_LINK_SECONDS } from '../files/held.ts';
-/** The job that scans a completed upload (T03S16 defines it). */
-export const FILES_SCAN_JOB = 'files.scan';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -69,45 +57,13 @@ async function lockUploader(tx: TenantWriteTx, userId: string): Promise<void> {
   ]);
 }
 
-/** Sets an unfinished upload of `userId` to `failed`; false when it is no longer unfinished. */
-function markFailed(
-  db: TenantDb,
-  actor: Actor,
-  userId: string,
-  fileId: string,
-  reason: string,
-): Promise<boolean> {
-  return commitChange(db, {
-    actor,
-    action: 'file.upload.fail',
-    object: { kind: 'file', id: fileId },
-    authorize: async () => {},
-    validate: async () => {},
-    apply: async (tx) => {
-      const rows = await tx.query(
-        `update tenant.file_objects set status = 'failed'
-          where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
-            and uploaded_by = $3::uuid and status = 'uploading'
-          returning id`,
-        [tx.tenantId, fileId, userId],
-      );
-      return rows.length > 0;
-    },
-    audit: () => ({ fileId, reason }),
-    events: () => [{ topic: 'files.upload.failed', payload: { fileId } }],
-  });
-}
-
 export const files = {
   uploadStart: impl.files.uploadStart.handler(({ input, context, errors }) =>
     mapped(errors, async () => {
       const { db, actor, user } = tenantContext(context);
-      const type = attachmentType(input.contentType);
-      const name = cleanFileName(input.name);
-      if (!type || !name || !nameFitsType(name, type.contentType)) {
-        throw refuse('contentType', 'file_type');
-      }
-      if (input.size < 1 || input.size > MAX_ATTACHMENT_BYTES) throw refuse('size', 'file_size');
+      const checked = checkUploadStart(input);
+      if ('refused' in checked) throw refuse(checked.refused.path, checked.refused.code);
+      const { name, contentType } = checked;
       const store = storeOrConflict(errors);
       const sha256 = input.sha256.toLowerCase();
       const fileId = newId();
@@ -132,17 +88,17 @@ export const files = {
                (tenant_id, id, kind, name, content_type, size, sha256, status, uploaded_by)
              values ($1::uuid, $2::uuid, 'attachment', $3, $4, $5::bigint, $6, 'uploading',
                      $7::uuid)`,
-            [tx.tenantId, fileId, name, type.contentType, input.size, sha256, user.id],
+            [tx.tenantId, fileId, name, contentType, input.size, sha256, user.id],
           );
           return null;
         },
-        audit: () => ({ fileId, name, size: input.size, contentType: type.contentType }),
+        audit: () => ({ fileId, name, size: input.size, contentType }),
         events: () => [{ topic: 'files.upload.started', payload: { fileId } }],
       });
       const upload = await store.signUpload({
         tenantId: db.tenantId,
         fileId,
-        contentType: type.contentType,
+        contentType,
         size: input.size,
         sha256,
         expiresInS: UPLOAD_LINK_SECONDS,
@@ -170,60 +126,11 @@ export const files = {
       );
       if (!row) throw new NotFoundError('unknown file');
       const fileId = row.id;
-      const ref = { tenantId: db.tenantId, fileId };
-      // Outside any transaction: what the store holds.
-      const stat = await store.stat(ref);
-      const size = Number(row.size);
-      let detected: string | null = null;
-      let reason = 'missing';
-      if (stat) {
-        reason = 'size';
-        if (stat.size === size) {
-          reason = 'hash';
-          if (!stat.sha256 || !row.sha256 || stat.sha256 === row.sha256) {
-            reason = 'content';
-            const first = await store.readRange({ ...ref, from: 0, to: DETECT_BYTES });
-            detected = first
-              ? await detectType(first, row.content_type, { whole: size <= DETECT_BYTES })
-              : null;
-          }
-        }
-      }
-      if (!detected) {
-        // Only the call that made the file `failed` removes its bytes.
-        if (!(await markFailed(db, actor, user.id, fileId, reason))) {
-          throw new NotFoundError('unknown file');
-        }
-        await store.remove(ref);
+      const completed = await completeUpload(db, actor, store, row, { uploadedBy: user.id });
+      if (!completed.ok) {
+        if (completed.reason === 'gone') throw new NotFoundError('unknown file');
         throw refuse('fileId', 'file_content');
       }
-      const sha256 = stat?.sha256 ?? row.sha256;
-      const contentType = detected;
-      await commitChange(db, {
-        actor,
-        action: 'file.upload.complete',
-        object: { kind: 'file', id: fileId },
-        authorize: async () => {},
-        validate: async () => {},
-        apply: async (tx) => {
-          const rows = await tx.query(
-            `update tenant.file_objects
-                set content_type = $4, sha256 = $5, status = 'scanning'
-              where tenant_id = $1::uuid and id = $2::uuid and kind = 'attachment'
-                and uploaded_by = $3::uuid and status = 'uploading'
-              returning id`,
-            [tx.tenantId, fileId, user.id, contentType, sha256],
-          );
-          // Completed by another call meanwhile: nothing is written.
-          if (rows.length === 0) throw new NotFoundError('unknown file');
-          return true;
-        },
-        audit: () => ({ fileId, contentType, size }),
-        events: () => [
-          { topic: 'files.upload.completed', payload: { fileId } },
-          jobEvent(FILES_SCAN_JOB, { fileId }),
-        ],
-      });
       const status: FileStatus = 'scanning';
       return { fileId, status };
     }),

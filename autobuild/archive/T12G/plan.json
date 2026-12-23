@@ -1,0 +1,1137 @@
+{
+  "version": 1,
+  "project": "erp-final-T12G",
+  "branch": "claude/final-build-t12g-a",
+  "verify": "pnpm verify",
+  "verify_timeout_s": 1000,
+  "max_attempts": 4,
+  "models": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016VpDmo3QR4ndL45odEYJs2",
+  "requirements": {
+    "Q12.73": "Data (re-scoped): platform/1204_handoff_staff_allowed.sql (platform_api.handoff_staff_allowed, boolean, definer, client and admin) with its platformApi() method; tenant/1220_audit_client_read.sql (SELECT on tenant.audit_log and tenant.audit_log_v2 for erp_client, still no UPDATE or DELETE); no grant, policy, reason or level anywhere",
+    "Q12.77": "support.start takes the staff-change lock (shared form) and re-reads the caller's rights with editorRights inside its transaction; a banned caller or one without support.signin gets FORBIDDEN and no hand-off; start-lock.test.ts proves no unredeemed hand-off survives a racing disable or role change",
+    "Q12.78": "redeemSupport calls handoff_staff_allowed before writing tenant.staff_access; false gives the same 404 with no row, session or cookie; redeem-staff-check.test.ts",
+    "Q12.84": "Tenants read the audit log: audit.list and GET /api/audit/export with manageMembers and feature audit.log (off), keyset paging on (at, id), filters incl. staffOnly, at most 366 days per export, CSV and JSON lines, staff id and display name per row, details cut to visible fields, an audit.export row per export, readers through AUDIT_LOG_SOURCE",
+    "Q12.85": "Deferred: the client audit log page (views/settings/audit-log.tsx, e2e/audit-log.spec.ts) stays listed in autobuild/UI_DEFERRED.md; no screen and no browser test in this track",
+    "Q12.86": "Isolation (K1): B's support hand-off on A's host refused; handoff_staff_allowed false for foreign or unknown ids and reveals nothing else; audit.list and the export never return B's rows; hidden fields cut; staff-access rows written for A never in B's log; the new procedure and route covered",
+    "Q12.87": "Frozen clauses: tenancy §3 (one function row), §1.4, §1.5, §5.3; write-path.test.ts; client-role.allow.json; client-role.test.ts (the audit_log pin, found by the planner); each with its record line and an independent review report",
+    "Q12.88": "Documents: ARCHITECTURE sections 11 and 13, THREAT_MODEL (the 'Accepted until track T12G' line replaced, the logged staff touches), HUMAN_TODO (which plans hold audit.log); no secret, no .env.example line",
+    "Q12.119": "Every staff API request that opens a tenant database goes through staffTenantDb (packages/server-admin/src/tenant-access.ts), which first writes one staff_access.<access> row of that tenant's audit log through commitChange and fails closed; exemptions named in tenant-access/logged.test.ts with reasons"
+  },
+  "kpis": [
+    {
+      "id": "K1",
+      "name": "Isolation leaks",
+      "target": "0 leaks, every tenant table, procedure and job covered, with the cases of Q12.86",
+      "how": "pnpm kpi:k1 through pnpm accept:run --only ... kpi:k1 --strict, then node tools/kpi/validate.mjs --pass K1",
+      "step": "T12GS06a"
+    },
+    {
+      "id": "K2",
+      "name": "Permission matrix",
+      "target": "100% of the matrix (not worse than at the start)",
+      "how": "pnpm kpi:k2 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K2",
+      "step": "T12GS06a"
+    },
+    {
+      "id": "K4",
+      "name": "Requests failed during an upgrade",
+      "target": "0 failed of at least 5,000 (two migrations: platform 1204, tenant 1220)",
+      "how": "pnpm kpi:k4 through pnpm accept:run --strict, then node tools/kpi/validate.mjs --pass K4",
+      "step": "T12GS06a"
+    },
+    {
+      "id": "KA",
+      "name": "Browser suite",
+      "target": "100% pass of the existing suites; 0 new browser tests; minPassed never lowered",
+      "how": "pnpm test:e2e through pnpm accept:run --strict, then node tools/accept/run.mjs --floor",
+      "step": "T12GS06a"
+    }
+  ],
+  "milestones": [
+    {
+      "id": "M1",
+      "title": "Staff access logged and the tenant's audit log: lock and redeem re-check, logged staff touches, the client role's read, audit.list and export, isolation, integration, acceptance, documents"
+    }
+  ],
+  "steps": [
+    {
+      "id": "T12GS01a",
+      "title": "Re-apply T12GS01's finished work (closed for verify timing only, owner rule 18 Dec)",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A lock protocol between support.start and the staff changes, a definer function the client role may call and a redeem re-check on both sides of the session creation need judgment, so opus at high; sign-in, permissions and a frozen contract change, so an independent opus-high review (the spec's Fable review, Fable owed). Rescue: T12GS01 failed its gate four times only on the 1,000 s verify limit (suite about 1,090 s on 4 CPUs); owner rule of 18 December 2026 closes such a step with a note; the full verify runs at acceptance and closing.",
+      "depends_on": [],
+      "covers": [
+        "Q12.73",
+        "Q12.77",
+        "Q12.78",
+        "Q12.87"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12G\" | head -1); got=$( { git diff --name-status ${base:-HEAD} -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\" | grep -vP \"^A\\tpackages/db/migrations/(platform/1204_handoff_staff_allowed|tenant/1220_audit_client_read)\\.sql$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }; printf \"%s\\n\" \"$got\" | grep -q \"platform/1204_handoff_staff_allowed.sql\" || { echo \"platform/1204_handoff_staff_allowed.sql is missing\"; exit 1; }'",
+        "pnpm check:migrations",
+        {
+          "cmd": "pnpm test packages/server-admin/test/support packages/server-admin/test/staff-roles packages/server/test/support packages/server/test/handoff.test.ts packages/server/test/isolation/staff-access.test.ts packages/server/test/isolation/client-functions.test.ts packages/server/test/isolation/platform-api.test.ts packages/db/test/security",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "pnpm check:auth-imports",
+        "grep -q 'pg_advisory_xact_lock_shared' packages/server-admin/src/auth/managers.ts && grep -q 'editorRights' packages/server-admin/src/procedures/support.ts && grep -q 'lockStaffChangesShared' packages/server-admin/src/procedures/support.ts && test \"$(grep -c 'handoff_staff_allowed' packages/server/src/routes/handoff.ts)\" -ge 2 && grep -q 'handoff_staff_allowed' packages/db/src/contract.ts && grep -q 'handoff_staff_allowed' packages/db/src/platform-api.ts",
+        "test -f packages/server-admin/test/support/start-lock.test.ts && test -f packages/server/test/support/redeem-staff-check.test.ts && grep -q 'pg_locks' packages/server-admin/test/support/start-lock.test.ts && grep -q 'setRole' packages/server-admin/test/support/start-lock.test.ts && grep -q 'ShareLock' packages/server-admin/test/support/start-lock.test.ts",
+        "grep -q 'handoff_staff_allowed' docs/contracts/tenancy.md && grep -q '\"EXECUTE on platform_api.handoff_staff_allowed\"' packages/db/test/contract/client-role.allow.json",
+        "grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*review: autobuild/reports/T12GS01.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/client-role.allow.json.*review: autobuild/reports/T12GS01.review.md' docs/DECISIONS.md",
+        "grep -Eq '^- T12GS01: .*handoff_staff_allowed.*tenant' docs/DECISIONS.md",
+        "grep -q 'Wall times:' autobuild/reports/T12GS01.md",
+        "grep -q '^- T12GS01' docs/DECISIONS.md",
+        "grep -q 'Verify:' autobuild/reports/T12GS01.md",
+        "grep -q '| T12G | T12GS01 |' autobuild/reports/T12GS01.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS01a.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract/client-role.test.ts",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/db/test/contract/write-path.test.ts",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12GS02",
+      "title": "Staff touches of tenant data are logged: staffTenantDb and every request-path call site",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "About a dozen call sites, each with its own role and error answers, must move behind one fail-closed helper, and a source test must tell request paths from background ticks by exact expression, which needs judgment, so opus at high; it changes what staff can reach without a trace in a tenant, so an independent opus-high review (the spec's Fable review, Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q12.119"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin packages/server/test/isolation/staff.test.ts packages/server/test/isolation/record-storage.test.ts packages/server/test/isolation/jobs.test.ts packages/server/test/isolation/tenant-restore.test.ts tools/seed",
+          "timeout_s": 1500
+        },
+        "test -f packages/server-admin/src/tenant-access.ts && grep -q 'export async function staffTenantDb' packages/server-admin/src/tenant-access.ts && grep -q 'commitChange' packages/server-admin/src/tenant-access.ts && test -f packages/server-admin/test/tenant-access/logged.test.ts",
+        "bash -c 'bad=$(grep -ln \"getTenantDb\\|snapshotTenantDb\\|purgeTenantData\" packages/server-admin/src/procedures/export.ts packages/server-admin/src/procedures/audit.ts packages/server-admin/src/procedures/tenant-config.ts packages/server-admin/src/procedures/jobs.ts packages/server-admin/src/procedures/record-storage.ts || true); [ -z \"$bad\" ] || { echo \"names a tenant opener outside staffTenantDb (comments included): $bad\"; exit 1; }'",
+        "for a in export audit_read config_read config_write upgrade job_retry job_discard storage_read; do grep -q \"'$a'\" packages/server-admin/src/tenant-access.ts || { echo \"access $a missing\"; exit 1; }; done && grep -q \"'job_retry'\" packages/server-admin/src/procedures/jobs.ts",
+        "for w in requestRun cancelRun tenant.restore.cancelled isolation.run applyUpgrade; do grep -q \"$w\" packages/server-admin/test/tenant-access/logged.test.ts || { echo \"logged.test.ts misses $w\"; exit 1; }; done",
+        "pnpm check:auth-imports && pnpm check:log-tables && pnpm check:db-access",
+        "grep -q 'Wall times:' autobuild/reports/T12GS02.md",
+        "grep -q '^- T12GS02' docs/DECISIONS.md",
+        "grep -q 'Verify:' autobuild/reports/T12GS02.md",
+        "grep -q '| T12G | T12GS02 |' autobuild/reports/T12GS02.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS02.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "packages/server-admin/test/jobs.test.ts",
+        "packages/server-admin/test/support/start-lock.test.ts",
+        "packages/server/test/support/redeem-staff-check.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12GS03a",
+      "title": "The client role may read the audit log: migration 1220, tenancy §1.4 §1.5 §5.3, the frozen tests, the isolation probe and extras",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Two GRANT lines, one probe rule and frozen wording the brief gives almost word for word, verified by the frozen tests, the probe and log suites, K1 and K4, so sonnet at medium suffices; it widens what the client role holds in every tenant database and changes frozen files, so an independent opus-high review (the spec's Fable review, Fable owed).",
+      "depends_on": [],
+      "covers": [
+        "Q12.73",
+        "Q12.84",
+        "Q12.87"
+      ],
+      "checks": [
+        {
+          "cmd": "node tools/db/ensure.mjs && pnpm db:migrate && pnpm db:migrate && pnpm db:migrate --target test && pnpm db:migrate --target split",
+          "timeout_s": 900
+        },
+        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12G\" | head -1); got=$( { git diff --name-status ${base:-HEAD} -- packages/db/migrations; git ls-files --others --exclude-standard packages/db/migrations | sed \"s/^/A\\t/\"; } | sort -u); bad=$(printf \"%s\\n\" \"$got\" | grep -v \"^$\" | grep -vP \"^A\\tpackages/db/migrations/(platform/1204_handoff_staff_allowed|tenant/1220_audit_client_read)\\.sql$\"); [ -z \"$bad\" ] || { echo \"unexpected migration changes:\"; echo \"$bad\"; exit 1; }; printf \"%s\\n\" \"$got\" | grep -q \"tenant/1220_audit_client_read.sql\" || { echo \"tenant/1220_audit_client_read.sql is missing\"; exit 1; }'",
+        "pnpm check:migrations",
+        {
+          "cmd": "pnpm test:contract packages/db/test/contract",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/security packages/db/test/logs packages/db/test/tenant/base-tables.test.ts packages/db/test/dated/tables.test.ts packages/server/test/isolation/client-role.test.ts packages/server/test/isolation/logs.test.ts packages/server/test/isolation/tables.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test packages/db/test/isolation-probe.test.ts packages/server-admin/test/fleet packages/server/test/isolation/fleet.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm test:logs-v2",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "ERP_SLOW_TESTS=1 pnpm test packages/db/test/dated/isolation.slow.test.ts packages/db/test/dated/flag.slow.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        "grep -q '\"SELECT, INSERT on tenant.audit_log\"' packages/db/test/contract/client-role.allow.json && grep -q '\"SELECT, INSERT on tenant.audit_log_v2\"' packages/db/test/client-role.extras.json && ! grep -q '\"INSERT on tenant.audit_log\"' packages/db/test/contract/client-role.allow.json",
+        "f=packages/db/migrations/tenant/1220_audit_client_read.sql; grep -Eiq '^grant select on (table )?tenant\\.audit_log to erp_client;' $f && grep -Eiq '^grant select on (table )?tenant\\.audit_log_v2 to erp_client;' $f && ! grep -Eiq '^[[:space:]]*grant .*(insert|update|delete|truncate|all|tenant_fn|tenant_time|erp_admin)' $f",
+        "grep -Eq '^- CONTRACT .*docs/contracts/tenancy.md.*review: autobuild/reports/T12GS03a.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/write-path.test.ts.*review: autobuild/reports/T12GS03a.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/client-role.allow.json.*review: autobuild/reports/T12GS03a.review.md' docs/DECISIONS.md && grep -Eq '^- CONTRACT .*packages/db/test/contract/client-role.test.ts.*review: autobuild/reports/T12GS03a.review.md' docs/DECISIONS.md",
+        "grep -q '^- T12GS03a' docs/DECISIONS.md",
+        "grep -q 'Verify:' autobuild/reports/T12GS03a.md",
+        "grep -q '| T12G | T12GS03a |' autobuild/reports/T12GS03a.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS03a.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract/platform-api.test.ts",
+        "packages/db/test/contract/resolve-tenant.test.ts",
+        "packages/db/test/contract/rls-catalog.test.ts",
+        "packages/db/test/contract/sql-isolation.test.ts",
+        "packages/db/test/contract/support.ts",
+        "packages/db/test/contract/tenant-context.test.ts",
+        "packages/server-admin/src",
+        "packages/server/src",
+        "packages/api-contract",
+        "packages/config",
+        "packages/records",
+        "tools/seed",
+        "packages/server-admin/test/support/start-lock.test.ts",
+        "packages/server/test/support/redeem-staff-check.test.ts",
+        "packages/server-admin/test/tenant-access"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12GS03b",
+      "title": "Tenants read their audit log: shared reader, audit.list, masking through the record store, feature audit.log",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "A shared keyset reader for two roles, the staff names across sources and masking through the record store need judgment, so opus at high; it exposes tenant data to members through a permission path, so an independent opus-high review (the spec's Fable review, Fable owed).",
+      "depends_on": [
+        "T12GS02",
+        "T12GS03a"
+      ],
+      "covers": [
+        "Q12.84"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/audit.test.ts packages/api-contract packages/server-admin/test/audit-usage packages/server-admin/test/tenant-access packages/server/test/billing-stage/matrix.test.ts packages/server/test/staff-access packages/db/test/logs",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:logs-v2",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        "pnpm check:log-tables && node tools/checks/feature-keys.mjs && pnpm check:imports",
+        "grep -q \"key: 'audit.log'\" packages/config/src/features.ts && test -f packages/api-contract/src/contract/audit.ts && grep -q \"feature: 'audit.log'\" packages/api-contract/src/contract/audit.ts && grep -q \"grant: 'manageMembers'\" packages/api-contract/src/contract/audit.ts && test -f packages/server/test/isolation-inputs/audit.ts && grep -q \"'audit.log'\" packages/server/src/testing.ts && grep -q \"'audit.log'\" packages/server/test/billing/support.ts",
+        "! grep -rn 'uuid7_floor' packages/server/src",
+        "test -f packages/server/test/procedures/audit.test.ts && grep -q 'staffOnly' packages/server/test/procedures/audit.test.ts && grep -q 'staffName' packages/server/test/procedures/audit.test.ts",
+        "grep -q 'Wall times:' autobuild/reports/T12GS03b.md",
+        "grep -q '^- T12GS03b' docs/DECISIONS.md",
+        "grep -q 'Verify:' autobuild/reports/T12GS03b.md",
+        "grep -q '| T12G | T12GS03b |' autobuild/reports/T12GS03b.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS03b.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "packages/server/src/app.ts",
+        "packages/server/src/middleware/rpc.ts",
+        "packages/server-admin/test/support/start-lock.test.ts",
+        "packages/server/test/support/redeem-staff-check.test.ts",
+        "packages/server-admin/test/tenant-access"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12GS03c",
+      "title": "Tenants export their audit log: the request-path check extracted from rpcStage and GET /api/audit/export",
+      "milestone": "M1",
+      "kind": "build",
+      "model": "opus",
+      "effort": "high",
+      "why": "Extracting the rpc request path's checks into one function both the router and a download route use, without changing any rpc answer, and a streamed export that fails closed need judgment, so opus at high; it touches the session and permission path, so an independent opus-high review (the spec's Fable review, Fable owed).",
+      "depends_on": [
+        "T12GS03b"
+      ],
+      "covers": [
+        "Q12.84"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/procedures/audit-export.test.ts packages/server/test/procedures/audit.test.ts packages/server/test/request-path packages/server/test/billing-stage packages/server/test/permissions",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm test:logs-v2",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        "pnpm check:log-tables && pnpm check:imports",
+        "grep -q 'export async function authorizeProcedure\\|export function authorizeProcedure' packages/server/src/middleware/rpc.ts && grep -q 'authorizeProcedure' packages/server/src/routes/audit-export.ts && grep -q '/api/audit/export' packages/server/src/app.ts",
+        "test -f packages/server/test/procedures/audit-export.test.ts && for w in 365 366 367 jsonl audit.export neutralis; do grep -q \"$w\" packages/server/test/procedures/audit-export.test.ts || { echo \"audit-export.test.ts misses $w\"; exit 1; }; done",
+        "! grep -rqn 'tenant_fn\\.' packages/server/src/routes/audit-export.ts",
+        "grep -q 'Wall times:' autobuild/reports/T12GS03c.md",
+        "grep -q '^- T12GS03c' docs/DECISIONS.md",
+        "grep -q 'Verify:' autobuild/reports/T12GS03c.md",
+        "grep -q '| T12G | T12GS03c |' autobuild/reports/T12GS03c.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS03c.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "packages/server-admin/test/support/start-lock.test.ts",
+        "packages/server/test/support/redeem-staff-check.test.ts",
+        "packages/server-admin/test/tenant-access",
+        "packages/server/test/procedures/audit.test.ts"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12GS04",
+      "title": "Isolation cases of Q12.86 (K1)",
+      "milestone": "M1",
+      "kind": "test",
+      "model": "sonnet",
+      "effort": "high",
+      "why": "Cases listed one by one in the brief on an existing isolation harness and proven by K1, so sonnet at high; no review of its own: T12GS05's builder checks this diff (B's rows exist before each 'no B row' assertion, every repair has its test) and T12GS05's independent review covers any product repair made here.",
+      "depends_on": [
+        "T12GS01a",
+        "T12GS02",
+        "T12GS03c"
+      ],
+      "covers": [
+        "Q12.86"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/isolation/audit-log.test.ts packages/server/test/isolation/staff-access.test.ts",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        "test -f packages/server/test/isolation/audit-log.test.ts && for w in handoff_staff_allowed audit.list /api/audit/export staff_access. hidden; do grep -q \"$w\" packages/server/test/isolation/audit-log.test.ts || { echo \"audit-log.test.ts misses $w\"; exit 1; }; done",
+        "grep -q '^Coverage:' autobuild/reports/T12GS04.md && grep -q '^Repairs:' autobuild/reports/T12GS04.md && grep -q 'Wall times:' autobuild/reports/T12GS04.md",
+        "grep -q '^- T12GS04' docs/DECISIONS.md",
+        "grep -q 'Verify:' autobuild/reports/T12GS04.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS04.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "packages/server-admin/test/support/start-lock.test.ts",
+        "packages/server/test/support/redeem-staff-check.test.ts",
+        "packages/server-admin/test/tenant-access",
+        "packages/server/test/procedures/audit.test.ts",
+        "packages/server/test/procedures/audit-export.test.ts"
+      ],
+      "review": null,
+      "skip_verify": true
+    },
+    {
+      "id": "T12GS05",
+      "title": "Integrate and harden: the staff-access flow end to end through both APIs, S04's diff, open review findings, threat model",
+      "milestone": "M1",
+      "kind": "integrate",
+      "model": "opus",
+      "effort": "high",
+      "why": "Joins the lock, the redeem re-check, the logged staff touches and the tenant's read in one flow, checks T12GS04's unreviewed diff, repairs what the step reviews left open and writes the threat-model section, which needs judgment across the track, so opus at high; the spec's Fable review runs on opus at high by an agent that did not see the work, scoped to the T12GS04 and T12GS05 diffs and the seams (Fable owed).",
+      "depends_on": [
+        "T12GS01a",
+        "T12GS02",
+        "T12GS03c",
+        "T12GS04"
+      ],
+      "covers": [
+        "Q12.73",
+        "Q12.77",
+        "Q12.78",
+        "Q12.84",
+        "Q12.86",
+        "Q12.87",
+        "Q12.88",
+        "Q12.119"
+      ],
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server/test/support packages/server-admin/test/support packages/server-admin/test/tenant-access packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/isolation/audit-log.test.ts",
+          "timeout_s": 1200
+        },
+        {
+          "cmd": "pnpm test:e2e",
+          "timeout_s": 2700
+        },
+        {
+          "cmd": "pnpm kpi:k1 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "pnpm kpi:k4 --gate",
+          "timeout_s": 1800
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "test -f packages/server/test/support/staff-access-flow.test.ts",
+        "! grep -q 'Accepted until track T12G' docs/THREAT_MODEL.md && grep -q '^## Staff access and the tenant.s audit log (track T12G)' docs/THREAT_MODEL.md",
+        "bash -c 'base=$(git log --reverse --format=%H --grep=\"^autobuild: plan for erp-final-T12G\" | head -1); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk \"\\$2 != 0 { print \\\"lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "grep -q '^Plan changes needed:' autobuild/reports/T12GS05.md && grep -q '^S04 check:' autobuild/reports/T12GS05.md && grep -q 'Wall times:' autobuild/reports/T12GS05.md",
+        "grep -q '^- T12GS05' docs/DECISIONS.md",
+        "grep -q 'Verify:' autobuild/reports/T12GS05.md",
+        "grep -q '| T12G | T12GS05 |' autobuild/reports/T12GS05.md",
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "grep -qE '^Verify: exit 0 in [0-9.,]+ s' autobuild/reports/T12GS05.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      },
+      "skip_verify": true
+    },
+    {
+      "id": "T12GS06b",
+      "title": "Repairs of the independent Fable review: file names, setting values and counts masked in the tenant's audit log, lock waits limited",
+      "milestone": "M1",
+      "kind": "harden",
+      "model": "opus",
+      "effort": "high",
+      "why": "Masking what a tenant reader may see, across packages, and lock waits on the sign-in path: permissions and concurrency, so opus at high; an independent opus-high review, then a second look by the Fable reviewer (COORDINATION section 13).",
+      "depends_on": [
+        "T12GS05"
+      ],
+      "covers": [
+        "Q12.77",
+        "Q12.78",
+        "Q12.84",
+        "Q12.86"
+      ],
+      "skip_verify": true,
+      "checks": [
+        {
+          "cmd": "pnpm test packages/server-admin/test/support packages/server/test/support packages/server-admin/test/tenant-access packages/server/test/procedures/audit.test.ts packages/server/test/procedures/audit-export.test.ts packages/server/test/procedures/audit-export-limits.test.ts packages/server/test/isolation/audit-log.test.ts packages/server/test/request-path",
+          "timeout_s": 1500
+        },
+        {
+          "cmd": "pnpm kpi:k2 --gate",
+          "timeout_s": 1800
+        },
+        {
+          "cmd": "node tools/verify.mjs --only typecheck",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only lint",
+          "timeout_s": 900
+        },
+        {
+          "cmd": "node tools/verify.mjs --only check",
+          "timeout_s": 900
+        },
+        "node tools/checks/frozen.mjs --reviewed",
+        "grep -q '^- T12GS06b' docs/DECISIONS.md",
+        "grep -qE '^Verify: (exit 0 in [0-9.,]+ s|red only on )' autobuild/reports/T12GS06b.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages/db/migrations",
+        "tools/seed",
+        "tools/accept/suites.json"
+      ],
+      "review": {
+        "model": "opus",
+        "effort": "high"
+      }
+    },
+    {
+      "id": "T12GS06a",
+      "title": "Acceptance on the repaired code: staff-access-log registered; strict accept run without verify and test:split (known failures of main, on record)",
+      "milestone": "M1",
+      "kind": "accept",
+      "model": "haiku",
+      "effort": "medium",
+      "why": "The builder only adds one suite entry from a template and times it with a given command; the gate runs every acceptance command once with every product file protected, so a failure ends BLOCKED; haiku at medium and no review; skip_verify because accept:run runs verify itself. Rescue: test:split fails on main itself and is over its 960 s limit; it stays on record as fail and goes to the keeper of main (COORDINATION.md section 4).",
+      "depends_on": [
+        "T12GS06b"
+      ],
+      "covers": [
+        "Q12.86",
+        "Q12.87"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "node -e \"const s=require('./tools/accept/suites.json').suites.find((x)=>x.id==='staff-access-log');if(!s||s.step!=='T12GS05'||s.extras||s.kpi||!(s.timeout>0&&s.timeout<=180)||!s.command.startsWith('pnpm test '))process.exit(1)\"",
+        "grep -q 'Timed:' autobuild/reports/T12GS06a.md",
+        {
+          "cmd": "pnpm test tools/accept/test",
+          "timeout_s": 300
+        },
+        {
+          "cmd": "pnpm accept:run --only kpi:k1 --strict",
+          "timeout_s": 600
+        },
+        {
+          "cmd": "pnpm accept:run --only test:e2e,test:logs-v2,logs:slow,frozen:reviewed,e2e-gate:reviewed,kpi:k2,kpi:k4,staff-access-log --strict",
+          "timeout_s": 7200
+        },
+        "node tools/kpi/validate.mjs --pass K1 --pass K2 --pass K4",
+        "node tools/accept/run.mjs --floor --raise && node tools/accept/run.mjs --floor",
+        "node tools/checks/frozen.mjs --reviewed && node tools/checks/e2e-gate.mjs --reviewed",
+        "grep -q '^- T12GS06a' docs/DECISIONS.md",
+        "grep -qE '^Verify: (exit 0 in [0-9.,]+ s|red only on )' autobuild/reports/T12GS06a.md",
+        "node -e \"const l=require('./docs/acceptance/suites.json');const s=l.find((x)=>x.id==='test:split');if(!s||s.result!=='fail')process.exit(1)\" && grep -q '^Known failure:.*test:split' autobuild/reports/T12GS06a.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "docs/HUMAN_TODO.md",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages",
+        "tools/db",
+        "tools/seed",
+        "tools/contract",
+        "tools/test",
+        "tools/e2e-gate-allow.json",
+        "docs/ARCHITECTURE.md",
+        "docs/HOWTO.md",
+        "docs/RUNBOOK.md",
+        "docs/THREAT_MODEL.md",
+        "docs/BUILD_REPORT.md"
+      ],
+      "review": null
+    },
+    {
+      "id": "T12GS07",
+      "title": "Documents: architecture sections 11 and 13 and the lines that became false, threat model, the owner's line for audit.log, build report",
+      "milestone": "M1",
+      "kind": "docs",
+      "model": "sonnet",
+      "effort": "medium",
+      "why": "Added lines in named places and two named rewrites with every fact taken from the code, the reports and the readings; the checks prove which lines may go, that each line exists and that the verdict words are the tools' own, so sonnet at medium with no review; skip_verify with pnpm check because it changes documents only.",
+      "depends_on": [
+        "T12GS06b"
+      ],
+      "covers": [
+        "Q12.85",
+        "Q12.88"
+      ],
+      "skip_verify": true,
+      "checks": [
+        "pnpm check",
+        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs \":(exclude)docs/contracts\" \":(exclude)docs/acceptance\" \":(exclude)docs/HUMAN_TODO.md\" \":(exclude)docs/BUILD_REPORT.md\" \":(exclude)docs/THREAT_MODEL.md\" \":(exclude)docs/ARCHITECTURE.md\" \":(exclude)docs/security\" | awk \"\\$2 != 0 { print \\\"lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/HUMAN_TODO.md docs/BUILD_REPORT.md docs/THREAT_MODEL.md | awk \"\\$2 > 3 { print \\\"more than 3 lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "bash -c 'base=$(git merge-base HEAD origin/main); git diff --numstat ${base:-HEAD} -- docs/ARCHITECTURE.md | awk \"\\$2 > 4 { print \\\"more than 4 lines removed: \\\" \\$3; bad = 1 } END { exit bad }\"'",
+        "bash -c 'base=$(git merge-base HEAD origin/main); [ -z \"$(git diff ${base:-HEAD} -- .env.example)\" ] || { echo \".env.example changed\"; exit 1; }'",
+        "node tools/checks/report.mjs --extras && node tools/checks/owner-docs.mjs && node tools/checks/findings.mjs --schema",
+        "for w in lockStaffChangesShared handoff_staff_allowed 1204_handoff_staff_allowed staffTenantDb 1220_audit_client_read audit.log /api/audit/export AUDIT_LOG_SOURCE authorizeProcedure; do grep -q -e \"$w\" docs/ARCHITECTURE.md || { echo \"ARCHITECTURE misses $w\"; exit 1; }; done && ! grep -q 'may only insert into .audit_log_v2' docs/ARCHITECTURE.md && ! grep -q 'INSERT. only on .audit_log.; .SELECT, INSERT. only on .config_versions' docs/ARCHITECTURE.md",
+        "grep -q 'audit.log' docs/HUMAN_TODO.md && grep -q '^## Final build, track T12G' docs/BUILD_REPORT.md && grep -q 'staff-access-log' docs/BUILD_REPORT.md && ! grep -q 'Accepted until track T12G' docs/THREAT_MODEL.md",
+        "grep -q '| T12G | T12GS10 |' autobuild/UI_DEFERRED.md",
+        "for l in 'Suites:' 'K1:' 'K2:' 'K4:' 'KA:' 'For the chain session:' 'UI_DEFERRED:'; do grep -q \"$l\" autobuild/reports/T12GS07.md || { echo \"report misses $l\"; exit 1; }; done && for s in T12GS01 T12GS02 T12GS03a T12GS03b T12GS03c T12GS05; do grep -q \"FABLE_OWED:.*$s\" autobuild/reports/T12GS07.md || { echo \"no FABLE_OWED line for $s\"; exit 1; }; done",
+        "grep -q '^- T12GS07' docs/DECISIONS.md"
+      ],
+      "protect": [
+        ".github",
+        "packages/db/online",
+        "CLAUDE.md",
+        "docs/REQUIREMENTS.md",
+        "docs/OPEN_QUESTIONS.md",
+        "docs/README.md",
+        "docs/plan",
+        "docs/design",
+        "autobuild/archive",
+        "autobuild/specs",
+        "vitest.config.ts",
+        "playwright.config.ts",
+        "tools/verify.mjs",
+        "tools/verify-run.mjs",
+        "tools/accept/run.mjs",
+        "tools/accept/test",
+        "tools/contract-pending.json",
+        "e2e",
+        "apps",
+        "packages/i18n/locales",
+        "packages/builder",
+        "packages/runtime",
+        "packages/blocks",
+        "tools/checks",
+        "tools/kpi",
+        "tools/build",
+        "tools/dev",
+        "tools/e2e",
+        ".env.e2e",
+        ".env.test",
+        ".dependency-cruiser.cjs",
+        ".env.example",
+        "packages/blocks/test/contract",
+        "packages/config/test/contract",
+        "packages/permissions/test/contract",
+        "packages/records/test/contract",
+        "packages/server/test/contract",
+        "packages/server-admin/test/contract",
+        "docs/contracts/configuration.md",
+        "docs/contracts/permissions.md",
+        "docs/contracts/records.md",
+        "packages/db/test/contract",
+        "docs/contracts",
+        "tools/contract-frozen.json",
+        "packages",
+        "tools",
+        "docs/acceptance",
+        "autobuild/kpi.json"
+      ],
+      "review": null
+    }
+  ]
+}

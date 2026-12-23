@@ -1,0 +1,74 @@
+{
+  "page": "https://learn.microsoft.com/en-us/linkedin/marketing/integrations/ads-reporting/conversions-api-schema?view=li-lms-2026-11",
+  "read": "2026-12-22",
+  "confirmed": true,
+  "note": "The page: with `lead` alone `userIds` is an empty list, else the answer is 422. The second result has a phone number alone, which the schema page counts as an identifier; its value is in another currency than the account and is left out.",
+  "ctx": {},
+  "input": {
+    "conversionId": "104012",
+    "results": [
+      {
+        "key": "res_02",
+        "kind": "qualified",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": null,
+        "currency": null,
+        "clickIds": {},
+        "platformLeadId": "aaaabbbb-0000-cccc-1111-dddd2222eeee-5",
+        "email": "jane.example.com",
+        "phone": "650 555 1212",
+        "consent": "granted"
+      },
+      {
+        "key": "res_03",
+        "kind": "won",
+        "at": "2026-12-20T10:00:00.000Z",
+        "valueMinor": 5000,
+        "currency": "JPY",
+        "clickIds": {},
+        "platformLeadId": null,
+        "email": null,
+        "phone": "+16505551212",
+        "consent": "granted"
+      }
+    ]
+  },
+  "request": {
+    "method": "POST",
+    "url": "https://api.linkedin.com/rest/conversionEvents",
+    "headers": {
+      "Authorization": "Bearer {{secret:oauthAccessToken}}",
+      "LinkedIn-Version": "202611",
+      "X-Restli-Protocol-Version": "2.0.0",
+      "Content-Type": "application/json",
+      "X-RestLi-Method": "BATCH_CREATE"
+    },
+    "body": {
+      "elements": [
+        {
+          "conversion": "urn:lla:llaPartnerConversion:104012",
+          "conversionHappenedAt": 1797760800000,
+          "eventId": "res_02",
+          "user": {
+            "userIds": [],
+            "lead": "urn:li:leadGenFormResponse:aaaabbbb-0000-cccc-1111-dddd2222eeee-5"
+          }
+        },
+        {
+          "conversion": "urn:lla:llaPartnerConversion:104012",
+          "conversionHappenedAt": 1797760800000,
+          "eventId": "res_03",
+          "user": {
+            "userIds": [
+              {
+                "idType": "SHA256_PHONE",
+                "idValue": "e323ec626319ca94ee8bff2e4c87cf613be6ea19919ed1364124e16807ab3176"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "secrets": ["oauthAccessToken"]
+  }
+}

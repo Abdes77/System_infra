@@ -64,3 +64,15 @@ On 1217e8f9e, single files against the local database, all passed: `packages/con
 - The cost of `changedFieldValues` on a large configuration (it plans both schemas when a role has a condition).
 
 Added by the chain session, 23 December 2026: the open point on support sessions is settled in the code. `packages/server/src/middleware/session.ts` gives a support session the member's own user id (`session.userId`) and keeps the staff id apart (`supportStaffId`), so the inviter of an invitation made there is that member.
+
+## Second repair, T12D-F5
+
+Commit 07eca83d3 (`git diff 2fb316171..07eca83d3`), reviewed independently on 23 December 2026. Verdict: **approved**. No frozen contract changed.
+
+- **The hole is closed.** The first configuration version is written last and is the mark of a finished workspace (`provisionState`, `packages/server/src/provision.ts`). Once it exists, `signup.status` resumes nothing and a repeated or late webhook, or a staff rerun, adds no member and no role. A removed founder stays out; a demoted one stays demoted and is still handed over. Only the signup's own user reaches `signup.status`.
+- **Every interruption point still completes**: tenant only, organization without the founder, before and after the role, the entity and the version (the new test kills each). Two runs: the role is written under the role lock only while the version is missing, and the version conflict is caught as before. Role and entity writes need no configuration; no request reaches a tenant before the version exists.
+- **Old tenants** have a version and are left alone. A signup the old code left with a version and no `admin` is not repaired by a rerun (recorded; staff give the role).
+- **Closed and purged**: a tenant without a version that is not `active` is not made again. A restore swaps in one transaction, so it never looks unfinished.
+- **A removed founder** reads `paid` without host or hand-off, for ever: nothing about the workspace.
+- **Tests**: `founder.test.ts` is new; `provisionForTest` now also commits an empty first version, because `signup.status` hands over only a finished workspace; no assertion changed, nothing loosened.
+- **Run on 07eca83d3**, all passed: the five signup files and `money/provision-entity.test.ts` (28 tests); the four users of `provisionForTest` (49). `pnpm verify` not run by me.

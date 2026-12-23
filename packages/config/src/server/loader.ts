@@ -39,7 +39,7 @@ import {
   toSchemaView,
 } from '../index.ts';
 import { isMemberRole, portalConfigFeatures, type RoleAudience } from '../portal.ts';
-import { type LiveSide, resolvePreview } from '../resolve.ts';
+import { copyStoredPages, type LiveSide, resolvePreview } from '../resolve.ts';
 import { getDraft, getPublished } from './store.ts';
 import { layersOf } from './tenant-store.ts';
 
@@ -290,6 +290,8 @@ function deepFreeze<T>(value: T): T {
 function keepResolved(key: string, result: ResolvedConfig): ResolvedConfig {
   if (Buffer.byteLength(JSON.stringify(result)) > RESOLVED_MAX_BYTES) return result;
   const kept = deepFreeze(structuredClone(result));
+  // The print path's templates (`pagesAsStored`) of the kept copy, frozen as the copy is.
+  copyStoredPages(result, kept, (pages) => deepFreeze(structuredClone(pages)));
   resolvedCache.set(key, kept);
   while (resolvedCache.size > RESOLVED_MAX) {
     const oldest = resolvedCache.keys().next().value;
@@ -407,7 +409,7 @@ export function loaderStats(): { resolved: number; hits: number } {
  * published, whatever `readOnly` says: it never allows more than the user's own policy, a role
  * only the draft has allows nothing, and nothing is written. The user keeps their own id, so
  * "own records" are the user's. A preview as portal roles alone is drawn as the portal draws them
- * (§5.12, with `portalConfigFeatures`); the member stands for no record, so their
+ * (§5.13, with `portalConfigFeatures`); the member stands for no record, so their
  * `user.portalRecord` is null, and like a portal user they have no attributes in those rules.
  */
 export async function loadAccess(input: LoadAccessInput): Promise<Access> {

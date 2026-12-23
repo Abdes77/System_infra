@@ -1,0 +1,1292 @@
+{
+ "version": 1,
+ "project": "erp-final-TADL",
+ "branch": "claude/final-build-tadl",
+ "verify": "pnpm verify",
+ "verify_timeout_s": 1000,
+ "max_attempts": 4,
+ "models": [
+  "haiku",
+  "sonnet",
+  "opus"
+ ],
+ "commit_trailer": "Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_01LiNex3cw3y2ucirpZDiMUS",
+ "requirements": {
+  "Q41.1001": "The vendor's pages are read first: docs/research/advertising-wire-linkedin.md, one section per operation",
+  "Q41.1002": "The package @erp/ads-wire-linkedin: pure, one dependency, no workspace import, no clock, no randomness, proven by a test",
+  "Q41.1003": "src/wire.ts is the contract file byte for byte, held by its SHA-256",
+  "Q41.1004": "The public surface: wire, the types of wire.ts and WIRE_NOTES, nothing else",
+  "Q41.1005": "The constants, and exactly 23 operations, 5 manager operations and leadHook",
+  "Q41.1006": "LinkedIn's own words stand only in src/vendor/words.json; the check is not weakened",
+  "Q41.1007": "One request per operation, fixed headers, one placeholder, values encoded in full, length limits, id forms",
+  "Q41.1008": "parse never throws; each error answer becomes the right WireError",
+  "Q41.1009": "accountOf reads the account back from the finished request; two ids throw",
+  "Q41.1010": "listAccounts and getAccount",
+  "Q41.1011": "listIdentities: the Pages the member may advertise for",
+  "Q41.1012": "listObjects and getObject with careful status, review, budget and end day",
+  "Q41.1013": "findByMarker keeps our objects and passes the cursor on",
+  "Q41.1014": "findTargets by facet, at most 100 rows",
+  "Q41.1015": "Daily figures in windows, costs rounded up, never silently short",
+  "Q41.1016": "createCampaign creates a DRAFT campaign group, never ACTIVE",
+  "Q41.1017": "createAdGroup always has a daily budget, an end, politicalIntent and a complete bid",
+  "Q41.1018": "Targeting: places required, no radius, ages, languages, restricted categories",
+  "Q41.1019": "createAd: one post by the Page, escaped text, one image, a landing page or a lead form",
+  "Q41.1020": "Images: the token leaves only to a checked LinkedIn upload address",
+  "Q41.1021": "setStatus, setBudget, setBid and setEndDay, with doubt read as unknown",
+  "Q41.1022": "Names at most 200 bytes with their marker; amounts exact",
+  "Q41.1023": "Lead forms, leads and the signed notification",
+  "Q41.1024": "Results: hashed identifiers only, one answer per result, maxResults measured",
+  "Q41.1025": "Manager operations for our signed-in member",
+  "Q41.1026": "Fixtures from the vendor's pages before the code, and the conformance test, KAD14 28 of 28",
+  "Q41.1027": "5,000 generated answers never make parse throw and never pass as a success",
+  "Q41.1028": "Documents, licences and the lines for people"
+ },
+ "kpis": [
+  {
+   "id": "KAD14",
+   "name": "Operations with a build, an answer and an error fixture, each naming page and date",
+   "target": "100 % (28 of 28)",
+   "how": "node autobuild/steps/tadl-checks.mjs kad14 (pnpm test packages/ads-wire-linkedin prints the table)",
+   "step": "TADLS14"
+  },
+  {
+   "id": "TADL-PII",
+   "name": "Plain personal data in a request",
+   "target": "0 cases",
+   "how": "test/results-generated.test.ts in pnpm test packages/ads-wire-linkedin",
+   "step": "TADLS12"
+  },
+  {
+   "id": "TADL-PARSE",
+   "name": "Exceptions of parse",
+   "target": "0 of 5,000 cases",
+   "how": "test/parse-never-throws.test.ts in pnpm test packages/ads-wire-linkedin",
+   "step": "TADLS14"
+  },
+  {
+   "id": "K6",
+   "name": "Navigation and shell size",
+   "target": "not worse than at the start; at target with --gate",
+   "how": "pnpm kpi:k6 --gate, run by the builder of TADLS15; reading at the plan commit beside it in docs/BUILD_REPORT.md",
+   "step": "TADLS15"
+  }
+ ],
+ "milestones": [
+  {
+   "id": "M1",
+   "title": "Pages read and package"
+  },
+  {
+   "id": "M2",
+   "title": "Harness, fixtures and helpers"
+  },
+  {
+   "id": "M3",
+   "title": "Reading and targeting"
+  },
+  {
+   "id": "M4",
+   "title": "Creating and changing"
+  },
+  {
+   "id": "M5",
+   "title": "Figures, leads and results"
+  },
+  {
+   "id": "M6",
+   "title": "Accounts of ours, hardening, acceptance"
+  }
+ ],
+ "steps": [
+  {
+   "id": "TADLS01",
+   "title": "Read the vendor's pages",
+   "milestone": "M1",
+   "kind": "docs",
+   "model": "opus",
+   "effort": "medium",
+   "why": "Reading and noting some thirty vendor pages needs judgment where they contradict each other, but no design; every later request is written from it, so a second opus agent checks it against the pages.",
+   "depends_on": [],
+   "covers": [
+    "Q41.1001"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs research",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS01 'Addresses:' 'Spec differs:' 'Not confirmed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "medium"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs"
+   ]
+  },
+  {
+   "id": "TADLS02",
+   "title": "Package, contract, constants",
+   "milestone": "M1",
+   "kind": "build",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "Fully determined by the spec and by two packages to copy from; the plan's checks hold the contract file, the package files and the shared lines, and opus at high reads the import test on which the package's purity rests.",
+   "depends_on": [],
+   "covers": [
+    "Q41.1002",
+    "Q41.1003",
+    "Q41.1004",
+    "Q41.1005"
+   ],
+   "checks": [
+    {
+     "cmd": "pnpm install --frozen-lockfile",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs package",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests imports.test.ts contract-copy.test.ts surface.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS02",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs"
+   ]
+  },
+  {
+   "id": "TADLS03",
+   "title": "Fixture format, harness, accounts and structure",
+   "milestone": "M2",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "The harness judges every later step and the structure fixtures decide what counts as spending, so opus writes them and a second opus checks them against the vendor's pages.",
+   "depends_on": [
+    "TADLS01",
+    "TADLS02"
+   ],
+   "covers": [
+    "Q41.1026"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures listAccounts getAccount listObjects getObject findByMarker",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS03 'Not confirmed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS03",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS03b",
+   "title": "Fixtures of the two creates",
+   "milestone": "M2",
+   "kind": "test",
+   "model": "opus",
+   "effort": "high",
+   "why": "These files say what the money operations must send, so an agent that will not write the code takes them from the vendor's pages and a second one compares them.",
+   "depends_on": [
+    "TADLS03"
+   ],
+   "covers": [
+    "Q41.1026"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures createCampaign createAdGroup",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS03b 'Not confirmed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS03b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS04",
+   "title": "Addresses, errors, accountOf",
+   "milestone": "M2",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "accountOf and the credential placeholder are money and secret safety and every operation stands on these helpers; an independent opus review at high stands where a Fable review would.",
+   "depends_on": [
+    "TADLS01",
+    "TADLS02",
+    "TADLS03"
+   ],
+   "covers": [
+    "Q41.1007",
+    "Q41.1008",
+    "Q41.1009",
+    "Q41.1022"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests restli.test.ts errors.test.ts account-of.test.ts amounts.test.ts names.test.ts conformance.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS04 'Fable owed:' 'Rule 14:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS04",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS05",
+   "title": "Accounts and pages",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "The first operations set the pattern for the rest, against fixtures and finished helpers, so medium is enough.",
+   "depends_on": [
+    "TADLS04"
+   ],
+   "covers": [
+    "Q41.1006",
+    "Q41.1010",
+    "Q41.1011"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures listAccounts getAccount listIdentities",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes listAccounts getAccount listIdentities",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs words",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts accounts.test.ts vendor-words.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS05 'Fixtures first:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS05",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "medium"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS06",
+   "title": "Structure and findByMarker",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A wrong reading hides something that spends or creates it twice; many small careful rules, reviewed at high.",
+   "depends_on": [
+    "TADLS04",
+    "TADLS05"
+   ],
+   "covers": [
+    "Q41.1012",
+    "Q41.1013"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures listObjects getObject findByMarker",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes listObjects getObject findByMarker",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts objects.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS06",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS07",
+   "title": "Targeting and findTargets",
+   "milestone": "M3",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Who is reached with a customer's money is set here, by many small rules; an independent opus review at high stands where a Fable review would.",
+   "depends_on": [
+    "TADLS03b",
+    "TADLS04",
+    "TADLS06"
+   ],
+   "covers": [
+    "Q41.1014",
+    "Q41.1018"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures findTargets",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes findTargets",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts targeting.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS07 'Fixtures first:' 'Fable owed:' 'Rule 14:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS07",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS07b",
+   "title": "Bids, create campaign and create ad group",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Budget, end and bid of what we pay for are set here; an independent opus review at high stands where a Fable review would.",
+   "depends_on": [
+    "TADLS03b",
+    "TADLS07"
+   ],
+   "covers": [
+    "Q41.1016",
+    "Q41.1017",
+    "Q41.1022"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures createCampaign createAdGroup",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes createCampaign createAdGroup",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts create.test.ts create-generated.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS07b 'Fable owed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS07b",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS08",
+   "title": "Ads and images",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The access token is sent to an address that came from an answer; an independent opus review at high stands where a Fable review would.",
+   "depends_on": [
+    "TADLS04",
+    "TADLS07b"
+   ],
+   "covers": [
+    "Q41.1019",
+    "Q41.1020"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures createAd startImageUpload uploadImage",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes createAd startImageUpload uploadImage",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts ads.test.ts images.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS08 'Fixtures first:' 'Fable owed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS08",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS09",
+   "title": "Status, budget, bid, end day",
+   "milestone": "M4",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A pause or a budget that is misread costs money; an independent opus review at high stands where a Fable review would.",
+   "depends_on": [
+    "TADLS05",
+    "TADLS06",
+    "TADLS07",
+    "TADLS07b",
+    "TADLS08"
+   ],
+   "covers": [
+    "Q41.1021"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures setStatus setBudget setBid setEndDay",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes setStatus setBudget setBid setEndDay",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts changes.test.ts surface.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "grep -q 'wire: AdsWire' packages/ads-wire-linkedin/src/adapter.ts",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS09 'Fixtures first:' 'Fable owed:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS09",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS10",
+   "title": "Figures",
+   "milestone": "M5",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "The spending guard reads these figures, so windows, rounding and truncation must be exact.",
+   "depends_on": [
+    "TADLS04"
+   ],
+   "covers": [
+    "Q41.1015"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures readFigures",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes readFigures",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts figures.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS10 'Fixtures first:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS10",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS11",
+   "title": "Lead forms, leads, notification",
+   "milestone": "M5",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "A signature check and people's data; an independent opus review at high stands where a Fable review would.",
+   "depends_on": [
+    "TADLS04",
+    "TADLS05"
+   ],
+   "covers": [
+    "Q41.1023"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures listLeadForms createLeadForm listLeads",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes listLeadForms createLeadForm listLeads leadHook",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs words",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts leads.test.ts lead-hook.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS11 'Fixtures first:' 'Fable owed:' 'Rule 14:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS11",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS12",
+   "title": "Results with hashing",
+   "milestone": "M5",
+   "kind": "build",
+   "model": "opus",
+   "effort": "high",
+   "why": "Plain personal data must never leave; an independent opus review at high stands where a Fable review would.",
+   "depends_on": [
+    "TADLS04"
+   ],
+   "covers": [
+    "Q41.1024"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures listConversions createConversion sendResults",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes listConversions createConversion sendResults",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs limit",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts results.test.ts results-generated.test.ts max-results.test.ts surface.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS12 'Fixtures first:' 'Fable owed:' 'Rule 14:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS12",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS13",
+   "title": "Manager operations",
+   "milestone": "M6",
+   "kind": "build",
+   "model": "opus",
+   "effort": "medium",
+   "why": "Five small operations on finished helpers and the account reading of TADLS05, against fixtures, so medium builds them; opening and closing accounts in our name is reviewed at high.",
+   "depends_on": [
+    "TADLS04",
+    "TADLS05"
+   ],
+   "covers": [
+    "Q41.1025"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs fixtures manager.createAccount manager.findAccounts manager.requestIdentity manager.identityState manager.closeAccount",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs notes manager.createAccount manager.findAccounts manager.requestIdentity manager.identityState manager.closeAccount",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests conformance.test.ts manager.test.ts account-of.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS13 'Fixtures first:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS13",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts",
+    "packages/ads-wire-linkedin/test/conformance.test.ts",
+    "packages/ads-wire-linkedin/test/fixtures.ts",
+    "packages/ads-wire-linkedin/test/operations.ts"
+   ]
+  },
+  {
+   "id": "TADLS14",
+   "title": "Harden",
+   "milestone": "M6",
+   "kind": "harden",
+   "model": "opus",
+   "effort": "high",
+   "why": "Finding what is missing is judgment, done by an agent that did not see the work and checked by another.",
+   "depends_on": [
+    "TADLS05",
+    "TADLS06",
+    "TADLS07",
+    "TADLS07b",
+    "TADLS08",
+    "TADLS09",
+    "TADLS10",
+    "TADLS11",
+    "TADLS12",
+    "TADLS13"
+   ],
+   "covers": [
+    "Q41.1005",
+    "Q41.1026",
+    "Q41.1027"
+   ],
+   "checks": [
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs kad14",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs words",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs limit",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests parse-never-throws.test.ts injection.test.ts conformance.test.ts surface.test.ts account-of.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS14 'Open points:' 'Unconfirmed shapes:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS14",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    }
+   ],
+   "review": {
+    "model": "opus",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin/src/wire.ts"
+   ]
+  },
+  {
+   "id": "TADLS15",
+   "title": "Licences, acceptance, documents",
+   "milestone": "M6",
+   "kind": "accept",
+   "model": "sonnet",
+   "effort": "high",
+   "why": "Runs commands and writes documents from the reports; the plan's checks hold the readings and the words, and a second sonnet reads them.",
+   "depends_on": [
+    "TADLS14"
+   ],
+   "covers": [
+    "Q41.1028"
+   ],
+   "checks": [
+    {
+     "cmd": "test \"$(git rev-parse --is-shallow-repository)\" = false",
+     "timeout_s": 60
+    },
+    {
+     "cmd": "pnpm check:licences",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs tests results-generated.test.ts parse-never-throws.test.ts conformance.test.ts",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs kad14",
+     "timeout_s": 300
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs limit",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs k6",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs docs",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs clean",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs contract",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs scope",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs report TADLS15 'KAD14:' 'Plain personal data:' 'Exceptions of parse:' 'K6:' 'Licences:' 'Deleted files:' 'Deploy: nothing' 'Fable owed:' 'For the chain session:'",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node autobuild/steps/tadl-checks.mjs verified TADLS15",
+     "timeout_s": 120
+    },
+    {
+     "cmd": "node tools/verify.mjs --only typecheck",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only lint",
+     "timeout_s": 600
+    },
+    {
+     "cmd": "node tools/verify.mjs --only check",
+     "timeout_s": 900
+    },
+    {
+     "cmd": "pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict",
+     "timeout_s": 600
+    }
+   ],
+   "review": {
+    "model": "sonnet",
+    "effort": "high"
+   },
+   "skip_verify": true,
+   "protect": [
+    "autobuild/steps/tadl-checks.mjs",
+    "packages/ads-wire-linkedin",
+    "tools/checks/layout.mjs",
+    ".dependency-cruiser.cjs",
+    "pnpm-lock.yaml"
+   ]
+  }
+ ]
+}

@@ -5,6 +5,9 @@
 import {
   ACTION_KINDS,
   type BlockNode,
+  DATA_SOURCE_COLUMN_TYPES,
+  DATA_SOURCE_PARAM_TYPES,
+  dataSourceObjectBodySchema,
   type Json,
   OBJECT_KINDS,
   PARAM_TYPES,
@@ -253,8 +256,13 @@ export const workflowBodySchema = workflowObjectBodySchema;
  */
 export const viewBodySchema = viewObjectBodySchema;
 /**
- * The first form that accepts a body gives it. The strict forms of the workflow and the view come
- * before the theme's, whose members are all optional and would strip such a body to `{}`.
+ * Part 9 (configuration.md §2.12): the body of a data source, the strict schema of `@erp/config`.
+ */
+export const dataSourceBodySchema = dataSourceObjectBodySchema;
+/**
+ * The first form that accepts a body gives it. The strict forms of the workflow, the view and the
+ * data source come before the theme's, whose members are all optional and would strip such a body
+ * to `{}`.
  */
 export const objectBodySchema = z.union([
   recordTypeBodySchema,
@@ -264,6 +272,7 @@ export const objectBodySchema = z.union([
   roleBodySchema,
   workflowBodySchema,
   viewBodySchema,
+  dataSourceBodySchema,
   themeBodySchema,
 ]);
 
@@ -281,6 +290,7 @@ const kinds = {
   theme: themeBodySchema,
   workflow: workflowBodySchema,
   view: viewBodySchema,
+  data_source: dataSourceBodySchema,
 } as const;
 const live = <K extends keyof typeof kinds>(kind: K) =>
   z.object({
@@ -303,6 +313,7 @@ export const liveObjectSchema = z.discriminatedUnion('kind', [
   live('theme'),
   live('workflow'),
   live('view'),
+  live('data_source'),
 ]);
 export const tombstoneSchema = z.object({
   id: z.string(),
@@ -330,6 +341,7 @@ export const newObjectSchema = z.discriminatedUnion('kind', [
   fresh('theme'),
   fresh('workflow'),
   fresh('view'),
+  fresh('data_source'),
 ]);
 export const draftOpSchema = z.union([
   z.object({ op: z.literal('add'), object: newObjectSchema }),
@@ -434,6 +446,30 @@ export const resolvedViewSchema = z.object({
     )
     .optional(),
 });
+/**
+ * Part 9 (configuration.md §5.12): a data source kept for the user: what a block asks for rows with
+ * and shows them by. No connection, operation, input or `from`: `resolveConfig` gives none, and
+ * this form would strip them.
+ */
+export const resolvedDataSourceSchema = z.object({
+  id: z.string(),
+  key: z.string(),
+  name: localizedTextSchema,
+  params: z.array(
+    z.object({
+      name: z.string(),
+      type: z.enum(DATA_SOURCE_PARAM_TYPES),
+      required: z.boolean().optional(),
+    }),
+  ),
+  columns: z.array(
+    z.object({
+      key: z.string(),
+      name: localizedTextSchema,
+      type: z.enum(DATA_SOURCE_COLUMN_TYPES),
+    }),
+  ),
+});
 export const resolvedConfigSchema = z.object({
   recordTypes: z.array(resolvedRecordTypeSchema),
   navigation: z.array(resolvedNavItemSchema),
@@ -443,6 +479,7 @@ export const resolvedConfigSchema = z.object({
   grants: grantsSchema,
   homePageId: z.string().optional(),
   views: z.array(resolvedViewSchema).optional(),
+  dataSources: z.array(resolvedDataSourceSchema).optional(),
 });
 
 // ---------- versions and the draft (configuration.md §7) ----------

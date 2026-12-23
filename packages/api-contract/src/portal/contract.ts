@@ -72,7 +72,7 @@ export const portalContract = {
     profileSet: portalProcedure(write)
       .input(portalProfileSetInputSchema)
       .output(z.object({ name: z.string() })),
-    /** The published configuration as the caller's portal roles show it (configuration.md §5.12). */
+    /** The published configuration as the caller's portal roles show it (configuration.md §5.13). */
     config: portalProcedure(read).output(resolvedConfigSchema),
     /** Each one call of the record store under the caller's own policy, as `records.*`. */
     records: {

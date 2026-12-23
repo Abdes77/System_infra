@@ -1,4 +1,4 @@
-// The access of a person of a tenant's customer portal (configuration.md §5.12, §8.3; design part 20,
+// The access of a person of a tenant's customer portal (configuration.md §5.13, §8.3; design part 20,
 // 2.13): what `loadAccess` is for a member, built from the same pieces of `loader.ts`. Always the
 // published version: there is no place for a preview, a header or an attribute, and neither
 // `tenant.user_roles` nor the attributes of members are read. Server only.

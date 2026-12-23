@@ -29,6 +29,8 @@ import {
   type ConfigIssueCode,
   type ConfigObject,
   type ConfigStack,
+  type DataSourceBody,
+  type DataSourceIssueMessage,
   type EffectiveConfig,
   type FieldBody,
   type LiveObject,
@@ -42,6 +44,7 @@ import {
   VIEW_ISSUE_MESSAGES,
   type ViewIssueMessage,
 } from '../contract.ts';
+import { isJsonPointer, paramNames } from '../data-source.ts';
 import { applyPatch } from '../merge.ts';
 import { isMemberRole, isPortalRole, type RoleAudience } from '../portal.ts';
 import { workflowFormulaIssues } from '../workflow-check.ts';
@@ -565,6 +568,32 @@ function viewRules(live: LiveObject[], schema: SchemaView, issues: IssueList): v
   }
 }
 
+/**
+ * §4.2 (part 9): the first rule the body of a data source breaks, in the order of
+ * `DATA_SOURCE_ISSUE_MESSAGES`; undefined for a sound one.
+ */
+function dataSourceIssue(body: DataSourceBody): DataSourceIssueMessage | undefined {
+  const { input, params, rows, columns } = body;
+  const names = new Set(params.map((p) => p.name));
+  for (const name of paramNames(input)) if (!names.has(name)) return 'param_unknown';
+  const pointersOk =
+    rows.format === 'json'
+      ? isJsonPointer(rows.pointer) && columns.every((c) => isJsonPointer(c.from))
+      : columns.every((c) => c.from !== '');
+  if (!pointersOk) return 'pointer_invalid';
+  if (new Set(columns.map((c) => c.key)).size !== columns.length) return 'duplicate_column';
+  return undefined;
+}
+
+/** Part 9 (§4.2): what is wrong with each live data source, patched ones included. */
+function dataSourceRules(live: LiveObject[], issues: IssueList): void {
+  for (const o of live) {
+    if (o.kind !== 'data_source') continue;
+    const message = dataSourceIssue(o.body);
+    if (message !== undefined) issues.add(`objects.${o.id}`, 'invalid_data_source', message);
+  }
+}
+
 /** configuration.md §4.2: what is wrong with a stack; empty for a sound one. */
 export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   const docs = readDocs(stack);
@@ -581,5 +610,6 @@ export function stackIssues(stack: ConfigStack): ConfigIssue[] {
   conditionRules(live, schema, issues);
   workflowRules(live, schema, issues);
   viewRules(live, schema, issues);
+  dataSourceRules(live, issues);
   return issues.toArray();
 }

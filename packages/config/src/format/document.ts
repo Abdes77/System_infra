@@ -15,7 +15,7 @@ import {
   SLOT_PATTERN,
 } from '../contract.ts';
 import { isObjectPatch } from '../merge.ts';
-import { IssueList, isPlain } from './issues.ts';
+import { IssueList, isJson, isPlain } from './issues.ts';
 import { migrateConfigDoc } from './migrate.ts';
 import {
   actionSchema,
@@ -28,29 +28,6 @@ import {
 } from './schema.ts';
 
 type Add = (code: ConfigIssue['code']) => void;
-
-/** Whether a value is JSON: finite numbers, strings, booleans, null, arrays, plain objects. */
-function isJson(value: unknown): boolean {
-  const stack: unknown[] = [value];
-  const seen = new Set<unknown>();
-  while (stack.length > 0) {
-    const v = stack.pop();
-    if (v === null || typeof v === 'string' || typeof v === 'boolean') continue;
-    if (typeof v === 'number') {
-      if (!Number.isFinite(v)) return false;
-      continue;
-    }
-    if (typeof v !== 'object' || seen.has(v)) return false;
-    seen.add(v);
-    if (Array.isArray(v)) stack.push(...v);
-    else {
-      const proto = Object.getPrototypeOf(v);
-      if (proto !== Object.prototype && proto !== null) return false;
-      stack.push(...Object.values(v));
-    }
-  }
-  return true;
-}
 
 function conditionOk(expr: unknown): boolean {
   try {

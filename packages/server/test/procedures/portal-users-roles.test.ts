@@ -16,7 +16,10 @@ import { portalApp, portalSignIn, seedPortalUser, testApp } from '../../src/test
 import { supportSession } from '../device/support.ts';
 import { callAs } from '../isolation/api.ts';
 import { unique } from '../request-path/support.ts';
+import { removeSupportStaff } from '../support/staff-member.ts';
 import { answer, COMPANY, crmWorkspace, DEAL, objectOf, type Workspace } from './support.ts';
+
+afterAll(removeSupportStaff);
 
 interface Row {
   id: string;

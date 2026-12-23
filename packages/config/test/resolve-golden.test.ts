@@ -1,10 +1,13 @@
 // The golden file of T20BS01 (configuration.md §5.1): what `resolveConfig(input, roles, user)` gave
-// for every fixture of `fixtures/v1` and `fixtures/v2` before a role could have an `audience`. It was
-// written once, by the code before that change, and is never written again, so nothing here can write
-// it. A template stands alone; a tenant document lies on the layers its fixture names. Each is
-// resolved for no role, each role alone, all roles and nobody signed in (with every role assigned),
-// each with all features, none, and `views.core` only. This test calls nothing the change added, so
-// it also runs against the code of that time (`t20b-checks.mjs golden`).
+// for every fixture of `fixtures/v1` and `fixtures/v2` before a role could have an `audience`. It is
+// written by code that knows no audience, never by the code under test, so nothing here can write it:
+// first by the start of the track, then, at the merge of main, by main b97228fce, whose own changes
+// of the result it holds and nothing else: the pages without hidden fields (§5.9) and `dataSources`
+// (§5.12; two fixtures gained some). Every other member was the same in both. A template stands
+// alone; a tenant document lies on the layers its fixture names. Each is resolved for no role, each
+// role alone, all roles and nobody signed in (with every role assigned), each with all features,
+// none, and `views.core` only. This test calls nothing the change added, so it also runs against
+// that code as it is.
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {

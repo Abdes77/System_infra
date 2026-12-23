@@ -34,7 +34,7 @@ const importErrorSchema = z.object({
   field: z.string().nullable(),
   message: z.string(),
 });
-const importStatusSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
+export const importStatusSchema = z.enum(['queued', 'running', 'done', 'failed', 'cancelled']);
 
 export const records = {
   list: procedure({ ...tenant, effect: 'read', publicApi: true })
@@ -83,6 +83,7 @@ export const records = {
   /**
    * The records the user sees as CSV text: columns are the visible fields by short key, money as
    * `<key>` (minor units) and `<key>_currency`; a value that starts like a formula is quoted.
+   * Read on the reporting copy when one is usable; `asOf` says up to when the data reaches.
    */
   exportCsv: procedure({ ...csv, effect: 'read' })
     .input(
@@ -92,7 +93,15 @@ export const records = {
         sort: z.array(sortSchema).optional(),
       }),
     )
-    .output(z.object({ csv: z.string(), rows: z.number().int(), truncated: z.boolean() })),
+    .output(
+      z.object({
+        csv: z.string(),
+        rows: z.number().int(),
+        truncated: z.boolean(),
+        /** Up to when the data reaches (ISO instant): the earliest of its reads (design part 32). */
+        asOf: z.string().optional(),
+      }),
+    ),
   /**
    * Creates or updates records from CSV text (at most 5,000 rows and 5 MB), each row through the
    * record store. `dryRun` validates without writing. `errors` holds the first 100 row errors:
