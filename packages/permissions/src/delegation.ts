@@ -1,0 +1,297 @@
+// The delegation rule (docs/contracts/permissions.md §2.14; design part 12, 2.13, Q12.38): whether
+// a member may hand out, or take away, a role. Pure: no I/O, no clock, the arguments are not
+// changed. Safe for the browser.
+//
+// Built beside `coverIssues` (§2.12), not in its place: grants, the four actions and the fields
+// are first asked of `coverIssues` against the actor's service policy (§2.11, which never allows
+// more than the actor's roles allow any user); where its rule refuses, or cannot answer (a
+// condition with a variable), each actor role is compared with the target as written.
+import type { AccessRule } from '@erp/records/model';
+import { EXPORT_ACTION, type RoleDef, RULE_ACTIONS, type TypeRule } from './contract.ts';
+import { actionMap, buildAccessPolicy, grantsOf, namedRule } from './policy.ts';
+import {
+  byCode,
+  canonicalVia,
+  FIXED_USER_ID,
+  has,
+  isObject,
+  ruleCovers,
+  sortedJson,
+  unconditional,
+} from './rule-compare.ts';
+import { buildServicePolicy, coverIssues } from './service.ts';
+import { hasUnexpandedTags } from './tags.ts';
+
+/** One part of a role the actor does not cover; `path` names it in the role's body. */
+export type DelegationReason = { path: string; code: 'exceeds_own_rights' };
+/** What `covers` says: covered, or the reasons why not (each once, sorted by path). */
+export type DelegationResult = { ok: true } | { ok: false; reasons: DelegationReason[] };
+
+const EXCEEDS = 'exceeds_own_rights' as const;
+
+/**
+ * The raw JSON holds a `{ var }` operand (`user.id`, a role variable, or any other): what the
+ * rule allows then depends on who holds it, and only a rule of one actor role equal as written
+ * (or an unconditional one) covers it. Fail closed: any object with an own `var` counts.
+ */
+function namesVar(x: unknown): boolean {
+  const stack: unknown[] = [x];
+  const seen = new Set<object>();
+  while (stack.length > 0) {
+    const y = stack.pop();
+    if (!isObject(y) || seen.has(y)) continue;
+    seen.add(y);
+    if (Array.isArray(y)) {
+      for (let i = 0; i < y.length; i++) stack.push(y[i]);
+      continue;
+    }
+    if (Object.hasOwn(y, 'var')) return true;
+    for (const key of Object.keys(y)) stack.push(y[key]);
+  }
+  return false;
+}
+
+/** The raw rule allows (`allow: true`); whether its condition is accepted is not asked here. */
+const allowsRaw = (rule: unknown): boolean => isObject(rule) && rule.allow === true;
+
+/**
+ * An allowing rule as written: the canonical JSON of its `when` (role variables by name, before
+ * any expansion) and of its `via` list. `null` when it does not allow or either is not JSON, or
+ * the `via` list is malformed, so it equals nothing.
+ */
+function written(rule: unknown): string | null {
+  if (!isObject(rule) || rule.allow !== true) return null;
+  const when = has(rule, 'when') ? sortedJson(rule.when) : '';
+  const via = has(rule, 'via') ? canonicalVia(rule.via) : '';
+  return when === null || via === null ? null : JSON.stringify([when, via]);
+}
+
+/**
+ * Some actor rule (`pick` of one actor role's rule for the type) allows without a condition and
+ * without `via`, or with a condition and `via` equal to `target`'s as written (design 2.13).
+ */
+function heldByOne(
+  rules: readonly TypeRule[],
+  pick: (rule: TypeRule) => unknown,
+  target: unknown,
+): boolean {
+  const want = written(target);
+  return rules.some((rule) => {
+    const mine = pick(rule);
+    return unconditional(mine) || (want !== null && written(mine) === want);
+  });
+}
+
+/** A role's own rule for one action, own members only. */
+const ownAction = (rule: TypeRule, action: string): unknown =>
+  Object.hasOwn(rule, action) ? (rule as Record<string, unknown>)[action] : undefined;
+
+/**
+ * A role's rule for the named action `key` (§1.3, §2.2): its own entry in a well-formed map;
+ * without one, for `export` its `read`, for any other key nothing. A malformed map gives nothing,
+ * `export` included.
+ */
+function namedOf(rule: TypeRule, key: string): unknown {
+  const map = actionMap(rule);
+  if (map === null) return undefined;
+  if (map !== undefined && Object.hasOwn(map, key)) return map[key];
+  return key === EXPORT_ACTION ? ownAction(rule, 'read') : undefined;
+}
+
+/** A role id that occurs twice counts once, the first (as in §2.1). */
+function uniqueById(roles: readonly RoleDef[]): RoleDef[] {
+  const seen = new Set<string>();
+  return roles.filter((role) => {
+    if (seen.has(role.id)) return false;
+    seen.add(role.id);
+    return true;
+  });
+}
+
+/**
+ * The rules of the actor's roles for one type that count (§1.4): not of a role with `tagRules`,
+ * not one with `tags`. Each is an object.
+ */
+function actorRulesFor(actors: readonly RoleDef[], typeId: string): TypeRule[] {
+  const out: TypeRule[] = [];
+  for (const role of actors) {
+    if (has(role as unknown as Record<string, unknown>, 'tagRules')) continue;
+    const rules: unknown = role.rules;
+    if (!isObject(rules) || !Object.hasOwn(rules, typeId)) continue;
+    const rule = rules[typeId];
+    if (isObject(rule) && !has(rule, 'tags')) out.push(rule as TypeRule);
+  }
+  return out;
+}
+
+/**
+ * The target with every action its rule allows at all made unconditional (`{ allow: true }`),
+ * everything else kept: `coverIssues` then compares the fields of each type the target reads or
+ * writes under any condition, even one that is refused without attributes (fail closed).
+ */
+function fieldProbe(target: RoleDef): RoleDef {
+  if (!isObject(target.rules)) return target;
+  const rules: Record<string, TypeRule> = {};
+  for (const [typeId, rule] of Object.entries(target.rules)) {
+    if (!isObject(rule)) {
+      rules[typeId] = rule;
+      continue;
+    }
+    const next: Record<string, unknown> = { ...rule };
+    for (const action of RULE_ACTIONS) {
+      if (allowsRaw(ownAction(rule, action))) next[action] = { allow: true };
+    }
+    rules[typeId] = next as TypeRule;
+  }
+  return { ...target, rules };
+}
+
+/**
+ * permissions.md §2.14 (design part 12, 2.13). Whether the holder of `actorRoles` may hand out or
+ * take away `target`. Both are roles after `expandTagRules`; a target that still carries tag rules
+ * is refused at `tagRules`. Holding a role with the target's id and a body equal in canonical JSON
+ * covers it. Otherwise every grant, every allowing action and named action, and every visible or
+ * writable field of the target must be held by the actor; the reasons name each part that is not.
+ */
+export function covers(actorRoles: readonly RoleDef[], target: RoleDef): DelegationResult {
+  if (hasUnexpandedTags(target)) {
+    return { ok: false, reasons: [{ path: 'tagRules', code: EXCEEDS }] };
+  }
+  const actors = uniqueById(actorRoles);
+  const body = sortedJson(target);
+  if (body !== null && actors.some((role) => role.id === target.id && sortedJson(role) === body)) {
+    return { ok: true };
+  }
+
+  const holder = { policy: buildServicePolicy(actors), grants: grantsOf(actors) };
+  const paths = new Set<string>();
+
+  // Grants and fields: §2.12 as it stands.
+  for (const issue of coverIssues(holder, fieldProbe(target))) {
+    if (issue.kind === 'grant') paths.add(`grants.${issue.grant}`);
+    if (issue.kind === 'hidden' || issue.kind === 'readonly') {
+      paths.add(`rules.${issue.typeId}.fields.${issue.fieldId}`);
+    }
+  }
+  // The four actions: §2.12 for a rule without a variable, else (or when it refuses) per role.
+  const refused = new Set(
+    coverIssues(holder, target)
+      .filter((issue) => issue.kind === 'action')
+      .map((issue) => `rules.${issue.typeId}.${issue.action}`),
+  );
+
+  const R = buildAccessPolicy([target], { id: FIXED_USER_ID });
+  const targetRules: Record<string, unknown> = isObject(target.rules) ? target.rules : {};
+  for (const typeId of Object.keys(targetRules)) {
+    const rule = targetRules[typeId];
+    if (!isObject(rule)) continue; // gives nothing (§2.2)
+    const mine = actorRulesFor(actors, typeId);
+
+    for (const action of RULE_ACTIONS) {
+      const wanted = ownAction(rule as TypeRule, action);
+      if (!allowsRaw(wanted)) continue;
+      const path = `rules.${typeId}.${action}`;
+      const byPolicy = !namesVar(wanted) && !refused.has(path);
+      if (!byPolicy && !heldByOne(mine, (r) => ownAction(r, action), wanted)) paths.add(path);
+    }
+
+    // Named actions (§2.2): each key of a well-formed map, and `export` (its `read` without one).
+    const map = actionMap(rule as TypeRule);
+    if (map === null) continue; // a malformed map gives nothing, `export` included
+    const R_t = Object.hasOwn(R.types, typeId) ? R.types[typeId] : undefined;
+    const H_t = Object.hasOwn(holder.policy.types, typeId)
+      ? holder.policy.types[typeId]
+      : undefined;
+    for (const key of new Set([EXPORT_ACTION, ...Object.keys(map ?? {})])) {
+      const wanted = namedOf(rule as TypeRule, key);
+      if (!allowsRaw(wanted)) continue;
+      const path = `rules.${typeId}.actions.${key}`;
+      let byPolicy = false;
+      if (!namesVar(wanted) && R_t !== undefined) {
+        const role: AccessRule = namedRule(R_t, key);
+        byPolicy =
+          role.allow !== true || (H_t !== undefined && ruleCovers(namedRule(H_t, key), role));
+      }
+      if (!byPolicy && !heldByOne(mine, (r) => namedOf(r, key), wanted)) paths.add(path);
+    }
+  }
+
+  if (paths.size === 0) return { ok: true };
+  return {
+    ok: false,
+    reasons: [...paths].sort(byCode).map((path) => ({ path, code: EXCEEDS })),
+  };
+}
+
+/** What a write of the configuration changes beneath conditions that stay as they are written. */
+export interface ChangedConditions {
+  /** The fields whose value on a record the write may change. */
+  fields: ReadonlySet<string>;
+  /** The link fields that lead to a type whose readable records it may change. */
+  links: ReadonlySet<string>;
+}
+
+/** The raw JSON holds an operand `{ field }` naming one of `fields`, at any depth. */
+function namesField(x: unknown, fields: ReadonlySet<string>): boolean {
+  const stack: unknown[] = [x];
+  const seen = new Set<object>();
+  while (stack.length > 0) {
+    const y = stack.pop();
+    if (!isObject(y) || seen.has(y)) continue;
+    seen.add(y);
+    if (!Array.isArray(y) && Object.hasOwn(y, 'field') && fields.has(y.field as string))
+      return true;
+    stack.push(...Object.values(y));
+  }
+  return false;
+}
+
+/** An allowing rule whose own `when`, or that of one of its branches, names one of `fields`. */
+export function conditionNames(rule: unknown, fields: ReadonlySet<string>): boolean {
+  return allowsRaw(rule) && isObject(rule) && namesField([rule.when, rule.via], fields);
+}
+
+/** An allowing rule with a `via` entry on one of `links`. */
+const followsLink = (rule: unknown, links: ReadonlySet<string>): boolean =>
+  allowsRaw(rule) && isObject(rule) && has(rule, 'via') && namesField(rule.via, links);
+
+/**
+ * Design part 12, 2.13: whether the holder of `actorRoles` may change what `changed` names beneath
+ * the conditions of `target`. An action or named action of the target (`export` without an entry
+ * is its `read`) whose condition names a changed field, or that follows a changed link, allows
+ * other records than before although it reads the same; the actor must then hold that action on the
+ * type without a condition and without `via`. Holding the target itself, or the same condition,
+ * does not count. The reasons are named and sorted as those of `covers`.
+ */
+export function coversChangedConditions(
+  actorRoles: readonly RoleDef[],
+  target: RoleDef,
+  changed: ChangedConditions,
+): DelegationResult {
+  const actors = uniqueById(actorRoles);
+  const paths = new Set<string>();
+  const affected = (rule: unknown): boolean =>
+    conditionNames(rule, changed.fields) || followsLink(rule, changed.links);
+  const rules: Record<string, unknown> = isObject(target.rules) ? target.rules : {};
+  for (const [typeId, raw] of Object.entries(rules)) {
+    if (!isObject(raw)) continue; // gives nothing (§2.2)
+    const rule = raw as TypeRule;
+    const mine = actorRulesFor(actors, typeId);
+    for (const action of RULE_ACTIONS) {
+      if (!affected(ownAction(rule, action))) continue;
+      if (!mine.some((r) => unconditional(ownAction(r, action)))) {
+        paths.add(`rules.${typeId}.${action}`);
+      }
+    }
+    const map = actionMap(rule);
+    if (map === null) continue; // a malformed map gives nothing
+    for (const key of new Set([EXPORT_ACTION, ...Object.keys(map ?? {})])) {
+      if (!affected(namedOf(rule, key))) continue;
+      if (!mine.some((r) => unconditional(namedOf(r, key)))) {
+        paths.add(`rules.${typeId}.actions.${key}`);
+      }
+    }
+  }
+  if (paths.size === 0) return { ok: true };
+  return { ok: false, reasons: [...paths].sort(byCode).map((path) => ({ path, code: EXCEEDS })) };
+}

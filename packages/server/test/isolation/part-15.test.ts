@@ -90,7 +90,10 @@ describe('part 15: the tax setup of two tenants', () => {
         { country: 'DE', scheme: 'vat', vatNumber: 'DE123456788', validFrom: '2026-01-01' },
       ],
       // The key of B's own registration: a conflict would tell A that B has it.
-      ['finance.tax.registrations.create', { country: 'SE', scheme: 'vat', validFrom: 'x' }],
+      [
+        'finance.tax.registrations.create',
+        { country: 'SE', scheme: 'vat', vatNumber: 'SE556677889901', validFrom: '2026-01-01' },
+      ],
       ['finance.vat.check', { vatNumber: 'DE123456788' }],
     ];
     const byRegistration: [string, object][] = [

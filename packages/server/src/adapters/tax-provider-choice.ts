@@ -1,9 +1,11 @@
 // Which tax provider this process uses (design part 15, "Country packs re-cut", R4, T15PS05), and the
-// start-up check that refuses a process which could compute US sales tax without a way to do it.
+// start-up check that refuses a wrong setting. A missing key is not one: the process starts, the
+// provider is off and says so in one line (autobuild/COORDINATION.md, section 7).
 // `taxProviderChoice` (`tax-provider.ts`) is the pure rule; this file adds what must never be a
 // guess in a real deployment: `fake` (fixed, invented rates) is refused when APP_ENV or VERCEL_ENV is
-// `production`, a Vercel preview with TAX_PROVIDER unset gets `stripe` (never `fake`), and a `stripe`
-// choice without STRIPE_TAX_API_KEY stops the start (a message names the variable, never a value).
+// `production`, and a Vercel preview with TAX_PROVIDER unset gets `stripe` (never `fake`). A `stripe`
+// choice without STRIPE_TAX_API_KEY stays the Stripe driver, which then answers every call
+// `unavailable` (`key_missing`) and calls nobody. Messages name the variable, never a value.
 // It lives apart from `tax-provider.ts` so that file imports neither driver. The test seam is
 // refused outside APP_ENV=test, as `setEgressForTests` in `egress.ts`.
 import { type TaxProvider, taxProviderChoice } from './tax-provider.ts';
@@ -47,10 +49,14 @@ export function taxProviderAdapter(env: Env = process.env): TaxProvider {
   return stripeTaxProvider({ apiKey: (env.STRIPE_TAX_API_KEY ?? '').trim() });
 }
 
+/** The start-up line of a process whose choice is `stripe` while STRIPE_TAX_API_KEY is empty. */
+export const TAX_PROVIDER_OFF_WARNING = 'tax provider off: STRIPE_TAX_API_KEY is not set';
+
 /**
  * The start-up check: throws an `Error` that names the variable (never a value) when TAX_PROVIDER is
- * invalid, when it is `fake` in production, or when the choice is `stripe` and STRIPE_TAX_API_KEY is
- * empty or holds a space or control character. It does not look at the test seam: a process that starts must be able to run for real.
+ * invalid, when it is `fake` in production, or when the choice is `stripe` and STRIPE_TAX_API_KEY
+ * holds a space or control character. With an empty key it logs `TAX_PROVIDER_OFF_WARNING` and
+ * returns: the process starts and the provider is off. It does not look at the test seam.
  */
 export function assertTaxProviderConfig(env: Env = process.env): void {
   let choice: 'stripe' | 'fake';
@@ -67,7 +73,8 @@ export function assertTaxProviderConfig(env: Env = process.env): void {
   if (choice !== 'stripe') return;
   const key = (env.STRIPE_TAX_API_KEY ?? '').trim();
   if (key === '') {
-    throw new Error('STRIPE_TAX_API_KEY is required when TAX_PROVIDER resolves to stripe');
+    console.warn(TAX_PROVIDER_OFF_WARNING);
+    return;
   }
   if (!stripeTaxKeyUsable(key)) {
     throw new Error(

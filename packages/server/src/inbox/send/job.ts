@@ -4,9 +4,9 @@
 // event. Ported from the owner's repository (`packages/pipeline/src/send/job.ts`: `claimSend`,
 // `hasPendingPredecessor`, `checkGates` (the channel-status and limit gates only), `sendPart`,
 // `markSent`, `markSendFailed`, `runSend`, `sendJob`; and the email channel's
-// `createEmailSendThrottle`, see THIRD_PARTY.md). The source's messaging window and its template
-// fallback are TINB2's; its dead letters are the queue's `jobs.failures` and its alerts are
-// notifications.
+// `createEmailSendThrottle`, see THIRD_PARTY.md). The source's messaging window is `window.ts`
+// (TINB2S07), checked before each part; its template fallback is not ported (a closed window fails
+// the message); its dead letters are the queue's `jobs.failures` and its alerts are notifications.
 //
 // The order of one run; every step can run again without harm:
 //   1. Read the row again (the event names only a message id): only `queued` or `sending` goes on.
@@ -16,12 +16,15 @@
 //      older than `CLAIM_SECONDS` (its run died). A younger claim belongs to a run under way: this
 //      run returns `again` when that claim runs out.
 //   4. Prepare (`prepare.ts`): the record again, the recipient, the parts; the suppression list.
-//   5. The gates: the channel's status (`disabled` fails, `paused` waits) and, for email written
+//   5. The gates: the channel's status (`disabled` fails, `paused` and `unverified` wait) and, for email written
 //      by the AI or the system, the sends per hour and per day of the mailbox.
 //   6. The parts in order. A part with a row in `tenant.inbox_message_parts` went out before and
-//      is not sent again; any other is sent with the key `inbox.send:<message_id>:<part>` (from
-//      the stored message id, never `ctx.idempotencyKey`, which a re-queue changes), and its
-//      provider id is stored in its own `commitChange` before the next part is sent.
+//      is not sent again; before any other the messaging window is checked again (`partWindow`:
+//      the thread's `last_inbound_at` read now; a closed window fails the message
+//      `inbox_window_closed`, the parts sent before it kept), and it is sent with the key
+//      `inbox.send:<message_id>:<part>` (from the stored message id, never `ctx.idempotencyKey`,
+//      which a re-queue changes), and its provider id is stored in its own `commitChange` before
+//      the next part is sent.
 //   7. The conversation's and the lead's `last_message_at`, `last_message_preview` and the lead's
 //      `last_channel`, through the inbox's system store (`inboxRecords`).
 //   8. The run's one `ctx.commit`: the parts, the row `sent` (its `external_id` the first part's
@@ -52,10 +55,17 @@
 //
 // The channel's secrets are opened in this job only, just before the parts are sent, and never
 // leave it: no code, event, audit row or log holds a secret, an address or a message's text.
+// A channel whose row names a connection (WhatsApp, Messenger, Instagram; TINB2S04) opens no
+// secret here: its adapter gets a `ConnectorTransport` bound to `callConnector` with that
+// connection, the source `inbox` and the tenant's feature keys, and passes each part's key
+// `inbox.send:<message_id>:<part>` as the call's idempotency key; the connection's token is opened
+// by `callConnector` for the outgoing-call gate only, and each call is one `tenant.connector_calls`
+// row.
 import {
   type Actor,
   commitChange,
   type OutboxEvent,
+  platformApi,
   type TenantDb,
   type TenantWriteTx,
 } from '@erp/db';
@@ -70,6 +80,7 @@ import {
 } from '@erp/records';
 import { SecretsUnavailableError } from '../../connectors/secret-box.ts';
 import type { InboxBindings } from '../binding.ts';
+import { connectorTransport } from '../channels/connector-transport.ts';
 import {
   CHANNEL_CAPABILITIES,
   type ChannelAdapter,
@@ -82,11 +93,15 @@ import { channelAdapter } from '../channels/registry.ts';
 import { openChannelSecrets } from '../channels/secrets.ts';
 import type { TestChannelTransport } from '../channels/test/transport.ts';
 import { CLOCK_SQL, leadPaused } from '../handoff/locks.ts';
+import { leadPeople } from '../lead-scope.ts';
+import { UNPROVEN_KEY_CHANNELS } from '../leads-resolve.ts';
 import { INBOX_SEND_JOB } from '../outbound.ts';
 import { inboxRecords } from '../records.ts';
+import { markConnectionRevoked, revokesConnection } from '../signals.ts';
 import { applyHeldStatuses, recordParts, type SentPart } from './deliveries.ts';
 import { type SendFailureInfo, SendRetryError, safeCode } from './failures.ts';
 import { prepareSend, type SendChannel, type SendPlan, type SendTargetInfo } from './prepare.ts';
+import { partWindow } from './window.ts';
 
 export { INBOX_SEND_JOB };
 
@@ -105,9 +120,9 @@ export const CLAIM_SECONDS = 120;
 export const ORDER_WAIT_SECONDS = 2;
 /** An earlier message queued longer ago than this no longer holds the later ones back. */
 export const STUCK_PREDECESSOR_MINUTES = 15;
-/** The wait before a message of a `paused` channel is tried again. */
+/** The wait before a message of a `paused` or `unverified` channel is tried again. */
 export const PAUSED_RECHECK_SECONDS = 300;
-/** A message waits for a `paused` channel this long after it was queued, then fails. */
+/** A message waits for a `paused` or `unverified` channel this long after it was queued, then fails. */
 export const PAUSED_GIVE_UP_HOURS = 24;
 /** The most emails the AI and the system send from one mailbox in an hour (UTC). */
 export const EMAIL_MAX_SENDS_PER_HOUR = 60;
@@ -235,7 +250,7 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   }
 
   // 6. The parts.
-  const channel = channelContextOf(ctx.tenantId, plan.channel);
+  const channel = await channelContextOf(ctx.db, ctx.actor, plan.channel);
   if (channel === null) return markSendFailed(ctx, messageId, row, 'secrets_unavailable', []);
   const stored = await storedParts(ctx.db, messageId);
   // The send-time withhold: an AI message before its first part.
@@ -254,11 +269,30 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
       continue;
     }
     checkCut(ctx);
+    const message = plan.parts[index] as OutboundMessage;
+    // The window again before each part: it may have closed while the earlier parts went out.
+    const window = await partWindow(ctx.db, {
+      conversationId: plan.conversationId,
+      kind: plan.channel.kind,
+      capabilities: plan.adapter.capabilities,
+      author: plan.author,
+      message: message.kind === 'template' ? 'template' : 'text',
+    });
+    if (!window.ok) {
+      failure = { code: window.code, retryable: false, retryAfterSeconds: null };
+      break;
+    }
     const result = await sendPart(
       plan.adapter,
       channel,
-      plan.target,
-      plan.parts[index] as OutboundMessage,
+      {
+        ...plan.target,
+        window: window.window,
+        standardWindowOpen: window.standardWindowOpen,
+        // The tag only for a member's message (`messagingTypeFor`); never for the AI's.
+        sentByHuman: plan.author === 'member',
+      },
+      message,
       index,
       messageId,
     );
@@ -284,6 +318,11 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
     await sendHooks.afterPart?.(index, messageId);
   }
   if (failure) {
+    // A revoked token (Graph code 190 and the other auth codes, `inbox/meta/errors.ts`): the
+    // channel `error` with `connection_revoked` and the administrators told once (TINB2S06).
+    if (revokesConnection(plan.channel.kind, failure.code)) {
+      await markConnectionRevoked(ctx.db, plan.channel.id, { requestId: ctx.actor.requestId });
+    }
     if (failure.retryable && !ctx.lastAttempt) {
       await releaseClaim(ctx.db, ctx.actor, messageId, failure.code);
       throw new SendRetryError(failure);
@@ -298,13 +337,32 @@ export async function runSend(ctx: JobContext, options: SendOptions = {}): Promi
   await markSent(ctx, messageId, plan, sent, at);
 }
 
+/** The tenant's feature keys that are on now (`callConnector` refuses a connector that is off). */
+export async function tenantFeatures(tenantId: string): Promise<readonly string[]> {
+  const runtime = await platformApi().tenant_runtime(tenantId);
+  return runtime?.features ?? [];
+}
+
 /**
  * The channel as its adapter takes it, with its secrets opened (the reply job's typing indicator
- * and read receipt use it too, TINB3S06); null when the secrets cannot be opened.
+ * and read receipt use it too, TINB3S06); null when the secrets cannot be opened. A channel with a
+ * connection gets a transport through `callConnector`, never a token (TINB2S04).
  */
-export function channelContextOf(tenantId: string, channel: SendChannel): ChannelContext | null {
+export async function channelContextOf(
+  db: TenantDb,
+  actor: Actor,
+  channel: SendChannel,
+): Promise<ChannelContext | null> {
+  const { tenantId } = db;
   let credentials: unknown = {};
-  if (channel.secretBox !== null && channel.secretBox !== undefined) {
+  if (channel.connectionId) {
+    // A channel with a connection sends through `callConnector`: the adapter gets a transport,
+    // never a token, and each part's call carries the part's key and the source `inbox`.
+    credentials = connectorTransport(db, actor, {
+      connectionId: channel.connectionId,
+      features: await tenantFeatures(tenantId),
+    });
+  } else if (channel.secretBox !== null && channel.secretBox !== undefined) {
     try {
       credentials = openChannelSecrets(tenantId, channel);
     } catch (error) {
@@ -551,10 +609,11 @@ async function releaseClaim(
 type GateVerdict =
   | { kind: 'send' }
   | { kind: 'hold'; afterSeconds: number }
-  | { kind: 'fail'; code: 'channel_disabled' | 'channel_paused' };
+  | { kind: 'fail'; code: 'channel_disabled' | 'channel_paused' | 'channel_unverified' };
 
 /**
- * The gates of a claimed message: the channel's status (`disabled` fails; `paused` holds, up to
+ * The gates of a claimed message: the channel's status (`disabled` fails; `paused` holds, and so
+ * does `unverified`, a mailbox nobody proved to be the tenant's (TINB2S16): up to
  * `PAUSED_GIVE_UP_HOURS` after the message was queued; `active` and `error` send, since a
  * mailbox in `error` may work again and its send reports its own code) and the email limit.
  */
@@ -565,10 +624,10 @@ async function checkGates(
 ): Promise<GateVerdict> {
   const status = plan.channel.status;
   if (status === 'disabled') return { kind: 'fail', code: 'channel_disabled' };
-  if (status === 'paused') {
+  if (status === 'paused' || status === 'unverified') {
     const queued = plan.queuedAt ? Date.parse(plan.queuedAt) : Date.now();
     if (Date.now() - queued >= PAUSED_GIVE_UP_HOURS * 3600_000) {
-      return { kind: 'fail', code: 'channel_paused' };
+      return { kind: 'fail', code: `channel_${status}` };
     }
     return { kind: 'hold', afterSeconds: PAUSED_RECHECK_SECONDS };
   }
@@ -751,7 +810,9 @@ async function touchRecords(
       }
       return values;
     });
-    if (plan.leadId) {
+    // An answer to a website visitor is nothing of a proven person's record (`leadPeople`).
+    const typed = UNPROVEN_KEY_CHANNELS.includes(plan.channel.kind);
+    if (plan.leadId && !(typed && (await leadPeople(ctx.db, plan.leadId)).proven)) {
       const l = bindings.lead.fields;
       await updateLatest(store, bindings.lead.typeId, plan.leadId, (row) => {
         const values: Record<string, unknown> = {};

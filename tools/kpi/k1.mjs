@@ -54,6 +54,15 @@ export function failuresOf(report) {
   return out;
 }
 
+/** One line per failed case, its title and the first line of its failure: a red reading names it. */
+export function failedLines(report) {
+  return (report.testResults ?? []).flatMap((file) =>
+    (file.assertionResults ?? [])
+      .filter((a) => a.status === 'failed')
+      .map((a) => `${a.title}: ${String(a.failureMessages?.[0] ?? '').split('\n')[0]}`),
+  );
+}
+
 /** Runs the suite through `pnpm test:contract` with the JSON reporter and extra environment. */
 const spawnSuite = (env) => (paths, outFile) => {
   spawnSync('pnpm', ['test:contract', ...paths, '--reporter=json', `--outputFile=${outFile}`], {
@@ -75,6 +84,7 @@ export function isolationRun(env = {}, exec = spawnSuite(env)) {
     if (existsSync(outFile)) {
       const report = JSON.parse(readFileSync(outFile, 'utf8'));
       Object.assign(seen, casesOf(report), { failures: failuresOf(report) });
+      for (const line of failedLines(report)) console.error(`K1 failed case: ${line}`);
     }
   };
   return { run, seen };

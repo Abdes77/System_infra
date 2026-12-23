@@ -1,9 +1,9 @@
 // The only way a block reaches data (docs/ARCHITECTURE.md §9, SPEC R41): hooks that read the
 // React context `@erp/runtime` provides. Blocks import no API client; the runtime supplies the
 // implementations (TanStack Query, actions, page state) through `BlockRuntimeContext`.
-import type { ResolvedRecordType, ResolvedView } from '@erp/config';
+import type { ResolvedDataSource, ResolvedRecordType, ResolvedView } from '@erp/config';
 import type { Plan } from '@erp/formula';
-import type { Expr } from '@erp/records/expr';
+import type { Expr, Scope as ExprScope } from '@erp/records/expr';
 import type { FieldValue, RecordRow, Values, ValuesPatch } from '@erp/records/model';
 import { createContext, useContext, useMemo } from 'react';
 import type {
@@ -225,18 +225,108 @@ export interface AskMessage {
   role: 'user' | 'assistant';
   content: string;
 }
-/** What a question gets: the answer text, and `step_limit` when the model gave none in six steps. */
+/**
+ * One part of an answer (`AnswerPart` of the API contract): the text, or a component the model
+ * chose. A component holds only references; every value is read again with the viewer's rights.
+ */
+export type AskPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'record'; typeId: string; id: string }
+  | { kind: 'table'; typeId: string; ids: string[]; fieldIds: string[] }
+  | {
+      kind: 'chart';
+      typeId: string;
+      /** The totals as the API takes them: a block's query, with the values it was bound to. */
+      query: TotalsQuery & { scope?: Pick<ExprScope, 'today' | 'page' | 'vars'> };
+      chart: 'bar' | 'line' | 'pie';
+    };
+
+/**
+ * What a question gets: the answer text, and `step_limit` when the model gave none in six steps or,
+ * in a stored conversation, in the time a question has.
+ */
 export interface AskAnswer {
   answer: string;
   stopped: 'done' | 'step_limit';
+  /** The answer as parts, when it came from a stored conversation. */
+  parts?: AskPart[];
 }
+
+/** A question inside a stored conversation. */
+export interface ConverseInput {
+  /** Null starts a new conversation. */
+  conversationId: string | null;
+  /** The caller's id of this question; asking it again answers the stored answer. */
+  messageId: string;
+  text: string;
+}
+/** The answer of a question inside a stored conversation; `answer` is its text parts. */
+export interface ConverseAnswer extends Omit<AskAnswer, 'stopped' | 'parts'> {
+  /** `declined`: the model declined; the question is stored, the answer has no parts. */
+  stopped: AskAnswer['stopped'] | 'declined';
+  parts: AskPart[];
+  conversationId: string;
+  /** The conversation's title (its first question, shortened). */
+  title: string;
+  /** The answer's position in the conversation. */
+  seq: number;
+  createdAt: string;
+}
+/** One conversation as the list shows it. */
+export interface ConversationItem {
+  id: string;
+  title: string;
+  updatedAt: string;
+  /** As stored: a conversation whose access changed is closed when it is next read. */
+  closed: boolean;
+}
+/** A page of the user's conversations, newest first; `nextCursor` is null on the last one. */
+export interface ConversationPage {
+  items: ConversationItem[];
+  nextCursor: string | null;
+}
+/** One stored message. */
+export interface ConversationMessage {
+  seq: number;
+  role: AskMessage['role'];
+  parts: AskPart[];
+  /** Null for a question. */
+  stopped: ConverseAnswer['stopped'] | null;
+  /** The answer drew on records the user may no longer read: it has no parts. */
+  withheld: boolean;
+  createdAt: string;
+}
+/** A stored conversation with its messages in order; a closed one has no messages. */
+export interface Conversation {
+  id: string;
+  title: string;
+  closed: boolean;
+  closedReason: 'access_changed' | null;
+  messages: ConversationMessage[];
+}
+
 /**
  * Read-only questions about the records the user may read (feature `ai.chat`). The server runs
  * the model; the last message must be the user's.
+ *
+ * `converse`, `list`, `get` and `remove` work on the user's stored conversations. They are all
+ * present or all absent: present only with the features `ai.history` and `ai.chat`, and never in a
+ * support session. Each rejects with a `BlockDataError`; its code is `HISTORY_UNAVAILABLE` when
+ * this session or preview stores nothing (ask with `ask` instead).
  */
 export interface AskRunner {
   /** Rejects with a `BlockDataError`; its code is `DAILY_LIMIT` when the day's questions are used up. */
   ask(messages: readonly AskMessage[]): Promise<AskAnswer>;
+  /**
+   * Also rejects with `CONVERSATION_CLOSED` (the user's access changed), `CONVERSATION_FULL` and
+   * `DAILY_LIMIT`.
+   */
+  converse?(input: ConverseInput): Promise<ConverseAnswer>;
+  /** The page after `cursor` (a `nextCursor` of this call); without one, the newest page. */
+  list?(cursor?: string): Promise<ConversationPage>;
+  get?(id: string): Promise<Conversation>;
+  /** Deletes the conversation with its messages. */
+  remove?(id: string): Promise<void>;
 }
 
 /** One member of the tenant as every member sees them: no email, no role. */
@@ -422,6 +512,41 @@ export interface ReportsRuntime {
   }): Promise<{ outputId: string }>;
 }
 
+/** The rows of a data source, as `dataSources.rows` answers them (docs/design/part-09.md 4.6). */
+export interface DataSourceRowsState {
+  status: LoadStatus;
+  columns: {
+    key: string;
+    name: Record<string, string>;
+    type: 'text' | 'number' | 'boolean' | 'date' | 'datetime';
+  }[];
+  /** One list of cells per row, in the order of `columns`. */
+  rows: (string | number | boolean | null)[][];
+  /** Whether the outside system answered more rows than these. */
+  truncated: boolean;
+  /** When the outside system answered them (ISO, UTC); null while there are none. */
+  fetchedAt: string | null;
+  /** A `VALIDATION` refusal keeps its `issues` (for example `dataSource` `upstream_status`). */
+  error: BlockDataError | null;
+  /** Asks the server again; it decides from its cache. */
+  refetch(): void;
+}
+
+/** The state of a data source the user is not given, or of a runtime without data sources. */
+export const DATA_SOURCE_UNAVAILABLE: DataSourceRowsState = Object.freeze({
+  status: 'error',
+  columns: [],
+  rows: [],
+  truncated: false,
+  fetchedAt: null,
+  error: Object.freeze({
+    code: 'NOT_FOUND',
+    reason: 'data_source_unavailable',
+    message: 'The data source is not available',
+  }),
+  refetch() {},
+});
+
 /** The open page as a block sees it. */
 export interface PageScope {
   pageId: string;
@@ -444,6 +569,18 @@ export interface BlockRuntime {
    * none. A query with a `viewId` reads only a view listed here.
    */
   views?: readonly ResolvedView[];
+  /**
+   * The data sources of the user's configuration (`ResolvedConfig.dataSources`) and their rows;
+   * absent without the feature `datasources.core` or its client.
+   */
+  dataSources?: {
+    list: readonly ResolvedDataSource[];
+    /** A data source not in `list` gives `DATA_SOURCE_UNAVAILABLE` and no call. */
+    useRows(
+      dataSourceId: string,
+      params: Readonly<Record<string, string | number | boolean | null>>,
+    ): DataSourceRowsState;
+  };
   /** A query with a `viewId` is expanded to the view's `records.list` query first. */
   useRecords(query: RecordsQuery | ViewRecordsQuery): RecordsState;
   useRecord(typeId: string, id: string | null): RecordState;
@@ -519,6 +656,23 @@ export function useTotals(query: TotalsQuery | ViewTotalsQuery): TotalsState {
 export function useView(viewId: string): ResolvedView | null {
   const views = useBlockRuntime('useView').views;
   return views?.find((v) => v.id === viewId) ?? null;
+}
+/** A data source of the user's configuration by its id; null when the runtime has none. */
+export function useDataSource(dataSourceId: string): ResolvedDataSource | null {
+  const dataSources = useBlockRuntime('useDataSource').dataSources;
+  return dataSources?.list.find((d) => d.id === dataSourceId) ?? null;
+}
+/**
+ * The rows of a data source for the values `params`; `DATA_SOURCE_UNAVAILABLE` when the runtime
+ * offers no data sources. A block that calls it names the feature `datasources.core`: the runtime
+ * member goes only with that feature, and the block boundary then unmounts the block.
+ */
+export function useDataSourceRows(
+  dataSourceId: string,
+  params: Readonly<Record<string, string | number | boolean | null>>,
+): DataSourceRowsState {
+  const dataSources = useBlockRuntime('useDataSourceRows').dataSources;
+  return dataSources ? dataSources.useRows(dataSourceId, params) : DATA_SOURCE_UNAVAILABLE;
 }
 /** The labels of records of one type (reference fields). */
 export function useLabels(typeId: string, ids: readonly string[]): LabelsState {
