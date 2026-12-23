@@ -94,6 +94,9 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   exchange_rates: { restore: 'restore' },
   // T14K: the country pack applied to each entity goes back with the entities it describes.
   country_pack_entities: { restore: 'restore' },
+  // T15K: the tax setup and the tax registrations go back with the entities they describe.
+  tax_entity_settings: { restore: 'restore' },
+  tax_registrations: { restore: 'restore' },
   // T15U: a wait for the tax provider goes back with its draft. `command_log` is `keep`, so a
   // restored wait may name a command that was already used; the retry ends such a wait (T15US08).
   // The provider account goes back with the entity it belongs to; it holds no secret.
@@ -154,6 +157,8 @@ export const TENANT_TABLES: Record<string, TenantTableInfo> = {
   // TSCH: the Calendly link holds a sealed signing key and the live webhook route; a rewind must
   // not undo them.
   schedule_calendly: { restore: 'keep' },
+  // T15K: the VAT checks, a record of what was asked outside.
+  tax_vat_checks: { restore: 'keep' },
   imports: { restore: 'restore' },
   import_chunks: { restore: 'restore' },
   // counter: sequences of issued numbers.
