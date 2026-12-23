@@ -321,10 +321,11 @@ const MAY_CHANGE = {
     /^The design is `docs\/design\/part-15\.md` \(D11: rules are code, rates are tenant data; D14: exact$/,
     /^provider: Storecove\)\. Nothing calls them yet and nothing changes for people using the app\. T15K$/,
     /\(`checkVatNumber`, the tax setup\) will call the VIES adapter/,
+    // from T14KS08, untrue since the applier `tax` of T15KS03a
+    /The list is empty today: part 15 adds `tax` \(T15K\), part 18 `chart` \(T18L\)\./,
   ],
-  // after T14KS08: the orchestrator adds here the sentences of T14K's documents that the tax applier
-  // makes untrue ("no applier exists yet"), each as a pattern under its file, and names them in the
-  // brief of T15KS10 (autobuild/PLAN_REVIEW.md, "The merge before the acceptance").
+  // after T14KS08: the sentences of T14K's documents that the tax applier makes untrue were looked
+  // for at the merge of its head; the one above is the only one.
   'docs/HOWTO.md': [],
   'docs/RUNBOOK.md': [],
 };
