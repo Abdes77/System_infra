@@ -63,3 +63,4 @@ A reviewer does not run the full `pnpm verify` (contract section 1).
 ## From steps that were built before
 
 - TADMS13a: a request that holds an `external_id` cannot be sent, and no move changes or clears that id. After `unclear` with an id in the row, the answer `again` must adopt that account, or first clear the id in its own write.
+- TADMS13a (review): pass `sentAt` of your own claim with every answer of a call. It is optional in `moveRequest`, and without it a late answer can meet a later claim or round with the same number of `attempt`.

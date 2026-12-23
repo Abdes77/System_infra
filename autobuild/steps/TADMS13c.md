@@ -77,3 +77,5 @@ settings between two runs, and count requests, tasks and events. A reviewer does
 ## From steps that were built before
 
 - TADMS04: `ads_slot_take` answers `shut` without writing anything (nobody queues at a closed platform) and refuses any isolation level but read committed; `ads_slot_used` is also false when the tenant has no place or its place holds another account id.
+- TADMS13a (review): a request that goes `waiting` (`slot`) to `ready` and back gets a new `reason_since` each time, so the 24 hours of Q41.1217 (passed over) would never end. Try the slot again without leaving `waiting`.
+- TADMS13a (review): `wantRequest` and `barRequest` write no audit row or event themselves; your change must.

@@ -66,3 +66,6 @@ two accounts or with an account nobody knows. A reviewer does not run the full `
 
 - TADMS13a: a request that holds an `external_id` cannot be sent, and no move changes or clears that id. After `unclear` with an id in the row, the answer `again` must adopt that account, or first clear the id in its own write.
 - TADMS04: `ads_slot_take` answers `shut` without writing anything (nobody queues at a closed platform) and refuses any isolation level but read committed; `ads_slot_used` is also false when the tenant has no place or its place holds another account id.
+- TADMS13a (review): pass `sentAt` of your own claim with every answer of a call. It is optional in `moveRequest`, and without it a late answer can meet a later claim or round with the same number of `attempt`.
+- TADMS13a (review): a request that goes `waiting` (`slot`) to `ready` and back gets a new `reason_since` each time, so the 24 hours of Q41.1217 (passed over) would never end. Try the slot again without leaving `waiting`.
+- TADMS11a: `sentAdvertiser` returns our own trade key; whoever calls `createAccount` replaces it with the platform's value.

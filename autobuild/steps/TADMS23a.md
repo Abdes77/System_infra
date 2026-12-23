@@ -75,3 +75,4 @@ that already belongs to a new round. A reviewer does not run the full `pnpm veri
 ## From steps that were built before
 
 - TADMS13a: for a request in `unclear` the `external_id` may be another tenant's account (case M5-1). Close only an account that has a row of this tenant.
+- TADMS13a (review): a request that was `made`, then given up (`refused`) and is `leaving` goes back to `made` when a wish cancels the leaving, with an account that was not usable. Decide whether such a leaving is cancelled or the wish waits for `left`.

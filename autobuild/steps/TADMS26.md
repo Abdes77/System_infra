@@ -76,3 +76,7 @@ rows, and later tracks reach exactly the functions they were promised.
 
 By an agent that did not see the work, on Opus at high effort. Do with `read` what wants `manage`, and with `manage` what wants
 `money`. Name tenant A and an id of B in every procedure. A reviewer does not run the full `pnpm verify` (contract section 1).
+
+## From steps that were built before
+
+- TADMS13a (review): `wantRequest` and `barRequest` write no audit row or event themselves; your change must.
