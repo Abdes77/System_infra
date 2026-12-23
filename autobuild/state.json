@@ -4,7 +4,16 @@
   "started_at": "2026-12-22T23:50:22Z",
   "runner": "016VpDmm1KqkSweCScQZq6uH",
   "lean": true,
-  "current": null,
+  "current": {
+    "id": "TS7CS09a",
+    "phase": "review",
+    "attempt": 2,
+    "base": "e8be33034ae7357d0ad40aaa39022e725109716e",
+    "issued": false,
+    "issued_at": "2026-12-23T14:15:21Z",
+    "idle": 0,
+    "review_try": 1
+  },
   "steps": {
     "TS7CS01": {
       "status": "done",
@@ -60,7 +69,7 @@
     },
     "TS7CS09a": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 2
     },
     "TS7CS09b": {
       "status": "todo",
@@ -119,5 +128,13 @@
     "TS7CS14"
   ],
   "watchdog": "trig_01EEfQaaRtaRF6wYHF98x92V",
-  "runner_started_at": "2026-12-22T23:50:24Z"
+  "runner_started_at": "2026-12-22T23:50:24Z",
+  "last_failure": {
+    "id": "TS7CS09a",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The agent changed files it must not touch: autobuild/steps/ts7c-checks.mjs (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/contract (protected for this step: make the code satisfy these files instead of changing them); packages/server/test/contract (protected for this step: make the code satisfy these files instead of changing them); docs/contracts (protected for this step: make the code satisfy these files instead of changing them); packages/db/migrations (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/registry/pools.test.ts (protected for this step: make the code satisfy these files instead of changing them); packages/db/test/hosting (protected for this step: make the code satisfy these files instead of changing them); tools (protected for this step: make the code satisfy these files instead of changing them); packages/db/src/migrate.ts (protected for this step: make the code satisfy these files instead of changing them); .github (protected for this step: make the code satisfy these files instead of changing them). They were restored. Do the work without editing them.",
+    "log": null,
+    "at": "2026-12-23T14:15:21Z"
+  }
 }

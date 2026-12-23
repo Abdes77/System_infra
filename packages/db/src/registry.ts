@@ -11,7 +11,12 @@
 // none, opens the sealed value itself and so fails when its key is not in that ring. No URL and no password
 // leaves this file but the return value of `databaseUrl`: errors are scrubbed, the one log line
 // names ids and the role only.
+//
+// A credential kept for 5 minutes is read again earlier when the database it names refuses the
+// role (`forgetCredential`) or does not answer (`rereadCredential`, at most once every 5 seconds):
+// a database that moved to its standby gets a new credential, and nothing is redeployed (TS7CS09a).
 import { createHash } from 'node:crypto';
+import { ownError } from './connection-failure.ts';
 import type { DatabaseEntry, DatabaseKind, DatabaseState, DbRole } from './contract.ts';
 import { UnknownDatabaseError } from './contract.ts';
 import { currentDbRole } from './db-role.ts';
@@ -24,6 +29,11 @@ import { scrubUrlError } from './url-scrub.ts';
 export const REGISTRY_LIST_TTL_MS = 60_000;
 /** How long an opened credential is kept, in milliseconds. */
 export const CREDENTIAL_TTL_MS = 5 * 60_000;
+/**
+ * How often the credential of a database that does not answer is read again at most, in
+ * milliseconds, per database and role in this process (`rereadCredential`).
+ */
+export const CREDENTIAL_REREAD_MS = 5_000;
 
 export interface ListDatabasesOptions {
   /** The role whose platform connection reads the list; default the process role. */
@@ -49,6 +59,8 @@ interface Entry<T> {
 
 const lists = new Map<string, Entry<DatabaseEntry[]>>();
 const credentials = new Map<string, Entry<string | null>>();
+/** The last `rereadCredential` of each credential: when it began, and its end (never a failure). */
+const rereads = new Map<string, { at: number; done: Promise<void> }>();
 /**
  * The kind of each database the lists named, by platform URL, role and id; kept past the list's
  * 60 seconds (a database never changes its kind), so a pool opened later still gets its size.
@@ -65,10 +77,14 @@ export function setRegistryClock(now?: () => number): void {
 export function resetRegistryCaches(): void {
   lists.clear();
   credentials.clear();
+  rereads.clear();
   kinds.clear();
 }
 
-/** The value of `key` while it is fresh, else `load()`; a failure or an unkept value is not kept. */
+/**
+ * The value of `key` while it is fresh, else `load()`; a failure or an unkept value is not kept.
+ * Callers that wait for one `load()` each get their own copy of its error (`ownError`).
+ */
 function cached<T>(
   map: Map<string, Entry<T>>,
   key: string,
@@ -78,7 +94,11 @@ function cached<T>(
 ): Promise<T> {
   const now = clock();
   const hit = map.get(key);
-  if (hit && hit.expiresAt > now) return hit.value;
+  const own = (value: Promise<T>): Promise<T> =>
+    value.catch((error: unknown) => {
+      throw ownError(error);
+    });
+  if (hit && hit.expiresAt > now) return hit.settled ? hit.value : own(hit.value);
   const value = load();
   const entry: Entry<T> = { expiresAt: now + ttlMs, value };
   map.set(key, entry);
@@ -89,7 +109,7 @@ function cached<T>(
     if (keep(v)) entry.settled = { value: v };
     else drop();
   }, drop);
-  return value;
+  return own(value);
 }
 
 /**
@@ -165,26 +185,29 @@ const openedKey = (databaseId: string, role: DbRole, env?: Env): string =>
   `${credentialKey(platformOf(role, env), databaseId, role)}\0${ringDigest(env)}`;
 
 /**
- * The opened credential of `role` for `databaseId`, or null when the role has none there. Only
- * the role's own row is ever read (`database_endpoint` answers the calling login role's) and it
- * opens only with the additional data of that row. A value that does not open throws `SealError`;
- * a malformed key ring throws `DbEnvError` before the platform is asked.
+ * Reads and opens the credential of `role` for `databaseId`; null when the role has none there.
+ * Only the role's own row is ever read (`database_endpoint` answers the calling login role's) and
+ * it opens only with the additional data of that row. A value that does not open throws
+ * `SealError`; a malformed key ring throws `DbEnvError` before the platform is asked.
  */
+function readCredential(databaseId: string, role: DbRole, env?: Env): Promise<string | null> {
+  return scrubbing(platformOf(role, env), async () => {
+    // The key ring first (TS6AS11): a malformed DATABASE_SECRET_KEYS is the one error of the
+    // lookup, naming the variable and the entry, before any platform call.
+    const keys = loadSecretKeys(env ?? process.env);
+    const sealed = await platformApi(role, env).database_endpoint(databaseId);
+    if (sealed === null) return null;
+    return openSecret(sealed, credentialAad(databaseId, role), keys);
+  });
+}
+
+/** `readCredential`, kept for 5 minutes. */
 function credentialOf(databaseId: string, role: DbRole, env?: Env): Promise<string | null> {
-  const platformUrl = platformOf(role, env);
   return cached(
     credentials,
     openedKey(databaseId, role, env),
     CREDENTIAL_TTL_MS,
-    () =>
-      scrubbing(platformUrl, async () => {
-        // The key ring first (TS6AS11): a malformed DATABASE_SECRET_KEYS is the one error of the
-        // lookup, naming the variable and the entry, before any platform call.
-        const keys = loadSecretKeys(env ?? process.env);
-        const sealed = await platformApi(role, env).database_endpoint(databaseId);
-        if (sealed === null) return null;
-        return openSecret(sealed, credentialAad(databaseId, role), keys);
-      }),
+    () => readCredential(databaseId, role, env),
     // A database without a credential of the role is asked again next time, not remembered.
     (url) => url !== null,
   );
@@ -192,11 +215,66 @@ function credentialOf(databaseId: string, role: DbRole, env?: Env): Promise<stri
 
 /**
  * Drops the cached credential of `role` for `databaseId`, so the next lookup reads it again (an
- * authentication failure after a rotated password, TS6AS04b).
+ * authentication failure after a rotated password, TS6AS04b; a fenced database, TS7CS09a). With
+ * `refused`, the URL the database refused, only a credential that is still that URL: one that a
+ * concurrent caller has replaced, or is reading right now, stays. Answers whether one was dropped.
  */
-export function forgetCredential(databaseId: string, role: DbRole, env?: Env): void {
-  if (role === 'dispatch') return;
-  credentials.delete(openedKey(databaseId, role, env));
+export function forgetCredential(
+  databaseId: string,
+  role: DbRole,
+  env?: Env,
+  refused?: string,
+): boolean {
+  if (role === 'dispatch') return false;
+  const key = openedKey(databaseId, role, env);
+  if (refused !== undefined && credentials.get(key)?.settled?.value !== refused) return false;
+  return credentials.delete(key);
+}
+
+/**
+ * Reads the credential of `role` for `databaseId` again because the database of `silent`, the URL
+ * it gave, does not answer. At most one read begins every `CREDENTIAL_REREAD_MS` per database and
+ * role, by the registry's clock; a caller within that time waits for the read under way, if any,
+ * and takes what is cached. The cached credential stays until another one was read, so a platform
+ * database that does not answer either changes nothing; this never throws for it.
+ * `read` tells whether this call asked the platform database, `moved` whether the credential is
+ * another one than `silent` now.
+ */
+export async function rereadCredential(
+  databaseId: string,
+  role: DbRole,
+  env: Env | undefined,
+  silent: string,
+): Promise<{ read: boolean; moved: boolean }> {
+  if (role === 'dispatch') return { read: false, moved: false };
+  const key = openedKey(databaseId, role, env);
+  const moved = (): boolean => {
+    const url = credentials.get(key)?.settled?.value;
+    return typeof url === 'string' && url !== silent;
+  };
+  if (moved()) return { read: false, moved: true };
+  const at = clock();
+  const last = rereads.get(key);
+  if (last && last.at + CREDENTIAL_REREAD_MS > at) {
+    await last.done;
+    return { read: false, moved: moved() };
+  }
+  const before = credentials.get(key);
+  const done = readCredential(databaseId, role, env).then(
+    (url) => {
+      // What another caller cached meanwhile was read later than this one: it stays.
+      if (url === null || credentials.get(key) !== before) return;
+      credentials.set(key, {
+        expiresAt: clock() + CREDENTIAL_TTL_MS,
+        value: Promise.resolve(url),
+        settled: { value: url },
+      });
+    },
+    () => {},
+  );
+  rereads.set(key, { at, done });
+  await done;
+  return { read: true, moved: moved() };
 }
 
 /** The URL the environment of `role` names for `databaseId` (any case), else undefined. */

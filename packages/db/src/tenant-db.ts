@@ -1,7 +1,8 @@
 // getTenantDb: the only way to tenant data (docs/contracts/tenancy.md §4.1). One connection pool
 // per database URL, at most `TENANT_POOL_MAX` of them, the least recently used ended first
 // (design part-30 2.3); the URL of a database comes from the environment or the registry's
-// sealed credential (registry.ts). The database of a tenant comes from `platform.tenants.database_id`
+// sealed credential (registry.ts), read again as soon as that database refuses the role or does not
+// answer (`renewedCredential`, TS7CS09a). The database of a tenant comes from `platform.tenants.database_id`
 // through `tenant_runtime` and is cached for a short time. A transaction of an app role has a
 // deadline (design part-02 2.10): 5 s in an API process, 30 s in a worker, none for the migrator.
 // Every transaction reads the tenant's storage state in its prologue; a write of an app role
@@ -12,7 +13,14 @@
 // design part-06 2.9), one for all its attempts.
 import { AsyncLocalStorage } from 'node:async_hooks';
 import postgres from 'postgres';
-import { markInTransaction } from './connection-failure.ts';
+import {
+  connectionLost,
+  failedToConnect,
+  markInTransaction,
+  ownError,
+  poolEnded,
+  refusedConnect,
+} from './connection-failure.ts';
 import type {
   DatabaseKind,
   DbRole,
@@ -42,6 +50,7 @@ import {
   forgetCredential,
   knownDatabaseKind,
   listDatabases,
+  rereadCredential,
 } from './registry.ts';
 import { takeTenantWorkPlace } from './tenant-work.ts';
 import { scrubUrlError } from './url-scrub.ts';
@@ -118,7 +127,7 @@ function poolMax(): number {
 
 interface Pool {
   sql: Sql;
-  /** Whether the URL came from a sealed credential (only such a pool is fetched again on 28P01). */
+  /** Whether the URL came from a sealed credential (only such a one is ever read again). */
   sealed: boolean;
   /**
    * Whether a connection of the pool has authenticated: always for an environment URL; for a
@@ -130,8 +139,8 @@ interface Pool {
 const pools = new Map<string, Pool>();
 /** A sealed URL's pool while its first connection is being proven, so it is opened once. */
 const openings = new Map<string, Promise<Sql>>();
-/** Every pool of a sealed URL, also once it left the map (a concurrent caller's 28P01, review). */
-const sealedPools = new WeakSet<Sql>();
+/** The URL of every pool of a sealed URL, also once it left the map (a concurrent caller's refusal). */
+const sealedUrls = new WeakMap<Sql, string>();
 
 /** Ends a pool that left the map: running queries get 5 s, then its connections are closed. */
 function endPool(sql: Sql): void {
@@ -153,7 +162,7 @@ function usePool(url: string): Sql | undefined {
  * driver's connection error; a later statement on it is refused (CONNECTION_ENDED).
  */
 function keepPool(url: string, pool: Pool): Sql {
-  if (pool.sealed) sealedPools.add(pool.sql);
+  if (pool.sealed) sealedUrls.set(pool.sql, url);
   pools.delete(url);
   pools.set(url, pool);
   const max = poolMax();
@@ -226,9 +235,54 @@ export function tenantPool(databaseId: string, role: DbRole, env?: Env): Sql {
 const isAuthFailure = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === '28P01';
 
-/** One log line of a refetched credential: the event and the database id and role only. */
-function logRefetch(databaseId: string, role: DbRole): void {
-  console.warn(`db.credential_refetch ${JSON.stringify({ databaseId, role })}`);
+/**
+ * Why the credential of a sealed URL is read again: the server refused the password (`auth`), it
+ * refused `CONNECT` (`fenced`, the old side of a switch), or it does not answer (`unreachable`).
+ */
+type RefetchReason = 'auth' | 'fenced' | 'unreachable';
+
+/**
+ * One log line of a credential read again: the event, the database id and the role, and for a side
+ * that is fenced or unreachable the reason. A refused password keeps the line it always had.
+ */
+function logRefetch(databaseId: string, role: DbRole, reason: RefetchReason): void {
+  const fields = reason === 'auth' ? { databaseId, role } : { databaseId, role, reason };
+  console.warn(`db.credential_refetch ${JSON.stringify(fields)}`);
+}
+
+/**
+ * After `failure` on a pool of `url`, a sealed URL of `databaseId`, before anything of the caller
+ * reached the server: whether the call may be made once more, on the pool of the credential as it
+ * is now (TS7CS09a). `unsent` tells how that is known: `begin` when the caller had sent nothing yet
+ * but perhaps `begin` (or `select 1` of a new pool), so a connection that broke counts too;
+ * `connect` for a single statement, which a broken connection may have carried, so only a failure to
+ * connect counts.
+ * A refusal (28P01, or `CONNECT` revoked) drops the credential while it is still `url`; a server that
+ * does not answer has it read again at most once every 5 seconds, and `again` is true only when it is
+ * another one by then. A pool that was ended under the caller (replaced or evicted by a concurrent
+ * one) took nothing: again, without any read. `read` tells whether this call dropped or read it.
+ */
+async function renewedCredential(
+  failure: unknown,
+  url: string,
+  unsent: 'begin' | 'connect',
+  databaseId: string,
+  role: DbRole,
+  env: Env | undefined,
+): Promise<{ again: boolean; read: boolean }> {
+  if (poolEnded(failure)) return { again: true, read: false };
+  const refusal = isAuthFailure(failure) ? 'auth' : refusedConnect(failure) ? 'fenced' : undefined;
+  if (refusal) {
+    const read = forgetCredential(databaseId, role, env, url);
+    if (read) logRefetch(databaseId, role, refusal);
+    return { again: true, read };
+  }
+  if (!failedToConnect(failure) && !(unsent === 'begin' && connectionLost(failure))) {
+    return { again: false, read: false };
+  }
+  const { read, moved } = await rereadCredential(databaseId, role, env, url);
+  if (read) logRefetch(databaseId, role, 'unreachable');
+  return { again: moved, read };
 }
 
 /**
@@ -287,11 +341,12 @@ async function sealedPool(
   }
   try {
     return await opening;
-  } catch (error) {
-    // A rotated password: the cached credential is dropped and read once more (design 2.3).
-    if (!refetch || !isAuthFailure(error)) throw error;
-    forgetCredential(databaseId, role, env);
-    logRefetch(databaseId, role);
+  } catch (shared) {
+    // Every caller that waited for this opening gets an error of its own (finding TS7C-F2).
+    const error = ownError(shared);
+    if (!refetch) throw error;
+    const { again } = await renewedCredential(error, url, 'begin', databaseId, role, env);
+    if (!again) throw error;
     return sealedPool(databaseId, role, env, false);
   }
 }
@@ -299,8 +354,8 @@ async function sealedPool(
 /**
  * The pool for one tenant database id and role. An id the environment names gets its pool at
  * once, without a registry call; any other id goes through the registry (`databaseUrl`), and a
- * pool of a sealed URL is handed out only once a connection of it has authenticated: on SQLSTATE
- * 28P01 the pool and the cached credential are dropped and the credential is fetched once more,
+ * pool of a sealed URL is handed out only once a connection of it has authenticated: when the
+ * server refuses it or does not answer, the credential is read once more (`renewedCredential`),
  * before any statement of the caller.
  * Internal to this package; never exported from `@erp/db`.
  */
@@ -311,38 +366,37 @@ export async function openTenantPool(databaseId: string, role: DbRole, env?: Env
 }
 
 /**
- * After `failure` on `sql` before any statement of the caller reached the server: when it is an
- * authentication failure (28P01) on a pool of a sealed URL, drops the pool and the cached
- * credential and answers the pool of the credential read once more; else undefined. A pool a
- * concurrent caller already dropped (or one evicted meanwhile) is not dropped twice: this caller
- * gets the pool of the credential as it is now, itself read once more on another 28P01.
+ * After `failure` on `sql` before any statement of the caller reached the server: when the
+ * credential of its sealed URL was renewed (`renewedCredential`), drops the pool and answers the
+ * pool of the credential as it is now; else undefined, and the caller throws `failure`. A pool of
+ * an environment URL is never replaced. Of concurrent callers one drops the credential; the others
+ * get the pool of the one it reads, itself read once more when that is refused too.
  */
-async function poolAfterAuthFailure(
+async function poolAfterFailure(
   sql: Sql,
   failure: unknown,
+  unsent: 'begin' | 'connect',
   databaseId: string,
   role: DbRole,
   env: Env | undefined,
 ): Promise<Sql | undefined> {
-  if (!isAuthFailure(failure) || !sealedPools.has(sql)) return undefined;
-  let dropped = false;
-  for (const [url, pool] of pools) {
-    if (pool.sql !== sql) continue;
+  const url = sealedUrls.get(sql);
+  if (url === undefined || environmentUrl(databaseId, role, env) !== undefined) return undefined;
+  const { again, read } = await renewedCredential(failure, url, unsent, databaseId, role, env);
+  if (!again) return undefined;
+  if (pools.get(url)?.sql === sql) {
     pools.delete(url);
     endPool(sql);
-    forgetCredential(databaseId, role, env);
-    logRefetch(databaseId, role);
-    dropped = true;
-    break;
   }
-  return sealedPool(databaseId, role, env, !dropped);
+  return sealedPool(databaseId, role, env, !read);
 }
 
 /**
  * One statement on `sql`, the pool `openTenantPool(databaseId, role, env)` answered, outside any
- * transaction. When a rotated password refuses a new connection of a warm sealed pool (28P01), the
- * statement has not reached the server: the pool and the credential are dropped and it runs once
- * more on the credential read once more. Internal to this package (storage.ts, testing.ts,
+ * transaction. When a new connection of a warm sealed pool is refused or gets no answer, or the pool
+ * was ended before it took the statement, the statement has not reached the server: it runs once
+ * more on the credential as it is then (`renewedCredential`). A connection that breaks later may
+ * have carried it: never repeated. Internal to this package (storage.ts, testing.ts,
  * `purgeTenantData`).
  */
 export async function tenantStatement(
@@ -357,7 +411,7 @@ export async function tenantStatement(
   try {
     return await sql.unsafe(text, params as never[]);
   } catch (failure) {
-    again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
+    again = await poolAfterFailure(sql, failure, 'connect', databaseId, role, env);
     if (!again) throw failure;
   }
   return again.unsafe(text, params as never[]);
@@ -626,10 +680,11 @@ async function onDatabase<T>(
       entered,
     );
   } catch (failure) {
-    // A rotated password refused a new connection of a sealed pool before the transaction began,
-    // so `fn` has not run: the credential is read once more and the transaction runs once more.
+    // The database refused the connection of a sealed pool, or it did not answer, before the
+    // transaction began, so `fn` has not run: when the credential read once more allows it, the
+    // transaction runs once more.
     if (attempt.started) throw failure;
-    again = await poolAfterAuthFailure(sql, failure, databaseId, role, env);
+    again = await poolAfterFailure(sql, failure, 'begin', databaseId, role, env);
     if (!again) throw failure;
   }
   return transactionOn(

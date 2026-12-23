@@ -2,10 +2,18 @@
 // `SERVICE_UNAVAILABLE`, and what stays an internal error. Errors shaped as the driver gives them
 // (`postgres`: Node's socket errors, `PostgresError` with `code` and `severity`); the request-path
 // tests of both servers produce the real ones.
-import { createServer } from 'node:net';
+import { connect, createServer } from 'node:net';
 import postgres from 'postgres';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { markInTransaction, raisedInTransaction } from '../src/connection-failure.ts';
+import {
+  connectionLost,
+  failedToConnect,
+  markInTransaction,
+  ownError,
+  poolEnded,
+  raisedInTransaction,
+  refusedConnect,
+} from '../src/connection-failure.ts';
 import { authDb, isDbUnavailable } from '../src/index.ts';
 import { dbUrlEnv } from '../src/testing.ts';
 
@@ -72,6 +80,129 @@ describe('isDbUnavailable', () => {
     expect(() => markInTransaction('x')).not.toThrow();
     expect(() => markInTransaction(Object.freeze(new Error('x')))).not.toThrow();
     expect(raisedInTransaction(null)).toBe(false);
+  });
+});
+
+// Finding TS7C-F7: a host name with several addresses that all refuse gives Node's `AggregateError`
+// with the `code` of the first one and no `syscall`; its `errors` are judged.
+describe('a host name with several addresses', () => {
+  /** An `AggregateError` as Node raises it: the first error's code, no syscall. */
+  const aggregate = (...errors: Error[]): Error =>
+    Object.assign(new AggregateError(errors), { code: (errors[0] as { code?: string }).code });
+
+  it('is unavailable when every address failed to connect', async () => {
+    const server = createServer();
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    // The real one: a name of two addresses, on a port nothing listens on.
+    const real = await new Promise<Error>((resolve) => {
+      const addresses = [
+        { address: '127.0.0.1', family: 4 },
+        { address: '127.0.0.2', family: 4 },
+      ];
+      connect({
+        host: 'two-addresses.test',
+        port,
+        autoSelectFamily: true,
+        lookup: (_host, _options, found) => {
+          (found as unknown as (e: null, a: typeof addresses) => void)(null, addresses);
+        },
+      }).once('error', resolve);
+    });
+    expect(real).toBeInstanceOf(AggregateError);
+    expect(real).toMatchObject({ code: 'ECONNREFUSED' });
+    expect((real as { syscall?: string }).syscall).toBeUndefined();
+    expect(isDbUnavailable(real)).toBe(true);
+    expect(failedToConnect(real)).toBe(true);
+    // One without an answer, one without a way to it.
+    const mixed = aggregate(socketError('ENETUNREACH'), socketError('ETIMEDOUT'));
+    expect(isDbUnavailable(mixed)).toBe(true);
+    expect(failedToConnect(mixed)).toBe(true);
+  });
+
+  it('is not with another error among them, with none, or after begin', () => {
+    for (const error of [
+      aggregate(socketError('ECONNREFUSED'), new Error('certificate')),
+      aggregate(socketError('ECONNREFUSED'), socketError('EACCES')),
+      aggregate(socketError('ECONNREFUSED'), socketError('ECONNRESET', 'read')),
+      Object.assign(new AggregateError([]), { code: 'ECONNREFUSED' }),
+      // Without a code it is no error of a socket: somebody's collection.
+      new AggregateError([socketError('ECONNREFUSED')]),
+    ]) {
+      expect(isDbUnavailable(error)).toBe(false);
+      expect(failedToConnect(error)).toBe(false);
+    }
+    const started = aggregate(socketError('ECONNREFUSED'), socketError('ECONNREFUSED'));
+    markInTransaction(started);
+    expect(isDbUnavailable(started)).toBe(false);
+    expect(failedToConnect(started)).toBe(false);
+  });
+});
+
+// TS7CS09a: what allows a sealed credential to be read again (tenant-db.ts).
+describe('the kinds of a connection failure', () => {
+  const driverError = (code: string): Error => Object.assign(new Error('write'), { code });
+  /** Which of the four hold for `error`. */
+  const kinds = (error: unknown): string[] =>
+    Object.entries({ failedToConnect, connectionLost, refusedConnect, poolEnded })
+      .filter(([, holds]) => holds(error))
+      .map(([name]) => name);
+
+  it.each([
+    ['a refused address', socketError('ECONNREFUSED'), ['failedToConnect', 'connectionLost']],
+    ['no way to the host', socketError('EHOSTUNREACH'), ['failedToConnect']],
+    ['the connect timeout', driverError('CONNECT_TIMEOUT'), ['failedToConnect']],
+    ['a server that starts', serverError('57P03', 'FATAL'), ['failedToConnect', 'connectionLost']],
+    ['a reset while reading', socketError('ECONNRESET', 'read'), ['connectionLost']],
+    ['a timeout while reading', socketError('ETIMEDOUT', 'read'), ['connectionLost']],
+    ['a closed connection', driverError('CONNECTION_CLOSED'), ['connectionLost']],
+    ['a backend that was ended', serverError('57P01', 'FATAL'), ['connectionLost']],
+    ['CONNECT revoked', serverError('42501', 'FATAL'), ['refusedConnect']],
+    ['a pool that was ended', driverError('CONNECTION_ENDED'), ['poolEnded']],
+    ['a privilege of a statement', serverError('42501', 'ERROR'), []],
+    ['a statement that failed', serverError('23505', 'ERROR'), []],
+    ['no error at all', { code: 'ECONNREFUSED', syscall: 'connect' }, []],
+  ] as [string, unknown, string[]][])('%s', (_name, error, expected) => {
+    expect(kinds(error)).toEqual(expected);
+    // After `begin` none of them holds.
+    markInTransaction(error);
+    expect(kinds(error)).toEqual([]);
+  });
+
+  it('EHOSTUNREACH and ENETUNREACH are unavailable, only of a connect', () => {
+    for (const code of ['EHOSTUNREACH', 'ENETUNREACH']) {
+      expect(isDbUnavailable(socketError(code))).toBe(true);
+      expect(isDbUnavailable(socketError(code, 'read'))).toBe(false);
+    }
+  });
+});
+
+// Finding TS7C-F2: one promise, several callers, an error for each.
+describe('ownError', () => {
+  it('copies class, text and properties; a mark of the copy stays with it', () => {
+    class Refused extends Error {
+      override name = 'Refused';
+    }
+    const error = Object.assign(new Refused('no'), { code: '57P03', severity: 'FATAL' });
+    const own = ownError(error) as typeof error;
+    expect(own).not.toBe(error);
+    expect(own).toBeInstanceOf(Refused);
+    expect(own).toMatchObject({ name: 'Refused', message: 'no', code: '57P03', severity: 'FATAL' });
+    expect(own.stack).toBe(error.stack);
+    expect(Object.keys(own)).not.toContain('stack');
+    markInTransaction(own);
+    expect(isDbUnavailable(own)).toBe(false);
+    expect(isDbUnavailable(error)).toBe(true);
+    // A mark the error already has goes along.
+    expect(raisedInTransaction(ownError(own))).toBe(true);
+    const socket = ownError(socketError('ECONNREFUSED'));
+    expect(socket).toMatchObject({ code: 'ECONNREFUSED', syscall: 'connect' });
+    const several = ownError(
+      Object.assign(new AggregateError([socketError('ETIMEDOUT')]), { code: 'ETIMEDOUT' }),
+    );
+    expect(isDbUnavailable(several)).toBe(true);
+    expect(ownError('text')).toBe('text');
   });
 });
 
