@@ -1,9 +1,23 @@
-# TIMPV1S10 · Documents
+# TIMPV1S10a · Documents
 
 ## Gate note
 
 This step changes documents only. The gate runs its document checks and `node tools/verify.mjs --only check`.
 It neither runs nor asks for a full `pnpm verify`.
+
+## Take over first (why this step replaces TIMPV1S10)
+
+TIMPV1S10 wrote every document and stopped, because one check of its plan was out of date: it did not know
+that TIMPV1S05a had to add the one feature key to `packages/api-contract/test/contract.test.ts`,
+`packages/server/src/testing.ts` and `packages/server/test/billing/support.ts`. The check now allows these three,
+and a second one (from TIMPV1S05a) holds them to the one key. You may not touch them.
+
+The work is kept: `git apply autobuild/failed/TIMPV1S10.patch` puts it back; if its lines in `docs/DECISIONS.md` are
+there already, leave that file out (`--exclude=docs/DECISIONS.md`) and look that no line is there twice. The old
+report is `autobuild/failed/TIMPV1S10.blocked-report.md`: carry what still holds into yours. Read the documents once
+against this brief, repair what is wrong, name this step TIMPV1S10a where they name the step (`TIMPV1S10` may
+stay as part of that name), run all checks, and report. BUILD_REPORT says in one line that S05, S07, S09 and S10
+were replaced by S05a, S07a, S09a and S10a, with S06b added, and why.
 
 ## Outcome
 
@@ -48,7 +62,7 @@ Added sections or lines only (rule 4 of `autobuild/CHAIN.md`); only the two wron
   competing product may read a customer's data at that customer's request. Until this is ticked: no account,
   no app, no live check, and `intake.pipedrive` stays off. Only then a test account with sample data, its token as
   `INTAKE_PIPEDRIVE_TOKEN`, `pnpm test:live intake-pipedrive`, and the facts to check live (S01's "Not confirmed").
-- **autobuild/UI_DEFERRED.md** (this brief names it): rows `| TIMPV1 | TIMPV1S10 | … | … |`, at least four: the
+- **autobuild/UI_DEFERRED.md** (this brief names it): rows `| TIMPV1 | TIMPV1S10a | … | … |`, at least four: the
   platform picker, the token field, the objects with counts and a choice, the progress with the reason for a
   wait. Procedures: "TIMPS's and TIMPVW's, not built yet".
 - **docs/BUILD_REPORT.md**, new last section `## Final build, track TIMPV1`: what was built, a table of the steps S01
@@ -56,7 +70,7 @@ Added sections or lines only (rule 4 of `autobuild/CHAIN.md`); only the two wron
   time and counts; `pnpm kpi:k6 --gate`; `pnpm test:e2e` "run at the track's closing"), KIMP20 to KIMP22 and K6 with
   target, reading and verdict, K1 and K2, `Not verified` (no live answer of Pipedrive was ever seen; the daily
   budget cannot be read; what S07 or S08 left open), `Frozen clauses changed: none`, `Deploy: nothing`.
-- **docs/DECISIONS.md**: in the track's section one line per decision S1 to S12, `- TIMPV1S10 (S1): …`, saying what
+- **docs/DECISIONS.md**: in the track's section one line per decision S1 to S12, `- TIMPV1S10a (S1): …`, saying what
   holds in the code now.
 
 ## Do not change

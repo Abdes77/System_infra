@@ -1,0 +1,349 @@
+diff --git a/autobuild/UI_DEFERRED.md b/autobuild/UI_DEFERRED.md
+index 28c87f158..acaa68807 100644
+--- a/autobuild/UI_DEFERRED.md
++++ b/autobuild/UI_DEFERRED.md
+@@ -320,3 +320,14 @@ The rows of "Screens for later" in `autobuild/SPEC.md` of track TKNW (owner rule
+ | TKNW | TKNWS13b | Knowledge page: the facts by category, edit, archive, pin, reorder, add by hand; each website fact with its quote and page | `knowledge.items.list`, `knowledge.items.create`, `knowledge.items.update`, `knowledge.items.archive`, `knowledge.items.pin` (`knowledge.items.*`) |
+ | TKNW | TKNWS13b | Website source: address, "Read the site now", status, last run, pages found, error | `knowledge.sources.list`, `knowledge.sources.add`, `knowledge.sources.crawl`, `knowledge.sources.remove` (`knowledge.sources.*`) |
+ | TKNW | TKNWS13b | A search box to try what the AI would find for a question | `knowledge.search` |
++
++### Track TIMPV1 (reading from a connected platform), added by TIMPV1S10
++
++The "Screens for later" of `autobuild/SPEC.md` of track TIMPV1 (design section 8). No procedure of these exists yet.
++
++| Track | Step | What the screen must do | API procedures |
++| --- | --- | --- | --- |
++| TIMPV1 | TIMPV1S10 | Platform picker: the platforms whose feature is on, and which way each is connected | TIMPS's and TIMPVW's, not built yet |
++| TIMPV1 | TIMPV1S10 | Token field with a help text per vendor: where to find the token, that it can write and that the app only reads; test the connection, "sign in again" when it is refused | TIMPS's and TIMPVW's, not built yet |
++| TIMPV1 | TIMPV1S10 | The objects of the platform with counts where the vendor tells them (Pipedrive tells none) and a choice of what to import, under catalog names | TIMPS's and TIMPVW's, not built yet |
++| TIMPV1 | TIMPV1S10 | Progress of a read per object: rows so far, waiting with the reason (rate limit, daily quota, vendor unavailable), stopped with the reason and what was left out, resume | TIMPS's and TIMPVW's, not built yet |
+diff --git a/docs/ARCHITECTURE.md b/docs/ARCHITECTURE.md
+index ff681b5d8..835802906 100644
+--- a/docs/ARCHITECTURE.md
++++ b/docs/ARCHITECTURE.md
+@@ -7848,3 +7848,130 @@ page, day and open points of each member. Nothing imports the package yet.
+ added to `AdsWire`), the two calls that make a call-to-action portfolio (`/creative/cta/recommend/`,
+ `/creative/portfolio/create/`) with a way to hand its id to `createAd`, and the live tool
+ `tools/ads/live-tiktok.mjs`.
++
++## Reading from a connected platform (track TIMPV1)
++
++The code by which the app reads from a platform a customer connected: a *source* per vendor, one *runner* between
++it and the connector gate, a test kit, and the first vendor, Pipedrive. There is no migration, no table, no
++procedure, no job and no screen: nothing in the app starts a read yet. The design is
++`docs/design/part-40-sources.md`, with the lines V1 to V11 of `docs/design/part-40-sources-review.md`, which win
++where they differ. How to add a vendor: `docs/HOWTO.md`, "Add a source to read from"; what can go wrong:
++`docs/THREAT_MODEL.md`, "Data from a connected platform (track TIMPV1)".
++
++### Files
++
++In `packages/server/src/intake/sources/`:
++
++| File | Holds |
++| --- | --- |
++| `define.ts` | the types (`IntakeSource`, `SourceContext`, `ReadState`, the codes), `SOURCE_LIMITS`, `defineIntakeSource`, `intakeSources()`, `getIntakeSource(key)` |
++| `table.ts` | the three table types of part 40 section 14.1, until they are imported from `@erp/intake` |
++| `cells.ts` | `cellOf`, `uniqueColumns`, `joinFields`, `choiceCell`, `isoTime`, `cleanText`; pure |
++| `answer.ts` | `readAnswer`, the one reader of a vendor's answer inside an operation's `read`; imports types only |
++| `wait.ts` | `nextWait`, pure |
++| `run.ts` | the runner: `openSource`, `askSource`, `readPage`, `readSlice`; the only code between a source and `callConnector` |
++| `pipedrive.ts` | the source `pipedrive` |
++| `index.ts` | loads the connectors, then one import line per source |
++
++The connector is `packages/server/src/connectors/types/pipedrive.ts`; `'import'` is one more word of
++`ConnectorCallSource` in `connectors/call.ts`, the track's only change there.
++
++### A source and its runner
++
++- **`defineIntakeSource`** registers a source and throws for a repeated or malformed key, an unknown feature or
++  connector, an operation that is not `import_*` or that a connector of it lacks, a connector that belongs to
++  another source, and a pace outside its limits (`maxCalls` times `timeoutMs` at most 12,000 ms).
++- A source holds no database, no connection id and no token. Its one ability is `ctx.call(operation, input)`,
++  bound to one connection and to the operations it names; at most `pace.maxCalls` calls a question.
++- **`openSource`**`(db, actor, { connectionId, source, features })` answers `connection_off` unless the connection
++  exists in this tenant, is active, is of one of the source's connectors, and `connectors.core`, the connector's
++  feature and the source's are on. It does not check what the person may do.
++- **`askSource`** asks one question that is not a page of rows (`account`, `objects`, `fields`, `pipelines`,
++  `users`, `files`), one answer and a cursor at a time.
++- **`readPage`** reads one page of one object and checks it: at most 1,000 rows and 500 columns, the columns of the
++  saved fields, one non-empty id per row, a cursor that is not the one just used. A cell over 100,000 characters is
++  cut and counted.
++- **`readSlice`** reads pages until the object ends, its time is used, the vendor refuses or a limit is reached, and
++  hands each page with the new state to `onPage`, which saves both or neither. It answers `done`, `again` (with
++  `afterSeconds`) or `stopped` (with a code). On `too_large` it halves the size down to 1; after two timeouts in a
++  row too.
++
++### The way of one page
++
++1. `readSlice` checks the saved state (a state it cannot have written is `cursor_expired`, before any request) and,
++   for a connector that signs in, refreshes a token that would run out meanwhile.
++2. A page starts only while the time used, the wait still due and the worst case of a page fit into 15 s.
++3. The source's `read` builds the input from the cursor and calls `ctx.call`; the runner calls `callConnector`
++   with `source: 'import'`, so each request passes the gate and leaves a call record, an audit row and an event (a
++   call refused before a request is built leaves none).
++4. The operation's `read` parses the answer with `readAnswer`; the source turns the rows into cells.
++5. The runner judges and cleans the page, adds it to the counts and hands it to `onPage`. The state moves only
++   when `onPage` returned: a stopped read repeats at most the page it was in.
++
++**`ReadState`** is plain JSON the caller stores between two slices: `cursor`, `done`, `mark`, `notBefore`, `size`,
++`rows`, `bytes`, `cutCells`, `emptyPages`, `emptyInAll`, `refusals` and `waitedMs`. All of it must be saved.
++
++**`nextWait`**`(code, tries, firstRefusedAt, now)` retries only `rate_limited` and `unavailable`: after 30, 60,
++120, 240, 480 and then 900 s, hourly after one hour, not after 24 hours, with up to a tenth added. After an hour
++`rate_limited` is called `quota_spent`. Every other code stops at once. No `Retry-After` header is read.
++
++### Codes
++
++| Code | When |
++| --- | --- |
++| `signed_out` | 401, a failed or missing sign-in, secrets that cannot be opened |
++| `not_allowed` | 403 |
++| `not_found` | 404, an object or a question the source does not have |
++| `rate_limited` | 429 |
++| `quota_spent` | an hour of 429 and on, or a week of waits in all for one read |
++| `unavailable` | a timeout, a 5xx, a fault of our own database |
++| `cursor_expired` | the source says the place is gone (the vendor refuses a used cursor, a row moved, a damaged cursor or state): the object is read anew |
++| `too_large` | an answer over 4 MiB, or a page of too many characters, still so at size 1 |
++| `bad_answer` | anything unreadable, outside a limit, or thrown by the source |
++| `connection_off` | the connection is missing, switched off or of another connector, or a feature is off |
++| `refused` | every other refusal, among them a call the source may not make |
++| `too_many_rows`, `too_many_bytes` | only from `readSlice`: the object passed 250,000 rows or 524,288,000 bytes of cells; what was read stays |
++
++### Limits
++
++`SOURCE_LIMITS`: an answer 4,194,304 bytes; a page 1,000 rows, 500 columns; 500 fields; an object key 200 and a
++cursor or mark 65,536 characters each; a cell 100,000; a slice 15 s; `waitMs` of a page a day. In `run.ts`: an id
++500 characters; 6,000 pages without rows in a row and 500,000 in all; a week of vendor waits in one read. In the
++Pipedrive source: 64,000,000 characters of cells a page and 20,000 descriptions of fields in one answer.
++
++### Pipedrive
++
++Feature `intake.pipedrive`, off and in no plan. Connector `pipedrive`: host `api.pipedrive.com`, one secret `token`
++sent as `x-api-token`; operations `import_account`, `import_page` (version 2), `import_page_v1`, `import_fields`,
++`import_pipelines`, `import_users`, `import_files`, and `current_user` for the connection test; every one is a GET.
++The source reads `organizations`, `persons`, `deals`, `leads`, `activities`, `notes`, `products` and
++`deal_products` (lines, for at most 100 deals a call), with fields, pipelines, users and the list of files, one call
++a page, 500 rows (files 100), 250 ms between calls. Archived deals and leads are read from their own lists.
++Changes are read by `updated_since` except `deal_products` (`full`); archived leads older than `since` are dropped
++here. A read of changes does not say that a deal was deleted. "Stop at half of the daily budget" is not built,
++because no header shows that budget. It is proven against a made-up vendor only; Pipedrive was never called.
++
++### What holds for V1 to V11
++
++| Line | In the code |
++| --- | --- |
++| V1 | a failed `ctx.call` keeps the vendor's `status`; the Pipedrive source makes a 400 on a used cursor `cursor_expired` |
++| V2 | `readAnswer`: strict UTF-8, JSON, at most 64 levels; empty 204 or 304 is no rows. What an operation or a source throws is `bad_answer`; a fault of our own database is `unavailable` |
++| V3 | U+0000 and broken surrogate halves are removed from all text the runner lets through; an id or cursor left empty is `bad_answer` |
++| V4 | `maxCalls` times the timeout is at most 12 s; the token is refreshed first and counted; a slice is 15 s; a slice or question whose time went into the refresh asks nothing |
++| V5 | `connection_missing`, `connection_disabled` and `connector_off` are `connection_off`, also in the middle of a read |
++| V6 | `account` gives the vendor account; Pipedrive: `company_id` and the company's name from `users/me` |
++| V7 | a cursor and a mark hold at most 65,536 characters each |
++| V8 | `Paged` and `SourcePage` carry `notices`: codes, object keys, columns and counts |
++| V9 | the kit needs three pages of the largest object and deletes a row between two pages of every list read by offset; Pipedrive asks the last row again and compares its id |
++| V10 | `registry.test.ts` has `KEYS`, `KEYS_WITH_OAUTH` and `SAMPLE_SETTINGS`, one line each per vendor |
++| V11 | `waitMs` up to a day, given together with the rows; a page that works ends the count of refusals; at most 500 fields; an object key at most 200 characters; one source per connector |
++
++### What the later tracks add
++
++- **TIMPVW** (connected platforms in the import): the job that calls `readSlice`; the check of the person's right
++  at the start and in each slice; rows and state saved in one `commitChange`; staging by source id; a bound on an
++  `onPage` that always fails and on the pages and cursors of `askSource`; places for deleted ids and for the vendor
++  account; the profiles; the procedures the screens call.
++- **TIMPVH** (hosts and clients that belong to a customer): the gate rule for a host and a client per connection,
++  and `ConnectorOperation.sources`, so that a workflow step can no longer call an `import_*` operation.
+diff --git a/docs/BUILD_REPORT.md b/docs/BUILD_REPORT.md
+index d363a99cf..5c60cd25d 100644
+--- a/docs/BUILD_REPORT.md
++++ b/docs/BUILD_REPORT.md
+@@ -4543,3 +4543,60 @@ docs/KPI_LOG.md). The gate's reading is the last K6 row there; the tool names it
+ 
+ Not verified: KAD14 proves the shapes against TikTok's pages, not against TikTok. Nothing was sent to TikTok; the
+ live check is TADT-5 in `docs/HUMAN_TODO.md`, and its tool is built by TADT2. `pnpm test:e2e` runs at closing.
++
++## Final build, track TIMPV1
++
++The interface by which the app reads from a platform a customer connected, the runner that drives it through the
++connector gate, the kit that proves any source against a made-up vendor, and Pipedrive as the first one
++(`docs/ARCHITECTURE.md`, "Reading from a connected platform (track TIMPV1)"). Nothing changes for people using the
++app: `intake.pipedrive` is off and nothing starts a read. No migration, no procedure, no job, no screen. No file
++was copied and no dependency added.
++
++| Step | What | State | Full `pnpm verify` of the step |
++| --- | --- | --- | --- |
++| TIMPV1S01 | Facts of Pipedrive and of the code; one list in `registry.test.ts` | done | not run, one test file and decisions |
++| TIMPV1S02 | Types, cells, waiting | done | exit 0, 1845 s |
++| TIMPV1S03 | The kit first | done | not run, its cases waited for the runner |
++| TIMPV1S04 | The runner | done | exit 0, 2363 s |
++| TIMPV1S05 | The Pipedrive fake and connector | blocked (three shared key lists were closed to it), replaced by TIMPV1S05a | exit 1, 1874 s |
++| TIMPV1S05a | The same, with the three lists | done | exit 0, 2178 s |
++| TIMPV1S06 | The Pipedrive source | done | exit 0, 2154 s |
++| TIMPV1S06b | The kit takes an object with a fixed field list (added) | done | not run, test files only |
++| TIMPV1S07a | Large and long: 25,000 rows, 100 stops (S07) | done | not run, test files only |
++| TIMPV1S08 | Harden | done, one finding open at medium | exit 0, 1816 s |
++| TIMPV1S09a | Acceptance and the live test file (S09) | done | exit 0, 1846 s |
++| TIMPV1S10 | Documents | this section | not run, documents only |
++
++| Command (TIMPV1S09a) | Result |
++| --- | --- |
++| `pnpm verify` | exit 0 in 1846 s: 1,612 test files (1,585 passed, 0 failed, 27 skipped), 63,014 tests (62,965 passed, 0 failed, 49 skipped) |
++| `pnpm test packages/server/test/intake/sources` | exit 0: 10 files, 713 tests |
++| `ERP_SLOW_TESTS=1 pnpm test packages/server/test/intake/sources/long.slow.test.ts` | exit 0: 4 tests; 25,000 rows, 0 missing, 0 repeated |
++| `pnpm accept:run --only check:selftest,frozen:reviewed,e2e-gate:reviewed --strict` | exit 0 |
++| `pnpm kpi:k6 --gate` | exit 0: navigation p95 74.7 ms, shell 319.77 kB gzip |
++| `pnpm test:live intake-pipedrive` | exit 0, the test skipped: no token |
++| `pnpm test:e2e` | run at the track's closing |
++
++| Measure | Target | Reading | Verdict |
++| --- | --- | --- | --- |
++| KIMP20: complete reading, stopped after every page | 100 % of the fake's rows, each once | 100 %: 2,682 rows, 0 missing, 0 repeated; 18 pages, 18 stops | target met |
++| KIMP21: only reading | 0 requests other than reading; 0 `import_*` operations that build another | 0 and 0 (885 requests) | target met |
++| KIMP22: secrets | 0 planted secrets in pages, codes, call records and audit rows | 0 of 1 planted | target met (see "Not verified") |
++| K6 bundle | not worse than at the start | start (merge base 869ea4c4): p95 80.3 ms, shell 319.71 kB; end: 74.7 ms, 319.77 kB | limits (150 ms, 350 kB) met; as worded, the shell is 0.06 kB larger (the track adds catalog texts and a feature key; whether the difference is theirs was not measured) |
++| K1: tenant isolation | 0 leaks | 0 (2,510 cases) | target met |
++| K2: permissions | 100 % | 100 % (13,003 of 13,003) | target met |
++
++Not verified:
++
++- **No live answer of Pipedrive was ever seen.** Everything is proven against a made-up vendor built from the
++  vendor's documentation and npm package. The facts to check are `docs/HUMAN_TODO.md`, TIMPV1-4.
++- The daily budget of Pipedrive cannot be read (no header shows it), so a read cannot stop at half of it.
++- The large read used pages of 100 rows, not 500; no page near 4 MB, no token refresh and no runner work on the
++  injected clock was measured (TIMPV1S07a).
++- A token sent back split, in base64 or in `\u` escapes reaches a page (TIMPV1S08, open at medium;
++  `docs/THREAT_MODEL.md`).
++- Nothing calls `readSlice` from the app; TIMPVW does.
++
++Frozen clauses changed: none.
++
++Deploy: nothing.
+diff --git a/docs/HOWTO.md b/docs/HOWTO.md
+index 3efe85d3d..f5864c7c1 100644
+--- a/docs/HOWTO.md
++++ b/docs/HOWTO.md
+@@ -415,9 +415,9 @@ A connector is one file in `packages/server/src/connectors/types/` that calls `d
+    follows "Add a connector with OAuth" below.
+ 2. Add one line for it to `packages/server/src/connectors/types/index.ts`.
+ 3. Add its feature key in `packages/config/src/features.ts` (it starts off; see "Add a feature key").
+-4. Add its texts to `packages/server/src/connectors/locales/en.json` in namespace `connectors`
+-   (every label key the file names).
+-5. Test it against `startTestServer` of `@erp/server/testing` with the gate's test egress, as
++4. Add its texts to `packages/i18n/locales/en.json` in namespace `connectors` (every label key the file
++   names), then run `pnpm i18n:test-language`.
++5. Test it against `startTestServer` and `createTestEgress` of `@erp/egress/testing`, as
+    `packages/server/test/connectors/` does: one case for each operation, a refusal case, and a
+    check that no secret appears in the answer. Then run `pnpm verify`.
+ 
+@@ -470,6 +470,39 @@ server code: check `egress-only` fails on them. A new vendor adapter at a fixed
+ platform itself chooses is an entry with a reason in `tools/checks/egress-allow.json`. Test with the
+ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
+ 
++## Add a source to read from
++
++A source reads one platform a customer connected, for an import (`docs/ARCHITECTURE.md`, "Reading from a connected
++platform (track TIMPV1)"). `pipedrive` is the example: `connectors/types/pipedrive.ts` and
++`intake/sources/pipedrive.ts` under `packages/server/src/`.
++
++1. **The terms question first.** Read the vendor's API terms on whether a competing product may read a customer's
++   data at that customer's request, and write the answer or the open question into `docs/HUMAN_TODO.md`
++   (`docs/design/part-40-sources.md` section 7.1). Without a yes: build against the fake only, register no app, run
++   no live check, keep the key off.
++2. **The connector file** ("Add a connector"), feature `intake.<source>`, with read operations named `import_*`
++   (`import_account`, `import_fields`, `import_page`, ...). Each has `output: []`; is a GET, or a POST whose path and
++   query are constants; checks every input with `ConnectorInputError` and takes no URL; sets
++   `policy: { timeoutMs, maxResponseBytes: 4_194_304 }`; reads the answer with `readAnswer` and returns rows, the
++   next place and, when little is left of a limit, `waitMs`. The `test` operation is a separate one.
++3. **The source** `packages/server/src/intake/sources/<source>.ts`, registered with `defineIntakeSource`: key,
++   feature, connectors, kind, operations, params, pace, `account`, `objects`, `fields`, `read` and, where the
++   vendor has them, `pipelines`, `users`, `files`. It reaches the vendor through `ctx.call` only and imports nothing
++   that reaches a database or the gate. Cells are made with `cells.ts`; what it leaves out it counts in a notice; a
++   list read by offset asks its last row again and answers `cursor_expired` when the id differs.
++4. **The fake and the tests**, in `packages/server/test/intake/sources`: `fakes/<source>.ts` (a `SourceFake` with
++   made-up data, at least three pages of the largest object, every column written, lists read by offset in
++   `offsetLists`) and `<source>.test.ts`, which calls `sourceCases(source, fake)` and adds the vendor's own cases:
++   the kit does not compare the types, options and labels of fields. An object whose field list cannot grow sets
++   `FakeObject.fixedFields` with a reason. The figures of KIMP20 to KIMP22 land in `.tmp/intake-sources/`.
++5. **The lines in the shared lists**, one each: `connectors/types/index.ts`; `intake/sources/index.ts`;
++   `packages/config/src/features.ts` and the key list of `packages/api-contract/test/contract.test.ts` (the test
++   plans already leave out `intake.*`); `KEYS` in `packages/server/test/connectors/registry.test.ts`, also
++   `KEYS_WITH_OAUTH` for a connector with `oauth`, and `SAMPLE_SETTINGS` for one without a fixed host; the labels in
++   `packages/i18n/locales/en.json`, then `pnpm i18n:test-language`.
++6. **A live check** `packages/server/test/live/intake-<source>.live.test.ts` that prints counts only and is skipped
++   without its token, the token's name in `.env.example`, and one row in "Commands". Then run `pnpm verify`.
++
+ ## Commands
+ 
+ | Command | Does |
+@@ -512,6 +545,7 @@ fake (`FAKE_EGRESS_DIR`) or `setEgressForTests` under `APP_ENV=test`.
+ | `pnpm email:orphans [--remove]` | lists the domains the email provider holds that no row of `platform.email_domains` holds, and with `--remove` deletes them (`docs/RUNBOOK.md`, "Orphan domains at the email provider") |
+ | `pnpm test:live email-domain` | adds `LIVE_EMAIL_DOMAIN` at the provider, prints its DNS records, verifies it once they exist, sends one message to `LIVE_EMAIL_TO`, removes it; skipped without the keys |
+ | `pnpm test:live schedule-calendly` | calls `current_user` and `event_types` of Calendly with `CALENDLY_LIVE_TOKEN`; skipped without it |
++| `pnpm test:live intake-pipedrive` | reads the account, one page of each list, the users, pipelines and files of a Pipedrive account with `INTAKE_PIPEDRIVE_TOKEN` and prints counts only; skipped without it. Not before the terms are answered (`docs/HUMAN_TODO.md`) |
+ | `node tools/checks/findings.mjs --report [--write]` | checks `docs/BUILD_REPORT.md` against the findings file (summary line, rows, the checklist item of an open finding); `--write` rewrites the summary line, the wrong cells and the missing rows first |
+ | `node tools/checks/findings.mjs --closed <step id>` | every finding of that step has `closedBy` naming a test file that contains its id |
+ | `pnpm secrets:key [kid]` | prints one master key `<kid>:<base64>` for `TENANT_SECRETS_KEYS` (kid defaults to `k1`) |
+diff --git a/docs/THREAT_MODEL.md b/docs/THREAT_MODEL.md
+index f2e2f8539..2148aec9d 100644
+--- a/docs/THREAT_MODEL.md
++++ b/docs/THREAT_MODEL.md
+@@ -671,3 +671,60 @@ proposal is the control against injected text.
+ Proof: `packages/server/test/ai/builder-help.test.ts`, `builder-help-matrix.test.ts`,
+ `ai-builder.test.ts`, `packages/server/test/permissions/ai-builder-grants.test.ts`,
+ `packages/server-admin/test/templates/ai-propose.test.ts`.
++
++## Data from a connected platform (track TIMPV1)
++
++A customer connects a platform and the app reads from it (`docs/ARCHITECTURE.md`, "Reading from a connected
++platform (track TIMPV1)"). The vendor's answers are hostile input, and the token is a secret of the customer's.
++Today nothing in the app starts a read, and `intake.pipedrive` is off.
++
++**What a source can reach.** The runner gives a source one ability, `ctx.call`, bound to one connection of one
++tenant; it goes through `callConnector` and the gate, to the fixed host of the connector, and only to the
++operations the source lists whose names start with `import_`. Every such Pipedrive operation is a GET to a path
++written in the connector; no input forms a host, a path or a parameter name. This is a narrow interface, not a
++sandbox: a source file is our code in the server process, so each vendor file is reviewed for what it imports.
++
++**The token can write.** A pasted Pipedrive token has every right of its person, writing and deleting included;
++the vendor offers no read-only one. Reading only is held by our code alone. The token is sealed in the
++connection's secret box for that host; a source never sees it; the gate fills it in and cleans it from answers in
++its usual forms (as it is, percent-encoded, JSON escaped). A customer who wants less access can paste the token of a
++vendor user with fewer rights (what Pipedrive lets such a token read was not checked).
++
++**Hostile answers and the cursor.** An answer over 4 MiB, cut off, not strict UTF-8 JSON or nested over 64 levels
++is a code, never an exception or a log with the vendor's text. Rows, columns, cells, ids, cursors and fields are
++bounded (the Pipedrive source also bounds the characters of a page), U+0000 and broken surrogates are removed, and no next address is followed: a
++cursor is reduced to a value checked by pattern and sent as a query parameter. A saved state the runner cannot
++have written is not used. A vendor's text in a cell is untrusted wherever it is shown or given to a model later.
++
++**Reads that never end.** A repeated cursor is `bad_answer`; so are 6,000 pages without rows in a row or 500,000
++in all. An object ends at 250,000 rows or 524,288,000 bytes. A read waits at most 24 hours for one refusal and a
++week in all. A slice lasts 15 s.
++
++**Known limits**, each as it is:
++
++1. **A vendor could send the token back split in pieces or in another encoding (base64), and the gate would not
++   clean it**: it would stand in a page, which the customer's staff could read.
++2. The same for a token sent back in JSON `\u` escapes (the gate cleans the bytes, before the JSON is read) or
++   with U+0000 inside (our own cleaning then joins it). Open at medium; the place to close it is the cleaning of
++   what an operation read, in `connectors/call.ts`, for every connector. Only the vendor can do any of these, and
++   it has the token already.
++3. Features are read once for each slice, so switching one off acts at the next slice (at most 15 s later).
++4. An `onPage` that always fails answers `again` each time; TIMPVW has to bound it.
++5. `fields`, `users`, `pipelines` and `files` are asked page by page by the caller, so TIMPVW must bound their
++   pages and repeated cursors.
++6. An empty 204 in the middle of a list is taken as its end.
++7. A deal or lead taken back from the archive after its normal list was read is missed until the next read of
++   changes. A row deleted and another added before the place of an offset list cannot be told from no change.
++8. Values (not ids) that are very large numbers lose their last digits.
++9. About 200 pipelines or more with long names would not fit into the cursor and give `bad_answer` (an estimate,
++   not a test).
++
++**The workflow gap, until TIMPVH.** A person with the right to build workflows can, where the feature is on, make a
++step call an `import_*` operation and keep a page in the run. The `http` connector gives that person the same
++ability today. TIMPVH closes it.
++
++**Rights.** `openSource` checks the tenant, the connection and the features, not the person. TIMPVW must check the
++person's right to use the connection and the project at the start of a read and again in each job slice.
++
++Proof: `packages/server/test/intake/sources/harden.test.ts`, the kit (`kit.ts`, `cases.ts`, `cases-extra.ts`),
++`run.test.ts`, `pipedrive-connector.test.ts`; all against a made-up vendor.

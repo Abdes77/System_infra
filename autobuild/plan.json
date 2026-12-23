@@ -2914,7 +2914,7 @@
       ]
     },
     {
-      "id": "TIMPV1S10",
+      "id": "TIMPV1S10a",
       "title": "Documents",
       "milestone": "M4",
       "kind": "accept",
@@ -2965,7 +2965,11 @@
           "timeout_s": 60
         },
         {
-          "cmd": "base=$(git merge-base origin/main HEAD); { git diff --name-only $base; git ls-files --others --exclude-standard; } | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG|THREAT_MODEL)[.]md$|docs/acceptance/suites[.]json$|docs/design/part-40|docs/plan/BUILD_ORDER[.]md$|packages/server/(src|test)/intake/sources/|packages/server/src/connectors/(call|types/index|types/pipedrive)[.]ts$|packages/server/test/connectors/(registry[.]test|oauth-fake)[.]ts$|packages/server/test/live/intake-pipedrive[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|[.]env[.]example$|THIRD_PARTY[.]md$)' > .tmp/timpv1-outside.txt; if [ -s .tmp/timpv1-outside.txt ]; then echo 'files outside the track:'; cat .tmp/timpv1-outside.txt; exit 1; fi; test -z \"$(git diff --name-status --diff-filter=D $base)\"",
+          "cmd": "base=$(git merge-base origin/main HEAD); { git diff --name-only $base; git ls-files --others --exclude-standard; } | grep -vE '^(autobuild/|docs/(ARCHITECTURE|BUILD_REPORT|DECISIONS|HOWTO|HUMAN_TODO|KPI_LOG|THREAT_MODEL)[.]md$|docs/acceptance/suites[.]json$|docs/design/part-40|docs/plan/BUILD_ORDER[.]md$|packages/server/(src|test)/intake/sources/|packages/server/src/connectors/(call|types/index|types/pipedrive)[.]ts$|packages/server/test/connectors/(registry[.]test|oauth-fake)[.]ts$|packages/server/test/live/intake-pipedrive[.]live[.]test[.]ts$|packages/config/src/features[.]ts$|packages/i18n/locales/(en|ar-XB)[.]json$|packages/api-contract/test/contract[.]test[.]ts$|packages/server/src/testing[.]ts$|packages/server/test/billing/support[.]ts$|[.]env[.]example$|THIRD_PARTY[.]md$)' > .tmp/timpv1-outside.txt; if [ -s .tmp/timpv1-outside.txt ]; then echo 'files outside the track:'; cat .tmp/timpv1-outside.txt; exit 1; fi; test -z \"$(git diff --name-status --diff-filter=D $base)\"",
+          "timeout_s": 60
+        },
+        {
+          "cmd": "base=$(git merge-base origin/main HEAD); test \"$(git diff --numstat $base -- packages/api-contract/test/contract.test.ts | cut -f1,2 | tr '\\t' ' ')\" = '2 1' && for f in packages/server/test/billing/support.ts packages/server/src/testing.ts; do grep -qF \"startsWith('intake.')\" $f && test \"$(git diff --numstat $base -- $f | cut -f2)\" -le 2 && test \"$(git diff --numstat $base -- $f | cut -f1)\" -le 3 || exit 1; done || { echo 'the three key lists: more or less than the one key'; exit 1; }",
           "timeout_s": 60
         },
         {

@@ -69,7 +69,8 @@
     },
     "TIMPV1S10": {
       "status": "todo",
-      "attempts": 0
+      "attempts": 1,
+      "rescued": true
     },
     "TIMPV1S05a": {
       "status": "done",
@@ -86,7 +87,8 @@
       "done_at": "2026-12-22T22:36:40Z",
       "model": "sonnet",
       "effort": "high",
-      "review": "applied"
+      "review": "applied",
+      "rescue_child": true
     },
     "TIMPV1S07a": {
       "status": "done",
@@ -94,7 +96,8 @@
       "done_at": "2026-12-23T02:23:13Z",
       "model": "opus",
       "effort": "medium",
-      "review": "none"
+      "review": "none",
+      "rescue_child": true
     },
     "TIMPV1S09a": {
       "status": "done",
@@ -102,7 +105,13 @@
       "done_at": "2026-12-23T09:08:14Z",
       "model": "sonnet",
       "effort": "medium",
-      "review": "none"
+      "review": "none",
+      "rescue_child": true
+    },
+    "TIMPV1S10a": {
+      "status": "todo",
+      "attempts": 0,
+      "rescue_child": true
     }
   },
   "known": [
@@ -112,11 +121,20 @@
     "TIMPV1S04",
     "TIMPV1S05a",
     "TIMPV1S06",
-    "TIMPV1S07",
+    "TIMPV1S06b",
+    "TIMPV1S07a",
     "TIMPV1S08",
-    "TIMPV1S09",
-    "TIMPV1S10"
+    "TIMPV1S09a",
+    "TIMPV1S10a"
   ],
   "watchdog": "trig_01RhT52rDm5E6kYagXFsReXi",
-  "runner_started_at": "2026-12-22T02:13:52Z"
+  "runner_started_at": "2026-12-22T02:13:52Z",
+  "last_failure": {
+    "id": "TIMPV1S10",
+    "phase": "build",
+    "attempt": 1,
+    "summary": "The builder reported STATUS: BLOCKED. Its report (autobuild/reports/TIMPV1S10.md) says:\n# TIMPV1S10: Documents\n\nEvery section of the brief is written. One \"Done when\" item cannot hold: three files outside the plan's list of the\ntrack changed since `main`. TIMPV1S05a changed them (the key list and the two test plans); this step may not touch\nthem and they cannot be reverted without breaking the tests. The fix is in the plan check, not in the documents.\n\n## What the orchestrator has to do\n\nAdd these three paths to the allow list of the step's \"files outside the track\" check in `autobuild/plan.json`, as\nTIMPV1S05a's own plan did for them:\n\n- `packages/api-contract/test/contract.test.ts`\n- `packages/server/src/testing.ts`\n- `packages/server/test/billing/support.ts`\n\nTheir diff against the merge base 869ea4c4 is only `intake.pipedrive` in the key list and the title, and the\n`intake.*` exclusion with its comment in the two test plans (commit 30e93cac4; `git diff` read). Nothing else needs\nto change; the other ten checks of the step pass on the working tree.\n\n## Done when\n\nThe commands are the step's eleven checks of `autobuild/plan.json`, run in order after the last edit.\n\n| Item | Check | Result |\n| --- | --- | --- |\n| Each section exists once, with the words the gate look",
+    "log": null,
+    "at": "2026-12-23T09:12:38Z"
+  }
 }
