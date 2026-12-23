@@ -122,6 +122,12 @@ const PAIRS: Pair[] = [
   ['en', 'Shop 1\n200 homes', '1 200 homes', 'C'],
   ['en', '1.5 million homes', '1 500 000 homes', ''],
   ['en', '10k homes', 'ten thousand homes', ''],
+  ['en', '25 m² of glass, on A4, for B2B', '25', ''],
+  ['en', 'A 3 year promise', 'nothing', 'C'],
+  ['fr', 'Elle a 3 employés', 'nothing', 'C'],
+  ['en', 'It takes 2½ hours', 'Two vans, 21 homes', 'C'],
+  ['en', '٢٠ homes', '٢٠ homes', 'C'],
+  ['en', '20 pct less', '20 vans', 'C'],
   // Number words; the word for one is an article too.
   ['en', 'One van and a hundred and twenty-five homes', '125 homes', ''],
   ['en', 'Two hundred homes', '100 homes', 'C'],
@@ -133,6 +139,8 @@ const PAIRS: Pair[] = [
   ['fi', 'Viisitoista autoa, kaksikymmentäviisituhatta kotia', '15 ja 25 000', ''],
   ['fi', 'Kahdessa kaupungissa', 'Toimimme 2 kaupungissa', ''],
   ['sv', 'Två bilar', 'Meillä on kaksi autoa', ''],
+  ['nb', 'Ettusen kunder', 'nothing', 'C'],
+  ['fr', 'Une vingtaine de clients', '20 clients', ''],
   // Prices.
   ['en', 'From €100–200', 'From 100 to 200 euros', ''],
   ['en', 'It is $50 CAD', 'It is CAD 50', ''],
@@ -144,6 +152,24 @@ const PAIRS: Pair[] = [
   ['sv', '5 mkr', '5 kr', 'P'],
   ['fr', "Deux millions d'euros", '2 000 000 €', ''],
   ['en', 'For one euro', 'nothing', 'P'],
+  // A unit belongs to the number it stands closer to.
+  ['en', 'EUR 20', 'Vans: 20\nEUR 45', 'P'],
+  ['en', 'It is €45', 'Vans: 20\nEUR 45', ''],
+  ['en', '45 customers', 'Price in 2024 €45', 'C'],
+  ['en', '100 € or 200 €', '100 € 200 €', ''],
+  ['en', 'It is a $50 visit', 'It costs $50', ''],
+  ['en', 'It is A$50', 'It costs $50', 'P'],
+  ['fr', '50 $ CA', '50 CAD', ''],
+  ['nb', '5 mill. kr', '5 mill. kunder', 'P'],
+  ['sv', '5 mrd kr', '5 bilar', 'P'],
+  ['fi', 'Hinta on 45 e/kk', 'Hinta on 45 €', ''],
+  ['fi', 'Hinta on 45 e/kk', '45 asiakasta', 'P'],
+  ['sv', '99 öre', '99 kunder', 'P'],
+  ['en', '₺50', '50 vans', 'P'],
+  ['en', 'Visits are free to all shops', 'nothing', 'P'],
+  ['en', 'You are free to choose', 'nothing', ''],
+  ['sv', 'Ett gratisbesök', 'nothing', 'P'],
+  ['fi', 'Ilmaiskäynti', 'nothing', 'P'],
   ['en', '500 kr', 'We have 500 homes', 'P'],
   ['en', 'At no cost', 'The visit is free of charge', ''],
   ['sv', 'Helt gratis', 'Ilmainen käynti', ''],
@@ -153,6 +179,12 @@ const PAIRS: Pair[] = [
   ['en', 'We are number 1', 'nothing', 'C'],
   ['en', 'We were first', 'First of all, we clean', 'C'],
   ['fi', 'Olemme halvin', 'Olemme halvempia', 'C'],
+  ['en', 'We came 1st', 'We have 1 van', 'C'],
+  ['fr', 'Le 1er de la ville', 'Le premier de la ville', ''],
+  ['sv', 'Ett företag som alltid kommer i tid', 'nothing', 'C'],
+  ['nb', 'Et firma som alltid kommer', 'nothing', 'C'],
+  ['sv', 'Vi är världsledande', 'nothing', 'C'],
+  ['nb', 'Vi er bransjeledende', 'nothing', 'C'],
   ['sv', 'Den första i Sala', 'The first in Sala', ''],
   ['nb', 'Vi blir enda bedre', 'nothing', ''],
   ['sv', 'En offert på två dagar', '2 dagar', ''],
@@ -237,5 +269,9 @@ export function registerLetterClaimsTests(windowType: 'object' | 'undefined'): v
     expect(one('en', TWENTY, '')).toEqual([]);
     expect(one('sv', WITH_QUOTE, '', QUOTE)).toEqual([]);
     expect(one('sv', `${QUOTE}. ${TWENTY}`, '', QUOTE)).toEqual(['language']);
+  });
+
+  it('reads a very long word at once', () => {
+    expect(one('sv', 'hundra'.repeat(5000), 'nothing')).toEqual([]);
   });
 }

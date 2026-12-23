@@ -42,7 +42,15 @@ const CUT = ' ¦ ';
 const NUMBER =
   /(?!0)\d{1,3}(?<group>[ ',.])\d{3}(?:\k<group>\d{3})*(?!\d)(?:(?!\k<group>)[.,]\d+)?|(?<!\d[.,])\d+[.,]\d+(?![.,]?\d)|\d+/
     .source;
-const TOKEN = new RegExp(`(?<digits>${NUMBER})|[\\p{L}\\p{M}]+|[^\\s'"*_¶-]`, 'gu');
+/** Written in one piece, and no number or article beside a unit: `m2`, `1st`, `CA$`; not `a 3`. */
+const GLUED =
+  /(?<!\p{L})(?:(?:b2[bc]|m[23]|co2|a[34])(?![\p{L}\p{N}])|(?:us|cad?|c|a|nz)\$)|(?<![\p{L}\d.,])1(?:st|:[ae]|er|[eè]?re)(?!\p{L})/u
+    .source;
+/** Digits of other scripts are a number no source holds: their value is NaN. */
+const TOKEN = new RegExp(
+  `${GLUED}|(?<digits>${NUMBER}|\\p{Nd}+)|[\\p{L}\\p{M}]+|[^\\s'"*_¶-]`,
+  'gu',
+);
 const CROWNS: Partial<Record<FinderLanguage, string>> = { sv: 'SEK', nb: 'NOK' };
 /** `5 mkr` and `10 k€`: letters that multiply, but only beside a currency. */
 const SHORT_SCALES: Record<string, number> = { k: 1e3, t: 1e3, m: 1e6, mn: 1e6 };
@@ -76,6 +84,9 @@ const NUMBER_WORDS = perLanguage((l) => {
   const rows = data.numbers[l].split('|').map((row) => row.split(' '));
   return new Map(rows.flatMap(([value, ...forms]) => forms.map((f) => [f, Number(value)])));
 });
+const LONGEST = Math.max(
+  ...LANGUAGES.flatMap((l) => [...NUMBER_WORDS[l].keys()].map((word) => word.length)),
+);
 const ANDS: Partial<Record<FinderLanguage, string>> = data.and;
 const JOINERS = new Set(data.joiners.split(' '));
 const ENDINGS = new Set(data.endings.split(' '));
@@ -90,7 +101,9 @@ const CLAIMS = Object.entries(data.claims).map(
  */
 const LISTS = perLanguage((l): Record<string, string[][]> => {
   const harmless: Partial<Record<FinderLanguage, string>> = data.harmless;
-  const units = Object.entries({ '%': data.percent, ...data.currencies });
+  const euro: Partial<Record<FinderLanguage, string>> = data.euro;
+  const EUR = [data.currencies.EUR, euro[l]].filter(Boolean).join('|');
+  const units = Object.entries({ '%': data.percent, ...data.currencies, EUR });
   return {
     allow: phrasesOf(`${data.allow}|${harmless[l] ?? ''}`).filter((phrase) => phrase.length > 0),
     ...Object.fromEntries(units.map(([code, words]) => [`unit ${code}`, phrasesOf(words)])),
@@ -136,12 +149,15 @@ function cleaned(raw: string, names: readonly RegExp[]): string {
   let text = raw
     .normalize('NFC')
     .replace(/\p{Cf}/gu, '')
-    .replace(/https?:\/\/\S+/giu, CUT);
+    .replace(/https?:\/\/\S+/giu, CUT)
+    // `2½` would fold to `21⁄2`.
+    .replace(/(?<=\d)(?=\p{No})/gu, ' ');
   for (const name of names) text = text.replace(name, CUT);
   return foldText(text.replace(/[\p{Cc}\u2028\u2029]+/gu, '¶'))
     .replace(/[\u2010-\u2015\u2212]/g, '-')
     .replace(/(?<=\d) ?[:,]-(?!\d)/g, ' kr ')
-    .replace(SCALED_CURRENCY, '$1 $2');
+    .replace(SCALED_CURRENCY, '$1 $2')
+    .replace(/(?<!\p{L})(milj|mill|mn|mrd|mdr)\./gu, '$1');
 }
 
 /** Adds the next word of a number; null: it begins another one. */
@@ -174,7 +190,7 @@ function partsOf(word: string, language: FinderLanguage): number[] | null {
   const values: number[] = [];
   let rest = word;
   while (rest !== '') {
-    let length = rest.length;
+    let length = Math.min(rest.length, LONGEST);
     while (length > 0 && !words.has(rest.slice(0, length))) length--;
     const value = words.get(rest.slice(0, length));
     if (value === undefined) return null;
@@ -257,6 +273,9 @@ function shareUnits(amounts: Amount[], tokens: readonly Token[]): void {
   }
 }
 
+/** How far apart two tokens stand: in one piece, on one line, on two lines. */
+const distance = (gap: string) => (gap === '' ? 0 : gap.includes('¶') ? 2 : 1);
+
 function read(text: string, fallback: FinderLanguage, guess: boolean): Reading {
   const tokens = tokensOf(text);
   const words = tokens.map((token) => token.text);
@@ -273,6 +292,10 @@ function read(text: string, fallback: FinderLanguage, guess: boolean): Reading {
       units.set(start, { code: name, other: end });
       units.set(end, { code: name, other: start });
     }
+  }
+  for (const [at, word] of words.entries()) {
+    // A currency sign that is not in the list is its own currency.
+    if (/^\p{Sc}$/u.test(word) && !covered.has(at)) units.set(at, { code: word, other: at });
   }
   const parts = words.map((word, at) => (covered.has(at) ? null : partsOf(word, language)));
   const isUnit = (at: number) => units.has(at) && units.get(at)?.code !== '%';
@@ -297,7 +320,11 @@ function read(text: string, fallback: FinderLanguage, guess: boolean): Reading {
     // `$50 CAD`: the code says which dollar.
     const behind = found.end + 1;
     const wanted = before === '' || (before === '$' && /D$/.test(units.get(behind)?.code ?? ''));
-    const after = wanted ? take(behind, tokens[behind]?.gap) : '';
+    // `in 2024 €45`: the unit belongs to the number it stands closer to.
+    const next = tokens[(units.get(behind)?.other ?? behind) + 1];
+    const closer =
+      next && next.value !== null && distance(next.gap) < distance(tokens[behind]?.gap ?? '');
+    const after = wanted && !closer ? take(behind, tokens[behind]?.gap) : '';
     amounts.push({ ...found, unit: after || before, prefix: before !== '', start: at });
     at = found.end;
   }
