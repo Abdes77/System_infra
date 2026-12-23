@@ -118,11 +118,10 @@ Written by `node autobuild/coord.mjs` (rules: `autobuild/COORDINATION.md` on `ma
 6. Pull request 90, T15P, chain c. Deploy: nothing needed to start (no migration, no required variable); new start-up check refuses only wrong values (unknown TAX_PROVIDER, TAX_PROVIDER=fake in production, malformed STRIPE_TAX_API_KEY); STRIPE_TAX_API_KEY on client, portal and worker switches the provider on
 7. Pull request 163, TIMPCO, chain d. Deploy: nothing (no migration, variable, start-up check or feature key)
 8. Pull request 165, TSI0, chain c. Deploy: nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)
-9. Pull request 160, T09A, chain a. Deploy: tenant migrations 0900 and 0902 and platform migration 0901, additive, before the new code of client and admin app serves; no new variable, no start-up check, no online step
-10. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
-11. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
-12. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
-13. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
+9. Pull request 166, TIMPR, chain d. Deploy: nothing (no migration, procedure, online step, start-up check or variable; no app imports the package)
+10. Pull request 168, part 58 design with screens, rule 16 (screens are built), TUI01's spec: documents only, chain a. Deploy: nothing
+11. Pull request 170, TIMPDW, chain d. Deploy: nothing but code (no migration, variable, seed or feature key)
+12. Pull request 171, T14N, chain c. Deploy: nothing (no migration, variable, start-up check or online step); lands after 158 (T14F), on whose branch it is built
 
 ## Who builds what
 

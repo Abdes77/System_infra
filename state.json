@@ -25,7 +25,7 @@
   },
   "a": {
    "joined": "2026-12-22T16:12:44.647Z",
-   "beat": "2026-12-23T20:02:10.156Z",
+   "beat": "2026-12-23T20:02:13.580Z",
    "slots": 26,
    "read": 103
   },
@@ -772,14 +772,6 @@
    "chain": "c",
    "deploy": "nothing (no migration, no variable, no start-up check, no feature key; new package packages/automations, nothing uses it yet)",
    "at": "2026-12-23T18:27:20.059Z"
-  },
-  {
-   "pr": 160,
-   "track": "T09A",
-   "branch": "claude/final-build-t09a-a",
-   "chain": "a",
-   "deploy": "tenant migrations 0900 and 0902 and platform migration 0901, additive, before the new code of client and admin app serves; no new variable, no start-up check, no online step",
-   "at": "2026-12-23T18:42:23.413Z"
   },
   {
    "pr": 166,
