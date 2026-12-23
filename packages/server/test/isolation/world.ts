@@ -52,6 +52,8 @@ import { heldConn } from '../../../db/test/held-conn.ts';
 import { tenantRows } from '../../../db/test/tenant-rows.ts';
 import { storeFile } from '../../src/adapters/files.ts';
 import { setPushLookup } from '../../src/adapters/push.ts';
+import { addOrganizationMember, createAuth, findOrCreateUser } from '../../src/auth/index.ts';
+import { instanceOf } from '../../src/auth/instance.ts';
 import { createConnection } from '../../src/connectors/index.ts';
 import { permissionsVersion } from '../../src/context.ts';
 import { bindInbox, publishedSchema } from '../../src/inbox/binding.ts';
@@ -148,12 +150,19 @@ export interface World {
 /** The plan `isolation` with every tenant feature key (keys added later are added here too), never `admin.core` or `staff`. */
 async function ensurePlan(): Promise<void> {
   const features = FEATURE_KEYS.filter((key) => key !== 'admin.core' && key !== 'staff');
-  await withConn('migrator', 'platform', async (c) => {
+  await onHeld('platform', async (c) => {
     await c.query(
       'insert into platform.plans (key, name) values ($1, $1) on conflict (key) do nothing',
       [PLAN],
     );
+    // Only the keys the plan lacks: on a database that has them all this is one read.
+    const has = await c.query<{ key: string }>(
+      'select feature_key as key from platform.plan_features where plan_key = $1',
+      [PLAN],
+    );
+    const there = new Set(has.map((row) => row.key));
     for (const key of features) {
+      if (there.has(key)) continue;
       await c.query('insert into platform.features (key) values ($1) on conflict do nothing', [
         key,
       ]);
@@ -471,7 +480,7 @@ async function seedWorkflowRows(
     if (!factory) throw new Error(`world: no row factory of tenant.${table}`);
     const row = { ...factory(tenantId).row, ...values, tenant_id: tenantId };
     const { text, params } = insertSql(table, row as Parameters<typeof insertSql>[1]);
-    await asTableOwner(tenantId, text, params);
+    await asBuildOwner(tenantId, text, params);
   }
 }
 
@@ -551,13 +560,29 @@ export async function asTableOwner(
   sql: string,
   params: unknown[] = [],
 ): Promise<Record<string, unknown>[]> {
-  return withConn('migrator', 'tenant', async (c) => {
-    await c.query('begin');
-    await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
-    const rows = await c.query(sql, params);
-    await c.query('commit');
-    return rows;
-  });
+  return withConn('migrator', 'tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+}
+
+/**
+ * `asTableOwner` for the rows of the build, on the kept connection (`held`) instead of one of its
+ * own per row. Only the build uses it: a case that runs statements side by side needs its own
+ * connection, as the runs on the kept one take turns.
+ */
+const asBuildOwner = (tenantId: string, sql: string, params: unknown[] = []) =>
+  onHeld('tenant', (c) => ownerTransaction(c, tenantId, sql, params));
+
+/** One statement in a transaction of its own, for the tenant. */
+async function ownerTransaction(
+  c: SqlRunner,
+  tenantId: string,
+  sql: string,
+  params: unknown[],
+): Promise<Record<string, unknown>[]> {
+  await c.query('begin');
+  await c.query(`select set_config('app.tenant_id', $1, true)`, [tenantId]);
+  const rows = await c.query(sql, params);
+  await c.query('commit');
+  return rows;
 }
 
 /**
@@ -610,11 +635,21 @@ async function crmPin(): Promise<Pin> {
   return { templateId: crm.id, version: seeded.version };
 }
 
+/** The member of both tenants: created once, the address proven as `seedTenant` proves one. */
+async function dualUser(email: string): Promise<string> {
+  const userId = await findOrCreateUser(email);
+  const context = await instanceOf(createAuth()).$context;
+  await context.internalAdapter.updateUser(userId, { emailVerified: true });
+  return userId;
+}
+
 interface TenantPlan {
   sentinel: string;
   /** Published versions besides the first. */
   extraVersions: number;
-  dualEmail: string;
+  /** What both tenants use, made once before either is built. */
+  crm: Pin;
+  dualId: string;
   /** The tenant's manual USD to SEK `spot` rate: its day (different per tenant) and value. */
   manualRate: { day: string; rate: string };
 }
@@ -623,19 +658,20 @@ async function buildTenant(
   app: TestApp,
   shared: World['shared'],
   plan: TenantPlan,
-): Promise<{ tenant: Tenant; draftTypeId: string; dualId: string }> {
+): Promise<Tenant> {
   const { sentinel } = plan;
   const email = (who: string) => `${who}.${sentinel}@example.test`;
   const ownerEmail = email('owner');
   const seeded = await seedTenant({
     subdomain: sentinel,
     plan: PLAN,
-    users: [ownerEmail, email('member'), email('spare'), plan.dualEmail],
+    users: [ownerEmail, email('member'), email('spare')],
   });
+  await addOrganizationMember(seeded.tenantId, plan.dualId);
   const db = getTenantDb(seeded.tenantId);
   const user = (address: string) => seeded.users[address] as string;
   // The owner pays: `billing.portal` is theirs. Written before any request reads the tenant.
-  await withConn('migrator', 'platform', (c) =>
+  await onHeld('platform', (c) =>
     c.query(
       `insert into platform.tenant_billing (tenant_id, billing_user_id) values ($1::uuid, $2::uuid)
        on conflict (tenant_id) do update set billing_user_id = excluded.billing_user_id`,
@@ -656,7 +692,7 @@ async function buildTenant(
   await commitVersion(db, actor, {
     source: 'provision',
     expectedVersion: null,
-    pins: [await crmPin()],
+    pins: [plan.crm],
     doc: provisionDoc(shared, own, sentinel),
     storage: 2,
   });
@@ -675,8 +711,9 @@ async function buildTenant(
   const draft = await getDraft(db);
   await applyDraftOps(db, actor, { expectedRev: draft?.rev ?? 0, ops: [draftType.op] });
 
-  for (const address of [ownerEmail, email('member'), email('spare'), plan.dualEmail]) {
-    await setUserRoles(db, actor, user(address), [shared.roleId]);
+  const members = [ownerEmail, email('member'), email('spare')].map(user);
+  for (const userId of [...members, plan.dualId]) {
+    await setUserRoles(db, actor, userId, [shared.roleId]);
   }
   const owner = await signInAs(ownerEmail, seeded.host);
   const ownerApp = await signInAs(ownerEmail, APP_HOST);
@@ -715,7 +752,7 @@ async function buildTenant(
     throw new Error(`world: attaching the file answered ${attached.status}`);
   }
   // The scanner's verdict on it, as `files.scan` writes it: the file can be downloaded.
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects set status = 'clean', scanned_at = now()
       where id = $1::uuid and status = 'scanning'`,
@@ -724,13 +761,13 @@ async function buildTenant(
   // Three attachments of the owner that no record holds.
   const uploadingFileId = await startUpload(app, owner, seeded.host, `${sentinel} unfinished`);
   const unscannedFileId = await startUpload(app, owner, seeded.host, `${sentinel} unscanned`);
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects set status = 'scanning' where id = $1::uuid`,
     [unscannedFileId],
   );
   const staleFileId = await startUpload(app, owner, seeded.host, `${sentinel} stale`);
-  await asTableOwner(
+  await asBuildOwner(
     seeded.tenantId,
     `update tenant.file_objects
         set status = 'clean', scanned_at = now() - interval '2 days',
@@ -790,7 +827,7 @@ async function buildTenant(
   const schedule = await seedSchedule(db, as, sentinel);
   const knowledge = await seedKnowledge(seeded.tenantId, sentinel);
   const subscriptionId = newId();
-  const memberRowId = await withConn('migrator', 'platform', async (c) => {
+  const memberRowId = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.subscription (id, plan, reference_id, status, seats)
        values ($1::uuid, $2, $3::uuid, 'active', 100)`,
@@ -878,7 +915,7 @@ async function buildTenant(
   // tenant's host, and a sign-in code row named by the tenant id, its value the sentinel.
   const verificationId = newId();
   const verificationIdentifier = `k1-code:${seeded.tenantId}`;
-  const sessionToken = await withConn('migrator', 'platform', async (c) => {
+  const sessionToken = await onHeld('platform', async (c) => {
     await c.query(
       `insert into auth.verification (id, identifier, value, expires_at)
        values ($1::uuid, $2, $3, now() + interval '1 day')`,
@@ -1334,7 +1371,7 @@ async function buildTenant(
     portal: { cookie: portalSession.cookie, portalUserId: portalActiveUserId, email: portalEmail },
   };
   await refresh(tenant);
-  return { tenant, draftTypeId: draftType.id, dualId: user(plan.dualEmail) };
+  return tenant;
 }
 
 /**
@@ -1628,28 +1665,33 @@ export async function createWorld(app: TestApp): Promise<World> {
     attachmentFieldId: newId(),
     roleId: newId(),
   };
+  // What A and B share, once and before either: the plan above, the CRM template and the user who
+  // is a member of both. Everything in `buildTenant` after that is the tenant's own (its rows, its
+  // addresses, its platform rows by its id), so the two are built at once.
+  const crm = await crmPin();
   const dualEmail = `dual.k1${run}@example.test`;
-  const a = await buildTenant(app, shared, {
-    sentinel: `k1a${run}`,
-    extraVersions: 0,
-    dualEmail,
-    manualRate: { day: '2026-01-05', rate: '10.5' },
-  });
-  const b = await buildTenant(app, shared, {
-    sentinel: `k1b${run}`,
-    extraVersions: 2,
-    dualEmail,
-    manualRate: { day: '2026-01-06', rate: '99' },
-  });
-  const onA = await signInAs(dualEmail, a.tenant.ids.host);
-  const outsider = await signInAs(`outsider.k1${run}@example.test`, b.tenant.ids.host);
-  return {
-    a: a.tenant,
-    b: b.tenant,
-    dual: { userId: a.dualId, email: dualEmail, onA },
-    outsider,
-    shared,
-  };
+  const dualId = await dualUser(dualEmail);
+  const [a, b] = await Promise.all([
+    buildTenant(app, shared, {
+      sentinel: `k1a${run}`,
+      extraVersions: 0,
+      crm,
+      dualId,
+      manualRate: { day: '2026-01-05', rate: '10.5' },
+    }),
+    buildTenant(app, shared, {
+      sentinel: `k1b${run}`,
+      extraVersions: 2,
+      crm,
+      dualId,
+      manualRate: { day: '2026-01-06', rate: '99' },
+    }),
+  ]);
+  const [onA, outsider] = await Promise.all([
+    signInAs(dualEmail, a.ids.host),
+    signInAs(`outsider.k1${run}@example.test`, b.ids.host),
+  ]);
+  return { a, b, dual: { userId: dualId, email: dualEmail, onA }, outsider, shared };
 }
 
 /**
@@ -1671,6 +1713,11 @@ export async function tenantTables(): Promise<string[]> {
   return rows.map((r) => String(r.name));
 }
 
+/** The tables a fingerprint reads: the catalog's list, read once per test file. */
+let fingerprintTables: Promise<string[]> | undefined;
+/** The connections on which the statement of `fingerprint` is prepared. */
+const prepared = new WeakSet<SqlRunner>();
+
 /**
  * Everything of tenant B a caller could change, as text: its rows in every tenant table, its
  * organization, members, invitations, subscriptions and sessions, and its platform rows. The
@@ -1678,6 +1725,8 @@ export async function tenantTables(): Promise<string[]> {
  */
 export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
   const out: Record<string, string> = {};
+  fingerprintTables ??= tenantTables();
+  const tables = await fingerprintTables;
   await onHeld('tenant', async (c) => {
     await c.query('begin');
     try {
@@ -1685,18 +1734,23 @@ export async function fingerprint(t: Tenant): Promise<Record<string, string>> {
       // The statement below spans every table: PostgreSQL would start parallel workers for it,
       // which takes longer than reading one tenant's rows. The result is the same either way.
       await c.query('set local max_parallel_workers_per_gather = 0');
-      const tables = (await c.query(TENANT_TABLES_SQL)).map((r) => String(r.name));
       // One statement for all tables: per table the same count and hash as a query of its own.
-      const rows = await c.query<{ i: number; n: number; h: string }>(
-        tables
-          .map(
-            (table, i) =>
-              `select ${i} as i, count(*)::int as n,
+      // Prepared once per connection: planning it took most of its time. PostgreSQL plans it again
+      // by itself when a table, a policy or the role changes, and the tenant is read when it runs.
+      if (!prepared.has(c)) {
+        await c.query(
+          `prepare k1_fingerprint as ${tables
+            .map(
+              (table, i) =>
+                `select ${i} as i, count(*)::int as n,
                       coalesce(md5(string_agg(x::text, '|' order by x::text)), '') as h
                  from tenant."${table}" x`,
-          )
-          .join('\nunion all\n'),
-      );
+            )
+            .join('\nunion all\n')}`,
+        );
+        prepared.add(c);
+      }
+      const rows = await c.query<{ i: number; n: number; h: string }>('execute k1_fingerprint');
       for (const row of rows) out[`tenant.${tables[Number(row.i)]}`] = `${row.n}:${row.h}`;
     } finally {
       await c.query('commit');
