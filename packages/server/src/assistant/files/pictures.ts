@@ -36,34 +36,64 @@ function stop(code: PictureCode): never {
 }
 
 /**
- * The parts of the copy: views of the input and the few segments written anew. Nothing is copied
- * before the end, neighbouring views are one part, and a copy over the limit stops at once.
+ * The parts of the copy: ranges of the input and the few segments written anew. Nothing is copied
+ * before the end, neighbouring ranges are one, and a copy over the limit stops at once. A range is
+ * two numbers, not a view: a hostile picture can have hundreds of thousands of them.
  */
 class Copy {
-  private readonly parts: Uint8Array[] = [];
+  private readonly source: Uint8Array;
+  /** Start and end of each range, one after the other; `used` numbers are filled. */
+  private ranges = new Uint32Array(64);
+  private used = 0;
+  /** The segments written anew, by the place in `ranges` they stand before. */
+  private readonly written: { before: number; bytes: Uint8Array }[] = [];
   private length = 0;
 
-  add(part: Uint8Array): void {
-    this.length += part.length;
+  constructor(source: Uint8Array) {
+    this.source = source;
+  }
+
+  private grow(by: number): void {
+    this.length += by;
     if (this.length > MAX_PICTURE_BYTES) stop('picture_too_large');
-    const last = this.parts.at(-1);
-    if (last && last.buffer === part.buffer && last.byteOffset + last.length === part.byteOffset) {
-      this.parts[this.parts.length - 1] = new Uint8Array(
-        last.buffer,
-        last.byteOffset,
-        last.length + part.length,
-      );
-    } else {
-      this.parts.push(part);
+  }
+
+  /** Adds the bytes of the input from `start` up to `end`. */
+  keep(start: number, end: number): void {
+    this.grow(end - start);
+    // A segment written anew takes the place of a cut one, so it never stands between neighbours.
+    if (this.used > 0 && this.ranges[this.used - 1] === start) {
+      this.ranges[this.used - 1] = end;
+      return;
     }
+    if (this.used === this.ranges.length) {
+      const more = new Uint32Array(this.used * 2);
+      more.set(this.ranges);
+      this.ranges = more;
+    }
+    this.ranges[this.used++] = start;
+    this.ranges[this.used++] = end;
+  }
+
+  /** Adds a segment written anew. */
+  write(bytes: Uint8Array): void {
+    this.grow(bytes.length);
+    this.written.push({ before: this.used, bytes });
   }
 
   bytes(): Uint8Array {
     const out = new Uint8Array(this.length);
     let at = 0;
-    for (const part of this.parts) {
+    let next = 0;
+    const put = (part: Uint8Array): void => {
       out.set(part, at);
       at += part.length;
+    };
+    for (let i = 0; i <= this.used; i += 2) {
+      for (; this.written[next]?.before === i; next++) {
+        put((this.written[next] as { bytes: Uint8Array }).bytes);
+      }
+      if (i < this.used) put(this.source.subarray(this.ranges[i], this.ranges[i + 1]));
     }
     return out;
   }
@@ -148,8 +178,8 @@ function scanEnd(b: Uint8Array, from: number): number {
 }
 
 function cutJpeg(b: Uint8Array): CutPicture {
-  const copy = new Copy();
-  copy.add(b.subarray(0, 2));
+  const copy = new Copy(b);
+  copy.keep(0, 2);
   let width = 0;
   let height = 0;
   let scans = 0;
@@ -167,7 +197,7 @@ function cutJpeg(b: Uint8Array): CutPicture {
     if (marker === undefined || marker === 0x00 || marker === 0xd8) stop('damaged');
     if (marker === 0xd9) {
       if (scans === 0) stop('damaged');
-      copy.add(b.subarray(at, at + 2));
+      copy.keep(at, at + 2);
       return { ok: true, mediaType: 'image/jpeg', width, height, bytes: copy.bytes() };
     }
     // TEM and restart markers outside a scan have no length.
@@ -179,7 +209,6 @@ function cutJpeg(b: Uint8Array): CutPicture {
     const length = u16(b, at + 2);
     const end = at + 2 + length;
     if (length < 2 || end > b.length) stop('damaged');
-    const segment = b.subarray(at, end);
     const body = b.subarray(at + 4, end);
     if (marker >= 0xc0 && marker <= 0xc2) {
       if (width !== 0 || body.length < 6 || body[0] !== 8) stop('damaged');
@@ -189,24 +218,24 @@ function cutJpeg(b: Uint8Array): CutPicture {
       width = u16(body, 3);
       if (width === 0 || height === 0 || body.length !== 6 + 3 * components) stop('damaged');
       if (Math.max(width, height) > MAX_PICTURE_SIDE) stop('picture_too_large');
-      copy.add(segment);
+      copy.keep(at, end);
     } else if (OTHER_FRAMES.has(marker)) {
       stop('picture_kind');
     } else if (marker === 0xc4) {
       if (!huffmanTablesFill(body)) stop('damaged');
-      copy.add(segment);
+      copy.keep(at, end);
     } else if (marker === 0xdb) {
       if (!quantTablesFill(body)) stop('damaged');
-      copy.add(segment);
+      copy.keep(at, end);
     } else if (marker === 0xdd) {
       if (body.length !== 2) stop('damaged');
-      copy.add(segment);
+      copy.keep(at, end);
     } else if (marker === 0xda) {
       const components = body[0] ?? 0;
       if (width === 0 || components < 1 || components > 4) stop('damaged');
       if (body.length !== 4 + 2 * components) stop('damaged');
       const dataEnd = scanEnd(b, end);
-      copy.add(b.subarray(at, dataEnd));
+      copy.keep(at, dataEnd);
       scans++;
       at = dataEnd;
       continue;
@@ -217,7 +246,7 @@ function cutJpeg(b: Uint8Array): CutPicture {
         const jfif = new Uint8Array(18);
         jfif.set([0xff, 0xe0, 0x00, 0x10]);
         jfif.set(body.subarray(0, 12), 4);
-        copy.add(jfif);
+        copy.write(jfif);
       }
     } else if (marker === 0xe1) {
       if (!exifSeen && startsWith(body, 0, 'Exif\0\0')) {
@@ -232,16 +261,16 @@ function cutJpeg(b: Uint8Array): CutPicture {
         iccCount ||= count;
         if (number >= 1 && number <= count && count === iccCount && !iccSeen.has(number)) {
           iccSeen.add(number);
-          copy.add(segment);
+          copy.keep(at, end);
         }
       }
     } else if (marker === 0xee) {
       if (!adobeSeen && body.length === 12 && startsWith(body, 0, 'Adobe')) {
         adobeSeen = true;
         // Version and colour transform as they are; the two flag words are 0.
-        const adobe = new Uint8Array(segment);
+        const adobe = new Uint8Array(b.subarray(at, end));
         adobe.fill(0, 11, 15);
-        copy.add(adobe);
+        copy.write(adobe);
       }
     }
     at = end;
@@ -261,8 +290,8 @@ const KEPT_ONCE: Record<string, (length: number) => boolean> = {
 };
 
 function cutPng(b: Uint8Array): CutPicture {
-  const copy = new Copy();
-  copy.add(b.subarray(0, 8));
+  const copy = new Copy(b);
+  copy.keep(0, 8);
   let width = 0;
   let height = 0;
   let hasData = false;
@@ -278,7 +307,7 @@ function cutPng(b: Uint8Array): CutPicture {
     const body = b.subarray(at + 8, end - 4);
     const keep = (): void => {
       if (crc32(b.subarray(at + 4, end - 4)) !== u32(b, end - 4)) stop('damaged');
-      copy.add(b.subarray(at, end));
+      copy.keep(at, end);
     };
     if (at === 8) {
       if (type !== 'IHDR' || length !== 13) stop('damaged');

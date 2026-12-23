@@ -337,6 +337,15 @@ export function* hostilePictures(): Generator<Case> {
   };
   yield { name: 'endless data chunks', bytes: insert(png, 33, repeat(chunk('IDAT', ''), 400_000)) };
   yield { name: 'endless texts', bytes: insert(png, 33, repeat(chunk('tEXt', ''), 400_000)) };
+  // Kept and cut parts in turn: the copy is made of as many pieces as its limit allows.
+  yield {
+    name: 'endless tables between comments',
+    bytes: insert(jpeg, 2, repeat(Buffer.concat([segment(0xdd, '\0\x01'), empty]), 620_000)),
+  };
+  yield {
+    name: 'endless data chunks between texts',
+    bytes: insert(png, 33, repeat(Buffer.concat([chunk('IDAT', ''), chunk('tEXt', '')]), 300_000)),
+  };
   yield { name: 'a scan over the limit', bytes: largeJpeg(5_000_000, 3) };
   // Exif that points at itself, past its end, or claims too much.
   const block = (body: string) => insert(jpeg, 2, segment(0xe1, `Exif\0\0${body}`));
